@@ -201,9 +201,9 @@ uint64_t floating_kept(double v)
  * through a pointer, a class value) is unsupported here, and is where the
  * evaluator of the semantic tree is to be asked.
  */
-analysis_result semantic_analysis::constant_expression(SyntaxRef at,
-                                                       ExpressionMeaning &m,
-                                                       bool &constant)
+AnalysisResult SemanticAnalysis::constant_expression(SyntaxRef at,
+                                                     ExpressionMeaning &m,
+                                                     bool &constant)
 {
     constant = false;
     constant_stop = 0;
@@ -216,8 +216,8 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
                                          "value and no semantic node");
         }
         ConstantValue v;
-        analysis_result r = evaluate_constant(at, m.node, v, constant);
-        if (r == analysis_result::WellFormed && constant)
+        AnalysisResult r = evaluate_constant(at, m.node, v, constant);
+        if (r == AnalysisResult::WellFormed && constant)
             evaluated_meaning(m, v);
         return r;
     }
@@ -232,10 +232,10 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
             refuted_by_rule(m.node))
             constant_stop = 3;
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
+AnalysisResult SemanticAnalysis::not_a_constant_expression(SyntaxRef at)
 {
     if (constant_stop == 3 && evaluation_rule_note()) {
         std::array<char, 256> text;
@@ -249,7 +249,7 @@ analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
                           "the expression is not a constant expression: the "
                           "evaluation applies a rule of [expr.const]/5",
                           "expr.const");
-    analysis_result refused = not_supported(at, expr_const_reason());
+    AnalysisResult refused = not_supported(at, expr_const_reason());
     evaluator_stop_detail();
     return refused;
 }
@@ -260,11 +260,11 @@ analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
  * where the converted expression is a core constant expression."  The
  * caller has checked the type.
  */
-analysis_result semantic_analysis::integral_constant_expression(
+AnalysisResult SemanticAnalysis::integral_constant_expression(
     SyntaxRef at, ExpressionMeaning &m, bool &constant)
 {
-    analysis_result r = constant_expression(at, m, constant);
-    if (r != analysis_result::WellFormed || !constant)
+    AnalysisResult r = constant_expression(at, m, constant);
+    if (r != AnalysisResult::WellFormed || !constant)
         return r;
     /* [expr.const]/1 of C++03: "An integral constant-expression can involve
        only literals, enumerators, const variables or static data members of
@@ -278,7 +278,7 @@ analysis_result semantic_analysis::integral_constant_expression(
             at, expr_const_reason(),
             "a constant expression only an extension folds before C++11");
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -289,16 +289,16 @@ analysis_result semantic_analysis::integral_constant_expression(
  * m is an integral constant expression; a narrowing conversion is clang's
  * -Wc++11-narrowing, an error by default.
  */
-analysis_result semantic_analysis::converted_constant_expression(
+AnalysisResult SemanticAnalysis::converted_constant_expression(
     SyntaxRef at, ExpressionMeaning &m, FundamentalType to, bool &constant)
 {
     constant = false;
     if (tokens.files.behavior.has(LanguageFeature::list_initialization)) {
         bool narrows = false;
-        VTRY(r, narrowing(
-                    at, m,
-                    qualified_type::make(type_table.fundamental(to), cv_none),
-                    narrows));
+        VTRY(r,
+             narrowing(at, m,
+                       QualifiedType::make(type_table.fundamental(to), cv_none),
+                       narrows));
         if (narrows) {
             VTRY_SET(r, extension_used(DiagnosticId::sema_narrowing,
                                        at.first_token()));
@@ -314,10 +314,10 @@ analysis_result semantic_analysis::converted_constant_expression(
  * converted expression is a constant expression and the conversion sequence
  * contains only the conversions above."
  */
-analysis_result semantic_analysis::bool_constant_expression(SyntaxRef at,
-                                                            SyntaxElement e,
-                                                            bool &constant,
-                                                            bool &value)
+AnalysisResult SemanticAnalysis::bool_constant_expression(SyntaxRef at,
+                                                          SyntaxElement e,
+                                                          bool &constant,
+                                                          bool &value)
 {
     constant = false;
     value = false;
@@ -326,7 +326,7 @@ analysis_result semantic_analysis::bool_constant_expression(SyntaxRef at,
     VTRY_SET(r, contextual_bool(at, m));
     VTRY_SET(r, constant_expression(at, m, constant));
     value = constant && m.value != 0;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

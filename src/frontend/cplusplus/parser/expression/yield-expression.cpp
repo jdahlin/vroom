@@ -15,12 +15,12 @@
 namespace cplusplus
 {
 
-node_index Parser::yield_expression()
+NodeIndex Parser::yield_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* co_yield */
-    if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
+    if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
         if (list_initialization_missing())
             return 0;
         braced_init_list();
@@ -29,7 +29,7 @@ node_index Parser::yield_expression()
     }
     if (failed())
         return 0;
-    return finish_node(syntax_kind::yield_expression, mark, first);
+    return finish_node(SyntaxKind::yield_expression, mark, first);
 }
 
 } // namespace cplusplus

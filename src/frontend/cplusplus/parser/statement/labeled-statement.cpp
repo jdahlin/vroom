@@ -15,18 +15,18 @@
 namespace cplusplus
 {
 
-node_index Parser::labeled_statement()
+NodeIndex Parser::labeled_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (accept(standard_keyword::case_)) {
+    if (accept(StandardKeyword::case_)) {
         constant_expression();
         if (failed())
             return 0;
-        if (accept(preprocessing_op_or_punc::ELLIPSIS)) {
+        if (accept(PreprocessingOpOrPunc::ELLIPSIS)) {
             /* [ext.gnu] a case range, case lo ... hi: */
             constant_expression();
             if (failed())
@@ -35,9 +35,9 @@ node_index Parser::labeled_statement()
     } else {
         add_token(); /* default, or the identifier */
     }
-    if (!accept(preprocessing_op_or_punc::COLON))
+    if (!accept(PreprocessingOpOrPunc::COLON))
         return expected("':' after the label", "stmt.label");
-    if (at(preprocessing_op_or_punc::RIGHT_BRACE)) {
+    if (at(PreprocessingOpOrPunc::RIGHT_BRACE)) {
         if (!tokens.files.behavior.has(LanguageFeature::labels_anywhere))
             return beyond_this_step();
     } else {
@@ -46,7 +46,7 @@ node_index Parser::labeled_statement()
            in the grammar only: the next label's statement takes no level of
            its own */
         bool label_follows =
-            (at(standard_keyword::case_) || at(standard_keyword::default_)) &&
+            (at(StandardKeyword::case_) || at(StandardKeyword::default_)) &&
             nesting;
         if (label_follows)
             nesting--;
@@ -56,7 +56,7 @@ node_index Parser::labeled_statement()
         if (failed())
             return 0;
     }
-    return finish_node(syntax_kind::labeled_statement, mark, first);
+    return finish_node(SyntaxKind::labeled_statement, mark, first);
 }
 
 } // namespace cplusplus

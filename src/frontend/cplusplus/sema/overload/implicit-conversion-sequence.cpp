@@ -31,7 +31,7 @@ namespace cplusplus
 namespace
 {
 
-using Sequence = semantic_analysis::ConversionSequence;
+using Sequence = SemanticAnalysis::ConversionSequence;
 
 Sequence of_form(Sequence::Form kind)
 {
@@ -64,22 +64,22 @@ bool arithmetic_type(FundamentalType t)
  * The argument a, of a type that is no class, converted to to, which is
  * neither a class nor a reference.
  */
-semantic_analysis::ConversionSequence
-semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
-                                                qualified_type to)
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
+                                               QualifiedType to)
 {
     Sequence s = of_form(Sequence::Form::Standard);
-    to = qualified_type::make(to.unqualified(), cv_none);
+    to = QualifiedType::make(to.unqualified(), cv_none);
     s.target = to;
     /* the Lvalue Transformations ([conv.array], [conv.func]); [conv.lval]
        drops the cv-qualifiers of a non-class type */
-    qualified_type from = qualified_type::make(a.type.unqualified(), cv_none);
+    QualifiedType from = QualifiedType::make(a.type.unqualified(), cv_none);
     const struct type source = type_table[from.unqualified()];
     if (source.kind == type::Kind::array)
-        from = qualified_type::make(type_table.pointer_to(source.operand),
-                                    cv_none);
+        from =
+            QualifiedType::make(type_table.pointer_to(source.operand), cv_none);
     else if (source.kind == type::Kind::Function)
-        from = qualified_type::make(type_table.pointer_to(a.type), cv_none);
+        from = QualifiedType::make(type_table.pointer_to(a.type), cv_none);
     const struct type f = type_table[from.unqualified()];
     const struct type t = type_table[to.unqualified()];
     if (f.kind == type::Kind::none || t.kind == type::Kind::none)
@@ -112,8 +112,8 @@ semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
     if (f.kind == type::Kind::Vector && t.kind == type::Kind::Vector &&
         f.operand.unqualified() != t.operand.unqualified()) {
         const auto elements =
-            std::to_array<const qualified_type>({f.operand, t.operand});
-        for (qualified_type element : elements)
+            std::to_array<const QualifiedType>({f.operand, t.operand});
+        for (QualifiedType element : elements)
             if (is_floating(element) ||
                 fundamental_of(element) == FundamentalType::bfloat16)
                 return of_form(Sequence::Form::Bad);
@@ -247,7 +247,7 @@ semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
                 return of_form(Sequence::Form::Unknown);
             if (!base_step(t.entity, f.entity, ambiguous))
                 return of_form(Sequence::Form::Bad);
-            OwnedArray<entity_index> steps;
+            OwnedArray<EntityIndex> steps;
             if (ambiguous || !nonvirtual_path(t.entity, f.entity, steps))
                 return of_form(Sequence::Form::Unknown);
             /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
@@ -298,7 +298,7 @@ semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.identity = false;
         return s;
     }
-    qualified_type pointee = f.operand, target_pointee = t.operand;
+    QualifiedType pointee = f.operand, target_pointee = t.operand;
     const struct type fp = type_table[pointee.unqualified()];
     const struct type tp = type_table[target_pointee.unqualified()];
     /* The supported function pointer conversion was handled above.
@@ -395,13 +395,13 @@ semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
  * a direct-initialization takes them too ([over.match.copy]/1.2's last
  * sentence), which the sequence of an argument is not told apart from.
  */
-bool semantic_analysis::conversion_functions_yield_class(
-    entity_index s, entity_index t, bool explicit_counts) const
+bool SemanticAnalysis::conversion_functions_yield_class(
+    EntityIndex s, EntityIndex t, bool explicit_counts) const
 {
     if (entity_table[s].kind != entity::Kind::ClassType ||
         base_has_conversion_functions(s))
         return true;
-    for (entity_index f : overloads_of(own_conversion_functions(s))) {
+    for (EntityIndex f : overloads_of(own_conversion_functions(s))) {
         if (!entity_table[f].conversion_function)
             return true;
         if (entity_table[f].explicit_ && !explicit_counts)
@@ -421,12 +421,12 @@ bool semantic_analysis::conversion_functions_yield_class(
 /* whether the class has a conversion function that is no explicit one
    (or conversion functions this does not follow): one a copy-initialization
    may use ([class.conv.fct]/2) */
-bool semantic_analysis::has_implicit_conversion_functions(entity_index c) const
+bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
 {
     if (entity_table[c].kind != entity::Kind::ClassType ||
         base_has_conversion_functions(c))
         return true;
-    for (entity_index f : overloads_of(own_conversion_functions(c)))
+    for (EntityIndex f : overloads_of(own_conversion_functions(c)))
         if (!entity_table[f].conversion_function || !entity_table[f].explicit_)
             return true;
     return false;
@@ -447,16 +447,16 @@ bool semantic_analysis::has_implicit_conversion_functions(entity_index c) const
  * or move constructor in a direct-initialization), a ref-qualified one,
  * two candidates, which [over.match.best] would rank).
  */
-bool semantic_analysis::conversion_function_to_class(const ExpressionMeaning &a,
-                                                     qualified_type to,
-                                                     Sequence &found,
-                                                     bool &unknown)
+bool SemanticAnalysis::conversion_function_to_class(const ExpressionMeaning &a,
+                                                    QualifiedType to,
+                                                    Sequence &found,
+                                                    bool &unknown)
 {
     unknown = false;
     found = of_form(Sequence::Form::Bad);
-    entity_index c1 = type_table[to.unqualified()].entity;
-    OwnedArray<entity_index> candidates;
-    OwnedArray<entity_index> conv_templates;
+    EntityIndex c1 = type_table[to.unqualified()].entity;
+    OwnedArray<EntityIndex> candidates;
+    OwnedArray<EntityIndex> conv_templates;
     conversion_receiver = type_table[a.type.unqualified()].entity;
     if (!visible_conversion_functions(type_table[a.type.unqualified()].entity,
                                       candidates, conv_templates) ||
@@ -464,9 +464,9 @@ bool semantic_analysis::conversion_function_to_class(const ExpressionMeaning &a,
         unknown = true;
         return false;
     }
-    entity_index chosen = 0, tied = 0;
+    EntityIndex chosen = 0, tied = 0;
     ConversionSequence chosen_object;
-    for (entity_index f : candidates) {
+    for (EntityIndex f : candidates) {
         /* [over.match.copy]/1.2: only non-explicit conversion functions are
            candidates for an implicit conversion sequence */
         if (entity_table[f].explicit_)
@@ -544,21 +544,21 @@ bool semantic_analysis::conversion_function_to_class(const ExpressionMeaning &a,
     return true;
 }
 
-semantic_analysis::ConversionSequence
-semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
-                                  bool user_defined)
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
+                                 bool user_defined)
 {
     const struct type t = type_table[to.unqualified()];
-    entity_index c1 = t.entity;
+    EntityIndex c1 = t.entity;
     if (entity_table[c1].kind != entity::Kind::ClassType)
         return of_form(Sequence::Form::Unknown);
     const struct type y = type_table[a.type.unqualified()];
     if (y.kind == type::Kind::ClassType) {
-        entity_index c2 = y.entity;
+        EntityIndex c2 = y.entity;
         if (entity_table[c2].kind != entity::Kind::ClassType)
             return of_form(Sequence::Form::Unknown);
         Sequence s = of_form(Sequence::Form::Standard);
-        s.target = qualified_type::make(to.unqualified(), cv_none);
+        s.target = QualifiedType::make(to.unqualified(), cv_none);
         if (c1 == c2)
             return s;
         bool ambiguous = false;
@@ -601,11 +601,11 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
     /* the converting constructors of c1, and the specializations of its
        converting constructor templates, with one parameter to take the
        argument */
-    OwnedArray<entity_index> constructors;
+    OwnedArray<EntityIndex> constructors;
     /* each one's constructor template (a function_templates index + 1),
        or 0 */
-    OwnedArray<template_ref> template_of;
-    for (entity_index k : constructors_of(c1)) {
+    OwnedArray<TemplateRef> template_of;
+    for (EntityIndex k : constructors_of(c1)) {
         constructors.append(k);
         template_of.append(0u);
     }
@@ -613,7 +613,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
         OwnedArray<OverloadCandidate> specializations;
         if (constructor_template_candidates(SyntaxRef(), c1, {&a, 1}, true,
                                             specializations) !=
-            analysis_result::WellFormed) {
+            AnalysisResult::WellFormed) {
             Sequence cannot_tell = of_form(Sequence::Form::Unknown);
             cannot_tell.user_defined_if_viable = true;
             return cannot_tell;
@@ -628,7 +628,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
     OwnedArray<size_t> alike;
     bool unknown = false;
     for (size_t index = 0; index < constructors.size(); index++) {
-        entity_index k = constructors[index];
+        EntityIndex k = constructors[index];
         const struct type &f = type_table[entity_table[k].type.unqualified()];
         /* [over.match.copy]/1.1: "the converting constructors of T" */
         if (entity_table[k].explicit_)
@@ -636,7 +636,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
         if (f.parameter_count == 0 ||
             f.parameter_count - entity_table[k].details().default_arguments > 1)
             continue;
-        qualified_type p =
+        QualifiedType p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
         Sequence first = implicit_conversion_sequence(a, p, false);
         if (first.kind == Sequence::Form::Unknown)
@@ -661,7 +661,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
        Ignore(...)) */
     if (best.kind == Sequence::Form::Bad && !unknown)
         for (size_t index = 0; index < constructors.size(); index++) {
-            entity_index k = constructors[index];
+            EntityIndex k = constructors[index];
             const struct type &f =
                 type_table[entity_table[k].type.unqualified()];
             if (entity_table[k].explicit_ || f.parameter_count != 0 ||
@@ -731,7 +731,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
             for (size_t index : left)
                 if (!template_of[index])
                     every_template = false;
-            OwnedArray<entity_index> visible, visible_templates;
+            OwnedArray<EntityIndex> visible, visible_templates;
             if (copy_initializing_class &&
                 visible_conversion_functions(
                     type_table[a.type.unqualified()].entity, visible,
@@ -753,7 +753,7 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
     /* the second standard conversion sequence: the constructor's prvalue
        of c1 to the parameter, an identity */
     Sequence s = of_form(Sequence::Form::UserDefined);
-    s.target = qualified_type::make(to.unqualified(), cv_none);
+    s.target = QualifiedType::make(to.unqualified(), cv_none);
     s.function = best.function;
     s.ambiguous = !unique;
     if (!unique)
@@ -777,12 +777,13 @@ semantic_analysis::class_sequence(const ExpressionMeaning &a, qualified_type to,
  * function lvalue."  The cases are [dcl.init.ref]/5's, as reference_binding
  * has them.
  */
-semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
-    const ExpressionMeaning &a, qualified_type reference, bool user_defined)
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
+                                     QualifiedType reference, bool user_defined)
 {
     const struct type r = type_table[reference.unqualified()];
     bool rvalue_reference = r.kind == type::Kind::RvalueReference;
-    qualified_type t1 = r.operand, t2 = a.type;
+    QualifiedType t1 = r.operand, t2 = a.type;
     const struct type x = type_table[t1.unqualified()];
     const struct type y = type_table[t2.unqualified()];
     bool lvalue = a.category == ValueCategory::Lvalue;
@@ -799,7 +800,7 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
         return of_form(Sequence::Form::Unknown);
     Sequence s;
     if (x.kind == type::Kind::ClassType || y.kind == type::Kind::ClassType) {
-        entity_index c1 = 0, c2 = 0;
+        EntityIndex c1 = 0, c2 = 0;
         if (x.kind == type::Kind::ClassType)
             c1 = x.entity;
         if (y.kind == type::Kind::ClassType)
@@ -853,7 +854,7 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
                     bool cannot_tell = false;
                     functions =
                         conversion_function_to_class(
-                            a, qualified_type::make(t1.unqualified(), cv_none),
+                            a, QualifiedType::make(t1.unqualified(), cv_none),
                             found, cannot_tell) ||
                         cannot_tell;
                     /* [dcl.init.ref]/5.1.2, [over.match.ref]: the one
@@ -926,8 +927,8 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
                      x.kind == type::Kind::Pointer ||
                      x.kind == type::Kind::PointerToMember)) {
                     bool several = false, cannot_tell = false;
-                    entity_index found = conversion_function_for(
-                        a, qualified_type::make(t1.unqualified(), cv_none),
+                    EntityIndex found = conversion_function_for(
+                        a, QualifiedType::make(t1.unqualified(), cv_none),
                         false, several, cannot_tell);
                     if (found && !several && !cannot_tell &&
                         !has_implicit_conversion_function_templates(c2)) {
@@ -966,8 +967,8 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
                      x.kind == type::Kind::Pointer ||
                      x.kind == type::Kind::PointerToMember)) {
                     bool several = false, cannot_tell = false;
-                    entity_index found = conversion_function_for(
-                        a, qualified_type::make(t1.unqualified(), cv_none),
+                    EntityIndex found = conversion_function_for(
+                        a, QualifiedType::make(t1.unqualified(), cv_none),
                         false, several, cannot_tell);
                     /* ([temp.deduct.conv]/6's deductions of a pointer are
                        not all made here) */
@@ -982,8 +983,8 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
                     if (found && !several && !cannot_tell && !maybe_template) {
                         ExpressionMeaning value =
                             conversion_function_result(found);
-                        qualified_type target_unqual =
-                            qualified_type::make(t1.unqualified(), cv_none);
+                        QualifiedType target_unqual =
+                            QualifiedType::make(t1.unqualified(), cv_none);
                         /* /5.4.4: an rvalue reference binds no lvalue of a
                            reference-related type, which the one conversion
                            function yields (llvm's Hex64, operator const
@@ -1031,7 +1032,7 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
                 return of_form(Sequence::Form::Bad);
             require_complete(c1);
             s = class_sequence(
-                a, qualified_type::make(t1.unqualified(), cv_none), true);
+                a, QualifiedType::make(t1.unqualified(), cv_none), true);
             if (s.kind == Sequence::Form::Unknown)
                 s.user_defined_if_viable = true;
             if (s.kind != Sequence::Form::UserDefined)
@@ -1081,10 +1082,10 @@ semantic_analysis::ConversionSequence semantic_analysis::reference_sequence(
     return s;
 }
 
-semantic_analysis::ConversionSequence
-semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
-                                                qualified_type parameter,
-                                                bool user_defined)
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
+                                               QualifiedType parameter,
+                                               bool user_defined)
 {
     /* [temp.inst]/2: the constructors and conversion functions a
        conversion uses: a specialization named only is defined here */
@@ -1117,9 +1118,9 @@ semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
     }
     /* [ext:clang_atomic] an atomic object's value is of its value type
        (operand_value's conversion): the sequence is that value's */
-    if (type_index value = atomic_value_type(a.type)) {
+    if (TypeIndex value = atomic_value_type(a.type)) {
         ExpressionMeaning read = a;
-        read.type = qualified_type::make(value, cv_none);
+        read.type = QualifiedType::make(value, cv_none);
         read.category = ValueCategory::Prvalue;
         return implicit_conversion_sequence(read, parameter, user_defined);
     }
@@ -1142,7 +1143,7 @@ semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
             entity_table[y.entity].details().lambda &&
             entity_table[y.entity].member_count == 0 &&
             entity_table[y.entity].details().call_operator) {
-            entity_index call = entity_table[y.entity].details().call_operator;
+            EntityIndex call = entity_table[y.entity].details().call_operator;
             const struct type &to = type_table[p.operand.unqualified()];
             if (entity_table[call].kind == entity::Kind::TemplateEntity &&
                 entity_table[call].template_record &&
@@ -1160,7 +1161,7 @@ semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
             }
         }
         bool ambiguous = false, unknown = false;
-        entity_index f =
+        EntityIndex f =
             conversion_function_for(a, parameter, false, ambiguous, unknown);
         if (unknown) {
             Sequence s = of_form(Sequence::Form::Unknown);
@@ -1170,7 +1171,7 @@ semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
         if (ambiguous) {
             Sequence s = of_form(Sequence::Form::UserDefined);
             s.ambiguous = true;
-            s.target = qualified_type::make(parameter.unqualified(), cv_none);
+            s.target = QualifiedType::make(parameter.unqualified(), cv_none);
             return s;
         }
         if (!f)
@@ -1203,9 +1204,9 @@ semantic_analysis::implicit_conversion_sequence(const ExpressionMeaning &a,
  * parameter as long as in all other respects the argument can be converted
  * to the type of the implicit object parameter."
  */
-semantic_analysis::ConversionSequence
-semantic_analysis::object_sequence(const ExpressionMeaning &object,
-                                   entity_index f) const
+SemanticAnalysis::ConversionSequence
+SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
+                                  EntityIndex f) const
 {
     const entity &x = entity_table[f];
     Sequence s = of_form(Sequence::Form::Standard);
@@ -1236,14 +1237,14 @@ semantic_analysis::object_sequence(const ExpressionMeaning &object,
         s.implicit_object = false;
     }
     s.target =
-        qualified_type::make(object.type.unqualified(), object_cv(x.member_cv));
-    entity_index c = type_table[object.type.unqualified()].entity;
+        QualifiedType::make(object.type.unqualified(), object_cv(x.member_cv));
+    EntityIndex c = type_table[object.type.unqualified()].entity;
     /* [over.match.funcs]/4: "For non-conversion functions introduced by a
        using-declaration into a derived class, the function is considered
        to be a member of the derived class for the purpose of defining the
        type of the implicit object parameter": the class the name is found
        in */
-    entity_index owner = x.enclosing;
+    EntityIndex owner = x.enclosing;
     /* [over.match.funcs]/4: "For conversion functions, the function is
        considered to be a member of the class of the implied object
        argument for the purpose of defining the type of the implicit object

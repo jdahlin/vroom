@@ -120,7 +120,7 @@ bool Preprocessor::find_header(const char *name, size_t length, bool angled,
  */
 bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
                                            OwnedBuffer &header,
-                                           source_location *at)
+                                           SourceLocation *at)
 {
     OwnedArray<PreprocessingToken> line;
     line.append(first);
@@ -144,7 +144,7 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
     if (expanded[0].kind == PreprocessingTokenKind::StringLiteral &&
         expanded[0].prefix == EncodingPrefix::None && !expanded[0].raw)
         files.spelling(expanded[0], header.get());
-    else if (is_operator(expanded[0], preprocessing_op_or_punc::LESS)) {
+    else if (is_operator(expanded[0], PreprocessingOpOrPunc::LESS)) {
         common::buffer_append(header.get(), "<", 1);
         for (;; used++) {
             if (used == expanded.size()) {
@@ -153,7 +153,7 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
                 return false;
             }
             const PreprocessingToken &t = expanded[used];
-            if (is_operator(t, preprocessing_op_or_punc::GREATER)) {
+            if (is_operator(t, PreprocessingOpOrPunc::GREATER)) {
                 common::buffer_append(header.get(), ">", 1);
                 used++;
                 break;
@@ -201,7 +201,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
 
     PreprocessingToken t = directive_token(true);
     OwnedBuffer header;
-    source_location at = t.location;
+    SourceLocation at = t.location;
     if (is_end(t)) {
         diagnostics.issue(DiagnosticId::err_pp_expects_filename, t.location);
         return;

@@ -23,7 +23,7 @@ namespace cplusplus
 namespace
 {
 
-using Sequence = semantic_analysis::ConversionSequence;
+using Sequence = SemanticAnalysis::ConversionSequence;
 
 /* [over.ics.rank]/2: "a standard conversion sequence is a better
    conversion sequence than a user-defined conversion sequence or an
@@ -54,8 +54,8 @@ int prefer(bool a, bool b)
 
 } // namespace
 
-int semantic_analysis::compare_conversions(const ConversionSequence &a,
-                                           const ConversionSequence &b) const
+int SemanticAnalysis::compare_conversions(const ConversionSequence &a,
+                                          const ConversionSequence &b) const
 {
     /* [over.match.funcs]/4: a static member function's implicit object
        parameter matches any object, and is no better or worse */
@@ -122,7 +122,7 @@ int semantic_analysis::compare_conversions(const ConversionSequence &a,
  * than a Conversion.  Two conversion sequences with the same rank are
  * indistinguishable unless one of the following rules applies".
  */
-int semantic_analysis::compare_standard_conversions(
+int SemanticAnalysis::compare_standard_conversions(
     const ConversionSequence &a, const ConversionSequence &b) const
 {
     /* /3.2.1: "S1 is a proper subsequence of S2 (comparing the conversion
@@ -133,8 +133,8 @@ int semantic_analysis::compare_standard_conversions(
        (a reference binding's: the type it refers to), as since CWG2352 one
        may bind directly to a more qualified type; others are told apart
        by /3.2.5 below */
-    qualified_type ta = qualified_type::make(a.target.unqualified(), cv_none);
-    qualified_type tb = qualified_type::make(b.target.unqualified(), cv_none);
+    QualifiedType ta = QualifiedType::make(a.target.unqualified(), cv_none);
+    QualifiedType tb = QualifiedType::make(b.target.unqualified(), cv_none);
     if (a.identity != b.identity && ta == tb)
         return prefer(a.identity, b.identity);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
@@ -189,7 +189,7 @@ int semantic_analysis::compare_standard_conversions(
     if (a.reference && b.reference) {
         /* ([basic.type.qualifier]/6: an array's cv-qualifiers are its
            elements') */
-        qualified_type x = a.target, y = b.target;
+        QualifiedType x = a.target, y = b.target;
         for (;;) {
             const struct type &xt = type_table[x.unqualified()];
             const struct type &yt = type_table[y.unqualified()];

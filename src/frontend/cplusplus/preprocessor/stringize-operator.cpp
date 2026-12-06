@@ -28,7 +28,7 @@ namespace cplusplus
  * string literal corresponding to an empty stringizing argument is ""."
  */
 PreprocessingToken Preprocessor::stringize(const PreprocessingToken *tokens,
-                                           size_t count, source_location at)
+                                           size_t count, SourceLocation at)
 {
     OwnedBuffer text, spelling;
     common::buffer_append(text.get(), "\"", 1);
@@ -84,8 +84,7 @@ bool Preprocessor::spelled(const char *text, size_t length,
                            PreprocessingToken *out)
 {
     SourceFiles::Entry &e = files.scratch_text(text, length);
-    source_location start =
-        e.base + e.file.size - static_cast<uint32_t>(length);
+    SourceLocation start = e.base + e.file.size - static_cast<uint32_t>(length);
     DiagnosticsSuppressed quiet(diagnostics);
     *out = files.next(e);
     out->at_start_of_line = false;

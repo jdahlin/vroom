@@ -5,7 +5,7 @@
 namespace cplusplus::lowering
 {
 
-bool CLowering::empty_object(qualified_type t) const
+bool CLowering::empty_object(QualifiedType t) const
 {
     const struct type &r = record(t);
     return r.kind == type::Kind::ClassType && analysis.empty_class(r.entity);
@@ -18,7 +18,7 @@ uint32_t CLowering::result_node(cc::AstQualifiedType t)
     return make(cc::AstNodeResultObject, t, 0, 0, 0, 0, cc::AstNodeFlagLvalue);
 }
 
-uint32_t CLowering::store(cc::AstQualifiedType t, qualified_type object_type,
+uint32_t CLowering::store(cc::AstQualifiedType t, QualifiedType object_type,
                           uint32_t object, uint32_t value)
 {
     /* [class.copy.elision]/1, [abi:calls]: a class passed by address is
@@ -61,7 +61,7 @@ uint32_t CLowering::initializer(uint32_t n)
 /* the address this function's caller passed for the parameter item names,
    handed on as the argument of the parameter type parameter */
 uint32_t CLowering::handed_on_argument(const SemanticNode &item,
-                                       qualified_type parameter, token_index at)
+                                       QualifiedType parameter, TokenIndex at)
 {
     uint32_t s = symbol(item.entity_a(), at);
     if (!s)
@@ -71,15 +71,15 @@ uint32_t CLowering::handed_on_argument(const SemanticNode &item,
 }
 
 uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
-                                 uint32_t vtt, token_index at)
+                                 uint32_t vtt, TokenIndex at)
 {
     OwnedArray<uint32_t> arguments;
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
     /* [abi:calls]: a class parameter passed by address is a temporary the
        caller constructs and destroys at the end of the full-expression */
-    qualified_type function_type = analysis.entity_table[n.entity_b()].type;
+    QualifiedType function_type = analysis.entity_table[n.entity_b()].type;
     const struct type &ft = record(function_type);
-    CheckedSpan<const qualified_type> parameters =
+    CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
@@ -102,7 +102,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
     if (n.count == 1 && analysis.entity_table[n.entity_b()].implicit &&
         ft.parameter_count == 1 && !vtt) {
         const struct type &p0 = record(parameters[0]);
-        entity_index klass = analysis.entity_table[n.entity_b()].enclosing;
+        EntityIndex klass = analysis.entity_table[n.entity_b()].enclosing;
         /* [class.copy.ctor]/11: a copy constructor's triviality is its own:
            X(const X&) = default beside a user-provided X(X&&) is trivial */
         bool bytes_copied = analysis.trivial_copy_constructor(klass);
@@ -148,7 +148,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
    (of C type t) itself: a constructor's call on it, a conditional's
    operand chosen at run time initializing it ([expr.cond]/7), else its
    value stored */
-uint32_t CLowering::initialize_into(uint32_t s, qualified_type object_type,
+uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
                                     cc::AstQualifiedType t, uint32_t n,
                                     bool through)
 {
@@ -160,7 +160,7 @@ uint32_t CLowering::initialize_into(uint32_t s, qualified_type object_type,
     /* a constructor's call on an object the tree names (new's) */
     if (x.kind == SemanticNode::Kind::construct && x.a)
         return expression(n);
-    qualified_type element;
+    QualifiedType element;
     element_destructor(object_type, element);
     if (x.kind == SemanticNode::Kind::construct && !x.a) {
         uint64_t count = element_count(object_type, element);
@@ -213,7 +213,7 @@ uint32_t CLowering::initialize_into(uint32_t s, qualified_type object_type,
 }
 
 bool CLowering::zeroed_in_place(const SemanticNode &x,
-                                qualified_type object_type)
+                                QualifiedType object_type)
 {
     return x.kind == SemanticNode::Kind::zero &&
            (record(object_type).kind == type::Kind::ClassType ||
@@ -224,7 +224,7 @@ bool CLowering::zeroed_in_place(const SemanticNode &x,
 /* the object itself zeroed (memset), never a temporary as large as it
    (Stockfish's FeatureTransformer, 100 MB) */
 uint32_t CLowering::zero_in_place(const SemanticNode &x,
-                                  qualified_type object_type, uint32_t object,
+                                  QualifiedType object_type, uint32_t object,
                                   cc::AstQualifiedType t)
 {
     /* [intro.object]/8: an empty class's byte may be another object's (a
@@ -258,12 +258,12 @@ uint32_t CLowering::zero_in_place(const SemanticNode &x,
    expression's statements is not in the walker's scopes) and set in stmts after the element's
    initialization; the caller clears the guards once the whole aggregate is initialized
    ([dcl.init.list]/5 for the array behind an initializer_list) */
-void CLowering::guard_element(uint32_t lvalue, qualified_type element,
-                              token_index at, OwnedArray<uint32_t> &stmts,
+void CLowering::guard_element(uint32_t lvalue, QualifiedType element,
+                              TokenIndex at, OwnedArray<uint32_t> &stmts,
                               OwnedArray<uint32_t> &aggregate_guards)
 {
-    qualified_type object;
-    entity_index destructor = element_destructor(element, object);
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(element, object);
     if (!destructor)
         return;
     uint32_t guard = guard_temporary(element, destructor, at);
@@ -305,7 +305,7 @@ bool CLowering::piecewise_initializer(uint32_t n) const
 }
 
 uint32_t CLowering::initialize_list_into(uint32_t object,
-                                         qualified_type object_type,
+                                         QualifiedType object_type,
                                          cc::AstQualifiedType t, uint32_t n)
 {
     const SemanticNode &x = node(n);
@@ -350,7 +350,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
         OwnedArray<uint32_t> stmts;
         OwnedArray<uint32_t> aggregate_guards;
         if (record(object_type).kind == type::Kind::ClassType) {
-            entity_index ce = record(object_type).entity;
+            EntityIndex ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
             class_type(ce, x.at);
             /* the member of a union a designator named (x.a), alone
@@ -370,8 +370,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
                     aggregate_type = saved_agg_type;
                     return fail("an initializer for no member", x.at);
                 }
-                entity_index member =
-                    analysis.class_members[k.first_member + i];
+                EntityIndex member = analysis.class_members[k.first_member + i];
                 const entity &m = analysis.entity_table[member];
                 if (m.bit_field && !m.name)
                     continue;
@@ -397,7 +396,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
             return statement_expression(void_type, block(stmts));
         }
         if (record(object_type).kind == type::Kind::array) {
-            qualified_type et = record(object_type).operand;
+            QualifiedType et = record(object_type).operand;
             cc::AstQualifiedType elem_t = type(et, x.at);
             cc::AstQualifiedType ptr_t = pointer_to(elem_t);
             cc::AstQualifiedType idx_t =
@@ -440,8 +439,8 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
 /* [dcl.init]/6: "To zero-initialize an object ... of scalar type T means
    the object is initialized to the value obtained by converting the
    integer literal 0 to T" */
-uint32_t CLowering::scalar_zero(qualified_type object, cc::AstQualifiedType u,
-                                token_index at)
+uint32_t CLowering::scalar_zero(QualifiedType object, cc::AstQualifiedType u,
+                                TokenIndex at)
 {
     const struct type &r = record(object);
     uint32_t zero = cc::ast_builder_integer(
@@ -468,7 +467,7 @@ uint32_t CLowering::temporary_object(uint32_t n)
                     x.at);
     cc::AstQualifiedType t = type(x.type, x.at);
     uint32_t held = full_expression_temporary(t);
-    entity_index destructor =
+    EntityIndex destructor =
         analysis.entity_table[record(x.type).entity].details().destructor;
     uint32_t flag = 0, guard = 0;
     if (destructor) {
@@ -508,7 +507,7 @@ const SemanticNode *CLowering::backing_array(uint32_t init) const
    ([abi:mangling-special-temporaries]), weak where static_owner's copies
    link as one */
 uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
-                                               token_index at)
+                                               TokenIndex at)
 {
     OwnedBuffer zgr;
     if (!itanium_reference_temporary_name(analysis, tokens.pp, static_owner,
@@ -519,7 +518,7 @@ uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
     if (target_id == pp::PpDarwin)
         common::buffer_string_append(written.get(), "_");
     common::buffer_append(written.get(), zgr.data(), zgr.size());
-    entity_index named = enclosing_function(static_owner);
+    EntityIndex named = enclosing_function(static_owner);
     if (!named)
         named = static_owner;
     int storage = cc::AstStorageNone;
@@ -554,7 +553,7 @@ uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
 uint32_t CLowering::static_array(uint32_t n)
 {
     const SemanticNode &x = node(n);
-    qualified_type element;
+    QualifiedType element;
     if (!static_owner)
         return fail("a static initializer_list outside a static object", x.at);
     bool destroyed = element_destructor(x.type, element) != 0;
@@ -604,8 +603,8 @@ uint32_t CLowering::array_temporary(uint32_t n)
     cc::AstQualifiedType t = type(x.type, x.at);
     uint32_t held = full_expression_temporary(t);
     uint32_t flag = constructed_flag();
-    qualified_type element;
-    entity_index destructor = element_destructor(x.type, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(x.type, element);
     uint32_t guard = 0;
     if (destructor)
         guard = guard_temporary(x.type, destructor, x.at);
@@ -620,21 +619,21 @@ uint32_t CLowering::array_temporary(uint32_t n)
     return dereference(comma(pointer, made, address_of(variable, pointer)), t);
 }
 
-entity_index CLowering::element_destructor(qualified_type type,
-                                           qualified_type &object) const
+EntityIndex CLowering::element_destructor(QualifiedType type,
+                                          QualifiedType &object) const
 {
     return analysis.element_destructor(type, object);
 }
 
-bool CLowering::has_mutable_subobject(qualified_type type) const
+bool CLowering::has_mutable_subobject(QualifiedType type) const
 {
-    qualified_type object = type;
+    QualifiedType object = type;
     while (record(object).kind == type::Kind::array)
         object = record(object).operand;
     if (record(object).kind != type::Kind::ClassType)
         return false;
     const entity &k = analysis.entity_table[record(object).entity];
-    for (entity_index member : analysis.members_of(k)) {
+    for (EntityIndex member : analysis.members_of(k)) {
         const entity &m = analysis.entity_table[member];
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
@@ -728,7 +727,7 @@ void CLowering::extend_members(uint32_t list)
 }
 
 void CLowering::destroyed_temporary(const SemanticNode &n, uint32_t temporary,
-                                    token_index at, uint32_t flag,
+                                    TokenIndex at, uint32_t flag,
                                     uint32_t guard)
 {
     if (!take_extended(n)) {
@@ -758,7 +757,7 @@ void CLowering::destroyed_temporary(const SemanticNode &n, uint32_t temporary,
 /* the automatic variable a return statement's operand copies (a copy
    constructor's call on it, as [class.copy.elision]/1.1 allows to omit),
    0 if it is not one */
-entity_index CLowering::returned_variable(uint32_t operand) const
+EntityIndex CLowering::returned_variable(uint32_t operand) const
 {
     if (!operand)
         return 0;
@@ -789,7 +788,7 @@ entity_index CLowering::returned_variable(uint32_t operand) const
 
 /* [class.copy.elision]/1.1 as clang applies it: every return statement
    names the same variable */
-void CLowering::find_named_return(uint32_t statement, entity_index &found,
+void CLowering::find_named_return(uint32_t statement, EntityIndex &found,
                                   bool &mixed) const
 {
     if (!statement || statement >= analysis.semantics.size())
@@ -799,7 +798,7 @@ void CLowering::find_named_return(uint32_t statement, entity_index &found,
         n.kind > SemanticNode::Kind::null_statement)
         return;
     if (n.kind == SemanticNode::Kind::return_statement) {
-        entity_index e = returned_variable(n.a);
+        EntityIndex e = returned_variable(n.a);
         if (!e || (found && found != e))
             mixed = true;
         found = e;
@@ -831,8 +830,8 @@ void CLowering::find_named_return(uint32_t statement, entity_index &found,
    address, or [impl.clang] for one passed as C's struct the bytes of a
    temporary, which the caller does not destroy (the function called
    does: destroyed_by_callee) */
-uint32_t CLowering::class_argument(uint32_t argument, qualified_type parameter,
-                                   token_index at)
+uint32_t CLowering::class_argument(uint32_t argument, QualifiedType parameter,
+                                   TokenIndex at)
 {
     if (passed_indirectly(parameter))
         return indirect_argument(argument, parameter, at);
@@ -857,7 +856,7 @@ uint32_t CLowering::class_argument(uint32_t argument, qualified_type parameter,
    ([class.temporary]/4; clang's, as Itanium's caller-destroyed rule).
    (construct the temporary, &temporary) */
 uint32_t CLowering::indirect_argument(uint32_t argument,
-                                      qualified_type parameter, token_index at)
+                                      QualifiedType parameter, TokenIndex at)
 {
     /* a placement argument kept for the deallocation function: its temporary */
     for (size_t i = 0; i < saved_arguments.size(); i++)
@@ -984,7 +983,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
         return fail("a temporary bound to a reference of static storage", n.at);
     if (static_owner && extends_to_static_owner(static_root, n))
         return static_temporary(n, pointer);
-    entity_index cls = record(bound.type).entity;
+    EntityIndex cls = record(bound.type).entity;
     if (record(bound.type).kind == type::Kind::ClassType &&
         (analysis.entity_table[cls].details().destructor ||
          (built_in_place(bound.type) &&
@@ -1005,7 +1004,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
             return 0;
         return address_of(held, pointer);
     }
-    qualified_type element;
+    QualifiedType element;
     if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element)) {
         /* [class.temporary]/4: an array whose elements have destructors,
@@ -1033,7 +1032,7 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
                                      cc::AstQualifiedType pointer)
 {
     const SemanticNode &bound = node(n.a);
-    qualified_type element;
+    QualifiedType element;
     if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element))
         return fail("a static reference to an array temporary with "
@@ -1048,7 +1047,7 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
         return 0;
     uint32_t address = address_of(c_variable(c, s, t), pointer);
     if (record(bound.type).kind == type::Kind::ClassType) {
-        entity_index destructor =
+        EntityIndex destructor =
             analysis.entity_table[record(bound.type).entity]
                 .details()
                 .destructor;
@@ -1116,7 +1115,7 @@ bool CLowering::constant_extended_temporary(uint32_t binding) const
     if (r.kind == type::Kind::ClassType &&
         analysis.entity_table[r.entity].details().destructor)
         return false;
-    qualified_type element;
+    QualifiedType element;
     if (r.kind == type::Kind::array && element_destructor(bound.type, element))
         return false;
     return constant_initializer(prvalue);
@@ -1142,13 +1141,13 @@ uint32_t CLowering::temporary_of_member(uint32_t glvalue) const
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
-uint32_t CLowering::extended_member_data(entity_index e, uint32_t binding,
+uint32_t CLowering::extended_member_data(EntityIndex e, uint32_t binding,
                                          uint32_t whole)
 {
     const SemanticNode &n = node(binding);
     const SemanticNode &bound = node(whole);
     cc::AstQualifiedType t =
-        type(qualified_type::make(bound.type.unqualified(), cv_none), n.at);
+        type(QualifiedType::make(bound.type.unqualified(), cv_none), n.at);
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -1174,7 +1173,7 @@ uint32_t CLowering::extended_member_data(entity_index e, uint32_t binding,
     return address_of(object, type(n.type, n.at));
 }
 
-uint32_t CLowering::extended_temporary_data(entity_index e, uint32_t binding)
+uint32_t CLowering::extended_temporary_data(EntityIndex e, uint32_t binding)
 {
     const SemanticNode &n = node(binding);
     if (uint32_t whole = temporary_of_member(n.a))
@@ -1184,7 +1183,7 @@ uint32_t CLowering::extended_temporary_data(entity_index e, uint32_t binding)
         prvalue = cast_temporary(n.a, materialized);
     const SemanticNode &bound = node(prvalue);
     /* (the cast's type, of the first reference it was bound to) */
-    qualified_type referred = n.type;
+    QualifiedType referred = n.type;
     if (materialized)
         referred = node(materialized).type;
     const struct type &rt = record(referred);
@@ -1198,7 +1197,7 @@ uint32_t CLowering::extended_temporary_data(entity_index e, uint32_t binding)
     if (has_mutable_subobject(bound.type))
         cv = {};
     cc::AstQualifiedType t =
-        type(qualified_type::make(bound.type.unqualified(), cv), n.at);
+        type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
             return address_of(c_variable(c, made.symbol, made.type),
@@ -1221,7 +1220,7 @@ uint32_t CLowering::extended_temporary_data(entity_index e, uint32_t binding)
 
 /* the object a reference of static storage duration names when it extends
    a constant temporary (its _ZGR symbol), or 0 */
-uint32_t CLowering::extended_temporary_object(entity_index e)
+uint32_t CLowering::extended_temporary_object(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
     if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
@@ -1279,10 +1278,10 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
            for an unnamed bit-field, which is no element ([class.bit]/2) */
         OwnedArray<uint32_t> values;
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-        entity_index ce = record(n.type).entity;
+        EntityIndex ce = record(n.type).entity;
         const entity &x = analysis.entity_table[ce];
         class_type(ce, n.at);
-        entity_index complete = vptr_class;
+        EntityIndex complete = vptr_class;
         uint64_t at = vptr_offset;
         bool data_only = data_initialized == ce;
         data_initialized = 0;
@@ -1311,7 +1310,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         for (uint32_t i = 0, item = 0; item < n.count; i++) {
             if (i >= x.member_count)
                 return fail("an initializer for no member", n.at);
-            entity_index member = analysis.class_members[x.first_member + i];
+            EntityIndex member = analysis.class_members[x.first_member + i];
             /* the padding fields before it (class_type); a primary base's
                field is first, whatever its place among the bases */
             while (values.size() <= c_fields[member])
@@ -1319,7 +1318,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
             if (!analysis.initializer_member(member))
                 continue;
             const entity &m = analysis.entity_table[member];
-            entity_index data_of = 0;
+            EntityIndex data_of = 0;
             if (tail_reused[member]) {
                 /* its value is an initializer of the struct the field
                    has, which only a list can be retyped to */
@@ -1373,7 +1372,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         /* the members C zero-fills: a pointer to data member's null value
            is not zero bits ([abi:data-member-pointers]) */
         if (holds_data_member_pointer(n.type)) {
-            for (entity_index member : analysis.members_of(x)) {
+            for (EntityIndex member : analysis.members_of(x)) {
                 if (c_fields[member] >= values.size() &&
                     holds_data_member_pointer(
                         analysis.entity_table[member].type))

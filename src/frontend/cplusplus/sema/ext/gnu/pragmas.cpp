@@ -26,13 +26,13 @@ namespace cplusplus
 
 /* the string of push_macro("X") and pop_macro("X"), as an identifier */
 static bool pragma_macro_name(Preprocessor &p, const PreprocessingToken *t,
-                              size_t count, source_location at,
+                              size_t count, SourceLocation at,
                               OwnedBuffer &name)
 {
     if (count < 4 ||
-        !is_operator(t[1], preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+        !is_operator(t[1], PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
         !is_string_literal(t[2]) ||
-        !is_operator(t[3], preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+        !is_operator(t[3], PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
         !p.string_contents(t[2], name)) {
         OwnedBuffer which;
         p.files.spelling(t[0], which.get());
@@ -56,8 +56,7 @@ void Preprocessor::pragma_message(const PreprocessingToken *t, size_t count,
 {
     size_t i = 1;
     bool parenthesized =
-        i < count &&
-        is_operator(t[i], preprocessing_op_or_punc::LEFT_PARENTHESIS);
+        i < count && is_operator(t[i], PreprocessingOpOrPunc::LEFT_PARENTHESIS);
     if (parenthesized)
         i++;
     OwnedBuffer message, piece;
@@ -70,7 +69,7 @@ void Preprocessor::pragma_message(const PreprocessingToken *t, size_t count,
     if (!strings ||
         (parenthesized &&
          (i >= count ||
-          !is_operator(t[i], preprocessing_op_or_punc::RIGHT_PARENTHESIS)))) {
+          !is_operator(t[i], PreprocessingOpOrPunc::RIGHT_PARENTHESIS)))) {
         diagnostics.issue(DiagnosticId::err_pragma_message_malformed,
                           location_of(t, count, i, directive_end))
             << kind;
@@ -85,7 +84,7 @@ void Preprocessor::pragma_message(const PreprocessingToken *t, size_t count,
 /* true if the pragma is one of these */
 bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
 {
-    source_location at = t[0].location;
+    SourceLocation at = t[0].location;
     if (spelled_as(files, t[0], "once") &&
         behavior.has(Extension::gnu_pragmas)) {
         if (inclusions.size() <= 1)
@@ -156,12 +155,11 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
         if (count > 2 && is_string_literal(t[2]) &&
             t[2].prefix == EncodingPrefix::None)
             files.spelling(t[2], header.get());
-        else if (count > 2 &&
-                 is_operator(t[2], preprocessing_op_or_punc::LESS)) {
+        else if (count > 2 && is_operator(t[2], PreprocessingOpOrPunc::LESS)) {
             size_t i = 3;
             common::buffer_append(header.get(), "<", 1);
             for (; i < count &&
-                   !is_operator(t[i], preprocessing_op_or_punc::GREATER);
+                   !is_operator(t[i], PreprocessingOpOrPunc::GREATER);
                  i++)
                 files.spelling(t[i], header.get());
             common::buffer_append(header.get(), ">", 1);

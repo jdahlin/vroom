@@ -25,19 +25,19 @@ namespace cplusplus
 /* the member `name` of class c or of its base classes
    ([class.member.lookup]): added to found, its subobject's offset in c to
    offset.  False for a virtual base, whose offset is not one of the class */
-bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
-                                        uint64_t at,
-                                        OwnedArray<entity_index> &found,
-                                        uint64_t &offset)
+bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
+                                       uint64_t at,
+                                       OwnedArray<EntityIndex> &found,
+                                       uint64_t &offset)
 {
-    entity_index member = declared_in(c, name, LookupFilter::Any);
+    EntityIndex member = declared_in(c, name, LookupFilter::Any);
     if (member) {
         found.append(member);
         offset = at;
         return true;
     }
     const entity &x = entity_table[c];
-    for (entity_index base_index : bases_of(x)) {
+    for (EntityIndex base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
         const struct type &t = type_table[b.type.unqualified()];
         if (b.virtual_base || t.kind != type::Kind::ClassType ||
@@ -53,8 +53,7 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
    object of the type.  A member of a virtual base, or one found in more
    than one base subobject, is not handled yet; a template's own operand is
    dependent, analysed when it is instantiated */
-analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
-                                                ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     if (depends_on_template_parameter(t))
@@ -65,21 +64,21 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
     /* node[4 .. child_count - 1): the member-designator */
     for (uint32_t i = 4; i + 1 < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(preprocessing_op_or_punc::DOT))
+        if (c.is(PreprocessingOpOrPunc::DOT))
             continue;
         const struct type record = type_table[t.unqualified()];
-        if (c.is(preprocessing_op_or_punc::LEFT_BRACKET)) {
+        if (c.is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
             if (record.kind != type::Kind::array)
                 return ill_formed(n,
                                   "a subscript in the member-designator "
                                   "shall designate an array element",
                                   "ext.gnu");
             ExpressionMeaning e;
-            analysis_result r = expression(n[++i], e);
-            if (r == analysis_result::WellFormed)
+            AnalysisResult r = expression(n[++i], e);
+            if (r == AnalysisResult::WellFormed)
                 r = operand_value(n, e);
             bool constant = false;
-            if (r == analysis_result::WellFormed && is_integral(e.type))
+            if (r == AnalysisResult::WellFormed && is_integral(e.type))
                 VTRY_SET(r, integral_constant_expression(n, e, constant));
             if (!constant)
                 return not_supported_because(
@@ -98,7 +97,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
-        OwnedArray<entity_index> found;
+        OwnedArray<EntityIndex> found;
         uint64_t base_offset = 0;
         if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
                              found, base_offset) ||
@@ -107,7 +106,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
                 n, "ext.gnu",
                 "offsetof of a member name not found once in the class and "
                 "its non-virtual bases");
-        entity_index member = found[0];
+        EntityIndex member = found[0];
         offset += base_offset;
         const entity &e = entity_table[member];
         if (e.kind != entity::Kind::variable || !e.nonstatic_member ||
@@ -119,7 +118,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
         /* [class.union.anon]/1: a member of an anonymous union is one of the
            class whose member its unnamed object is, at that object's offset
            (and so on, outwards) */
-        entity_index member_of = e.enclosing;
+        EntityIndex member_of = e.enclosing;
         while (entity_table[member_of].details().anonymous_object) {
             const entity &object = entity_table
                 [entity_table[member_of].details().anonymous_object];
@@ -130,7 +129,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
     }
     m = integer_constant(FundamentalType::unsigned_long_int, offset,
                          n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

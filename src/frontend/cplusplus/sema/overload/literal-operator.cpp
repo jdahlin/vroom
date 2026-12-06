@@ -34,8 +34,8 @@ void suffix_after_quote(const OwnedBuffer &spelling, OwnedBuffer &suffix)
 
 } // namespace
 
-uint32_t semantic_analysis::literal_operator_name(const char *suffix,
-                                                  size_t length)
+uint32_t SemanticAnalysis::literal_operator_name(const char *suffix,
+                                                 size_t length)
 {
     OwnedBuffer rest;
     common::buffer_string_append(rest.get(), "\"\"");
@@ -50,8 +50,8 @@ uint32_t semantic_analysis::literal_operator_name(const char *suffix,
  *         operator string-literal identifier
  *         operator user-defined-string-literal
  */
-analysis_result semantic_analysis::literal_operator_id(LiteralOperatorId id,
-                                                       DeclaratorMeaning &m)
+AnalysisResult SemanticAnalysis::literal_operator_id(LiteralOperatorId id,
+                                                     DeclaratorMeaning &m)
 {
     OwnedBuffer suffix;
     if (id.suffix_identifier().is_identifier()) {
@@ -87,11 +87,11 @@ analysis_result semantic_analysis::literal_operator_id(LiteralOperatorId id,
     m.literal_operator = true;
     tokens.name_token(m.id,
                       literal_operator_name(suffix.data(), suffix.size()));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
-                                                                entity_index f)
+AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
+                                                              EntityIndex f)
 {
     const entity &x = entity_table[f];
     /* [over.literal]/2: "A declaration whose declarator-id is a
@@ -127,8 +127,8 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
     /* [over.literal]/5: a literal operator template specialization has an
        empty parameter-declaration-clause */
     if (x.instantiation && !function.parameter_count)
-        return analysis_result::WellFormed;
-    CheckedSpan<const qualified_type> parameters =
+        return AnalysisResult::WellFormed;
+    CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
     auto character = [](FundamentalType t) {
         return t == FundamentalType::char_ || t == FundamentalType::wchar_t_ ||
@@ -136,7 +136,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
                t == FundamentalType::char16_t_ ||
                t == FundamentalType::char32_t_;
     };
-    auto const_character_pointer = [&](qualified_type t) -> FundamentalType {
+    auto const_character_pointer = [&](QualifiedType t) -> FundamentalType {
         const struct type &p = type_table[t.unqualified()];
         if (p.kind != type::Kind::Pointer || p.operand.cv() != cv_const)
             return FundamentalType::none;
@@ -163,7 +163,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
                           "one of the parameter-declaration-clauses of "
                           "[over.literal]/3",
                           "over.literal");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -175,8 +175,8 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
  * ([basic.lookup.unqual]).  Let S be the set of declarations found by this
  * lookup.  S shall not be empty."
  */
-analysis_result semantic_analysis::user_defined_literal(token_index t,
-                                                        ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
+                                                      ExpressionMeaning &m)
 {
     const Token &k = tokens[t];
     if (operators_held)
@@ -204,7 +204,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             current_declaration, "lex.ext",
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
-    OwnedArray<entity_index> declared;
+    OwnedArray<EntityIndex> declared;
     LookupResult found = with_value(collected_names, &declared, [&] {
         return lookup_unqualified(name, LookupFilter::Any);
     });
@@ -215,11 +215,11 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
     /* [namespace.udir]/6: literal operators of several namespaces (std's
        string_literals and chrono_literals operator""s, nominated by using
        namespace std) are one overload set */
-    OwnedArray<entity_index> set;
+    OwnedArray<EntityIndex> set;
     bool several =
         !lookup_horizon && functions_of_several_namespaces(found, declared);
     if (several) {
-        for (entity_index d : declared)
+        for (EntityIndex d : declared)
             overload_set(d, set);
         /* [over.match.best]/3: two functions of the same parameters (of
            different namespaces) are equally good for every literal: the
@@ -239,7 +239,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         found = LookupResult();
         found.entity = set[0];
     }
-    entity_index held_templates = 0;
+    EntityIndex held_templates = 0;
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
             return not_supported_because(
@@ -263,9 +263,9 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         overload_set(found.entity, set);
     }
     OwnedArray<ExpressionMeaning> arguments;
-    entity_index chosen = 0;
+    EntityIndex chosen = 0;
     auto with_parameter = [&](FundamentalType p) {
-        for (entity_index f : set) {
+        for (EntityIndex f : set) {
             const struct type &ft =
                 type_table[entity_table[f].type.unqualified()];
             if (ft.parameter_count == 1 &&
@@ -273,7 +273,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                     entity_table[f].type.unqualified())[0]) == p)
                 return f;
         }
-        return entity_index{};
+        return EntityIndex{};
     };
     if (numeric) {
         /* [lex.ext]/3: "If L is a user-defined-integer-literal, let n be the
@@ -308,13 +308,13 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
            form operator "" X("n")" */
-        entity_index raw = {};
-        for (entity_index f : set) {
+        EntityIndex raw = {};
+        for (EntityIndex f : set) {
             const struct type &ft =
                 type_table[entity_table[f].type.unqualified()];
             if (ft.parameter_count != 1)
                 continue;
-            const qualified_type p0 =
+            const QualifiedType p0 =
                 type_table.parameters(entity_table[f].type.unqualified())[0];
             const struct type &pr = type_table[p0.unqualified()];
             if (pr.kind == type::Kind::Pointer && pr.operand.cv() == cv_const &&
@@ -322,10 +322,10 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                 raw = f;
         }
         if (raw && !with_parameter(FundamentalType::unsigned_long_long_int)) {
-            const qualified_type element = qualified_type::make(
+            const QualifiedType element = QualifiedType::make(
                 type_table.fundamental(FundamentalType::char_), cv_const);
             ExpressionMeaning str;
-            str.type = qualified_type::make(
+            str.type = QualifiedType::make(
                 type_table.array_of(element, static_cast<uint64_t>(length) + 1),
                 cv_none);
             str.category = ValueCategory::Lvalue;
@@ -334,9 +334,9 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                 SemanticNode::Kind::predefined_name, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
-            analysis_result rr =
+            AnalysisResult rr =
                 call_function(current_declaration, t, raw, arguments, m);
-            if (rr == analysis_result::WellFormed)
+            if (rr == AnalysisResult::WellFormed)
                 used(t, raw);
             return rr;
         }
@@ -371,16 +371,16 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         } else if (held_templates) {
             /* [lex.ext]/3: a numeric literal operator template:
                operator "" X<'c1', 'c2', ...>() */
-            OwnedArray<template_ref> group;
+            OwnedArray<TemplateRef> group;
             function_template_overloads(held_templates, group);
             if (group.size() != 1)
                 return not_supported_because(
                     current_declaration, "lex.ext",
                     "a numeric literal operator template with more than one "
                     "overload");
-            template_ref ft = group[0];
+            TemplateRef ft = group[0];
             OwnedArray<TemplateArgument> chars;
-            qualified_type char_type = qualified_type::make(
+            QualifiedType char_type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::char_), cv_none);
             for (auto entry : common::vspan(s, length)) {
                 if (entry == '\'')
@@ -445,9 +445,9 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         chosen = set[index];
     }
     /* the call's node is the literal's own: its first token */
-    analysis_result r =
+    AnalysisResult r =
         call_function(current_declaration, t, chosen, arguments, m);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;
 }
@@ -459,11 +459,11 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
  * form operator "" X(fL)".  The argument is a constant when a double holds
  * fL exactly (as the analysis keeps a long double literal).
  */
-analysis_result semantic_analysis::floating_literal_call(token_index t,
-                                                         const char *s,
-                                                         size_t length,
-                                                         entity_index chosen,
-                                                         ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
+                                                       const char *s,
+                                                       size_t length,
+                                                       EntityIndex chosen,
+                                                       ExpressionMeaning &m)
 {
     OwnedBuffer digits;
     for (auto entry : common::vspan(s, length))
@@ -478,7 +478,7 @@ analysis_result semantic_analysis::floating_literal_call(token_index t,
                                      "a user-defined floating literal whose "
                                      "value a double does not hold");
     ExpressionMeaning argument;
-    argument.type = qualified_type::make(
+    argument.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::long_double), cv_none);
     argument.category = ValueCategory::Prvalue;
     argument.evaluation = constness::Constant;
@@ -488,9 +488,9 @@ analysis_result semantic_analysis::floating_literal_call(token_index t,
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */
-    analysis_result r =
+    AnalysisResult r =
         call_function(current_declaration, t, chosen, arguments, m);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;
 }

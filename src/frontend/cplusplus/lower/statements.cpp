@@ -143,7 +143,7 @@ void CLowering::initialized_declaration(const SemanticNode &n,
         /* (a pointer to member is an offset or a function pair in C, which
            keeps no array type: the bounds of its member's are evaluated
            apart) */
-        qualified_type t = declared.type;
+        QualifiedType t = declared.type;
         while (record(t).kind == type::Kind::Pointer ||
                record(t).kind == type::Kind::array ||
                record(t).kind == type::Kind::LvalueReference ||
@@ -160,7 +160,7 @@ void CLowering::initialized_declaration(const SemanticNode &n,
         }
         return;
     }
-    entity_index outer_declaring = declaring;
+    EntityIndex outer_declaring = declaring;
     declaring = n.entity_a();
     initialized_variable(n, out);
     declaring = outer_declaring;
@@ -168,12 +168,12 @@ void CLowering::initialized_declaration(const SemanticNode &n,
 
 /* [class.copy.elision]/1.1 elides the copy of a return only: leaving the
    variable's scope otherwise destroys it ([stmt.jump]/2, [except.ctor]/1) */
-void CLowering::named_return_cleanup(entity_index e, token_index at,
+void CLowering::named_return_cleanup(EntityIndex e, TokenIndex at,
                                      OwnedArray<uint32_t> &out)
 {
     const entity &x = analysis.entity_table[e];
-    qualified_type element;
-    entity_index destructor = element_destructor(x.type, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(x.type, element);
     if (element_count(x.type, element))
         return;
     cc::AstQualifiedType vp = pointer_to(void_type), t = type(x.type, at);
@@ -198,10 +198,10 @@ void CLowering::named_return_cleanup(entity_index e, token_index at,
 void CLowering::initialized_variable(const SemanticNode &n,
                                      OwnedArray<uint32_t> &out)
 {
-    entity_index e = n.entity_a();
+    EntityIndex e = n.entity_a();
     const entity &x = analysis.entity_table[e];
-    qualified_type object;
-    entity_index destructor = element_destructor(x.type, object);
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(x.type, object);
     if (n.b && x.automatic &&
         node(n.b).kind == SemanticNode::Kind::bind_reference) {
         /* [class.temporary]/6: "The temporary object to which the
@@ -309,7 +309,7 @@ uint32_t CLowering::loop_body(uint32_t n, bool is_switch)
  * A condition's temporaries are those of its full-expression.
  */
 uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
-                         uint32_t body_node, token_index at)
+                         uint32_t body_node, TokenIndex at)
 {
     bool declares = cond_node && node(cond_node).kind ==
                                      SemanticNode::Kind::condition_declaration;
@@ -374,7 +374,7 @@ uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
 /* the glvalue a constexpr reference variable e is bound to, when it is an
    object of static storage duration (an address the linker resolves); 0
    otherwise */
-uint32_t CLowering::constant_reference_referent(entity_index e) const
+uint32_t CLowering::constant_reference_referent(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
@@ -648,12 +648,12 @@ bool CLowering::constant_initializer(uint32_t n) const
     case SemanticNode::Kind::member_pointer:
     /* [ext:clang_source_location] a number, or the address of data of
        its own (source_location) */
-    case SemanticNode::Kind::source_location:
+    case SemanticNode::Kind::SourceLocation:
         return true;
     case SemanticNode::Kind::conversion: {
         if (address_constant(n))
             return true;
-        entity_index member = 0;
+        EntityIndex member = 0;
         int64_t adjustment = 0;
         if (member_pointer_value(n, member, adjustment))
             return true;
@@ -698,7 +698,7 @@ bool CLowering::constant_initializer(uint32_t n) const
    static one's symbol holds its initializer */
 uint32_t CLowering::declaration(const SemanticNode &n)
 {
-    entity_index e = n.entity_a();
+    EntityIndex e = n.entity_a();
     const entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, n.at);
     if (!s)
@@ -874,7 +874,7 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
     path.resize(mark);
 }
 
-bool CLowering::in_label_scope(uint32_t identifier, entity_index e) const
+bool CLowering::in_label_scope(uint32_t identifier, EntityIndex e) const
 {
     for (size_t i = 0; i + 1 < label_paths.size();) {
         uint32_t count = label_paths[i + 1];
@@ -924,7 +924,7 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     OwnedBuffer pool;
     OwnedArray<size_t> ends; /* where each string ends, from 0 */
     ends.append(0);
-    auto written = [&](token_index t, bool characters) {
+    auto written = [&](TokenIndex t, bool characters) {
         if (characters)
             gnu_asm_string_value(tokens, t, pool);
         else if (t)
@@ -934,7 +934,7 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     written(n.at, true);
     for (uint32_t i = 0; i < n.count; i++) {
         const SemanticNode &o = node(items[i]);
-        written(static_cast<token_index>(o.b), false);
+        written(static_cast<TokenIndex>(o.b), false);
         written(o.at, true);
         const struct type &t = record(o.type);
         /* ([ext:gnu_asm_statements] a class or vector operand, as C's: in a register
@@ -949,7 +949,7 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
                         o.at);
     }
     for (uint32_t i = 0; i < n.c; i++)
-        written(token_index{clobbers[i]}, true);
+        written(TokenIndex{clobbers[i]}, true);
     auto text = [&](size_t index) {
         cc::AstBuilderAsmText t;
         t.text = pool.data() + ends[index];
@@ -1044,9 +1044,9 @@ uint32_t CLowering::statement(uint32_t index)
     case SemanticNode::Kind::declarations:
         return scoped_block(n, 0);
     case SemanticNode::Kind::expression_statement: {
-        if ((n.d == semantic_analysis::complete_object_only &&
+        if ((n.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
-            (n.d != semantic_analysis::complete_object_only &&
+            (n.d != SemanticAnalysis::complete_object_only &&
              structor_variant == 3))
             /* [class.base.init]/7: a virtual base is initialized by the
                most derived class's constructor alone (and destroyed by its

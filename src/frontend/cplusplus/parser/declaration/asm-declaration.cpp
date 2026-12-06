@@ -13,25 +13,25 @@
 namespace cplusplus
 {
 
-node_index Parser::asm_declaration()
+NodeIndex Parser::asm_declaration()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(standard_keyword::asm_))
+    if (!accept(StandardKeyword::asm_))
         return expected("'asm'", "dcl.asm");
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after asm", "dcl.asm");
     if (peek().literal != LiteralKind::StringLiteral)
         return expected("a string-literal", "dcl.asm");
     add_token();
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' after the string-literal", "dcl.asm");
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the asm-declaration", "dcl.asm");
-    return finish_node(syntax_kind::asm_declaration, mark, first);
+    return finish_node(SyntaxKind::asm_declaration, mark, first);
 }
 
 } // namespace cplusplus

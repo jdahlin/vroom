@@ -19,7 +19,7 @@ namespace cplusplus
    ([ext:microsoft_invalid_paste]: a warning) */
 bool Preprocessor::concatenate(PreprocessingToken &left,
                                const PreprocessingToken &right,
-                               source_location at)
+                               SourceLocation at)
 {
     if (right.kind == PreprocessingTokenKind::Placemarker)
         return true;

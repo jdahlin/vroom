@@ -108,70 +108,70 @@ static_assert(keyword_count < keyword_slot_count);
 constexpr KeywordIndex keyword_slots = make_keyword_index();
 
 /* clang's KeywordStatus, in its order: the strongest condition wins */
-enum class keyword_status { Unknown, Disabled, Future, Extension, Enabled };
+enum class KeywordStatus { Unknown, Disabled, Future, Extension, Enabled };
 
-keyword_status flag_status(const ImplementationDefinedBehavior &b,
-                           KeywordFlag flag)
+KeywordStatus flag_status(const ImplementationDefinedBehavior &b,
+                          KeywordFlag flag)
 {
     switch (flag) {
     case KeywordFlag::Keycxx:
     case KeywordFlag::OperatorName:
     case KeywordFlag::Boolsupport:
     case KeywordFlag::Wcharsupport:
-        return keyword_status::Enabled;
+        return KeywordStatus::Enabled;
     case KeywordFlag::Keycxx11:
         if (b.has(LanguageFeature::cplusplus_11_keywords))
-            return keyword_status::Enabled;
-        return keyword_status::Future;
+            return KeywordStatus::Enabled;
+        return KeywordStatus::Future;
     case KeywordFlag::Keycxx20:
         if (b.has(LanguageFeature::cplusplus_20_keywords))
-            return keyword_status::Enabled;
-        return keyword_status::Future;
+            return KeywordStatus::Enabled;
+        return KeywordStatus::Future;
     case KeywordFlag::Keycoroutines:
         if (b.has(LanguageFeature::cplusplus_20_keywords))
-            return keyword_status::Enabled;
-        return keyword_status::Unknown;
+            return KeywordStatus::Enabled;
+        return KeywordStatus::Unknown;
     case KeywordFlag::Keygnu:
         if (b.gnu_extensions)
-            return keyword_status::Extension;
-        return keyword_status::Unknown;
+            return KeywordStatus::Extension;
+        return KeywordStatus::Unknown;
     case KeywordFlag::Keyms:
         if (b.microsoft_extensions)
-            return keyword_status::Extension;
-        return keyword_status::Unknown;
+            return KeywordStatus::Extension;
+        return KeywordStatus::Unknown;
     case KeywordFlag::Keymscompat:
         if (b.microsoft_compatibility)
-            return keyword_status::Enabled;
-        return keyword_status::Unknown;
+            return KeywordStatus::Enabled;
+        return KeywordStatus::Unknown;
     case KeywordFlag::Char8support:
         if (b.char8_t_keyword)
-            return keyword_status::Enabled;
+            return KeywordStatus::Enabled;
         if (b.has(LanguageFeature::char8_t_type))
-            return keyword_status::Unknown;
-        return keyword_status::Future;
+            return KeywordStatus::Unknown;
+        return KeywordStatus::Future;
     default:
         /* KEYC99, KEYC23, KEYNOCXX (C only), KEYMODULES (clang makes import
            and module identifiers and handles them in phase 4), HALFSUPPORT
            (OpenCL), KEYNOMS18 (only disables) and the other languages' */
-        return keyword_status::Unknown;
+        return KeywordStatus::Unknown;
     }
 }
 
-keyword_status keyword_status_of(const ImplementationDefinedBehavior &b,
-                                 Flags<KeywordFlag> flags)
+KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
+                                Flags<KeywordFlag> flags)
 {
     if (flags == KeywordFlag::Keyall)
-        return keyword_status::Enabled;
-    keyword_status status = keyword_status::Unknown;
+        return KeywordStatus::Enabled;
+    KeywordStatus status = KeywordStatus::Unknown;
     for (Flags<KeywordFlag> f = flags; f; f -= f.lowest()) {
-        keyword_status s = flag_status(b, f.lowest());
+        KeywordStatus s = flag_status(b, f.lowest());
         if (s > status)
             status = s;
     }
     if (flags.has(KeywordFlag::Keyall))
-        status = keyword_status::Enabled;
-    if (status == keyword_status::Unknown)
-        return keyword_status::Disabled;
+        status = KeywordStatus::Enabled;
+    if (status == KeywordStatus::Unknown)
+        return KeywordStatus::Disabled;
     return status;
 }
 
@@ -194,9 +194,9 @@ VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
             if (keyword.flags.has(KeywordFlag::OperatorName) &&
                 !behavior.operator_names)
                 return -1;
-            keyword_status status = keyword_status_of(behavior, keyword.flags);
-            if (status == keyword_status::Enabled ||
-                status == keyword_status::Extension)
+            KeywordStatus status = keyword_status_of(behavior, keyword.flags);
+            if (status == KeywordStatus::Enabled ||
+                status == KeywordStatus::Extension)
                 return index;
             /* [ext:microsoft_declspec] clang's DeclSpecKeyword (-fms-extensions
                or -fdeclspec): __declspec has no flag in TokenKinds.def */
@@ -238,16 +238,16 @@ VPRIV int keyword_table_size()
 }
 
 VPRIV bool keyword_is_alternative_representation(int keyword,
-                                                 preprocessing_op_or_punc *op)
+                                                 PreprocessingOpOrPunc *op)
 {
     if (!keyword_descriptions[keyword].flags.has(KeywordFlag::OperatorName))
         return false;
-    for (int i = 0; i < static_cast<int>(preprocessing_op_or_punc::Count); i++)
+    for (int i = 0; i < static_cast<int>(PreprocessingOpOrPunc::Count); i++)
         if (!strcmp(preprocessing_op_or_punc_clang_name(
-                        static_cast<preprocessing_op_or_punc>(i)),
+                        static_cast<PreprocessingOpOrPunc>(i)),
                     keyword_descriptions[keyword].clang_name)) {
             *op = preprocessing_op_or_punc_primary(
-                static_cast<preprocessing_op_or_punc>(i));
+                static_cast<PreprocessingOpOrPunc>(i));
             return true;
         }
     return false;

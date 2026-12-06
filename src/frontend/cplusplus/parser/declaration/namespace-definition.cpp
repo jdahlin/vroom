@@ -29,21 +29,21 @@
 namespace cplusplus
 {
 
-node_index Parser::namespace_definition()
+NodeIndex Parser::namespace_definition()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    bool inline_ = accept(standard_keyword::inline_);
+    TokenIndex first = position;
+    bool inline_ = accept(StandardKeyword::inline_);
     add_token(); /* namespace */
-    token_index attributes_at = position;
-    node_index attributes = attribute_specifier_seq();
+    TokenIndex attributes_at = position;
+    NodeIndex attributes = attribute_specifier_seq();
     if (failed())
         return 0;
-    if (at(standard_keyword::Extension))
+    if (at(StandardKeyword::Extension))
         return beyond_this_step();
-    syntax_kind kind = syntax_kind::unnamed_namespace_definition;
+    SyntaxKind kind = SyntaxKind::unnamed_namespace_definition;
     unsigned entered = 0;
-    if (at_identifier() && at(preprocessing_op_or_punc::COLON_COLON, 1)) {
+    if (at_identifier() && at(PreprocessingOpOrPunc::COLON_COLON, 1)) {
         if (attributes)
             return violates("no attribute-specifier-seq in a "
                             "nested-namespace-definition",
@@ -54,13 +54,13 @@ node_index Parser::namespace_definition()
         if (inline_)
             return expected("no 'inline' before a nested-namespace-definition",
                             "namespace.def");
-        kind = syntax_kind::nested_namespace_definition;
+        kind = SyntaxKind::nested_namespace_definition;
         size_t enclosing_mark = begin_node();
-        token_index enclosing_first = position;
+        TokenIndex enclosing_first = position;
         unsigned names_in_specifier = 0;
         for (;;) {
             bool inline_part = false;
-            if (names_in_specifier && at(standard_keyword::inline_)) {
+            if (names_in_specifier && at(StandardKeyword::inline_)) {
                 add_token();
                 inline_part = true;
             }
@@ -70,23 +70,23 @@ node_index Parser::namespace_definition()
             entered++;
             add_token();
             names_in_specifier++;
-            if (!at(preprocessing_op_or_punc::COLON_COLON))
+            if (!at(PreprocessingOpOrPunc::COLON_COLON))
                 break;
-            if (!at_identifier(1) && !at(standard_keyword::inline_, 1))
+            if (!at_identifier(1) && !at(StandardKeyword::inline_, 1))
                 return expected("an identifier after '::'", "namespace.def");
             /* the last identifier is the nested-namespace-definition's:
                the specifier is what comes before its '::' */
-            bool last = at_identifier(1) &&
-                        !at(preprocessing_op_or_punc::COLON_COLON, 2);
-            if (at(standard_keyword::inline_, 1))
+            bool last =
+                at_identifier(1) && !at(PreprocessingOpOrPunc::COLON_COLON, 2);
+            if (at(StandardKeyword::inline_, 1))
                 last = at_identifier(2) &&
-                       !at(preprocessing_op_or_punc::COLON_COLON, 3);
+                       !at(PreprocessingOpOrPunc::COLON_COLON, 3);
             if (last) {
                 if (names_in_specifier > 1)
-                    finish_node(syntax_kind::enclosing_namespace_specifier,
+                    finish_node(SyntaxKind::enclosing_namespace_specifier,
                                 enclosing_mark, enclosing_first);
                 add_token(); /* :: */
-                bool inline_last = accept(standard_keyword::inline_);
+                bool inline_last = accept(StandardKeyword::inline_);
                 names.enter_namespace(tokens.identifier(position), inline_last);
                 entered++;
                 add_token();
@@ -95,7 +95,7 @@ node_index Parser::namespace_definition()
             add_token(); /* :: */
         }
     } else if (at_identifier()) {
-        kind = syntax_kind::named_namespace_definition;
+        kind = SyntaxKind::named_namespace_definition;
         names.enter_namespace(tokens.identifier(position), inline_);
         entered++;
         add_token();
@@ -105,13 +105,13 @@ node_index Parser::namespace_definition()
     }
     /* [ext.gnu] GCC's attributes of a namespace follow its name
        (namespace std __attribute__ ((__visibility__ ("default"))) { ...) */
-    if (kind == syntax_kind::nested_namespace_definition && at_gnu_attribute())
+    if (kind == SyntaxKind::nested_namespace_definition && at_gnu_attribute())
         return violates("no attributes on a nested-namespace-definition",
                         "ext.gnu", position);
     gnu_attributes_opt();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::LEFT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::LEFT_BRACE))
         return expected("'{' to begin the namespace-body", "namespace.def");
     enclosing_braces++;
     declaration_seq(true);
@@ -120,7 +120,7 @@ node_index Parser::namespace_definition()
         names.leave();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
         return expected("'}' to end the namespace-body", "namespace.def");
     return finish_node(kind, mark, first);
 }
@@ -138,43 +138,43 @@ node_index Parser::namespace_definition()
  * becomes a namespace-alias and denotes the namespace denoted by the
  * qualified-namespace-specifier."
  */
-node_index Parser::namespace_alias_definition()
+NodeIndex Parser::namespace_alias_definition()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* namespace */
     uint32_t alias = tokens.identifier(position);
     add_token();
     add_token(); /* = */
     size_t specifier_mark = begin_node();
-    token_index specifier_first = position;
+    TokenIndex specifier_first = position;
     ScopeIndex scope = 0;
     bool known = false;
-    node_index qualifier = nested_name_specifier(&scope, &known);
+    NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.alias");
     ScopeIndex nominated = 0;
-    name_kind kind;
+    NameKind kind;
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
                                       nominated);
     else
         kind = names.lookup_unqualified(tokens.identifier(position), nominated);
-    if (kind != name_kind::NamespaceName)
+    if (kind != NameKind::NamespaceName)
         /* [namespace.alias]/1: a namespace-name is required; a name the
            parser does not know may be a later step's */
         return beyond_this_step();
     add_token();
     if (qualifier)
-        finish_node(syntax_kind::qualified_namespace_specifier, specifier_mark,
+        finish_node(SyntaxKind::qualified_namespace_specifier, specifier_mark,
                     specifier_first);
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the namespace-alias-definition",
                         "namespace.alias");
     names.declare_namespace_alias(alias, nominated);
-    return finish_node(syntax_kind::namespace_alias_definition, mark, first);
+    return finish_node(SyntaxKind::namespace_alias_definition, mark, first);
 }
 
 /*
@@ -187,10 +187,10 @@ node_index Parser::namespace_alias_definition()
  * nominated namespace can be used in the scope in which the using-directive
  * appears after the using-directive."
  */
-node_index Parser::using_directive()
+NodeIndex Parser::using_directive()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
@@ -198,13 +198,13 @@ node_index Parser::using_directive()
     add_token(); /* namespace */
     ScopeIndex scope = 0;
     bool known = false;
-    node_index qualifier = nested_name_specifier(&scope, &known);
+    NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.udir");
     ScopeIndex nominated = 0;
-    name_kind kind;
+    NameKind kind;
     /* [namespace.udir]/1: "During the lookup for a namespace-name or for a
        name in a nested-name-specifier in a using-directive, only namespace
        names are considered" (index, a namespace beside <strings.h>'s
@@ -215,13 +215,13 @@ node_index Parser::using_directive()
     else
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
-    if (kind != name_kind::NamespaceName)
+    if (kind != NameKind::NamespaceName)
         return beyond_this_step();
     add_token();
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the using-directive", "namespace.udir");
     names.use_namespace(nominated);
-    return finish_node(syntax_kind::using_directive, mark, first);
+    return finish_node(SyntaxKind::using_directive, mark, first);
 }
 
 /*
@@ -235,10 +235,10 @@ node_index Parser::using_directive()
  * linkage"; which ones are supported is implementation-defined, a semantic
  * matter.
  */
-node_index Parser::linkage_specification()
+NodeIndex Parser::linkage_specification()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     /* [ext.gnu]: GNU attributes (e.g. __attribute__((visibility("default"))))
        may precede extern "C" in a linkage-specification. */
     if (at_attribute_specifier()) {
@@ -248,20 +248,20 @@ node_index Parser::linkage_specification()
     }
     add_token(); /* extern */
     add_token(); /* string-literal */
-    if (accept(preprocessing_op_or_punc::LEFT_BRACE)) {
+    if (accept(PreprocessingOpOrPunc::LEFT_BRACE)) {
         enclosing_braces++;
         declaration_seq(true);
         enclosing_braces--;
         if (failed())
             return 0;
-        if (!accept(preprocessing_op_or_punc::RIGHT_BRACE))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
             return expected("'}' to end the linkage-specification", "dcl.link");
     } else {
         declaration();
         if (failed())
             return 0;
     }
-    return finish_node(syntax_kind::linkage_specification, mark, first);
+    return finish_node(SyntaxKind::linkage_specification, mark, first);
 }
 
 } // namespace cplusplus

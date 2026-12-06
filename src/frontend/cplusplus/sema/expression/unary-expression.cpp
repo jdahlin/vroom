@@ -27,19 +27,19 @@
 namespace cplusplus
 {
 
-bool semantic_analysis::x86_64_target() const
+bool SemanticAnalysis::x86_64_target() const
 {
     return tokens.files.behavior.va_list_is_array;
 }
 
-uint64_t semantic_analysis::pointer_size() const
+uint64_t SemanticAnalysis::pointer_size() const
 {
     return tokens.files.behavior.long_width / 8;
 }
 
 /* the size in bytes of an object of type t on the target (aarch64 Linux,
    LP64), 0 if t is not a complete object type analysis knows the size of */
-bool semantic_analysis::no_bytes_type(qualified_type t) const
+bool SemanticAnalysis::no_bytes_type(QualifiedType t) const
 {
     while (type_table[t.unqualified()].kind == type::Kind::array &&
            type_table[t.unqualified()].bound_known)
@@ -49,7 +49,7 @@ bool semantic_analysis::no_bytes_type(qualified_type t) const
            entity_table[record.entity].no_bytes;
 }
 
-uint64_t semantic_analysis::size_of_type(qualified_type t) const
+uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
 {
     require_complete(t);
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
@@ -135,13 +135,13 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
 }
 
 /* [ext:clang_vla] */
-bool semantic_analysis::variable_length_array(qualified_type t) const
+bool SemanticAnalysis::variable_length_array(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::array && r.variable_bound;
 }
 
-bool semantic_analysis::has_variable_bound(qualified_type t) const
+bool SemanticAnalysis::has_variable_bound(QualifiedType t) const
 {
     for (;;) {
         const struct type &r = type_table[t.unqualified()];
@@ -161,7 +161,7 @@ bool semantic_analysis::has_variable_bound(qualified_type t) const
             t = r.operand;
             continue;
         case type::Kind::Function: {
-            CheckedSpan<const qualified_type> p =
+            CheckedSpan<const QualifiedType> p =
                 type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
                 if (!parameter_repeats(p, i) && has_variable_bound(p[i]))
@@ -186,8 +186,8 @@ uint64_t power_of_two_at_least(uint64_t n)
 /* [ext:clang_atomic] [impl.clang] _Atomic(T)'s size, or alignment: a T
    of up to 16 bytes is widened to the next power of two, aligned to it
    (C11's atomic types as clang lays them out) */
-uint64_t semantic_analysis::atomic_layout(qualified_type value,
-                                          bool alignment) const
+uint64_t SemanticAnalysis::atomic_layout(QualifiedType value,
+                                         bool alignment) const
 {
     uint64_t size = size_of_type(value);
     if (!size || size > 16) {
@@ -198,7 +198,7 @@ uint64_t semantic_analysis::atomic_layout(qualified_type value,
     return power_of_two_at_least(size);
 }
 
-uint64_t semantic_analysis::alignment_of_type(qualified_type t) const
+uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
 {
     require_complete(t);
     const struct type record = type_table[t.unqualified()];
@@ -242,13 +242,13 @@ uint64_t semantic_analysis::alignment_of_type(qualified_type t) const
  * the alignment requirement of its operand type."  [expr.sizeof]/5 and
  * [expr.alignof]/2: "The result ... is a prvalue of type std::size_t."
  */
-analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
-                                           ExpressionMeaning &m, bool data_size)
+AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
+                                         ExpressionMeaning &m, bool data_size)
 {
-    qualified_type operand;
+    QualifiedType operand;
     uint32_t typedef_alignment = 0;
     bool packed_member = false;
-    if (n.size() == 4 && n[2].is(syntax_kind::type_id)) {
+    if (n.size() == 4 && n[2].is(SyntaxKind::type_id)) {
         placeholder_forbidden = "as the operand of sizeof or alignof";
         variable_type_id = true;
         VTRY(r, type_id(n[2], typedef_alignment).into(operand));
@@ -263,10 +263,10 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         unevaluated++;
         atomic_object_operand = true;
         unevaluated_operator++;
-        analysis_result r = expression(n[1], e);
+        AnalysisResult r = expression(n[1], e);
         unevaluated_operator--;
         unevaluated--;
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             return r;
         /* [expr.sizeof]/1: "The sizeof operator shall not be applied to
            ... a glvalue that designates a bit-field." */
@@ -284,7 +284,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        entity_index field = 0;
+        EntityIndex field = 0;
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::member)
             field = semantics[e.node].entity_b();
@@ -302,33 +302,33 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::entity) {
-            entity_index v = semantics[e.node].entity_a();
+            EntityIndex v = semantics[e.node].entity_a();
             if (v && entity_table[v].kind == entity::Kind::variable &&
                 !entity_table[v].nonstatic_member &&
                 entity_table[v].details().alignment)
                 typedef_alignment = entity_table[v].details().alignment;
         }
     } else if (!alignment && n.size() == 5 &&
-               n[1].is(preprocessing_op_or_punc::ELLIPSIS) && n[3].is_token() &&
+               n[1].is(PreprocessingOpOrPunc::ELLIPSIS) && n[3].is_token() &&
                n[3].is_identifier()) {
         return pack_size(n, m);
     } else {
         VBUG("sizeof or alignof node of an unknown shape");
     }
-    analysis_result r = sized_operand(n, alignment, operand);
-    if (r != analysis_result::WellFormed)
+    AnalysisResult r = sized_operand(n, alignment, operand);
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:clang_vla] sizeof a variable length array: the bytes its bound
        made, read at run time (the bound was evaluated where the array was
        declared) */
     if (!alignment && !data_size) {
-        qualified_type t = operand;
+        QualifiedType t = operand;
         while (type_table[t.unqualified()].kind ==
                    type::Kind::LvalueReference ||
                type_table[t.unqualified()].kind == type::Kind::RvalueReference)
             t = type_table[t.unqualified()].operand;
         if (variable_length_array(t)) {
-            m.type = qualified_type::make(
+            m.type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::unsigned_long_int),
                 cv_none);
             m.category = ValueCategory::Prvalue;
@@ -338,14 +338,14 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
             m.node = expression_node(SemanticNode::Kind::variable_size, m,
                                      n.first_token());
             semantics[m.node].computation = t;
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
     }
     uint64_t size = size_of_type(operand);
     if (data_size) {
         /* [ext:clang_datasizeof] a class's data size ([abi:layout]), the
            size of the rest */
-        qualified_type t = operand;
+        QualifiedType t = operand;
         while (type_table[t.unqualified()].kind ==
                    type::Kind::LvalueReference ||
                type_table[t.unqualified()].kind == type::Kind::RvalueReference)
@@ -361,14 +361,14 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         if (typedef_alignment > size || packed_member)
             size = typedef_alignment;
     }
-    m.type = qualified_type::make(
+    m.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::Constant;
     m.value = size;
     /* the operand is unevaluated ([expr.sizeof]/1): the constant alone */
     m.node = expression_node(SemanticNode::Kind::constant, m, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -378,10 +378,10 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
  * ([temp.variadic])."  An instantiation's pack; a template's own is not
  * analysed.
  */
-analysis_result semantic_analysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
     uint32_t name = tokens.identifier(n[3].token());
-    entity_index pack = find_pack(name);
+    EntityIndex pack = find_pack(name);
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
            pack the analysis does not bind (a function parameter pack of
@@ -405,13 +405,13 @@ analysis_result semantic_analysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "temp.variadic", "a sizeof... of a pack that has no rules here");
     }
-    m.type = qualified_type::make(
+    m.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::Constant;
     m.value = entity_table[pack].member_count;
     m.node = expression_node(SemanticNode::Kind::constant, m, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -424,8 +424,8 @@ analysis_result semantic_analysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
  * referenced type.  The one place that says whether a type has a size and an
  * alignment: size_of_type and alignment_of_type give 0 for the rest.
  */
-analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
-                                                 qualified_type operand)
+AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
+                                               QualifiedType operand)
 {
     const char *subclause = "expr.sizeof";
     const char *incomplete =
@@ -438,7 +438,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
                      "object type, or an array thereof, or a reference to "
                      "one of those types";
     }
-    qualified_type t = operand;
+    QualifiedType t = operand;
     /* a reference's operand is the referenced type's */
     while (type_table[t.unqualified()].kind == type::Kind::LvalueReference ||
            type_table[t.unqualified()].kind == type::Kind::RvalueReference)
@@ -457,7 +457,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
     case type::Kind::Fundamental:
         if (record.fundamental == FundamentalType::void_)
             return ill_formed(n, incomplete, subclause);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case type::Kind::ClassType: {
         /* [temp.inst]/2: a specialization named only is defined here */
         require_complete(record.entity);
@@ -471,14 +471,14 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
            (the size is 0 until then; an empty class's is 1) */
         if (!c.details().size)
             return ill_formed(n, incomplete, subclause);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     case type::Kind::Enumeration:
         /* [dcl.enum]/6: an enumeration is incomplete until its underlying
            type is fixed or its enumerators are defined */
         if (!enumeration_of(t))
             return ill_formed(n, incomplete, subclause);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case type::Kind::TemplateParameter:
     case type::Kind::Dependent:
     case type::Kind::PackExpansion:
@@ -494,7 +494,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
             return not_supported_because(
                 n, "basic.compound",
                 "sizeof or alignof of a type with no known size");
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
 }
 
@@ -507,9 +507,9 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
  * type of the operand."  The operand is modified: never a constant
  * expression here ([expr.const]/5.16).
  */
-analysis_result semantic_analysis::increment(SyntaxRef n, SyntaxElement operand,
-                                             bool decrement, bool postfix,
-                                             ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::increment(SyntaxRef n, SyntaxElement operand,
+                                           bool decrement, bool postfix,
+                                           ExpressionMeaning &m)
 {
     /* [ext:clang_atomic] ++ and -- of an atomic object: one atomic
        read-modify-write (C's code generator) */
@@ -520,21 +520,21 @@ analysis_result semantic_analysis::increment(SyntaxRef n, SyntaxElement operand,
 
 /* ... of the operand analysed as m (its syntax operand, none for an
    operand [stmt.ranged]/1 makes) */
-analysis_result semantic_analysis::increment_of(SyntaxRef n, token_index at,
-                                                SyntaxElement operand,
-                                                bool decrement, bool postfix,
-                                                ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
+                                              SyntaxElement operand,
+                                              bool decrement, bool postfix,
+                                              ExpressionMeaning &m)
 {
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
         /* [over.inc]: an operand of class or enumeration type
            ([over.match.oper]/2) */
-        preprocessing_op_or_punc op = preprocessing_op_or_punc::PLUS_PLUS;
+        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::PLUS_PLUS;
         if (decrement)
-            op = preprocessing_op_or_punc::MINUS_MINUS;
+            op = PreprocessingOpOrPunc::MINUS_MINUS;
         bool handled = false;
         r = unary_operator_function(n, at, op, postfix, operand, m, handled);
-        if (r != analysis_result::WellFormed || handled)
+        if (r != AnalysisResult::WellFormed || handled)
             return r;
     }
     const char *subclause = "expr.pre.incr";
@@ -543,10 +543,10 @@ analysis_result semantic_analysis::increment_of(SyntaxRef n, token_index at,
     /* [ext:clang_atomic] an atomic object's value type has the rules; the
        prefix forms' result is the atomic object, the postfix forms' a
        value of the value type (clang's) */
-    qualified_type atomic_type;
-    if (type_index value = atomic_value_type(m.type)) {
+    QualifiedType atomic_type;
+    if (TypeIndex value = atomic_value_type(m.type)) {
         atomic_type = m.type;
-        m.type = qualified_type::make(value, m.type.cv());
+        m.type = QualifiedType::make(value, m.type.cv());
     }
     /* [basic.lval]/10: "An lvalue is modifiable unless its type is
        const-qualified or is a function type." */
@@ -607,7 +607,7 @@ analysis_result semantic_analysis::increment_of(SyntaxRef n, token_index at,
         kind = IncrementKind::PreDecrement;
     if (postfix) {
         m.category = ValueCategory::Prvalue;
-        m.type = qualified_type::make(m.type.unqualified(), cv_none);
+        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
         kind = IncrementKind::PostIncrement;
         if (decrement)
             kind = IncrementKind::PostDecrement;
@@ -616,14 +616,14 @@ analysis_result semantic_analysis::increment_of(SyntaxRef n, token_index at,
         m.type = atomic_type;
     m.node = expression_node(SemanticNode::Kind::increment, m, at, m.node, 0,
                              static_cast<uint8_t>(kind));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
  * [expr.unary.op]: the unary operators *, &, +, -, ! and ~; [expr.pre.incr]
  * prefix ++ and --; [expr.sizeof] and [expr.alignof].
  */
-analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
 {
     if (n.size() < 2 || !n[0].is_token())
         return not_supported_because(
@@ -631,10 +631,10 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
             "a unary expression without a leading operator or keyword");
     const Token &op = tokens[n[0].token()];
     if (op.kind == TokenKind::keyword) {
-        standard_keyword kw = syntax_parser.keyword_of(op);
-        if (kw == standard_keyword::sizeof_)
+        StandardKeyword kw = syntax_parser.keyword_of(op);
+        if (kw == StandardKeyword::sizeof_)
             return size_of(n, false, m);
-        if (kw == standard_keyword::alignof_)
+        if (kw == StandardKeyword::alignof_)
             return size_of(n, true, m);
         if (syntax_parser.extension_keyword_of(op) ==
             ExtensionKeyword::Datasizeof)
@@ -652,14 +652,14 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
             if (ek == ExtensionKeyword::Imag)
                 part = 1;
             m = ExpressionMeaning();
-            m.type = qualified_type::make(ot.operand.unqualified(),
-                                          operand.type.cv());
+            m.type = QualifiedType::make(ot.operand.unqualified(),
+                                         operand.type.cv());
             m.category = operand.category;
             m.evaluation = operand.evaluation;
             m.beyond_integral_constant = true;
             m.node = expression_node(SemanticNode::Kind::complex_part, m,
                                      n.first_token(), operand.node, 0, part);
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         return not_supported_because(
             n, "expr.unary", "a unary expression with an unhandled keyword");
@@ -668,41 +668,40 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "expr.unary",
             "a unary expression with an unhandled operator form");
-    preprocessing_op_or_punc o =
-        preprocessing_op_or_punc_primary(op.op_or_punc);
-    if (o == preprocessing_op_or_punc::PLUS_PLUS ||
-        o == preprocessing_op_or_punc::MINUS_MINUS)
-        return increment(n, n[1], o == preprocessing_op_or_punc::MINUS_MINUS,
+    PreprocessingOpOrPunc o = preprocessing_op_or_punc_primary(op.op_or_punc);
+    if (o == PreprocessingOpOrPunc::PLUS_PLUS ||
+        o == PreprocessingOpOrPunc::MINUS_MINUS)
+        return increment(n, n[1], o == PreprocessingOpOrPunc::MINUS_MINUS,
                          false, m);
     /* [expr.unary.op]/4: "A pointer to member is only formed when an
        explicit & is used and its operand is a qualified-id not enclosed in
        parentheses." */
-    analysis_result r;
+    AnalysisResult r;
     {
-        scoped_value operand(member_pointer_operand, {});
-        if (o == preprocessing_op_or_punc::AMPERSAND &&
-            n[1].is(syntax_kind::qualified_id))
+        ScopedValue operand(member_pointer_operand, {});
+        if (o == PreprocessingOpOrPunc::AMPERSAND &&
+            n[1].is(SyntaxKind::qualified_id))
             member_pointer_operand = n[1];
         /* [ext:clang_atomic] &a of an atomic object a: its address */
-        atomic_object_operand = o == preprocessing_op_or_punc::AMPERSAND;
+        atomic_object_operand = o == PreprocessingOpOrPunc::AMPERSAND;
         r = expression(n[1], m);
     }
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::member_pointer)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    token_index at = n[0].token();
-    if (o == preprocessing_op_or_punc::STAR)
+    TokenIndex at = n[0].token();
+    if (o == PreprocessingOpOrPunc::STAR)
         return indirection_of(n, at, n[1], m);
     /* [over.unary]: an operand of class or enumeration type
        ([over.match.oper]/2) */
     bool handled = false;
     r = unary_operator_function(n, at, o, false, n[1], m, handled);
-    if (r != analysis_result::WellFormed || handled)
+    if (r != AnalysisResult::WellFormed || handled)
         return r;
     switch (o) {
-    case preprocessing_op_or_punc::AMPERSAND: {
+    case PreprocessingOpOrPunc::AMPERSAND: {
         /* [expr.unary.op]/3: "The operand shall be an lvalue or a
            qualified-id. ... if the type of the expression is T, the result
            has type "pointer to T" and is a prvalue" */
@@ -730,11 +729,11 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
             return ill_formed(n, "the address of a vector element", "ext.gnu");
         VTRY(named, immediate_function_named(n, m.node));
         address_of_glvalue(at, m);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
-    case preprocessing_op_or_punc::PLUS:
-    case preprocessing_op_or_punc::MINUS:
-    case preprocessing_op_or_punc::TILDE: {
+    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::TILDE: {
         VTRY_SET(r, operand_value(n, m));
         /* [expr.unary.op]/7, /8, /10: "arithmetic or unscoped
            enumeration type", "integral or unscoped enumeration type" */
@@ -742,23 +741,23 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
         if (is_vector_kind(type_table[m.type.unqualified()].kind)) {
             /* [ext:gnu_vector_size] +, - and ~ lane by lane: ~ of integer
                elements, a vector of the operand's type */
-            if (o == preprocessing_op_or_punc::TILDE &&
+            if (o == PreprocessingOpOrPunc::TILDE &&
                 !is_integral(type_table[m.type.unqualified()].operand))
                 return ill_formed(n,
                                   "the operand of ~ shall be a vector of "
                                   "integer elements",
                                   "ext.gnu");
-            m.type = qualified_type::make(m.type.unqualified(), cv_none);
+            m.type = QualifiedType::make(m.type.unqualified(), cv_none);
             m.evaluation = constness::Unknown;
             m.beyond_integral_constant = true;
             break;
         }
-        if (o == preprocessing_op_or_punc::PLUS && is_pointer(m.type)) {
+        if (o == PreprocessingOpOrPunc::PLUS && is_pointer(m.type)) {
             /* [expr.unary.op]/7: "or pointer type" */
             break;
         }
         bool allowed = is_arithmetic(m.type);
-        if (o == preprocessing_op_or_punc::TILDE)
+        if (o == PreprocessingOpOrPunc::TILDE)
             allowed = is_integral(m.type);
         if (!allowed) {
             if (fundamental_of(m.type) == FundamentalType::none &&
@@ -766,13 +765,13 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
                 return not_supported_because(
                     n, "expr.unary.op",
                     "a unary operator on an operand of an unhandled type");
-            if (o == preprocessing_op_or_punc::PLUS)
+            if (o == PreprocessingOpOrPunc::PLUS)
                 return ill_formed(n,
                                   "the operand of the unary + operator shall "
                                   "have arithmetic, unscoped enumeration, or "
                                   "pointer type",
                                   "expr.unary.op");
-            if (o == preprocessing_op_or_punc::MINUS)
+            if (o == PreprocessingOpOrPunc::MINUS)
                 return ill_formed(n,
                                   "the operand of the unary - operator shall "
                                   "have arithmetic or unscoped enumeration "
@@ -788,12 +787,12 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
         promote(m);
         FundamentalType t = fundamental_of(m.type);
         if (m.evaluation != constness::Constant ||
-            o == preprocessing_op_or_punc::PLUS)
+            o == PreprocessingOpOrPunc::PLUS)
             break;
         m.evaluation = fold_unary(b, o, t, m.value, m.value);
         break;
     }
-    case preprocessing_op_or_punc::EXCLAMATION: {
+    case PreprocessingOpOrPunc::EXCLAMATION: {
         /* [expr.unary.op]/9: "The operand of the logical negation operator
            ! is contextually converted to bool; its value is true if the
            converted operand is false and false otherwise.  The type of the
@@ -810,22 +809,22 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
     }
     m.node = expression_node(SemanticNode::Kind::unary, m, at, m.node, 0,
                              static_cast<uint8_t>(o));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [expr.unary.op]/1: *m of the operand analysed as m (its syntax operand,
    none for an operand [stmt.ranged]/1 makes) */
-analysis_result semantic_analysis::indirection_of(SyntaxRef n, token_index at,
-                                                  SyntaxElement operand,
-                                                  ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::indirection_of(SyntaxRef n, TokenIndex at,
+                                                SyntaxElement operand,
+                                                ExpressionMeaning &m)
 {
     {
         /* [over.unary]: an operand of class or enumeration type
            ([over.match.oper]/2) */
         bool handled = false;
-        analysis_result r = unary_operator_function(
-            n, at, preprocessing_op_or_punc::STAR, false, operand, m, handled);
-        if (r != analysis_result::WellFormed || handled)
+        AnalysisResult r = unary_operator_function(
+            n, at, PreprocessingOpOrPunc::STAR, false, operand, m, handled);
+        if (r != AnalysisResult::WellFormed || handled)
             return r;
     }
     /* [expr.unary.op]/1: "the expression to which it is applied shall
@@ -848,7 +847,7 @@ analysis_result semantic_analysis::indirection_of(SyntaxRef n, token_index at,
                           "object type, or a pointer to a function type",
                           "expr.unary.op");
     }
-    qualified_type pointee = type_table[m.type.unqualified()].operand;
+    QualifiedType pointee = type_table[m.type.unqualified()].operand;
     if (fundamental_of(pointee) == FundamentalType::void_)
         /* clang's extension, a warning */
         return not_supported_because(n, "expr.unary.op",
@@ -858,15 +857,15 @@ analysis_result semantic_analysis::indirection_of(SyntaxRef n, token_index at,
     if (m.evaluation != constness::NotConstant)
         m.evaluation = constness::Unknown;
     m.node = expression_node(SemanticNode::Kind::indirection, m, at, m.node);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [expr.unary.op]/3.2: "if the operand is an lvalue of type T, the
    resulting expression is a prvalue of type "pointer to T" whose result is
    a pointer to the designated object": m becomes it */
-void semantic_analysis::address_of_glvalue(token_index at, ExpressionMeaning &m)
+void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
 {
-    m.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
+    m.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     m.category = ValueCategory::Prvalue;
     if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
@@ -877,7 +876,7 @@ void semantic_analysis::address_of_glvalue(token_index at, ExpressionMeaning &m)
 
 /* [class.bit]/3: "The address-of operator & shall not be applied to a
    bit-field, so there are no pointers to bit-fields." */
-analysis_result semantic_analysis::address_of_bit_field(token_index t)
+AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
 {
     return ill_formed_at_token(t,
                                "the address-of operator & shall not be "
@@ -892,13 +891,13 @@ analysis_result semantic_analysis::address_of_bit_field(token_index t)
  * designating C::m."  C is the class m is declared in, whatever class the
  * nested-name-specifier names.
  */
-analysis_result semantic_analysis::member_pointer_constant(token_index t,
-                                                           entity_index e,
-                                                           ExpressionMeaning &m,
-                                                           entity_index naming)
+AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
+                                                         EntityIndex e,
+                                                         ExpressionMeaning &m,
+                                                         EntityIndex naming)
 {
     const entity &x = entity_table[e];
-    entity_index c = x.enclosing;
+    EntityIndex c = x.enclosing;
     if (x.kind != entity::Kind::variable && x.kind != entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.unary.op",
@@ -933,22 +932,22 @@ analysis_result semantic_analysis::member_pointer_constant(token_index t,
     /* [dcl.fct]/1: the function type of a member function with a
        cv-qualifier-seq or ref-qualifier has them (the entity keeps them
        as member_cv and member_ref) */
-    qualified_type pointee = x.type;
+    QualifiedType pointee = x.type;
     if (x.kind == entity::Kind::Function &&
         (x.member_cv || x.member_ref != RefQualifier::None)) {
-        pointee = qualified_type::make(
+        pointee = QualifiedType::make(
             type_table.function_qualified(x.type.unqualified(),
                                           object_cv(x.member_cv), x.member_ref),
             cv_none);
     }
     m = ExpressionMeaning();
     m.type =
-        qualified_type::make(type_table.pointer_to_member(c, pointee), cv_none);
+        QualifiedType::make(type_table.pointer_to_member(c, pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::Unknown;
     m.node =
         expression_node(SemanticNode::Kind::member_pointer, m, t, e.index());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -967,8 +966,8 @@ analysis_result semantic_analysis::member_pointer_constant(token_index t,
  * operand's semantic tree is walked; a node analysis has no rule for here
  * refuses.
  */
-analysis_result semantic_analysis::noexcept_operator(SyntaxRef n,
-                                                     ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::noexcept_operator(SyntaxRef n,
+                                                   ExpressionMeaning &m)
 {
     /* before C++17 a function's exception specification is not part of
        its type, and not kept (parameter-declaration-clause.cpp) */
@@ -979,9 +978,9 @@ analysis_result semantic_analysis::noexcept_operator(SyntaxRef n,
     ExpressionMeaning e;
     size_t classes_before = semantics.size();
     unevaluated++;
-    analysis_result r = expression(n[2], e);
+    AnalysisResult r = expression(n[2], e);
     unevaluated--;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* before C++17 only calls are judged: a class's implicit and defaulted
        members keep no specification then */
@@ -999,18 +998,18 @@ analysis_result semantic_analysis::noexcept_operator(SyntaxRef n,
     bool throwing = false;
     VTRY_SET(r, potentially_throwing(n, e.node, throwing, true));
     m = integer_constant(FundamentalType::bool_, !throwing, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [class.temporary]/4, [except.spec]/6.2: whether the node x is a prvalue
    of a class (or an array of one) whose temporary's destruction, at the end
    of the full-expression, can throw */
-bool semantic_analysis::temporary_destructor_throws(uint32_t x)
+bool SemanticAnalysis::temporary_destructor_throws(uint32_t x)
 {
     const SemanticNode &s = semantics[x];
     if (s.category != ValueCategory::Prvalue)
         return false;
-    qualified_type object;
+    QualifiedType object;
     if (!element_destructor(s.type, object))
         return false;
     bool throws = false;
@@ -1019,9 +1018,9 @@ bool semantic_analysis::temporary_destructor_throws(uint32_t x)
 }
 
 /* [except.spec]/6 of the semantic node x (0: none) */
-analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
-                                                        bool &throwing,
-                                                        bool full_expression)
+AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
+                                                      bool &throwing,
+                                                      bool full_expression)
 {
     /* a new-expression's initialization is of no temporary */
     uint32_t allocated_object = 0;
@@ -1113,7 +1112,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
         case SemanticNode::Kind::call: {
             /* /6.1: the callee's function type */
             uint32_t callee_node = s.a;
-            qualified_type t = semantics[callee_node].type;
+            QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == type::Kind::Pointer)
                 t = type_table[t.unqualified()].operand;
             const struct type &f = type_table[t.unqualified()];
@@ -1235,7 +1234,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                 "noexcept of an operand with a construct that has no rules");
         }
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

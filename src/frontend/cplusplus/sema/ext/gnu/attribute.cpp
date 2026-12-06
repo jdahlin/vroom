@@ -407,31 +407,31 @@ VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length)
            !gnu_attribute_without_effect(rule->name);
 }
 
-VPRIV bool has_gnu_attribute(const SyntaxTree &tree, node_index n)
+VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
 {
-    if (tree[n].kind == syntax_kind::gnu_attribute_specifier)
+    if (tree[n].kind == SyntaxKind::gnu_attribute_specifier)
         return true;
-    if (tree[n].kind != syntax_kind::attribute_specifier_seq)
+    if (tree[n].kind != SyntaxKind::attribute_specifier_seq)
         return false;
     for (uint32_t i = 0; i < tree[n].child_count; i++) {
         SyntaxChild c = tree.children(n)[i];
         if (!c.is_token() &&
-            tree[c.node()].kind == syntax_kind::gnu_attribute_specifier)
+            tree[c.node()].kind == SyntaxKind::gnu_attribute_specifier)
             return true;
     }
     return false;
 }
 
-VPRIV bool only_gnu_attributes(const SyntaxTree &tree, node_index n)
+VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n)
 {
-    if (tree[n].kind == syntax_kind::gnu_attribute_specifier)
+    if (tree[n].kind == SyntaxKind::gnu_attribute_specifier)
         return true;
-    if (tree[n].kind != syntax_kind::attribute_specifier_seq)
+    if (tree[n].kind != SyntaxKind::attribute_specifier_seq)
         return false;
     for (uint32_t i = 0; i < tree[n].child_count; i++) {
         SyntaxChild c = tree.children(n)[i];
         if (c.is_token() ||
-            tree[c.node()].kind != syntax_kind::gnu_attribute_specifier)
+            tree[c.node()].kind != SyntaxKind::gnu_attribute_specifier)
             return false;
     }
     return true;
@@ -477,35 +477,35 @@ static bool spelling_is_ext_vector_type(const OwnedBuffer &spelling)
    T [[clang::ext_vector_type(N)]]) is the standard spelling of
    __attribute__((ext_vector_type(N))).  is: c is exactly that attribute,
    whose count is then in g. */
-analysis_result semantic_analysis::clang_ext_vector_attribute(SyntaxElement c,
-                                                              gnu_attributes &g,
-                                                              bool &is)
+AnalysisResult SemanticAnalysis::clang_ext_vector_attribute(SyntaxElement c,
+                                                            gnu_attributes &g,
+                                                            bool &is)
 {
     is = false;
-    if (!c.is(syntax_kind::attribute_specifier) || c.size() != 5 ||
-        !c[2].is(syntax_kind::attribute) || c[2].size() != 2 ||
-        !c[2][0].is(syntax_kind::attribute_scoped_token) ||
+    if (!c.is(SyntaxKind::attribute_specifier) || c.size() != 5 ||
+        !c[2].is(SyntaxKind::attribute) || c[2].size() != 2 ||
+        !c[2][0].is(SyntaxKind::attribute_scoped_token) ||
         c[2][0].size() != 3 || !c[2][0][0].is_token() ||
         !c[2][0][2].is_token() ||
-        !c[2][1].is(syntax_kind::attribute_argument_clause) ||
+        !c[2][1].is(SyntaxKind::attribute_argument_clause) ||
         c[2][1].size() != 3)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     OwnedBuffer ns, name;
     tokens.spelling(c[2][0][0].token(), ns.get());
     tokens.spelling(c[2][0][2].token(), name.get());
     if (ns.size() != 5 || memcmp(ns.data(), "clang", 5) ||
         !spelling_is_ext_vector_type(name) ||
         !tokens.files.behavior.has(Extension::clang_ext_vector_type))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     is = true;
     return clang_ext_vector_count(c, c[2][1][1], g);
 }
 
 /* abi_tag's argument: one ordinary string-literal of identifier
    characters, the same as an earlier one */
-analysis_result semantic_analysis::add_gnu_abi_tag(SyntaxRef at,
-                                                   token_index literal,
-                                                   gnu_attributes &g)
+AnalysisResult SemanticAnalysis::add_gnu_abi_tag(SyntaxRef at,
+                                                 TokenIndex literal,
+                                                 gnu_attributes &g)
 {
     if (tokens[literal].literal != LiteralKind::StringLiteral)
         return not_supported_because(
@@ -536,7 +536,7 @@ analysis_result semantic_analysis::add_gnu_abi_tag(SyntaxRef at,
     }
     g.abi_tag = literal;
     g.flags |= GnuFlag::AbiTag;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -550,16 +550,16 @@ analysis_result semantic_analysis::add_gnu_abi_tag(SyntaxRef at,
  * x86-64, as clang's).  An attribute analysis has no rule for is
  * unsupported with ext.gnu.
  */
-analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
-                                                           gnu_attributes &g)
+AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
+                                                         gnu_attributes &g)
 {
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
     GnuFlags standard;
-    if (n.is(syntax_kind::attribute_specifier) &&
+    if (n.is(SyntaxKind::attribute_specifier) &&
         attributes_as_gnu(n, standard)) {
         g.flags |= standard;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     OwnedArray<SyntaxElement> attributes;
     OwnedArray<SyntaxRef> work;
@@ -568,32 +568,32 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         SyntaxRef next = work.back();
         work.resize(work.size() - 1);
         /* [[gnu::NAME]] (gnu_scoped_attribute_specifier) */
-        bool scoped = next.is(syntax_kind::gnu_attribute_specifier) &&
+        bool scoped = next.is(SyntaxKind::gnu_attribute_specifier) &&
                       next.size() &&
-                      next[0].is(preprocessing_op_or_punc::LEFT_BRACKET);
+                      next[0].is(PreprocessingOpOrPunc::LEFT_BRACKET);
         for (uint32_t i = 0; i < next.size(); i++) {
             SyntaxElement c = next[i];
             if (next == n && i == 0 && c.is_token())
                 continue; /* __attribute__ or [ */
             if (scoped) {
-                if (c.is(syntax_kind::attribute_using_prefix))
+                if (c.is(SyntaxKind::attribute_using_prefix))
                     continue;
                 if (c.is_token() &&
                     (tokens[c.token()].kind ==
                          TokenKind::OperatorOrPunctuator ||
                      is_operator(tokens[c.token() + 1],
-                                 preprocessing_op_or_punc::COLON_COLON)))
+                                 PreprocessingOpOrPunc::COLON_COLON)))
                     continue; /* punctuation, an attribute-namespace */
-                if (c.is(syntax_kind::gnu_attribute)) {
+                if (c.is(SyntaxKind::gnu_attribute)) {
                     attributes.append(c);
                     continue;
                 }
                 bool gnu_token =
                     c.is_token() &&
                     ((i &&
-                      next[i - 1].is(preprocessing_op_or_punc::COLON_COLON)) ||
+                      next[i - 1].is(PreprocessingOpOrPunc::COLON_COLON)) ||
                      (next.size() > 2 &&
-                      next[2].is(syntax_kind::attribute_using_prefix)));
+                      next[2].is(SyntaxKind::attribute_using_prefix)));
                 if (gnu_token) {
                     attributes.append(c);
                     continue;
@@ -606,12 +606,12 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                     n, "ext.gnu",
                     "an attribute with an effect beside a gnu:: attribute");
             }
-            if (c.is(syntax_kind::gnu_attribute))
+            if (c.is(SyntaxKind::gnu_attribute))
                 attributes.append(c);
-            else if (c.is(syntax_kind::gnu_attribute_list,
-                          syntax_kind::gnu_attribute_specifier))
+            else if (c.is(SyntaxKind::gnu_attribute_list,
+                          SyntaxKind::gnu_attribute_specifier))
                 work.append(c);
-            else if (c.is(syntax_kind::attribute_specifier) &&
+            else if (c.is(SyntaxKind::attribute_specifier) &&
                      attributes_as_gnu(c, standard))
                 g.flags |= standard;
             else if (!c.is_token())
@@ -628,7 +628,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     bool declspec = syntax_parser.extension_keyword_of(
                         tokens[n.first_token()]) == ExtensionKeyword::Declspec;
     for (SyntaxElement a : attributes) {
-        token_index name_token = a.token();
+        TokenIndex name_token = a.token();
         uint32_t count = a.size();
         if (!a.is_token()) {
             if (!count || !a[0].is_token())
@@ -685,7 +685,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             SyntaxElement condition;
             if (count == 6) {
                 condition = a[2];
-            } else if (count == 4 && a[2].is(syntax_kind::initializer_list) &&
+            } else if (count == 4 && a[2].is(SyntaxKind::initializer_list) &&
                        a[2].size() == 3) {
                 condition = a[2][0];
             } else {
@@ -784,9 +784,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         if (!strcmp(rule->name, "init_priority")) {
             /* [impl.clang] clang knows no [[gnu::init_priority]]: ignored
                with a warning */
-            if (name_token &&
-                is_operator(tokens[name_token - 1],
-                            preprocessing_op_or_punc::COLON_COLON))
+            if (name_token && is_operator(tokens[name_token - 1],
+                                          PreprocessingOpOrPunc::COLON_COLON))
                 continue;
             /* an integer constant, 0 to 65535 (clang: "'init_priority'
                attribute requires integer constant between 0 and 65535
@@ -925,13 +924,13 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
                                          "has no rules for arguments");
         g.flags |= rule->flag;
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* an attribute's argument that is an integer constant expression */
-analysis_result semantic_analysis::gnu_integer_argument(SyntaxRef at,
-                                                        SyntaxElement argument,
-                                                        uint64_t &value)
+AnalysisResult SemanticAnalysis::gnu_integer_argument(SyntaxRef at,
+                                                      SyntaxElement argument,
+                                                      uint64_t &value)
 {
     ExpressionMeaning e;
     VTRY(r, expression(argument, e));
@@ -949,7 +948,7 @@ analysis_result semantic_analysis::gnu_integer_argument(SyntaxRef at,
             at, "ext.gnu",
             "a GNU attribute integer argument that is not a constant");
     value = e.value;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -964,10 +963,10 @@ analysis_result semantic_analysis::gnu_integer_argument(SyntaxRef at,
  * where the variable is automatic and what the function takes is checked
  * where the declaration is.
  */
-analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
-                                                        SyntaxElement a,
-                                                        uint32_t count,
-                                                        gnu_attributes &g)
+AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
+                                                      SyntaxElement a,
+                                                      uint32_t count,
+                                                      gnu_attributes &g)
 {
     if (count != 4 || !a[2].is_token() ||
         tokens[a[2].token()].kind != TokenKind::Identifier || g.cleanup)
@@ -986,21 +985,21 @@ analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
             at, "ext.gnu",
             "a cleanup attribute naming something that is not a usable "
             "non-member function");
-    OwnedArray<entity_index> set;
+    OwnedArray<EntityIndex> set;
     overload_set(found.entity, set);
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");
     g.cleanup = found.entity;
     g.flags |= GnuFlag::Cleanup;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* a cleanup function takes one parameter, a pointer ("a pointer to a type
    compatible with the variable": the conversion is C's) */
-bool semantic_analysis::gnu_cleanup_takes_pointer(entity_index function) const
+bool SemanticAnalysis::gnu_cleanup_takes_pointer(EntityIndex function) const
 {
-    type_index f = entity_table[function].type.unqualified();
+    TypeIndex f = entity_table[function].type.unqualified();
     return type_table[f].kind == type::Kind::Function &&
            type_table[f].parameter_count == 1 &&
            type_table[type_table.parameters(f)[0].unqualified()].kind ==
@@ -1019,8 +1018,8 @@ bool semantic_analysis::gnu_cleanup_takes_pointer(entity_index function) const
  * is binary128, else __float128), and the complex modes SC, DC, XC and TC
  * of them; with or without the underscores around the name.
  */
-analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
-                                                 qualified_type &type)
+AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
+                                               QualifiedType &type)
 {
     OwnedBuffer spelling;
     tokens.spelling(mode, spelling.get());
@@ -1092,11 +1091,11 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
                 at, "ext.gnu",
                 "a mode attribute with an unrecognized integer mode");
         }
-        type = qualified_type::make(type_table.fundamental(t), type.cv());
-        return analysis_result::WellFormed;
+        type = QualifiedType::make(type_table.fundamental(t), type.cv());
+        return AnalysisResult::WellFormed;
     }
     const type::Kind kind = type_table[type.unqualified()].kind;
-    qualified_type base = type;
+    QualifiedType base = type;
     if (kind == type::Kind::Complex)
         base = type_table[type.unqualified()].operand;
     if (!fundamental_type_is_floating(fundamental_of(base)) &&
@@ -1139,11 +1138,11 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
             at, "ext.gnu",
             "a mode attribute with an unrecognized floating mode size");
     }
-    type_index made = type_table.fundamental(t);
+    TypeIndex made = type_table.fundamental(t);
     if (complex)
-        made = type_table.complex_of(qualified_type::make(made, cv_none));
-    type = qualified_type::make(made, type.cv());
-    return analysis_result::WellFormed;
+        made = type_table.complex_of(QualifiedType::make(made, cv_none));
+    type = QualifiedType::make(made, type.cv());
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -1153,8 +1152,8 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
  * alignof of what is no template parameter's are their values, of type
  * bool where converted to bool (boolean).
  */
-analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
-                                                             bool boolean)
+AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
+                                                           bool boolean)
 {
     EnableIfTerm term;
     std::array<SyntaxElement, 3> operands;
@@ -1162,57 +1161,57 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
     bool valued = false, size_or_alignment = false;
     /* the operands converted to bool, a bit each */
     uint32_t boolean_operands = 0;
-    if (!e.is_token() && e.is(syntax_kind::postfix_expression) &&
-        e.size() >= 3 && e[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!e.is_token() && e.is(SyntaxKind::postfix_expression) &&
+        e.size() >= 3 && e[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return enable_if_call_terms(e);
-    if (e.is(syntax_kind::primary_expression) && e.size() == 3 &&
-        e[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (e.is(SyntaxKind::primary_expression) && e.size() == 3 &&
+        e[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return enable_if_condition_terms(e[1], boolean);
-    if (e.is(syntax_kind::unary_expression) &&
-        (e[0].is(standard_keyword::sizeof_) ||
-         e[0].is(standard_keyword::alignof_))) {
+    if (e.is(SyntaxKind::unary_expression) &&
+        (e[0].is(StandardKeyword::sizeof_) ||
+         e[0].is(StandardKeyword::alignof_))) {
         valued = true;
         size_or_alignment = true;
-    } else if (e.is(syntax_kind::unary_expression) && e.size() == 2) {
-        if (e[0].is(preprocessing_op_or_punc::EXCLAMATION))
+    } else if (e.is(SyntaxKind::unary_expression) && e.size() == 2) {
+        if (e[0].is(PreprocessingOpOrPunc::EXCLAMATION))
             boolean_operands = 1;
         term.kind = EnableIfTerm::Kind::PrefixOperator;
         term.op = e[0];
         operands[count++] = e[1];
-    } else if (e.is(syntax_kind::conditional_expression) && e.size() == 5) {
+    } else if (e.is(SyntaxKind::conditional_expression) && e.size() == 5) {
         term.kind = EnableIfTerm::Kind::conditional;
         boolean_operands = 1;
         operands[count++] = e[0];
         operands[count++] = e[2];
         operands[count++] = e[4];
     } else if (!e.is_token() && e.size() == 3 &&
-               (e.is(syntax_kind::additive_expression,
-                     syntax_kind::multiplicative_expression,
-                     syntax_kind::shift_expression,
-                     syntax_kind::relational_expression,
-                     syntax_kind::equality_expression) ||
-                e.is(syntax_kind::and_expression,
-                     syntax_kind::exclusive_or_expression,
-                     syntax_kind::inclusive_or_expression,
-                     syntax_kind::logical_and_expression,
-                     syntax_kind::logical_or_expression))) {
+               (e.is(SyntaxKind::additive_expression,
+                     SyntaxKind::multiplicative_expression,
+                     SyntaxKind::shift_expression,
+                     SyntaxKind::relational_expression,
+                     SyntaxKind::equality_expression) ||
+                e.is(SyntaxKind::and_expression,
+                     SyntaxKind::exclusive_or_expression,
+                     SyntaxKind::inclusive_or_expression,
+                     SyntaxKind::logical_and_expression,
+                     SyntaxKind::logical_or_expression))) {
         term.kind = EnableIfTerm::Kind::BinaryOperator;
         term.op = e[1];
-        if (e.is(syntax_kind::logical_and_expression,
-                 syntax_kind::logical_or_expression))
+        if (e.is(SyntaxKind::logical_and_expression,
+                 SyntaxKind::logical_or_expression))
             boolean_operands = 3;
         operands[count++] = e[0];
         operands[count++] = e[2];
-    } else if (e.is_token() || e.is(syntax_kind::qualified_id)) {
+    } else if (e.is_token() || e.is(SyntaxKind::qualified_id)) {
         /* a literal or a name */
         valued = true;
     }
     if (valued) {
         ExpressionMeaning m;
         unevaluated++;
-        analysis_result r = expression(e, m);
+        AnalysisResult r = expression(e, m);
         unevaluated--;
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             return r;
         const struct type record = type_table[m.type.unqualified()];
         bool integral = record.kind == type::Kind::Fundamental &&
@@ -1235,14 +1234,14 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
                    m.evaluation == constness::Constant &&
                    (integral || enumeration)) {
             term.kind = EnableIfTerm::Kind::Literal;
-            term.type = qualified_type::make(m.type.unqualified(), cv_none);
+            term.type = QualifiedType::make(m.type.unqualified(), cv_none);
             FundamentalType held = record.fundamental;
             if (enumeration)
                 held = as_enumeration(m.type)->underlying();
             __int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {
-                term.type = qualified_type::make(
+                term.type = QualifiedType::make(
                     type_table.fundamental(FundamentalType::bool_), cv_none);
                 value = value != 0;
             }
@@ -1257,18 +1256,18 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         VTRY(r,
              enable_if_condition_terms(operands[i], boolean_operands >> i & 1));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [abi:expressions] cl <expression>+ E: a call of a function named, the
    function the analysis chose, then the arguments as written */
-analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
+AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
 {
     ExpressionMeaning m;
     unevaluated++;
-    analysis_result r = expression(e, m);
+    AnalysisResult r = expression(e, m);
     unevaluated--;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     EnableIfTerm term, callee;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::call) {
@@ -1284,11 +1283,11 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
     }
     enable_if_terms.append(term);
     if (term.kind != EnableIfTerm::Kind::call)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     enable_if_terms.append(callee);
-    if (!e[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+    if (!e[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
         SyntaxElement list = e[2];
-        if (!list.is_token() && list.is(syntax_kind::initializer_list)) {
+        if (!list.is_token() && list.is(SyntaxKind::initializer_list)) {
             for (uint32_t i = 0; i < list.size(); i += 2) {
                 VTRY(one, enable_if_condition_terms(list[i], false));
             }
@@ -1299,12 +1298,12 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
     EnableIfTerm end;
     end.kind = EnableIfTerm::Kind::ArgumentEnd;
     enable_if_terms.append(end);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-analysis_result
-semantic_analysis::enable_if_condition_added(SyntaxElement condition,
-                                             uint32_t &chain)
+AnalysisResult
+SemanticAnalysis::enable_if_condition_added(SyntaxElement condition,
+                                            uint32_t &chain)
 {
     EnableIfCondition added;
     added.previous = chain;
@@ -1313,10 +1312,10 @@ semantic_analysis::enable_if_condition_added(SyntaxElement condition,
     added.count = static_cast<uint32_t>(enable_if_terms.size()) - added.first;
     enable_if_chains.append(added);
     chain = static_cast<uint32_t>(enable_if_chains.size());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-uint32_t semantic_analysis::enable_if_joined(uint32_t first, uint32_t second)
+uint32_t SemanticAnalysis::enable_if_joined(uint32_t first, uint32_t second)
 {
     if (!first)
         return second;
@@ -1329,8 +1328,8 @@ uint32_t semantic_analysis::enable_if_joined(uint32_t first, uint32_t second)
 }
 
 /* ... of a declarator, and among (or before) a decl-specifier-seq */
-analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
-                                                           DeclaratorMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
+                                                         DeclaratorMeaning &m)
 {
     gnu_attributes g;
     g.aligned = m.aligned;
@@ -1346,7 +1345,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     g.priority = m.gnu_priority;
     g.cleanup = m.gnu_cleanup;
     g.enable_if = m.enable_if;
-    analysis_result r = gnu_attribute_specifier(n, g);
+    AnalysisResult r = gnu_attribute_specifier(n, g);
     m.gnu_priority = g.priority;
     m.gnu_cleanup = g.cleanup;
     m.enable_if = g.enable_if;
@@ -1360,8 +1359,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     return r;
 }
 
-analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
-                                                           Specified &s)
+AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
+                                                         Specified &s)
 {
     gnu_attributes g;
     g.aligned = s.aligned;
@@ -1377,7 +1376,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         tokens.files.behavior.has(Extension::clang_ext_vector_type);
     if (s.vector_size_allowed)
         g.vector_bytes = s.vector_bytes;
-    analysis_result r = gnu_attribute_specifier(n, g);
+    AnalysisResult r = gnu_attribute_specifier(n, g);
     s.ext_vector = g.ext_vector;
     s.gnu_priority = g.priority;
     s.gnu_cleanup = g.cleanup;
@@ -1396,9 +1395,9 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
     return r;
 }
 
-analysis_result
-semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
-                                               token_index section)
+AnalysisResult SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
+                                                             GnuFlags flags,
+                                                             TokenIndex section)
 {
     const GnuFlags unapplied =
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
@@ -1410,11 +1409,11 @@ semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
             at, "ext.gnu",
             "a symbol or layout attribute on a friend, a special member or "
             "a lambda");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-analysis_result
-semantic_analysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
+AnalysisResult
+SemanticAnalysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
 {
     gnu_attributes g;
     for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {

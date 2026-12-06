@@ -33,8 +33,8 @@
 namespace cplusplus
 {
 
-analysis_result semantic_analysis::gnu_conditional_omitted(SyntaxRef n,
-                                                           ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_conditional_omitted(SyntaxRef n,
+                                                         ExpressionMeaning &m)
 {
     if (n.size() != 4 || !n[1].is_token() || !n[2].is_token())
         return not_supported_because(
@@ -70,7 +70,7 @@ analysis_result semantic_analysis::gnu_conditional_omitted(SyntaxRef n,
     SemanticNode &made = semantics[m.node];
     made.d = made.b;
     made.b = 0;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

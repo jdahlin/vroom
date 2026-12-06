@@ -10,12 +10,12 @@
 namespace cplusplus
 {
 
-bool semantic_analysis::is_member_pointer(qualified_type t) const
+bool SemanticAnalysis::is_member_pointer(QualifiedType t) const
 {
     return type_table[t.unqualified()].kind == type::Kind::PointerToMember;
 }
 
-bool semantic_analysis::is_member_function_pointer(qualified_type t) const
+bool SemanticAnalysis::is_member_function_pointer(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::PointerToMember &&
@@ -32,15 +32,16 @@ bool semantic_analysis::is_member_function_pointer(qualified_type t) const
  * complete class derived ([class.derived]) from B."  Then, or alone,
  * [conv.qual]/3 (member_pointer_qualification).
  */
-analysis_result
-semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
-                                             qualified_type to, bool &handled)
+AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
+                                                           ExpressionMeaning &m,
+                                                           QualifiedType to,
+                                                           bool &handled)
 {
     handled = false;
-    to = qualified_type::make(to.unqualified(), cv_none);
+    to = QualifiedType::make(to.unqualified(), cv_none);
     const struct type target = type_table[to.unqualified()];
     if (target.kind != type::Kind::PointerToMember)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     handled = true;
     const char *rule = "a standard conversion sequence converts the "
                        "initializer expression to the cv-unqualified "
@@ -49,7 +50,7 @@ semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
     if (m.zero_literal ||
         fundamental_of(m.type) == FundamentalType::std_nullptr_t) {
         null_pointer_constant_to(m, to, ConversionKind::NullMemberPointer);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     const struct type source = type_table[m.type.unqualified()];
     if (source.kind != type::Kind::PointerToMember) {
@@ -64,13 +65,13 @@ semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
     }
     if (m.type.unqualified() == to.unqualified()) {
         m.type = to;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
-    entity_index b = source.entity, d = target.entity;
+    EntityIndex b = source.entity, d = target.entity;
     if (b == d) {
         if (qualification_convertible(m.type, to)) {
             member_pointer_qualification(m, to);
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         if (similar(m.type, to))
             return ill_formed(at, rule, "dcl.init");
@@ -78,7 +79,7 @@ semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
                                      "a member pointer conversion to another "
                                      "member type of the same class");
     }
-    qualified_type via = qualified_type::make(
+    QualifiedType via = QualifiedType::make(
         type_table.pointer_to_member(d, source.operand), cv_none);
     require_complete(d);
     if ((via.unqualified() != to.unqualified() &&
@@ -106,9 +107,9 @@ semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
                           "program that necessitates this conversion is "
                           "ill-formed",
                           "conv.mem");
-    analysis_result r =
+    AnalysisResult r =
         member_pointer_along_path(at.first_token(), d, b, via, false, true, m);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         member_pointer_qualification(m, to);
     return r;
 }
@@ -120,10 +121,10 @@ semantic_analysis::member_pointer_conversion(SyntaxRef at, ExpressionMeaning &m,
  * to member of X of type cv2 T" if "cv2 T" is more cv-qualified than "cv1
  * T"": the same value.  The caller has checked the conversion.
  */
-void semantic_analysis::member_pointer_qualification(ExpressionMeaning &m,
-                                                     qualified_type to)
+void SemanticAnalysis::member_pointer_qualification(ExpressionMeaning &m,
+                                                    QualifiedType to)
 {
-    to = qualified_type::make(to.unqualified(), cv_none);
+    to = QualifiedType::make(to.unqualified(), cv_none);
     if (m.type.unqualified() == to.unqualified())
         return;
     m.type = to;
@@ -140,16 +141,16 @@ void semantic_analysis::member_pointer_qualification(ExpressionMeaning &m,
  * offsets of the steps on the non-virtual path summed (base-clause.cpp's
  * path, which pointers to classes take too).
  */
-analysis_result semantic_analysis::member_pointer_along_path(
-    token_index at, entity_index derived, entity_index base,
-    qualified_type type, bool to_base, bool access, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::member_pointer_along_path(
+    TokenIndex at, EntityIndex derived, EntityIndex base, QualifiedType type,
+    bool to_base, bool access, ExpressionMeaning &m)
 {
     uint64_t offset = 0;
-    OwnedArray<entity_index> steps;
+    OwnedArray<EntityIndex> steps;
     VTRY(r, accessible_path(at, derived, base, access, "conv.mem", steps));
-    for (entity_index step : steps)
+    for (EntityIndex step : steps)
         offset += entity_table[step].details().offset;
-    m.type = qualified_type::make(type.unqualified(), cv_none);
+    m.type = QualifiedType::make(type.unqualified(), cv_none);
     if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     ConversionKind kind = ConversionKind::MemberPointerToDerived;
@@ -158,7 +159,7 @@ analysis_result semantic_analysis::member_pointer_along_path(
     converted(m, kind);
     if (m.node)
         semantics[m.node].value = offset;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

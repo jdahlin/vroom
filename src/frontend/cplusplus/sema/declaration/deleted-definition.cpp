@@ -20,24 +20,23 @@
 namespace cplusplus
 {
 
-bool semantic_analysis::deleted_body(SyntaxElement body) const
+bool SemanticAnalysis::deleted_body(SyntaxElement body) const
 {
-    return explicit_body(body, standard_keyword::delete_);
+    return explicit_body(body, StandardKeyword::delete_);
 }
 
 /* the function-body = delete ... ; or = default ; (keyword k) */
-bool semantic_analysis::explicit_body(SyntaxElement body,
-                                      standard_keyword k) const
+bool SemanticAnalysis::explicit_body(SyntaxElement body,
+                                     StandardKeyword k) const
 {
-    if (body.is_token() || !body || !body.is(syntax_kind::function_body) ||
+    if (body.is_token() || !body || !body.is(SyntaxKind::function_body) ||
         body.size() < 3)
         return false;
-    return body[0].is(preprocessing_op_or_punc::EQUAL) && body[1].is_token() &&
+    return body[0].is(PreprocessingOpOrPunc::EQUAL) && body[1].is_token() &&
            body[1].keyword() == k;
 }
 
-analysis_result semantic_analysis::deleted_definition(SyntaxRef n,
-                                                      entity_index f)
+AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
 {
     entity &x = entity_table[f];
     if (x.first_declaration != x.last_declaration)
@@ -48,17 +47,16 @@ analysis_result semantic_analysis::deleted_definition(SyntaxRef n,
                           "dcl.fct.def.delete");
     x.deleted = true;
     x.inline_ = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* clang: "'f' is unavailable" for a use of an entity declared with the
    unavailable attribute, except where the use is in an unavailable function
    (the diagnostic is delayed there, as a deprecated one is) */
-analysis_result semantic_analysis::unavailable_use(token_index at,
-                                                   entity_index e)
+AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::Unavailable))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* clang delays the diagnostic in an unavailable function, and in a member
        of an unavailable class; a default argument is analysed before the
        function's attributes are all known */
@@ -67,19 +65,19 @@ analysis_result semantic_analysis::unavailable_use(token_index at,
             current_declaration, "ext.gnu",
             "a use of an unavailable function in a default argument");
     if (function_state.active && function_state.function)
-        for (entity_index c = function_state.function; c;
+        for (EntityIndex c = function_state.function; c;
              c = entity_table[c].enclosing)
             if (entity_table[c].gnu_flags.has(GnuFlag::Unavailable))
-                return analysis_result::WellFormed;
+                return AnalysisResult::WellFormed;
     return ill_formed_at_token(at, "the entity is declared unavailable",
                                "ext.gnu");
 }
 
-analysis_result semantic_analysis::deleted_use(token_index at, entity_index f)
+AnalysisResult SemanticAnalysis::deleted_use(TokenIndex at, EntityIndex f)
 {
     VTRY(u, unavailable_use(at, f));
     if (!declared_deleted(f))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* /2 */
     deleted_references++;
     deleted_reference_at = at;

@@ -35,8 +35,8 @@ namespace cplusplus
 
 /* the signed integer vector of a comparison: elements of the element's
    size, as many ([impl.clang]: long for 8 bytes where long is 64 bits) */
-type_index Types::vector_mask_of(const struct type &vector, uint64_t element,
-                                 bool long_is_64)
+TypeIndex Types::vector_mask_of(const struct type &vector, uint64_t element,
+                                bool long_is_64)
 {
     FundamentalType t = FundamentalType::int_;
     switch (element) {
@@ -58,7 +58,7 @@ type_index Types::vector_mask_of(const struct type &vector, uint64_t element,
         break;
     }
     return vector_like(vector.kind,
-                       qualified_type::make(fundamental(t), cv_none),
+                       QualifiedType::make(fundamental(t), cv_none),
                        vector.bound);
 }
 
@@ -76,9 +76,9 @@ type_index Types::vector_mask_of(const struct type &vector, uint64_t element,
  * double; int to float is not).  long double, __float128, __bf16 and a
  * non-constant integer to an integer element of another type: not told.
  */
-bool semantic_analysis::vector_scalar_fits(const ExpressionMeaning &scalar,
-                                           qualified_type element,
-                                           bool &fits) const
+bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
+                                          QualifiedType element,
+                                          bool &fits) const
 {
     fits = true;
     if (scalar.type.unqualified() == element.unqualified())
@@ -132,8 +132,8 @@ bool semantic_analysis::vector_scalar_fits(const ExpressionMeaning &scalar,
 
 /* [ext:clang_ext_vector_type] a GCC vector and an extended vector of the
    same element type and number of elements: the same values */
-bool semantic_analysis::vectors_compatible(qualified_type a,
-                                           qualified_type b) const
+bool SemanticAnalysis::vectors_compatible(QualifiedType a,
+                                          QualifiedType b) const
 {
     const struct type x = type_table[a.unqualified()],
                       y = type_table[b.unqualified()];
@@ -143,12 +143,13 @@ bool semantic_analysis::vectors_compatible(qualified_type a,
 }
 
 /* each lane of v compared with zero by op: a mask */
-analysis_result semantic_analysis::vector_against_zero(
-    SyntaxRef n, token_index at, preprocessing_op_or_punc op,
-    ExpressionMeaning &v, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::vector_against_zero(SyntaxRef n, TokenIndex at,
+                                                     PreprocessingOpOrPunc op,
+                                                     ExpressionMeaning &v,
+                                                     ExpressionMeaning &m)
 {
     ExpressionMeaning zero;
-    zero.type = qualified_type::make(
+    zero.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::int_), cv_none);
     zero.category = ValueCategory::Prvalue;
     zero.evaluation = constness::Constant;
@@ -157,26 +158,24 @@ analysis_result semantic_analysis::vector_against_zero(
 }
 
 /* [ext:gnu_vector_size] !v: the lanes that are zero */
-analysis_result semantic_analysis::vector_logical_not(SyntaxRef n,
-                                                      token_index at,
-                                                      ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::vector_logical_not(SyntaxRef n, TokenIndex at,
+                                                    ExpressionMeaning &m)
 {
     VTRY(r, operand_value(n, m));
     ExpressionMeaning v = m;
-    return vector_against_zero(n, at, preprocessing_op_or_punc::EQUAL_EQUAL, v,
-                               m);
+    return vector_against_zero(n, at, PreprocessingOpOrPunc::EQUAL_EQUAL, v, m);
 }
 
 /* [ext:gnu_vector_size] && and || of two vectors of one type, as clang
    does them: both operands evaluated, each lane compared with zero, the
    masks combined */
-analysis_result semantic_analysis::vector_logical(SyntaxRef n, token_index at,
-                                                  preprocessing_op_or_punc op,
-                                                  ExpressionMeaning &left,
-                                                  ExpressionMeaning &right,
-                                                  ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
+                                                PreprocessingOpOrPunc op,
+                                                ExpressionMeaning &left,
+                                                ExpressionMeaning &right,
+                                                ExpressionMeaning &m)
 {
-    using OpT = preprocessing_op_or_punc;
+    using OpT = PreprocessingOpOrPunc;
     VTRY(r, operand_value(n, left));
     VTRY_SET(r, operand_value(n, right));
     if (left.type.unqualified() != right.type.unqualified())
@@ -195,18 +194,18 @@ analysis_result semantic_analysis::vector_logical(SyntaxRef n, token_index at,
     VTRY_SET(r, vector_binary(n, at, combined, masks[0], masks[1], m));
     /* not for the evaluator: clang's gives a true lane 1 where the code
        gives -1 */
-    if (r == analysis_result::WellFormed && m.node)
+    if (r == AnalysisResult::WellFormed && m.node)
         semantics[m.node].evaluation = constness::NotConstant;
     return r;
 }
 
-analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
-                                                 preprocessing_op_or_punc op,
-                                                 ExpressionMeaning &left,
-                                                 ExpressionMeaning &right,
-                                                 ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
+                                               PreprocessingOpOrPunc op,
+                                               ExpressionMeaning &left,
+                                               ExpressionMeaning &right,
+                                               ExpressionMeaning &m)
 {
-    using OpT = preprocessing_op_or_punc;
+    using OpT = PreprocessingOpOrPunc;
     bool compare = op == OpT::LESS || op == OpT::GREATER ||
                    op == OpT::LESS_EQUAL || op == OpT::GREATER_EQUAL ||
                    op == OpT::EQUAL_EQUAL || op == OpT::EXCLAMATION_EQUAL;
@@ -222,10 +221,10 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
     bool left_vector = is_vector_kind(type_table[left.type.unqualified()].kind),
          right_vector =
              is_vector_kind(type_table[right.type.unqualified()].kind);
-    qualified_type vector = left.type;
+    QualifiedType vector = left.type;
     if (!left_vector)
         vector = right.type;
-    vector = qualified_type::make(vector.unqualified(), cv_none);
+    vector = QualifiedType::make(vector.unqualified(), cv_none);
     if (left_vector && right_vector &&
         left.type.unqualified() != right.type.unqualified()) {
         if (!vectors_compatible(left.type, right.type))
@@ -234,10 +233,10 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
                 n, "ext.gnu",
                 "a binary operator on vectors of different types");
         if (type_table[right.type.unqualified()].kind == type::Kind::ExtVector)
-            vector = qualified_type::make(right.type.unqualified(), cv_none);
+            vector = QualifiedType::make(right.type.unqualified(), cv_none);
     }
     const struct type record = type_table[vector.unqualified()];
-    qualified_type element = record.operand;
+    QualifiedType element = record.operand;
     if (integer_only && !is_integral(element))
         return ill_formed(n,
                           "the operands of this operator shall be vectors of "
@@ -277,14 +276,14 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
     bool bits = lane.kind == type::Kind::Fundamental &&
                 lane.fundamental == FundamentalType::bool_;
     if (compare && !bits)
-        m.type = qualified_type::make(
+        m.type = QualifiedType::make(
             type_table.vector_mask_of(record, size_of_type(element),
                                       tokens.files.behavior.long_width == 64),
             cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::Unknown;
     m.beyond_integral_constant = true;
-    return binary_built(analysis_result::WellFormed, at, op, left, right, m);
+    return binary_built(AnalysisResult::WellFormed, at, op, left, right, m);
 }
 
 } // namespace cplusplus

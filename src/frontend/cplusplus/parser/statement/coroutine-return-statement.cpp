@@ -13,14 +13,14 @@
 namespace cplusplus
 {
 
-node_index Parser::coroutine_return_statement()
+NodeIndex Parser::coroutine_return_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* co_return */
-    if (!at(preprocessing_op_or_punc::SEMICOLON)) {
+    if (!at(PreprocessingOpOrPunc::SEMICOLON)) {
         /* expr-or-braced-init-list ([dcl.init]) */
-        if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
+        if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
             if (list_initialization_missing())
                 return 0;
             braced_init_list();
@@ -30,10 +30,10 @@ node_index Parser::coroutine_return_statement()
         if (failed())
             return 0;
     }
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the coroutine-return-statement",
                         "stmt.return.coroutine");
-    return finish_node(syntax_kind::coroutine_return_statement, mark, first);
+    return finish_node(SyntaxKind::coroutine_return_statement, mark, first);
 }
 
 } // namespace cplusplus

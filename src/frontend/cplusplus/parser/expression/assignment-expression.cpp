@@ -28,19 +28,19 @@ namespace cplusplus
  * operand is an assignment-expression, which a conditional-expression is.
  * *conditional says which alternative matched.
  */
-node_index Parser::conditional_expression(Optional<bool &> conditional)
+NodeIndex Parser::conditional_expression(Optional<bool &> conditional)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     if (conditional)
         conditional.value() = false;
-    node_index n = binary_expression(0);
+    NodeIndex n = binary_expression(0);
     if (failed())
         return 0;
-    if (!at(preprocessing_op_or_punc::QUESTION))
+    if (!at(PreprocessingOpOrPunc::QUESTION))
         return n;
     add_token();
-    if (at(preprocessing_op_or_punc::COLON)) {
+    if (at(PreprocessingOpOrPunc::COLON)) {
         /* [ext:gnu_conditional_omitted] a ? : c */
         if (tokens.files.behavior.has(Extension::gnu_conditional_omitted))
             return gnu_conditional_omitted(mark, first, conditional);
@@ -49,14 +49,14 @@ node_index Parser::conditional_expression(Optional<bool &> conditional)
     expression();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::COLON))
+    if (!accept(PreprocessingOpOrPunc::COLON))
         return expected("':' of the conditional-expression", "expr.cond");
     assignment_expression();
     if (failed())
         return 0;
     if (conditional)
         conditional.value() = true;
-    return finish_node(syntax_kind::conditional_expression, mark, first);
+    return finish_node(SyntaxKind::conditional_expression, mark, first);
 }
 
 /*
@@ -69,20 +69,20 @@ node_index Parser::conditional_expression(Optional<bool &> conditional)
  * Its other alternatives, yield-expression and throw-expression, are
  * yield-expression.cpp's and throw-expression.cpp's.
  */
-node_index Parser::assignment_expression()
+NodeIndex Parser::assignment_expression()
 {
     NestingLevel level(*this);
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;
-    if (at(standard_keyword::throw_))
+    if (at(StandardKeyword::throw_))
         return throw_expression();
-    if (at(standard_keyword::co_yield_))
+    if (at(StandardKeyword::co_yield_))
         return yield_expression();
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     bool conditional = false;
-    node_index n = conditional_expression(conditional);
+    NodeIndex n = conditional_expression(conditional);
     if (failed())
         return 0;
     if (conditional || !is_assignment_operator(peek()))
@@ -93,7 +93,7 @@ node_index Parser::assignment_expression()
     initializer_clause();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::assignment_expression, mark, first);
+    return finish_node(SyntaxKind::assignment_expression, mark, first);
 }
 
 } // namespace cplusplus

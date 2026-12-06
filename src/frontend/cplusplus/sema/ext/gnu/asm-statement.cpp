@@ -54,7 +54,7 @@ namespace cplusplus
 
 /* the characters of the ordinary string-literal at t, escape sequences
    decoded (as code generation reads a template, a constraint, a clobber) */
-void gnu_asm_string_value(TokenStream &tokens, token_index t, OwnedBuffer &out)
+void gnu_asm_string_value(TokenStream &tokens, TokenIndex t, OwnedBuffer &out)
 {
     const uint32_t *units = tokens.files.phase7().string_code_units();
     const LiteralValue &v = tokens.files.value_of(tokens[t]);
@@ -69,10 +69,10 @@ void gnu_asm_string_value(TokenStream &tokens, token_index t, OwnedBuffer &out)
  * implementation-defined; GNU's is that the characters are assembled with
  * the translation unit.
  */
-analysis_result semantic_analysis::asm_declaration(AsmDeclaration n)
+AnalysisResult SemanticAnalysis::asm_declaration(AsmDeclaration n)
 {
     file_asms.append(n.string_literal().token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -83,16 +83,16 @@ analysis_result semantic_analysis::asm_declaration(AsmDeclaration n)
  * constraints a target has, and whether the operand's type suits one, is
  * the code generator's to say.
  */
-analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
-                                                   uint32_t &built)
+AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
+                                                 uint32_t &built)
 {
     uint32_t i = 0;
-    token_index name = 0;
-    if (n[i].is(preprocessing_op_or_punc::LEFT_BRACKET)) {
+    TokenIndex name = 0;
+    if (n[i].is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
         name = n[i + 1].token();
         i += 3;
     }
-    token_index constraint = n[i].token();
+    TokenIndex constraint = n[i].token();
     OwnedBuffer written;
     gnu_asm_string_value(tokens, constraint, written);
     bool modifier = written.size() &&
@@ -134,7 +134,7 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
     built = expression_node(SemanticNode::Kind::gnu_asm_operand, m, constraint,
                             m.node, name.index());
     semantics[built].value = output;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -143,18 +143,18 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
  * "duplicate symbolic operand name").  asm goto's labels are recorded, not
  * lowered.
  */
-analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
-                                                     uint32_t &built)
+AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
+                                                   uint32_t &built)
 {
     uint64_t flags = 0;
     uint32_t i = 1;
-    for (; i < n.size() && !n[i].is(preprocessing_op_or_punc::LEFT_PARENTHESIS);
+    for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS);
          i++) {
         switch (n[i].keyword()) {
-        case standard_keyword::volatile_:
+        case StandardKeyword::volatile_:
             flags |= 1;
             break;
-        case standard_keyword::inline_:
+        case StandardKeyword::inline_:
             flags |= 2;
             break;
         default:
@@ -166,25 +166,25 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
         return not_supported_because(
             n, "ext.gnu",
             "an asm statement that ends before its template string");
-    token_index tmpl = n[i + 1].token();
+    TokenIndex tmpl = n[i + 1].token();
     OwnedArray<uint32_t> operands, clobbers, labels;
     uint32_t outputs = 0;
     unsigned section = 0;
-    analysis_result result = analysis_result::WellFormed;
+    AnalysisResult result = AnalysisResult::WellFormed;
     for (i += 2; i < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(preprocessing_op_or_punc::COLON)) {
+        if (c.is(PreprocessingOpOrPunc::COLON)) {
             section += 1;
-        } else if (c.is(preprocessing_op_or_punc::COLON_COLON)) {
+        } else if (c.is(PreprocessingOpOrPunc::COLON_COLON)) {
             section += 2;
         } else if (c.is_node()) {
             uint32_t operand = 0;
-            analysis_result r =
+            AnalysisResult r =
                 gnu_asm_operand(GnuAsmOperand(c), section == 1, operand);
-            if (r != analysis_result::WellFormed) {
+            if (r != AnalysisResult::WellFormed) {
                 /* the operands after it are analysed: their errors too */
-                if (result == analysis_result::WellFormed ||
-                    r == analysis_result::IllFormed)
+                if (result == AnalysisResult::WellFormed ||
+                    r == AnalysisResult::IllFormed)
                     result = r;
                 continue;
             }
@@ -192,16 +192,16 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
             if (section == 1)
                 outputs++;
         } else if (section == 3 && c.is_token() &&
-                   !c.is(preprocessing_op_or_punc::COMMA) &&
-                   !c.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
-                   !c.is(preprocessing_op_or_punc::SEMICOLON)) {
+                   !c.is(PreprocessingOpOrPunc::COMMA) &&
+                   !c.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
+                   !c.is(PreprocessingOpOrPunc::SEMICOLON)) {
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
             labels.append(c.token().index());
         }
     }
-    if (result != analysis_result::WellFormed)
+    if (result != AnalysisResult::WellFormed)
         return result;
     if (labels.size())
         flags |= 4;
@@ -209,9 +209,9 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
         flags |= 8;
     /* symbolic names are unique among the operands */
     for (size_t a = 0; a < operands.size(); a++) {
-        token_index name{semantics[operands[a]].b};
+        TokenIndex name{semantics[operands[a]].b};
         for (size_t b = 0; name && b < a; b++) {
-            token_index other{semantics[operands[b]].b};
+            TokenIndex other{semantics[operands[b]].b};
             if (other && tokens.identifier(other) == tokens.identifier(name))
                 return ill_formed(n, "duplicate symbolic operand name",
                                   "ext.gnu");
@@ -228,7 +228,7 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
     }
     if (labels.size())
         made.d = semantics.list({labels.data(), labels.size()});
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

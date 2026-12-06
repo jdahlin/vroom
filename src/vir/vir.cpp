@@ -311,14 +311,14 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w, uint32_t n)
 void location_add(vir::Function *f, uint32_t loc)
 {
     if (f->location_count &&
-        f->locations[f->location_count - 1].source_location == loc)
+        f->locations[f->location_count - 1].SourceLocation == loc)
         return;
     if (f->location_count >= VIR_MAX_LOC) {
         vir::context_get()->fail = true;
         return;
     }
     f->locations[f->location_count].first = f->insn_count;
-    f->locations[f->location_count].source_location = loc;
+    f->locations[f->location_count].SourceLocation = loc;
     f->location_count++;
 }
 
@@ -765,7 +765,7 @@ static uint32_t location_at(const vir::Location *l, uint32_t n, uint32_t i)
             hi = m;
     }
     if (lo) {
-        return l[lo - 1].source_location;
+        return l[lo - 1].SourceLocation;
     } else {
         return 0xffffffffu;
     }
@@ -924,10 +924,10 @@ bool canon(vir::Function *f)
                         vir::location_at(f->locations, f->location_count, q);
 
                     if (l != 0xffffffffu &&
-                        (!nnl || nl[nnl - 1].source_location != l) &&
+                        (!nnl || nl[nnl - 1].SourceLocation != l) &&
                         nnl < VIR_MAX_LOC) {
                         nl[nnl].first = k;
-                        nl[nnl].source_location = l;
+                        nl[nnl].SourceLocation = l;
                         nnl++;
                     }
                 }

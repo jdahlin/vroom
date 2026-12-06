@@ -23,37 +23,37 @@ namespace cplusplus
  * sequence of statements into a single statement."  [basic.scope.block]/1:
  * "A name declared in a block is local to that block".
  */
-analysis_result semantic_analysis::compound_statement(CompoundStatement n,
-                                                      entity_index conflicts,
-                                                      uint32_t &built)
+AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
+                                                    EntityIndex conflicts,
+                                                    uint32_t &built)
 {
-    scoped_value outer(current_scope);
+    ScopedValue outer(current_scope);
     open_scope(conflicts, false);
-    analysis_result r = block_items(n, built);
+    AnalysisResult r = block_items(n, built);
     return r;
 }
 
 /* the statements of a block, each with the place for the claims about its
    expressions just after it */
-analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
+AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
 {
     OwnedArray<SyntaxElement> items;
     for (auto c : n.elements()) {
-        if (c.is(preprocessing_op_or_punc::LEFT_BRACE,
-                 preprocessing_op_or_punc::RIGHT_BRACE))
+        if (c.is(PreprocessingOpOrPunc::LEFT_BRACE,
+                 PreprocessingOpOrPunc::RIGHT_BRACE))
             continue;
-        if (c.is(syntax_kind::statement_seq)) {
+        if (c.is(SyntaxKind::statement_seq)) {
             for (auto child : c.elements())
                 items.append(child);
             continue;
         }
         items.append(c);
     }
-    analysis_result result = analysis_result::WellFormed;
-    scoped_value<entity_index> defaults_scope(block_defaults_scope,
-                                              current_scope);
-    scoped_value place(claim_place);
-    scoped_value place_scope(claim_scope);
+    AnalysisResult result = AnalysisResult::WellFormed;
+    ScopedValue<EntityIndex> defaults_scope(block_defaults_scope,
+                                            current_scope);
+    ScopedValue place(claim_place);
+    ScopedValue place_scope(claim_scope);
     OwnedArray<uint32_t> statements;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement s = items[i];
@@ -72,7 +72,7 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
            has one between the fallthrough and default) */
         size_t next = i + 1;
         while (next < items.size() &&
-               items[next].is(syntax_kind::static_assert_declaration))
+               items[next].is(SyntaxKind::static_assert_declaration))
             next++;
         if (fallthrough_statement(s) &&
             ((next < items.size() && !case_or_default_label(items[next])) ||

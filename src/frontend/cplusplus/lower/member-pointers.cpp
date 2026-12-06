@@ -35,7 +35,7 @@ cc::AstQualifiedType CLowering::member_function_pointer_type()
     return member_function_pair;
 }
 
-bool CLowering::holds_data_member_pointer(qualified_type t) const
+bool CLowering::holds_data_member_pointer(QualifiedType t) const
 {
     const struct type &r = record(t);
     if (r.kind == type::Kind::array)
@@ -45,7 +45,7 @@ bool CLowering::holds_data_member_pointer(qualified_type t) const
     if (r.kind != type::Kind::ClassType)
         return false;
     const entity &x = analysis.entity_table[r.entity];
-    for (entity_index member_index : analysis.members_of(x))
+    for (EntityIndex member_index : analysis.members_of(x))
         if (holds_data_member_pointer(analysis.entity_table[member_index].type))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
@@ -58,7 +58,7 @@ bool CLowering::holds_data_member_pointer(qualified_type t) const
     return false;
 }
 
-bool CLowering::member_pointer_value(uint32_t n, entity_index &member,
+bool CLowering::member_pointer_value(uint32_t n, EntityIndex &member,
                                      int64_t &adjustment, bool *variable) const
 {
     adjustment = 0;
@@ -97,7 +97,7 @@ bool CLowering::member_pointer_value(uint32_t n, entity_index &member,
 /* {ptr, adj}: an initializer at namespace scope, an object in a
    function */
 uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
-                                               token_index at)
+                                               TokenIndex at)
 {
     cc::AstQualifiedType t = member_function_pointer_type();
     std::array<uint32_t, 2> values = {ptr, adj};
@@ -124,16 +124,15 @@ uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
 uint32_t CLowering::member_pointer(uint32_t n)
 {
     const SemanticNode &x = node(n);
-    entity_index member = 0;
+    EntityIndex member = 0;
     int64_t adjustment = 0;
     if (!member_pointer_value(n, member, adjustment))
         return fail("a pointer to member", x.at);
     return member_pointer_constant(x.type, member, adjustment, x.at);
 }
 
-uint32_t CLowering::member_pointer_constant(qualified_type t,
-                                            entity_index member,
-                                            int64_t adjustment, token_index at)
+uint32_t CLowering::member_pointer_constant(QualifiedType t, EntityIndex member,
+                                            int64_t adjustment, TokenIndex at)
 {
     if (!member)
         return null_member_pointer(t, at);
@@ -166,7 +165,7 @@ uint32_t CLowering::member_pointer_constant(qualified_type t,
                                       at);
 }
 
-uint32_t CLowering::null_member_pointer(qualified_type t, token_index at)
+uint32_t CLowering::null_member_pointer(QualifiedType t, TokenIndex at)
 {
     if (record(record(t).operand).kind != type::Kind::Function)
         return cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), -1);
@@ -198,7 +197,7 @@ uint32_t CLowering::read_first(uint32_t n, Reread &r, const char *what)
    no effect */
 bool CLowering::rereadable_member_pointer(uint32_t n) const
 {
-    entity_index member = 0;
+    EntityIndex member = 0;
     int64_t adjustment = 0;
     bool variable = false;
     return member_pointer_value(n, member, adjustment, &variable);
@@ -230,7 +229,7 @@ uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
     if (static_cast<ConversionKind>(n.op) ==
         ConversionKind::MemberPointerToBase)
         offset = -offset;
-    entity_index member = 0;
+    EntityIndex member = 0;
     int64_t adjustment = 0;
     if (member_pointer_value(n.a, member, adjustment))
         return member_pointer_constant(n.type, member, adjustment + offset,
@@ -328,7 +327,7 @@ uint32_t CLowering::member_pointer_object(const SemanticNode &n)
  * ARM representation) the low bit of adj is clear": p.ptr != 0 || (p.adj &
  * 1).
  */
-uint32_t CLowering::member_pointer_test(uint32_t n, token_index at)
+uint32_t CLowering::member_pointer_test(uint32_t n, TokenIndex at)
 {
     cc::AstQualifiedType i = cc::ast_builder_type_basic(cc::AstTypeInt);
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
@@ -474,7 +473,7 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
         adjusted = c_statement(c, adjusted);
     items.append(adjusted);
     const struct type &pointer = record(node(access.b).type);
-    qualified_type class_type_ = qualified_type::make(
+    QualifiedType class_type_ = QualifiedType::make(
         analysis.entity_table[pointer.entity].type.unqualified(), cv_none);
     cc::AstQualifiedType ft =
         member_function_type(class_type_, pointer.operand, n.at);

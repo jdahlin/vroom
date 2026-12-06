@@ -32,23 +32,23 @@ namespace cplusplus
  * arguments.  Otherwise the name found shall be a type ([impl.clang] clang
  * rejects one that is not, at the instantiation; analysis says not supported).
  */
-analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
-                                                 Qualifiers &cv)
+AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
+                                               Qualifiers &cv)
 {
     type = 0;
     cv = cv_none;
     /* a type-requirement ([expr.prim.req.type]) is one with a ';' */
     uint32_t count = n.size();
-    if (n.is(syntax_kind::type_requirement))
+    if (n.is(SyntaxKind::type_requirement))
         count--;
-    if (n.is(syntax_kind::type_requirement) && count == 2 &&
-        n[1].is(syntax_kind::simple_template_id))
+    if (n.is(SyntaxKind::type_requirement) && count == 2 &&
+        n[1].is(SyntaxKind::simple_template_id))
         return template_type(n[1], 0, false, type, cv);
-    if (count < 3 || count > 4 || !n[1].is(syntax_kind::nested_name_specifier))
+    if (count < 3 || count > 4 || !n[1].is(SyntaxKind::nested_name_specifier))
         return not_supported_because(
             n, "temp.res", "a typename-specifier of an unhandled form");
     SyntaxElement last = n[count - 1];
-    if (last.is(syntax_kind::simple_template_id)) {
+    if (last.is(SyntaxKind::simple_template_id)) {
         /* typename nested-name-specifier template_opt simple-template-id:
            [temp.names]/1's template of the class or namespace named (a
            member alias template, a member class template).  Of a
@@ -58,7 +58,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
            substituted class */
         VTRY_VALUE(scope, nested_name_specifier(n[1], true));
         if (scope.dependent) {
-            if (n.is(syntax_kind::type_requirement)) {
+            if (n.is(SyntaxKind::type_requirement)) {
                 const struct type &qr = type_table[scope.dependent];
                 if (qr.kind == type::Kind::ClassType) {
                     scope.entity = qr.entity;
@@ -67,7 +67,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
             }
             if (scope.dependent) {
                 type = dependent_written_type(n);
-                return analysis_result::WellFormed;
+                return AnalysisResult::WellFormed;
             }
         }
         if (!scope.entity)
@@ -85,7 +85,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
         return not_supported_because(
             n, "temp.res",
             "a typename-specifier whose last name is not an identifier");
-    token_index t = n[2].token();
+    TokenIndex t = n[2].token();
     uint32_t name = tokens.identifier(t);
     VTRY_VALUE(scope, nested_name_specifier(n[1], true));
     if (scope.dependent) {
@@ -96,7 +96,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
                 bind_used(t, declared.entity);
         }
         type = dependent_member_type(scope.dependent, name);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     LookupResult found =
         lookup_qualified(scope.entity, name, LookupFilter::Any);
@@ -107,7 +107,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
-    entity_index e = found.entity;
+    EntityIndex e = found.entity;
     if (!e && !found.unknown) {
         VTRY(m, missing_member(t, scope.entity));
     }
@@ -118,11 +118,10 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
 /* [temp.deduct]/11: "Attempting to use a type in a nested-name-specifier
    of a qualified-id when that type does not contain the specified member"
    (a deduction failure): name t not found in class scope, substituting */
-analysis_result semantic_analysis::missing_member(token_index t,
-                                                  entity_index scope)
+AnalysisResult SemanticAnalysis::missing_member(TokenIndex t, EntityIndex scope)
 {
     if (!substituting || !scope)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
        members are its enumerators ([dcl.enum]/10): any other name is not
        found, a substitution failure ([temp.deduct]/8) */
@@ -134,7 +133,7 @@ analysis_result semantic_analysis::missing_member(token_index t,
                                    "basic.lookup.qual");
     if (entity_table[scope].kind != entity::Kind::ClassType ||
         !entity_table[scope].defined || entity_table[scope].unknown_names)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     return ill_formed_at_token(t,
                                "the name shall represent one or more "
                                "members of that class or of one of its "
@@ -145,8 +144,8 @@ analysis_result semantic_analysis::missing_member(token_index t,
 /* [temp.dep.type]/9: typename Q::name for a dependent Q; [temp.over.link]
    compares declarations by their types, so the same Q and name give the
    same type */
-type_index semantic_analysis::dependent_member_type(type_index qualifier,
-                                                    uint32_t name)
+TypeIndex SemanticAnalysis::dependent_member_type(TypeIndex qualifier,
+                                                  uint32_t name)
 {
     return dependent_type(dependent_members, dependent_members_by_operand,
                           entity::Kind::DependentMember, name,
@@ -155,27 +154,27 @@ type_index semantic_analysis::dependent_member_type(type_index qualifier,
 
 /* a dependent type of kind, hash-consed in list on name and value: the
    same for the same parts ([temp.over.link]) */
-type_index semantic_analysis::dependent_type(OwnedArray<entity_index> &list,
-                                             RecordChains &by_operand,
-                                             entity::Kind kind, uint32_t name,
-                                             uint64_t value)
+TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
+                                           RecordChains &by_operand,
+                                           entity::Kind kind, uint32_t name,
+                                           uint64_t value)
 {
     /* (by_operand indexes list by the low 32 bits of value, the operand's
        type: a scan of all of it was 4% of a V8 TU's analysis, and a chain
        by name is long for type and value) */
-    auto operand_of = [this](entity_index e) {
+    auto operand_of = [this](EntityIndex e) {
         return static_cast<uint32_t>(entity_table[e].value);
     };
     by_operand.update(list, operand_of);
     for (uint32_t i = by_operand.first(static_cast<uint32_t>(value)); i;
          i = by_operand.after(i)) {
-        entity_index e = list[i - 1];
+        EntityIndex e = list[i - 1];
         if (entity_table[e].value == value && entity_table[e].name == name)
             return entity_table[e].type.unqualified();
     }
-    entity_index e = entity_table.make(kind, name, 0);
+    EntityIndex e = entity_table.make(kind, name, 0);
     entity_table[e].value = value;
-    entity_table[e].type = qualified_type::make(
+    entity_table[e].type = QualifiedType::make(
         type_table.of_entity(type::Kind::Dependent, e), cv_none);
     list.append(e);
     return entity_table[e].type.unqualified();

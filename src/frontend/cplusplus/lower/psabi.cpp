@@ -9,7 +9,7 @@ namespace cplusplus::lowering
 
 /* the first token from at that is no function or storage specifier and no
    GNU attribute */
-token_index CLowering::type_specifier_token(token_index at) const
+TokenIndex CLowering::type_specifier_token(TokenIndex at) const
 {
     static const auto specifiers = std::to_array<const char *const>(
         {"inline", "__inline", "__inline__", "static", "extern", "constexpr",
@@ -42,10 +42,10 @@ token_index CLowering::type_specifier_token(token_index at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-token_index CLowering::parameter_token(entity_index e, token_index first,
-                                       token_index end) const
+TokenIndex CLowering::parameter_token(EntityIndex e, TokenIndex first,
+                                      TokenIndex end) const
 {
-    for (token_index t = first; e && t < end; t++) {
+    for (TokenIndex t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
             continue;
         OwnedBuffer next;
@@ -58,7 +58,7 @@ token_index CLowering::parameter_token(entity_index e, token_index first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void CLowering::psabi_definition(entity_index e, uint32_t s,
+void CLowering::psabi_definition(EntityIndex e, uint32_t s,
                                  const SemanticNode &body,
                                  const OwnedArray<uint32_t> &parameters)
 {
@@ -71,13 +71,13 @@ void CLowering::psabi_definition(entity_index e, uint32_t s,
     if (!wanted || analysis.token_in_system_header(body.at))
         return;
 
-    entity_index declared = e;
+    EntityIndex declared = e;
     if (analysis.entity_table[e].instantiation &&
         analysis.specialized_template(e))
         declared = analysis.specialized_template(e);
     /* the declaration that is the definition: the last one that starts at
        or before the body */
-    token_index first = 0;
+    TokenIndex first = 0;
     SyntaxElement definition;
     for (uint32_t d = analysis.entity_table[declared].first_declaration; d;
          d = analysis.entity_table.declaration(d).next) {
@@ -87,16 +87,16 @@ void CLowering::psabi_definition(entity_index e, uint32_t s,
             definition = n;
         }
     }
-    token_index end = body.at, result_at = body.at;
+    TokenIndex end = body.at, result_at = body.at;
     if (first) {
         result_at = first;
-        if (definition.is(syntax_kind::template_declaration))
+        if (definition.is(SyntaxKind::template_declaration))
             for (uint32_t i = 0; i < definition.size(); i++)
-                if (definition[i].is(syntax_kind::function_definition) ||
-                    definition[i].is(syntax_kind::member_declaration))
+                if (definition[i].is(SyntaxKind::function_definition) ||
+                    definition[i].is(SyntaxKind::member_declaration))
                     definition = definition[i];
         for (uint32_t i = 0; i < definition.size(); i++)
-            if (definition[i].is(syntax_kind::decl_specifier_seq)) {
+            if (definition[i].is(SyntaxKind::decl_specifier_seq)) {
                 result_at = type_specifier_token(definition[i].first_token());
                 break;
             }
@@ -107,7 +107,7 @@ void CLowering::psabi_definition(entity_index e, uint32_t s,
                                tokens.location(result_at));
     CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     for (uint32_t i = 0; i < body.count && i < parameters.size(); i++) {
-        token_index at = parameter_token(entity_index_in(items[i]), first, end);
+        TokenIndex at = parameter_token(entity_index_in(items[i]), first, end);
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiParameter,
                                    parameters[i], tokens.location(at));
     }
@@ -125,7 +125,7 @@ bool CLowering::psabi_call_wanted(uint32_t call) const
 }
 
 /* the declared name, where at is its initializer's '(' or '{' */
-token_index CLowering::name_before(token_index at) const
+TokenIndex CLowering::name_before(TokenIndex at) const
 {
     OwnedBuffer word;
     analysis.token_spelling(at, word.get());
@@ -134,7 +134,7 @@ token_index CLowering::name_before(token_index at) const
     return at;
 }
 
-void CLowering::psabi_constructor_call(token_index at, uint32_t call)
+void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
 {
     if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
@@ -152,10 +152,10 @@ void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
     uint32_t named = n.a;
     if (node(named).kind == SemanticNode::Kind::conversion)
         named = node(named).a;
-    token_index at = n.at;
+    TokenIndex at = n.at;
     if (node(named).at)
         at = node(named).at;
-    auto spelled = [&](token_index t, const char *text) {
+    auto spelled = [&](TokenIndex t, const char *text) {
         OwnedBuffer word;
         analysis.token_spelling(t, word.get());
         return word.size() == strlen(text) &&

@@ -22,15 +22,15 @@
 namespace cplusplus
 {
 
-node_index Parser::base_clause(ScopeIndex derived)
+NodeIndex Parser::base_clause(ScopeIndex derived)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* : */
-    if (!comma_list(syntax_kind::base_specifier_list,
+    if (!comma_list(SyntaxKind::base_specifier_list,
                     [this, derived] { base_specifier(derived); }))
         return 0;
-    return finish_node(syntax_kind::base_clause, mark, first);
+    return finish_node(SyntaxKind::base_clause, mark, first);
 }
 
 /*
@@ -41,31 +41,31 @@ node_index Parser::base_clause(ScopeIndex derived)
  *
  * A class-or-decltype alone passes through.
  */
-node_index Parser::base_specifier(ScopeIndex derived)
+NodeIndex Parser::base_specifier(ScopeIndex derived)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
     auto access = [&] {
-        return accept(standard_keyword::private_) ||
-               accept(standard_keyword::protected_) ||
-               accept(standard_keyword::public_);
+        return accept(StandardKeyword::private_) ||
+               accept(StandardKeyword::protected_) ||
+               accept(StandardKeyword::public_);
     };
-    if (accept(standard_keyword::virtual_))
+    if (accept(StandardKeyword::virtual_))
         access();
     else if (access())
-        accept(standard_keyword::virtual_);
+        accept(StandardKeyword::virtual_);
     /* class-or-decltype: a class template's name without a
        template-argument-list is a type-name only as the injected-class-name
        in its own scope ([temp.local]/1); a placeholder for a deduced class
        type is no base ([dcl.type.class.deduct]/2) */
-    if (at_identifier() && !at(preprocessing_op_or_punc::LESS, 1) &&
-        !at(preprocessing_op_or_punc::COLON_COLON, 1)) {
+    if (at_identifier() && !at(PreprocessingOpOrPunc::LESS, 1) &&
+        !at(PreprocessingOpOrPunc::COLON_COLON, 1)) {
         ScopeIndex found = 0;
         if (names.lookup_unqualified(tokens.identifier(position), found) ==
-                name_kind::TemplateName &&
+                NameKind::TemplateName &&
             !(found && names.encloses_current(found)))
             return violates("a template-argument-list after a class "
                             "template's name in a base-specifier",
@@ -73,7 +73,7 @@ node_index Parser::base_specifier(ScopeIndex derived)
     }
     uint64_t before = names.dependent_found;
     ScopeIndex base = 0;
-    token_index name_first = position;
+    TokenIndex name_first = position;
     class_or_decltype(&base);
     if (failed())
         return 0;
@@ -104,13 +104,13 @@ node_index Parser::base_specifier(ScopeIndex derived)
     }
     if (pending.size() == mark + 1)
         return 0;
-    return finish_node(syntax_kind::base_specifier, mark, first);
+    return finish_node(SyntaxKind::base_specifier, mark, first);
 }
 
-void Parser::add_argument_bases(ScopeIndex derived, token_index first,
+void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
                                 bool concrete)
 {
-    token_index end = position;
+    TokenIndex end = position;
     bool arguments = false;
     /* [basic.lookup.qual]: a qualified name (AA::PointerInfo::State) is
        followed through its nested-name-specifier, and what it names is
@@ -129,15 +129,15 @@ void Parser::add_argument_bases(ScopeIndex derived, token_index first,
        has its own arguments searched as well */
     int searched = 1;
     for (position = first; position < end; position++) {
-        if (at(preprocessing_op_or_punc::LESS)) {
+        if (at(PreprocessingOpOrPunc::LESS)) {
             arguments = true;
             qualified = false;
             depth++;
             continue;
         }
-        if (at(preprocessing_op_or_punc::GREATER) ||
-            at(preprocessing_op_or_punc::GREATER_GREATER)) {
-            if (at(preprocessing_op_or_punc::GREATER))
+        if (at(PreprocessingOpOrPunc::GREATER) ||
+            at(PreprocessingOpOrPunc::GREATER_GREATER)) {
+            if (at(PreprocessingOpOrPunc::GREATER))
                 depth--;
             else
                 depth -= 2;
@@ -147,16 +147,16 @@ void Parser::add_argument_bases(ScopeIndex derived, token_index first,
         }
         if (!arguments || depth < 1 || depth > searched)
             continue;
-        if (at(preprocessing_op_or_punc::COLON_COLON) && !qualified)
+        if (at(PreprocessingOpOrPunc::COLON_COLON) && !qualified)
             qualifier = {};
         if (!at_identifier()) {
-            if (!at(preprocessing_op_or_punc::COLON_COLON))
+            if (!at(PreprocessingOpOrPunc::COLON_COLON))
                 qualified = false;
             continue;
         }
-        bool nested = at(preprocessing_op_or_punc::COLON_COLON, 1);
+        bool nested = at(PreprocessingOpOrPunc::COLON_COLON, 1);
         ScopeIndex found = 0;
-        name_kind kind = name_kind::NotDeclared;
+        NameKind kind = NameKind::NotDeclared;
         if (!qualified)
             kind = names.lookup_unqualified(tokens.identifier(position), found);
         else if (qualifier)
@@ -166,16 +166,16 @@ void Parser::add_argument_bases(ScopeIndex derived, token_index first,
             /* (the next component is looked up in this one's scope) */
             qualified = true;
             qualifier = found;
-            if (kind == name_kind::NotDeclared)
+            if (kind == NameKind::NotDeclared)
                 qualifier = {};
             continue;
         }
         qualified = false;
-        if ((kind == name_kind::TypeName || kind == name_kind::TemplateName) &&
+        if ((kind == NameKind::TypeName || kind == NameKind::TemplateName) &&
             found && names.kind_of(found) == ScopeKind::Class) {
             names.add_base(derived, found, concrete);
-            if (kind == name_kind::TemplateName && depth == searched &&
-                at(preprocessing_op_or_punc::LESS, 1) &&
+            if (kind == NameKind::TemplateName && depth == searched &&
+                at(PreprocessingOpOrPunc::LESS, 1) &&
                 names.has_unresolved_base(found))
                 searched = depth + 1;
         }
@@ -194,44 +194,44 @@ void Parser::add_argument_bases(ScopeIndex derived, token_index first,
  * name is a type-name whatever else it could name, so it is not looked up
  * as an expression's would be.  A type-name alone passes through.
  */
-node_index Parser::class_or_decltype(ScopeIndex *region)
+NodeIndex Parser::class_or_decltype(ScopeIndex *region)
 {
     *region = 0;
     size_t mark = begin_node();
-    token_index first = position;
-    if (at(standard_keyword::decltype_) &&
-        !at(preprocessing_op_or_punc::COLON_COLON, group_end(1)))
+    TokenIndex first = position;
+    if (at(StandardKeyword::decltype_) &&
+        !at(PreprocessingOpOrPunc::COLON_COLON, group_end(1)))
         return decltype_specifier();
     ScopeIndex scope = 0;
     bool known = false;
-    node_index qualifier = nested_name_specifier(&scope, &known);
+    NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     bool dependent_qualifier = qualifier && qualifier_dependent;
-    bool template_keyword = qualifier && accept(standard_keyword::template_);
+    bool template_keyword = qualifier && accept(StandardKeyword::template_);
     if (!at_identifier())
         return expected("a class-name", "class.derived");
     uint32_t name = tokens.identifier(position);
     size_t id_mark = begin_node();
-    token_index id_first = position;
+    TokenIndex id_first = position;
     add_token();
     ScopeIndex found = 0;
-    name_kind kind = name_kind::NotDeclared;
+    NameKind kind = NameKind::NotDeclared;
     if (!qualifier)
         kind = names.lookup_unqualified(name, found);
     else if (known)
         kind = names.lookup_qualified(scope, name, found);
-    if (at(preprocessing_op_or_punc::LESS) &&
+    if (at(PreprocessingOpOrPunc::LESS) &&
         (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
         if (dependent_qualifier && !template_keyword)
             return violates("template before a dependent template-name",
                             "temp.names", id_first);
-        template_id_rest(id_mark, id_first, syntax_kind::simple_template_id);
+        template_id_rest(id_mark, id_first, SyntaxKind::simple_template_id);
         if (failed())
             return 0;
         /* a specialization's members are the primary template's, as far
            as the parser knows them */
-        if (kind == name_kind::TemplateName && found &&
+        if (kind == NameKind::TemplateName && found &&
             names.kind_of(found) == ScopeKind::Class) {
             *region = found;
             /* [temp.expl.spec]/7: an explicit specialization has its own
@@ -247,7 +247,7 @@ node_index Parser::class_or_decltype(ScopeIndex *region)
         }
         if (!qualifier)
             return 0;
-        return finish_node(syntax_kind::class_or_decltype, mark, first);
+        return finish_node(SyntaxKind::class_or_decltype, mark, first);
     }
     if (template_keyword)
         return expected("a simple-template-id after template", "class.derived");
@@ -261,16 +261,16 @@ node_index Parser::class_or_decltype(ScopeIndex *region)
        expression (nested_name_specifier) */
     bool in_class =
         qualifier && known && names.kind_of(scope) == ScopeKind::Class;
-    if (kind == name_kind::NotDeclared && (!qualifier || known) && !in_class) {
+    if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");
     }
-    if ((kind == name_kind::TypeName || kind == name_kind::TemplateName) &&
+    if ((kind == NameKind::TypeName || kind == NameKind::TemplateName) &&
         found && names.kind_of(found) == ScopeKind::Class)
         *region = found;
     if (!qualifier)
         return 0;
-    return finish_node(syntax_kind::class_or_decltype, mark, first);
+    return finish_node(SyntaxKind::class_or_decltype, mark, first);
 }
 
 } // namespace cplusplus

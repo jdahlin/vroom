@@ -4,7 +4,7 @@
 namespace cplusplus::lowering
 {
 
-bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
+bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
 {
     const entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -24,7 +24,7 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
     /* every parameter has a symbol, an unnamed one too */
     OwnedArray<uint32_t> parameters;
     const struct type &f = record(x.type);
-    CheckedSpan<const qualified_type> types =
+    CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());
     CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     /* a member function's this comes first */
@@ -71,7 +71,7 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
     }
     live.clear();
     named_return = 0;
-    returned_in_place = qualified_type();
+    returned_in_place = QualifiedType();
     result_local = 0;
     /* declarations the whole body is inside */
     OwnedArray<uint32_t> opening;
@@ -85,7 +85,7 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
             opening.append(c_declare(c, result_local));
         }
         bool mixed = false;
-        entity_index found = 0;
+        EntityIndex found = 0;
         find_named_return(body.a, found, mixed);
         if (!mixed)
             named_return = found;
@@ -95,11 +95,11 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
        own on to the constructor it inherits, which destroys them */
     if (!x.details().inherited_constructor)
         for (uint32_t i = implicit; i < body.count; i++) {
-            qualified_type t = types[i - implicit];
+            QualifiedType t = types[i - implicit];
             if (!analysis.destroyed_by_callee(t))
                 continue;
-            qualified_type element;
-            entity_index destructor = analysis.element_destructor(t, element);
+            QualifiedType element;
+            EntityIndex destructor = analysis.element_destructor(t, element);
             /* (the VTT parameter is after this) */
             uint32_t at = i;
             if (variant == 2 && i)
@@ -185,7 +185,7 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
     made.symbol = defining_symbol;
     made.first = static_cast<uint32_t>(throw_record_callees.size());
     made.count = static_cast<uint32_t>(throwing_callees.size());
-    for (entity_index callee : throwing_callees)
+    for (EntityIndex callee : throwing_callees)
         throw_record_callees.append(callee);
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) &&
@@ -225,7 +225,7 @@ bool CLowering::definition_body(entity_index e, uint32_t s, int variant)
     return true;
 }
 
-bool CLowering::function_definition_or_drop(entity_index e)
+bool CLowering::function_definition_or_drop(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
     /* [dcl.constexpr]/2, [expr.const]/13: an immediate function has no code,
@@ -296,7 +296,7 @@ bool CLowering::function_definition_or_drop(entity_index e)
     return true;
 }
 
-bool CLowering::function_definition(entity_index e)
+bool CLowering::function_definition(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -308,13 +308,13 @@ bool CLowering::function_definition(entity_index e)
         uint32_t base = symbol(e, body.at, 2);
         if (!base)
             return false;
-        OwnedArray<entity_index> before;
-        for (entity_index i; i.index() < symbols.size(); i++)
+        OwnedArray<EntityIndex> before;
+        for (EntityIndex i; i.index() < symbols.size(); i++)
             if (!symbols[i])
                 before.append(i);
         if (!definition_body(e, base, 2))
             return false;
-        for (entity_index i : before)
+        for (EntityIndex i : before)
             if (analysis.entity_table[i].kind == entity::Kind::variable &&
                 analysis.entity_table[i].automatic)
                 symbols[i] = 0;
@@ -337,7 +337,7 @@ bool CLowering::function_definition(entity_index e)
     if (!s || !definition_body(e, s, 0))
         return false;
     const struct type &f = record(x.type);
-    CheckedSpan<const qualified_type> types =
+    CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());
     if (x.virtual_ && !thunk_definitions(e, body.at))
         return false;
@@ -413,7 +413,7 @@ bool CLowering::function_definition(entity_index e)
 
 /* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
    low, converted to t, which C folds */
-uint32_t CLowering::wide_integer(qualified_type t, unsigned __int128 v)
+uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
 {
     cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
     cc::AstQualifiedType ull =
@@ -434,7 +434,7 @@ uint32_t CLowering::wide_integer(qualified_type t, unsigned __int128 v)
     return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
-bool CLowering::variable_definition(entity_index e)
+bool CLowering::variable_definition(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, 0);
@@ -442,12 +442,12 @@ bool CLowering::variable_definition(entity_index e)
         return false;
     if (!static_zero_initialization(x, s, 0))
         return false;
-    qualified_type object;
-    entity_index destructor = element_destructor(x.type, object);
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(x.type, object);
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
     if (x.c11_thread_local && !x.cxx_thread_local && destructor) {
-        token_index at;
+        TokenIndex at;
         if (x.definition)
             at = node(x.definition).at;
         return fail("a _Thread_local variable initialized or destroyed "
@@ -529,7 +529,7 @@ bool CLowering::variable_definition(entity_index e)
    refusal, never a definition silently missing from it */
 bool CLowering::explicit_instantiations_complete()
 {
-    for (entity_index f{1}; f.index() < analysis.entity_table.size(); f++) {
+    for (EntityIndex f{1}; f.index() < analysis.entity_table.size(); f++) {
         const entity &x = analysis.entity_table[f];
         if (x.kind != entity::Kind::Function || !x.details().unsupported_body ||
             x.deleted ||
@@ -537,7 +537,7 @@ bool CLowering::explicit_instantiations_complete()
                 EntityDetails::InstantiationKind::Definition)
             continue;
         /* (the refusal a use of it would report) */
-        if (!symbol(f, token_index{}))
+        if (!symbol(f, TokenIndex{}))
             return false;
     }
     return true;
@@ -545,13 +545,13 @@ bool CLowering::explicit_instantiations_complete()
 
 /* whether function type t returns or takes by value, reference or pointer
    a specialization the analysis never defined or declared as a class */
-bool CLowering::names_unanalysed_class(qualified_type t) const
+bool CLowering::names_unanalysed_class(QualifiedType t) const
 {
     const struct type &f = analysis.type_table[t.unqualified()];
     if (f.kind != type::Kind::Function)
         return false;
     for (uint32_t i = 0; i <= f.parameter_count; i++) {
-        qualified_type p = f.operand;
+        QualifiedType p = f.operand;
         if (i < f.parameter_count)
             p = analysis.type_table.parameters(t.unqualified())[i];
         while (analysis.type_table[p.unqualified()].kind ==
@@ -575,7 +575,7 @@ bool CLowering::translation_unit()
         return false;
     if (!explicit_instantiations_complete())
         return false;
-    for (token_index t : analysis.file_asms) {
+    for (TokenIndex t : analysis.file_asms) {
         OwnedBuffer text;
         gnu_asm_string_value(tokens, t, text);
         cc::AstBuilderAsmText asm_text;
@@ -610,7 +610,7 @@ bool CLowering::translation_unit()
         if (x.kind == entity::Kind::Function &&
             (!x.defined || x.details().unsupported_body)) {
             bool undeduced = !x.defined && x.placeholder_return;
-            qualified_type rt =
+            QualifiedType rt =
                 analysis.type_table[x.type.unqualified()].operand;
             while (!undeduced && rt.unqualified()) {
                 const struct type &r = analysis.type_table[rt.unqualified()];
@@ -662,7 +662,7 @@ bool CLowering::translation_unit()
        extern cl::opt, defined after the cl::SubCommand it registers in):
        the declared name that is its definition, the last one not after
        the definition's initializer */
-    OwnedArray<uint32_t, entity_index> defining_name;
+    OwnedArray<uint32_t, EntityIndex> defining_name;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
         const DeclaredName &d = analysis.declared_names[i];
         if (!d.entity || d.kind != entity::Kind::variable)
@@ -679,7 +679,7 @@ bool CLowering::translation_unit()
         defining_name[d.entity] = i;
     }
     /* by entity: those of declared_names seen */
-    OwnedArray<uint8_t, entity_index> done;
+    OwnedArray<uint8_t, EntityIndex> done;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
         const DeclaredName &d = analysis.declared_names[i];
         if (!d.entity)
@@ -724,7 +724,7 @@ bool CLowering::translation_unit()
     thread_initialization();
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
-    for (entity_index k{1}; k.index() < analysis.entity_table.size(); k++) {
+    for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
         const DynamicClass *d = analysis.dynamic_of(k);
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, 0))
@@ -755,7 +755,7 @@ bool CLowering::translation_unit()
     }
     /* the member functions defined, in the order of their definitions,
        and the functions friend declarations define ([class.friend]/6) */
-    for (const semantic_analysis::DefinitionRecord &d : analysis.definitions) {
+    for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         const entity &x = analysis.entity_table[d.entity];
         bool friend_ = analysis.defined_by_friend(d.entity);
         if (!x.defined && !friend_)
@@ -777,7 +777,7 @@ bool CLowering::translation_unit()
         if (!lower_waiting_functions() || !complete_variants())
             return false;
         again = false;
-        for (entity_index e : waiting_functions)
+        for (EntityIndex e : waiting_functions)
             if (e && used_symbols[e])
                 again = true;
     }
@@ -786,8 +786,8 @@ bool CLowering::translation_unit()
     return !failure.what;
 }
 
-void CLowering::note_call_may_throw(entity_index callee,
-                                    qualified_type function_type)
+void CLowering::note_call_may_throw(EntityIndex callee,
+                                    QualifiedType function_type)
 {
     if (record(function_type).non_throwing)
         return;
@@ -802,8 +802,8 @@ void CLowering::non_throwing_inference()
     /* by entity: 1 for a function defined here whose body throws only
        through its callees (assumed not to throw until one is found to:
        mutually recursive functions without a throw cannot throw either) */
-    OwnedArray<uint8_t, entity_index> may_throw;
-    OwnedArray<uint8_t, entity_index> candidate;
+    OwnedArray<uint8_t, EntityIndex> may_throw;
+    OwnedArray<uint8_t, EntityIndex> candidate;
     for (size_t i = 0; i < analysis.entity_table.size(); i++) {
         may_throw.append(0);
         candidate.append(0);
@@ -820,7 +820,7 @@ void CLowering::non_throwing_inference()
             if (may_throw[r.function])
                 continue;
             for (uint32_t i = 0; i < r.count; i++) {
-                entity_index callee = throw_record_callees[r.first + i];
+                EntityIndex callee = throw_record_callees[r.first + i];
                 if (!candidate[callee] || may_throw[callee]) {
                     may_throw[r.function] = 1;
                     changed = true;
@@ -848,12 +848,12 @@ void CLowering::non_throwing_inference()
    that one uses; the others have no code */
 bool CLowering::lower_waiting_functions()
 {
-    scoped_value<bool> waiting(lowering_waiting, true);
+    ScopedValue<bool> waiting(lowering_waiting, true);
     for (bool progress = true; progress;) {
         progress = false;
         /* by index: a function's lowering appends to waiting_functions */
         for (size_t i = 0; i < waiting_functions.size(); i++) {
-            entity_index e = waiting_functions[i];
+            EntityIndex e = waiting_functions[i];
             if (!e || !used_symbols[e])
                 continue;
             waiting_functions[i] = 0;
@@ -875,7 +875,7 @@ using lowering::CLowering;
 
 /* the first refusal of the declaration holder, 0 if there is none */
 static const UnsupportedConstruct *
-refusal_of_holder(const semantic_analysis &analysis, SyntaxRef holder)
+refusal_of_holder(const SemanticAnalysis &analysis, SyntaxRef holder)
 {
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.has_unsupported && d.node.first_token() == holder.first_token() &&
@@ -891,7 +891,7 @@ refusal_of_holder(const semantic_analysis &analysis, SyntaxRef holder)
 }
 
 /* follows the holders from u to the refusal the others come from */
-static void root_cause(const semantic_analysis &analysis,
+static void root_cause(const SemanticAnalysis &analysis,
                        const UnsupportedConstruct &u, LoweringFailure &why)
 {
     const UnsupportedConstruct *root = &u;
@@ -912,12 +912,12 @@ static void root_cause(const semantic_analysis &analysis,
     why.cause_line = root->line;
 }
 
-bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why)
+bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why)
 {
     for (const AnalysedDeclaration &d : analysis.declarations)
-        if (d.result != analysis_result::WellFormed) {
+        if (d.result != AnalysisResult::WellFormed) {
             why.at = d.node.first_token();
-            if (d.result == analysis_result::Unsupported && d.has_unsupported) {
+            if (d.result == AnalysisResult::Unsupported && d.has_unsupported) {
                 const UnsupportedConstruct &u =
                     analysis.unsupported[d.first_unsupported];
                 why.subclause = u.subclause;
@@ -930,7 +930,7 @@ bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why)
             }
             why.what = "a declaration that is not well-formed";
             why.front_end = true;
-            if (d.result == analysis_result::NotParsed) {
+            if (d.result == AnalysisResult::NotParsed) {
                 why.what = "a declaration the parser kept as tokens";
                 /* the first part of it the parser kept, and why */
                 auto node = d.node;
@@ -950,7 +950,7 @@ bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why)
     return true;
 }
 
-bool lower_translation_unit(const semantic_analysis &analysis,
+bool lower_translation_unit(const SemanticAnalysis &analysis,
                             TokenStream &tokens, cc::Context *c, int target,
                             LoweringFailure &why, const char *main_path,
                             bool rtti, bool inlines_hidden,

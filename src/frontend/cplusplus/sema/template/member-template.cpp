@@ -27,8 +27,8 @@ namespace cplusplus
 /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/3: an
    allocation or deallocation function template's form (a member's or a
    namespace's, subclause the refusal's) */
-analysis_result semantic_analysis::allocation_template_form(
-    SyntaxRef n, const DeclaratorMeaning &m, qualified_type type,
+AnalysisResult SemanticAnalysis::allocation_template_form(
+    SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type,
     const char *subclause)
 {
     /* [basic.stc.dynamic.allocation]/1: a template allocation function
@@ -39,7 +39,7 @@ analysis_result semantic_analysis::allocation_template_form(
     bool allocation = m.allocation == AllocationFunction::New ||
                       m.allocation == AllocationFunction::NewArray;
     const struct type &fn = type_table[type.unqualified()];
-    CheckedSpan<const qualified_type> ps =
+    CheckedSpan<const QualifiedType> ps =
         type_table.parameters(type.unqualified());
     if (fn.parameter_count < 2 || fn.variadic)
         return not_supported_because(n, subclause,
@@ -54,9 +54,9 @@ analysis_result semantic_analysis::allocation_template_form(
                !result.operand.cv() &&
                fundamental_of(result.operand) == FundamentalType::void_ &&
                ps[0] ==
-                   qualified_type::make(type_table.fundamental(
-                                            FundamentalType::unsigned_long_int),
-                                        cv_none);
+                   QualifiedType::make(type_table.fundamental(
+                                           FundamentalType::unsigned_long_int),
+                                       cv_none);
     } else {
         fine = result.kind == type::Kind::Fundamental &&
                result.fundamental == FundamentalType::void_ &&
@@ -68,33 +68,34 @@ analysis_result semantic_analysis::allocation_template_form(
         return not_supported_because(n, subclause,
                                      "an allocation or deallocation "
                                      "function template of other form");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
  * template-head function-definition in the member-specification of class
  * c: the template declared, its definition kept for instantiation.
  */
-analysis_result
-semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
-                                            SyntaxRef definition, Access access)
+AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
+                                                          SyntaxRef n,
+                                                          SyntaxRef definition,
+                                                          Access access)
 {
     OwnedArray<SyntaxRef> parameters;
     /* (the template-head's rules are a namespace-scope template's) */
-    analysis_result head;
+    AnalysisResult head;
     {
-        scoped_value no_class(defining_class, {});
-        scoped_value in_scope(current_scope, enclosing_namespace(c));
+        ScopedValue no_class(defining_class, {});
+        ScopedValue in_scope(current_scope, enclosing_namespace(c));
         head = template_head_parameters(n, parameters, true, true, true, true);
     }
-    if (head != analysis_result::WellFormed)
+    if (head != AnalysisResult::WellFormed)
         return head;
     uint32_t lead = leading_gnu_attributes(definition);
     SyntaxTail tail(definition, lead);
     /* a constructor template's decl-specifier-seq is optional
        ([class.ctor]/1) */
     uint32_t specifiers =
-        tail.size() > 0 && tail[0].is(syntax_kind::decl_specifier_seq);
+        tail.size() > 0 && tail[0].is(SyntaxKind::decl_specifier_seq);
     bool constructor = declares_special_member(c, tail[specifiers]);
     /* [temp.mem]/1: a conversion function template ([class.conv.fct]) */
     bool conversion = static_cast<bool>(conversion_function_id_of(definition));
@@ -108,12 +109,12 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     /* [temp.mem]/1: a member template declared in the class, defined
        outside it (member_template_definition_of_template): a
        member-declaration of a decl-specifier-seq and a declarator */
-    bool defines = definition.is(syntax_kind::function_definition);
-    if (!defines && ((!specifiers && !constructor && !conversion) ||
-                     tail.size() != 2 + specifiers + trailing ||
-                     tail[specifiers].is_token() ||
-                     !tail[specifiers + 1 + trailing].is(
-                         preprocessing_op_or_punc::SEMICOLON)))
+    bool defines = definition.is(SyntaxKind::function_definition);
+    if (!defines &&
+        ((!specifiers && !constructor && !conversion) ||
+         tail.size() != 2 + specifiers + trailing ||
+         tail[specifiers].is_token() ||
+         !tail[specifiers + 1 + trailing].is(PreprocessingOpOrPunc::SEMICOLON)))
         return not_supported_because(
             n, "temp.mem",
             "a member template declaration of an unhandled form");
@@ -121,19 +122,19 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         (tail.size() != 2 + specifiers + trailing ||
          (!specifiers && !constructor && !conversion) ||
          tail[specifiers].is_token() ||
-         !tail[specifiers + 1 + trailing].is(syntax_kind::function_body,
-                                             syntax_kind::function_try_block)))
+         !tail[specifiers + 1 + trailing].is(SyntaxKind::function_body,
+                                             SyntaxKind::function_try_block)))
         return not_supported_because(
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
+    EntityIndex scope = 0;
     VTRY(declared,
          template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the declarator, in the template-parameters' scope (whose enclosing
        scope is the class, [basic.scope.class]) */
     Specified s;
     DeclaratorMeaning m;
-    qualified_type type;
+    QualifiedType type;
     VTRY(r,
          function_template_declarator(definition, lead, c, scope, s, m, type));
     /* [dcl.fct]/6 (C++23): an explicit object parameter: no `this`, the
@@ -147,7 +148,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
                 "an explicit object parameter of a conversion function "
                 "template");
         if (m.operator_function &&
-            m.implemented == preprocessing_op_or_punc::EQUAL)
+            m.implemented == PreprocessingOpOrPunc::EQUAL)
             return not_supported_because(
                 n, "class.copy.assign",
                 "an operator= template with an explicit object parameter");
@@ -165,9 +166,9 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     if (index != function_templates.size()) {
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
-            entity_index e = template_parameter_entities[first + i];
+            EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != entity::Kind::TemplateEntity)
-                entity_table[e].template_record = template_ref::at(index);
+                entity_table[e].template_record = TemplateRef::at(index);
         }
     }
     /* [temp.mem]/3: "A member function template shall not be virtual." */
@@ -228,7 +229,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         tokens.files.behavior.edition < StandardEdition::Cplusplus14)
         function_cv |= cv_const;
     GnuFlags gnu_flags;
-    token_index abi_tag = 0;
+    TokenIndex abi_tag = 0;
     VTRY_SET(r, function_template_attributes(
                     n, s, m,
                     gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Unavailable,
@@ -238,13 +239,13 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
        overloads; a non-template member of the name too ([temp.mem]/2):
        the first of its chain keeps the templates' held name
        (entity::member_templates), and a call weighs them together */
-    entity_index prior = 0;
+    EntityIndex prior = 0;
     if (!constructor)
         prior = entity_table.find(c, name);
     if (prior && entity_table[prior].enclosing == c &&
         entity_table[prior].kind == entity::Kind::Function &&
         entity_table[prior].special == entity::SpecialMember::None) {
-        entity_index head2 = prior;
+        EntityIndex head2 = prior;
         prior = entity_table[head2].details().member_templates;
         if (!prior) {
             prior = make_held_name(name, c);
@@ -261,25 +262,25 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
             entity copy = entity_table[prior];
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
-            entity_index shadow =
+            EntityIndex shadow =
                 entity_table.make(entity::Kind::Function, name, copy.enclosing);
-            entity_index held = make_held_name(name, c);
+            EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
                              copy.details().member_templates);
             entity_table.set(copy, &EntityDetails::member_templates, held);
             entity_table[shadow] = copy;
             /* each of the base's overloads, not only the first */
-            OwnedArray<entity_index> rest;
+            OwnedArray<EntityIndex> rest;
             overload_set(entity_table[prior].details().next_overload, rest);
-            entity_index last = shadow;
-            for (entity_index introduced : rest) {
+            EntityIndex last = shadow;
+            for (EntityIndex introduced : rest) {
                 entity other = entity_table[introduced];
                 entity_table.set(other, &EntityDetails::next_overload, 0);
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
-                entity_index copied = entity_table.make(entity::Kind::Function,
-                                                        name, other.enclosing);
+                EntityIndex copied = entity_table.make(entity::Kind::Function,
+                                                       name, other.enclosing);
                 entity_table[copied] = other;
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, copied);
@@ -288,7 +289,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
             entity_table.bind(c, name, shadow);
             prior = held;
         } else if (member_function_template_of(prior)) {
-            entity_index held = make_held_name(name, c);
+            EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of, prior);
             entity_table.bind(c, name, held);
@@ -313,9 +314,9 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
            requires-clause (if any), and the same template-head cannot be
            overloaded if any of them is a static member function template
            declaration" (judged when the return types are the same too) */
-        OwnedArray<template_ref> group;
+        OwnedArray<TemplateRef> group;
         function_template_overloads(prior, group);
-        for (template_ref g : group) {
+        for (TemplateRef g : group) {
             const FunctionTemplate f = function_templates[g];
             if (entity_table[f.entity].explicit_object != explicit_object &&
                 entity_table[f.entity].enclosing == c &&
@@ -357,7 +358,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     if (defines)
         record.definition = definition;
     record.declarator = definition;
-    entity_index t = record.entity;
+    EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
@@ -405,7 +406,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     } else {
         hold_template_name(record, name, c);
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -419,15 +420,15 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
  * arguments as written, if any ([temp.arg.explicit]), and where each
  * candidate's complete arguments start in all, as template_candidates.
  */
-analysis_result semantic_analysis::member_template_candidates(
-    SyntaxRef n, entity_index held, bool with_object,
+AnalysisResult SemanticAnalysis::member_template_candidates(
+    SyntaxRef n, EntityIndex held, bool with_object,
     CheckedSpan<const ExpressionMeaning> arguments,
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments,
     Optional<OwnedArray<TemplateArgument> &> all,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at)
 {
-    OwnedArray<template_ref> group;
+    OwnedArray<TemplateRef> group;
     function_template_overloads(held, group);
     size_t first = candidates.size();
     /* which of the written template arguments are pack expansions */
@@ -440,7 +441,7 @@ analysis_result semantic_analysis::member_template_candidates(
         if (items.size() == written.value().size())
             expanded = expansion;
     }
-    analysis_result r =
+    AnalysisResult r =
         template_candidates(n, group, arguments, candidates, first_arguments,
                             all, written, written_at, none_value, expanded);
     for (size_t i = first; i < candidates.size(); i++)
@@ -454,18 +455,18 @@ analysis_result semantic_analysis::member_template_candidates(
  * candidates; for a copy-initialization only the converting ones
  * ([class.conv.ctor]/1: not explicit).
  */
-analysis_result semantic_analysis::constructor_template_candidates(
-    SyntaxRef n, entity_index c, CheckedSpan<const ExpressionMeaning> arguments,
+AnalysisResult SemanticAnalysis::constructor_template_candidates(
+    SyntaxRef n, EntityIndex c, CheckedSpan<const ExpressionMeaning> arguments,
     bool copy, OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments,
     Optional<OwnedArray<TemplateArgument> &> all)
 {
-    OwnedArray<template_ref> group;
+    OwnedArray<TemplateRef> group;
     function_template_overloads(entity_table[c].details().constructor_templates,
                                 group);
     if (copy) {
         size_t kept = 0;
-        for (template_ref g : group)
+        for (TemplateRef g : group)
             if (!entity_table[function_templates[g].entity].explicit_ ||
                 entity_table[function_templates[g].entity].explicit_dependent)
                 group[kept++] = g;
@@ -492,9 +493,9 @@ analysis_result semantic_analysis::constructor_template_candidates(
         size_t kept = before;
         for (size_t i = before; i < candidates.size(); i++) {
             bool excluded = false;
-            template_ref g = candidates[i].template_index;
+            TemplateRef g = candidates[i].template_index;
             if (g) {
-                entity_index inherited_from =
+                EntityIndex inherited_from =
                     entity_table[function_templates[g].entity].enclosing;
                 const struct type &fn =
                     type_table[candidates[i].type.unqualified()];
@@ -547,7 +548,7 @@ analysis_result semantic_analysis::constructor_template_candidates(
         candidates.resize(kept);
         first_arguments.value().resize(first_before + (kept - before));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -563,11 +564,11 @@ analysis_result semantic_analysis::constructor_template_candidates(
  * one (/4); the best one's definition is instantiated ([temp.inst]/4) and
  * called.
  */
-void semantic_analysis::introduce_member_templates(entity_index c,
-                                                   entity_index head,
-                                                   entity_index from)
+void SemanticAnalysis::introduce_member_templates(EntityIndex c,
+                                                  EntityIndex head,
+                                                  EntityIndex from)
 {
-    entity_index held = entity_table[head].details().member_templates;
+    EntityIndex held = entity_table[head].details().member_templates;
     if (!held) {
         held =
             entity_table.make(entity::Kind::none, entity_table[head].name, c);
@@ -592,15 +593,14 @@ void semantic_analysis::introduce_member_templates(entity_index c,
  * one that uses `this` or such a name (an identifier that is not after
  * `.`, `->` or `::`) is not analysed.
  */
-__attribute__((noinline)) analysis_result
-semantic_analysis::explicit_object_body(SyntaxRef n, entity_index c,
-                                        SyntaxElement body, bool members,
-                                        uint32_t own_name)
+__attribute__((noinline)) AnalysisResult SemanticAnalysis::explicit_object_body(
+    SyntaxRef n, EntityIndex c, SyntaxElement body, bool members,
+    uint32_t own_name)
 {
-    for (token_index t = body.first_token(); t < body.end_token(); t++) {
+    for (TokenIndex t = body.first_token(); t < body.end_token(); t++) {
         const Token &k = tokens[t];
         if (k.kind == TokenKind::keyword &&
-            syntax_parser.keyword_of(k) == standard_keyword::this_)
+            syntax_parser.keyword_of(k) == StandardKeyword::this_)
             return not_supported_because(
                 n, "class.mfct.non.static",
                 "`this` in the body of an explicit object member function "
@@ -610,9 +610,9 @@ semantic_analysis::explicit_object_body(SyntaxRef n, entity_index c,
             continue;
         const Token &before = tokens[t - 1];
         if (before.kind == TokenKind::OperatorOrPunctuator &&
-            (before.op_or_punc == preprocessing_op_or_punc::DOT ||
-             before.op_or_punc == preprocessing_op_or_punc::ARROW ||
-             before.op_or_punc == preprocessing_op_or_punc::COLON_COLON))
+            (before.op_or_punc == PreprocessingOpOrPunc::DOT ||
+             before.op_or_punc == PreprocessingOpOrPunc::ARROW ||
+             before.op_or_punc == PreprocessingOpOrPunc::COLON_COLON))
             continue;
         LookupResult found =
             lookup_qualified(c, tokens.identifier(t), LookupFilter::Any);
@@ -626,7 +626,7 @@ semantic_analysis::explicit_object_body(SyntaxRef n, entity_index c,
                 "a member of the class named without an object expression in "
                 "the body of an explicit object member function template");
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -634,21 +634,21 @@ semantic_analysis::explicit_object_body(SyntaxRef n, entity_index c,
  * explicit object parameter ([dcl.fct]/6, C++23); a mixed set is
  * reported as 2 (not analysed).
  */
-uint32_t semantic_analysis::explicit_object_members(entity_index held)
+uint32_t SemanticAnalysis::explicit_object_members(EntityIndex held)
 {
     bool explicit_object = false, implicit_object = false;
-    OwnedArray<template_ref> group;
+    OwnedArray<TemplateRef> group;
     function_template_overloads(member_templates_of(held), group);
-    for (template_ref g : group) {
+    for (TemplateRef g : group) {
         if (entity_table[function_templates[g].entity].explicit_object)
             explicit_object = true;
         else
             implicit_object = true;
     }
     if (entity_table[held].kind == entity::Kind::Function) {
-        OwnedArray<entity_index> functions;
+        OwnedArray<EntityIndex> functions;
         overload_set(held, functions);
-        for (entity_index fn : functions) {
+        for (EntityIndex fn : functions) {
             if (entity_table[fn].explicit_object)
                 explicit_object = true;
             else
@@ -668,12 +668,12 @@ uint32_t semantic_analysis::explicit_object_members(entity_index held)
  * the first argument, deduced from and converted as any, and the one
  * chosen is called as a static member.
  */
-analysis_result semantic_analysis::explicit_member_template_call(
-    SyntaxRef n, entity_index held, const ExpressionMeaning &object,
+AnalysisResult SemanticAnalysis::explicit_member_template_call(
+    SyntaxRef n, EntityIndex held, const ExpressionMeaning &object,
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
-    ExpressionMeaning &m, entity_index through)
+    ExpressionMeaning &m, EntityIndex through)
 {
     OwnedArray<ExpressionMeaning> all;
     all.append(object);
@@ -683,17 +683,17 @@ analysis_result semantic_analysis::explicit_member_template_call(
     syntax.append(SyntaxElement{});
     for (SyntaxElement a : arguments)
         syntax.append(a);
-    scoped_value<bool> pending(explicit_object_pending, true);
+    ScopedValue<bool> pending(explicit_object_pending, true);
     return member_template_call(n, held, none_value, syntax, all, written,
                                 written_at, m, through);
 }
 
-analysis_result semantic_analysis::member_template_call(
-    SyntaxRef n, entity_index held, Optional<const ExpressionMeaning &> object,
+AnalysisResult SemanticAnalysis::member_template_call(
+    SyntaxRef n, EntityIndex held, Optional<const ExpressionMeaning &> object,
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
-    ExpressionMeaning &m, entity_index through)
+    ExpressionMeaning &m, EntityIndex through)
 {
     bool braced = false;
     if (early.empty())
@@ -705,7 +705,7 @@ analysis_result semantic_analysis::member_template_call(
                 early.append(e);
                 continue;
             }
-            if (a.is(syntax_kind::braced_init_list)) {
+            if (a.is(SyntaxKind::braced_init_list)) {
                 /* [temp.deduct.call]/1, as template_call's */
                 VTRY(r, braced_deduction_elements(a, e));
                 braced = true;
@@ -742,9 +742,9 @@ analysis_result semantic_analysis::member_template_call(
        is the first of them, or the templates' name alone) are candidates
        with the templates' specializations; [temp.arg.explicit]: only a
        template takes template arguments */
-    entity_index templates = member_templates_of(held);
+    EntityIndex templates = member_templates_of(held);
     if (!written && entity_table[held].kind == entity::Kind::Function) {
-        OwnedArray<entity_index> functions;
+        OwnedArray<EntityIndex> functions;
         overload_set(held, functions);
         /* [dcl.spec.auto]/12: the return type of the function chosen is
            deduced from its body, below; a candidate's body is not
@@ -760,7 +760,7 @@ analysis_result semantic_analysis::member_template_call(
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */
         if (substituting)
-            return analysis_result::IllFormed;
+            return AnalysisResult::IllFormed;
         /* [over.match]/3: a deduction failed by an argument that does not
            convert to its non-dependent parameter, no other candidate */
         if (deduction_argument_failures != argument_failures &&
@@ -800,7 +800,7 @@ analysis_result semantic_analysis::member_template_call(
                           "function, and the invocation is ill-formed",
                           "over.match.viable");
     const OverloadCandidate &k = candidates[chosen];
-    entity_index f = k.function;
+    EntityIndex f = k.function;
     if (k.template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was) */
@@ -814,10 +814,10 @@ analysis_result semantic_analysis::member_template_call(
             type_table[entity_table[f].type.unqualified()].operand))
         deduce_member_body_now(f);
     if (!entity_table[f].nonstatic_member) {
-        entity_index callee;
+        EntityIndex callee;
         if (explicit_object_pending && entity_table[f].explicit_object)
             callee = f;
-        scoped_value<entity_index> callee_scope(explicit_object_callee, callee);
+        ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
         return static_member_call(n, f, object, arguments, early, m, through);
     }
     if (!object && !current_class() && !defining_class)
@@ -846,17 +846,18 @@ analysis_result semantic_analysis::member_template_call(
  * through an object expression "evaluated" and then discarded
  * ([over.match.funcs]/4), or by name alone: a comma's left operand.
  */
-analysis_result semantic_analysis::static_member_call(
-    SyntaxRef n, entity_index f, Optional<const ExpressionMeaning &> object,
-    const OwnedArray<SyntaxElement> &arguments,
-    OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m,
-    entity_index through)
+AnalysisResult
+SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
+                                     Optional<const ExpressionMeaning &> object,
+                                     const OwnedArray<SyntaxElement> &arguments,
+                                     OwnedArray<ExpressionMeaning> &early,
+                                     ExpressionMeaning &m, EntityIndex through)
 {
-    token_index at = n.first_token();
-    entity_index object_class = 0;
+    TokenIndex at = n.first_token();
+    EntityIndex object_class = 0;
     if (object)
         object_class = type_table[object.value().type.unqualified()].entity;
-    entity_index named_in = object_class;
+    EntityIndex named_in = object_class;
     if (through)
         named_in = through;
     if (!accessible(f, named_in))
@@ -891,7 +892,7 @@ analysis_result semantic_analysis::static_member_call(
 
 /* whether an expression may name *this here: the function's own this, a
    lambda's enclosing function's */
-bool semantic_analysis::has_this_object()
+bool SemanticAnalysis::has_this_object()
 {
     if (LambdaContext *l = current_lambda()) {
         if (!l->enclosing_this.unqualified())
@@ -909,18 +910,18 @@ bool semantic_analysis::has_this_object()
 
 /* member function f called on object (of its class or a class derived
    from it) with the arguments: [expr.call]/2's class member access */
-analysis_result
-semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
-                                     const ExpressionMeaning &object,
-                                     const OwnedArray<SyntaxElement> &arguments,
-                                     OwnedArray<ExpressionMeaning> &early,
-                                     ExpressionMeaning &m, entity_index through)
+AnalysisResult
+SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
+                                    const ExpressionMeaning &object,
+                                    const OwnedArray<SyntaxElement> &arguments,
+                                    OwnedArray<ExpressionMeaning> &early,
+                                    ExpressionMeaning &m, EntityIndex through)
 {
-    token_index at = n.first_token();
+    TokenIndex at = n.first_token();
     ExpressionMeaning e = object;
-    entity_index object_class = type_table[e.type.unqualified()].entity;
+    EntityIndex object_class = type_table[e.type.unqualified()].entity;
     const entity x = entity_table[f];
-    entity_index named_in = object_class;
+    EntityIndex named_in = object_class;
     if (through)
         named_in = through;
     /* [class.protected]: a protected member named through a base class
@@ -946,7 +947,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
            the member's (a public one of ilist's private simple_ilist, from
            a class derived from ilist): the object converts to that class
            by public bases, [namespace.udecl]/19 */
-        OwnedArray<entity_index> pending_classes;
+        OwnedArray<EntityIndex> pending_classes;
         pending_classes.append(named_in);
         for (size_t k = 0; k < pending_classes.size() && !by_using; k++) {
             const entity &w = entity_table[pending_classes[k]];
@@ -954,7 +955,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
                 by_using = entity_table.bound_by_using_access(
                     pending_classes[k], x.name, using_access);
             for (uint32_t i = 0; i < w.details().base_count && !by_using; i++) {
-                entity_index b = class_bases[w.details().first_base + i];
+                EntityIndex b = class_bases[w.details().first_base + i];
                 if (entity_table[b].access == Access::Public)
                     pending_classes.append(
                         type_table[entity_table[b].type.unqualified()].entity);
@@ -975,7 +976,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
     callee.evaluation = constness::Constant;
     callee.entity = f;
     ExpressionMeaning address;
-    address.type = qualified_type::make(type_table.pointer_to(e.type), cv_none);
+    address.type = QualifiedType::make(type_table.pointer_to(e.type), cv_none);
     address.category = ValueCategory::Prvalue;
     address.evaluation = constness::NotConstant;
     address.node =

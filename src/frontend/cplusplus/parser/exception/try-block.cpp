@@ -30,12 +30,12 @@
 namespace cplusplus
 {
 
-node_index Parser::try_block()
+NodeIndex Parser::try_block()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* try */
-    if (!at(preprocessing_op_or_punc::LEFT_BRACE))
+    if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
         return expected("'{' to begin the try-block's compound-statement",
                         "except.pre");
     compound_statement();
@@ -44,19 +44,19 @@ node_index Parser::try_block()
     handler_seq();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::try_block, mark, first);
+    return finish_node(SyntaxKind::try_block, mark, first);
 }
 
 /* one handler or more; one alone passes through */
-node_index Parser::handler_seq()
+NodeIndex Parser::handler_seq()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    if (!at(standard_keyword::catch_))
+    TokenIndex first = position;
+    if (!at(StandardKeyword::catch_))
         return expected("a handler (catch) after the compound-statement",
                         "except.pre");
     unsigned count = 0;
-    while (at(standard_keyword::catch_)) {
+    while (at(StandardKeyword::catch_)) {
         handler();
         if (failed())
             return 0;
@@ -64,29 +64,29 @@ node_index Parser::handler_seq()
     }
     if (count == 1)
         return 0;
-    return finish_node(syntax_kind::handler_seq, mark, first);
+    return finish_node(SyntaxKind::handler_seq, mark, first);
 }
 
-node_index Parser::handler()
+NodeIndex Parser::handler()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* catch */
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after catch", "except.pre");
     DeclarativeRegion scope(names, ScopeKind::Block);
     exception_declaration();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to close the exception-declaration", "except.pre");
-    if (!at(preprocessing_op_or_punc::LEFT_BRACE))
+    if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
         return expected("'{' to begin the handler's compound-statement",
                         "except.pre");
     compound_statement();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::handler, mark, first);
+    return finish_node(SyntaxKind::handler, mark, first);
 }
 
 /*
@@ -95,12 +95,12 @@ node_index Parser::handler()
  * declares a name is the declarator's to say ([dcl.name]/1: an
  * abstract-declarator is a declarator without the declarator-id).
  */
-node_index Parser::exception_declaration()
+NodeIndex Parser::exception_declaration()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    if (accept(preprocessing_op_or_punc::ELLIPSIS))
-        return finish_node(syntax_kind::exception_declaration, mark, first);
+    TokenIndex first = position;
+    if (accept(PreprocessingOpOrPunc::ELLIPSIS))
+        return finish_node(SyntaxKind::exception_declaration, mark, first);
     attribute_specifier_seq();
     if (failed())
         return 0;
@@ -111,15 +111,15 @@ node_index Parser::exception_declaration()
         return 0;
     if (!specifiers.node)
         return expected("a type-specifier-seq", "except.pre");
-    if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+    if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
         DeclaratorFacts facts;
         declarator(DeclaratorForm::Either, facts);
         if (failed())
             return 0;
         if (facts.name && !facts.qualified_id)
-            names.declare(facts.name, name_kind::Other);
+            names.declare(facts.name, NameKind::Other);
     }
-    return finish_node(syntax_kind::exception_declaration, mark, first);
+    return finish_node(SyntaxKind::exception_declaration, mark, first);
 }
 
 } // namespace cplusplus

@@ -67,7 +67,7 @@ namespace cplusplus
  * declaration of its own in semantic_analysis::declarations: the definition
  * itself has a record only when it is not well-formed.
  */
-analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
+AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 {
     /* [namespace.def]/1 (the grammar): a namespace-definition is a
        declaration of a namespace-body or the translation unit */
@@ -77,7 +77,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
             "a namespace definition outside namespace scope");
     struct Component {
         uint32_t name = 0;
-        token_index at = 0;
+        TokenIndex at = 0;
         bool inline_ = false;
     };
     OwnedArray<Component> components;
@@ -89,12 +89,12 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
     OwnedArray<SyntaxElement> head;
     for (uint32_t i = 0; i < n.size() && !body; i++) {
         SyntaxElement c = n[i];
-        if (c.is(syntax_kind::enclosing_namespace_specifier)) {
+        if (c.is(SyntaxKind::enclosing_namespace_specifier)) {
             for (auto child : c.elements())
                 head.append(child);
             continue;
         }
-        if (c.is(syntax_kind::gnu_attribute_specifier)) {
+        if (c.is(SyntaxKind::gnu_attribute_specifier)) {
             /* GNU attributes that change nothing a namespace's members
                get (abi_tag: clang writes no tag of a namespace's for its members) */
             /* (visibility: its members' [impl.clang]) */
@@ -120,7 +120,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
                 n, "dcl.attr",
                 "an attribute on a namespace that has an effect");
         }
-        if (c.is(preprocessing_op_or_punc::LEFT_BRACE))
+        if (c.is(PreprocessingOpOrPunc::LEFT_BRACE))
             body = true;
         else
             head.append(c);
@@ -142,7 +142,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
             components.append(x);
             continue;
         }
-        if (syntax_parser.keyword_of(t) == standard_keyword::inline_)
+        if (syntax_parser.keyword_of(t) == StandardKeyword::inline_)
             inline_next = true;
     }
     if (components.empty()) {
@@ -151,9 +151,9 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         unnamed.inline_ = inline_next;
         components.append(unnamed);
     }
-    entity_index scope = current_scope;
+    EntityIndex scope = current_scope;
     for (const Component &x : components) {
-        entity_index e = 0;
+        EntityIndex e = 0;
         if (x.name) {
             /* the name looked up in the namespace and its inline namespace
                set */
@@ -167,7 +167,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
                 /* introduced in a member of the inline namespace set: its
                    namespace is reached from scope through inline
                    namespaces alone */
-                entity_index y = entity_table[found.entity].enclosing;
+                EntityIndex y = entity_table[found.entity].enclosing;
                 while (y != scope && y && entity_table[y].inline_)
                     y = entity_table[y].enclosing;
                 if (y == scope)
@@ -236,13 +236,13 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
-    scoped_value in_namespace(current_scope, scope);
+    ScopedValue in_namespace(current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
-    scoped_value claims(claim_scope, scope);
+    ScopedValue claims(claim_scope, scope);
     declaration_seq_in(n);
     current_declaration = n;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -252,10 +252,10 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
  * The namespace the name denotes ([namespace.alias]/2: a namespace-alias
  * is "a synonym for the name of the namespace" it was defined to).
  */
-analysis_result semantic_analysis::named_namespace(SyntaxRef at,
-                                                   SyntaxRef qualifier,
-                                                   token_index name,
-                                                   entity_index &n)
+AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
+                                                 SyntaxRef qualifier,
+                                                 TokenIndex name,
+                                                 EntityIndex &n)
 {
     LookupResult found;
     if (qualifier) {
@@ -284,7 +284,7 @@ analysis_result semantic_analysis::named_namespace(SyntaxRef at,
                                      "a name that finds no namespace");
     used(name, found.entity);
     n = found.entity;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -297,13 +297,13 @@ analysis_result semantic_analysis::named_namespace(SyntaxRef at,
  * with its scope; unqualified and qualified lookup use it
  * (basic/name-lookup.cpp).
  */
-analysis_result semantic_analysis::using_directive(UsingDirective n)
+AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
 {
-    entity_index scope = current_scope;
+    EntityIndex scope = current_scope;
     /* until the directive is analysed, what it makes visible is not
        known */
-    auto unknown = [&](analysis_result r) {
-        if (r != analysis_result::WellFormed)
+    auto unknown = [&](AnalysisResult r) {
+        if (r != AnalysisResult::WellFormed)
             note_unknown_scope(scope);
         return r;
     };
@@ -311,9 +311,9 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
         return unknown(not_supported_because(n, "namespace.udir",
                                              "a using-directive in a class"));
     SyntaxRef qualifier = 0;
-    token_index name = 0;
+    TokenIndex name = 0;
     for (auto c : n.elements()) {
-        if (c.is(syntax_kind::nested_name_specifier)) {
+        if (c.is(SyntaxKind::nested_name_specifier)) {
             qualifier = c;
             continue;
         }
@@ -327,20 +327,20 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
     if (!name)
         return unknown(not_supported_because(
             n, "namespace.udir", "a using-directive with no namespace name"));
-    entity_index nominated = 0;
-    analysis_result r = named_namespace(n, qualifier, name, nominated);
-    if (r != analysis_result::WellFormed)
+    EntityIndex nominated = 0;
+    AnalysisResult r = named_namespace(n, qualifier, name, nominated);
+    if (r != AnalysisResult::WellFormed)
         return unknown(r);
     for (const UsingDirectiveRecord &u : using_directives)
         if (u.scope == scope && u.nominated == nominated)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
     UsingDirectiveRecord u;
     u.scope = scope;
     u.nominated = nominated;
     u.at = n.first_token();
     using_directives.append(u);
     entity_table[scope].has_using_directive = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -355,20 +355,20 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
  * is [basic.scope.declarative]/4's.  The alias is the namespace bound under
  * another name in the scope.
  */
-analysis_result
-semantic_analysis::namespace_alias_definition(NamespaceAliasDefinition n)
+AnalysisResult
+SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
 {
     if (defining_class || n.size() < 4 || !n[1].is_identifier())
         return not_supported_because(
             n, "namespace.alias",
             "a namespace alias in a class or of unexpected shape");
-    token_index alias = n[1].token();
+    TokenIndex alias = n[1].token();
     SyntaxRef qualifier = 0;
-    token_index name = 0;
+    TokenIndex name = 0;
     SyntaxElement named = n[3];
-    if (named.is(syntax_kind::qualified_namespace_specifier)) {
+    if (named.is(SyntaxKind::qualified_namespace_specifier)) {
         if (named.size() != 2 ||
-            !named[0].is(syntax_kind::nested_name_specifier) ||
+            !named[0].is(SyntaxKind::nested_name_specifier) ||
             !named[1].is_token())
             return not_supported_because(
                 n, "namespace.alias",
@@ -382,11 +382,11 @@ semantic_analysis::namespace_alias_definition(NamespaceAliasDefinition n)
             n, "namespace.alias",
             "a namespace alias of something that is no name");
     }
-    entity_index nominated = 0;
+    EntityIndex nominated = 0;
     VTRY(r, named_namespace(n, qualifier, name, nominated));
-    entity_index scope = current_scope;
+    EntityIndex scope = current_scope;
     uint32_t alias_name = tokens.identifier(alias);
-    entity_index prior = entity_table.find(scope, alias_name);
+    EntityIndex prior = entity_table.find(scope, alias_name);
     if (prior) {
         if (entity_table[prior].kind == entity::Kind::none)
             return not_supported_because(
@@ -395,7 +395,7 @@ semantic_analysis::namespace_alias_definition(NamespaceAliasDefinition n)
         if (prior == nominated)
             /* /3: the alias again; (or the namespace's own name in its
                scope, which [ext.clang] clang accepts too) */
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates" */
         return ill_formed_at_token(alias,
@@ -405,11 +405,11 @@ semantic_analysis::namespace_alias_definition(NamespaceAliasDefinition n)
                                    "basic.scope.declarative");
     }
     entity_table.bind(scope, alias_name, nominated);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* the declarations between the braces of a namespace-definition */
-void semantic_analysis::declaration_seq_in(SyntaxRef container)
+void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 {
     for (auto child : container.elements())
         for (auto d : child.declaration_seq().declarations())
@@ -418,14 +418,14 @@ void semantic_analysis::declaration_seq_in(SyntaxRef container)
 }
 
 /* [namespace.std]/1: "the namespace std" of the global namespace */
-bool semantic_analysis::std_namespace(entity_index scope) const
+bool SemanticAnalysis::std_namespace(EntityIndex scope) const
 {
     const entity &n = entity_table[scope];
     return scope && n.kind == entity::Kind::NamespaceEntity && !n.enclosing &&
            named(scope, "std");
 }
 
-bool semantic_analysis::named(entity_index e, const char *text) const
+bool SemanticAnalysis::named(EntityIndex e, const char *text) const
 {
     if (!entity_table[e].name)
         return false;

@@ -58,15 +58,15 @@ unsigned signed_bits(__int128 v)
  * promoted type of such an enumeration ([conv.prom]/4) is int when every
  * value fits in it.
  */
-analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
+AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
 {
     type = 0;
-    analysis_result r = enum_specifier_rules(n, type);
+    AnalysisResult r = enum_specifier_rules(n, type);
     /* a definition analysis gave up in (or found ill-formed) leaves an
        enumeration with only some of its enumerators: no underlying type,
        so a use of it is unsupported too ([expr.prim.id.qual]'s "shall be
        followed by the name of an enumerator" would be a false error) */
-    if (r != analysis_result::WellFormed && type &&
+    if (r != AnalysisResult::WellFormed && type &&
         type_table[type].kind == type::Kind::Enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
         if (!enumeration.defined())
@@ -75,14 +75,14 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
        declared in the scope it is in; a definition analysis gave up in
        declared only some, or none: the scope's names are not all known */
-    if (r == analysis_result::Unsupported &&
-        !n.is(syntax_kind::opaque_enum_declaration)) {
+    if (r == AnalysisResult::Unsupported &&
+        !n.is(SyntaxKind::opaque_enum_declaration)) {
         bool scoped = false;
-        if (n.size() && n[0].is(syntax_kind::enum_head))
+        if (n.size() && n[0].is(SyntaxKind::enum_head))
             for (SyntaxElement c : n[0].elements())
-                if (c.is(syntax_kind::enum_key))
+                if (c.is(SyntaxKind::enum_key))
                     scoped = true;
-        entity_index scope = current_scope;
+        EntityIndex scope = current_scope;
         if (defining_class)
             scope = defining_class;
         if (!scoped)
@@ -91,8 +91,8 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
     return r;
 }
 
-analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
-                                                        type_index &type)
+AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
+                                                      TypeIndex &type)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     OwnedArray<SyntaxElement> head;
@@ -100,35 +100,34 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
-    bool opaque = n.is(syntax_kind::opaque_enum_declaration);
-    if (n.size() && n[0].is(syntax_kind::enum_head)) {
+    bool opaque = n.is(SyntaxKind::opaque_enum_declaration);
+    if (n.size() && n[0].is(SyntaxKind::enum_head)) {
         auto h = n[0];
         for (uint32_t k = 0; k < h.size(); k++)
             head.append(n[0][k]);
         i = 1;
     } else {
-        for (; i < n.size() && !n[i].is(preprocessing_op_or_punc::LEFT_BRACE);
-             i++)
+        for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LEFT_BRACE); i++)
             head.append(n[i]);
     }
     bool scoped = false;
     uint32_t name = 0;
-    token_index name_at = n.first_token();
+    TokenIndex name_at = n.first_token();
     SyntaxRef base = 0;
     SyntaxRef qualifier = 0;
     bool packed = false;
     for (SyntaxElement c : head) {
-        if (c.is(syntax_kind::enum_key)) {
+        if (c.is(SyntaxKind::enum_key)) {
             scoped = true;
             continue;
         }
-        if (c.is(syntax_kind::enum_base)) {
+        if (c.is(SyntaxKind::enum_base)) {
             base = c;
             continue;
         }
-        if (c.is_token() && c.keyword() == standard_keyword::enum_)
+        if (c.is_token() && c.keyword() == StandardKeyword::enum_)
             continue;
-        if (opaque && c.is(preprocessing_op_or_punc::SEMICOLON))
+        if (opaque && c.is(PreprocessingOpOrPunc::SEMICOLON))
             continue;
         if (c.is_identifier()) {
             name = tokens.identifier(c.token());
@@ -136,13 +135,13 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             continue;
         }
         /* enum-head-name with a nested-name-specifier */
-        if (!opaque && c.is(syntax_kind::enum_head_name)) {
+        if (!opaque && c.is(SyntaxKind::enum_head_name)) {
             SyntaxElement parts = n[0][0];
             for (SyntaxElement h : head)
-                if (h.is(syntax_kind::enum_head_name))
+                if (h.is(SyntaxKind::enum_head_name))
                     parts = h;
             if (parts.size() == 2 &&
-                parts[0].is(syntax_kind::nested_name_specifier) &&
+                parts[0].is(SyntaxKind::nested_name_specifier) &&
                 parts[1].is_identifier()) {
                 qualifier = parts[0];
                 name = tokens.identifier(parts[1].token());
@@ -152,10 +151,10 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         }
         /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
            generated ([[maybe_unused]], [[deprecated]]) */
-        if (c.is(syntax_kind::attribute_specifier_seq,
-                 syntax_kind::attribute_specifier,
-                 syntax_kind::alignment_specifier,
-                 syntax_kind::gnu_attribute_specifier)) {
+        if (c.is(SyntaxKind::attribute_specifier_seq,
+                 SyntaxKind::attribute_specifier,
+                 SyntaxKind::alignment_specifier,
+                 SyntaxKind::gnu_attribute_specifier)) {
             VTRY(r, enum_head_attributes(c, packed));
             continue;
         }
@@ -164,22 +163,22 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                      "an unexpected part in an enum-head");
     }
     if (!opaque &&
-        (i >= n.size() || !n[i].is(preprocessing_op_or_punc::LEFT_BRACE)))
+        (i >= n.size() || !n[i].is(PreprocessingOpOrPunc::LEFT_BRACE)))
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
     OwnedArray<SyntaxElement> enumerators;
     for (i++; i < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(syntax_kind::enumerator_list)) {
+        if (c.is(SyntaxKind::enumerator_list)) {
             for (uint32_t k = 0; k < c.size(); k++) {
                 SyntaxElement item = c[k];
-                if (!item.is(preprocessing_op_or_punc::COMMA))
+                if (!item.is(PreprocessingOpOrPunc::COMMA))
                     enumerators.append(item);
             }
             continue;
         }
-        if (c.is(preprocessing_op_or_punc::COMMA,
-                 preprocessing_op_or_punc::RIGHT_BRACE))
+        if (c.is(PreprocessingOpOrPunc::COMMA,
+                 PreprocessingOpOrPunc::RIGHT_BRACE))
             continue;
         enumerators.append(c);
     }
@@ -191,7 +190,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     if (scoped)
         fixed = FundamentalType::int_;
     if (base) {
-        if (base.size() != 2 || !base[1].is(syntax_kind::type_specifier_seq))
+        if (base.size() != 2 || !base[1].is(SyntaxKind::type_specifier_seq))
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base of an unexpected shape");
         Specified s;
@@ -202,7 +201,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         if (!s.has_type)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base that names no type");
-        qualified_type named = s.type;
+        QualifiedType named = s.type;
         /* [ext:clang_atomic] _Atomic(T): clang ignores the qualifier with a
            warning that is an error by default
            (-Wunderlying-atomic-qualifier-ignored) */
@@ -231,7 +230,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
 
     /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
        unscoped enumerators are declared there too */
-    entity_index scope = current_scope;
+    EntityIndex scope = current_scope;
     if (defining_class)
         scope = defining_class;
     /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
@@ -275,7 +274,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             type = prior.enumeration->type().unqualified();
             if (opaque) {
                 bind_used(name_at, prior.enumeration->index().index());
-                return analysis_result::WellFormed;
+                return AnalysisResult::WellFormed;
             }
             redeclaration = prior.enumeration;
         } else if (prior.enumeration || prior.other) {
@@ -345,7 +344,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        at which point it becomes a complete type." */
     enumeration.declare(scoped, is_fixed, fixed);
     if (opaque)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
@@ -359,7 +358,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         d.class_instantiating = class_instantiating;
         d.access = declaration_access;
         deferred_member_enums.append(d);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
 
     OwnedArray<EnumeratorIndex> enumerators_declared;
@@ -369,14 +368,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        about another type: none is made (the scope claims are placed in is
        no scope while the list is analysed) */
     struct ClaimsOff {
-        entity_index &scope;
-        entity_index saved;
+        EntityIndex &scope;
+        EntityIndex saved;
         ~ClaimsOff()
         {
             scope = saved;
         }
     } no_claims = {.scope = claim_scope, .saved = claim_scope};
-    claim_scope = entity_index{UINT32_MAX};
+    claim_scope = EntityIndex{UINT32_MAX};
     __int128 previous = -1;
     FundamentalType previous_type = FundamentalType::int_;
     if (is_fixed)
@@ -385,13 +384,13 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     /* an enumerator after a refused initializer, with none of its own,
        has no known value either */
     bool value_unknown = false;
-    analysis_result deferred = analysis_result::WellFormed;
+    AnalysisResult deferred = AnalysisResult::WellFormed;
     unsigned positive_bits = 0, negative_bits = 0;
     /* [basic.scope.enum]/1: a scoped enumeration's enumerator-list is its
        own scope, so a later initializer names an earlier enumerator
        unqualified; the enclosing scope again after the list */
     struct ScopeRestore {
-        entity_index &current, saved;
+        EntityIndex &current, saved;
         ~ScopeRestore()
         {
             current = saved;
@@ -408,17 +407,17 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        names (ambiguous) */
     if (scoped || qualifier)
         current_scope = enumeration.as_scope();
-    entity_index context = access_class;
+    EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
         context = scope;
-    scoped_value<entity_index> enumerator_access(access_class, context);
+    ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
     for (SyntaxElement c : enumerators) {
         SyntaxElement id = c;
         SyntaxElement init;
         bool has_init = false;
-        if (c.is(syntax_kind::enumerator_definition)) {
+        if (c.is(SyntaxKind::enumerator_definition)) {
             if (c.size() != 3)
                 return not_supported_because(
                     n, "dcl.enum",
@@ -430,7 +429,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         /* [dcl.enum]/2: "The optional attribute-specifier-seq in an
            enumerator appertains to that enumerator": one without effect
            (Apple's availability) is passed over */
-        if (id.is(syntax_kind::enumerator)) {
+        if (id.is(SyntaxKind::enumerator)) {
             auto attrs = id;
             for (uint32_t i2 = 1; i2 < id.size(); i2++)
                 if (!class_head_attributes_without_effect(attrs[i2]))
@@ -442,17 +441,17 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         if (!id.is_token() || tokens[id.token()].kind != TokenKind::Identifier)
             return not_supported_because(n, "dcl.enum",
                                          "an enumerator that is no identifier");
-        token_index at = id.token();
+        TokenIndex at = id.token();
         __int128 value;
         FundamentalType value_type = previous_type;
         if (has_init) {
             /* a refused initializer leaves this enumerator's value unknown
                ([dcl.enum]/2); the list goes on, so a later enumerator with
                an initializer of its own is declared with its value */
-            auto explicit_value = [&]() -> analysis_result {
+            auto explicit_value = [&]() -> AnalysisResult {
                 ExpressionMeaning m;
-                analysis_result r = expression(init, m);
-                if (r == analysis_result::WellFormed)
+                AnalysisResult r = expression(init, m);
+                if (r == AnalysisResult::WellFormed)
                     VTRY_SET(r, operand_value(node_of(init), m));
                 /* "If the expression has unscoped enumeration type, the
                    enumerator has the underlying type of that enumeration
@@ -463,12 +462,12 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                    unscoped enumeration type (a converted constant expression
                    of a fixed underlying type takes the same user-defined
                    conversion) */
-                if (r == analysis_result::WellFormed &&
+                if (r == AnalysisResult::WellFormed &&
                     type_table[m.type.unqualified()].kind ==
                         type::Kind::ClassType) {
                     VTRY_SET(r, switch_class_condition(n, m));
                 }
-                if (r != analysis_result::WellFormed)
+                if (r != AnalysisResult::WellFormed)
                     return r;
                 /* [dcl.enum]/6: the enumeration is incomplete in its own
                    enumerator-list unless its underlying type is fixed */
@@ -533,14 +532,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 } else {
                     value_type = f;
                 }
-                return analysis_result::WellFormed;
+                return AnalysisResult::WellFormed;
             };
-            analysis_result given = explicit_value();
-            if (given == analysis_result::Unsupported) {
+            AnalysisResult given = explicit_value();
+            if (given == AnalysisResult::Unsupported) {
                 deferred = given;
                 value_unknown = true;
                 value = 0;
-            } else if (given != analysis_result::WellFormed) {
+            } else if (given != AnalysisResult::WellFormed) {
                 return given;
             } else {
                 value_unknown = false;
@@ -605,7 +604,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         bind_declared(at, enumerator.index());
         enumerators_declared.append(enumerator);
     }
-    if (deferred != analysis_result::WellFormed) {
+    if (deferred != AnalysisResult::WellFormed) {
         /* [dcl.enum]/5: after the closing brace each enumerator has the
            type of its enumeration; an enumeration without a fixed
            underlying type is not complete (its range is unknown) */
@@ -622,7 +621,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
            enumerator values, the enumeration is ill-formed." */
         VTRY(r, extension_used(DiagnosticId::sema_enum_too_large, name_at));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -637,15 +636,15 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
  * declaration to which the name in the elaborated-type-specifier refers":
  * an enumeration not declared yet is not declared by it.
  */
-analysis_result
-semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
-                                             type_index &type)
+AnalysisResult
+SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
+                                            TypeIndex &type)
 {
-    entity_index e = 0;
+    EntityIndex e = 0;
     if (n.size() == 2 && n[1].is_identifier()) {
         /* [basic.lookup.elab]/2: unqualified name lookup "ignoring any
            non-type names that have been declared". */
-        token_index t = n[1].token();
+        TokenIndex t = n[1].token();
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Types);
         if (found.ambiguous)
@@ -661,7 +660,7 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
         e = found.entity;
     } else if ((n.size() == 3 && n[1].nested_name_specifier() &&
                 n[2].is_identifier()) ||
-               (n.size() == 2 && n[1].is(syntax_kind::enum_head_name))) {
+               (n.size() == 2 && n[1].is(SyntaxKind::enum_head_name))) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" (the parts an
            enum-head-name in a decl-specifier-seq, beside each other in a
@@ -674,7 +673,7 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             identifier = n[1][1];
         }
         VTRY_VALUE(q, nested_name_specifier(qualifier));
-        token_index t = identifier.token();
+        TokenIndex t = identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
         if (found.ambiguous || found.unknown || !found.entity)

@@ -27,9 +27,8 @@ namespace cplusplus
  * ([expr.new]/6), its bound the expression returned.  More bounds, an
  * omitted one and attributes are not analysed.
  */
-analysis_result semantic_analysis::new_type_id(NewTypeId n,
-                                               qualified_type &type,
-                                               SyntaxElement &bound)
+AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
+                                             SyntaxElement &bound)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(
@@ -42,40 +41,40 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
             n, "expr.new", "a new type-id whose specifiers name no type");
     type = s.type;
     if (n.size() == 1)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     SyntaxElement d = n.new_declarator();
     for (;;) {
-        if (d.is(syntax_kind::noptr_new_declarator)) {
+        if (d.is(SyntaxKind::noptr_new_declarator)) {
             auto bounds = d;
             if (bounds.size() != 3)
                 return not_supported_because(d, "expr.new",
                                              "an array new-declarator without "
                                              "exactly one bracketed bound");
             bound = d[1];
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
-        if (!d.is(syntax_kind::new_declarator))
+        if (!d.is(SyntaxKind::new_declarator))
             return not_supported_because(
                 n, "expr.new",
                 "a new type-id followed by something not a new-declarator");
         auto declarator = d;
         if (!declarator.size() || declarator.size() > 2 ||
-            !declarator[0].is(syntax_kind::ptr_operator))
+            !declarator[0].is(SyntaxKind::ptr_operator))
             return not_supported_because(
                 d, "expr.new",
                 "a new-declarator that does not start with a ptr-operator");
         DeclaratorMeaning ignored;
         r = pointer_operator(declarator[0], type, ignored);
-        if (r != analysis_result::WellFormed || declarator.size() == 1)
+        if (r != AnalysisResult::WellFormed || declarator.size() == 1)
             return r;
         d = declarator[1];
     }
 }
 
-analysis_result semantic_analysis::allocation_functions(
-    SyntaxRef n, AllocationFunction kind, entity_index c,
-    OwnedArray<entity_index> &set, bool &in_class, bool class_complete,
-    Optional<entity_index &> templates)
+AnalysisResult SemanticAnalysis::allocation_functions(
+    SyntaxRef n, AllocationFunction kind, EntityIndex c,
+    OwnedArray<EntityIndex> &set, bool &in_class, bool class_complete,
+    Optional<EntityIndex &> templates)
 {
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
@@ -97,7 +96,7 @@ analysis_result semantic_analysis::allocation_functions(
                candidates by deduction ([expr.new]/21) */
             templates.value() = found.unknown_entity;
             in_class = true;
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         if (found.ambiguous || found.unknown)
             return not_supported_because(
@@ -121,7 +120,7 @@ analysis_result semantic_analysis::allocation_functions(
             }
             overload_set(found.entity, set);
             in_class = true;
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
     }
     LookupResult found = lookup_in_namespace(0, name, LookupFilter::Any);
@@ -140,7 +139,7 @@ analysis_result semantic_analysis::allocation_functions(
             return not_supported_because(
                 n, "basic.stc.dynamic",
                 "only global allocation function templates of the name");
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (found.ambiguous || found.unknown || !found.entity ||
         entity_table[found.entity].kind != entity::Kind::Function)
@@ -148,7 +147,7 @@ analysis_result semantic_analysis::allocation_functions(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
     overload_set(found.entity, set);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -163,47 +162,47 @@ analysis_result semantic_analysis::allocation_functions(
  * template's specialization matches when deduced from the placement
  * arguments with the allocation's parameter types.
  */
-analysis_result semantic_analysis::placement_deallocation(
-    SyntaxRef n, entity_index allocation,
-    CheckedSpan<const ExpressionMeaning> placement, entity_index scope,
-    bool array, entity_index &matched)
+AnalysisResult SemanticAnalysis::placement_deallocation(
+    SyntaxRef n, EntityIndex allocation,
+    CheckedSpan<const ExpressionMeaning> placement, EntityIndex scope,
+    bool array, EntityIndex &matched)
 {
-    matched = entity_index();
+    matched = EntityIndex();
     AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
-    OwnedArray<entity_index> set;
+    OwnedArray<EntityIndex> set;
     bool in_class = false;
-    entity_index templates;
+    EntityIndex templates;
     VTRY(r,
          allocation_functions(n, kind, scope, set, in_class, true, templates));
-    type_index wanted = entity_table[allocation].type.unqualified();
-    auto matches = [&](qualified_type t) {
+    TypeIndex wanted = entity_table[allocation].type.unqualified();
+    auto matches = [&](QualifiedType t) {
         const struct type &f = type_table[t.unqualified()];
         const struct type &a = type_table[wanted];
         if (f.kind != type::Kind::Function || f.variadic != a.variadic ||
             f.parameter_count != a.parameter_count)
             return false;
-        CheckedSpan<const qualified_type> fp =
+        CheckedSpan<const QualifiedType> fp =
             type_table.parameters(t.unqualified());
-        CheckedSpan<const qualified_type> ap = type_table.parameters(wanted);
+        CheckedSpan<const QualifiedType> ap = type_table.parameters(wanted);
         for (uint32_t i = 1; i < f.parameter_count; i++)
             if (!(fp[i] == ap[i]))
                 return false;
         return true;
     };
-    OwnedArray<entity_index> found;
-    for (entity_index f : set)
+    OwnedArray<EntityIndex> found;
+    for (EntityIndex f : set)
         if (matches(entity_table[f].type))
             found.append(f);
     bool deleted_template = false;
-    template_ref chosen_template;
+    TemplateRef chosen_template;
     uint32_t chosen_arguments = 0;
     if (templates) {
         OwnedArray<ExpressionMeaning> arguments;
         ExpressionMeaning pointer;
-        pointer.type = qualified_type::make(
-            type_table.pointer_to(qualified_type::make(
+        pointer.type = QualifiedType::make(
+            type_table.pointer_to(QualifiedType::make(
                 type_table.fundamental(FundamentalType::void_), cv_none)),
             cv_none);
         pointer.category = ValueCategory::Prvalue;
@@ -215,7 +214,7 @@ analysis_result semantic_analysis::placement_deallocation(
            (clang: operator delete(void *, T, T) for operator new(size_t,
            double, double) called with new (0, 0)), not the placement
            arguments' */
-        CheckedSpan<const qualified_type> allocation_parameters =
+        CheckedSpan<const QualifiedType> allocation_parameters =
             type_table.parameters(wanted);
         for (uint32_t i = 1; i < allocation_parameters.size(); i++) {
             ExpressionMeaning e;
@@ -243,7 +242,7 @@ analysis_result semantic_analysis::placement_deallocation(
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else {
-            OwnedArray<template_ref> group;
+            OwnedArray<TemplateRef> group;
             function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
@@ -264,7 +263,7 @@ analysis_result semantic_analysis::placement_deallocation(
             /* [temp.inst]/4: the specialization odr-used is instantiated,
                and an error in its definition is the program's */
             const FunctionTemplate ft = function_templates[chosen_template];
-            entity_index specialization;
+            EntityIndex specialization;
             VTRY_SET(r, instantiate(n, ft.entity, &all[chosen_arguments],
                                     ft.parameter_count, specialization));
             matched = specialization;
@@ -272,17 +271,17 @@ analysis_result semantic_analysis::placement_deallocation(
         }
     }
     if (found.size() != 1)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     if (entity_table[found[0]].deleted || deleted_template)
         return ill_formed(n,
                           "the placement deallocation function that matches "
                           "the allocation function is a deleted function",
                           "expr.new");
     matched = found[0];
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-uint32_t semantic_analysis::placement_argument_saved(uint32_t node) const
+uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
 {
     if (semantics[node].kind == SemanticNode::Kind::bind_reference &&
         semantics[node].a)
@@ -290,7 +289,7 @@ uint32_t semantic_analysis::placement_argument_saved(uint32_t node) const
     return node;
 }
 
-analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
+AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n)
 {
     /* C++03 has no deleted functions: the implicit default constructor's
        definition is ill-formed there, reported at the class */
@@ -316,34 +315,34 @@ analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
  * new-extended alignment (/18).
  */
-analysis_result semantic_analysis::new_expression(NewExpression n,
-                                                  ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
+                                                ExpressionMeaning &m)
 {
-    token_index at = n.first_token();
+    TokenIndex at = n.first_token();
     uint32_t count = n.size();
     uint32_t i = 0;
     /* [expr.new]/11: "If the new-expression begins with a unary ::
        operator, the allocation function's name is looked up in the global
        scope." */
     bool global = false;
-    if (i < count && n[i].is(preprocessing_op_or_punc::COLON_COLON)) {
+    if (i < count && n[i].is(PreprocessingOpOrPunc::COLON_COLON)) {
         global = true;
         i++;
     }
     i++; /* new */
     SyntaxElement placement{};
-    if (i < count && n[i].is(syntax_kind::new_placement))
+    if (i < count && n[i].is(SyntaxKind::new_placement))
         placement = n[i++];
-    qualified_type type;
+    QualifiedType type;
     SyntaxElement bound{};
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     /* [dcl.spec.auto]/2: a placeholder type "in the type-specifier-seq of
        the new-type-id or type-id of a new-expression": deduced from the
        new-initializer below */
     placeholder_allowed = true;
-    if (i < count && n[i].is(syntax_kind::new_type_id)) {
+    if (i < count && n[i].is(SyntaxKind::new_type_id)) {
         r = new_type_id(n[i++], type, bound);
-    } else if (i + 2 < count && n[i + 1].is(syntax_kind::type_id)) {
+    } else if (i + 2 < count && n[i + 1].is(SyntaxKind::type_id)) {
         placeholder_allowed = true;
         r = type_id(n[i + 1]).into(type);
         i += 3;
@@ -351,7 +350,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         return not_supported_because(
             n, "expr.new", "a new-expression with no recognised form of type");
     }
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     SyntaxElement init{};
     if (i < count)
@@ -359,15 +358,15 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     if (i < count)
         return not_supported_because(
             n, "expr.new", "a new-expression with parts after its initializer");
-    if (entity_index named = placeholder_class_template(type)) {
+    if (EntityIndex named = placeholder_class_template(type)) {
         /* [dcl.type.class.deduct]/2: "A placeholder for a deduced class type
            can also be used in the type-specifier-seq in the new-type-id or
            type-id of a new-expression": the guides decide, from the
            new-initializer ([over.match.class.deduct]) */
-        template_ref ct = class_template_for_deduction(named);
+        TemplateRef ct = class_template_for_deduction(named);
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
-            entity_index deduced_c{};
+            EntityIndex deduced_c{};
             VTRY(dr, deduced_class(init, ct, deduced_c));
             if (deduced_c)
                 type = add_cv(entity_table[deduced_c].type, type.cv());
@@ -388,7 +387,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                                          "direct-initialized, or of an array");
         ExpressionMeaning deduced_from;
         VTRY(dr, expression(clause, deduced_from));
-        qualified_type deduced, replacement;
+        QualifiedType deduced, replacement;
         VTRY_SET(dr,
                  deduce_placeholder(n, type, deduced_from, names_entity(clause),
                                     deduced, replacement));
@@ -426,7 +425,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         /* [expr.new]/6: a multidimensional array new (e.g. new Uint32By256[4])
            with a known inner bound, scalar element type, and no initializer
            needs only the byte allocation. */
-        qualified_type inner = type;
+        QualifiedType inner = type;
         bool bounded_scalar = i >= count;
         while (bounded_scalar &&
                type_table[inner.unqualified()].kind == type::Kind::array) {
@@ -445,7 +444,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
-    entity_index c = 0;
+    EntityIndex c = 0;
     if (allocated.kind == type::Kind::ClassType) {
         c = allocated.entity;
         if (entity_table[c].kind != entity::Kind::ClassType)
@@ -463,7 +462,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        __STDCPP_DEFAULT_NEW_ALIGNMENT__ (16) */
     uint64_t alignment = alignment_of_type(type);
     bool over_aligned = alignment > 16;
-    qualified_type align_type;
+    QualifiedType align_type;
     bool with_alignment = false;
     if (over_aligned &&
         tokens.files.behavior.has(LanguageFeature::aligned_allocation)) {
@@ -475,7 +474,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 "an over-aligned new without std::align_val_t declared");
         with_alignment = true;
     }
-    qualified_type size_type = qualified_type::make(
+    QualifiedType size_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     ExpressionMeaning requested;
     /* an array of a class with a constructor or destructor: each element
@@ -494,13 +493,13 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     uint64_t listed_bound = 0;
     if (array) {
         if (init) {
-            if (init.is(syntax_kind::braced_init_list))
+            if (init.is(SyntaxKind::braced_init_list))
                 value_initialized = init.size() == 2;
-            else if (init.is(syntax_kind::new_initializer))
+            else if (init.is(SyntaxKind::new_initializer))
                 value_initialized = init.size() == 2;
             /* (a type-id of array type: not yet) */
             listed_array =
-                !value_initialized && init.is(syntax_kind::braced_init_list);
+                !value_initialized && init.is(SyntaxKind::braced_init_list);
             if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
@@ -512,7 +511,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         if (value_initialized && c) {
             /* [class.free]: an ambiguous operator delete[] of the class is
                found here too (the lookup refuses it) */
-            OwnedArray<entity_index> deallocations;
+            OwnedArray<EntityIndex> deallocations;
             bool in_class_delete = false;
             VTRY_SET(r,
                      allocation_functions(n, AllocationFunction::DeleteArray, c,
@@ -635,12 +634,12 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     AllocationFunction kind = AllocationFunction::New;
     if (array)
         kind = AllocationFunction::NewArray;
-    OwnedArray<entity_index> set;
+    OwnedArray<EntityIndex> set;
     bool in_class = false;
-    entity_index scope = c;
+    EntityIndex scope = c;
     if (global)
         scope = 0;
-    entity_index templates = 0;
+    EntityIndex templates = 0;
     VTRY_SET(r, allocation_functions(n, kind, scope, set, in_class, false,
                                      templates));
     OwnedArray<OverloadCandidate> candidates;
@@ -668,7 +667,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         }
         for (const ExpressionMeaning &e : placement_arguments)
             arguments.append(e);
-        for (entity_index f : set) {
+        for (EntityIndex f : set) {
             OverloadCandidate k;
             k.function = f;
             k.type = entity_table[f].type;
@@ -684,7 +683,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else if (templates) {
-            OwnedArray<template_ref> group;
+            OwnedArray<TemplateRef> group;
             function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
@@ -711,7 +710,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                           "ill-formed",
                           "over.match");
     }
-    entity_index function = candidates[chosen].function;
+    EntityIndex function = candidates[chosen].function;
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -737,19 +736,19 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             AllocationFunction free_kind = AllocationFunction::Delete;
             if (array)
                 free_kind = AllocationFunction::DeleteArray;
-            OwnedArray<entity_index> deallocations;
+            OwnedArray<EntityIndex> deallocations;
             bool in_class_delete = false;
             VTRY_SET(r, allocation_functions(n, free_kind, c, deallocations,
                                              in_class_delete, true));
             /* with an unsized usual deallocation function in the class, the
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
-            for (entity_index f : deallocations)
+            for (EntityIndex f : deallocations)
                 if (type_table[entity_table[f].type.unqualified()]
                         .parameter_count == 1)
                     unsized_usual = true;
             if (in_class_delete && !unsized_usual)
-                for (entity_index f : deallocations) {
+                for (EntityIndex f : deallocations) {
                     const struct type &ft =
                         type_table[entity_table[f].type.unqualified()];
                     auto parameters = type_table.parameters(
@@ -788,7 +787,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         (!over_aligned &&
          type_table[entity_table[function].type.unqualified()].parameter_count >
              1);
-    entity_index placement_free;
+    EntityIndex placement_free;
     if (placement_form && !reserved)
         VTRY_SET(r, placement_deallocation(n, function,
                                            {placement_arguments.data(),
@@ -806,7 +805,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     }
     /* the pointer to the object, which its initialization is of */
     m = ExpressionMeaning();
-    m.type = qualified_type::make(type_table.pointer_to(type), cv_none);
+    m.type = QualifiedType::make(type_table.pointer_to(type), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::NotConstant;
     ExpressionMeaning pointer = m;
@@ -822,10 +821,10 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     InitializedValue value;
     OwnedArray<ExpressionMeaning> none;
     if (listed_array) {
-        qualified_type whole = qualified_type::make(
+        QualifiedType whole = QualifiedType::make(
             type_table.array_of(type, listed_bound), cv_none);
         r = list_initialization(init, whole, true, value);
-        if (r == analysis_result::WellFormed &&
+        if (r == AnalysisResult::WellFormed &&
             semantics[value.node].kind != SemanticNode::Kind::initializer_list)
             return not_supported_because(n, "expr.new",
                                          "an array new initialized by a "
@@ -851,13 +850,13 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                                   "const-default-constructible class type",
                                   "dcl.init");
         }
-    } else if (init.is(syntax_kind::braced_init_list) && !value_initialized) {
+    } else if (init.is(SyntaxKind::braced_init_list) && !value_initialized) {
         r = list_initialization(init, type, true, value);
-    } else if (init.is(syntax_kind::new_initializer) || value_initialized) {
+    } else if (init.is(SyntaxKind::new_initializer) || value_initialized) {
         /* (a lone braced-init-list is no initializer-list node) */
         bool has_list =
-            init.size() == 3 && (init[1].is(syntax_kind::initializer_list) ||
-                                 init[1].is(syntax_kind::braced_init_list));
+            init.size() == 3 && (init[1].is(SyntaxKind::initializer_list) ||
+                                 init[1].is(SyntaxKind::braced_init_list));
         OwnedArray<ExpressionMeaning> list;
         /* [over.best.ics]/1: a braced-init-list argument of a constructor,
            converted by [over.ics.list], kept as written; as in a
@@ -867,13 +866,13 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             VTRY_SET(r, expression_list_meanings(init[1], list, written));
         bool braced = false;
         for (const SyntaxElement &w : written)
-            if (w.is(syntax_kind::braced_init_list))
+            if (w.is(SyntaxKind::braced_init_list))
                 braced = true;
         /* [dcl.init]: an aggregate's parenthesized braced-init-list, the
            copy of the prvalue it makes elided (clang's): the list
            initializes the object */
         bool listed = braced && c && list.size() == 1 && written.size() == 1 &&
-                      written[0].is(syntax_kind::braced_init_list) &&
+                      written[0].is(SyntaxKind::braced_init_list) &&
                       written[0].end_token() > written[0].first_token() + 2 &&
                       is_aggregate(c) && !value_initialized;
         if (listed) {
@@ -922,7 +921,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 return deleted_default_construction(n);
             } else {
                 ExpressionMeaning zero;
-                zero.type = qualified_type::make(type.unqualified(), cv_none);
+                zero.type = QualifiedType::make(type.unqualified(), cv_none);
                 zero.category = ValueCategory::Prvalue;
                 zero.evaluation = constness::Constant;
                 value.node =
@@ -970,7 +969,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         return not_supported_because(n, "expr.new",
                                      "a new initializer of an unhandled form");
     }
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     if (value.node) {
         SemanticNode &v = semantics[value.node];
@@ -1021,7 +1020,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     /* an array's: only where its elements' initialization may throw; its
        size is not known to the unwinding code, so only an unsized one */
     if (value.node && !placement_form && !over_aligned && (!array || c)) {
-        entity_index deallocation = 0;
+        EntityIndex deallocation = 0;
         bool sized = false;
         /* (an array's cookie, if any, selects between the two forms as for
            delete[]) */
@@ -1034,17 +1033,17 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         /* without a cookie a runtime count is not recoverable while
            unwinding */
         if (array && sized && !cookie &&
             semantics[element_count.node].kind != SemanticNode::Kind::constant)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         ExpressionMeaning freed;
         freed.type =
-            qualified_type::make(type_table.pointer_to(qualified_type::make(
-                                     type.unqualified(), cv_none)),
-                                 cv_none);
+            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                    type.unqualified(), cv_none)),
+                                cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = constness::NotConstant;
         freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
@@ -1054,7 +1053,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             /* [expr.delete]/11: the array's size and cookie, from the count
                the cookie holds */
             ExpressionMeaning held;
-            held.type = qualified_type::make(
+            held.type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::unsigned_long_int),
                 cv_none);
             held.category = ValueCategory::Prvalue;
@@ -1097,9 +1096,9 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     if (releasable) {
         ExpressionMeaning freed;
         freed.type =
-            qualified_type::make(type_table.pointer_to(qualified_type::make(
-                                     type.unqualified(), cv_none)),
-                                 cv_none);
+            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                    type.unqualified(), cv_none)),
+                                cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = constness::NotConstant;
         freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
@@ -1119,7 +1118,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                  call_function(n, at, placement_free, release, release_call));
         semantics[m.node].first = release_call.node;
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

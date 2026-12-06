@@ -293,7 +293,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
 uint32_t CLowering::string_literal(const SemanticNode &n)
 {
     const Token &t = tokens[n.at];
-    qualified_type element = record(n.type).operand;
+    QualifiedType element = record(n.type).operand;
     const struct type &e = record(element);
     uint8_t size = 1;
     uint8_t kind = lex::LexTokenString;
@@ -346,10 +346,10 @@ static bool same_file(const char *a, const char *b)
     return !strcmp(a, b);
 }
 
-uint32_t CLowering::source_location(const SemanticNode &n)
+uint32_t CLowering::SourceLocation(const SemanticNode &n)
 {
-    token_index at = n.at;
-    entity_index function = n.entity_b();
+    TokenIndex at = n.at;
+    EntityIndex function = n.entity_b();
     auto which = static_cast<SourceLocationBuiltin>(n.op);
     /* (a constant value's object stays where it was made) */
     if (call_site_at && which != SourceLocationBuiltin::PlacedObject) {
@@ -379,7 +379,7 @@ uint32_t CLowering::source_location(const SemanticNode &n)
     };
     if (which == SourceLocationBuiltin::Object ||
         which == SourceLocationBuiltin::PlacedObject) {
-        qualified_type pointee = record(n.type).operand;
+        QualifiedType pointee = record(n.type).operand;
         cc::AstQualifiedType impl_t = type(pointee, n.at);
         for (const EmittedSourceLocation &e : source_locations)
             if (e.line == p.line && e.column == p.column &&
@@ -461,7 +461,7 @@ uint32_t CLowering::predefined_name(const SemanticNode &n)
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    qualified_type element = record(n.type).operand;
+    QualifiedType element = record(n.type).operand;
     return cc::ast_builder_string(c, type(element, n.at), bytes.data(),
                                   static_cast<uint32_t>(bytes.size()), 1,
                                   lex::LexTokenString);
@@ -470,8 +470,8 @@ uint32_t CLowering::predefined_name(const SemanticNode &n)
 /* [dcl.fct.default]/5: the argument's builtins are those of the call */
 uint32_t CLowering::default_argument(const SemanticNode &n)
 {
-    token_index outer_at = call_site_at;
-    entity_index outer_function = call_site_function;
+    TokenIndex outer_at = call_site_at;
+    EntityIndex outer_function = call_site_function;
     if (!outer_at) {
         call_site_at = n.at;
         call_site_function = n.entity_b();
@@ -683,8 +683,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                table says ([abi:vtable-components] vbase offset); in a
                complete object constructor or destructor, *this is a
                complete object whose layout gives the offset */
-            entity_index k = analysis.entity_table[n.entity_b()].enclosing;
-            entity_index v =
+            EntityIndex k = analysis.entity_table[n.entity_b()].enclosing;
+            EntityIndex v =
                 record(analysis.entity_table[n.entity_b()].type).entity;
             if ((structor_variant == 1 || structor_variant == 3) &&
                 k == structor_class && at_this(n.a)) {

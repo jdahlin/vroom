@@ -16,16 +16,16 @@
 namespace cplusplus
 {
 
-node_index Parser::jump_statement()
+NodeIndex Parser::jump_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    standard_keyword k = keyword_of(peek());
+    TokenIndex first = position;
+    StandardKeyword k = keyword_of(peek());
     add_token();
-    if (k == standard_keyword::return_ &&
-        !at(preprocessing_op_or_punc::SEMICOLON)) {
+    if (k == StandardKeyword::return_ &&
+        !at(PreprocessingOpOrPunc::SEMICOLON)) {
         /* expr-or-braced-init-list ([dcl.init]) */
-        if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
+        if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
             if (list_initialization_missing())
                 return 0;
             braced_init_list();
@@ -34,8 +34,8 @@ node_index Parser::jump_statement()
         }
         if (failed())
             return 0;
-    } else if (k == standard_keyword::goto_) {
-        if (at(preprocessing_op_or_punc::STAR)) {
+    } else if (k == StandardKeyword::goto_) {
+        if (at(PreprocessingOpOrPunc::STAR)) {
             /* [ext:gnu_labels_as_values] */
             if (tokens.files.behavior.has(Extension::gnu_labels_as_values))
                 return gnu_computed_goto(mark, first);
@@ -45,9 +45,9 @@ node_index Parser::jump_statement()
             return expected("an identifier after goto", "stmt.goto");
         add_token();
     }
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the jump-statement", "stmt.jump");
-    return finish_node(syntax_kind::jump_statement, mark, first);
+    return finish_node(SyntaxKind::jump_statement, mark, first);
 }
 
 } // namespace cplusplus

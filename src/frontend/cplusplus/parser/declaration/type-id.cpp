@@ -18,10 +18,10 @@
 namespace cplusplus
 {
 
-node_index Parser::type_id()
+NodeIndex Parser::type_id()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     /* [temp.res]/5: a type-id-only context is this type-id's, not the
@@ -41,7 +41,7 @@ node_index Parser::type_id()
     declarator(DeclaratorForm::Abstract, facts);
     if (failed())
         return 0;
-    return finish_node(syntax_kind::type_id, mark, first);
+    return finish_node(SyntaxKind::type_id, mark, first);
 }
 
 } // namespace cplusplus

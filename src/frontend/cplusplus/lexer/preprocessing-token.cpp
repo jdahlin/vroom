@@ -332,7 +332,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         token.kind = PreprocessingTokenKind::PpNumber;
         end = scan_pp_number(start, &differs);
         token.spelling_differs = differs;
-    } else if (preprocessing_op_or_punc op;
+    } else if (PreprocessingOpOrPunc op;
                (end = scan_preprocessing_op_or_punc(start, &op,
                                                     &token.spelling_differs))) {
         token.kind = PreprocessingTokenKind::PreprocessingOpOrPunc;

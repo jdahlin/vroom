@@ -7,7 +7,7 @@ namespace cplusplus::lowering
 
 /* ---- symbols -------------------------------------------------------- */
 
-void CLowering::spelling(entity_index e, OwnedBuffer &out)
+void CLowering::spelling(EntityIndex e, OwnedBuffer &out)
 {
     uint32_t id = analysis.entity_table[e].name;
     if (!id)
@@ -20,7 +20,7 @@ void CLowering::spelling(entity_index e, OwnedBuffer &out)
 
 /* the storage and flags of the symbol of e, a function or a variable not
    local to a function */
-void CLowering::symbol_linkage(entity_index e, int &storage,
+void CLowering::symbol_linkage(EntityIndex e, int &storage,
                                uint32_t &flags) const
 {
     const entity &x = analysis.entity_table[e];
@@ -70,7 +70,7 @@ void CLowering::symbol_linkage(entity_index e, int &storage,
     /* [depr.static.constexpr]/1, [dcl.constexpr]/1 [impl.clang]: an inline
        member's redeclaration at namespace scope, and a definition there
        that adds constexpr, emitted here, weak (weak_odr) */
-    for (entity_index member : analysis.weak_static_members)
+    for (EntityIndex member : analysis.weak_static_members)
         if (member == e)
             flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
                     cc::AstSymbolFlagComdat;
@@ -108,7 +108,7 @@ void CLowering::symbol_linkage(entity_index e, int &storage,
 /* [abi:rtti]: the std::type_info objects of the fundamental types and of
    pointers to them are in the C++ run-time library (libc++abi, libsupc++);
    a class's, an enumeration's or a function's is the compiler's to emit */
-bool CLowering::typeinfo_in_runtime(type_index t) const
+bool CLowering::typeinfo_in_runtime(TypeIndex t) const
 {
     const struct type &r = analysis.type_table[t];
     if (r.kind == type::Kind::Fundamental)
@@ -122,7 +122,7 @@ bool CLowering::typeinfo_in_runtime(type_index t) const
 
 /* the scopes of entity e, outermost first, and its name, as a reader writes
    them ("ns::C<...>::f"; an unnamed namespace "(anonymous namespace)") */
-void CLowering::qualified_entity_name(entity_index e, common::Buffer *out) const
+void CLowering::qualified_entity_name(EntityIndex e, common::Buffer *out) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.enclosing &&
@@ -148,7 +148,7 @@ void CLowering::qualified_entity_name(entity_index e, common::Buffer *out) const
 
 /* the failure's description of entity e: its kind and name, then the
    reason (lead and why), and where e is declared */
-void CLowering::describe_entity(entity_index e, const char *lead,
+void CLowering::describe_entity(EntityIndex e, const char *lead,
                                 const OwnedBuffer &why)
 {
     if (failure.entity_text[0])
@@ -180,7 +180,7 @@ void CLowering::describe_entity(entity_index e, const char *lead,
         n = sizeof(failure.entity_text) - 1;
     memcpy(failure.entity_text, text.data(), n);
     failure.entity_text[n] = 0;
-    entity_index declared = e;
+    EntityIndex declared = e;
     if (x.instantiation && x.kind == entity::Kind::Function &&
         analysis.specialized_template(e))
         declared = analysis.specialized_template(e);
@@ -192,11 +192,11 @@ void CLowering::describe_entity(entity_index e, const char *lead,
 }
 
 /* the C type of t without its cv-qualifiers, an array's elements' too */
-cc::AstQualifiedType CLowering::writable_type(qualified_type t, token_index at)
+cc::AstQualifiedType CLowering::writable_type(QualifiedType t, TokenIndex at)
 {
     const struct type &r = record(t);
     if (r.kind != type::Kind::array)
-        return type(qualified_type::make(t.unqualified(), cv_none), at);
+        return type(QualifiedType::make(t.unqualified(), cv_none), at);
     cc::AstQualifiedType element = writable_type(r.operand, at);
     return cc::ast_builder_type_array(c, element, r.bound, true);
 }
@@ -204,7 +204,7 @@ cc::AstQualifiedType CLowering::writable_type(qualified_type t, token_index at)
 /* the C symbol of a function or variable, made at its first use: named by
    its symbol (itanium_symbol_name) if it has one, by its identifier if it
    is automatic */
-uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
+uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
 {
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
@@ -265,7 +265,7 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
     /* the table this variant's symbol is kept in, found again for each
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
-    OwnedArray<uint32_t, entity_index> *table = &symbols;
+    OwnedArray<uint32_t, EntityIndex> *table = &symbols;
     if (x.special != entity::SpecialMember::None && variant == 1)
         table = &complete_symbols;
     if (x.special == entity::SpecialMember::Destructor && variant == 0)
@@ -290,9 +290,9 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
        has a destructor that runs, [class.dtor]/5: "const and volatile
        semantics are not applied on an object under destruction"; nor is
        an object with a mutable subobject, [dcl.stc]/8 */
-    qualified_type element;
+    QualifiedType element;
     /* (an array's const is its elements') */
-    qualified_type object = x.type;
+    QualifiedType object = x.type;
     while (record(object).kind == type::Kind::array)
         object = record(object).operand;
     if (x.kind == entity::Kind::variable && !x.automatic && x.definition &&
@@ -336,7 +336,7 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
         kind = cc::AstSymbolFunction;
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
-    entity_index function = enclosing_function(e);
+    EntityIndex function = enclosing_function(e);
     if (function)
         symbol_linkage(function, storage, flags);
     /* [dcl.inline]/6: "A static local variable in an inline function with
@@ -390,7 +390,7 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
                                           identifier.size());
         cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
     }
-    qualified_type declared = x.type;
+    QualifiedType declared = x.type;
     if (x.kind == entity::Kind::Function)
         declared = record(x.type).operand;
     cc::ast_builder_symbol_debug_type(c, s, debug_type(declared, at));
@@ -441,10 +441,10 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
 /* [temp.param]/8: a template parameter object, defined in every
    translation unit that uses it, weak ([impl.clang] linkonce_odr), with its
    constant value */
-uint32_t CLowering::parameter_object_symbol(entity_index e,
+uint32_t CLowering::parameter_object_symbol(EntityIndex e,
                                             const OwnedBuffer &name,
                                             cc::AstQualifiedType t,
-                                            token_index at)
+                                            TokenIndex at)
 {
     const entity x = analysis.entity_table[e];
     int storage = cc::AstStorageNone;
@@ -459,8 +459,8 @@ uint32_t CLowering::parameter_object_symbol(entity_index e,
     /* (before its value, which may name the object itself) */
     symbols[e] = s;
     cc::ast_builder_toplevel(c, s);
-    scoped_value<entity_index> data(data_initialized, 0);
-    scoped_value<entity_index> complete(vptr_class, 0);
+    ScopedValue<EntityIndex> data(data_initialized, 0);
+    ScopedValue<EntityIndex> complete(vptr_class, 0);
     uint32_t value = expression(x.definition);
     if (!value)
         return fail("a template parameter object whose value is not lowered",
@@ -501,7 +501,7 @@ static int flag_visibility(GnuFlags gnu_flags)
     return -1;
 }
 
-int CLowering::attributed_visibility(entity_index k, bool classes) const
+int CLowering::attributed_visibility(EntityIndex k, bool classes) const
 {
     for (; k; k = analysis.entity_table[k].enclosing) {
         const entity &x = analysis.entity_table[k];
@@ -514,7 +514,7 @@ int CLowering::attributed_visibility(entity_index k, bool classes) const
     return -1;
 }
 
-int CLowering::type_visibility(qualified_type t, uint32_t depth) const
+int CLowering::type_visibility(QualifiedType t, uint32_t depth) const
 {
     /* (a bound on the types inside template arguments of types) */
     if (depth > 8)
@@ -545,14 +545,14 @@ int CLowering::type_visibility(qualified_type t, uint32_t depth) const
             v = stv_default;
         /* [impl.clang]: a namespace's type_visibility("default")
            (libc++'s namespace std) is its types' */
-        for (entity_index k = analysis.entity_table[y.entity].enclosing;
+        for (EntityIndex k = analysis.entity_table[y.entity].enclosing;
              v < 0 && k; k = analysis.entity_table[k].enclosing)
             if (analysis.entity_table[k].gnu_flags &
                 gnu_type_visibility_default)
                 v = stv_default;
         if (v < 0)
             v = default_visibility;
-        for (entity_index k = y.entity; k;
+        for (EntityIndex k = y.entity; k;
              k = analysis.entity_table[k].enclosing)
             v = more_restrictive(v, arguments_visibility(k, depth + 1));
         return v;
@@ -568,8 +568,8 @@ int CLowering::type_visibility(qualified_type t, uint32_t depth) const
    hasExplicitVisibilityAlready; libc++'s extern template class
    _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>).  An implicit
    instantiation is still narrowed by them (Box<H> of a hidden H) */
-static bool instantiation_visibility_decides(const semantic_analysis &a,
-                                             entity_index k)
+static bool instantiation_visibility_decides(const SemanticAnalysis &a,
+                                             EntityIndex k)
 {
     const entity &x = a.entity_table[k];
     if (x.kind != entity::Kind::ClassType)
@@ -582,7 +582,7 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
            x.gnu_flags.any(gnu_type_visibility_default);
 }
 
-int CLowering::arguments_visibility(entity_index k, uint32_t depth) const
+int CLowering::arguments_visibility(EntityIndex k, uint32_t depth) const
 {
     int v = stv_default;
     if (!analysis.entity_table[k].instantiation ||
@@ -597,7 +597,7 @@ int CLowering::arguments_visibility(entity_index k, uint32_t depth) const
     return v;
 }
 
-void CLowering::symbol_visibility(entity_index e, uint32_t s)
+void CLowering::symbol_visibility(EntityIndex e, uint32_t s)
 {
     const entity &x = analysis.entity_table[e];
     /* [ext:gnu_attributes] [impl.clang]: the declaration's own
@@ -647,7 +647,7 @@ void CLowering::symbol_visibility(entity_index e, uint32_t s)
             v = default_visibility;
         /* a specialization's (and a member of one's) is no wider than
            its template arguments' types' */
-        for (entity_index k = e; k; k = analysis.entity_table[k].enclosing) {
+        for (EntityIndex k = e; k; k = analysis.entity_table[k].enclosing) {
             int narrowed = more_restrictive(v, arguments_visibility(k, 0));
             if (narrowed != v)
                 decided = true;
@@ -664,9 +664,9 @@ void CLowering::symbol_visibility(entity_index e, uint32_t s)
         cc::ast_builder_symbol_visibility(c, s, "default", 7);
 }
 
-void CLowering::class_symbol_visibility(type_index t, uint32_t s)
+void CLowering::class_symbol_visibility(TypeIndex t, uint32_t s)
 {
-    int v = type_visibility(qualified_type::make(t, cv_none), 0);
+    int v = type_visibility(QualifiedType::make(t, cv_none), 0);
     if (v == default_visibility &&
         !(analysis.type_table[t].kind == type::Kind::ClassType &&
           analysis.type_table[t].entity &&
@@ -682,7 +682,7 @@ void CLowering::class_symbol_visibility(type_index t, uint32_t s)
         cc::ast_builder_symbol_visibility(c, s, "default", 7);
 }
 
-void CLowering::gnu_attributes(entity_index e, uint32_t s)
+void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
 {
     const entity &x = analysis.entity_table[e];
     uint32_t flags = 0;
@@ -718,7 +718,7 @@ void CLowering::gnu_attributes(entity_index e, uint32_t s)
        whether used or not, internal in an unnamed namespace */
     if (x.kind == entity::Kind::variable &&
         x.linkage_of_name == entity::Linkage::Internal)
-        for (entity_index member : analysis.weak_static_members)
+        for (EntityIndex member : analysis.weak_static_members)
             if (member == e)
                 cc::ast_builder_symbol_keep(c, s);
     /* [ext:gnu_attributes] constructor and destructor: an entry of the
@@ -759,7 +759,7 @@ void CLowering::gnu_attributes(entity_index e, uint32_t s)
    is emitted as its base object variant alone, which its calls use (clang
    makes the complete object one an alias of it); another's calls use the
    complete object variant */
-uint32_t CLowering::special_callee(entity_index e, token_index at)
+uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
 {
     int variant = 1;
     const entity &x = analysis.entity_table[e];
@@ -779,7 +779,7 @@ uint32_t CLowering::special_callee(entity_index e, token_index at)
 /* whether e is a trivial default constructor, an entity only for its access
    (X() = default that is not public): [class.default.ctor]/3, it performs
    nothing, so nothing calls it and, as clang, no code is made for it */
-bool CLowering::trivial_default_constructor_entity(entity_index e) const
+bool CLowering::trivial_default_constructor_entity(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.special != entity::SpecialMember::Constructor || !x.implicit ||
@@ -789,9 +789,9 @@ bool CLowering::trivial_default_constructor_entity(entity_index e) const
     return analysis.trivial_default_constructor(x.enclosing, known) && known;
 }
 
-uint32_t CLowering::special_call(entity_index e, uint32_t object,
+uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
                                  CheckedSpan<const uint32_t> arguments,
-                                 token_index at, uint32_t vtt_argument)
+                                 TokenIndex at, uint32_t vtt_argument)
 {
     if (object && !vtt_argument && trivial_default_constructor_entity(e))
         return cast(object, void_type, cc::AstCastVoid);

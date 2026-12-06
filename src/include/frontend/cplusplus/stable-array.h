@@ -67,7 +67,7 @@ template <typename T, typename Index = size_t> class StableArray
             common::region_push(&region, sizeof(T), alignof(T),
                                 "too many records in one translation unit");
         count++;
-        return *new (owned_placement{}, at) T(value);
+        return *new (OwnedPlacement{}, at) T(value);
     }
     /* shorter: the first n elements kept */
     void truncate(size_t n)

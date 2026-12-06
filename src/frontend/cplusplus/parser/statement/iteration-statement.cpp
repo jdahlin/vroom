@@ -27,35 +27,35 @@
 namespace cplusplus
 {
 
-node_index Parser::iteration_statement()
+NodeIndex Parser::iteration_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    standard_keyword k = keyword_of(peek());
+    StandardKeyword k = keyword_of(peek());
     add_token();
-    if (k == standard_keyword::do_) {
+    if (k == StandardKeyword::do_) {
         substatement();
         if (failed())
             return 0;
-        if (!accept(standard_keyword::while_))
+        if (!accept(StandardKeyword::while_))
             return expected("while after the substatement of do", "stmt.do");
-        if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             return expected("'(' after while", "stmt.do");
         expression();
         if (failed())
             return 0;
-        if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
             return expected("')' after the expression", "stmt.do");
-        if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
             return expected("';' after the do statement", "stmt.do");
-        return finish_node(syntax_kind::iteration_statement, mark, first);
+        return finish_node(SyntaxKind::iteration_statement, mark, first);
     }
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'('", "stmt.iter");
     DeclarativeRegion statement_scope(names, ScopeKind::Block);
-    if (k == standard_keyword::while_) {
-        condition(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+    if (k == StandardKeyword::while_) {
+        condition(PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
         if (failed())
             return 0;
     } else {
@@ -73,10 +73,10 @@ node_index Parser::iteration_statement()
             for_range_declaration();
             if (failed())
                 return 0;
-            if (!accept(preprocessing_op_or_punc::COLON))
+            if (!accept(PreprocessingOpOrPunc::COLON))
                 return expected("':' after the for-range-declaration",
                                 "stmt.ranged");
-            if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
+            if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
                 if (list_initialization_missing())
                     return 0;
                 braced_init_list();
@@ -89,33 +89,33 @@ node_index Parser::iteration_statement()
             init_statement();
             if (failed())
                 return 0;
-            if (!at(preprocessing_op_or_punc::SEMICOLON)) {
-                condition(preprocessing_op_or_punc::SEMICOLON);
+            if (!at(PreprocessingOpOrPunc::SEMICOLON)) {
+                condition(PreprocessingOpOrPunc::SEMICOLON);
                 if (failed())
                     return 0;
             }
-            if (!accept(preprocessing_op_or_punc::SEMICOLON))
+            if (!accept(PreprocessingOpOrPunc::SEMICOLON))
                 return expected("';' after the condition", "stmt.for");
-            if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                 expression();
                 if (failed())
                     return 0;
             }
         }
     }
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')'", "stmt.iter");
     substatement();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::iteration_statement, mark, first);
+    return finish_node(SyntaxKind::iteration_statement, mark, first);
 }
 
 /* the name is declared in the for statement's scope ([basic.scope.block]/3) */
-node_index Parser::for_range_declaration()
+NodeIndex Parser::for_range_declaration()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
@@ -130,15 +130,15 @@ node_index Parser::for_range_declaration()
         structured_binding_identifiers();
         if (failed())
             return 0;
-        return finish_node(syntax_kind::for_range_declaration, mark, first);
+        return finish_node(SyntaxKind::for_range_declaration, mark, first);
     }
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Concrete, facts);
     if (failed())
         return 0;
     if (facts.name && !facts.qualified_id)
-        names.declare(facts.name, name_kind::Other);
-    return finish_node(syntax_kind::for_range_declaration, mark, first);
+        names.declare(facts.name, NameKind::Other);
+    return finish_node(SyntaxKind::for_range_declaration, mark, first);
 }
 
 } // namespace cplusplus

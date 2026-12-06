@@ -31,15 +31,15 @@
 namespace cplusplus
 {
 
-node_index Parser::clang_source_location_expression()
+NodeIndex Parser::clang_source_location_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* __builtin_source_location, __builtin_FILE, ... */
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-        !accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+        !accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("'()' after the builtin's name", "ext.clang");
-    return finish_node(syntax_kind::clang_source_location_expression, mark,
+    return finish_node(SyntaxKind::clang_source_location_expression, mark,
                        first);
 }
 

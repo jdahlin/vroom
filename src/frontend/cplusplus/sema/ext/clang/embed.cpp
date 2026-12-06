@@ -56,7 +56,7 @@ bool is_named(const OwnedBuffer &b, const char *word)
 int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                                          EmbedParameters &p, bool in_has_embed)
 {
-    using Op = preprocessing_op_or_punc;
+    using Op = PreprocessingOpOrPunc;
     for (size_t i = 0; i < n;) {
         if (!is_identifier(t[i])) {
             diagnostics.issue(DiagnosticId::err_pp_expected_after,
@@ -67,7 +67,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         }
         OwnedBuffer scope, name, spelling;
         files.spelling(t[i], spelling.get());
-        source_location at = t[i].location;
+        SourceLocation at = t[i].location;
         if (i + 2 < n && is_operator(t[i + 1], Op::COLON_COLON) &&
             is_identifier(t[i + 2])) {
             parameter_name(spelling.data(), spelling.size(), scope);
@@ -261,11 +261,11 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
         if (!tokens.empty() && is_string_literal(tokens[0]))
             files.spelling(tokens[0], header.get());
         else if (!tokens.empty() &&
-                 is_operator(tokens[0], preprocessing_op_or_punc::LESS)) {
+                 is_operator(tokens[0], PreprocessingOpOrPunc::LESS)) {
             common::buffer_append(header.get(), "<", 1);
             for (; parameters_at < tokens.size(); parameters_at++) {
                 const PreprocessingToken &t = tokens[parameters_at];
-                if (is_operator(t, preprocessing_op_or_punc::GREATER))
+                if (is_operator(t, PreprocessingOpOrPunc::GREATER))
                     break;
                 if (t.after_white_space && parameters_at > 1)
                     common::buffer_append(header.get(), " ", 1);
@@ -279,7 +279,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
             common::buffer_append(header.get(), ">", 1);
             parameters_at++;
         } else {
-            source_location at = first.location;
+            SourceLocation at = first.location;
             if (!tokens.empty())
                 at = tokens[0].location;
             diagnostics.issue(DiagnosticId::err_pp_expects_filename, at);

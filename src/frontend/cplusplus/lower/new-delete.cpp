@@ -45,7 +45,7 @@ uint32_t CLowering::new_object(const SemanticNode &n)
     }
     auto variable = [&] { return c_variable(c, symbol, t); };
     if (n.b) {
-        qualified_type object = record(n.type).operand;
+        QualifiedType object = record(n.type).operand;
         uint32_t guard = allocation_guard(n, symbol, t, items);
         saved_arguments.clear();
         if (failure.what)
@@ -53,8 +53,8 @@ uint32_t CLowering::new_object(const SemanticNode &n)
         Allocation bound(*this, symbol, t, count_symbol);
         uint32_t done = initialize_into(
             symbol, object,
-            type(qualified_type::make(object.unqualified(), cv_none), n.at),
-            n.b, true);
+            type(QualifiedType::make(object.unqualified(), cv_none), n.at), n.b,
+            true);
         if (!done)
             return 0;
         uint32_t statement = c_statement(c, done);
@@ -72,7 +72,7 @@ uint32_t CLowering::new_object(const SemanticNode &n)
 uint32_t CLowering::element_loop(uint32_t first, cc::AstQualifiedType object,
                                  cc::AstQualifiedType size, uint32_t count,
                                  bool reverse, uint32_t each,
-                                 qualified_type built_type)
+                                 QualifiedType built_type)
 {
     cc::AstQualifiedType pointer = pointer_to(object);
     uint32_t i = c_local(c, size);
@@ -94,8 +94,8 @@ uint32_t CLowering::element_loop(uint32_t first, cc::AstQualifiedType object,
         make(cc::AstNodeIndex, object, c_variable(c, first, pointer),
              to_ptrdiff(index()), 0, 0, cc::AstNodeFlagLvalue);
     PartialArray built;
-    if (built_type != qualified_type() && guarded)
-        built = partial_array_cleanup(built_type, token_index(), temporaries);
+    if (built_type != QualifiedType() && guarded)
+        built = partial_array_cleanup(built_type, TokenIndex(), temporaries);
     OwnedArray<uint32_t> body_items;
     body_items.append(
         c_statement(c, assign(pointer, c_variable(c, element, pointer),
@@ -103,7 +103,7 @@ uint32_t CLowering::element_loop(uint32_t first, cc::AstQualifiedType object,
     if (built.guard) {
         /* counted in innermost elements, as the elements of an array of
            arrays are destroyed */
-        qualified_type innermost;
+        QualifiedType innermost;
         element_destructor(built_type, innermost);
         uint64_t each_holds = element_count(built_type, innermost);
         uint32_t built_before = to_ptrdiff(index());
@@ -141,9 +141,9 @@ static uint32_t declared_symbol(cc::Context *c, OwnedArray<uint32_t> &items,
 
 /* [dcl.init]/6: memset (first, 0, count * sizeof (element)); zero is not a
    null pointer to data member ([abi:data-member-pointers]) */
-uint32_t CLowering::zero_elements(qualified_type element, uint32_t first,
+uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
                                   uint32_t count, cc::AstQualifiedType size,
-                                  token_index at)
+                                  TokenIndex at)
 {
     if (holds_data_member_pointer(element))
         return fail("a zero-initialized array with a pointer to data member "
@@ -181,7 +181,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
         ast_unqualified_type(type(node(n.d).type, n.at));
     cc::AstQualifiedType bytes =
         pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
-    qualified_type element = record(n.type).operand;
+    QualifiedType element = record(n.type).operand;
     cc::AstQualifiedType object = type(element, n.at);
     OwnedArray<uint32_t> items;
     uint32_t count = held_value(n.d, size, items);
@@ -234,7 +234,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
     } else if (n.b && node(n.b).kind == SemanticNode::Kind::initializer_list) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
-        qualified_type whole = node(n.b).type;
+        QualifiedType whole = node(n.b).type;
         cc::AstQualifiedType listed_type = type(whole, n.at);
         uint32_t target =
             dereference(cast(variable(p, t), pointer_to(listed_type),
@@ -277,9 +277,9 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
     cc::AstQualifiedType bytes =
         pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
-    qualified_type element = record(n.computation).operand;
+    QualifiedType element = record(n.computation).operand;
     cc::AstQualifiedType object =
-        type(qualified_type::make(element.unqualified(), cv_none), n.at);
+        type(QualifiedType::make(element.unqualified(), cv_none), n.at);
     OwnedArray<uint32_t> items;
     uint32_t p = held_value(n.a, t, items);
     if (!p)
@@ -310,7 +310,7 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
             return 0;
     }
     if (n.b) {
-        qualified_type built;
+        QualifiedType built;
         if (may_throw)
             built = element;
         uint32_t loop = element_loop(p, object, size, count, true, n.b, built);

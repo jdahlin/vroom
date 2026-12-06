@@ -27,16 +27,16 @@ bool Preprocessor::pragma_operator(const PreprocessingToken &name)
         if (!more)
             ok = false;
         else if (i == 0)
-            ok = is_operator(t[0], preprocessing_op_or_punc::LEFT_PARENTHESIS);
+            ok = is_operator(t[0], PreprocessingOpOrPunc::LEFT_PARENTHESIS);
         else if (i == 1)
             ok = t[1].kind == PreprocessingTokenKind::StringLiteral &&
                  (t[1].prefix == EncodingPrefix::None ||
                   t[1].prefix == EncodingPrefix::L) &&
                  !t[1].raw;
         else
-            ok = is_operator(t[2], preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+            ok = is_operator(t[2], PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
         if (!ok) {
-            source_location at = name.location;
+            SourceLocation at = name.location;
             if (more)
                 at = t[static_cast<size_t>(i)].location;
             diagnostics.issue(DiagnosticId::err__Pragma_malformed, at);
@@ -64,7 +64,7 @@ bool Preprocessor::pragma_operator(const PreprocessingToken &name)
     SourceFiles::Entry &e =
         files.add_text("<scratch space>", text.data(), text.size(), true);
     OwnedArray<PreprocessingToken> tokens;
-    source_location expansion = name.location;
+    SourceLocation expansion = name.location;
     if (name.expansion)
         expansion = name.expansion;
     for (PreprocessingToken p = files.next(e);

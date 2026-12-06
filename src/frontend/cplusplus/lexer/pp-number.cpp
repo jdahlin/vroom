@@ -155,7 +155,7 @@ VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
  * false after a diagnostic if the pp-number is neither literal
  * ([lex.pptoken]/1).
  */
-bool Lexer::analyze_pp_number(const char *s, size_t n, source_location at,
+bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
                               PpNumberAnalysis &a)
 {
     a = PpNumberAnalysis{};

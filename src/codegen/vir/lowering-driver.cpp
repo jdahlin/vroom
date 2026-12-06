@@ -95,7 +95,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
                    f->locations[run + 1].first <= i)
                 run++, start = true;
             if (start && f->locations[run].first <= i)
-                d->row(d->row_e, f->locations[run].source_location);
+                d->row(d->row_e, f->locations[run].SourceLocation);
         }
         virbuild_edits(d, &ei, eend, i);
         vir::operand_iterator_init(&it, f, &x, false);

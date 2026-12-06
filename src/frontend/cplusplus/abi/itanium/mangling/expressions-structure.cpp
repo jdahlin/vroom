@@ -24,9 +24,9 @@ namespace cplusplus
  * character or boolean literal its type and value.  Anything else: not
  * mangled yet.
  */
-bool itanium_mangler::expression_of_structure(uint32_t s)
+bool ItaniumMangler::expression_of_structure(uint32_t s)
 {
-    using Sa = semantic_analysis;
+    using Sa = SemanticAnalysis;
     uint32_t tag = 0, a = 0, b = 0;
     uint64_t word = 0;
     analysis.expression_structure_parts(s, tag, word, a, b);
@@ -62,7 +62,7 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         return false;
     /* the children, and each one that is a token its op_or_punc */
     std::array<uint32_t, 5> children = {};
-    std::array<preprocessing_op_or_punc, 5> ops = {};
+    std::array<PreprocessingOpOrPunc, 5> ops = {};
     uint32_t count = 0;
     for (uint32_t c = a; c; count++) {
         uint32_t ct = 0, ca = 0, cb = 0;
@@ -71,46 +71,46 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         if (count == 5)
             return false;
         children[count] = ca;
-        ops[count] = preprocessing_op_or_punc::Count;
+        ops[count] = PreprocessingOpOrPunc::Count;
         uint32_t t = 0, ta = 0, tb = 0;
         uint64_t tw = 0;
         analysis.expression_structure_parts(ca, t, tw, ta, tb);
         if (t == Sa::TagToken &&
             static_cast<TokenKind>(tw >> 48) == TokenKind::OperatorOrPunctuator)
             ops[count] = preprocessing_op_or_punc_primary(
-                static_cast<preprocessing_op_or_punc>(tw & 0xffffff));
+                static_cast<PreprocessingOpOrPunc>(tw & 0xffffff));
         c = cb;
     }
-    auto kind = static_cast<syntax_kind>(word);
-    if (kind == syntax_kind::primary_expression && count == 3 &&
-        ops[0] == preprocessing_op_or_punc::LEFT_PARENTHESIS &&
-        ops[2] == preprocessing_op_or_punc::RIGHT_PARENTHESIS)
+    auto kind = static_cast<SyntaxKind>(word);
+    if (kind == SyntaxKind::primary_expression && count == 3 &&
+        ops[0] == PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
+        ops[2] == PreprocessingOpOrPunc::RIGHT_PARENTHESIS)
         return expression_of_structure(children[1]);
-    if (kind == syntax_kind::conditional_expression && count == 5 &&
-        ops[1] == preprocessing_op_or_punc::QUESTION &&
-        ops[3] == preprocessing_op_or_punc::COLON) {
+    if (kind == SyntaxKind::conditional_expression && count == 5 &&
+        ops[1] == PreprocessingOpOrPunc::QUESTION &&
+        ops[3] == PreprocessingOpOrPunc::COLON) {
         enc.write(ItaniumOperator::qu_conditional);
         return expression_of_structure(children[0]) &&
                expression_of_structure(children[2]) &&
                expression_of_structure(children[4]);
     }
-    if (kind == syntax_kind::unary_expression && count == 2) {
+    if (kind == SyntaxKind::unary_expression && count == 2) {
         ItaniumOperator o = prefix_operator(operator_written(ops[0], 1));
         if (o != ItaniumOperator::None) {
             enc.write(o);
             return expression_of_structure(children[1]);
         }
     }
-    bool binary_kind = kind == syntax_kind::additive_expression ||
-                       kind == syntax_kind::multiplicative_expression ||
-                       kind == syntax_kind::shift_expression ||
-                       kind == syntax_kind::relational_expression ||
-                       kind == syntax_kind::equality_expression ||
-                       kind == syntax_kind::and_expression ||
-                       kind == syntax_kind::exclusive_or_expression ||
-                       kind == syntax_kind::inclusive_or_expression ||
-                       kind == syntax_kind::logical_and_expression ||
-                       kind == syntax_kind::logical_or_expression;
+    bool binary_kind = kind == SyntaxKind::additive_expression ||
+                       kind == SyntaxKind::multiplicative_expression ||
+                       kind == SyntaxKind::shift_expression ||
+                       kind == SyntaxKind::relational_expression ||
+                       kind == SyntaxKind::equality_expression ||
+                       kind == SyntaxKind::and_expression ||
+                       kind == SyntaxKind::exclusive_or_expression ||
+                       kind == SyntaxKind::inclusive_or_expression ||
+                       kind == SyntaxKind::logical_and_expression ||
+                       kind == SyntaxKind::logical_or_expression;
     if (binary_kind && count == 3) {
         ItaniumOperator o = operator_written(ops[1], 2);
         if (o != ItaniumOperator::None) {

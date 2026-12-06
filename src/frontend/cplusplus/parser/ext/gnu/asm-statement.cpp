@@ -69,21 +69,21 @@ bool Parser::gnu_asm_string(const char *what)
 }
 
 /* [ symbolic-name ] constraint ( expression ) */
-node_index Parser::gnu_asm_operand()
+NodeIndex Parser::gnu_asm_operand()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    if (at(preprocessing_op_or_punc::LEFT_BRACKET)) {
+    TokenIndex first = position;
+    if (at(PreprocessingOpOrPunc::LEFT_BRACKET)) {
         add_token();
         if (!at_identifier())
             return expected("a symbolic name for the asm operand", "ext.gnu");
         add_token();
-        if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
             return expected("']' after the symbolic name", "ext.gnu");
     }
     if (!gnu_asm_string("an ordinary string-literal, the constraint"))
         return 0;
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after the constraint", "ext.gnu");
     {
         FlagSet greater(greater_is_operator, true);
@@ -91,24 +91,24 @@ node_index Parser::gnu_asm_operand()
     }
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end the asm operand", "ext.gnu");
-    return finish_node(syntax_kind::gnu_asm_operand, mark, first);
+    return finish_node(SyntaxKind::gnu_asm_operand, mark, first);
 }
 
-node_index Parser::gnu_asm_statement()
+NodeIndex Parser::gnu_asm_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* asm */
     bool seen_volatile = false, seen_inline = false, seen_goto = false;
     for (;;) {
         bool *seen = nullptr;
-        if (at(standard_keyword::volatile_))
+        if (at(StandardKeyword::volatile_))
             seen = &seen_volatile;
-        else if (at(standard_keyword::inline_))
+        else if (at(StandardKeyword::inline_))
             seen = &seen_inline;
-        else if (at(standard_keyword::goto_))
+        else if (at(StandardKeyword::goto_))
             seen = &seen_goto;
         if (!seen)
             break;
@@ -118,7 +118,7 @@ node_index Parser::gnu_asm_statement()
         *seen = true;
         add_token();
     }
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after asm", "ext.gnu");
     if (!gnu_asm_string("an ordinary string-literal, the assembler template"))
         return 0;
@@ -126,9 +126,9 @@ node_index Parser::gnu_asm_statement()
     unsigned section = 0, labels = 0;
     for (;;) {
         unsigned colons = 0;
-        if (at(preprocessing_op_or_punc::COLON))
+        if (at(PreprocessingOpOrPunc::COLON))
             colons = 1;
-        else if (at(preprocessing_op_or_punc::COLON_COLON))
+        else if (at(PreprocessingOpOrPunc::COLON_COLON))
             colons = 2;
         if (!colons)
             break;
@@ -138,9 +138,9 @@ node_index Parser::gnu_asm_statement()
         add_token();
         /* the section of the last ':'; "::" leaves the one before empty */
         section += colons;
-        bool empty = at(preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
-                     at(preprocessing_op_or_punc::COLON) ||
-                     at(preprocessing_op_or_punc::COLON_COLON);
+        bool empty = at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
+                     at(PreprocessingOpOrPunc::COLON) ||
+                     at(PreprocessingOpOrPunc::COLON_COLON);
         if (empty)
             continue;
         do {
@@ -157,7 +157,7 @@ node_index Parser::gnu_asm_statement()
                 add_token();
                 labels++;
             }
-        } while (accept(preprocessing_op_or_punc::COMMA));
+        } while (accept(PreprocessingOpOrPunc::COMMA));
     }
     /* asm goto names at least one label: clang's "expected ':'" and
        "expected identifier" */
@@ -165,11 +165,11 @@ node_index Parser::gnu_asm_statement()
         return expected("':' to begin the labels of the asm goto", "ext.gnu");
     if (seen_goto && !labels)
         return expected("a label of the asm goto", "ext.gnu");
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end the asm statement", "ext.gnu");
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the asm statement", "ext.gnu");
-    return finish_node(syntax_kind::gnu_asm_statement, mark, first);
+    return finish_node(SyntaxKind::gnu_asm_statement, mark, first);
 }
 
 } // namespace cplusplus

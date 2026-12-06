@@ -44,14 +44,14 @@ namespace
    identifier_opt, then what ends a type-parameter */
 bool type_parameter_follows(Parser &p, unsigned ahead)
 {
-    if (p.at(preprocessing_op_or_punc::ELLIPSIS, ahead))
+    if (p.at(PreprocessingOpOrPunc::ELLIPSIS, ahead))
         ahead++;
     if (p.at_identifier(ahead))
         ahead++;
-    if (p.at(preprocessing_op_or_punc::COMMA, ahead) ||
-        p.at(preprocessing_op_or_punc::EQUAL, ahead))
+    if (p.at(PreprocessingOpOrPunc::COMMA, ahead) ||
+        p.at(PreprocessingOpOrPunc::EQUAL, ahead))
         return true;
-    token_index saved = p.position;
+    TokenIndex saved = p.position;
     p.position += ahead;
     bool closing = p.at_closing_angle();
     p.position = saved;
@@ -61,11 +61,11 @@ bool type_parameter_follows(Parser &p, unsigned ahead)
 /* ..._opt identifier_opt, = default_opt of a type-parameter whose key,
    constraint or template-head is pending since mark: the identifier is a
    template parameter of kind */
-node_index type_parameter_rest(Parser &p, size_t mark, token_index first,
-                               name_kind kind, bool template_template)
+NodeIndex type_parameter_rest(Parser &p, size_t mark, TokenIndex first,
+                              NameKind kind, bool template_template)
 {
     bool pack = false;
-    if (p.at(preprocessing_op_or_punc::ELLIPSIS)) {
+    if (p.at(PreprocessingOpOrPunc::ELLIPSIS)) {
         if (!p.tokens.files.behavior.has(LanguageFeature::variadic_templates))
             return p.beyond_this_step();
         p.add_token();
@@ -76,7 +76,7 @@ node_index type_parameter_rest(Parser &p, size_t mark, token_index first,
         name = p.tokens.identifier(p.position);
         p.add_token();
     }
-    if (p.at(preprocessing_op_or_punc::EQUAL)) {
+    if (p.at(PreprocessingOpOrPunc::EQUAL)) {
         /* the grammar has no default for a pack ([temp.param]/14) */
         if (pack)
             return p.expected("no default argument for a template parameter "
@@ -88,12 +88,12 @@ node_index type_parameter_rest(Parser &p, size_t mark, token_index first,
                template-parameter shall be the name of a class template or
                an alias template" */
             if (p.at_identifier() &&
-                !p.at(preprocessing_op_or_punc::COLON_COLON, 1) &&
-                !p.at(preprocessing_op_or_punc::LESS, 1)) {
-                name_kind found =
+                !p.at(PreprocessingOpOrPunc::COLON_COLON, 1) &&
+                !p.at(PreprocessingOpOrPunc::LESS, 1)) {
+                NameKind found =
                     p.names.lookup_unqualified(p.tokens.identifier(p.position));
-                if (found != name_kind::TemplateName &&
-                    found != name_kind::NotDeclared)
+                if (found != NameKind::TemplateName &&
+                    found != NameKind::NotDeclared)
                     return p.violates("a class template or alias template as "
                                       "a template template-parameter's "
                                       "default",
@@ -113,17 +113,17 @@ node_index type_parameter_rest(Parser &p, size_t mark, token_index first,
        parameter is immediately after its complete template-parameter." */
     if (name)
         p.names.declare_template_parameter(name, kind);
-    return p.finish_node(syntax_kind::type_parameter, mark, first);
+    return p.finish_node(SyntaxKind::type_parameter, mark, first);
 }
 
 } // namespace
 
-node_index Parser::template_parameter()
+NodeIndex Parser::template_parameter()
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     size_t mark = begin_node();
-    token_index first = position;
-    if (at(standard_keyword::template_)) {
+    TokenIndex first = position;
+    if (at(StandardKeyword::template_)) {
         /* a template template-parameter: its own parameters are in a
            template-parameter scope of their own ([basic.scope.temp]/1) */
         {
@@ -132,32 +132,32 @@ node_index Parser::template_parameter()
             if (failed())
                 return 0;
         }
-        if (at(standard_keyword::typename_)) {
+        if (at(StandardKeyword::typename_)) {
             /* N4051 (C++17); before it [ext.clang], P9's */
             if (!b.has(LanguageFeature::typename_template_template_parameters))
                 return beyond_this_step();
-        } else if (!at(standard_keyword::class_)) {
+        } else if (!at(StandardKeyword::class_)) {
             return expected("class or typename after the template-head",
                             "temp.param");
         }
         add_token();
-        return type_parameter_rest(*this, mark, first, name_kind::TemplateName,
+        return type_parameter_rest(*this, mark, first, NameKind::TemplateName,
                                    true);
     }
-    if ((at(standard_keyword::class_) || at(standard_keyword::typename_)) &&
+    if ((at(StandardKeyword::class_) || at(StandardKeyword::typename_)) &&
         type_parameter_follows(*this, 1)) {
         add_token();
-        return type_parameter_rest(*this, mark, first, name_kind::TypeName,
+        return type_parameter_rest(*this, mark, first, NameKind::TypeName,
                                    false);
     }
     unsigned length = 0;
     if (type_constraint_follows(0, &length) &&
-        !at(standard_keyword::auto_, length) &&
-        !at(standard_keyword::decltype_, length)) {
+        !at(StandardKeyword::auto_, length) &&
+        !at(StandardKeyword::decltype_, length)) {
         type_constraint();
         if (failed())
             return 0;
-        return type_parameter_rest(*this, mark, first, name_kind::TypeName,
+        return type_parameter_rest(*this, mark, first, NameKind::TypeName,
                                    false);
     }
     /* [temp.res]/5: a parameter-declaration of a (non-type)
@@ -176,12 +176,12 @@ bool Parser::type_constraint_follows(unsigned ahead, unsigned *length)
     return classify_name(ahead, length, false) == NameClass::Concept;
 }
 
-node_index Parser::type_constraint()
+NodeIndex Parser::type_constraint()
 {
     if (!tokens.files.behavior.has(LanguageFeature::concepts))
         return beyond_this_step();
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     ScopeIndex scope = 0;
     bool known = false;
     nested_name_specifier(&scope, &known);
@@ -190,7 +190,7 @@ node_index Parser::type_constraint()
     if (!at_identifier())
         return expected("a concept-name", "temp.param");
     add_token();
-    if (at(preprocessing_op_or_punc::LESS)) {
+    if (at(PreprocessingOpOrPunc::LESS)) {
         add_token();
         {
             FlagSet greater(greater_is_operator, false);
@@ -204,7 +204,7 @@ node_index Parser::type_constraint()
             return expected("'>' to end the template-argument-list",
                             "temp.param");
     }
-    return finish_node(syntax_kind::type_constraint, mark, first);
+    return finish_node(SyntaxKind::type_constraint, mark, first);
 }
 
 } // namespace cplusplus

@@ -15,21 +15,21 @@ constexpr uint32_t base_virtual = 1, base_public = 2;
 constexpr uint32_t pointer_const = 1, pointer_volatile = 2;
 
 struct SeenBases {
-    OwnedArray<entity_index> direct, virtual_;
-    static bool has(const OwnedArray<entity_index> &a, entity_index e)
+    OwnedArray<EntityIndex> direct, virtual_;
+    static bool has(const OwnedArray<EntityIndex> &a, EntityIndex e)
     {
-        for (entity_index s : a)
+        for (EntityIndex s : a)
             if (s == e)
                 return true;
         return false;
     }
 };
 
-uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
+uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
                    SeenBases &seen)
 {
     const entity &b = analysis.entity_table[base];
-    entity_index of = analysis.type_table[b.type.unqualified()].entity;
+    EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
     uint32_t flags = 0;
     if (b.virtual_base) {
         if (SeenBases::has(seen.virtual_, of))
@@ -49,7 +49,7 @@ uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
         }
     }
     const entity &x = analysis.entity_table[of];
-    for (entity_index base_index : analysis.bases_of(x))
+    for (EntityIndex base_index : analysis.bases_of(x))
         flags |= vmi_flags(analysis, base_index, seen);
     return flags;
 }
@@ -60,7 +60,7 @@ uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
    not a local class that other translation units name too
    (visible_local_class: of an inline or templated function), whose virtual
    table and type information link as one */
-bool CLowering::class_internal(entity_index k) const
+bool CLowering::class_internal(EntityIndex k) const
 {
     const entity &x = analysis.entity_table[k];
     return x.linkage_of_name == entity::Linkage::Internal ||
@@ -71,7 +71,7 @@ bool CLowering::class_internal(entity_index k) const
             analysis.type_without_external_linkage(x.type, true, true));
 }
 
-bool CLowering::typeinfo_internal(type_index t) const
+bool CLowering::typeinfo_internal(TypeIndex t) const
 {
     const struct type &r = analysis.type_table[t];
     switch (r.kind) {
@@ -137,7 +137,7 @@ uint32_t CLowering::string_symbol_pointer(uint32_t s,
  * __vmi_class_type_info and a __pointer_type_info's flags go in one
  * (little-endian targets).
  */
-uint32_t CLowering::typeinfo(type_index t, token_index at)
+uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
 {
     for (size_t i = 0; i < typeinfo_types.size(); i++)
         if (typeinfo_types[i] == t)
@@ -153,7 +153,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
     bool define = true;
     const char *library = "__class_type_info";
     uint32_t length = 2;
-    entity_index k = 0;
+    EntityIndex k = 0;
     const DynamicClass *d = nullptr;
     switch (r.kind) {
     case type::Kind::Fundamental:
@@ -173,7 +173,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
                 const entity &b =
                     analysis.entity_table
                         [analysis.class_bases[x.details().first_base]];
-                entity_index be = record(b.type).entity;
+                EntityIndex be = record(b.type).entity;
                 single =
                     !b.virtual_base && b.access == Access::Public &&
                     (analysis.empty_class(be) ||
@@ -295,7 +295,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
                                cc::ast_builder_type_array(c, vp, 3, true), 2),
                vp, cc::AstCastPointerToPointer));
     entry(1, string_symbol_pointer(ns, string_type, element));
-    auto pointee = [&](uint32_t index, type_index p) {
+    auto pointee = [&](uint32_t index, TypeIndex p) {
         uint32_t address = typeinfo_address(p, at);
         if (!address)
             return false;
@@ -305,7 +305,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
     switch (r.kind) {
     case type::Kind::Pointer:
     case type::Kind::PointerToMember: {
-        qualified_type to = r.operand;
+        QualifiedType to = r.operand;
         const struct type &pr = analysis.type_table[to.unqualified()];
         if (pr.kind == type::Kind::Function && pr.non_throwing)
             return fail("the std::type_info object of a pointer to a "
@@ -335,12 +335,12 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
         } else if (x.details().base_count) {
             SeenBases seen;
             uint32_t vmi = 0;
-            for (entity_index base : analysis.bases_of(x))
+            for (EntityIndex base : analysis.bases_of(x))
                 vmi |= vmi_flags(analysis, base, seen);
             integer(
                 2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));
             for (uint32_t i = 0; i < x.details().base_count; i++) {
-                entity_index be =
+                EntityIndex be =
                     analysis.class_bases[x.details().first_base + i];
                 const entity &b = analysis.entity_table[be];
                 if (!pointee(3 + 2 * i, b.type.unqualified()))
@@ -356,7 +356,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
                 if (b.virtual_base) {
                     bits |= base_virtual;
                     offset = 0;
-                    entity_index of = record(b.type).entity;
+                    EntityIndex of = record(b.type).entity;
                     for (uint32_t j = 0; j < d->vbase_entry_count; j++)
                         if (analysis.vbase_entries[d->first_vbase_entry + j] ==
                             of)
@@ -376,7 +376,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
 }
 
 /* the address of type t's type_info object, a void * */
-uint32_t CLowering::typeinfo_address(type_index t, token_index at)
+uint32_t CLowering::typeinfo_address(TypeIndex t, TokenIndex at)
 {
     uint32_t s = typeinfo(t, at);
     if (!s)

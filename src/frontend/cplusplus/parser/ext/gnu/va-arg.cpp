@@ -15,25 +15,25 @@
 namespace cplusplus
 {
 
-node_index Parser::gnu_va_arg_expression()
+NodeIndex Parser::gnu_va_arg_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* __builtin_va_arg */
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after __builtin_va_arg", "ext.gnu");
     FlagSet greater(greater_is_operator, true);
     assignment_expression();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::COMMA))
         return expected("',' after the va_list", "ext.gnu");
     type_id();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end __builtin_va_arg", "ext.gnu");
-    return finish_node(syntax_kind::gnu_va_arg_expression, mark, first);
+    return finish_node(SyntaxKind::gnu_va_arg_expression, mark, first);
 }
 
 } // namespace cplusplus

@@ -229,7 +229,7 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
                                         const PreprocessingToken &piece,
                                         EncodingPrefix prefix)
 {
-    source_location at = piece.location;
+    SourceLocation at = piece.location;
     bool error = false;
     size_t i = 0;
     while (i < length && spelling[i] != '"')

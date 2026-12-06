@@ -40,7 +40,7 @@ void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
 {
     if (!declarator.has_id || declarator.qualified_id)
         return;
-    token_index at_id = declarator.id_first;
+    TokenIndex at_id = declarator.id_first;
     if (declarator.name) {
         if (member && declarator.name == member_class_name)
             return;
@@ -49,20 +49,18 @@ void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
                  "dcl.fct.def.default", at_id);
         return;
     }
-    if (keyword_of(tokens[at_id]) != standard_keyword::operator_)
+    if (keyword_of(tokens[at_id]) != StandardKeyword::operator_)
         return; /* ~ class-name: a destructor */
-    static const auto comparisons =
-        std::to_array<const preprocessing_op_or_punc>(
-            {preprocessing_op_or_punc::EQUAL_EQUAL,
-             preprocessing_op_or_punc::EXCLAMATION_EQUAL,
-             preprocessing_op_or_punc::LESS, preprocessing_op_or_punc::GREATER,
-             preprocessing_op_or_punc::LESS_EQUAL,
-             preprocessing_op_or_punc::GREATER_EQUAL,
-             preprocessing_op_or_punc::SPACESHIP});
+    static const auto comparisons = std::to_array<const PreprocessingOpOrPunc>(
+        {PreprocessingOpOrPunc::EQUAL_EQUAL,
+         PreprocessingOpOrPunc::EXCLAMATION_EQUAL, PreprocessingOpOrPunc::LESS,
+         PreprocessingOpOrPunc::GREATER, PreprocessingOpOrPunc::LESS_EQUAL,
+         PreprocessingOpOrPunc::GREATER_EQUAL,
+         PreprocessingOpOrPunc::SPACESHIP});
     const Token &op = tokens[at_id + 1];
-    if (is_operator(op, preprocessing_op_or_punc::EQUAL))
+    if (is_operator(op, PreprocessingOpOrPunc::EQUAL))
         return;
-    for (preprocessing_op_or_punc c : comparisons) {
+    for (PreprocessingOpOrPunc c : comparisons) {
         if (!is_operator(op, c))
             continue;
         if (!tokens.files.behavior.has(
@@ -82,18 +80,18 @@ void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
  *     function-body:
  *         = delete ( string-literal ) ;
  */
-node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
+NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
 {
     /* [temp.res]/4: a member-declaration's parameters assume
        typename, not those of a declaration in its body (in a block,
        E e(UP::f()); is a variable: UP::f no type without typename) */
     FlagSet implicit(parameters_implicit_typename, false);
     size_t mark = begin_node();
-    token_index first = position;
-    bool function_try = at(standard_keyword::try_);
+    TokenIndex first = position;
+    bool function_try = at(StandardKeyword::try_);
     if (member && collecting_members &&
-        (at(preprocessing_op_or_punc::LEFT_BRACE) ||
-         at(preprocessing_op_or_punc::COLON) || function_try)) {
+        (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
+         at(PreprocessingOpOrPunc::COLON) || function_try)) {
         /* a complete-class context: the first pass over the
            member-specification (member-declaration.cpp) keeps it as its tokens,
            a ctor-initializer's up to the compound-statement, which follows a
@@ -101,20 +99,20 @@ node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
            function-try-block's handlers */
         if (function_try)
             consume();
-        if (at(preprocessing_op_or_punc::COLON)) {
+        if (at(PreprocessingOpOrPunc::COLON)) {
             consume();
-            while (!at_end() && !at(preprocessing_op_or_punc::SEMICOLON)) {
+            while (!at_end() && !at(PreprocessingOpOrPunc::SEMICOLON)) {
                 bool after_group =
                     is_operator(tokens[position - 1],
-                                preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+                                PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
                     is_operator(tokens[position - 1],
-                                preprocessing_op_or_punc::RIGHT_BRACE) ||
+                                PreprocessingOpOrPunc::RIGHT_BRACE) ||
                     is_operator(tokens[position - 1],
-                                preprocessing_op_or_punc::ELLIPSIS);
-                if (at(preprocessing_op_or_punc::LEFT_BRACE) && after_group)
+                                PreprocessingOpOrPunc::ELLIPSIS);
+                if (at(PreprocessingOpOrPunc::LEFT_BRACE) && after_group)
                     break;
-                if (at(preprocessing_op_or_punc::RIGHT_BRACE) ||
-                    at(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+                if (at(PreprocessingOpOrPunc::RIGHT_BRACE) ||
+                    at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                     break;
                 unsigned end = group_end(0);
                 if (end)
@@ -123,20 +121,20 @@ node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
                     consume();
             }
         }
-        if (at(preprocessing_op_or_punc::LEFT_BRACE))
+        if (at(PreprocessingOpOrPunc::LEFT_BRACE))
             position += group_end(0);
-        while (function_try && at(standard_keyword::catch_)) {
+        while (function_try && at(StandardKeyword::catch_)) {
             consume();
-            if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                 position += group_end(0);
-            if (at(preprocessing_op_or_punc::LEFT_BRACE))
+            if (at(PreprocessingOpOrPunc::LEFT_BRACE))
                 position += group_end(0);
         }
-        add(tree.make(syntax_kind::unparsed, {}, first, position));
-        return finish_node(syntax_kind::function_body, mark, first);
+        add(tree.make(SyntaxKind::unparsed, {}, first, position));
+        return finish_node(SyntaxKind::function_body, mark, first);
     }
-    if (at(preprocessing_op_or_punc::LEFT_BRACE) ||
-        at(preprocessing_op_or_punc::COLON) || function_try) {
+    if (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
+        at(PreprocessingOpOrPunc::COLON) || function_try) {
         /* in a class, a complete-class context ([class.mem]/6) */
         unsigned contexts = names.complete_contexts;
         if (member)
@@ -146,10 +144,10 @@ node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
             names.reenter(declarator.parameters);
         if (function_try)
             add_token(); /* try */
-        if (at(preprocessing_op_or_punc::COLON))
+        if (at(PreprocessingOpOrPunc::COLON))
             ctor_initializer();
         if (!failed()) {
-            if (at(preprocessing_op_or_punc::LEFT_BRACE))
+            if (at(PreprocessingOpOrPunc::LEFT_BRACE))
                 compound_statement();
             else
                 expected("'{' to begin the function-body",
@@ -166,36 +164,36 @@ node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
             return 0;
         /* function-body: function-try-block passes it through */
         if (function_try)
-            return finish_node(syntax_kind::function_try_block, mark, first);
+            return finish_node(SyntaxKind::function_try_block, mark, first);
     } else {
-        if (at(standard_keyword::default_, 1)) {
+        if (at(StandardKeyword::default_, 1)) {
             defaultable_declarator(declarator, member);
             if (failed())
                 return 0;
         }
         add_token(); /* = */
-        bool deleted = at(standard_keyword::delete_);
+        bool deleted = at(StandardKeyword::delete_);
         add_token(); /* default or delete */
         /* C++26's
                = delete deleted-function-message_opt ;   (P2573R2)
            with deleted-function-message: ( string-literal ); in an earlier
            edition [ext:clang_deleted_function_message] (above) */
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
-        if (deleted && at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+        if (deleted && at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
             (b.has(LanguageFeature::deleted_function_message) ||
              b.has(Extension::clang_deleted_function_message))) {
             add_token();
             if (peek().literal != LiteralKind::StringLiteral)
                 return expected("a string-literal", "dcl.fct.def.delete");
             add_token();
-            if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                 return expected("')'", "dcl.fct.def.delete");
         }
-        if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
             return expected("';' after the function-body",
                             "dcl.fct.def.general");
     }
-    return finish_node(syntax_kind::function_body, mark, first);
+    return finish_node(SyntaxKind::function_body, mark, first);
 }
 
 } // namespace cplusplus

@@ -20,7 +20,7 @@ struct SyntaxKindDescription {
     const char *nonterminal, *subclause;
 };
 
-constexpr EnumArray<syntax_kind, SyntaxKindDescription> syntax_kinds = {{
+constexpr EnumArray<SyntaxKind, SyntaxKindDescription> syntax_kinds = {{
 #define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
 #include "syntax-kinds.inc"
 #undef SYNTAX_NODE
@@ -29,57 +29,57 @@ constexpr EnumArray<syntax_kind, SyntaxKindDescription> syntax_kinds = {{
 } // namespace
 
 /* (a reference to no node has kind count) */
-const char *syntax_kind_name(syntax_kind kind)
+const char *syntax_kind_name(SyntaxKind kind)
 {
-    if (kind >= syntax_kind::Count)
+    if (kind >= SyntaxKind::Count)
         return "no node";
     return syntax_kinds[kind].nonterminal;
 }
 
-const char *syntax_kind_subclause(syntax_kind kind)
+const char *syntax_kind_subclause(SyntaxKind kind)
 {
-    if (kind >= syntax_kind::Count)
+    if (kind >= SyntaxKind::Count)
         return "dcl.pre";
     return syntax_kinds[kind].subclause;
 }
 
-bool syntax_kind_is_expression(syntax_kind kind)
+bool syntax_kind_is_expression(SyntaxKind kind)
 {
     switch (kind) {
-    case syntax_kind::primary_expression:
-    case syntax_kind::fold_expression:
-    case syntax_kind::requires_expression:
-    case syntax_kind::qualified_id:
-    case syntax_kind::postfix_expression:
-    case syntax_kind::unary_expression:
-    case syntax_kind::noexcept_expression:
-    case syntax_kind::new_expression:
-    case syntax_kind::delete_expression:
-    case syntax_kind::cast_expression:
-    case syntax_kind::pm_expression:
-    case syntax_kind::multiplicative_expression:
-    case syntax_kind::additive_expression:
-    case syntax_kind::shift_expression:
-    case syntax_kind::compare_expression:
-    case syntax_kind::relational_expression:
-    case syntax_kind::equality_expression:
-    case syntax_kind::and_expression:
-    case syntax_kind::exclusive_or_expression:
-    case syntax_kind::inclusive_or_expression:
-    case syntax_kind::logical_and_expression:
-    case syntax_kind::logical_or_expression:
-    case syntax_kind::conditional_expression:
-    case syntax_kind::assignment_expression:
-    case syntax_kind::expression:
-    case syntax_kind::gnu_extension_expression:
-    case syntax_kind::gnu_compound_literal:
-    case syntax_kind::gnu_label_address:
-    case syntax_kind::clang_type_trait_expression:
-    case syntax_kind::gnu_offsetof_expression:
-    case syntax_kind::gnu_va_arg_expression:
-    case syntax_kind::clang_bit_cast_expression:
-    case syntax_kind::clang_convertvector_expression:
-    case syntax_kind::clang_source_location_expression:
+    case SyntaxKind::primary_expression:
+    case SyntaxKind::fold_expression:
+    case SyntaxKind::requires_expression:
+    case SyntaxKind::qualified_id:
+    case SyntaxKind::postfix_expression:
+    case SyntaxKind::unary_expression:
+    case SyntaxKind::noexcept_expression:
+    case SyntaxKind::new_expression:
+    case SyntaxKind::delete_expression:
+    case SyntaxKind::cast_expression:
+    case SyntaxKind::pm_expression:
+    case SyntaxKind::multiplicative_expression:
+    case SyntaxKind::additive_expression:
+    case SyntaxKind::shift_expression:
+    case SyntaxKind::compare_expression:
+    case SyntaxKind::relational_expression:
+    case SyntaxKind::equality_expression:
+    case SyntaxKind::and_expression:
+    case SyntaxKind::exclusive_or_expression:
+    case SyntaxKind::inclusive_or_expression:
+    case SyntaxKind::logical_and_expression:
+    case SyntaxKind::logical_or_expression:
+    case SyntaxKind::conditional_expression:
+    case SyntaxKind::assignment_expression:
+    case SyntaxKind::expression:
+    case SyntaxKind::gnu_extension_expression:
+    case SyntaxKind::gnu_compound_literal:
+    case SyntaxKind::gnu_label_address:
+    case SyntaxKind::clang_type_trait_expression:
+    case SyntaxKind::gnu_offsetof_expression:
+    case SyntaxKind::gnu_va_arg_expression:
+    case SyntaxKind::clang_bit_cast_expression:
+    case SyntaxKind::clang_convertvector_expression:
+    case SyntaxKind::clang_source_location_expression:
         return true;
     default:
         return false;
@@ -90,16 +90,16 @@ SyntaxTree::SyntaxTree()
 {
     kind_counts = {};
     /* node 0 is no node */
-    nodes.append({.kind = syntax_kind::Count,
+    nodes.append({.kind = SyntaxKind::Count,
                   .first_child = 0,
                   .child_count = 0,
                   .first_token = 0,
                   .end_token = 0});
 }
 
-node_index SyntaxTree::make(syntax_kind kind,
-                            CheckedSpan<const SyntaxChild> children,
-                            token_index first_token, token_index end_token)
+NodeIndex SyntaxTree::make(SyntaxKind kind,
+                           CheckedSpan<const SyntaxChild> children,
+                           TokenIndex first_token, TokenIndex end_token)
 {
     SyntaxNode n = {.kind = kind,
                     .first_child = static_cast<uint32_t>(child_lists.size()),
@@ -110,12 +110,12 @@ node_index SyntaxTree::make(syntax_kind kind,
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
-    return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));
+    return static_cast<NodeIndex>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
-bool SyntaxTree::is_split(token_index t) const
+bool SyntaxTree::is_split(TokenIndex t) const
 {
-    for (token_index s : split_tokens)
+    for (TokenIndex s : split_tokens)
         if (s == t)
             return true;
     return false;
@@ -141,25 +141,25 @@ void SyntaxTree::truncate(size_t node_count)
  * as its spelling in quotes on a line of its own; the tokens of a
  * scaffolding node, which has no children, after it on its line.
  */
-void SyntaxTree::dump(node_index n, TokenStream &tokens,
+void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
                       common::Buffer *out) const
 {
     struct Level {
-        node_index node;
+        NodeIndex node;
         uint32_t next_child;
     };
     OwnedArray<Level> path;
     path.append({.node = n, .next_child = 0});
-    auto write_spelling = [&](token_index t) {
+    auto write_spelling = [&](TokenIndex t) {
         common::buffer_append(out, "'", 1);
         tokens.spelling(t, out);
         common::buffer_append(out, "'", 1);
     };
     /* a split token ([temp.names]/3) is written as what each child is: the
        first '>', then the rest */
-    token_index last_split = 0;
+    TokenIndex last_split = 0;
     bool in_split = false;
-    auto write_child_token = [&](token_index t) {
+    auto write_child_token = [&](TokenIndex t) {
         if (!is_split(t)) {
             write_spelling(t);
             return;
@@ -177,7 +177,7 @@ void SyntaxTree::dump(node_index n, TokenStream &tokens,
         common::buffer_append(out, "'", 1);
         in_split = false;
     };
-    auto write_line = [&](node_index node, size_t depth) {
+    auto write_line = [&](NodeIndex node, size_t depth) {
         const SyntaxNode &s = nodes[node.index()];
         for (size_t i = 0; i < depth; i++)
             common::buffer_append(out, "  ", 2);
@@ -186,8 +186,8 @@ void SyntaxTree::dump(node_index n, TokenStream &tokens,
             SourcePosition p = tokens.position(s.first_token);
             common::buffer_format_append(out, " %u:%u", p.line, p.column);
         }
-        if (s.kind == syntax_kind::unparsed || s.kind == syntax_kind::erroneous)
-            for (token_index t = s.first_token; t < s.end_token; t++) {
+        if (s.kind == SyntaxKind::unparsed || s.kind == SyntaxKind::erroneous)
+            for (TokenIndex t = s.first_token; t < s.end_token; t++) {
                 common::buffer_append(out, " ", 1);
                 write_spelling(t);
             }
@@ -207,7 +207,7 @@ void SyntaxTree::dump(node_index n, TokenStream &tokens,
         if (c.is_token()) {
             for (size_t i = 0; i < path.size(); i++)
                 common::buffer_append(out, "  ", 2);
-            write_child_token(token_index{c.index()});
+            write_child_token(TokenIndex{c.index()});
             common::buffer_append(out, "\n", 1);
         } else {
             write_line(c.node(), path.size());
@@ -216,9 +216,9 @@ void SyntaxTree::dump(node_index n, TokenStream &tokens,
     }
 }
 
-void SyntaxTree::declarations(OwnedArray<node_index> *out) const
+void SyntaxTree::declarations(OwnedArray<NodeIndex> *out) const
 {
-    auto add_seq = [&](node_index seq) {
+    auto add_seq = [&](NodeIndex seq) {
         for (uint32_t i = 0; i < nodes[seq.index()].child_count; i++) {
             SyntaxChild c = children(seq)[i];
             if (!c.is_token())
@@ -231,15 +231,15 @@ void SyntaxTree::declarations(OwnedArray<node_index> *out) const
         if (part.is_token())
             continue;
         const SyntaxNode &x = nodes[part.index()];
-        if (x.kind == syntax_kind::declaration_seq) {
+        if (x.kind == SyntaxKind::declaration_seq) {
             add_seq(part.node());
-        } else if (x.kind == syntax_kind::global_module_fragment ||
-                   x.kind == syntax_kind::private_module_fragment) {
+        } else if (x.kind == SyntaxKind::global_module_fragment ||
+                   x.kind == SyntaxKind::private_module_fragment) {
             for (uint32_t k = 0; k < x.child_count; k++) {
                 SyntaxChild y = children(part.node())[k];
                 if (y.is_token())
                     continue;
-                if (nodes[y.index()].kind == syntax_kind::declaration_seq)
+                if (nodes[y.index()].kind == SyntaxKind::declaration_seq)
                     add_seq(y.node());
                 else
                     out->append(y.node());

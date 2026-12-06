@@ -163,7 +163,7 @@ SEMANTIC_KIND(gnu_asm_operand)
    source_location_builtin; at: where it is written; b: the function it
    is written in (0: none); a prvalue of type unsigned int or const
    char*.  Inside a default_argument it is the call's */
-SEMANTIC_KIND(source_location)
+SEMANTIC_KIND(SourceLocation)
 /* [dcl.fct.def.general]/8 __func__, and [ext:clang_predefined_names]'s
    __FUNCTION__ and __PRETTY_FUNCTION__: op: a PredefinedNameForm; b:
    the function it is written in (0: none); an lvalue of type const

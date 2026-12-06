@@ -159,7 +159,7 @@ static bool in_xid_ranges(uint32_t code_point, bool first)
 }
 
 bool Lexer::accept_extended_identifier_character(uint32_t code_point,
-                                                 bool first, source_location at,
+                                                 bool first, SourceLocation at,
                                                  bool written_in_utf8)
 {
     std::array<char, 12> hex;

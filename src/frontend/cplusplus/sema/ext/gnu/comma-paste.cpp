@@ -26,9 +26,8 @@ uint32_t Preprocessor::gnu_comma_paste(Substitution &s, uint32_t at,
     /* x ## , ## __VA_ARGS__ with the variable arguments left out: x alone
        ([impl.clang]: the comma and both ## go) */
     if (m.variadic && s.variadic_elided && at + 3 < s.end &&
-        is_operator(elements[at + 1].token, preprocessing_op_or_punc::COMMA) &&
-        is_operator(elements[at + 2].token,
-                    preprocessing_op_or_punc::HASH_HASH) &&
+        is_operator(elements[at + 1].token, PreprocessingOpOrPunc::COMMA) &&
+        is_operator(elements[at + 2].token, PreprocessingOpOrPunc::HASH_HASH) &&
         elements[at + 3].parameter == variable &&
         s.arguments[static_cast<size_t>(variable)].begin ==
             s.arguments[static_cast<size_t>(variable)].end)
@@ -36,7 +35,7 @@ uint32_t Preprocessor::gnu_comma_paste(Substitution &s, uint32_t at,
     const ReplacementElement &paste = elements[at];
     const ReplacementElement &next = elements[at + 1];
     if (!m.variadic || next.parameter != variable || out.empty() ||
-        !is_operator(out.back(), preprocessing_op_or_punc::COMMA))
+        !is_operator(out.back(), PreprocessingOpOrPunc::COMMA))
         return 0;
     const Argument &a = s.arguments[static_cast<size_t>(next.parameter)];
     if (a.begin == a.end) {

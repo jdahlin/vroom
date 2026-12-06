@@ -22,14 +22,14 @@ namespace cplusplus
 {
 
 /* at the '{' after ( type-id ), whose node begins at mark and first */
-node_index Parser::gnu_compound_literal(size_t mark, token_index first)
+NodeIndex Parser::gnu_compound_literal(size_t mark, TokenIndex first)
 {
     if (list_initialization_missing())
         return 0;
     braced_init_list();
     if (failed())
         return 0;
-    node_index n = finish_node(syntax_kind::gnu_compound_literal, mark, first);
+    NodeIndex n = finish_node(SyntaxKind::gnu_compound_literal, mark, first);
     return postfix_expression_suffixes(mark, first, n);
 }
 

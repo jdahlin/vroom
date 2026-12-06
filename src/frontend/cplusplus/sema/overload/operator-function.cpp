@@ -29,7 +29,7 @@
 namespace cplusplus
 {
 
-uint32_t semantic_analysis::operator_name(preprocessing_op_or_punc op)
+uint32_t SemanticAnalysis::operator_name(PreprocessingOpOrPunc op)
 {
     auto at = static_cast<size_t>(op);
     while (operator_names.size() <= at)
@@ -37,16 +37,16 @@ uint32_t semantic_analysis::operator_name(preprocessing_op_or_punc op)
     if (operator_names[at])
         return operator_names[at];
     const char *rest = preprocessing_op_or_punc_spelling(op);
-    if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
+    if (op == PreprocessingOpOrPunc::LEFT_PARENTHESIS)
         rest = "()";
-    else if (op == preprocessing_op_or_punc::LEFT_BRACKET)
+    else if (op == PreprocessingOpOrPunc::LEFT_BRACKET)
         rest = "[]";
     operator_names[at] = operator_identifier(rest, strlen(rest));
     return operator_names[at];
 }
 
-uint32_t semantic_analysis::operator_identifier(const char *rest,
-                                                size_t length) const
+uint32_t SemanticAnalysis::operator_identifier(const char *rest,
+                                               size_t length) const
 {
     /* the spelling operator@, which no identifier has */
     OwnedBuffer spelling;
@@ -56,7 +56,7 @@ uint32_t semantic_analysis::operator_identifier(const char *rest,
 }
 
 uint32_t
-semantic_analysis::allocation_function_name(AllocationFunction kind) const
+SemanticAnalysis::allocation_function_name(AllocationFunction kind) const
 {
     const char *rest = " new";
     switch (kind) {
@@ -81,23 +81,23 @@ semantic_analysis::allocation_function_name(AllocationFunction kind) const
    as operator_function_id does, so that a later declaration finds the
    entity held under the operator's name, not under `operator`.  Operators
    that function does not analyse (co_await, a conversion) keep the token */
-void semantic_analysis::name_operator_declarator(SyntaxElement d)
+void SemanticAnalysis::name_operator_declarator(SyntaxElement d)
 {
     SyntaxElement id = DeclaratorParts(d).id;
-    if (!id.is(syntax_kind::operator_function_id))
+    if (!id.is(SyntaxKind::operator_function_id))
         return;
     name_operator_function(id.operator_function_id());
 }
 
 /* the `operator` token of f named by the operator (a declarator's, or a
    template-id's in an expression: [temp.names]/1) */
-void semantic_analysis::name_operator_function(OperatorFunctionId f)
+void SemanticAnalysis::name_operator_function(OperatorFunctionId f)
 {
     if (!f.operator_keyword().is_token() || !f.symbol().is_token())
         return;
     if ((f.size() == 2 || f.size() == 4) &&
-        f.symbol().is(standard_keyword::new_, standard_keyword::delete_)) {
-        bool is_new = f.symbol().is(standard_keyword::new_);
+        f.symbol().is(StandardKeyword::new_, StandardKeyword::delete_)) {
+        bool is_new = f.symbol().is(StandardKeyword::new_);
         bool array = f.is_array_form();
         AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
@@ -113,10 +113,10 @@ void semantic_analysis::name_operator_function(OperatorFunctionId f)
     if (f.size() < 2 || f.size() > 3 ||
         tokens[f.symbol().token()].kind != TokenKind::OperatorOrPunctuator)
         return;
-    preprocessing_op_or_punc op =
+    PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[f.symbol().token()].op_or_punc);
-    if (f.size() == 3 && op != preprocessing_op_or_punc::LEFT_PARENTHESIS &&
-        op != preprocessing_op_or_punc::LEFT_BRACKET)
+    if (f.size() == 3 && op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
+        op != PreprocessingOpOrPunc::LEFT_BRACKET)
         return;
     tokens.name_token(f.operator_keyword().token(), operator_name(op));
 }
@@ -126,13 +126,13 @@ void semantic_analysis::name_operator_function(OperatorFunctionId f)
  * operator [], or an allocation or deallocation function's name
  * ([basic.stc.dynamic]/1).  co_await is not analysed.
  */
-analysis_result semantic_analysis::operator_function_id(OperatorFunctionId id,
-                                                        DeclaratorMeaning &m)
+AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
+                                                      DeclaratorMeaning &m)
 {
     operators_held = true;
     if ((id.size() == 2 || id.size() == 4) &&
-        id.symbol().is(standard_keyword::new_, standard_keyword::delete_)) {
-        bool is_new = id.symbol().is(standard_keyword::new_);
+        id.symbol().is(StandardKeyword::new_, StandardKeyword::delete_)) {
+        bool is_new = id.symbol().is(StandardKeyword::new_);
         bool array = id.is_array_form();
         AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
@@ -150,7 +150,7 @@ analysis_result semantic_analysis::operator_function_id(OperatorFunctionId id,
         m.operator_function = true;
         m.allocation = kind;
         tokens.name_token(m.id, allocation_function_name(kind));
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (id.size() < 2 || id.size() > 3 || !id.operator_keyword().is_token() ||
         !id.symbol().is_token() ||
@@ -159,15 +159,15 @@ analysis_result semantic_analysis::operator_function_id(OperatorFunctionId id,
         return not_supported_because(
             id, "over.oper",
             "an operator function id for co_await or of unrecognized form");
-    preprocessing_op_or_punc op = preprocessing_op_or_punc_primary(
+    PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(
         tokens[id.symbol().token()].op_or_punc);
-    if (id.size() == 3 && op != preprocessing_op_or_punc::LEFT_PARENTHESIS &&
-        op != preprocessing_op_or_punc::LEFT_BRACKET)
+    if (id.size() == 3 && op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
+        op != PreprocessingOpOrPunc::LEFT_BRACKET)
         return not_supported_because(
             id, "over.oper",
             "an operator function id with extra tokens after the operator");
     switch (op) {
-    case preprocessing_op_or_punc::SPACESHIP:
+    case PreprocessingOpOrPunc::SPACESHIP:
         if (!tokens.files.behavior.has(
                 LanguageFeature::three_way_comparison_operator))
             return not_supported_because(
@@ -183,44 +183,44 @@ analysis_result semantic_analysis::operator_function_id(OperatorFunctionId id,
     m.operator_function = true;
     m.implemented = op;
     tokens.name_token(m.id, operator_name(op));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 namespace
 {
 
 /* the operators that have a unary form ([expr.unary.op]/1, [over.oper]/2)
    and those that have only one */
-bool has_unary_form(preprocessing_op_or_punc op)
+bool has_unary_form(PreprocessingOpOrPunc op)
 {
     switch (op) {
-    case preprocessing_op_or_punc::PLUS:
-    case preprocessing_op_or_punc::MINUS:
-    case preprocessing_op_or_punc::STAR:
-    case preprocessing_op_or_punc::AMPERSAND:
-    case preprocessing_op_or_punc::TILDE:
-    case preprocessing_op_or_punc::EXCLAMATION:
+    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::STAR:
+    case PreprocessingOpOrPunc::AMPERSAND:
+    case PreprocessingOpOrPunc::TILDE:
+    case PreprocessingOpOrPunc::EXCLAMATION:
         return true;
     default:
         return false;
     }
 }
 
-bool only_unary(preprocessing_op_or_punc op)
+bool only_unary(PreprocessingOpOrPunc op)
 {
-    return op == preprocessing_op_or_punc::TILDE ||
-           op == preprocessing_op_or_punc::EXCLAMATION;
+    return op == PreprocessingOpOrPunc::TILDE ||
+           op == PreprocessingOpOrPunc::EXCLAMATION;
 }
 } // namespace
 
-analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
-                                                                 entity_index f)
+AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
+                                                               EntityIndex f)
 {
     if (entity_table[f].details().allocation != AllocationFunction::None)
         return allocation_function_declaration(n, f);
     const entity &x = entity_table[f];
-    preprocessing_op_or_punc op = x.details().implemented;
+    PreprocessingOpOrPunc op = x.details().implemented;
     const struct type &function = type_table[x.type.unqualified()];
-    CheckedSpan<const qualified_type> parameters =
+    CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
     bool member = x.enclosing &&
                   entity_table[x.enclosing].kind == entity::Kind::ClassType;
@@ -231,12 +231,12 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
     uint32_t explicit_count = 0;
     if (x.explicit_object)
         explicit_count = 1;
-    bool call = op == preprocessing_op_or_punc::LEFT_PARENTHESIS;
-    bool subscript = op == preprocessing_op_or_punc::LEFT_BRACKET;
+    bool call = op == PreprocessingOpOrPunc::LEFT_PARENTHESIS;
+    bool subscript = op == PreprocessingOpOrPunc::LEFT_BRACKET;
     if (call && member && !nonstatic)
         /* C++23's static operator() (P1169), an extension of clang's
            before: any number of parameters, as a non-static one */
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     if (subscript && member && !nonstatic)
         /* C++23's static operator[] (P2589) */
         return not_supported_because(n, "over.sub",
@@ -254,7 +254,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
     if (!member) {
         bool of_class = false;
         for (uint32_t i = 0; i < function.parameter_count; i++) {
-            qualified_type t = parameters[i];
+            QualifiedType t = parameters[i];
             const struct type &r = type_table[t.unqualified()];
             if (r.kind == type::Kind::LvalueReference ||
                 r.kind == type::Kind::RvalueReference)
@@ -278,16 +278,15 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
        It may have default arguments."  [over.sub]/1: "A subscripting
        operator function is a function named operator[] that is a
        non-static member function with exactly one parameter." */
-    if ((call || subscript || op == preprocessing_op_or_punc::EQUAL) &&
-        !nonstatic)
+    if ((call || subscript || op == PreprocessingOpOrPunc::EQUAL) && !nonstatic)
         return ill_formed(n,
                           "a simple assignment, function call or "
                           "subscripting operator function shall be a "
                           "non-static member function",
                           "over.oper");
     if (call)
-        return analysis_result::WellFormed;
-    if (op == preprocessing_op_or_punc::ARROW) {
+        return AnalysisResult::WellFormed;
+    if (op == PreprocessingOpOrPunc::ARROW) {
         /* [over.ref]/1: "A class member access operator function is a
            function named operator-> that is a non-static member function
            taking no parameters." */
@@ -298,7 +297,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
                               "shall be a non-static member function taking "
                               "no parameters",
                               "over.ref");
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (subscript &&
         (function.parameter_count != 1 + explicit_count || function.variadic)) {
@@ -327,16 +326,16 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
     bool count_ok = operands == 2 && !only_unary(op);
     if (operands == 1)
         count_ok = has_unary_form(op) ||
-                   op == preprocessing_op_or_punc::PLUS_PLUS ||
-                   op == preprocessing_op_or_punc::MINUS_MINUS;
+                   op == PreprocessingOpOrPunc::PLUS_PLUS ||
+                   op == PreprocessingOpOrPunc::MINUS_MINUS;
     if (!count_ok || function.variadic)
         return ill_formed(n,
                           "operator functions cannot have more or fewer "
                           "parameters than the number required for the "
                           "corresponding operator",
                           "over.oper");
-    if (op == preprocessing_op_or_punc::PLUS_PLUS ||
-        op == preprocessing_op_or_punc::MINUS_MINUS) {
+    if (op == PreprocessingOpOrPunc::PLUS_PLUS ||
+        op == PreprocessingOpOrPunc::MINUS_MINUS) {
         /* [over.inc]/1: "a non-static member function with one parameter
            (which shall be of type int) or a non-member function with two
            parameters (the second of which shall be of type int)" */
@@ -349,7 +348,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
                               "int",
                               "over.inc");
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -358,8 +357,8 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
  * with exactly one parameter of type X, X&, const X&, volatile X&, or const
  * volatile X&."
  */
-bool semantic_analysis::copy_assignment_operator(entity_index f,
-                                                 entity_index c) const
+bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
+                                                EntityIndex c) const
 {
     const entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its
@@ -369,7 +368,7 @@ bool semantic_analysis::copy_assignment_operator(entity_index f,
         return false;
     /* an operator+ or operator== of that parameter is none */
     if (!x.operator_function ||
-        x.details().implemented != preprocessing_op_or_punc::EQUAL)
+        x.details().implemented != PreprocessingOpOrPunc::EQUAL)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
     uint32_t object_parameters = 0;
@@ -377,7 +376,7 @@ bool semantic_analysis::copy_assignment_operator(entity_index f,
         object_parameters = 1;
     if (function.parameter_count != 1 + object_parameters || function.variadic)
         return false;
-    qualified_type p =
+    QualifiedType p =
         type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind == type::Kind::LvalueReference)
@@ -386,7 +385,7 @@ bool semantic_analysis::copy_assignment_operator(entity_index f,
     return t.kind == type::Kind::ClassType && t.entity == c;
 }
 
-bool semantic_analysis::moved_bitwise(entity_index c)
+bool SemanticAnalysis::moved_bitwise(EntityIndex c)
 {
     /* [class.copy.assign]/9: trivial when no subobject's assignment is an
        operator function and the class has no virtual function */
@@ -395,7 +394,7 @@ bool semantic_analysis::moved_bitwise(entity_index c)
            !assignment_not_trivial(c);
 }
 
-bool semantic_analysis::copied_bitwise(entity_index c)
+bool SemanticAnalysis::copied_bitwise(EntityIndex c)
 {
     /* [class.copy.assign]/9: an explicitly defaulted copy assignment
        operator is trivial when the class has no virtual function and no
@@ -409,10 +408,10 @@ bool semantic_analysis::copied_bitwise(entity_index c)
 
 /* whether class c has a trivial assignment operator that not every use of
    may name: protected, private or deleted */
-bool semantic_analysis::restricted_trivial_assignment(entity_index c)
+bool SemanticAnalysis::restricted_trivial_assignment(EntityIndex c)
 {
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    for (entity_index f = entity_table.find(c, name);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         const entity &x = entity_table[f];
@@ -422,7 +421,7 @@ bool semantic_analysis::restricted_trivial_assignment(entity_index c)
     return false;
 }
 
-bool semantic_analysis::assigned_bitwise(entity_index c)
+bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
 {
     /* [class.copy.assign]/9.1: a class with virtual functions: its
        implicit copy assignment is not trivial (it keeps the virtual table
@@ -436,7 +435,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
          !x.defaulted_copy_assignment))
         return false;
     LookupResult found = lookup_qualified(
-        c, operator_name(preprocessing_op_or_punc::EQUAL), LookupFilter::Any);
+        c, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
     if (found.ambiguous)
         return false;
     /* [class.copy.assign]/1, /3: a copy or move assignment operator is a
@@ -446,7 +445,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
     if (found.unknown && !(found.unknown_entity &&
                            member_function_template_of(found.unknown_entity)))
         return false;
-    for (entity_index overload : overloads_of(found.entity)) {
+    for (EntityIndex overload : overloads_of(found.entity)) {
         if (entity_table[overload].kind != entity::Kind::Function)
             return false;
         /* (a base's: its own class's, weighed for the subobject below) */
@@ -458,9 +457,9 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
              move_assignment_operator(overload, c)))
             return false;
     }
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (entity_table[k].kind == entity::Kind::ClassType &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
@@ -471,16 +470,16 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
    assignment operators are both defaulted (and trivial) is assigned by
    them in its owner's implicit operators, whatever other operator= it
    declares (an operator=(X&) is not chosen for const X& or X&&) */
-bool semantic_analysis::subobject_assigned_by_defaults(entity_index c)
+bool SemanticAnalysis::subobject_assigned_by_defaults(EntityIndex c)
 {
     const entity &x = entity_table[c];
     if (x.kind != entity::Kind::ClassType || x.details().dynamic ||
         x.details().virtual_base_count || !x.defaulted_copy_assignment ||
         !x.defaulted_move_assignment)
         return false;
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (entity_table[k].kind == entity::Kind::ClassType &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;

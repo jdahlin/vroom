@@ -22,13 +22,13 @@ namespace cplusplus
 /* [class.default.ctor]/3, for X() = default beside other constructors: it
    is trivial when no constructor without parameters is an entity (a
    trivial one is none) */
-bool semantic_analysis::trivial_defaulted_default_constructor(
-    entity_index c) const
+bool SemanticAnalysis::trivial_defaulted_default_constructor(
+    EntityIndex c) const
 {
     const entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
-    for (entity_index k : constructors_of(x))
+    for (EntityIndex k : constructors_of(x))
         if (!type_table[entity_table[k].type.unqualified()].parameter_count &&
             !entity_table[k].constraint_unsatisfied)
             return false;
@@ -39,13 +39,13 @@ bool semantic_analysis::trivial_defaulted_default_constructor(
    when no other constructor without parameters is declared.  The entity
    declared for X() = default itself beside a constructor template
    ([class.copy.ctor]/6) is not another, whether trivial or not. */
-bool semantic_analysis::defaulted_default_constructor_is_the_one(
-    entity_index c) const
+bool SemanticAnalysis::defaulted_default_constructor_is_the_one(
+    EntityIndex c) const
 {
     const entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
-    for (entity_index k : constructors_of(x)) {
+    for (EntityIndex k : constructors_of(x)) {
         if (entity_table[k].implicit)
             continue;
         if (!type_table[entity_table[k].type.unqualified()].parameter_count &&
@@ -70,8 +70,8 @@ bool semantic_analysis::defaulted_default_constructor_is_the_one(
  * false for a constructor template that may be the one, which analysis
  * does not follow.
  */
-bool semantic_analysis::trivial_default_constructor(entity_index c,
-                                                    bool &known) const
+bool SemanticAnalysis::trivial_default_constructor(EntityIndex c,
+                                                   bool &known) const
 {
     const entity &x = entity_table[c];
     /* (3.1) */
@@ -80,7 +80,7 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
     /* not user-provided */
     bool user_declared = false;
     bool deleted_default = false;
-    for (entity_index k : constructors_of(x)) {
+    for (EntityIndex k : constructors_of(x)) {
         /* [special]/6: one whose constraint is not satisfied is none
            beside X() = default */
         if (entity_table[k].implicit ||
@@ -128,13 +128,13 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         !defaulted_default_constructor_is_the_one(c))
         return false;
     /* (3.2) */
-    for (entity_index member : members_of(x))
+    for (EntityIndex member : members_of(x))
         if (entity_table[member].details().default_initializer)
             return false;
     /* (3.3), (3.4) */
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (!trivial_default_constructor(k, known))
             return false;
     return true;
@@ -153,7 +153,7 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
  * (analysis does not tell the copy from the move here).  Whether it exists
  * or is deleted is copy_constructor_deleted_by_move's.
  */
-bool semantic_analysis::trivial_copy_constructor(entity_index c) const
+bool SemanticAnalysis::trivial_copy_constructor(EntityIndex c) const
 {
     const entity &x = entity_table[c];
     /* (11.1): a virtual base makes the class dynamic too */
@@ -162,21 +162,21 @@ bool semantic_analysis::trivial_copy_constructor(entity_index c) const
     /* not user-provided: an implicit one is an entity for overload
        resolution (declared beside a constructor template, /6) or because
        a subobject's is not trivial, which (11.2) and (11.3) say */
-    for (entity_index k : constructors_of(x))
+    for (EntityIndex k : constructors_of(x))
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
     /* (11.2), (11.3) */
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (!trivial_copy_constructor(k))
             return false;
     return true;
 }
 
-semantic_analysis::CopySelection
-semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
-                                           bool source_const) const
+SemanticAnalysis::CopySelection
+SemanticAnalysis::select_copy_constructor(EntityIndex c, bool rvalue,
+                                          bool source_const) const
 {
     CopySelection selected;
     const entity &x = entity_table[c];
@@ -186,7 +186,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
         selected.known = false;
         return selected;
     }
-    for (entity_index k : constructors_of(x)) {
+    for (EntityIndex k : constructors_of(x)) {
         if (!copy_or_move_constructor(c, k))
             continue;
         const struct type &p =
@@ -233,9 +233,9 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
  * for X(X&) ([class.copy.ctor]/7).  known is false when analysis cannot
  * tell (a constructor template, a mutable subobject, an ambiguity).
  */
-bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
-                                              bool source_const,
-                                              bool &known) const
+bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
+                                             bool source_const,
+                                             bool &known) const
 {
     const entity &x = entity_table[c];
     if (x.details().dynamic)
@@ -253,7 +253,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         known = false;
         return false;
     }
-    entity_index best = selected.constructor;
+    EntityIndex best = selected.constructor;
     bool have_best = best != 0;
     bool best_rvalue = selected.rvalue_reference;
     Qualifiers best_cv = selected.cv;
@@ -282,7 +282,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        constructor is implicitly declared (no entity when trivial), and an
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
-    for (entity_index member : members_of(x)) {
+    for (EntityIndex member : members_of(x)) {
         if (entity_table[member].kind == entity::Kind::Function &&
             !entity_table[member].implicit &&
             move_assignment_operator(member, c))
@@ -312,7 +312,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        TemplateCtor(T&) may be selected, clang's
        CXX/special/class.copy/p12-0x.cpp) */
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        entity_index k =
+        EntityIndex k =
             type_table[entity_table[class_virtual_bases
                                         [x.details().first_virtual_base + i]]
                            .type.unqualified()]
@@ -320,19 +320,19 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         if (!trivial_copy_selected(k, sub_rvalue, sub_const, known))
             return false;
     }
-    for (entity_index base_index : bases_of(x)) {
+    for (EntityIndex base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
         if (b.virtual_base)
             continue;
-        entity_index k = type_table[b.type.unqualified()].entity;
+        EntityIndex k = type_table[b.type.unqualified()].entity;
         if (!trivial_copy_selected(k, sub_rvalue, sub_const, known))
             return false;
     }
-    for (entity_index member_index : members_of(x)) {
+    for (EntityIndex member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
         if (m.base_subobject)
             continue;
-        entity_index k = element_class(m.type);
+        EntityIndex k = element_class(m.type);
         if (!k)
             continue;
         bool from_const = sub_const && !m.mutable_member;
@@ -344,7 +344,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
 
 /* whether a copy of a class c object copies its bytes: its copy constructor
    is not deleted ([class.copy.ctor]/6, /10) and is trivial (/11) */
-bool semantic_analysis::copies_bytes(entity_index c) const
+bool SemanticAnalysis::copies_bytes(EntityIndex c) const
 {
     return trivial_copy_constructor(c) && !copy_constructor_deleted_by_move(c);
 }
@@ -357,12 +357,12 @@ bool semantic_analysis::copies_bytes(entity_index c) const
  * its bytes when moved (copies_bytes).  Whether copying an object of class c
  * from an lvalue copies its bytes.
  */
-bool semantic_analysis::copy_copies_bytes(entity_index c) const
+bool SemanticAnalysis::copy_copies_bytes(EntityIndex c) const
 {
     const entity &x = entity_table[c];
     if (x.details().dynamic || copy_constructor_deleted_by_move(c))
         return false;
-    for (entity_index k : constructors_of(x)) {
+    for (EntityIndex k : constructors_of(x)) {
         if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
             continue;
         /* a user-provided X(X&&): the copy constructor is the defaulted
@@ -375,9 +375,9 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
         if (!move || !x.defaulted_copy_constructor)
             return false;
     }
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (!copy_copies_bytes(k))
             return false;
     return true;
@@ -392,13 +392,13 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
  * a destructor entity (user-declared, or implicit and non-trivial), or a
  * subobject's class has.
  */
-bool semantic_analysis::destroys(entity_index c) const
+bool SemanticAnalysis::destroys(EntityIndex c) const
 {
     if (entity_table[c].details().destructor)
         return true;
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (destroys(k))
             return true;
     return false;
@@ -407,7 +407,7 @@ bool semantic_analysis::destroys(entity_index c) const
 /* a class whose copy constructor (/11) and destructor ([class.dtor]/8) are
    trivial: an object of it is copied as bytes and destroyed by nothing
    (lowering passes it as C's struct) */
-bool semantic_analysis::trivial_class(entity_index c) const
+bool SemanticAnalysis::trivial_class(EntityIndex c) const
 {
     return copies_bytes(c) && !destroys(c);
 }
@@ -422,10 +422,10 @@ bool semantic_analysis::trivial_class(entity_index c) const
  * non-trivial: a non-trivial constructor is an entity
  * (implicit_special_members), and so is a destructor.
  */
-bool semantic_analysis::trivial_special_members(entity_index c) const
+bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
 {
     const entity &x = entity_table[c];
-    for (entity_index k : constructors_of(x)) {
+    for (EntityIndex k : constructors_of(x)) {
         if (entity_table[k].implicit)
             continue;
         const struct type &f = type_table[entity_table[k].type.unqualified()];
@@ -438,12 +438,12 @@ bool semantic_analysis::trivial_special_members(entity_index c) const
     if (x.details().dynamic || x.details().destructor ||
         x.details().user_copy_assignments)
         return false;
-    for (entity_index member_index : members_of(x))
+    for (EntityIndex member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return false;
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (!trivial_special_members(k))
             return false;
     return true;

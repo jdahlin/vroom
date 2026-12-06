@@ -14,7 +14,7 @@ namespace cplusplus
    no rule for, at a token */
 struct LoweringFailure {
     const char *what = nullptr;
-    token_index at = 0;
+    TokenIndex at = 0;
     /* a declaration the analysis does not support: the subclause whose
        rules are missing (unsupported_construct), at its first token */
     const char *subclause = nullptr;
@@ -28,13 +28,13 @@ struct LoweringFailure {
     /* a refusal because a declaration not analysed holds a name
        (unsupported_construct::holder): what that declaration was refused
        for, the root cause; cause_subclause "" if none */
-    token_index cause_at = 0;
+    TokenIndex cause_at = 0;
     const char *cause_subclause = "", *cause_detail = "";
     const char *cause_file = "";
     uint32_t cause_line = 0;
     /* a declaration kept as tokens: where the parse stopped and what it
        expected there (parser::unparsed_reason), at 0 if not known */
-    token_index parse_at = 0;
+    TokenIndex parse_at = 0;
     const char *expected = nullptr, *parse_subclause = nullptr;
     bool later_step = false;
     /* the analysis's (analysis_complete), not code generation's */
@@ -43,12 +43,12 @@ struct LoweringFailure {
        (symbol_refusal), "" if none; and where it is declared, 0 if not
        known */
     char entity_text[512] = {};
-    token_index entity_at = 0;
+    TokenIndex entity_at = 0;
 };
 
 /* whether every declaration of the translation unit is well-formed; false,
    and why (as lower_translation_unit gives it), at the first that is not */
-bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why);
+bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
 
 /* every function and variable of a translation unit whose declarations are
    all well-formed, added to c (ast_builder_open) with its definition;
@@ -59,7 +59,7 @@ bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why);
    With inlines_hidden (-fvisibility-inlines-hidden) inline functions are
    hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
    attribute decides */
-bool lower_translation_unit(const semantic_analysis &analysis,
+bool lower_translation_unit(const SemanticAnalysis &analysis,
                             TokenStream &tokens, cc::Context *c, int target,
                             LoweringFailure &why,
                             const char *main_path = nullptr, bool rtti = false,

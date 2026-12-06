@@ -42,11 +42,11 @@ namespace cplusplus
  * the try-block could target: an identifier label, or a case or default
  * whose switch is not within it (switched)
  */
-bool semantic_analysis::entry_label(SyntaxElement n, bool switched) const
+bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
 {
     if (n.is_token())
         return false;
-    if (n.is(syntax_kind::labeled_statement)) {
+    if (n.is(SyntaxKind::labeled_statement)) {
         uint32_t i = 0;
         while (i < n.size() && !n[i].is_token())
             i++;
@@ -59,7 +59,7 @@ bool semantic_analysis::entry_label(SyntaxElement n, bool switched) const
     if (n.size() && n[0].is_token() &&
         tokens[n[0].token()].kind == TokenKind::keyword &&
         syntax_parser.keyword_of(tokens[n[0].token()]) ==
-            standard_keyword::switch_)
+            StandardKeyword::switch_)
         switched = true;
     for (auto c : n.elements())
         if (entry_label(c, switched))
@@ -67,20 +67,20 @@ bool semantic_analysis::entry_label(SyntaxElement n, bool switched) const
     return false;
 }
 
-analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
+AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
 {
     if (entry_label(n, false))
         return not_supported_because(n, "except.handle", "a labeled try block");
     /* try compound-statement handler-seq (one handler alone is a child) */
-    if (n.size() < 3 || !n[1].is(syntax_kind::compound_statement))
+    if (n.size() < 3 || !n[1].is(SyntaxKind::compound_statement))
         return not_supported_because(n, "except.pre",
                                      "a try block of unexpected shape");
     uint32_t body = 0;
-    analysis_result result;
+    AnalysisResult result;
     {
-        scoped_value<size_t> inside(try_entities, entity_table.size());
+        ScopedValue<size_t> inside(try_entities, entity_table.size());
         jump_region_parents.append(jump_region);
-        scoped_value<uint32_t> region(
+        ScopedValue<uint32_t> region(
             jump_region, static_cast<uint32_t>(jump_region_parents.size()));
         result = statement(n[1], body);
     }
@@ -96,24 +96,24 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
 
 /* [except.pre]/1: function-try-block: try ctor-initializer_opt compound-statement handler-seq: the
    handlers of a function_body's d, in the scope of the parameters ([except.handle]/11) */
-analysis_result semantic_analysis::function_handlers(SyntaxElement handler_seq,
-                                                     uint32_t &built)
+AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
+                                                   uint32_t &built)
 {
     SyntaxElement parts[1] = {handler_seq};
     return handlers(handler_seq, {parts, 1}, built, current_scope);
 }
 
 /* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
-analysis_result
-semantic_analysis::handlers(SyntaxElement n,
-                            CheckedSpan<const SyntaxElement> parts,
-                            uint32_t &built, entity_index conflicts)
+AnalysisResult
+SemanticAnalysis::handlers(SyntaxElement n,
+                           CheckedSpan<const SyntaxElement> parts,
+                           uint32_t &built, EntityIndex conflicts)
 {
-    analysis_result result = analysis_result::WellFormed;
+    AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<uint32_t> handled;
     OwnedArray<SyntaxElement> items;
     for (SyntaxElement part : parts) {
-        if (part.is(syntax_kind::handler_seq)) {
+        if (part.is(SyntaxKind::handler_seq)) {
             for (auto h : part.elements())
                 items.append(h);
         } else {
@@ -121,7 +121,7 @@ semantic_analysis::handlers(SyntaxElement n,
         }
     }
     for (size_t i = 0; i < items.size(); i++) {
-        if (!items[i].is(syntax_kind::handler))
+        if (!items[i].is(SyntaxKind::handler))
             return worse(result,
                          not_supported_because(
                              n, "except.pre",
@@ -129,7 +129,7 @@ semantic_analysis::handlers(SyntaxElement n,
         uint32_t one = 0;
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
         jump_region_parents.append(jump_region);
-        scoped_value<uint32_t> region(
+        ScopedValue<uint32_t> region(
             jump_region, static_cast<uint32_t>(jump_region_parents.size()));
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
@@ -148,26 +148,26 @@ semantic_analysis::handlers(SyntaxElement n,
  * of type cv T or cv T&, is initialized from the exception object, of type
  * E, as follows" (copy-initialization from an lvalue of the object's type).
  */
-analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
-                                           entity_index conflicts)
+AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
+                                         EntityIndex conflicts)
 {
-    if (n.size() != 5 || !n[2].is(syntax_kind::exception_declaration) ||
-        !n[4].is(syntax_kind::compound_statement))
+    if (n.size() != 5 || !n[2].is(SyntaxKind::exception_declaration) ||
+        !n[4].is(SyntaxKind::compound_statement))
         return not_supported_because(n, "except.pre",
                                      "a handler of unexpected shape");
     SyntaxElement declaration = n[2];
-    scoped_value in_handler(current_scope);
+    ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
-    analysis_result result = analysis_result::WellFormed;
-    entity_index variable = 0;
+    AnalysisResult result = AnalysisResult::WellFormed;
+    EntityIndex variable = 0;
     uint32_t declared = 0;
-    qualified_type caught;
+    QualifiedType caught;
     bool catch_all = declaration.size() == 1 && declaration[0].is_token();
     if (!catch_all) {
         uint32_t spec = 0, name = 0;
         for (uint32_t i = 0; i < declaration.size(); i++) {
-            if (declaration[i].is(syntax_kind::decl_specifier_seq,
-                                  syntax_kind::type_specifier_seq))
+            if (declaration[i].is(SyntaxKind::decl_specifier_seq,
+                                  SyntaxKind::type_specifier_seq))
                 spec = i + 1;
             else if (spec && !name)
                 name = i + 1;
@@ -178,27 +178,27 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                 "an exception-declaration with no type specifiers");
         Specified s;
         result = decl_specifier_seq(declaration[spec - 1], s, false);
-        if (result == analysis_result::WellFormed && name) {
+        if (result == AnalysisResult::WellFormed && name) {
             size_t first = block_variables.size();
-            scoped_value claimable(declarations_claimable, false);
+            ScopedValue claimable(declarations_claimable, false);
             DeclaratorMeaning probe;
-            qualified_type t = s.type;
+            QualifiedType t = s.type;
             {
                 /* ([impl.clang] a run-time bound is analysed, then refused) */
-                scoped_value<bool> run_time(variable_length_declarator, true);
+                ScopedValue<bool> run_time(variable_length_declarator, true);
                 result =
                     declarator(declaration, declaration[name - 1], t, probe);
             }
-            if (result == analysis_result::WellFormed && has_variable_bound(t))
+            if (result == AnalysisResult::WellFormed && has_variable_bound(t))
                 return ill_formed(declaration,
                                   "a handler cannot catch a variably modified "
                                   "type",
                                   "ext.clang");
-            if (result == analysis_result::WellFormed && probe.has_id) {
+            if (result == AnalysisResult::WellFormed && probe.has_id) {
                 /* [except.handle]/10: initialized from an lvalue of the exception object's type */
                 caught = decayed(t);
                 ExpressionMeaning m;
-                m.type = qualified_type::make(caught.unqualified(), cv_none);
+                m.type = QualifiedType::make(caught.unqualified(), cv_none);
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = constness::NotConstant;
                 m.node = expression_node(SemanticNode::Kind::exception_object,
@@ -206,7 +206,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                 result = declare_with_initializer(
                     declaration, declaration[name - 1], declaration[name - 1],
                     true, s, false, m);
-                if (result == analysis_result::WellFormed) {
+                if (result == AnalysisResult::WellFormed) {
                     variable = last_declared;
                     declared = declaration_statements(first, n.first_token());
                 } else {
@@ -215,23 +215,23 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             } else {
                 caught = t;
             }
-        } else if (result == analysis_result::WellFormed) {
+        } else if (result == AnalysisResult::WellFormed) {
             caught = s.type;
         }
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
-        if (result == analysis_result::WellFormed && !variable &&
+        if (result == AnalysisResult::WellFormed && !variable &&
             type_table[caught.unqualified()].kind == type::Kind::ClassType)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
-        if (result == analysis_result::WellFormed &&
+        if (result == AnalysisResult::WellFormed &&
             abstract_class(decayed(caught)))
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an abstract class type",
                                 "except.handle");
-        if (result == analysis_result::WellFormed &&
+        if (result == AnalysisResult::WellFormed &&
             type_table[caught.unqualified()].kind ==
                 type::Kind::RvalueReference)
             result = ill_formed(declaration,
@@ -241,9 +241,9 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         caught = decayed(caught);
     }
     uint32_t body = 0;
-    if (result == analysis_result::WellFormed) {
+    if (result == AnalysisResult::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
-        entity_index handler_scope = current_scope;
+        EntityIndex handler_scope = current_scope;
         current_scope = handler_scope;
         result = worse(result, compound_statement(CompoundStatement(n[4]),
                                                   handler_scope, body));

@@ -25,27 +25,27 @@ namespace cplusplus
    signed _BitInt shall be greater than or equal to 2", and no more than
    BITINT_MAXWIDTH.  In a template's own declaration N may be a non-type
    template-parameter ([temp.dep.constexpr]/2), as for an array's bound */
-analysis_result semantic_analysis::clang_bit_int_type(SyntaxRef n,
-                                                      bool is_unsigned,
-                                                      qualified_type &type)
+AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
+                                                    bool is_unsigned,
+                                                    QualifiedType &type)
 {
     SyntaxElement width = n[2];
-    if (entity_index named = value_parameter_named(width)) {
+    if (EntityIndex named = value_parameter_named(width)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "a _BitInt width naming a non-type template parameter of "
                 "non-integral type");
-        type = qualified_type::make(
+        type = QualifiedType::make(
             type_table.bit_int(0, named.index(), is_unsigned), cv_none);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
-    analysis_result r = expression(width, m);
-    if (r == analysis_result::WellFormed)
+    AnalysisResult r = expression(width, m);
+    if (r == AnalysisResult::WellFormed)
         r = operand_value(n, m);
     bool constant = false;
-    if (r == analysis_result::WellFormed && is_integral(m.type))
+    if (r == AnalysisResult::WellFormed && is_integral(m.type))
         VTRY_SET(r, integral_constant_expression(n, m, constant));
     if (!constant)
         return not_supported_because(
@@ -61,16 +61,16 @@ analysis_result semantic_analysis::clang_bit_int_type(SyntaxRef n,
                           "the width of a signed _BitInt shall be at least 2 "
                           "and at most BITINT_MAXWIDTH",
                           "ext.clang");
-    type = qualified_type::make(
+    type = QualifiedType::make(
         type_table.bit_int(static_cast<uint64_t>(bits), 0, is_unsigned),
         cv_none);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [impl.clang] _BitInt(N)'s size, or alignment, on AArch64 (AAPCS64's
    rules for it): up to 64 bits, the bytes rounded up to a power of two and
    aligned to it; wider, a multiple of 16 bytes aligned to 16 */
-uint64_t semantic_analysis::bit_int_layout(uint64_t width, bool alignment) const
+uint64_t SemanticAnalysis::bit_int_layout(uint64_t width, bool alignment) const
 {
     if (!width)
         return 0;

@@ -30,7 +30,7 @@ enum class Triviality { Trivial, NotTrivial, Unknown };
    expression calls no function (a conversion function, an operator
    function): the built-in operations and the implicit trivial assignment
    of a class are not calls */
-static Triviality assignment_triviality(const semantic_analysis &a,
+static Triviality assignment_triviality(const SemanticAnalysis &a,
                                         uint32_t node)
 {
     OwnedArray<uint32_t> work;
@@ -70,7 +70,7 @@ static Triviality assignment_triviality(const semantic_analysis &a,
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
                an implicit copy or move of a trivially copyable class */
-            entity_index constructor = s.entity_b();
+            EntityIndex constructor = s.entity_b();
             if (!constructor)
                 return Triviality::Unknown;
             const entity &ce = a.entity_table[constructor];
@@ -91,19 +91,18 @@ static Triviality assignment_triviality(const semantic_analysis &a,
 /* [class.copy.assign]/12, [dcl.stc]/9: a mutable member of a const source
    is not const, so a template operator=(T &) of its class binds it better
    than the implicit X &operator=(const X &) does: no trivial assignment */
-bool semantic_analysis::mutable_member_assigns_by_template(entity_index c)
+bool SemanticAnalysis::mutable_member_assigns_by_template(EntityIndex c)
 {
     const entity &x = entity_table[c];
-    for (entity_index member_index : members_of(x)) {
+    for (EntityIndex member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
         if (!m.mutable_member)
             continue;
-        entity_index k = element_class(m.type);
+        EntityIndex k = element_class(m.type);
         if (!k)
             continue;
-        LookupResult found =
-            lookup_qualified(k, operator_name(preprocessing_op_or_punc::EQUAL),
-                             LookupFilter::Any);
+        LookupResult found = lookup_qualified(
+            k, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
         /* (a member template, and a name analysis does not follow, are
            lookup's unknown entity) */
         if (found.unknown_entity)
@@ -114,9 +113,8 @@ bool semantic_analysis::mutable_member_assigns_by_template(entity_index c)
 
 /* ( type-id , type-id ): which is 0 __is_assignable, 1
    __is_nothrow_assignable, 2 __is_trivially_assignable */
-analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
-                                                          int which,
-                                                          ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
+                                                        ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     VTRY_VALUE(u, type_id(n[4]));
@@ -155,15 +153,15 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
         SubstitutionMark mark = mark_substitution();
         substituting++;
         unevaluated++;
-        analysis_result r = assignment_of(
-            n, n.first_token(), preprocessing_op_or_punc::EQUAL,
-            SyntaxElement{}, SyntaxElement{}, left, right, result);
+        AnalysisResult r = assignment_of(
+            n, n.first_token(), PreprocessingOpOrPunc::EQUAL, SyntaxElement{},
+            SyntaxElement{}, left, right, result);
         unevaluated--;
         substituting--;
-        if (r == analysis_result::IllFormed) {
+        if (r == AnalysisResult::IllFormed) {
             if (!undo_substitution(mark))
                 return r;
-        } else if (r == analysis_result::WellFormed) {
+        } else if (r == AnalysisResult::WellFormed) {
             value = true;
             if (which == 1) {
                 bool throwing = false;
@@ -201,7 +199,7 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
         }
     }
     m = integer_constant(FundamentalType::bool_, value, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* ( type-id , type-id ): [meta.unary.prop] reference_constructs_from_temporary
@@ -211,9 +209,9 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
    lifetime is not extended"; clang takes U as a prvalue when it is no
    reference.  The binding is analysed as the program's: a temporary is a
    bind_reference whose operand is a prvalue ([dcl.init.ref]/5.4). */
-analysis_result
-semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
-                                                   ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
+                                                  ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     VTRY_VALUE(u, type_id(n[4]));
@@ -237,12 +235,12 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             if (type_table[from.type.unqualified()].kind !=
                 type::Kind::ClassType)
                 from.type =
-                    qualified_type::make(from.type.unqualified(), cv_none);
+                    QualifiedType::make(from.type.unqualified(), cv_none);
         }
         if (from.type.unqualified() &&
             type_table[from.type.unqualified()].kind == type::Kind::ClassType) {
             require_complete(type_table[from.type.unqualified()].entity);
-            entity_index uc = type_table[from.type.unqualified()].entity;
+            EntityIndex uc = type_table[from.type.unqualified()].entity;
             if (!entity_table[uc].details().size)
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
@@ -250,7 +248,7 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
-                for (entity_index k : constructors_of(uc))
+                for (EntityIndex k : constructors_of(uc))
                     if (entity_table[k].deleted &&
                         copy_or_move_constructor(uc, k))
                         return not_supported_because(
@@ -260,12 +258,11 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             /* [over.match.ref]/1: a direct-initialization also considers
                the explicit conversion functions, which the binding does
                not */
-            qualified_type target_referred =
-                type_table[t.unqualified()].operand;
-            for (entity_index overload :
+            QualifiedType target_referred = type_table[t.unqualified()].operand;
+            for (EntityIndex overload :
                  overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
-                    qualified_type ret =
+                    QualifiedType ret =
                         type_table[entity_table[overload].type.unqualified()]
                             .operand;
                     const struct type &rr = type_table[ret.unqualified()];
@@ -308,7 +305,7 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
         }
     }
     m = integer_constant(FundamentalType::bool_, value, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

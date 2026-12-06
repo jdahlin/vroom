@@ -11,7 +11,7 @@ namespace cplusplus::lowering
    not at Q is destroyed by the evaluation of its destructor (if any) ...
    Variables with automatic storage duration that are destroyed in this way
    are destroyed in the reverse order of their construction." */
-void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, token_index at)
+void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at)
 {
     for (size_t i = live.size(); i-- > mark;) {
         const ScopeRecord &r = live[i];
@@ -30,7 +30,7 @@ void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, token_index at)
         if (r.in_result) {
             cc::AstQualifiedType vp = pointer_to(void_type);
             cc::AstQualifiedType pointer = pointer_to(type(r.object_type, at));
-            qualified_type element;
+            QualifiedType element;
             uint32_t call =
                 special_call(element_destructor(r.object_type, element),
                              cast(c_variable(c, r.guard, vp), pointer,
@@ -64,11 +64,11 @@ void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, token_index at)
 /* [class.dtor]/13: the destruction of the object in symbol s, of a class
    or array of classes type; "the elements of an array are destroyed in
    reverse order of their construction" */
-uint32_t CLowering::destruction(uint32_t s, qualified_type object_type,
-                                token_index at)
+uint32_t CLowering::destruction(uint32_t s, QualifiedType object_type,
+                                TokenIndex at)
 {
-    qualified_type element;
-    entity_index destructor = element_destructor(object_type, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(object_type, element);
     cc::AstQualifiedType t = type(object_type, at);
     if (uint64_t count = element_count(object_type, element)) {
         /* [except.ctor]/2: an element whose destructor throws leaves the
@@ -91,9 +91,9 @@ uint32_t CLowering::destruction(uint32_t s, qualified_type object_type,
 
 uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
                                  cc::AstQualifiedType element, uint64_t bound,
-                                 bool reverse, entity_index e, token_index at,
+                                 bool reverse, EntityIndex e, TokenIndex at,
                                  const SemanticNode *construct,
-                                 qualified_type built_type)
+                                 QualifiedType built_type)
 {
     cc::AstQualifiedType index_type =
         cc::ast_builder_type_basic(cc::AstTypeLong);
@@ -142,7 +142,7 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
         }
     }
     PartialArray built;
-    if (built_type != qualified_type() && guarded)
+    if (built_type != QualifiedType() && guarded)
         built = partial_array_cleanup(built_type, at, temporaries);
     if (built.guard) {
         std::array<uint32_t, 2> both = {
@@ -249,7 +249,7 @@ uint32_t CLowering::construct(const SemanticNode &n)
         if (!object)
             return 0;
         uint32_t vtt = 0;
-        if (entity_index b = base_subobject_of(n.a))
+        if (EntityIndex b = base_subobject_of(n.a))
             vtt = vtt_argument(b, n.at);
         if (failure.what)
             return 0;

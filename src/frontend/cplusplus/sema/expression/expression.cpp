@@ -17,14 +17,14 @@ namespace cplusplus
 
 /* [ext:gnu_float128]: a name of an object, or a cast (which analysis
    allows only to the type itself or void), is a value only passed on */
-bool semantic_analysis::passes_binary128(SyntaxElement e,
-                                         const ExpressionMeaning &m) const
+bool SemanticAnalysis::passes_binary128(SyntaxElement e,
+                                        const ExpressionMeaning &m) const
 {
     SyntaxElement operand = e;
-    while (operand.is(syntax_kind::primary_expression) && operand.size() == 3 &&
-           operand[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    while (operand.is(SyntaxKind::primary_expression) && operand.size() == 3 &&
+           operand[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         operand = operand[1];
-    if (operand.is(syntax_kind::cast_expression))
+    if (operand.is(SyntaxKind::cast_expression))
         return true;
     if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
@@ -34,7 +34,7 @@ bool semantic_analysis::passes_binary128(SyntaxElement e,
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
-bool semantic_analysis::binary128_or_complex(qualified_type t) const
+bool SemanticAnalysis::binary128_or_complex(QualifiedType t) const
 {
     const struct type record = type_table[t.unqualified()];
     return record.kind == type::Kind::Complex ||
@@ -46,12 +46,12 @@ bool semantic_analysis::binary128_or_complex(qualified_type t) const
    only an identity is; [ext:gnu_float128] __float128's are the floating
    conversions ([conv.double], [conv.fpint]), except to or from x87's long
    double, which clang refuses (neither holds the other's values) */
-bool semantic_analysis::binary128_conversion(qualified_type from,
-                                             qualified_type to) const
+bool SemanticAnalysis::binary128_conversion(QualifiedType from,
+                                            QualifiedType to) const
 {
     if (from.unqualified() == to.unqualified())
         return false;
-    auto complex = [&](qualified_type t) {
+    auto complex = [&](QualifiedType t) {
         return type_table[t.unqualified()].kind == type::Kind::Complex;
     };
     if (complex(from) || complex(to))
@@ -73,30 +73,31 @@ bool semantic_analysis::binary128_conversion(qualified_type from,
 
 /* [ext:gnu_float128] the operand of a call: a binary128 object's name is
    a value that is only passed on */
-analysis_result semantic_analysis::passed_expression(SyntaxElement e,
-                                                     ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::passed_expression(SyntaxElement e,
+                                                   ExpressionMeaning &m)
 {
     binary128_value_passes = true;
     atomic_object_operand = true;
-    analysis_result r = expression(e, m);
+    AnalysisResult r = expression(e, m);
     binary128_value_passes = false;
     atomic_object_operand = false;
     return r;
 }
 
-analysis_result semantic_analysis::passed_target_expression(
-    SyntaxElement e, qualified_type target, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::passed_target_expression(SyntaxElement e,
+                                                          QualifiedType target,
+                                                          ExpressionMeaning &m)
 {
     binary128_value_passes = true;
     atomic_object_operand = true;
-    analysis_result r = target_expression(e, target, m);
+    AnalysisResult r = target_expression(e, target, m);
     binary128_value_passes = false;
     atomic_object_operand = false;
     return r;
 }
 
-analysis_result semantic_analysis::expression(SyntaxElement e,
-                                              ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
+                                            ExpressionMeaning &m)
 {
     m = ExpressionMeaning();
     /* [implimits]/2.1: "Nesting levels of parenthesized expressions" and
@@ -106,13 +107,13 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
         return not_supported_because(
             current_declaration, "implimits",
             "expression nesting too deep: the stack is nearly exhausted");
-    scoped_value<token_index> operation_at(floating_at, e.first_token());
+    ScopedValue<TokenIndex> operation_at(floating_at, e.first_token());
     bool passes = binary128_value_passes;
     binary128_value_passes = false;
     bool atomic_object = atomic_object_operand;
     atomic_object_operand = false;
-    if (e.is(syntax_kind::primary_expression,
-             syntax_kind::gnu_extension_expression)) {
+    if (e.is(SyntaxKind::primary_expression,
+             SyntaxKind::gnu_extension_expression)) {
         binary128_value_passes = passes;
         atomic_object_operand = atomic_object;
     }
@@ -152,7 +153,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
     if (m.category == ValueCategory::Prvalue &&
         record.kind != type::Kind::ClassType &&
         record.kind != type::Kind::array)
-        m.type = qualified_type::make(m.type.unqualified(), cv_none);
+        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
     if (m.node)
         semantics[m.node].type = m.type;
     AnalysedExpression x;
@@ -193,7 +194,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
             at = e;
         VTRY_SET(r, operand_value(at, m));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -202,8 +203,8 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
  * [expr.prim] (literals, this, id-expressions, parentheses) to
  * [expr.comma], chosen by the node's kind.
  */
-analysis_result semantic_analysis::expression_kind(SyntaxElement e,
-                                                   ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
+                                                 ExpressionMeaning &m)
 {
     if (e.is_token()) {
         const Token &t = tokens[e.token()];
@@ -213,18 +214,18 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
         if (t.literal != LiteralKind::None) {
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
-            analysis_result r = literal(e.token(), m);
+            AnalysisResult r = literal(e.token(), m);
             SemanticNode::Kind kind = SemanticNode::Kind::constant;
             if (t.literal == LiteralKind::StringLiteral)
                 kind = SemanticNode::Kind::string_literal;
-            if (r == analysis_result::WellFormed)
+            if (r == AnalysisResult::WellFormed)
                 m.node = expression_node(kind, m, e.token());
             return r;
         }
         if (t.kind == TokenKind::Identifier)
             return id_expression(e.token(), m);
         if (t.kind == TokenKind::keyword &&
-            syntax_parser.keyword_of(t) == standard_keyword::this_)
+            syntax_parser.keyword_of(t) == StandardKeyword::this_)
             return this_pointer(e.token(), m);
         if (t.kind == TokenKind::keyword &&
             syntax_parser.extension_keyword_of(t) ==
@@ -235,78 +236,78 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
             "a primary expression starting with an unhandled token");
     }
     switch (e.kind()) {
-    case syntax_kind::gnu_extension_expression:
+    case SyntaxKind::gnu_extension_expression:
         /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
         return expression(e[1], m);
-    case syntax_kind::primary_expression:
+    case SyntaxKind::primary_expression:
         return parenthesized(e, m);
-    case syntax_kind::qualified_id:
+    case SyntaxKind::qualified_id:
         return qualified_id(e, m);
-    case syntax_kind::unary_expression:
+    case SyntaxKind::unary_expression:
         return unary(e, m);
-    case syntax_kind::postfix_expression:
+    case SyntaxKind::postfix_expression:
         return postfix(e, m);
-    case syntax_kind::cast_expression:
+    case SyntaxKind::cast_expression:
         return cast(e, m);
-    case syntax_kind::pm_expression:
-    case syntax_kind::compare_expression:
-    case syntax_kind::multiplicative_expression:
-    case syntax_kind::additive_expression:
-    case syntax_kind::shift_expression:
-    case syntax_kind::relational_expression:
-    case syntax_kind::equality_expression:
-    case syntax_kind::and_expression:
-    case syntax_kind::exclusive_or_expression:
-    case syntax_kind::inclusive_or_expression:
-    case syntax_kind::logical_and_expression:
-    case syntax_kind::logical_or_expression:
+    case SyntaxKind::pm_expression:
+    case SyntaxKind::compare_expression:
+    case SyntaxKind::multiplicative_expression:
+    case SyntaxKind::additive_expression:
+    case SyntaxKind::shift_expression:
+    case SyntaxKind::relational_expression:
+    case SyntaxKind::equality_expression:
+    case SyntaxKind::and_expression:
+    case SyntaxKind::exclusive_or_expression:
+    case SyntaxKind::inclusive_or_expression:
+    case SyntaxKind::logical_and_expression:
+    case SyntaxKind::logical_or_expression:
         return binary(e, m);
-    case syntax_kind::conditional_expression:
+    case SyntaxKind::conditional_expression:
         return conditional(e, m);
-    case syntax_kind::assignment_expression:
+    case SyntaxKind::assignment_expression:
         return assignment(e, m);
-    case syntax_kind::expression:
+    case SyntaxKind::expression:
         return comma(e, m);
-    case syntax_kind::new_expression:
+    case SyntaxKind::new_expression:
         return new_expression(e, m);
-    case syntax_kind::delete_expression:
+    case SyntaxKind::delete_expression:
         return delete_expression(e, m);
-    case syntax_kind::throw_expression:
+    case SyntaxKind::throw_expression:
         return throw_expression(e, m);
-    case syntax_kind::fold_expression:
+    case SyntaxKind::fold_expression:
         return fold(e, m);
-    case syntax_kind::lambda_expression:
+    case SyntaxKind::lambda_expression:
         return lambda_expression(e, m);
-    case syntax_kind::noexcept_expression:
+    case SyntaxKind::noexcept_expression:
         return noexcept_operator(e, m);
-    case syntax_kind::simple_template_id:
+    case SyntaxKind::simple_template_id:
         return variable_template_id(e, m);
-    case syntax_kind::requires_expression:
+    case SyntaxKind::requires_expression:
         return requires_expression(e, m);
-    case syntax_kind::clang_type_trait_expression:
+    case SyntaxKind::clang_type_trait_expression:
         return clang_type_trait(e, m);
-    case syntax_kind::gnu_offsetof_expression:
+    case SyntaxKind::gnu_offsetof_expression:
         return gnu_offsetof(e, m);
-    case syntax_kind::gnu_label_address:
+    case SyntaxKind::gnu_label_address:
         return gnu_label_address(e, m);
-    case syntax_kind::gnu_va_arg_expression:
+    case SyntaxKind::gnu_va_arg_expression:
         return gnu_va_arg(e, m);
-    case syntax_kind::gnu_compound_literal:
+    case SyntaxKind::gnu_compound_literal:
         return gnu_compound_literal(e, m);
-    case syntax_kind::clang_bit_cast_expression:
+    case SyntaxKind::clang_bit_cast_expression:
         return clang_bit_cast(e, m);
-    case syntax_kind::clang_convertvector_expression:
+    case SyntaxKind::clang_convertvector_expression:
         return clang_convertvector(e, m);
-    case syntax_kind::clang_pack_index_expression:
+    case SyntaxKind::clang_pack_index_expression:
         return pack_index_expression(e, m);
-    case syntax_kind::clang_source_location_expression:
+    case SyntaxKind::clang_source_location_expression:
         return clang_source_location(e, m);
-    case syntax_kind::operator_function_id: {
+    case SyntaxKind::operator_function_id: {
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
         return id_expression(function_name.id, m);
     }
-    case syntax_kind::conversion_function_id:
+    case SyntaxKind::conversion_function_id:
         return implicit_conversion_function(e, m);
     default:
         return not_supported_because(
@@ -322,15 +323,15 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
  * conversion function to T found as in a class member access
  * ([class.conv.fct]/1, [class.member.lookup]).
  */
-analysis_result
-semantic_analysis::implicit_conversion_function(SyntaxElement e,
-                                                ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
+                                               ExpressionMeaning &m)
 {
     if (!has_this_object())
         return not_supported_because(
             e, "class.conv.fct",
             "a conversion function named with no object of its class");
-    qualified_type target;
+    QualifiedType target;
     VTRY(r, conversion_type(e, target));
     VTRY(t, this_object(e.first_token(), m));
     if (type_table[m.type.unqualified()].kind != type::Kind::ClassType)
@@ -338,7 +339,7 @@ semantic_analysis::implicit_conversion_function(SyntaxElement e,
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");
     bool ambiguous = false, unknown = false;
-    entity_index f =
+    EntityIndex f =
         conversion_function_for(m, target, true, ambiguous, unknown);
     if (unknown || ambiguous || !f ||
         type_table[entity_table[f].type.unqualified()].operand != target)

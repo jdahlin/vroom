@@ -22,63 +22,62 @@ Parser::Reading Parser::reading_at(unsigned ahead)
     /* [ext.gnu] __extension__ before either: what follows it decides */
     if (at(ExtensionKeyword::Extension, ahead))
         return reading_at(ahead + 1);
-    standard_keyword k = keyword_of(peek(ahead));
+    StandardKeyword k = keyword_of(peek(ahead));
     switch (k) {
-    case standard_keyword::using_:
-    case standard_keyword::static_assert_:
-    case standard_keyword::asm_:
-    case standard_keyword::typedef_:
-    case standard_keyword::static_:
-    case standard_keyword::extern_:
-    case standard_keyword::thread_local_:
-    case standard_keyword::register_:
-    case standard_keyword::mutable_:
-    case standard_keyword::inline_:
-    case standard_keyword::constexpr_:
-    case standard_keyword::consteval_:
-    case standard_keyword::constinit_:
-    case standard_keyword::const_:
-    case standard_keyword::volatile_:
-    case standard_keyword::class_:
-    case standard_keyword::struct_:
-    case standard_keyword::union_:
-    case standard_keyword::enum_:
-    case standard_keyword::namespace_:
-    case standard_keyword::friend_:
-    case standard_keyword::virtual_:
-    case standard_keyword::explicit_:
-    case standard_keyword::typename_:
-    case standard_keyword::template_:
-    case standard_keyword::concept_:
+    case StandardKeyword::using_:
+    case StandardKeyword::static_assert_:
+    case StandardKeyword::asm_:
+    case StandardKeyword::typedef_:
+    case StandardKeyword::static_:
+    case StandardKeyword::extern_:
+    case StandardKeyword::thread_local_:
+    case StandardKeyword::register_:
+    case StandardKeyword::mutable_:
+    case StandardKeyword::inline_:
+    case StandardKeyword::constexpr_:
+    case StandardKeyword::consteval_:
+    case StandardKeyword::constinit_:
+    case StandardKeyword::const_:
+    case StandardKeyword::volatile_:
+    case StandardKeyword::class_:
+    case StandardKeyword::struct_:
+    case StandardKeyword::union_:
+    case StandardKeyword::enum_:
+    case StandardKeyword::namespace_:
+    case StandardKeyword::friend_:
+    case StandardKeyword::virtual_:
+    case StandardKeyword::explicit_:
+    case StandardKeyword::typename_:
+    case StandardKeyword::template_:
+    case StandardKeyword::concept_:
         return Reading::Declaration;
-    case standard_keyword::auto_:
+    case StandardKeyword::auto_:
         /* placeholder-type-specifier; auto(x) and auto{x} are P0849R8's
            functional casts (C++23), which the expression reading leaves to
            a later step */
-        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1) ||
-            at(preprocessing_op_or_punc::LEFT_BRACE, ahead + 1))
+        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1) ||
+            at(PreprocessingOpOrPunc::LEFT_BRACE, ahead + 1))
             return Reading::Either;
         return Reading::Declaration;
-    case standard_keyword::decltype_:
+    case StandardKeyword::decltype_:
     /* an extension's keyword: either reading is P9's */
-    case standard_keyword::Extension:
+    case StandardKeyword::Extension:
         return Reading::Either;
     default:
         break;
     }
     if (is_simple_type_keyword(k)) {
-        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1) ||
-            at(preprocessing_op_or_punc::LEFT_BRACE, ahead + 1))
+        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1) ||
+            at(PreprocessingOpOrPunc::LEFT_BRACE, ahead + 1))
             return Reading::Either;
         return Reading::Declaration;
     }
     /* ::operator new(n): a declaration's declarator-id in a block is not
        qualified ([dcl.meaning]/1), so this is an expression */
-    if (at(preprocessing_op_or_punc::COLON_COLON, ahead) &&
-        at(standard_keyword::operator_, ahead + 1))
+    if (at(PreprocessingOpOrPunc::COLON_COLON, ahead) &&
+        at(StandardKeyword::operator_, ahead + 1))
         return Reading::Expression;
-    if (at_identifier(ahead) ||
-        at(preprocessing_op_or_punc::COLON_COLON, ahead)) {
+    if (at_identifier(ahead) || at(PreprocessingOpOrPunc::COLON_COLON, ahead)) {
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
@@ -106,9 +105,9 @@ Parser::Reading Parser::reading_at(unsigned ahead)
             if (length == 1 && at_identifier(ahead) &&
                 undeclared_for_certain(tokens.identifier(position + ahead))) {
                 if (at_identifier(ahead + 1) ||
-                    ((at(preprocessing_op_or_punc::STAR, ahead + 1) ||
-                      at(preprocessing_op_or_punc::AMPERSAND, ahead + 1) ||
-                      at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+                    ((at(PreprocessingOpOrPunc::STAR, ahead + 1) ||
+                      at(PreprocessingOpOrPunc::AMPERSAND, ahead + 1) ||
+                      at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
                          ahead + 1)) &&
                      at_identifier(ahead + 2)))
                     return Reading::Declaration;
@@ -132,13 +131,13 @@ Parser::Reading Parser::reading_at(unsigned ahead)
 bool Parser::call_of_undeclared_name(unsigned ahead)
 {
     if (!at_identifier(ahead) ||
-        !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1))
+        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1))
         return false;
     uint32_t name = tokens.identifier(position + ahead);
     ScopeIndex found = 0;
     bool dependent = false;
     if (names.lookup_unqualified(name, found, dependent) !=
-        name_kind::NotDeclared)
+        NameKind::NotDeclared)
         return false;
     if (names.in_class_with_unresolved_base()) {
         /* a member function of a class with a base the parser cannot look
@@ -165,9 +164,9 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
             classify_name(i, &length, false) != NameClass::NotAType ||
             length != 1)
             return false;
-        if (at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i + 1))
-            return at(preprocessing_op_or_punc::SEMICOLON, i + 2);
-        if (!at(preprocessing_op_or_punc::COMMA, i + 1))
+        if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, i + 1))
+            return at(PreprocessingOpOrPunc::SEMICOLON, i + 2);
+        if (!at(PreprocessingOpOrPunc::COMMA, i + 1))
             return false;
     }
 }

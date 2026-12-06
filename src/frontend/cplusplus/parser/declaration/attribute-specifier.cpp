@@ -18,12 +18,12 @@ namespace cplusplus
 namespace
 {
 
-const char *closing_spelling(preprocessing_op_or_punc op)
+const char *closing_spelling(PreprocessingOpOrPunc op)
 {
     switch (op) {
-    case preprocessing_op_or_punc::RIGHT_PARENTHESIS:
+    case PreprocessingOpOrPunc::RIGHT_PARENTHESIS:
         return "')'";
-    case preprocessing_op_or_punc::RIGHT_BRACKET:
+    case PreprocessingOpOrPunc::RIGHT_BRACKET:
         return "']'";
     default:
         return "'}'";
@@ -65,9 +65,9 @@ bool parser_ignores(const char *name, size_t length)
  */
 bool Parser::at_ignored_attribute_specifier()
 {
-    if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
-        !at(preprocessing_op_or_punc::LEFT_BRACKET, 1) ||
-        at(standard_keyword::using_, 2))
+    if (!at(PreprocessingOpOrPunc::LEFT_BRACKET) ||
+        !at(PreprocessingOpOrPunc::LEFT_BRACKET, 1) ||
+        at(StandardKeyword::using_, 2))
         return false;
     unsigned i = 2;
     bool any = false;
@@ -77,7 +77,7 @@ bool Parser::at_ignored_attribute_specifier()
         const char *ns = nullptr, *name;
         size_t ns_length = 0, length;
         attribute_name(first, &name, &length);
-        if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
+        if (at(PreprocessingOpOrPunc::COLON_COLON, i + 1)) {
             if (!at_attribute_identifier(i + 2))
                 return false;
             ns = name;
@@ -101,27 +101,27 @@ bool Parser::at_ignored_attribute_specifier()
             return false;
         any = true;
         i++;
-        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i)) {
+        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, i)) {
             unsigned after = group_end(i);
             if (after <= i + 1)
                 return false;
             i = after;
         }
-        if (!at(preprocessing_op_or_punc::COMMA, i))
+        if (!at(PreprocessingOpOrPunc::COMMA, i))
             break;
-        while (at(preprocessing_op_or_punc::COMMA, i))
+        while (at(PreprocessingOpOrPunc::COMMA, i))
             i++;
     }
-    return any && at(preprocessing_op_or_punc::RIGHT_BRACKET, i) &&
-           at(preprocessing_op_or_punc::RIGHT_BRACKET, i + 1);
+    return any && at(PreprocessingOpOrPunc::RIGHT_BRACKET, i) &&
+           at(PreprocessingOpOrPunc::RIGHT_BRACKET, i + 1);
 }
 
 /* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
 bool Parser::at_ignored_gnu_attribute_specifier()
 {
     if (extension_keyword_of(peek(0)) != ExtensionKeyword::Attribute ||
-        !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) ||
-        !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 2))
+        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) ||
+        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 2))
         return false;
     unsigned i = 3;
     bool any = false;
@@ -135,19 +135,19 @@ bool Parser::at_ignored_gnu_attribute_specifier()
             return false;
         any = true;
         i++;
-        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i)) {
+        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, i)) {
             unsigned after = group_end(i);
             if (after <= i + 1)
                 return false;
             i = after;
         }
-        if (!at(preprocessing_op_or_punc::COMMA, i))
+        if (!at(PreprocessingOpOrPunc::COMMA, i))
             break;
-        while (at(preprocessing_op_or_punc::COMMA, i))
+        while (at(PreprocessingOpOrPunc::COMMA, i))
             i++;
     }
-    return any && at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i) &&
-           at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i + 1);
+    return any && at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, i) &&
+           at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, i + 1);
 }
 
 /*
@@ -157,9 +157,9 @@ bool Parser::at_ignored_gnu_attribute_specifier()
  */
 bool Parser::at_attribute_specifier(unsigned ahead)
 {
-    return (at(preprocessing_op_or_punc::LEFT_BRACKET, ahead) &&
-            at(preprocessing_op_or_punc::LEFT_BRACKET, ahead + 1)) ||
-           at(standard_keyword::alignas_, ahead) ||
+    return (at(PreprocessingOpOrPunc::LEFT_BRACKET, ahead) &&
+            at(PreprocessingOpOrPunc::LEFT_BRACKET, ahead + 1)) ||
+           at(StandardKeyword::alignas_, ahead) ||
            at_gnu_attribute(ahead); /* [ext.gnu] */
 }
 
@@ -167,16 +167,16 @@ unsigned Parser::attribute_specifier_seq_end(unsigned ahead)
 {
     while (at_attribute_specifier(ahead)) {
         unsigned i = ahead;
-        if (at(standard_keyword::alignas_, i) || at_gnu_attribute(i))
+        if (at(StandardKeyword::alignas_, i) || at_gnu_attribute(i))
             i++;
-        if (closing_bracket(peek(i)) == preprocessing_op_or_punc::Count)
+        if (closing_bracket(peek(i)) == PreprocessingOpOrPunc::Count)
             return ahead;
         unsigned depth = 0;
         for (;; i++) {
             const Token &t = peek(i);
             if (t.kind == TokenKind::EndOfFile)
                 return ahead;
-            if (closing_bracket(t) != preprocessing_op_or_punc::Count)
+            if (closing_bracket(t) != PreprocessingOpOrPunc::Count)
                 depth++;
             else if (is_closing_bracket(t) && !--depth)
                 break;
@@ -202,27 +202,27 @@ unsigned Parser::attribute_specifier_seq_end(unsigned ahead)
  * an alignment-specifier ([dcl.align]/1: "a variable or ... a class data
  * member", and a class or enumeration).
  */
-node_index Parser::attribute_specifier_seq(bool appertains_to_type)
+NodeIndex Parser::attribute_specifier_seq(bool appertains_to_type)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     AttributeFacts facts;
     unsigned count = 0;
-    node_index last = 0;
+    NodeIndex last = 0;
     bool gnu = false;
     while (at_attribute_specifier()) {
-        token_index at = position;
+        TokenIndex at = position;
         bool both = facts.likely && facts.unlikely;
         /* [ext.gnu] clang: where standard_attributes_first, the standard's
            attribute-specifiers come before GCC's ("an attribute list
            cannot appear here") */
         if (gnu && standard_attributes_first && at_attribute_specifier() &&
-            !at_gnu_attribute() && !this->at(standard_keyword::alignas_))
+            !at_gnu_attribute() && !this->at(StandardKeyword::alignas_))
             return violates("the standard's attribute-specifiers before "
                             "GCC's",
                             "ext.gnu", at);
         gnu |= at_gnu_attribute();
-        node_index specifier = attribute_specifier(facts);
+        NodeIndex specifier = attribute_specifier(facts);
         if (failed())
             return 0;
         if (facts.likely && facts.unlikely && !both)
@@ -239,7 +239,7 @@ node_index Parser::attribute_specifier_seq(bool appertains_to_type)
                         facts.standard_subclause, facts.standard_at);
     if (count < 2)
         return last; /* one attribute-specifier passes through */
-    return finish_node(syntax_kind::attribute_specifier_seq, mark, first);
+    return finish_node(SyntaxKind::attribute_specifier_seq, mark, first);
 }
 
 /*
@@ -264,25 +264,25 @@ node_index Parser::attribute_specifier_seq(bool appertains_to_type)
  * attribute-using-prefix, the attribute-list following that
  * attribute-using-prefix shall not contain an attribute-scoped-token".
  */
-node_index Parser::attribute_specifier(AttributeFacts &facts)
+NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     if (at_gnu_attribute())
         return gnu_attribute_specifier(); /* [ext.gnu] */
     if (at_gnu_scoped_attributes())
         return gnu_scoped_attribute_specifier(); /* [ext.gnu] */
     bool ignored = at_ignored_attribute_specifier();
-    if (at(standard_keyword::alignas_)) {
+    if (at(StandardKeyword::alignas_)) {
         if (!facts.standard) {
             facts.standard = true;
             facts.standard_at = position;
             facts.standard_subclause = "dcl.align";
         }
         add_token();
-        if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             return expected("'(' after alignas", "dcl.align");
-        if (at(preprocessing_op_or_punc::ELLIPSIS, group_end(0) - 2))
+        if (at(PreprocessingOpOrPunc::ELLIPSIS, group_end(0) - 2))
             return beyond_this_step();
         if (!parenthesized_type_id(false)) {
             if (failed())
@@ -291,39 +291,39 @@ node_index Parser::attribute_specifier(AttributeFacts &facts)
             constant_expression();
             if (failed())
                 return 0;
-            if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                 return expected("')' to close the alignment-specifier",
                                 "dcl.align");
         }
-        return finish_node(syntax_kind::alignment_specifier, mark, first);
+        return finish_node(SyntaxKind::alignment_specifier, mark, first);
     }
     add_token(); /* [ */
     add_token(); /* [ */
     bool using_prefix = false;
-    if (at(standard_keyword::using_)) {
+    if (at(StandardKeyword::using_)) {
         size_t prefix_mark = begin_node();
-        token_index prefix_first = position;
+        TokenIndex prefix_first = position;
         add_token();
         if (!at_attribute_identifier())
             return expected("an attribute-namespace after 'using'",
                             "dcl.attr.grammar");
         add_token();
-        if (!accept(preprocessing_op_or_punc::COLON))
+        if (!accept(PreprocessingOpOrPunc::COLON))
             return expected("':' after the attribute-namespace",
                             "dcl.attr.grammar");
-        finish_node(syntax_kind::attribute_using_prefix, prefix_mark,
+        finish_node(SyntaxKind::attribute_using_prefix, prefix_mark,
                     prefix_first);
         using_prefix = true;
     }
     size_t list_mark = begin_node();
-    token_index list_first = position;
+    TokenIndex list_first = position;
     bool list = false;
     for (;;) {
         if (at_attribute_identifier()) {
             attribute(using_prefix, facts);
             if (failed())
                 return 0;
-            if (at(preprocessing_op_or_punc::ELLIPSIS))
+            if (at(PreprocessingOpOrPunc::ELLIPSIS))
                 /* [dcl.attr.grammar]/4: "In an attribute-list, an ellipsis
                    may appear only if that attribute's specification permits
                    it": none of the standard's does, nor do the attributes
@@ -331,18 +331,18 @@ node_index Parser::attribute_specifier(AttributeFacts &facts)
                 return violates("an ellipsis only after an attribute whose "
                                 "specification permits it",
                                 "dcl.attr.grammar", position);
-        } else if (!at(preprocessing_op_or_punc::COMMA) &&
-                   !at(preprocessing_op_or_punc::RIGHT_BRACKET)) {
+        } else if (!at(PreprocessingOpOrPunc::COMMA) &&
+                   !at(PreprocessingOpOrPunc::RIGHT_BRACKET)) {
             return expected("an attribute", "dcl.attr.grammar");
         }
-        if (!accept(preprocessing_op_or_punc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::COMMA))
             break;
         list = true;
     }
     if (list)
-        finish_node(syntax_kind::attribute_list, list_mark, list_first);
-    if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET) ||
-        !accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+        finish_node(SyntaxKind::attribute_list, list_mark, list_first);
+    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET) ||
+        !accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
         return expected("']]' to end the attribute-specifier",
                         "dcl.attr.grammar");
     if (ignored) {
@@ -350,7 +350,7 @@ node_index Parser::attribute_specifier(AttributeFacts &facts)
         pending.resize(mark);
         return 0;
     }
-    return finish_node(syntax_kind::attribute_specifier, mark, first);
+    return finish_node(SyntaxKind::attribute_specifier, mark, first);
 }
 
 /*
@@ -402,12 +402,12 @@ bool Parser::at_attribute_identifier(unsigned ahead)
  * attribute-tokens' are checked here.  An attribute-token with an
  * attribute-using-prefix is scoped ([dcl.attr.grammar]/2), so none of them.
  */
-node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
+NodeIndex Parser::attribute(bool using_prefix, AttributeFacts &facts)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     const StandardAttribute *standard = nullptr;
-    if (at(preprocessing_op_or_punc::COLON_COLON, 1)) {
+    if (at(PreprocessingOpOrPunc::COLON_COLON, 1)) {
         if (using_prefix)
             return violates("no attribute-scoped-token after an "
                             "attribute-using-prefix",
@@ -417,7 +417,7 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
         if (!at_attribute_identifier())
             return expected("an identifier after '::'", "dcl.attr.grammar");
         add_token();
-        finish_node(syntax_kind::attribute_scoped_token, mark, first);
+        finish_node(SyntaxKind::attribute_scoped_token, mark, first);
     } else {
         if (!using_prefix) {
             OwnedBuffer spelling;
@@ -436,12 +436,12 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
         }
         add_token();
     }
-    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return 0; /* the attribute-token alone passes through */
-    token_index clause = position;
+    TokenIndex clause = position;
     size_t clause_mark = begin_node();
     add_token();
-    token_index arguments = position;
+    TokenIndex arguments = position;
     /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume, which
        clang has in C++11 on): the attribute-argument-clause of assume is
        ( conditional-expression ), not a balanced-token-seq; an
@@ -452,27 +452,27 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
     size_t attribute_length;
     attribute_name(name_spelling, &attribute_text, &attribute_length);
     if (name_is(attribute_text, attribute_length, "assume") &&
-        !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        !at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         assignment_expression();
     else
-        balanced_token_seq(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+        balanced_token_seq(PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end the attribute-argument-clause",
                         "dcl.attr.grammar");
-    finish_node(syntax_kind::attribute_argument_clause, clause_mark, clause);
+    finish_node(SyntaxKind::attribute_argument_clause, clause_mark, clause);
     if (standard && standard->arguments == StandardArguments::None)
         return violates("no attribute-argument-clause for this attribute",
                         standard->subclause, clause);
     if (standard && standard->arguments == StandardArguments::StringLiteral &&
         !(tokens[arguments].literal == LiteralKind::StringLiteral &&
           is_operator(tokens[arguments + 1],
-                      preprocessing_op_or_punc::RIGHT_PARENTHESIS)))
+                      PreprocessingOpOrPunc::RIGHT_PARENTHESIS)))
         return violates("an attribute-argument-clause of the form ( "
                         "string-literal )",
                         standard->subclause, arguments);
-    return finish_node(syntax_kind::attribute, mark, first);
+    return finish_node(SyntaxKind::attribute, mark, first);
 }
 
 /*
@@ -489,27 +489,27 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
  * Up to (not including) closing; nothing when it is there at once.  A
  * token passes through; a bracketed balanced-token is a node.
  */
-node_index Parser::balanced_token_seq(preprocessing_op_or_punc closing)
+NodeIndex Parser::balanced_token_seq(PreprocessingOpOrPunc closing)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     unsigned count = 0;
-    node_index last = 0;
+    NodeIndex last = 0;
     while (!at(closing)) {
         const Token &t = peek();
         if (at_end())
             return expected(closing_spelling(closing), "dcl.attr.grammar");
-        preprocessing_op_or_punc inner = closing_bracket(t);
-        if (inner != preprocessing_op_or_punc::Count) {
+        PreprocessingOpOrPunc inner = closing_bracket(t);
+        if (inner != PreprocessingOpOrPunc::Count) {
             size_t group_mark = begin_node();
-            token_index group_first = position;
+            TokenIndex group_first = position;
             add_token();
             balanced_token_seq(inner);
             if (failed())
                 return 0;
             if (!accept(inner))
                 return expected(closing_spelling(inner), "dcl.attr.grammar");
-            last = finish_node(syntax_kind::balanced_token, group_mark,
+            last = finish_node(SyntaxKind::balanced_token, group_mark,
                                group_first);
         } else if (is_closing_bracket(t)) {
             return expected(closing_spelling(closing), "dcl.attr.grammar");
@@ -521,7 +521,7 @@ node_index Parser::balanced_token_seq(preprocessing_op_or_punc closing)
     }
     if (count < 2)
         return last;
-    return finish_node(syntax_kind::balanced_token_seq, mark, first);
+    return finish_node(SyntaxKind::balanced_token_seq, mark, first);
 }
 
 /*
@@ -529,7 +529,7 @@ node_index Parser::balanced_token_seq(preprocessing_op_or_punc closing)
  * appear only when introducing an attribute-specifier or within the
  * balanced-token-seq of an attribute-argument-clause."
  */
-node_index Parser::misplaced_attribute_brackets()
+NodeIndex Parser::misplaced_attribute_brackets()
 {
     return violates("'[[' only where an attribute-specifier can be",
                     "dcl.attr.grammar", position);

@@ -25,21 +25,21 @@ bool Parser::gnu_declarator_suffix_follows(const DeclaratorFacts &facts)
 {
     if (!facts.has_id)
         return false;
-    if (at(standard_keyword::asm_) &&
-        at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) &&
+    if (at(StandardKeyword::asm_) &&
+        at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
         has(Extension::gnu_asm_labels))
         return true;
     return at_gnu_attribute();
 }
 
-node_index Parser::gnu_declarator_suffix(size_t mark, token_index first,
-                                         DeclaratorFacts &facts)
+NodeIndex Parser::gnu_declarator_suffix(size_t mark, TokenIndex first,
+                                        DeclaratorFacts &facts)
 {
-    if (at(standard_keyword::asm_) && has(Extension::gnu_asm_labels)) {
+    if (at(StandardKeyword::asm_) && has(Extension::gnu_asm_labels)) {
         size_t label_mark = begin_node();
-        token_index label_first = position;
+        TokenIndex label_first = position;
         add_token();
-        if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             return expected("'(' after asm", "ext.gnu");
         /* clang: "cannot use wide string literal in 'asm'", nor a unicode
            one, nor one with a ud-suffix */
@@ -53,14 +53,14 @@ node_index Parser::gnu_declarator_suffix(size_t mark, token_index first,
             return expected("an ordinary string-literal, the assembler name",
                             "ext.gnu");
         add_token();
-        if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
             return expected("')' to end the asm label", "ext.gnu");
-        finish_node(syntax_kind::gnu_asm_label, label_mark, label_first);
+        finish_node(SyntaxKind::gnu_asm_label, label_mark, label_first);
     }
     gnu_attributes_opt();
     if (failed())
         return 0;
-    facts.node = finish_node(syntax_kind::gnu_declarator, mark, first);
+    facts.node = finish_node(SyntaxKind::gnu_declarator, mark, first);
     return facts.node;
 }
 

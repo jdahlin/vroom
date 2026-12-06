@@ -11,13 +11,13 @@ namespace cplusplus
 
 /* whether t is ::std::NAME<char> (NAME of length n: char_traits,
    allocator), outside an inline namespace */
-bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
-                                           size_t n) const
+bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
+                                          size_t n) const
 {
     const struct type &r = record(t);
     if (t.cv() || r.kind != type::Kind::ClassType)
         return false;
-    entity_index c = r.entity;
+    EntityIndex c = r.entity;
     const entity &x = analysis.entity_table[c];
     if (!x.instantiation || !x.name || !is_std(x.enclosing) ||
         in_inline_namespace(c))
@@ -28,7 +28,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
         analysis.specialization_argument_count(c) != 1 ||
         analysis.specialization_pack(c, 0))
         return false;
-    qualified_type a = analysis.specialization_argument(c, 0);
+    QualifiedType a = analysis.specialization_argument(c, 0);
     const struct type &ar = record(a);
     return !a.cv() && ar.kind == type::Kind::Fundamental &&
            ar.fundamental == FundamentalType::char_;
@@ -37,7 +37,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
 /* [abi:mangling-compression]'s abbreviation of class c, a specialization
    of ::std (no inline namespace) as a whole: Ss, Si, So or Sd; end for
    another */
-Terminal itanium_mangler::std_substitution(entity_index c) const
+Terminal ItaniumMangler::std_substitution(EntityIndex c) const
 {
     const entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
@@ -70,7 +70,7 @@ Terminal itanium_mangler::std_substitution(entity_index c) const
         for (uint32_t i = 0; i < w.arguments; i++)
             if (analysis.specialization_pack(c, i))
                 return Terminal::E_end;
-        qualified_type first = analysis.specialization_argument(c, 0);
+        QualifiedType first = analysis.specialization_argument(c, 0);
         const struct type &fr = record(first);
         if (first.cv() || fr.kind != type::Kind::Fundamental ||
             fr.fundamental != FundamentalType::char_ ||
@@ -95,7 +95,7 @@ Terminal itanium_mangler::std_substitution(entity_index c) const
  * A member function type is a distinct candidate for each owning class,
  * even when its <function-type> text matches another function type.
  */
-bool itanium_mangler::substitution(qualified_type t, entity_index member_class)
+bool ItaniumMangler::substitution(QualifiedType t, EntityIndex member_class)
 {
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (!enc.candidate_at(i).scope &&
@@ -117,7 +117,7 @@ bool itanium_mangler::substitution(qualified_type t, entity_index member_class)
    template parameter by its position: a function template's T_ in a
    <local-name>'s encoding and the T_ of the function encoded after it are
    one candidate) */
-bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
+bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
 {
     for (;;) {
         if (a == b)
@@ -153,7 +153,7 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
 }
 
 /* a namespace seen as a prefix before */
-bool itanium_mangler::substitution(entity_index scope)
+bool ItaniumMangler::substitution(EntityIndex scope)
 {
     size_t i = candidate_of(scope);
     if (i == no_candidate)
@@ -165,7 +165,7 @@ bool itanium_mangler::substitution(entity_index scope)
 /* the candidate a namespace or template seen as a prefix before is;
    no_candidate for one not seen.  A template template-parameter named by its
    level (TL0__) is that candidate only inside its constraint */
-size_t itanium_mangler::candidate_of(entity_index scope) const
+size_t ItaniumMangler::candidate_of(EntityIndex scope) const
 {
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).scope == scope &&

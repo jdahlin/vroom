@@ -94,7 +94,7 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
                                       OwnedBuffer &text)
 {
     if (m.dynamic == DynamicMacro::FileName) {
-        source_location at = name.location;
+        SourceLocation at = name.location;
         if (name.expansion)
             at = name.expansion;
         SourcePosition p = files.position(at);

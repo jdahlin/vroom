@@ -14,15 +14,15 @@
 namespace cplusplus
 {
 
-node_index Parser::await_expression()
+NodeIndex Parser::await_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* co_await */
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::await_expression, mark, first);
+    return finish_node(SyntaxKind::await_expression, mark, first);
 }
 
 } // namespace cplusplus

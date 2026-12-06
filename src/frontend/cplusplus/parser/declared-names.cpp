@@ -83,33 +83,33 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
             i--;
         if (d.name != name)
             continue;
-        if (ignoring_non_types && d.kind != name_kind::TypeName &&
-            d.kind != name_kind::TemplateName)
+        if (ignoring_non_types && d.kind != NameKind::TypeName &&
+            d.kind != NameKind::TemplateName)
             continue;
-        if (ignoring_non_scopes && d.kind != name_kind::TypeName &&
-            d.kind != name_kind::TemplateName &&
-            d.kind != name_kind::NamespaceName)
+        if (ignoring_non_scopes && d.kind != NameKind::TypeName &&
+            d.kind != NameKind::TemplateName &&
+            d.kind != NameKind::NamespaceName)
             continue;
         /* [namespace.udir]/6, [temp.names]/2: a function found here is
            one of an overload set with the functions of the namespaces
            nominated by a using-directive, and the set is a template-name
            when one of them is a function template (LLVM's unwrap<T>(ref)
            in namespace llvm, beside Core.cpp's global unwrap(ref)) */
-        if (d.kind == name_kind::Function && depth <= 16)
+        if (d.kind == NameKind::Function && depth <= 16)
             for (const Scope::Searched &other : s.searched_with) {
                 const Declaration *t =
                     find(other.region, name, depth + 1, concrete);
-                if (t && t->kind == name_kind::FunctionTemplate)
+                if (t && t->kind == NameKind::FunctionTemplate)
                     return t;
             }
-        if (d.kind == name_kind::TypeName && !ignoring_non_types &&
+        if (d.kind == NameKind::TypeName && !ignoring_non_types &&
             !ignoring_non_scopes) {
             if (!hidden)
                 hidden = static_cast<size_t>(&d - declarations) + 1;
             continue;
         }
-        if (hidden && d.kind != name_kind::Function &&
-            d.kind != name_kind::Other && d.kind != name_kind::FunctionTemplate)
+        if (hidden && d.kind != NameKind::Function &&
+            d.kind != NameKind::Other && d.kind != NameKind::FunctionTemplate)
             return &declarations[hidden - 1];
         return &d;
     }
@@ -179,7 +179,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
         const Scope &here = scopes[current_scope];
         for (size_t i = here.declarations.size(); i-- > 0;)
             if (here.declarations[i].name == name &&
-                here.declarations[i].kind == name_kind::NamespaceName) {
+                here.declarations[i].kind == NameKind::NamespaceName) {
                 current_scope = here.declarations[i].scope;
                 return current_scope;
             }
@@ -208,7 +208,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     ScopeIndex made = ScopeIndex{static_cast<uint32_t>(scopes.size() - 1)};
     if (name) {
         scopes[enclosing].declarations.append(
-            {.name = name, .kind = name_kind::NamespaceName, .scope = made});
+            {.name = name, .kind = NameKind::NamespaceName, .scope = made});
         journal.append(enclosing.index());
     }
     /* [namespace.unnamed]/1: an unnamed-namespace-definition behaves as if
@@ -245,23 +245,23 @@ void DeclaredNames::leave()
     current_scope = scopes[current_scope].enclosing;
 }
 
-void DeclaredNames::declare(uint32_t name, name_kind kind, ScopeIndex region,
+void DeclaredNames::declare(uint32_t name, NameKind kind, ScopeIndex region,
                             bool dependent)
 {
     declare_in(declaring_scope(), name, kind, region, dependent);
 }
 
-void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, name_kind kind,
+void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
                                ScopeIndex region, bool dependent)
 {
     /* [temp.names]/2: a name is a template-name when "name lookup finds
        ... an overload set that contains a function template": a function
        declared beside a function template of the same name does not hide
        it */
-    if (kind == name_kind::Function)
+    if (kind == NameKind::Function)
         for (const Declaration &d : scopes[in].declarations)
-            if (d.name == name && d.kind == name_kind::FunctionTemplate)
-                kind = name_kind::FunctionTemplate;
+            if (d.name == name && d.kind == NameKind::FunctionTemplate)
+                kind = NameKind::FunctionTemplate;
     /* what is declared in a template-parameter scope is a template
        parameter: a non-type one's name is value-dependent
        ([temp.dep.constexpr]/2), so a simple-template-id it is an argument
@@ -272,8 +272,8 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, name_kind kind,
         {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
     if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind)) {
-        assume_member_template(name, kind == name_kind::VariableTemplate);
-        if (kind == name_kind::TemplateName)
+        assume_member_template(name, kind == NameKind::VariableTemplate);
+        if (kind == NameKind::TemplateName)
             member_template_names[name] |= 4u;
         else
             member_template_names[name] |= 8u;
@@ -311,7 +311,7 @@ bool DeclaredNames::declared_only_as_member_type_template(uint32_t name) const
            (member_template_names[name] & (4u | 8u)) == 4u;
 }
 
-void DeclaredNames::declare_template_parameter(uint32_t name, name_kind kind)
+void DeclaredNames::declare_template_parameter(uint32_t name, NameKind kind)
 {
     /* [temp.param]/3: "A type-parameter whose identifier does not follow an
        ellipsis defines its identifier to be a typedef-name (if declared
@@ -319,7 +319,7 @@ void DeclaredNames::declare_template_parameter(uint32_t name, name_kind kind)
        the scope of the template declaration"; a type or template parameter
        is a dependent type ([temp.dep.type]/7) */
     bool dependent =
-        kind == name_kind::TypeName || kind == name_kind::TemplateName;
+        kind == NameKind::TypeName || kind == NameKind::TemplateName;
     scopes[current_scope].declarations.append(
         {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
     journal.append(current_scope.index());
@@ -444,8 +444,8 @@ void DeclaredNames::define_class(ScopeIndex in, uint32_t name,
         const Declaration &d = s.declarations[i];
         if (d.name != name)
             continue;
-        if ((d.kind == name_kind::TypeName ||
-             d.kind == name_kind::TemplateName) &&
+        if ((d.kind == NameKind::TypeName ||
+             d.kind == NameKind::TemplateName) &&
             d.scope && d.scope != region) {
             scopes[d.scope].searched_with.append(
                 {.region = region, .concrete = false});
@@ -463,7 +463,7 @@ void DeclaredNames::set_complete(ScopeIndex region, ScopeIndex complete)
 void DeclaredNames::declare_namespace_alias(uint32_t name, ScopeIndex nominated)
 {
     scopes[current_scope].declarations.append(
-        {.name = name, .kind = name_kind::NamespaceName, .scope = nominated});
+        {.name = name, .kind = NameKind::NamespaceName, .scope = nominated});
     journal.append(current_scope.index());
 }
 
@@ -495,15 +495,15 @@ void DeclaredNames::rollback(Mark m)
     current_scope = m.current;
 }
 
-name_kind DeclaredNames::lookup_unqualified(uint32_t name,
-                                            Optional<ScopeIndex &> scope,
-                                            Optional<bool &> dependent)
+NameKind DeclaredNames::lookup_unqualified(uint32_t name,
+                                           Optional<ScopeIndex &> scope,
+                                           Optional<bool &> dependent)
 {
     /* [basic.lookup.unqual]/1: "In all the cases listed in
        [basic.lookup.unqual], the scopes are searched for a declaration in
        the order listed in each of the respective categories; name lookup
        ends as soon as a declaration is found for the name." */
-    name_kind found = name_kind::NotDeclared;
+    NameKind found = NameKind::NotDeclared;
     const Declaration *d = nullptr;
     bool concrete = false;
     bool parameters_searched = false;
@@ -547,43 +547,43 @@ name_kind DeclaredNames::lookup_unqualified(uint32_t name,
     return found;
 }
 
-name_kind DeclaredNames::lookup_elaborated(uint32_t name)
+NameKind DeclaredNames::lookup_elaborated(uint32_t name)
 {
     ignoring_non_types = true;
-    name_kind found = lookup_unqualified(name);
+    NameKind found = lookup_unqualified(name);
     ignoring_non_types = false;
     return found;
 }
 
-name_kind DeclaredNames::lookup_unqualified_nested(uint32_t name,
-                                                   Optional<ScopeIndex &> scope,
-                                                   Optional<bool &> dependent)
+NameKind DeclaredNames::lookup_unqualified_nested(uint32_t name,
+                                                  Optional<ScopeIndex &> scope,
+                                                  Optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
-    name_kind found = lookup_unqualified(name, scope, dependent);
+    NameKind found = lookup_unqualified(name, scope, dependent);
     ignoring_non_scopes = false;
     return found;
 }
 
-name_kind DeclaredNames::lookup_qualified_nested(ScopeIndex in, uint32_t name,
-                                                 Optional<ScopeIndex &> scope,
-                                                 Optional<bool &> dependent)
+NameKind DeclaredNames::lookup_qualified_nested(ScopeIndex in, uint32_t name,
+                                                Optional<ScopeIndex &> scope,
+                                                Optional<bool &> dependent)
 {
     ignoring_non_scopes = true;
-    name_kind found = lookup_qualified(in, name, scope, dependent);
+    NameKind found = lookup_qualified(in, name, scope, dependent);
     ignoring_non_scopes = false;
     return found;
 }
 
-name_kind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
-                                          Optional<ScopeIndex &> scope,
-                                          Optional<bool &> dependent)
+NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
+                                         Optional<ScopeIndex &> scope,
+                                         Optional<bool &> dependent)
 {
     /* [basic.lookup.qual]/1: "The name of a class or namespace member or
        enumerator can be referred to after the :: scope resolution operator
        applied to a nested-name-specifier that denotes its class, namespace,
        or enumeration." */
-    name_kind found = name_kind::NotDeclared;
+    NameKind found = NameKind::NotDeclared;
     const Declaration *d = nullptr;
     bool concrete = false;
     if (complete_contexts && scopes[in].complete) {

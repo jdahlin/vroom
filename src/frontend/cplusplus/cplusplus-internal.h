@@ -146,8 +146,7 @@ VPRIV bool is_unicode_white_space(uint32_t code_point);
 
 /* ---- [lex.operators] --------------------------------------------------- */
 
-VPRIV const char *
-preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op);
+VPRIV const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op);
 
 /* ---- [lex.key] --------------------------------------------------------- */
 
@@ -160,12 +159,11 @@ VPRIV int keyword_table_size();
 VPRIV int keyword_of_spelling(const char *spelling);
 /* [lex.key]/2: and, or, ...: the operator they stand for */
 VPRIV bool keyword_is_alternative_representation(int keyword,
-                                                 preprocessing_op_or_punc *op);
+                                                 PreprocessingOpOrPunc *op);
 
 /* ---- [cpp] ------------------------------------------------------------ */
 
-inline bool is_operator(const PreprocessingToken &t,
-                        preprocessing_op_or_punc op)
+inline bool is_operator(const PreprocessingToken &t, PreprocessingOpOrPunc op)
 {
     return t.kind == PreprocessingTokenKind::PreprocessingOpOrPunc &&
            preprocessing_op_or_punc_primary(t.op_or_punc) == op;
@@ -180,9 +178,9 @@ inline bool is_end(const PreprocessingToken &t)
     return t.kind == PreprocessingTokenKind::EndOfFile;
 }
 /* where tokens[i] is, or `otherwise` when there are not that many */
-inline source_location location_of(const PreprocessingToken *tokens,
-                                   size_t count, size_t i,
-                                   source_location otherwise)
+inline SourceLocation location_of(const PreprocessingToken *tokens,
+                                  size_t count, size_t i,
+                                  SourceLocation otherwise)
 {
     if (i < count)
         return tokens[i].location;
@@ -239,17 +237,17 @@ VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length);
 VPRIV bool gnu_attribute_without_effect(const char *name);
 VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
 VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
-VPRIV bool only_gnu_attributes(const SyntaxTree &tree, node_index n);
+VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n);
 /* ... has one of GCC's */
-VPRIV bool has_gnu_attribute(const SyntaxTree &tree, node_index n);
+VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n);
 
 /* [dcl.type.simple]: the simple-type-specifiers that are one keyword */
-VPRIV bool is_simple_type_keyword(standard_keyword k);
+VPRIV bool is_simple_type_keyword(StandardKeyword k);
 
 /* tokens [first, end) of a statement that did not parse use grammar a
    later step of doc/PLAN-cxx-parse.md writes (simple-declaration.cpp) */
-VPRIV bool statement_uses_later_grammar(Parser &p, token_index first,
-                                        token_index end);
+VPRIV bool statement_uses_later_grammar(Parser &p, TokenIndex first,
+                                        TokenIndex end);
 
 /* what is between the '(' just consumed and its ')' outside other
    brackets: how many ';' (an init-statement ends with one), and whether a
@@ -300,44 +298,44 @@ struct CompleteClassContext {
    path out of the block (llvm::SaveAndRestore).  The value converts to the
    variable's type (T is deduced from the variable alone), and a guard
    discarded as a statement, restored at once, is an error under -Werror */
-template <typename T> class scoped_value
+template <typename T> class ScopedValue
 {
   public:
-    [[nodiscard]] scoped_value(T &variable, std::type_identity_t<T> value)
+    [[nodiscard]] ScopedValue(T &variable, std::type_identity_t<T> value)
         : variable(variable), was(variable)
     {
         variable = value;
     }
     /* only keeps the earlier value: the block sets the variable itself */
-    [[nodiscard]] explicit scoped_value(T &variable)
+    [[nodiscard]] explicit ScopedValue(T &variable)
         : variable(variable), was(variable)
     {
     }
-    ~scoped_value()
+    ~ScopedValue()
     {
         variable = was;
     }
-    scoped_value(const scoped_value &) = delete;
-    scoped_value &operator=(const scoped_value &) = delete;
+    ScopedValue(const ScopedValue &) = delete;
+    ScopedValue &operator=(const ScopedValue &) = delete;
 
   private:
     T &variable;
     T was;
 };
-using FlagSet = scoped_value<bool>;
+using FlagSet = ScopedValue<bool>;
 
 /* call() with variable set to value, then restored: the expression form
    of scoped_value for one call */
 template <typename T, typename F>
 inline auto with_value(T &variable, std::type_identity_t<T> value, F &&call)
 {
-    scoped_value<T> set(variable, value);
+    ScopedValue<T> set(variable, value);
     return call();
 }
 
 /* [lex.operators]: whether a token is the operator or punctuator op, in
    either of its spellings ([lex.digraph]) */
-inline bool is_operator(const Token &t, preprocessing_op_or_punc op)
+inline bool is_operator(const Token &t, PreprocessingOpOrPunc op)
 {
     return t.kind == TokenKind::OperatorOrPunctuator &&
            preprocessing_op_or_punc_primary(t.op_or_punc) == op;
@@ -345,53 +343,53 @@ inline bool is_operator(const Token &t, preprocessing_op_or_punc op)
 
 /* [lex.operators]: the bracket that closes the one opening at t, ( [ or {;
    count if t opens none */
-inline preprocessing_op_or_punc closing_bracket(const Token &t)
+inline PreprocessingOpOrPunc closing_bracket(const Token &t)
 {
-    if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
-        return preprocessing_op_or_punc::RIGHT_PARENTHESIS;
-    if (is_operator(t, preprocessing_op_or_punc::LEFT_BRACKET))
-        return preprocessing_op_or_punc::RIGHT_BRACKET;
-    if (is_operator(t, preprocessing_op_or_punc::LEFT_BRACE))
-        return preprocessing_op_or_punc::RIGHT_BRACE;
-    return preprocessing_op_or_punc::Count;
+    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        return PreprocessingOpOrPunc::RIGHT_PARENTHESIS;
+    if (is_operator(t, PreprocessingOpOrPunc::LEFT_BRACKET))
+        return PreprocessingOpOrPunc::RIGHT_BRACKET;
+    if (is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE))
+        return PreprocessingOpOrPunc::RIGHT_BRACE;
+    return PreprocessingOpOrPunc::Count;
 }
 
 /* whether t closes a bracket: ) ] or } */
 inline bool is_closing_bracket(const Token &t)
 {
-    return is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
-           is_operator(t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
-           is_operator(t, preprocessing_op_or_punc::RIGHT_BRACE);
+    return is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
+           is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
+           is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACE);
 }
 
 /* [expr.ass]/6: the binary operator of a compound assignment op=, or
    count for = */
-inline preprocessing_op_or_punc
-compound_assignment_operator(preprocessing_op_or_punc o)
+inline PreprocessingOpOrPunc
+compound_assignment_operator(PreprocessingOpOrPunc o)
 {
     switch (o) {
-    case preprocessing_op_or_punc::PLUS_EQUAL:
-        return preprocessing_op_or_punc::PLUS;
-    case preprocessing_op_or_punc::MINUS_EQUAL:
-        return preprocessing_op_or_punc::MINUS;
-    case preprocessing_op_or_punc::STAR_EQUAL:
-        return preprocessing_op_or_punc::STAR;
-    case preprocessing_op_or_punc::SLASH_EQUAL:
-        return preprocessing_op_or_punc::SLASH;
-    case preprocessing_op_or_punc::PERCENT_EQUAL:
-        return preprocessing_op_or_punc::PERCENT;
-    case preprocessing_op_or_punc::LESS_LESS_EQUAL:
-        return preprocessing_op_or_punc::LESS_LESS;
-    case preprocessing_op_or_punc::GREATER_GREATER_EQUAL:
-        return preprocessing_op_or_punc::GREATER_GREATER;
-    case preprocessing_op_or_punc::AMPERSAND_EQUAL:
-        return preprocessing_op_or_punc::AMPERSAND;
-    case preprocessing_op_or_punc::CARET_EQUAL:
-        return preprocessing_op_or_punc::CARET;
-    case preprocessing_op_or_punc::BAR_EQUAL:
-        return preprocessing_op_or_punc::BAR;
+    case PreprocessingOpOrPunc::PLUS_EQUAL:
+        return PreprocessingOpOrPunc::PLUS;
+    case PreprocessingOpOrPunc::MINUS_EQUAL:
+        return PreprocessingOpOrPunc::MINUS;
+    case PreprocessingOpOrPunc::STAR_EQUAL:
+        return PreprocessingOpOrPunc::STAR;
+    case PreprocessingOpOrPunc::SLASH_EQUAL:
+        return PreprocessingOpOrPunc::SLASH;
+    case PreprocessingOpOrPunc::PERCENT_EQUAL:
+        return PreprocessingOpOrPunc::PERCENT;
+    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
+        return PreprocessingOpOrPunc::LESS_LESS;
+    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
+        return PreprocessingOpOrPunc::GREATER_GREATER;
+    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
+        return PreprocessingOpOrPunc::AMPERSAND;
+    case PreprocessingOpOrPunc::CARET_EQUAL:
+        return PreprocessingOpOrPunc::CARET;
+    case PreprocessingOpOrPunc::BAR_EQUAL:
+        return PreprocessingOpOrPunc::BAR;
     default:
-        return preprocessing_op_or_punc::Count;
+        return PreprocessingOpOrPunc::Count;
     }
 }
 
@@ -401,17 +399,17 @@ inline bool is_assignment_operator(const Token &t)
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
-    case preprocessing_op_or_punc::EQUAL:
-    case preprocessing_op_or_punc::STAR_EQUAL:
-    case preprocessing_op_or_punc::SLASH_EQUAL:
-    case preprocessing_op_or_punc::PERCENT_EQUAL:
-    case preprocessing_op_or_punc::PLUS_EQUAL:
-    case preprocessing_op_or_punc::MINUS_EQUAL:
-    case preprocessing_op_or_punc::GREATER_GREATER_EQUAL:
-    case preprocessing_op_or_punc::LESS_LESS_EQUAL:
-    case preprocessing_op_or_punc::AMPERSAND_EQUAL:
-    case preprocessing_op_or_punc::CARET_EQUAL:
-    case preprocessing_op_or_punc::BAR_EQUAL:
+    case PreprocessingOpOrPunc::EQUAL:
+    case PreprocessingOpOrPunc::STAR_EQUAL:
+    case PreprocessingOpOrPunc::SLASH_EQUAL:
+    case PreprocessingOpOrPunc::PERCENT_EQUAL:
+    case PreprocessingOpOrPunc::PLUS_EQUAL:
+    case PreprocessingOpOrPunc::MINUS_EQUAL:
+    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
+    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
+    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
+    case PreprocessingOpOrPunc::CARET_EQUAL:
+    case PreprocessingOpOrPunc::BAR_EQUAL:
         return true;
     default:
         return false;

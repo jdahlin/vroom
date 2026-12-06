@@ -18,7 +18,7 @@ uint32_t CLowering::throw_expression(const SemanticNode &n)
     if (!n.a)
         return runtime_call(cxa_rethrow, "__cxa_rethrow", void_type, nullptr,
                             nullptr, 0);
-    qualified_type object = n.computation;
+    QualifiedType object = n.computation;
     cc::AstQualifiedType t = type(object, n.at), pointer = pointer_to(t);
     cc::AstQualifiedType size_type =
         cc::ast_builder_type_basic(cc::AstTypeLong);
@@ -47,8 +47,8 @@ uint32_t CLowering::throw_expression(const SemanticNode &n)
     }
     cc::AstQualifiedType dt =
         cc::ast_builder_type_function(c, void_type, &vp, 1, false);
-    qualified_type element;
-    entity_index destructor = element_destructor(object, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(object, element);
     uint32_t function = cast(cc::ast_builder_integer(c, size_type, 0),
                              pointer_to(dt), cc::AstCastIntegerToPointer);
     if (destructor) {
@@ -119,7 +119,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
     for (uint32_t i = 0; i < n.count; i++) {
         const SemanticNode &h = node(items[i]);
         cc::AstBuilderCatch k = {};
-        if (h.computation != qualified_type()) {
+        if (h.computation != QualifiedType()) {
             k.type = typeinfo(h.computation.unqualified(), h.at);
             if (!k.type)
                 return 0;
@@ -172,7 +172,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
  * exception specification, the function std::terminate is invoked": the
  * body in a try block whose catch (...) calls it.
  */
-uint32_t CLowering::terminating_body(uint32_t block_node, token_index at)
+uint32_t CLowering::terminating_body(uint32_t block_node, TokenIndex at)
 {
     cc::ast_builder_exceptions_ready(c, true);
     cc::AstQualifiedType vp = pointer_to(void_type);
@@ -206,13 +206,13 @@ uint32_t CLowering::terminating_body(uint32_t block_node, token_index at)
  */
 uint32_t CLowering::unexpected_filter(uint32_t block_node,
                                       const ExceptionSpecification &allowed,
-                                      token_index at)
+                                      TokenIndex at)
 {
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedArray<uint32_t> types;
     for (uint32_t i = 0; i < allowed.type_count; i++) {
-        qualified_type t =
-            qualified_type::make(analysis.exception_type(allowed, i), cv_none);
+        QualifiedType t =
+            QualifiedType::make(analysis.exception_type(allowed, i), cv_none);
         /* ([except.handle]/3: a type T& matches as one of T) */
         const struct type &r = record(t);
         if (r.kind == type::Kind::LvalueReference ||
@@ -287,11 +287,11 @@ uint32_t CLowering::abort_guard(uint32_t guard_address,
 
 /* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); }; with_vtt,
    *g points to the pair of the object and the sub-VTT its base object destructor takes */
-uint32_t CLowering::unwind_function(entity_index destructor,
-                                    qualified_type object, token_index at,
+uint32_t CLowering::unwind_function(EntityIndex destructor,
+                                    QualifiedType object, TokenIndex at,
                                     bool with_vtt)
 {
-    qualified_type element;
+    QualifiedType element;
     element_destructor(object, element);
     uint64_t count = element_count(object, element);
     for (size_t i = 0; i < unwind_destructors.size(); i++)
@@ -381,9 +381,9 @@ uint32_t CLowering::cleanup_body(uint32_t f, uint32_t g, uint32_t statement)
 
 /* void f(void **g): *g is the pair {first element, elements built}, which
    are destroyed last first */
-uint32_t CLowering::partial_unwind_function(entity_index destructor,
-                                            qualified_type element,
-                                            token_index at)
+uint32_t CLowering::partial_unwind_function(EntityIndex destructor,
+                                            QualifiedType element,
+                                            TokenIndex at)
 {
     for (size_t i = 0; i < unwind_destructors.size(); i++)
         if (unwind_destructors[i] == destructor &&
@@ -435,12 +435,12 @@ uint32_t CLowering::partial_unwind_function(entity_index destructor,
 }
 
 CLowering::PartialArray
-CLowering::partial_array_cleanup(qualified_type element, token_index at,
+CLowering::partial_array_cleanup(QualifiedType element, TokenIndex at,
                                  OwnedArray<uint32_t> &declarations)
 {
     PartialArray p;
-    qualified_type object;
-    entity_index destructor = element_destructor(element, object);
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(element, object);
     if (!destructor || !cc::ast_builder_exceptions_enabled(c) || !in_function)
         return p;
     uint32_t f = partial_unwind_function(destructor, object, at);
@@ -479,8 +479,8 @@ uint32_t CLowering::partial_array_set(const PartialArray &p, uint32_t first,
 /* [except.ctor]/1: "As control passes from the point where an exception is thrown to a handler, destructors
    are invoked for all automatic objects constructed since the try block was entered": the guard of the
    object in symbol s, declared (with the address as its value) in out after the object's construction */
-uint32_t CLowering::guard_object(uint32_t s, qualified_type object,
-                                 entity_index destructor, token_index at,
+uint32_t CLowering::guard_object(uint32_t s, QualifiedType object,
+                                 EntityIndex destructor, TokenIndex at,
                                  OwnedArray<uint32_t> &out)
 {
     return guard_subobject(c_variable(c, s, type(object, at)), object,
@@ -489,8 +489,8 @@ uint32_t CLowering::guard_object(uint32_t s, qualified_type object,
 
 /* the guard of the object the glvalue names, declared (with the address as its value) in out after the
    object's construction */
-uint32_t CLowering::guard_subobject(uint32_t lvalue, qualified_type object,
-                                    entity_index destructor, token_index at,
+uint32_t CLowering::guard_subobject(uint32_t lvalue, QualifiedType object,
+                                    EntityIndex destructor, TokenIndex at,
                                     OwnedArray<uint32_t> &out)
 {
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
@@ -509,9 +509,9 @@ uint32_t CLowering::guard_subobject(uint32_t lvalue, qualified_type object,
 
 /* [except.ctor]/3 for a base class subobject with virtual bases: its base object destructor takes the
    sub-VTT the constructor gave its constructor ([abi:vtable-ctor-vtt]) */
-uint32_t CLowering::guard_base_with_vtt(uint32_t lvalue, qualified_type object,
-                                        entity_index destructor, uint32_t vtt,
-                                        token_index at,
+uint32_t CLowering::guard_base_with_vtt(uint32_t lvalue, QualifiedType object,
+                                        EntityIndex destructor, uint32_t vtt,
+                                        TokenIndex at,
                                         OwnedArray<uint32_t> &out)
 {
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
@@ -595,9 +595,9 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
             continue;
         }
         if (s.kind != SemanticNode::Kind::expression_statement || !s.a ||
-            (s.d == semantic_analysis::complete_object_only &&
+            (s.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
-            (s.d != semantic_analysis::complete_object_only &&
+            (s.d != SemanticAnalysis::complete_object_only &&
              structor_variant == 3))
             continue;
         const SemanticNode &x = node(s.a);
@@ -606,8 +606,8 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         if (!(x.kind == SemanticNode::Kind::construct && x.a) &&
             !(x.kind == SemanticNode::Kind::assignment && x.d))
             continue;
-        qualified_type object;
-        entity_index destructor = element_destructor(x.type, object);
+        QualifiedType object;
+        EntityIndex destructor = element_destructor(x.type, object);
         if (!destructor)
             continue;
         uint32_t lvalue = expression(x.a);
@@ -616,7 +616,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         /* (a base with virtual bases is destroyed by its base object
            destructor; a member is a complete object) */
         uint32_t vtt = 0;
-        if (entity_index b = base_subobject_of(x.a))
+        if (EntityIndex b = base_subobject_of(x.a))
             vtt = vtt_argument(b, x.at);
         if (failure.what)
             return 0;
@@ -639,7 +639,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
 
 /* the statements of a block of semantic statements (or the one statement) */
 static CheckedSpan<const uint32_t>
-statements_of(const semantic_analysis &analysis, const uint32_t &single)
+statements_of(const SemanticAnalysis &analysis, const uint32_t &single)
 {
     const SemanticNode &group = analysis.semantics[single];
     if (group.kind == SemanticNode::Kind::block ||
@@ -668,8 +668,8 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
             uint32_t array = destroyed_array(items[i]);
             if (!array)
                 continue;
-            qualified_type object = node(array).type, element;
-            entity_index destructor = element_destructor(object, element);
+            QualifiedType object = node(array).type, element;
+            EntityIndex destructor = element_destructor(object, element);
             if (!destructor)
                 continue;
             uint32_t lvalue = expression(array);
@@ -680,23 +680,23 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
             continue;
         }
         if (s.kind != SemanticNode::Kind::expression_statement || !s.a ||
-            (s.d == semantic_analysis::complete_object_only &&
+            (s.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
-            (s.d != semantic_analysis::complete_object_only &&
+            (s.d != SemanticAnalysis::complete_object_only &&
              structor_variant == 3))
             continue;
         const SemanticNode &x = node(s.a);
         if (x.kind != SemanticNode::Kind::destroy || !x.a)
             continue;
-        qualified_type object = node(x.a).type, element;
-        entity_index destructor = element_destructor(object, element);
+        QualifiedType object = node(x.a).type, element;
+        EntityIndex destructor = element_destructor(object, element);
         if (!destructor)
             continue;
         uint32_t lvalue = expression(x.a);
         if (!lvalue)
             return;
         uint32_t vtt = 0;
-        if (entity_index b = base_subobject_of(x.a))
+        if (EntityIndex b = base_subobject_of(x.a))
             vtt = vtt_argument(b, x.at);
         if (failure.what)
             return;
@@ -777,7 +777,7 @@ uint32_t CLowering::member_array_destruction(uint32_t s)
     if (!array)
         return 0;
     const SemanticNode &x = node(array);
-    qualified_type element;
+    QualifiedType element;
     if (!element_destructor(x.type, element) || !element_count(x.type, element))
         return 0;
     uint32_t lvalue = expression(array);
@@ -788,7 +788,7 @@ uint32_t CLowering::member_array_destruction(uint32_t s)
 
 /* the unwind function f of a non-throwing destructor ([except.spec]/8) throws nothing either: its calls
    in a landing pad need no terminate pad, as clang's of the destructor (nounwind) */
-void CLowering::unwind_function_nothrow(uint32_t f, entity_index destructor)
+void CLowering::unwind_function_nothrow(uint32_t f, EntityIndex destructor)
 {
     if (record(analysis.entity_table[destructor].type).non_throwing)
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagNothrow);
@@ -796,10 +796,10 @@ void CLowering::unwind_function_nothrow(uint32_t f, entity_index destructor)
 
 /* whether the destructor of object (of its elements, for an array) may throw ([except.spec]/8: a
    destructor without a noexcept-specifier is non-throwing unless a subobject's is not) */
-bool CLowering::destructor_may_throw(qualified_type object) const
+bool CLowering::destructor_may_throw(QualifiedType object) const
 {
-    qualified_type element;
-    entity_index destructor = element_destructor(object, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(object, element);
     if (!destructor)
         return false;
     return !record(analysis.entity_table[destructor].type).non_throwing;
@@ -809,11 +809,11 @@ bool CLowering::destructor_may_throw(qualified_type object) const
    first, each with a guard of the elements before it, so that an element's destructor that throws
    leaves none of the others alive.  0: no guard here (then nothing was lowered: lvalue is unused) */
 uint32_t CLowering::guarded_array_destruction(uint32_t lvalue,
-                                              qualified_type object,
-                                              token_index at)
+                                              QualifiedType object,
+                                              TokenIndex at)
 {
-    qualified_type element;
-    entity_index destructor = element_destructor(object, element);
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(object, element);
     uint64_t count = element_count(object, element);
     if (!destructor || !count)
         return 0;
@@ -853,8 +853,8 @@ uint32_t CLowering::guarded_array_destruction(uint32_t lvalue,
    full-expression (null: nothing to destroy while unwinding), set by guard_set once the
    temporary is constructed and cleared by guard_clear before the lowering destroys it
    ([class.temporary]/4: "destroyed as the last step in evaluating the full-expression") */
-uint32_t CLowering::guard_temporary(qualified_type object,
-                                    entity_index destructor, token_index at)
+uint32_t CLowering::guard_temporary(QualifiedType object,
+                                    EntityIndex destructor, TokenIndex at)
 {
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function ||
         !temporaries_in_block)
@@ -1084,7 +1084,7 @@ uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
     b.aux = 1;
     cc::ast_builder_symbol_body(c, f, body);
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
-    unwind_destructors.append(entity_index());
+    unwind_destructors.append(EntityIndex());
     unwind_functions.append(f);
     unwind_with_vtt.append(0);
     unwind_counts.append(0);

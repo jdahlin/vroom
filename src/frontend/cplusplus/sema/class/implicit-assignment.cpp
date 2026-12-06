@@ -44,15 +44,15 @@ namespace cplusplus
 
 /* whether f is a move assignment operator X& operator=(X&&) of class c
    ([class.copy.assign]/3), without default arguments */
-bool semantic_analysis::move_assignment_operator(entity_index f,
-                                                 entity_index c) const
+bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
+                                                EntityIndex c) const
 {
     const entity &x = entity_table[f];
     /* (a function template's specialization is none, whatever its
        parameter) */
     if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
         x.enclosing != c || !x.operator_function ||
-        x.details().implemented != preprocessing_op_or_punc::EQUAL)
+        x.details().implemented != PreprocessingOpOrPunc::EQUAL)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
     uint32_t object_parameters = 0;
@@ -60,7 +60,7 @@ bool semantic_analysis::move_assignment_operator(entity_index f,
         object_parameters = 1;
     if (function.parameter_count != 1 + object_parameters || function.variadic)
         return false;
-    qualified_type p =
+    QualifiedType p =
         type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind != type::Kind::RvalueReference)
@@ -72,7 +72,7 @@ bool semantic_analysis::move_assignment_operator(entity_index f,
 /* whether member function f is deleted: by its flag, which a member
    function's body sets once analysed (a specialization's after the class
    that uses it), or by a declaration whose function-body is = delete */
-bool semantic_analysis::declared_deleted(entity_index f) const
+bool SemanticAnalysis::declared_deleted(EntityIndex f) const
 {
     if (entity_table[f].deleted)
         return true;
@@ -93,16 +93,16 @@ bool semantic_analysis::declared_deleted(entity_index f) const
  * entity (a trivial one is none), a deleted implicit copy one, or such a
  * member of its own.  False where analysis cannot tell.
  */
-bool semantic_analysis::variant_member_prevents_assignment(entity_index u,
-                                                           bool move)
+bool SemanticAnalysis::variant_member_prevents_assignment(EntityIndex u,
+                                                          bool move)
 {
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(u, classes);
-    for (entity_index m : classes) {
+    for (EntityIndex m : classes) {
         if (entity_table[m].kind != entity::Kind::ClassType)
             continue;
-        uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-        for (entity_index f = entity_table.find(m, name);
+        uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+        for (EntityIndex f = entity_table.find(m, name);
              f && entity_table[f].enclosing == m;
              f = entity_table[f].details().next_overload)
             if (!entity_table[f].constraint_unsatisfied &&
@@ -121,9 +121,9 @@ bool semantic_analysis::variant_member_prevents_assignment(entity_index u,
 /* whether a member function template operator= of class k (held by the
    chain headed by head) has a specialization for an xvalue of k that takes
    it by rvalue reference ([temp.deduct.call]) */
-bool semantic_analysis::move_assigned_by_template(entity_index k,
-                                                  entity_index head,
-                                                  bool &non_throwing)
+bool SemanticAnalysis::move_assigned_by_template(EntityIndex k,
+                                                 EntityIndex head,
+                                                 bool &non_throwing)
 {
     ExpressionMeaning from;
     from.category = ValueCategory::Xvalue;
@@ -131,7 +131,7 @@ bool semantic_analysis::move_assigned_by_template(entity_index k,
     from.evaluation = constness::NotConstant;
     OwnedArray<OverloadCandidate> found;
     size_t unsupported_before = unsupported.size();
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
         DiagnosticsSuppressed hush(diagnostics);
         r = member_template_candidates(
@@ -139,7 +139,7 @@ bool semantic_analysis::move_assigned_by_template(entity_index k,
             {&from, 1}, found);
     }
     unsupported.resize(unsupported_before);
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return false;
     for (const OverloadCandidate &candidate : found) {
         const entity &f = entity_table[candidate.function];
@@ -168,17 +168,17 @@ bool semantic_analysis::move_assigned_by_template(entity_index k,
  * resolution (a constructor template, an X& copy constructor, a move
  * constructor defaulted without an entity).
  */
-bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
-                                                      bool &non_throwing) const
+bool SemanticAnalysis::value_parameter_constructible(EntityIndex k, bool move,
+                                                     bool &non_throwing) const
 {
     /* [over.match.best]/2.4: a constructor template that is no better
        match loses to the non-template copy or move constructor; for a
        const lvalue none is better, for an xvalue one taking U&& is better
        than a copy constructor's const X& */
     bool templated = has_user_constructor_template(k);
-    entity_index copy{}, moving{};
+    EntityIndex copy{}, moving{};
     uint32_t copies = 0, movings = 0;
-    for (entity_index f : constructors_of(k)) {
+    for (EntityIndex f : constructors_of(k)) {
         if (!copy_or_move_constructor(k, f))
             continue;
         const struct type &p =
@@ -195,7 +195,7 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
             return false;
         }
     }
-    entity_index chosen = copy;
+    EntityIndex chosen = copy;
     uint32_t count = copies;
     if (move) {
         if ((!movings && entity_table[k].defaulted_move_constructor) ||
@@ -226,15 +226,14 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
  * ([except.spec]/8: the implicit one's specification allows what its
  * subobjects' operators do).
  */
-semantic_analysis::AssignmentUse
-semantic_analysis::subobject_assignment(entity_index k, entity_index c,
-                                        bool move, bool &non_throwing,
-                                        bool &nonconst_form)
+SemanticAnalysis::AssignmentUse
+SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
+                                       bool &non_throwing, bool &nonconst_form)
 {
     if (entity_table[k].kind != entity::Kind::ClassType)
         return AssignmentUse::Unknown;
     LookupResult found = lookup_qualified(
-        k, operator_name(preprocessing_op_or_punc::EQUAL), LookupFilter::Any);
+        k, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
     if (found.ambiguous)
         return AssignmentUse::Unknown;
     /* [class.copy.assign]/2, /3: beside operator= templates and operators
@@ -260,7 +259,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
        variant member */
     if (kx.union_) {
         bool declared = false;
-        for (entity_index f = found.entity; f && entity_table[f].enclosing == k;
+        for (EntityIndex f = found.entity; f && entity_table[f].enclosing == k;
              f = entity_table[f].details().next_overload)
             if (!entity_table[f].implicit &&
                 !entity_table[f].constraint_unsatisfied &&
@@ -285,7 +284,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     bool other_class_op = false;
     /* the candidates for the source: a const lvalue binds to X, const X&;
        an xvalue also to X&& */
-    entity_index copy = 0, moving = 0, nonconst_copy = 0;
+    EntityIndex copy = 0, moving = 0, nonconst_copy = 0;
     uint32_t copies = 0, movings = 0;
     bool defaulted_usable = false;
     bool nonpublic_move = false;
@@ -293,7 +292,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     /* /7: X& operator=(X&) makes the implicit one nonconst only where no
        const X& (or by-value, or defaulted) form copies a const source */
     bool saw_nonconst = false, const_copy = false;
-    for (entity_index overload : overloads_of(found.entity)) {
+    for (EntityIndex overload : overloads_of(found.entity)) {
         const entity &x = entity_table[overload];
         if (x.enclosing != k && entity_table[found.entity].enclosing == k &&
             x.kind == entity::Kind::Function) {
@@ -305,13 +304,13 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         }
         if (x.enclosing != k || x.kind != entity::Kind::Function ||
             !x.nonstatic_member || !x.operator_function ||
-            x.details().implemented != preprocessing_op_or_punc::EQUAL)
+            x.details().implemented != PreprocessingOpOrPunc::EQUAL)
             return AssignmentUse::Unknown;
         const struct type &function = type_table[x.type.unqualified()];
         if (function.parameter_count != 1 || function.variadic ||
             x.details().default_arguments || x.member_cv.has(cv_const))
             return AssignmentUse::Unknown;
-        qualified_type p = type_table.parameters(x.type.unqualified())[0];
+        QualifiedType p = type_table.parameters(x.type.unqualified())[0];
         const struct type &r = type_table[p.unqualified()];
         const struct type &referred = type_table[r.operand.unqualified()];
         bool of_k =
@@ -363,8 +362,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     if (saw_nonconst && entity_table[k].defaulted_copy_assignment) {
         copies--;
         if (copy == nonconst_copy)
-            copy = entity_index();
-        nonconst_copy = entity_index();
+            copy = EntityIndex();
+        nonconst_copy = EntityIndex();
     }
     /* X& operator=(const X&) = default and X& operator=(X&&) = default
        are no entities (defaulted_copy_assignment): usable as a trivial
@@ -375,10 +374,10 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     bool move_ignored = copy && entity_table[copy].implicit;
     if (!move_ignored && move && !movings && copies &&
         kx.defaulted_move_assignment) {
-        OwnedArray<entity_index> classes;
+        OwnedArray<EntityIndex> classes;
         subobject_classes(k, classes);
         bool ignored_throwing = true, ignored_nonconst = false;
-        for (entity_index m : classes)
+        for (EntityIndex m : classes)
             if (subobject_assignment(m, k, true, ignored_throwing,
                                      ignored_nonconst) ==
                 AssignmentUse::Deleted)
@@ -406,9 +405,9 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             return AssignmentUse::Unknown;
         /* a trivial defaulted one beside user-declared ones */
         bool trivially = true;
-        OwnedArray<entity_index> classes;
+        OwnedArray<EntityIndex> classes;
         subobject_classes(k, classes);
-        for (entity_index m : classes)
+        for (EntityIndex m : classes)
             if (!assigned_bitwise(m))
                 trivially = false;
         if (!trivially || kx.details().dynamic)
@@ -426,7 +425,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             defaulted_usable = true;
         }
     }
-    entity_index chosen = copy;
+    EntityIndex chosen = copy;
     uint32_t count = copies;
     if (move && movings) {
         chosen = moving;
@@ -472,7 +471,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         bool ambiguous = false;
         bool member = false;
         const entity &derived = entity_table[c];
-        for (entity_index member_index : members_of(derived)) {
+        for (EntityIndex member_index : members_of(derived)) {
             const entity &m = entity_table[member_index];
             if (!m.base_subobject && element_class(m.type) == k)
                 member = true;
@@ -496,18 +495,18 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
    entity (implicit_assignments), so that overload resolution checks its
    access; where none could be declared (a union, virtual bases, a subobject
    analysis does not follow) the access would go unchecked */
-analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
-                                                               SyntaxRef n)
+AnalysisResult SemanticAnalysis::defaulted_assignment_access(EntityIndex c,
+                                                             SyntaxRef n)
 {
     bool copy =
         entity_table[c].details().defaulted_copy_access != Access::Public;
     bool move =
         entity_table[c].details().defaulted_move_access != Access::Public;
     if (!copy && !move)
-        return analysis_result::WellFormed;
-    entity_index head =
-        entity_table.find(c, operator_name(preprocessing_op_or_punc::EQUAL));
-    for (entity_index f = head; f && entity_table[f].enclosing == c;
+        return AnalysisResult::WellFormed;
+    EntityIndex head =
+        entity_table.find(c, operator_name(PreprocessingOpOrPunc::EQUAL));
+    for (EntityIndex f = head; f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         if (!entity_table[f].implicit)
             continue;
@@ -521,20 +520,20 @@ analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
             n, "dcl.fct.def.default",
             "a defaulted assignment that is not public and could not be "
             "declared");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
  * Whether the assignment of class c is not trivial ([class.copy.assign]/9):
  * it has virtual functions, or a subobject's assignment is not.
  */
-bool semantic_analysis::assignment_not_trivial(entity_index c)
+bool SemanticAnalysis::assignment_not_trivial(EntityIndex c)
 {
     if (entity_table[c].details().dynamic)
         return true;
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    for (entity_index k : classes)
+    for (EntityIndex k : classes)
         if (entity_table[k].kind == entity::Kind::ClassType &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return true;
@@ -544,16 +543,16 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
 /* [temp.over]/1: whether the operator= templates held of class k have a
    specialization for an xvalue of k taking k&& ([temp.deduct.call]/3: U
    deduced as k); one that cannot be told counts as one */
-bool semantic_analysis::template_moves_assignment(entity_index k,
-                                                  entity_index held)
+bool SemanticAnalysis::template_moves_assignment(EntityIndex k,
+                                                 EntityIndex held)
 {
     ExpressionMeaning from;
     from.category = ValueCategory::Xvalue;
     from.type =
-        qualified_type::make(entity_table[k].type.unqualified(), cv_none);
+        QualifiedType::make(entity_table[k].type.unqualified(), cv_none);
     from.evaluation = constness::NotConstant;
     OwnedArray<OverloadCandidate> found;
-    analysis_result r;
+    AnalysisResult r;
     size_t unsupported_before = unsupported.size();
     {
         DiagnosticsSuppressed hush(diagnostics);
@@ -561,10 +560,10 @@ bool semantic_analysis::template_moves_assignment(entity_index k,
                                        {&from, 1}, found);
     }
     unsupported.resize(unsupported_before);
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return true;
     for (const OverloadCandidate &candidate : found) {
-        qualified_type p = type_table.parameters(
+        QualifiedType p = type_table.parameters(
             entity_table[candidate.function].type.unqualified())[0];
         const struct type &parameter = type_table[p.unqualified()];
         if (parameter.kind == type::Kind::RvalueReference &&
@@ -579,18 +578,18 @@ bool semantic_analysis::template_moves_assignment(entity_index k,
    class c is move-assigned by an operator= member template: an xvalue of
    its class binds a template's U&& better than a const K&, unless the
    class declares a move assignment operator (an exact non-template) */
-bool semantic_analysis::subobject_moved_by_template(entity_index c)
+bool SemanticAnalysis::subobject_moved_by_template(EntityIndex c)
 {
-    OwnedArray<entity_index> classes;
+    OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    for (entity_index k : classes) {
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    for (EntityIndex k : classes) {
         if (entity_table[k].kind != entity::Kind::ClassType)
             continue;
         if (subobject_moved_by_template(k))
             return true;
         LookupResult found = lookup_qualified(k, name, LookupFilter::Any);
-        entity_index held;
+        EntityIndex held;
         if (found.unknown && found.unknown_entity &&
             member_function_template_of(found.unknown_entity))
             held = found.unknown_entity;
@@ -600,10 +599,10 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
             continue;
         /* only template<class U> operator=(U&&): viable for any xvalue
            (one taking U& binds none; more parameters may be SFINAE) */
-        OwnedArray<template_ref> group;
+        OwnedArray<TemplateRef> group;
         function_template_overloads(held, group);
         bool forwarding = false;
-        for (template_ref g : group) {
+        for (TemplateRef g : group) {
             const FunctionTemplate &t = function_templates[g];
             if (t.parameter_count != 1)
                 continue;
@@ -611,7 +610,7 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
                 type_table[entity_table[t.entity].type.unqualified()];
             if (ft.kind != type::Kind::Function || ft.parameter_count != 1)
                 continue;
-            qualified_type p = type_table.parameters(
+            QualifiedType p = type_table.parameters(
                 entity_table[t.entity].type.unqualified())[0];
             const struct type &r = type_table[p.unqualified()];
             if (r.kind == type::Kind::RvalueReference && !r.operand.cv() &&
@@ -627,7 +626,7 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
         if (!template_moves_assignment(k, held))
             continue;
         bool declares_move = false;
-        for (entity_index overload : overloads_of(found.entity))
+        for (EntityIndex overload : overloads_of(found.entity))
             if (entity_table[overload].kind == entity::Kind::Function &&
                 move_assignment_operator(overload, k))
                 declares_move = true;
@@ -640,40 +639,40 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
 /* an implicitly-declared copy assignment operator X& operator=(const X&)
    or move assignment operator X& operator=(X&&) of class c, public and
    inline, deleted or to be defined at the class's end */
-void semantic_analysis::declare_implicit_assignment(entity_index c,
-                                                    ImplicitMember kind,
-                                                    bool deleted,
-                                                    bool non_throwing,
-                                                    bool nonconst)
+void SemanticAnalysis::declare_implicit_assignment(EntityIndex c,
+                                                   ImplicitMember kind,
+                                                   bool deleted,
+                                                   bool non_throwing,
+                                                   bool nonconst)
 {
     bool move = kind == ImplicitMember::MoveAssignment;
-    qualified_type self =
-        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
-    qualified_type result =
-        qualified_type::make(type_table.lvalue_reference_to(self), cv_none);
-    qualified_type parameter;
+    QualifiedType self =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType result =
+        QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
+    QualifiedType parameter;
     Qualifiers source_cv = cv_const;
     if (nonconst)
         source_cv = cv_none;
     if (move)
         parameter =
-            qualified_type::make(type_table.rvalue_reference_to(self), cv_none);
+            QualifiedType::make(type_table.rvalue_reference_to(self), cv_none);
     else
-        parameter = qualified_type::make(
-            type_table.lvalue_reference_to(qualified_type::make(
+        parameter = QualifiedType::make(
+            type_table.lvalue_reference_to(QualifiedType::make(
                 entity_table[c].type.unqualified(), source_cv)),
             cv_none);
-    qualified_type type = qualified_type::make(
+    QualifiedType type = QualifiedType::make(
         type_table.function(result, {&parameter, 1}, false, non_throwing),
         cv_none);
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    entity_index e = entity_table.make(entity::Kind::Function, name, c);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    EntityIndex e = entity_table.make(entity::Kind::Function, name, c);
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
     f.operator_function = true;
     entity_table.set(f, &EntityDetails::implemented,
-                     preprocessing_op_or_punc::EQUAL);
+                     PreprocessingOpOrPunc::EQUAL);
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
@@ -687,7 +686,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
     else
         f.access = entity_table[c].details().defaulted_copy_access;
     f.linkage_of_name = entity_table[c].linkage_of_name;
-    entity_index head = entity_table.find(c, name);
+    EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == entity::Kind::none &&
         entity_table[head].enclosing == c &&
         member_function_template_of(head)) {
@@ -705,7 +704,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
         return;
     }
     /* last of the class's own chain, before a base's functions */
-    entity_index last = head;
+    EntityIndex last = head;
     while (entity_table[last].details().next_overload &&
            entity_table[entity_table[last].details().next_overload].enclosing ==
                c)
@@ -723,39 +722,38 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
  * every use (/7 may delete c's), or named: operator= is written
  * (named_assignment_operators).
  */
-analysis_result semantic_analysis::implicit_assignments(entity_index c,
-                                                        bool named)
+AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
 {
     const entity x = entity_table[c];
     /* C++03 has no deleted functions or move assignment */
     if (x.union_ || x.kind != entity::Kind::ClassType ||
         !tokens.files.behavior.has(LanguageFeature::rvalue_references))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     bool restricted = named ||
                       x.details().defaulted_copy_access != Access::Public ||
                       x.details().defaulted_move_access != Access::Public;
-    OwnedArray<entity_index> subobjects;
+    OwnedArray<EntityIndex> subobjects;
     subobject_classes(c, subobjects);
-    for (entity_index k : subobjects)
+    for (EntityIndex k : subobjects)
         if (entity_table[k].kind == entity::Kind::ClassType &&
             restricted_trivial_assignment(k))
             restricted = true;
     if (!restricted && !assignment_not_trivial(c))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* a virtual base is assigned once, not by each class that has it: not
        analysed */
     if (x.details().virtual_base_count)
-        return analysis_result::WellFormed;
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    entity_index head = entity_table.find(c, name);
+        return AnalysisResult::WellFormed;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    EntityIndex head = entity_table.find(c, name);
     /* a base's operator= inherited, not brought in by a using-declaration
        (those are hidden or overloaded by the implicit ones,
        [namespace.udecl]/15) */
     if (head && entity_table[head].enclosing != c &&
         !entity_table.bound_by_using(c, name))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     bool user_copy = false, user_move = false;
-    for (entity_index f = head; f && entity_table[f].enclosing == c;
+    for (EntityIndex f = head; f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         if (entity_table[f].implicit || entity_table[f].constraint_unsatisfied)
             continue;
@@ -770,7 +768,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
        ... are collectively called defaulted functions"; its definition is
        the implicit one's, /3) */
     if (user_copy && !x.defaulted_move_assignment)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     bool defaulted_copy = x.defaulted_copy_assignment;
     bool defaulted_move = x.defaulted_move_assignment;
     /* [class.dtor]/4 (an implicit destructor is no user-declared one) */
@@ -786,17 +784,17 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     if (user_move && !user_copy && !defaulted_copy && !defaulted_move) {
         declare_implicit_assignment(c, ImplicitMember::CopyAssignment, true,
                                     false);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* the subobjects' assignments */
-    OwnedArray<entity_index> order;
+    OwnedArray<EntityIndex> order;
     construction_order(c, order);
     bool copy_deleted = false, move_deleted = false;
     bool copy_non_throwing = true, move_non_throwing = true;
     bool nonconst_form = false;
     bool copy_unknown = false;
-    for (entity_index e : order) {
-        qualified_type t = entity_table[e].type;
+    for (EntityIndex e : order) {
+        QualifiedType t = entity_table[e].type;
         const struct type &r = type_table[t.unqualified()];
         if (r.kind == type::Kind::LvalueReference ||
             r.kind == type::Kind::RvalueReference ||
@@ -806,13 +804,13 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
             move_deleted = true;
             continue;
         }
-        entity_index k = element_class(t);
+        EntityIndex k = element_class(t);
         if (!k)
             continue;
         if (r.kind == type::Kind::array && !assigned_bitwise(k) &&
             type_table[r.operand.unqualified()].kind != type::Kind::ClassType)
             /* an array of arrays, element by element: not analysed */
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         AssignmentUse copying =
             subobject_assignment(k, c, false, copy_non_throwing, nonconst_form);
         AssignmentUse moving =
@@ -831,7 +829,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
             if (user_copy && !user_move && moving != AssignmentUse::Deleted)
                 declare_implicit_assignment(c, ImplicitMember::MoveAssignment,
                                             false, false);
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         if (copying == AssignmentUse::Deleted)
             copy_deleted = true;
@@ -841,7 +839,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     /* (beside names a using-declaration brought in, a copy operator not
        followed would leave the class with none: nothing is declared) */
     if (copy_unknown && entity_table.bound_by_using(c, name))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* /2: a declared move constructor or move assignment operator makes the
        implicit copy assignment operator deleted, unless it is defaulted */
     if (!defaulted_copy &&
@@ -853,7 +851,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
         if (!user_move && !move_deleted)
             declare_implicit_assignment(c, ImplicitMember::MoveAssignment,
                                         false, move_non_throwing);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (!copy_unknown || copy_deleted)
         declare_implicit_assignment(c, ImplicitMember::CopyAssignment,
@@ -869,7 +867,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     if (declare_move)
         declare_implicit_assignment(c, ImplicitMember::MoveAssignment, false,
                                     move_non_throwing);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -878,33 +876,33 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
  * B::operator=(y)); a trivial one is an entity only from here on, defined
  * as at the class's end.  at: where it is named.
  */
-analysis_result semantic_analysis::named_assignment_operators(entity_index c,
-                                                              SyntaxRef at)
+AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
+                                                            SyntaxRef at)
 {
     require_complete(c);
     const entity &x = entity_table[c];
     if (x.kind != entity::Kind::ClassType || !x.details().size ||
         assignment_not_trivial(c))
-        return analysis_result::WellFormed;
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    for (entity_index f = entity_table.find(c, name);
+        return AnalysisResult::WellFormed;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
         if (entity_table[f].implicit)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
     VTRY(declared, implicit_assignments(c, true));
     /* the enclosing function's state kept aside, as for a lambda's body */
     FunctionContext enclosing_function = std::move(function_state);
     function_state = FunctionContext();
-    OwnedArray<entity_index> enclosing_block_variables =
-        static_cast<OwnedArray<entity_index> &&>(block_variables);
-    block_variables = OwnedArray<entity_index>();
-    scoped_value in_scope(current_scope);
-    scoped_value in_declaration(current_declaration);
-    analysis_result r = implicit_assignment_definitions(c, at);
+    OwnedArray<EntityIndex> enclosing_block_variables =
+        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
+    block_variables = OwnedArray<EntityIndex>();
+    ScopedValue in_scope(current_scope);
+    ScopedValue in_declaration(current_declaration);
+    AnalysisResult r = implicit_assignment_definitions(c, at);
     function_state = std::move(enclosing_function);
     block_variables =
-        static_cast<OwnedArray<entity_index> &&>(enclosing_block_variables);
+        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
     return r;
 }
 
@@ -913,23 +911,23 @@ analysis_result semantic_analysis::named_assignment_operators(entity_index c,
  * ([class.copy.assign]/12, /13): each base and member of *this assigned
  * from the corresponding one of the source, then return *this.
  */
-analysis_result
-semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
+AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
+                                                                 SyntaxRef n)
 {
-    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    OwnedArray<entity_index> operators;
-    for (entity_index f = entity_table.find(c, name);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    OwnedArray<EntityIndex> operators;
+    for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
         if (entity_table[f].implicit && !entity_table[f].deleted)
             operators.append(f);
-    qualified_type self =
-        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
-    qualified_type returns =
-        qualified_type::make(type_table.lvalue_reference_to(self), cv_none);
-    for (entity_index f : operators) {
+    QualifiedType self =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType returns =
+        QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
+    for (EntityIndex f : operators) {
         size_t before = unsupported.size();
-        analysis_result r = analysis_result::WellFormed;
+        AnalysisResult r = AnalysisResult::WellFormed;
         {
             /* a body that fails is no error of the class: the operator
                may never be used ([temp.inst]/4's instantiated members
@@ -938,19 +936,19 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
             /* [class.copy.assign]/12: defined when odr-used: what its body
                needs waits for its use (as constructor.cpp's defaulted
                members) */
-            scoped_value<entity_index> deferring(needs_deferred_by,
-                                                 needs_deferred_by);
+            ScopedValue<EntityIndex> deferring(needs_deferred_by,
+                                               needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
                 needs_deferred_by = f;
             r = implicit_assignment_body(c, n, f, returns);
         }
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             continue;
         /* [class.copy.assign]/7: an assignment operator that would be
            ill-formed is defined as deleted, an error only where it is used;
            what analysis does not follow is left undefined, and a use of it
            is a refusal (lowering), never code without what the body did */
-        if (r == analysis_result::IllFormed || unsupported.size() <= before)
+        if (r == AnalysisResult::IllFormed || unsupported.size() <= before)
             /* the refusal is recorded in unsupported and moved to body_failures below */
             (void)not_supported_because(n, "class.copy.assign",
                                         "an implicit assignment operator whose "
@@ -961,7 +959,7 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
                          static_cast<uint32_t>(body_failures.size()));
         unsupported.resize(before);
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -970,10 +968,10 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
  * the class) is user-provided; its definition n is the implicit one's
  * ([class.copy.assign]/12).
  */
-analysis_result
-semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
+AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
+                                                                 EntityIndex f)
 {
-    entity_index c = entity_table[f].enclosing;
+    EntityIndex c = entity_table[f].enclosing;
     if (entity_table[c].kind != entity::Kind::ClassType ||
         (!copy_assignment_operator(f, c) && !move_assignment_operator(f, c)))
         return not_supported_because(
@@ -990,11 +988,11 @@ semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
                           "an explicitly-defaulted assignment operator "
                           "cannot have cv-qualifiers",
                           "dcl.fct.def.default");
-    qualified_type returns = qualified_type::make(
-        type_table.lvalue_reference_to(
-            qualified_type::make(entity_table[c].type.unqualified(), cv_none)),
-        cv_none);
-    qualified_type declared = qualified_type::make(
+    QualifiedType returns =
+        QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
+                                entity_table[c].type.unqualified(), cv_none)),
+                            cv_none);
+    QualifiedType declared = QualifiedType::make(
         type_table[entity_table[f].type.unqualified()].operand.unqualified(),
         cv_none);
     if (!(declared == returns))
@@ -1006,31 +1004,33 @@ semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
 
 /* the body of implicit assignment operator f of class c: each subobject
    assigned, then return *this */
-analysis_result semantic_analysis::implicit_assignment_body(
-    entity_index c, SyntaxRef n, entity_index f, qualified_type returns)
+AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
+                                                          SyntaxRef n,
+                                                          EntityIndex f,
+                                                          QualifiedType returns)
 {
-    token_index at = n.first_token();
-    qualified_type self =
-        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
+    TokenIndex at = n.first_token();
+    QualifiedType self =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
     SynthesizedFunction sf;
     begin_synthesized(
         sf, f, returns,
-        qualified_type::make(type_table.pointer_to(self), cv_none));
-    qualified_type parameter =
+        QualifiedType::make(type_table.pointer_to(self), cv_none));
+    QualifiedType parameter =
         type_table.parameters(entity_table[f].type.unqualified())[0];
-    entity_index source = synthesized_variable(sf, parameter, true);
+    EntityIndex source = synthesized_variable(sf, parameter, true);
     bool move =
         type_table[parameter.unqualified()].kind == type::Kind::RvalueReference;
     OwnedArray<uint32_t> statements;
-    analysis_result r = implicit_assignment(c, n, source, move, statements);
-    if (r == analysis_result::WellFormed) {
+    AnalysisResult r = implicit_assignment(c, n, source, move, statements);
+    if (r == AnalysisResult::WellFormed) {
         /* return *this; */
         ExpressionMeaning object;
         r = this_object(at, object);
         InitializedValue value;
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             r = initialize_with(n, object, returns, InitForm::Copy).into(value);
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             statements.append(statement_node(
                 SemanticNode::Kind::return_statement, at, value.node));
     }
@@ -1038,22 +1038,22 @@ analysis_result semantic_analysis::implicit_assignment_body(
     return r;
 }
 
-analysis_result
-semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
-                                       entity_index source, bool move,
-                                       OwnedArray<uint32_t> &statements)
+AnalysisResult
+SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
+                                      EntityIndex source, bool move,
+                                      OwnedArray<uint32_t> &statements)
 {
-    token_index at = n.first_token();
-    OwnedArray<entity_index> order;
+    TokenIndex at = n.first_token();
+    OwnedArray<EntityIndex> order;
     construction_order(c, order);
-    for (entity_index e : order) {
+    for (EntityIndex e : order) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = constness::NotConstant;
         from.node = expression_node(SemanticNode::Kind::entity, from, at,
                                     source.index());
-        analysis_result r = analysis_result::WellFormed;
+        AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
@@ -1064,9 +1064,9 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
         VTRY_SET(r, subobject(at, e, object));
-        qualified_type type = entity_table[e].type;
+        QualifiedType type = entity_table[e].type;
         const struct type &record = type_table[type.unqualified()];
-        entity_index k = element_class(type);
+        EntityIndex k = element_class(type);
         if (record.kind == type::Kind::ClassType) {
             /* /13.1: as if by a call to operator= */
             if (assigned_bitwise(k) && empty_class(k))
@@ -1074,11 +1074,11 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
                 continue;
             ExpressionMeaning result;
             entity_table[k].assigned_by_implicit = true;
-            r = assignment_of(n, at, preprocessing_op_or_punc::EQUAL,
+            r = assignment_of(n, at, PreprocessingOpOrPunc::EQUAL,
                               SyntaxElement(), SyntaxElement(), object, from,
                               result);
             entity_table[k].assigned_by_implicit = false;
-            if (r != analysis_result::WellFormed)
+            if (r != AnalysisResult::WellFormed)
                 return r;
             /* the subobject's own operator=, as a qualified call: a
                virtual one is not dispatched to the complete object's
@@ -1091,15 +1091,15 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
             continue;
         }
         uint64_t bound = 0;
-        qualified_type et;
+        QualifiedType et;
         if (flattened_array(type, bound, et) &&
             type_table[et.unqualified()].kind == type::Kind::ClassType &&
             !assigned_bitwise(k)) {
             /* [class.copy.assign]/13.2: "if the subobject is an array, each
                element is assigned, in the manner appropriate to the element
                type"; an array of arrays' elements as one sequence */
-            qualified_type from_et = qualified_type::make(
-                et.unqualified(), et.cv() | from.type.cv());
+            QualifiedType from_et =
+                QualifiedType::make(et.unqualified(), et.cv() | from.type.cv());
             ValueCategory source_category = ValueCategory::Lvalue;
             if (move)
                 source_category = ValueCategory::Xvalue;
@@ -1108,7 +1108,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
             ExpressionMeaning from_element =
                 array_element_at_index(at, from.node, from_et, source_category);
             ExpressionMeaning result;
-            VTRY_SET(r, assignment_of(n, at, preprocessing_op_or_punc::EQUAL,
+            VTRY_SET(r, assignment_of(n, at, PreprocessingOpOrPunc::EQUAL,
                                       SyntaxElement(), SyntaxElement(),
                                       to_element, from_element, result));
             statements.append(array_loop_statement(
@@ -1127,7 +1127,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
         VTRY_SET(r, operand_value(n, from));
         statements.append(subobject_store(object, type, at, from.node));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

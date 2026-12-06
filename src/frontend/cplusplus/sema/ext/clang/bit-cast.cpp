@@ -121,8 +121,8 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
    pointer, vector and trivially copyable class types (a class's value is not
    folded).  [bit.cast]/3: a constant expression unless a type is a pointer
    type (among others); folded here for arithmetic types up to 64 bits */
-analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
-                                                  ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
+                                                ExpressionMeaning &m)
 {
     VTRY_VALUE(to, type_id(n[2]));
     VTRY(r, expression(n[4], m));
@@ -131,13 +131,13 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         return not_supported_because(
             n, "temp.dep.constexpr",
             "__builtin_bit_cast with a dependent type or operand");
-    to = qualified_type::make(to.unqualified(), cv_none);
+    to = QualifiedType::make(to.unqualified(), cv_none);
     bool pointer = is_pointer(to) || is_pointer(m.type);
     /* arithmetic types (__bf16 among them, which no arithmetic conversion
        takes), pointers, and [bit.cast]/1's trivially copyable classes */
-    const auto both = std::to_array<const qualified_type>({to, m.type});
+    const auto both = std::to_array<const QualifiedType>({to, m.type});
     for (size_t side = 0; side < 2; side++) {
-        qualified_type t = both[side];
+        QualifiedType t = both[side];
         /* [basic.types]/9: an array of trivially copyable
            elements is trivially copyable (std::bit_cast of a char array:
            V8's heap snapshot generator) */
@@ -196,7 +196,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     /* ([expr.prim]: the result is a prvalue, of an array operand too) */
     m.category = ValueCategory::Prvalue;
     converted(m, ConversionKind::BitCast);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

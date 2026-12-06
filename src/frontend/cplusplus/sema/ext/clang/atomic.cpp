@@ -34,8 +34,8 @@ namespace cplusplus
 /* [ext:clang_atomic] _Atomic(T): clang's rules, as for C (C23 6.7.3.5/3:
    "The type name in an atomic type specifier shall not refer to an array
    type, a function type, an atomic type, or a qualified type") */
-analysis_result semantic_analysis::clang_atomic_type(SyntaxRef n,
-                                                     qualified_type &type)
+AnalysisResult SemanticAnalysis::clang_atomic_type(SyntaxRef n,
+                                                   QualifiedType &type)
 {
     VTRY_VALUE(value, type_id(n[2]));
     type::Kind k = type_table[value.unqualified()].kind;
@@ -47,14 +47,14 @@ analysis_result semantic_analysis::clang_atomic_type(SyntaxRef n,
                           "reference, atomic or qualified type",
                           "ext.clang");
     VTRY(r2, atomic_value_check(n, value));
-    type = qualified_type::make(type_table.atomic_of(value), cv_none);
-    return analysis_result::WellFormed;
+    type = QualifiedType::make(type_table.atomic_of(value), cv_none);
+    return AnalysisResult::WellFormed;
 }
 
 /* clang: "_Atomic cannot be applied to type 'S' which is not trivially
    copyable"; an atomic _BitInt is not analysed */
-analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
-                                                      qualified_type value)
+AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
+                                                    QualifiedType value)
 {
     const struct type &record = type_table[value.unqualified()];
     /* (clang's rules for an atomic _BitInt, by its width, are not
@@ -63,7 +63,7 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
         return not_supported_because(n, "ext.clang",
                                      "_Atomic of a _BitInt type");
     if (record.kind != type::Kind::ClassType)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     bool known = true;
     bool copyable = class_trivially_copyable(record.entity, known);
     if (!known)
@@ -75,7 +75,7 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
                           "_Atomic cannot be applied to a type which is not "
                           "trivially copyable",
                           "ext.clang");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:clang_atomic] the class value type of an atomic object that the
@@ -83,12 +83,12 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
    compare-exchange) with one instruction: a trivially copyable class
    (atomic_value_check) of 1, 2, 4 or 8 bytes; else 0.  Such an object is
    not read or assigned implicitly. */
-type_index semantic_analysis::atomic_class_value_type(qualified_type t) const
+TypeIndex SemanticAnalysis::atomic_class_value_type(QualifiedType t) const
 {
     const struct type &atomic = type_table[t.unqualified()];
     if (atomic.kind != type::Kind::Atomic)
         return 0;
-    qualified_type value = atomic.operand;
+    QualifiedType value = atomic.operand;
     if (type_table[value.unqualified()].kind != type::Kind::ClassType)
         return 0;
     uint64_t size = size_of_type(value);
@@ -100,12 +100,12 @@ type_index semantic_analysis::atomic_class_value_type(qualified_type t) const
 /* [ext:clang_atomic] the value types whose atomic objects analysis reads
    and writes: those the code generator does with one instruction (C's
    front end calls the others "wide", through libatomic) */
-type_index semantic_analysis::atomic_value_type(qualified_type t) const
+TypeIndex SemanticAnalysis::atomic_value_type(QualifiedType t) const
 {
     const struct type &atomic = type_table[t.unqualified()];
     if (atomic.kind != type::Kind::Atomic)
         return 0;
-    qualified_type value = atomic.operand;
+    QualifiedType value = atomic.operand;
     /* (float and double too, which C's code generator loads, stores,
        exchanges and assigns as integers of their size: std::atomic<double>;
        the fetch builtins refuse them, library-builtins.cpp) */

@@ -137,7 +137,7 @@ void SourceFile::index_lines()
     }
 }
 
-void SourceFile::add_line_directive(source_location next_line, uint32_t line,
+void SourceFile::add_line_directive(SourceLocation next_line, uint32_t line,
                                     const char *presumed_name, size_t length)
 {
     uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
@@ -163,7 +163,7 @@ void SourceFile::add_line_directive(source_location next_line, uint32_t line,
  * as specified by the digit sequence" and [cpp.line]/4 "the presumed name of
  * the source file".
  */
-SourcePosition SourceFile::position(source_location location) const
+SourcePosition SourceFile::position(SourceLocation location) const
 {
     uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
     while (hi - lo > 1) {
@@ -199,8 +199,8 @@ namespace
 /* while a file's lexer runs, the locations it issues are offsets in it */
 struct LexingIn {
     DiagnosticConsumer &diagnostics;
-    source_location saved;
-    LexingIn(DiagnosticConsumer &d, source_location base)
+    SourceLocation saved;
+    LexingIn(DiagnosticConsumer &d, SourceLocation base)
         : diagnostics(d), saved(d.location_base)
     {
         diagnostics.location_base = base;
@@ -312,7 +312,7 @@ PreprocessingToken SourceFiles::next(Entry &e, bool header_name_permitted)
     return t;
 }
 
-void SourceFiles::mark_system_header(source_location location, bool system)
+void SourceFiles::mark_system_header(SourceLocation location, bool system)
 {
     SystemMarker m;
     m.from = location;
@@ -320,7 +320,7 @@ void SourceFiles::mark_system_header(source_location location, bool system)
     system_markers.append(m);
 }
 
-bool SourceFiles::in_system_header(source_location location) const
+bool SourceFiles::in_system_header(SourceLocation location) const
 {
     const Entry *e = find(location);
     if (!e)
@@ -333,7 +333,7 @@ bool SourceFiles::in_system_header(source_location location) const
     return e->system_header;
 }
 
-const SourceFiles::Entry *SourceFiles::find(source_location location) const
+const SourceFiles::Entry *SourceFiles::find(SourceLocation location) const
 {
     size_t lo = 0, hi = bases.size();
     if (!hi || location < bases[0])
@@ -353,13 +353,13 @@ const SourceFiles::Entry *SourceFiles::find(source_location location) const
     return &files[lo];
 }
 
-bool SourceFiles::is_scratch(source_location location) const
+bool SourceFiles::is_scratch(SourceLocation location) const
 {
     const Entry *e = find(location);
     return e && e->scratch;
 }
 
-SourcePosition SourceFiles::position(source_location location) const
+SourcePosition SourceFiles::position(SourceLocation location) const
 {
     const Entry *e = find(location);
     if (!e)
@@ -367,7 +367,7 @@ SourcePosition SourceFiles::position(source_location location) const
     return e->file.position(location - e->base);
 }
 
-source_location
+SourceLocation
 SourceFiles::first_character(const PreprocessingToken &token) const
 {
     const Entry *e = find(token.location);

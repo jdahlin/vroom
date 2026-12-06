@@ -17,7 +17,7 @@
 namespace cplusplus
 {
 
-bool semantic_analysis::is_va_list(qualified_type t, Qualifiers &cv) const
+bool SemanticAnalysis::is_va_list(QualifiedType t, Qualifiers &cv) const
 {
     cv = t.cv();
     if (fundamental_of(t) == FundamentalType::builtin_va_list)
@@ -33,9 +33,9 @@ bool semantic_analysis::is_va_list(qualified_type t, Qualifiers &cv) const
 
 /* [expr.call]/12 whether an argument of the unqualified type t passed for an
    ellipsis arrives as a t: va_arg may read it as that type */
-analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
-                                                         qualified_type t,
-                                                         bool &kept)
+AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
+                                                       QualifiedType t,
+                                                       bool &kept)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const struct type &record = type_table[t.unqualified()];
@@ -47,7 +47,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
         bool known = false;
         kept = class_trivially_copyable(record.entity, known) && known &&
                passable_through_ellipsis(record.entity);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
            f == FundamentalType::double_ || f == FundamentalType::long_double ||
            (fundamental_type_is_integral(f) && f != FundamentalType::bool_ &&
             fundamental_type_width(b, f) >= b.int_width);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:gnu_va_arg] a prvalue of the type-id's type read from the va_list,
@@ -67,7 +67,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
    ellipsis_argument passes ([expr.call]/12: trivially copyable, passed as
    a parameter of that type), an enumeration of at least int's width and a
    pointer to member are read as passed */
-analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
 {
     ExpressionMeaning list;
     VTRY(r, expression(n[2], list));
@@ -91,7 +91,7 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
     if (list_cv.has(cv_const))
         return ill_formed(n, "the va_list of va_arg shall not be const",
                           "ext.gnu");
-    t = qualified_type::make(t.unqualified(), cv_none);
+    t = QualifiedType::make(t.unqualified(), cv_none);
     bool kept = false;
     VTRY_SET(r, read_through_ellipsis(n, t, kept));
     if (!kept)
@@ -103,7 +103,7 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
     m.evaluation = constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::va_arg_, m, n.first_token(),
                              list.node);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

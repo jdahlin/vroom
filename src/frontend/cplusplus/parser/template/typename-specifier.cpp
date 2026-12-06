@@ -19,14 +19,14 @@
 namespace cplusplus
 {
 
-node_index Parser::typename_specifier()
+NodeIndex Parser::typename_specifier()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* typename */
     ScopeIndex scope = 0;
     bool known = false;
-    node_index qualifier = nested_name_specifier(&scope, &known);
+    NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!qualifier) {
@@ -37,12 +37,12 @@ node_index Parser::typename_specifier()
             return beyond_this_step();
         return expected("a nested-name-specifier after typename", "temp.res");
     }
-    bool template_keyword = accept(standard_keyword::template_);
+    bool template_keyword = accept(StandardKeyword::template_);
     if (!at_identifier())
         return expected("an identifier after the nested-name-specifier",
                         "temp.res");
     size_t name_mark = begin_node();
-    token_index name_first = position;
+    TokenIndex name_first = position;
     add_token();
     /* a < after a name the parser can look up begins a
        template-argument-list when the name is a template's; after a
@@ -54,16 +54,15 @@ node_index Parser::typename_specifier()
     ScopeIndex region = 0;
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
-    if (!arguments && at(preprocessing_op_or_punc::LESS)) {
+    if (!arguments && at(PreprocessingOpOrPunc::LESS)) {
         if (!known)
             return violates("template before a dependent template-name",
                             "temp.names", name_first);
         arguments = is_template_kind(
             names.lookup_qualified(scope, tokens.identifier(name_first)));
     }
-    if (arguments && at(preprocessing_op_or_punc::LESS)) {
-        template_id_rest(name_mark, name_first,
-                         syntax_kind::simple_template_id);
+    if (arguments && at(PreprocessingOpOrPunc::LESS)) {
+        template_id_rest(name_mark, name_first, SyntaxKind::simple_template_id);
         if (failed())
             return 0;
     } else if (template_keyword) {
@@ -73,7 +72,7 @@ node_index Parser::typename_specifier()
        as what follows is concerned */
     names.dependent_found++;
     last_type_region = region;
-    return finish_node(syntax_kind::typename_specifier, mark, first);
+    return finish_node(SyntaxKind::typename_specifier, mark, first);
 }
 
 } // namespace cplusplus

@@ -59,13 +59,13 @@ VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
  * Diagnostics are at `at` plus the offset in the spelling.
  */
 Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
-                                    source_location at, EncodingPrefix prefix)
+                                    SourceLocation at, EncodingPrefix prefix)
 {
     const ImplementationDefinedBehavior &b = behavior;
     DiagnosticConsumer &d = diagnostics;
     CChar c;
     size_t start = *i;
-    source_location here = at + static_cast<uint32_t>(start);
+    SourceLocation here = at + static_cast<uint32_t>(start);
     auto first = static_cast<unsigned char>(s[start]);
 
     /* the rules for the character a universal-character-name designates
@@ -382,7 +382,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
                                       Token &out)
 {
     EncodingPrefix prefix = out.prefix;
-    source_location at = out.location;
+    SourceLocation at = out.location;
     size_t i = 0;
     while (i < length && spelling[i] != '\'')
         i++;

@@ -250,7 +250,7 @@ static int analyse_translation_unit(
     parse.debug_fallbacks = request.debug_fallbacks;
     if (request.speculation_limit)
         parse.speculation_limit = request.speculation_limit;
-    OwnedArray<node_index> prefix_nodes;
+    OwnedArray<NodeIndex> prefix_nodes;
     if (prefix)
         parse.prefix_declarations(&prefix_nodes);
     else
@@ -259,7 +259,7 @@ static int analyse_translation_unit(
         dump_parsing(request, tree, tokens, parse, out);
         return 0;
     }
-    semantic_analysis analysis(tree, tokens, parse, diagnostics);
+    SemanticAnalysis analysis(tree, tokens, parse, diagnostics);
     analysis.keep_instantiation_uses = request.has(DumpOutput::bindings);
     analysis.analyse_all_templates = analysis.keep_instantiation_uses;
     const char *path = o->path;
@@ -319,7 +319,7 @@ static int analyse_translation_unit(
         parse.translation_unit();
         syntax_ambient = ambient;
         analysis.tree_grew();
-        OwnedArray<node_index> all;
+        OwnedArray<NodeIndex> all;
         tree.declarations(&all);
         analysis.analyse_declarations(all.data() + prefix_nodes.size(),
                                       all.size() - prefix_nodes.size());

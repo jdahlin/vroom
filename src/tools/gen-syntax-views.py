@@ -774,7 +774,7 @@ def generate():
             w('    %s(V v) : SyntaxExtra<%s>(v.index())' % (t, t))
             w('    {')
             w('    }')
-        w('    static bool accepts(syntax_kind k);')
+        w('    static bool accepts(SyntaxKind k);')
         if sum_:
             w('    template <class F> decltype(auto) visit(F &&f) const;')
             w('    template <class T, class... M>')
@@ -797,11 +797,11 @@ def generate():
     # definitions
     for t in types:
         w('')
-        w('inline bool %s::accepts(syntax_kind k)' % t)
+        w('inline bool %s::accepts(SyntaxKind k)' % t)
         w('{')
         ks = sorted(kinds_of_type(t))
         if len(ks) == 1:
-            w('    return k == syntax_kind::%s;' % ks[0])
+            w('    return k == SyntaxKind::%s;' % ks[0])
         else:
             words = [0] * ((len(G.kinds) + 63) // 64)
             order = [k for k, _ in G.kinds]
@@ -825,7 +825,7 @@ def generate():
             w('{')
             w('    if (!*this)')
             w('        return {};')
-            cond = ' || '.join('is(syntax_kind::%s)' % k for k in own)
+            cond = ' || '.join('is(SyntaxKind::%s)' % k for k in own)
             w('    if (%s)' % cond)
             w('        return SyntaxRange<%s>(children(), size());' % nt_type[e])
             w('    return SyntaxRange<%s>(child());' % nt_type[e])
@@ -853,7 +853,7 @@ def generate():
     w('        return f(s);')
     w('    switch (s.kind()) {')
     for k, _ in G.kinds:
-        w('    case syntax_kind::%s:' % k)
+        w('    case SyntaxKind::%s:' % k)
         w('        if constexpr (syntax_converts<%s, S>)' % kind_type[k])
         within = sorted((x for x in sums if k in sums[x] and x != kind_type[k]),
                         key=lambda x: (len(sums[x]), x))
@@ -903,7 +903,7 @@ def generate():
     w('#ifdef SYNTAX_VIEWS_CONFORMANCE')
     w('/* per node kind, the kinds its productions allow as a child node')
     w('   ((unparsed) and (erroneous) anywhere) */')
-    w('static constexpr EnumArray<syntax_kind, uint64_t[%d]>' % words)
+    w('static constexpr EnumArray<SyntaxKind, uint64_t[%d]>' % words)
     w('    syntax_allowed_children = {{')
     for k, nt in G.kinds:
         allowed = {'unparsed', 'erroneous'}
@@ -931,7 +931,7 @@ def generate():
     w('    switch (n.kind()) {')
     for t in sorted(alternative_views):
         k = [k for k, v in kind_type.items() if v == t][0]
-        w('    case syntax_kind::%s:' % k)
+        w('    case SyntaxKind::%s:' % k)
         w('        return %s;' % ' || '.join('static_cast<bool>(%s(n))' % v['type'] for v in alternative_views[t]))
     w('    default:')
     w('        return true;')
@@ -992,8 +992,8 @@ def alternative_views_of(G, kind_type, nt_type):
                                        - G.member_kinds(b))
                         if G.member_kinds(b) and known:
                             # a child the parser puts here (KNOWN_CHILDREN)
-                            accepts = '[](syntax_kind k) { return %s::accepts(k) || %s; }' % (
-                                nt_type[b], ' || '.join('k == syntax_kind::%s' % x for x in known))
+                            accepts = '[](SyntaxKind k) { return %s::accepts(k) || %s; }' % (
+                                nt_type[b], ' || '.join('k == SyntaxKind::%s' % x for x in known))
                         elif G.member_kinds(b):
                             accepts = '&%s::accepts' % nt_type[b]
                         elif not G.derives_token(b):

@@ -37,10 +37,10 @@
  * the scope it is declared in, S1), a bit-precise integer (its width is in
  * the token, not the type).
  */
-static bool write_type_claim(const Types &table, qualified_type t,
+static bool write_type_claim(const Types &table, QualifiedType t,
                              common::Buffer *out);
 
-static bool write_type_claim_unqualified(const Types &table, type_index t,
+static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
                                          common::Buffer *out)
 {
     const type &record = table[t];
@@ -124,7 +124,7 @@ static bool write_type_claim_unqualified(const Types &table, type_index t,
     return true;
 }
 
-static bool write_type_claim(const Types &table, qualified_type t,
+static bool write_type_claim(const Types &table, QualifiedType t,
                              common::Buffer *out)
 {
     size_t size = out->n;
@@ -152,7 +152,7 @@ static bool write_type_claim(const Types &table, qualified_type t,
 
 /* the claim for an expression of type t and category c: what
    decltype((E)) is ([dcl.type.decltype]/1.5) */
-static bool write_expression_claim(const Types &table, qualified_type t,
+static bool write_expression_claim(const Types &table, QualifiedType t,
                                    ValueCategory c, common::Buffer *out)
 {
     size_t size = out->n;

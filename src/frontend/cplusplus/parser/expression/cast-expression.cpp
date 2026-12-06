@@ -17,7 +17,7 @@ namespace cplusplus
  * [dcl.ambig.res]/2's rule, ambiguity-resolution.cpp.  The first alternative
  * passes its unary-expression on.
  */
-node_index Parser::cast_expression()
+NodeIndex Parser::cast_expression()
 {
     /* as for assignment-expression: here for the casts and unary
        operators, which nest without one */
@@ -25,10 +25,10 @@ node_index Parser::cast_expression()
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;
-    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return unary_expression();
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     if (!parenthesized_type_id(true)) {
         if (failed())
             return 0;
@@ -36,12 +36,12 @@ node_index Parser::cast_expression()
     }
     /* (parenthesized_type_id leaves a '{' only for
        [ext:gnu_compound_literals]) */
-    if (at(preprocessing_op_or_punc::LEFT_BRACE))
+    if (at(PreprocessingOpOrPunc::LEFT_BRACE))
         return gnu_compound_literal(mark, first);
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::cast_expression, mark, first);
+    return finish_node(SyntaxKind::cast_expression, mark, first);
 }
 
 } // namespace cplusplus

@@ -21,15 +21,15 @@
 namespace cplusplus
 {
 
-node_index Parser::gnu_typeof_specifier()
+NodeIndex Parser::gnu_typeof_specifier()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
     FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* typeof */
-    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after typeof", "ext.gnu");
     if (!parenthesized_type_id(false)) {
         if (failed())
@@ -38,10 +38,10 @@ node_index Parser::gnu_typeof_specifier()
         expression();
         if (failed())
             return 0;
-        if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
             return expected("')' to close the operand of typeof", "ext.gnu");
     }
-    return finish_node(syntax_kind::gnu_typeof_specifier, mark, first);
+    return finish_node(SyntaxKind::gnu_typeof_specifier, mark, first);
 }
 
 } // namespace cplusplus

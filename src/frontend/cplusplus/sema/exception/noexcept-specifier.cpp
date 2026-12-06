@@ -28,14 +28,14 @@ namespace cplusplus
  * /5: noexcept(true) is a non-throwing exception specification, and with
  * -fno-exceptions nothing analysis generates depends on it but the type.
  */
-analysis_result semantic_analysis::noexcept_specifier(NoexceptSpecifier n,
-                                                      bool member,
-                                                      bool &non_throwing)
+AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
+                                                    bool member,
+                                                    bool &non_throwing)
 {
     non_throwing = true;
     if (n.size() == 1 || n.size() == 3)
         /* noexcept, throw ( ) */
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     if (n.size() != 4)
         return not_supported_because(
             n, "except.spec", "a noexcept-specifier of unexpected shape");
@@ -60,16 +60,16 @@ analysis_result semantic_analysis::noexcept_specifier(NoexceptSpecifier n,
                           "expression of type bool",
                           "except.spec");
     non_throwing = value;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* whether the noexcept-specifier n of a member function names the class
    being defined, which is incomplete until its closing } */
-bool semantic_analysis::noexcept_needs_complete_class(SyntaxRef n)
+bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
     if (!defining_class || entity_table[defining_class].details().size)
         return false;
-    for (token_index t = n.first_token(); t < n.end_token(); t++) {
+    for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         LookupResult found =
@@ -80,43 +80,40 @@ bool semantic_analysis::noexcept_needs_complete_class(SyntaxRef n)
     return false;
 }
 
-bool semantic_analysis::noexcept_needs_itself(token_index first,
-                                              token_index end,
-                                              uint32_t name) const
+bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
+                                             uint32_t name) const
 {
-    auto is_name = [&](token_index t) {
+    auto is_name = [&](TokenIndex t) {
         return tokens[t].kind == TokenKind::Identifier &&
                tokens.identifier(t) == name;
     };
-    auto is_op = [&](token_index t, preprocessing_op_or_punc op) {
+    auto is_op = [&](TokenIndex t, PreprocessingOpOrPunc op) {
         return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
     };
-    auto is_noexcept = [&](token_index t) {
+    auto is_noexcept = [&](TokenIndex t) {
         return tokens[t].kind == TokenKind::keyword &&
                syntax_parser.keyword_of(tokens[t]) ==
-                   standard_keyword::noexcept_;
+                   StandardKeyword::noexcept_;
     };
-    for (token_index t = first; t + 1 < end; t++) {
+    for (TokenIndex t = first; t + 1 < end; t++) {
         if (!is_noexcept(t) ||
-            !is_op(t + 1, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            !is_op(t + 1, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             continue;
         /* within this noexcept's parentheses: another noexcept, then
            N<N> */
         int depth = 0;
         bool asks = false;
-        for (token_index u = t + 1; u < end; u++) {
-            if (is_op(u, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        for (TokenIndex u = t + 1; u < end; u++) {
+            if (is_op(u, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                 depth++;
-            if (is_op(u, preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
-                !--depth)
+            if (is_op(u, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) && !--depth)
                 break;
             if (is_noexcept(u))
                 asks = true;
             if (asks && u + 3 < end && is_name(u) &&
-                is_op(u + 1, preprocessing_op_or_punc::LESS) &&
-                is_name(u + 2) &&
-                is_op(u + 3, preprocessing_op_or_punc::GREATER))
+                is_op(u + 1, PreprocessingOpOrPunc::LESS) && is_name(u + 2) &&
+                is_op(u + 3, PreprocessingOpOrPunc::GREATER))
                 return true;
         }
     }
@@ -128,9 +125,9 @@ bool semantic_analysis::noexcept_needs_itself(token_index first,
  * that name c, analysed with c complete: each function's type then says
  * whether it is non-throwing ([except.spec]/1).
  */
-analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
+AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
 {
-    analysis_result result = analysis_result::WellFormed;
+    AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<PendingNoexcept> kept;
     if (defining_class && defining_class != c &&
         entity_table[defining_class].kind == entity::Kind::ClassType &&
@@ -150,13 +147,13 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
         bool specialization = bool(entity_table[c].instantiation);
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
-        analysis_result r = analysis_result::WellFormed;
+        AnalysisResult r = AnalysisResult::WellFormed;
         {
-            scoped_value in_class(current_scope, c);
+            ScopedValue in_class(current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
             r = noexcept_specifier(p.specifier, false, non_throwing);
         }
-        if (specialization && r != analysis_result::WellFormed) {
+        if (specialization && r != AnalysisResult::WellFormed) {
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);
             entity_table[p.function].exceptions.allows =
@@ -164,7 +161,7 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
             continue;
         }
         result = worse(result, r);
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             continue;
         entity &f = entity_table[p.function];
         if (non_throwing)
@@ -174,14 +171,14 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
         if (!non_throwing)
             continue;
         const struct type old = type_table[f.type.unqualified()];
-        OwnedArray<qualified_type> parameters;
+        OwnedArray<QualifiedType> parameters;
         for (uint32_t i = 0; i < old.parameter_count; i++)
             parameters.append(type_table.parameters(f.type.unqualified())[i]);
-        type_index changed = type_table.function(
+        TypeIndex changed = type_table.function(
             old.operand, {parameters.data(), parameters.size()}, old.variadic,
             true, old.function_cv, old.function_ref);
         entity_table[p.function].type =
-            qualified_type::make(changed, f.type.cv());
+            QualifiedType::make(changed, f.type.cv());
     }
     pending_noexcepts.clear();
     for (const PendingNoexcept &p : kept)
@@ -201,41 +198,41 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
 /* whether the identifier at t is followed by < or ::, a use of a name: a
    member that declares the name has it followed by something else (a
    primary template's declaration, an alias's =, a function's ( ...) */
-bool semantic_analysis::names_template_or_scope(token_index t) const
+bool SemanticAnalysis::names_template_or_scope(TokenIndex t) const
 {
     /* a name after = (a default argument or initializer) is a use: no
        declaration has it there */
     if (t > defining_members_first &&
         tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-            preprocessing_op_or_punc::EQUAL)
+            PreprocessingOpOrPunc::EQUAL)
         return true;
     /* [temp.local]/6: the name of a template-parameter in a member
        template's head (class _And = _And, typename T>) is no member */
     if (t > defining_members_first && t + 1 < defining_members_end &&
         tokens[t - 1].kind == TokenKind::keyword &&
-        (syntax_parser.keyword_of(tokens[t - 1]) == standard_keyword::class_ ||
+        (syntax_parser.keyword_of(tokens[t - 1]) == StandardKeyword::class_ ||
          syntax_parser.keyword_of(tokens[t - 1]) ==
-             standard_keyword::typename_) &&
+             StandardKeyword::typename_) &&
         tokens[t + 1].kind == TokenKind::OperatorOrPunctuator) {
-        preprocessing_op_or_punc next =
+        PreprocessingOpOrPunc next =
             preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc);
-        if (next == preprocessing_op_or_punc::EQUAL ||
-            next == preprocessing_op_or_punc::COMMA ||
-            next == preprocessing_op_or_punc::GREATER)
+        if (next == PreprocessingOpOrPunc::EQUAL ||
+            next == PreprocessingOpOrPunc::COMMA ||
+            next == PreprocessingOpOrPunc::GREATER)
             return true;
     }
     if (t + 1 >= defining_members_end ||
         tokens[t + 1].kind != TokenKind::OperatorOrPunctuator)
         return false;
-    preprocessing_op_or_punc op =
+    PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc);
-    return op == preprocessing_op_or_punc::LESS ||
-           op == preprocessing_op_or_punc::COLON_COLON;
+    return op == PreprocessingOpOrPunc::LESS ||
+           op == PreprocessingOpOrPunc::COLON_COLON;
 }
 
 /* the slot of name in member_name_counts (0 when made) */
-uint32_t &semantic_analysis::member_name_count(uint32_t name)
+uint32_t &SemanticAnalysis::member_name_count(uint32_t name)
 {
     MemberNameCounts &m = member_name_counts;
     if (2 * (m.used + 1) > m.names.size()) {
@@ -271,7 +268,7 @@ uint32_t &semantic_analysis::member_name_count(uint32_t name)
 
 /* how many identifiers of the members being defined are name and no use
    of it (names_template_or_scope) */
-uint32_t semantic_analysis::member_names_declaring(uint32_t name)
+uint32_t SemanticAnalysis::member_names_declaring(uint32_t name)
 {
     MemberNameCounts &m = member_name_counts;
     if (m.first != defining_members_first || m.end != defining_members_end) {
@@ -282,7 +279,7 @@ uint32_t semantic_analysis::member_names_declaring(uint32_t name)
             m.counts[i] = 0;
         }
         m.used = 0;
-        for (token_index u = defining_members_first; u < defining_members_end;
+        for (TokenIndex u = defining_members_first; u < defining_members_end;
              u++)
             if (tokens[u].kind == TokenKind::Identifier &&
                 !names_template_or_scope(u))
@@ -291,10 +288,10 @@ uint32_t semantic_analysis::member_names_declaring(uint32_t name)
     return member_name_count(name);
 }
 
-bool semantic_analysis::noexcept_names_later_member(SyntaxRef n)
+bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
 {
-    token_index first = n.first_token(), end = n.end_token();
-    for (token_index t = first; t < end; t++) {
+    TokenIndex first = n.first_token(), end = n.end_token();
+    for (TokenIndex t = first; t < end; t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         /* after ::, the name is looked up in that scope, not in ours
@@ -302,28 +299,28 @@ bool semantic_analysis::noexcept_names_later_member(SyntaxRef n)
         if (t > first &&
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                preprocessing_op_or_punc::COLON_COLON)
+                PreprocessingOpOrPunc::COLON_COLON)
             continue;
         /* ... and after . or ->, in the object's class (not this's) */
         if (t > first + 1 &&
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             (preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 preprocessing_op_or_punc::ARROW ||
+                 PreprocessingOpOrPunc::ARROW ||
              preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 preprocessing_op_or_punc::DOT) &&
-            syntax_parser.keyword_of(tokens[t - 2]) != standard_keyword::this_)
+                 PreprocessingOpOrPunc::DOT) &&
+            syntax_parser.keyword_of(tokens[t - 2]) != StandardKeyword::this_)
             continue;
         uint32_t name = tokens.identifier(t);
         /* (one outside the noexcept-specifier itself) */
         uint32_t declaring = member_names_declaring(name);
         if (!declaring)
             continue;
-        token_index from = first, to = end;
+        TokenIndex from = first, to = end;
         if (from < defining_members_first)
             from = defining_members_first;
         if (to > defining_members_end)
             to = defining_members_end;
-        for (token_index u = from; declaring && u < to; u++)
+        for (TokenIndex u = from; declaring && u < to; u++)
             if (tokens[u].kind == TokenKind::Identifier &&
                 tokens.identifier(u) == name && !names_template_or_scope(u))
                 declaring--;
@@ -373,15 +370,15 @@ bool semantic_analysis::noexcept_names_later_member(SyntaxRef n)
  * parameter-declaration-clause (a noexcept-specifier, a
  * trailing-return-type) finds them.
  */
-void semantic_analysis::open_parameter_scope()
+void SemanticAnalysis::open_parameter_scope()
 {
     open_parameter_scope(function_parameters, function_empty_pack);
 }
 
-bool semantic_analysis::names_earlier_parameter(
+bool SemanticAnalysis::names_earlier_parameter(
     SyntaxRef n, const OwnedArray<ParameterMeaning> &list)
 {
-    for (token_index t = n.first_token(); t < n.end_token(); t++) {
+    for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
@@ -398,16 +395,16 @@ bool semantic_analysis::names_earlier_parameter(
    names a parameter of type c, c&, c* or one of those with cv ([class.mem]/6:
    a complete-class context, which c's layout is needed for until its
    closing }) */
-bool semantic_analysis::names_parameter_of_class(SyntaxRef n, entity_index c)
+bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, EntityIndex c)
 {
-    for (token_index t = n.first_token(); t < n.end_token(); t++) {
+    for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
         for (const ParameterMeaning &p : function_parameters) {
             if (!p.id || tokens.identifier(p.id) != name)
                 continue;
-            type_index k = p.type.unqualified();
+            TypeIndex k = p.type.unqualified();
             while (type_table[k].kind == type::Kind::LvalueReference ||
                    type_table[k].kind == type::Kind::RvalueReference ||
                    type_table[k].kind == type::Kind::Pointer)
@@ -420,15 +417,15 @@ bool semantic_analysis::names_parameter_of_class(SyntaxRef n, entity_index c)
     return false;
 }
 
-void semantic_analysis::open_parameter_scope(
+void SemanticAnalysis::open_parameter_scope(
     const OwnedArray<ParameterMeaning> &list, uint32_t empty_pack)
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
     if (is_namespace(current_scope) && defining_class)
         current_scope = defining_class;
-    entity_index scope = open_scope(0, true);
-    OwnedArray<entity_index> pack;
+    EntityIndex scope = open_scope(0, true);
+    OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
         uint32_t name = parameter.pack_name;
@@ -436,7 +433,7 @@ void semantic_analysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        entity_index e = entity_table.make(entity::Kind::variable, name, scope);
+        EntityIndex e = entity_table.make(entity::Kind::variable, name, scope);
         entity_table[e].type = parameter.type;
         entity_table[e].automatic = true;
         if (parameter.pack_name) {
@@ -460,9 +457,9 @@ void semantic_analysis::open_parameter_scope(
  * not a definition's: the noexcept-specifier n names the parameters of
  * function_parameters, analysed in a scope of their own.
  */
-analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
-                                                            bool member,
-                                                            bool &non_throwing)
+AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
+                                                          bool member,
+                                                          bool &non_throwing)
 {
     /* [class.mem]/6: a member function template's noexcept-specifier,
        is analysed per specialization (taken as value-dependent), whose class is
@@ -470,18 +467,18 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
     if (member && n.size() == 4 && in_member_template_declarator == 1) {
         non_throwing = false;
         dependent_exception_specifications.append(n);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (member && in_member_template_declarator == 2)
         member = false;
     if (n.size() != 4)
         return noexcept_specifier(n, member, non_throwing);
-    scoped_value outer(current_scope);
+    ScopedValue outer(current_scope);
     /* a member's noexcept-specifier in a class defined outside its class
        template, whose current scope binds that definition's template
        parameters: the class's members are found */
     bool inside = false;
-    for (entity_index k = current_scope; k && !inside;
+    for (EntityIndex k = current_scope; k && !inside;
          k = entity_table[k].enclosing)
         inside = k == defining_class;
     if (member && defining_class && !inside &&
@@ -491,21 +488,21 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
        the end of the function-definition", so also in a member's
        noexcept-specifier */
-    scoped_value<qualified_type> self(declarator_this, declarator_this);
-    scoped_value<entity_index> around(function_state.this_class,
-                                      function_state.this_class);
-    entity_index member_of = 0;
+    ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+    ScopedValue<EntityIndex> around(function_state.this_class,
+                                    function_state.this_class);
+    EntityIndex member_of = 0;
     if (member && !function_state.active && !function_explicit_object)
         member_of = declarator_member_class(current_declaration, 0);
     if (member_of) {
         function_state.this_class = member_of;
         declarator_this =
-            qualified_type::make(type_table.pointer_to(qualified_type::make(
-                                     entity_table[member_of].type.unqualified(),
-                                     function_cv & (cv_const | cv_volatile))),
-                                 cv_none);
+            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                    entity_table[member_of].type.unqualified(),
+                                    function_cv & (cv_const | cv_volatile))),
+                                cv_none);
     }
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     bool friend_of_class =
         friend_declarator && defining_class &&
         !entity_table[defining_class].details().size &&
@@ -544,14 +541,14 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
  * equal lists.
  */
 ExceptionSpecification
-semantic_analysis::dynamic_exception_value(SyntaxRef n,
-                                           OwnedArray<uint32_t> &types)
+SemanticAnalysis::dynamic_exception_value(SyntaxRef n,
+                                          OwnedArray<uint32_t> &types)
 {
     ExceptionSpecification value;
     value.written = true;
     value.allows = ExceptionSpecification::Allowance::None;
     for (auto c : n.elements())
-        if (c.is(preprocessing_op_or_punc::ELLIPSIS))
+        if (c.is(PreprocessingOpOrPunc::ELLIPSIS))
             value.allows = ExceptionSpecification::Allowance::All;
     if (value.allows == ExceptionSpecification::Allowance::None &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus17)
@@ -583,9 +580,9 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
     return value;
 }
 
-type_index
-semantic_analysis::exception_type(const ExceptionSpecification &allowed,
-                                  uint32_t i) const
+TypeIndex
+SemanticAnalysis::exception_type(const ExceptionSpecification &allowed,
+                                 uint32_t i) const
 {
     return type_index_in(exception_types[allowed.first_type + i]);
 }
@@ -599,9 +596,9 @@ semantic_analysis::exception_type(const ExceptionSpecification &allowed,
  * (clang's: compatible with noexcept); /13 any other potentially-throwing.
  */
 ExceptionSpecification
-semantic_analysis::resolved_exceptions(ExceptionSpecification exceptions,
-                                       qualified_type type,
-                                       GnuFlags gnu_flags) const
+SemanticAnalysis::resolved_exceptions(ExceptionSpecification exceptions,
+                                      QualifiedType type,
+                                      GnuFlags gnu_flags) const
 {
     if (exceptions.allows != ExceptionSpecification::Allowance::Implicit)
         return exceptions;
@@ -615,8 +612,8 @@ semantic_analysis::resolved_exceptions(ExceptionSpecification exceptions,
 
 /* [except.spec]/4's "compatible": both allow every exception, both none, or
    both the same set of types */
-bool semantic_analysis::same_exceptions(ExceptionSpecification a,
-                                        ExceptionSpecification b) const
+bool SemanticAnalysis::same_exceptions(ExceptionSpecification a,
+                                       ExceptionSpecification b) const
 {
     if (a.allows != b.allows)
         return false;
@@ -633,12 +630,12 @@ bool semantic_analysis::same_exceptions(ExceptionSpecification a,
 
 /* whether the function template t's declaration has a noexcept-specifier
    left value-dependent */
-bool semantic_analysis::dependent_exception_specification(entity_index t) const
+bool SemanticAnalysis::dependent_exception_specification(EntityIndex t) const
 {
     for (uint32_t k = template_record(t).number(); k;
          k = templates_by_entity.after(k)) {
         const FunctionTemplate &f =
-            function_templates[template_ref::from_number(k)];
+            function_templates[TemplateRef::from_number(k)];
         if (!f.declaration)
             continue;
         auto d = f.declaration;

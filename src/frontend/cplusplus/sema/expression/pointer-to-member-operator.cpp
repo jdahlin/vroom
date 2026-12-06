@@ -20,8 +20,8 @@ namespace cplusplus
  * Both are analysed as the object's address converted to a pointer to T
  * ([conv.ptr]/3: the base class subobject) and the pointer to member.
  */
-analysis_result semantic_analysis::member_pointer_operator(
-    SyntaxRef n, token_index at, bool arrow, ExpressionMeaning &left,
+AnalysisResult SemanticAnalysis::member_pointer_operator(
+    SyntaxRef n, TokenIndex at, bool arrow, ExpressionMeaning &left,
     ExpressionMeaning &right, ExpressionMeaning &m)
 {
     VTRY(r, operand_value(n, right));
@@ -37,8 +37,8 @@ analysis_result semantic_analysis::member_pointer_operator(
                           "expr.mptr.oper");
     }
     const struct type pointer = type_table[right.type.unqualified()];
-    entity_index t = pointer.entity;
-    qualified_type member = pointer.operand;
+    EntityIndex t = pointer.entity;
+    QualifiedType member = pointer.operand;
     bool function =
         type_table[member.unqualified()].kind == type::Kind::Function;
     ExpressionMeaning object = left;
@@ -96,8 +96,8 @@ analysis_result semantic_analysis::member_pointer_operator(
             category = ValueCategory::Lvalue;
         address_of_glvalue(at, object);
     }
-    qualified_type pointee = type_table[object.type.unqualified()].operand;
-    entity_index u = type_table[pointee.unqualified()].entity;
+    QualifiedType pointee = type_table[object.type.unqualified()].operand;
+    EntityIndex u = type_table[pointee.unqualified()].entity;
     require_complete(t);
     require_complete(u);
     if (!entity_table[t].details().size || !entity_table[u].details().size)
@@ -114,8 +114,8 @@ analysis_result semantic_analysis::member_pointer_operator(
         VTRY_SET(r,
                  implicit_conversion(
                      n, object,
-                     qualified_type::make(
-                         type_table.pointer_to(qualified_type::make(
+                     QualifiedType::make(
+                         type_table.pointer_to(QualifiedType::make(
                              entity_table[t].type.unqualified(), pointee.cv())),
                          cv_none),
                      false));
@@ -151,14 +151,14 @@ analysis_result semantic_analysis::member_pointer_operator(
            type "cq2 vq2 T", the expression designates ... cq12 vq12 T",
            the union of the object's and the member's (a pointer to member
            never names a mutable member's mutability: Note 1) */
-        m.type = qualified_type::make(member.unqualified(),
-                                      member.cv() | pointee.cv());
+        m.type = QualifiedType::make(member.unqualified(),
+                                     member.cv() | pointee.cv());
         m.category = category;
     }
     m.evaluation = constness::Unknown;
     m.node = expression_node(SemanticNode::Kind::member_pointer_access, m, at,
                              object.node, right.node);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

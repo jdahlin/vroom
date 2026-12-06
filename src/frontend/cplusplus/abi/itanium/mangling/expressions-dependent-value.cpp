@@ -11,7 +11,7 @@ namespace cplusplus
 /* the <unresolved-qualifier-level>s of the namespaces written before a
    qualifier, s the innermost and dependent_value_namespaces of value their
    number (at least one): their <source-name>s, the outermost first */
-bool itanium_mangler::namespace_levels(entity_index s, uint64_t value)
+bool ItaniumMangler::namespace_levels(EntityIndex s, uint64_t value)
 {
     uint32_t depth = dependent_value_namespaces(value);
     if (!depth)
@@ -19,7 +19,7 @@ bool itanium_mangler::namespace_levels(entity_index s, uint64_t value)
     return namespace_levels_of(s, depth);
 }
 
-bool itanium_mangler::namespace_levels_of(entity_index s, uint32_t depth)
+bool ItaniumMangler::namespace_levels_of(EntityIndex s, uint32_t depth)
 {
     if (!depth || !s)
         return true;
@@ -39,7 +39,7 @@ bool itanium_mangler::namespace_levels_of(entity_index s, uint32_t depth)
  * Q<args>::name as written, Q unqualified; clang makes the qualifier
  * level no candidate, its template-args' types are as anywhere.
  */
-bool itanium_mangler::expression_of_dependent_value(entity_index d)
+bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
 {
     const entity &x = analysis.entity_table[d];
     if (!x.value)
@@ -92,7 +92,7 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
         for (uint32_t i = 0; i < x.member_count; i++) {
             /* (a class or alias template's name: its template template
                argument's form) */
-            if (entity_index t =
+            if (EntityIndex t =
                     analysis
                         .dependent_value_template_names[x.first_member + i]) {
                 if (!template_template_arg(t, 0))
@@ -112,7 +112,7 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
                <expression> ::= cl <expression>+ E
                <unresolved-name> ::= [gs] sr <unresolved-qualifier-level>+ E <base-unresolved-name>
          */
-        entity_index c = record(x.type).entity;
+        EntityIndex c = record(x.type).entity;
         enc.write(ItaniumOperator::cl_call);
         enc.write(Terminal::sr_unresolved_scope);
         if (!source_name(analysis.entity_table[c].name) ||
@@ -143,7 +143,7 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
         enc.write(Terminal::E_end);
         return source_name(x.name);
     }
-    entity_index q = record(x.type).entity;
+    EntityIndex q = record(x.type).entity;
     const entity &spec = analysis.entity_table[q];
     if (is(Form::VariableSpecialization) ||
         is(Form::NegatedVariableSpecialization)) {

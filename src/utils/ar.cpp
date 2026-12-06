@@ -299,7 +299,7 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
     while (ok && common::archive_member_next(&cursor, &member)) {
         if (member.kind != common::VarchiveMemberFile) {
             /* the symbol table, the names */
-        } else if (member.name_kind == common::VarchiveNameLong &&
+        } else if (member.NameKind == common::VarchiveNameLong &&
                    cursor.long_names) {
             utils::Member m = {.name = nullptr};
             VAUTOFREE char *nm = nullptr;

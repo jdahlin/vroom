@@ -32,23 +32,23 @@ namespace cplusplus
  * padding bits, with an initializer or attributes are not
  * analysed yet.
  */
-analysis_result semantic_analysis::member_bit_field(entity_index c,
-                                                    SyntaxRef declaration,
-                                                    SyntaxElement d,
-                                                    const Specified &s,
-                                                    Access access)
+AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
+                                                  SyntaxRef declaration,
+                                                  SyntaxElement d,
+                                                  const Specified &s,
+                                                  Access access)
 {
-    token_index id = 0;
+    TokenIndex id = 0;
     uint32_t k = 0;
     if (k < d.size() && d[k].is_token() && d[k].is_identifier())
         id = d[k++].token();
     SyntaxRef default_init = 0;
-    if (k + 3 == d.size() && d[k].is(preprocessing_op_or_punc::COLON) &&
-        d[k + 2].is(syntax_kind::brace_or_equal_initializer,
-                    syntax_kind::braced_init_list) &&
+    if (k + 3 == d.size() && d[k].is(PreprocessingOpOrPunc::COLON) &&
+        d[k + 2].is(SyntaxKind::brace_or_equal_initializer,
+                    SyntaxKind::braced_init_list) &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
         default_init = d[k + 2];
-    } else if (k + 2 != d.size() || !d[k].is(preprocessing_op_or_punc::COLON)) {
+    } else if (k + 2 != d.size() || !d[k].is(PreprocessingOpOrPunc::COLON)) {
         /* attributes, a brace-or-equal-initializer */
         return not_supported_because(
             d, "class.bit",
@@ -65,7 +65,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
             declaration, "class.bit",
             "a bit-field with no type or with a specifier such as static, "
             "constexpr, alignment or a GNU attribute");
-    qualified_type type = s.type;
+    QualifiedType type = s.type;
     const struct type record = type_table[type.unqualified()];
     /* [class.bit]/1: "A bit-field shall have integral or enumeration
        type"; an enumeration whose underlying type is not fixed yet (an
@@ -127,10 +127,10 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                                      "bits) or of unknown alignment");
     auto width = static_cast<uint64_t>(width_value);
     uint32_t name = 0;
-    entity_index hides;
+    EntityIndex hides;
     if (id) {
         name = tokens.identifier(id);
-        entity_index prior = entity_table.find(c, name);
+        EntityIndex prior = entity_table.find(c, name);
         /* [basic.lookup]/4: a data member hides a class or enumeration
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
@@ -143,7 +143,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                 declaration, "class.mem",
                 "a bit-field with the name of an earlier member");
     }
-    entity_index e = make_data_member(c, name, type);
+    EntityIndex e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
         entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
@@ -159,7 +159,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     if (name)
         entity_table.bind(c, name, e);
     last_declared = e;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

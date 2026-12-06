@@ -359,11 +359,11 @@ class OwnedBuffer
    unit and their lexers, which refer to each other) */
 /* placement in storage owned_objects allocated (the C++ runtime's operator
    new is not linked) */
-struct owned_placement {};
+struct OwnedPlacement {};
 
 } // namespace cplusplus
 
-inline void *operator new(size_t, cplusplus::owned_placement, void *p) noexcept
+inline void *operator new(size_t, cplusplus::OwnedPlacement, void *p) noexcept
 {
     return p;
 }
@@ -397,7 +397,7 @@ template <typename T, typename Index = size_t> class OwnedObjects
         if (!storage)
             common::out_of_memory();
         T *object =
-            new (owned_placement{}, storage) T(static_cast<A &&>(arguments)...);
+            new (OwnedPlacement{}, storage) T(static_cast<A &&>(arguments)...);
         pointers.append(object);
         return *object;
     }

@@ -62,77 +62,75 @@ bool dump_parsing_selftest(common::Buffer *out)
         DeclaredNames names;
         const uint32_t N = 1, T = 2, x = 3, M = 4;
         ok &= parsing_check(
-            out, names.lookup_unqualified(T) == name_kind::NotDeclared,
+            out, names.lookup_unqualified(T) == NameKind::NotDeclared,
             "an undeclared name");
-        names.declare(T, name_kind::TypeName);
+        names.declare(T, NameKind::TypeName);
         ScopeIndex n = names.enter_namespace(N, false);
         ok &= parsing_check(out,
-                            names.lookup_unqualified(T) == name_kind::TypeName,
+                            names.lookup_unqualified(T) == NameKind::TypeName,
                             "[basic.lookup.unqual]/1: the enclosing namespace");
-        names.declare(T, name_kind::Other);
-        names.declare(x, name_kind::Other);
-        ok &=
-            parsing_check(out, names.lookup_unqualified(T) == name_kind::Other,
-                          "the innermost declaration is found first");
+        names.declare(T, NameKind::Other);
+        names.declare(x, NameKind::Other);
+        ok &= parsing_check(out, names.lookup_unqualified(T) == NameKind::Other,
+                            "the innermost declaration is found first");
         ScopeIndex m = names.enter_namespace(M, false);
         names.leave();
         names.enter(ScopeKind::Block);
-        names.declare(x, name_kind::TypeName);
+        names.declare(x, NameKind::TypeName);
         ok &= parsing_check(out,
-                            names.lookup_unqualified(x) == name_kind::TypeName,
+                            names.lookup_unqualified(x) == NameKind::TypeName,
                             "a block's declaration");
         names.leave();
-        ok &=
-            parsing_check(out, names.lookup_unqualified(x) == name_kind::Other,
-                          "leaving a block ends its declarations");
+        ok &= parsing_check(out, names.lookup_unqualified(x) == NameKind::Other,
+                            "leaving a block ends its declarations");
         names.leave();
         ok &= parsing_check(out,
                             names.current() == DeclaredNames::global_namespace,
                             "back in the global namespace");
         ok &= parsing_check(out,
-                            names.lookup_unqualified(T) == name_kind::TypeName,
+                            names.lookup_unqualified(T) == NameKind::TypeName,
                             "the global declaration again");
         ok &= parsing_check(
-            out, names.lookup_unqualified(x) == name_kind::NotDeclared,
+            out, names.lookup_unqualified(x) == NameKind::NotDeclared,
             "a namespace's member is not found outside it");
         ScopeIndex found = 0;
         ok &= parsing_check(
             out,
             names.lookup_qualified(DeclaredNames::global_namespace, N, found) ==
-                    name_kind::NamespaceName &&
+                    NameKind::NamespaceName &&
                 found == n,
             "[basic.lookup.qual]/1: a namespace-name and its region");
         ok &=
-            parsing_check(out, names.lookup_qualified(n, x) == name_kind::Other,
+            parsing_check(out, names.lookup_qualified(n, x) == NameKind::Other,
                           "a qualified member");
         ok &= parsing_check(out,
                             names.lookup_qualified(n, M, found) ==
-                                    name_kind::NamespaceName &&
+                                    NameKind::NamespaceName &&
                                 found == m,
                             "a nested namespace");
         ok &= parsing_check(out, names.enter_namespace(N, false) == n,
                             "[namespace.def]/2: the namespace is extended");
         ok &= parsing_check(
-            out, names.lookup_unqualified(x) == name_kind::Other,
+            out, names.lookup_unqualified(x) == NameKind::Other,
             "the extended namespace has the first part's members");
         names.leave();
         ok &= parsing_check(out,
                             names.lookups.size() == 11 &&
-                                names.lookups[1].found == name_kind::TypeName &&
+                                names.lookups[1].found == NameKind::TypeName &&
                                 !names.lookups[1].qualified &&
                                 names.lookups[8].qualified,
                             "every lookup is recorded");
     }
     {
         SyntaxTree tree;
-        node_index a = tree.make(syntax_kind::unparsed, {}, 0, token_index{2});
+        NodeIndex a = tree.make(SyntaxKind::unparsed, {}, 0, TokenIndex{2});
         size_t size = tree.size();
-        node_index b = tree.make(syntax_kind::unparsed, {}, token_index{2},
-                                 token_index{3});
+        NodeIndex b =
+            tree.make(SyntaxKind::unparsed, {}, TokenIndex{2}, TokenIndex{3});
         SyntaxChild both[] = {SyntaxChild::node(a), SyntaxChild::node(b),
-                              SyntaxChild::token(token_index{3})};
-        node_index seq = tree.make(syntax_kind::declaration_seq, {both, 3}, 0,
-                                   token_index{4});
+                              SyntaxChild::token(TokenIndex{3})};
+        NodeIndex seq =
+            tree.make(SyntaxKind::declaration_seq, {both, 3}, 0, TokenIndex{4});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -140,16 +138,16 @@ bool dump_parsing_selftest(common::Buffer *out)
                                 tree.children(seq)[2].is_token() &&
                                 tree.children(seq)[2].index() == 3,
                             "a node's children");
-        ok &= parsing_check(out, tree.count(syntax_kind::unparsed) == 2,
+        ok &= parsing_check(out, tree.count(SyntaxKind::unparsed) == 2,
                             "nodes are counted by kind");
         tree.truncate(size);
         ok &= parsing_check(out,
                             tree.size() == size &&
-                                tree.count(syntax_kind::unparsed) == 1 &&
-                                tree.count(syntax_kind::declaration_seq) == 0,
+                                tree.count(SyntaxKind::unparsed) == 1 &&
+                                tree.count(SyntaxKind::declaration_seq) == 0,
                             "truncate takes back the nodes of a failed parse");
-        node_index c = tree.make(syntax_kind::declaration_seq, {both, 1}, 0,
-                                 token_index{2});
+        NodeIndex c =
+            tree.make(SyntaxKind::declaration_seq, {both, 1}, 0, TokenIndex{2});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,
@@ -159,10 +157,10 @@ bool dump_parsing_selftest(common::Buffer *out)
 }
 
 /* the tokens [first, end) as they are spelled, a space after each */
-static void dump_spelled_tokens(TokenStream &tokens, token_index first,
-                                token_index end, common::Buffer *out)
+static void dump_spelled_tokens(TokenStream &tokens, TokenIndex first,
+                                TokenIndex end, common::Buffer *out)
 {
-    for (token_index t = first; t < end; t++) {
+    for (TokenIndex t = first; t < end; t++) {
         tokens.spelling(t, out);
         common::buffer_append(out, " ", 1);
     }
@@ -183,36 +181,35 @@ static void dump_spelled_tokens(TokenStream &tokens, token_index first,
  * their own parentheses would say nothing.
  */
 static void dump_parenthesized(const SyntaxTree &tree, TokenStream &tokens,
-                               node_index root, common::Buffer *out)
+                               NodeIndex root, common::Buffer *out)
 {
     /* the nodes being written, outermost first (a chain of a thousand
        additions is a thousand nodes deep: no recursion) */
     struct Level {
-        node_index node;
+        NodeIndex node;
         uint32_t next_child;
         bool parentheses;
     };
     OwnedArray<Level> path;
-    token_index split_written = token_index{UINT32_MAX};
-    auto enter = [&](node_index n) {
+    TokenIndex split_written = TokenIndex{UINT32_MAX};
+    auto enter = [&](NodeIndex n) {
         const SyntaxNode &s = tree[n];
-        if (s.kind == syntax_kind::decltype_specifier ||
-            s.kind == syntax_kind::unparsed ||
-            s.kind == syntax_kind::erroneous) {
+        if (s.kind == SyntaxKind::decltype_specifier ||
+            s.kind == SyntaxKind::unparsed || s.kind == SyntaxKind::erroneous) {
             dump_spelled_tokens(tokens, s.first_token, s.end_token, out);
             return;
         }
         bool parentheses = syntax_kind_is_expression(s.kind) &&
-                           s.kind != syntax_kind::qualified_id &&
-                           s.kind != syntax_kind::primary_expression;
-        if (s.kind == syntax_kind::postfix_expression && s.child_count) {
+                           s.kind != SyntaxKind::qualified_id &&
+                           s.kind != SyntaxKind::primary_expression;
+        if (s.kind == SyntaxKind::postfix_expression && s.child_count) {
             SyntaxChild last = tree.children(n)[s.child_count - 1];
             if (last.is_token() &&
-                tokens[token_index{last.index()}].kind ==
+                tokens[TokenIndex{last.index()}].kind ==
                     TokenKind::OperatorOrPunctuator &&
                 preprocessing_op_or_punc_primary(
-                    tokens[token_index{last.index()}].op_or_punc) ==
-                    preprocessing_op_or_punc::RIGHT_PARENTHESIS)
+                    tokens[TokenIndex{last.index()}].op_or_punc) ==
+                    PreprocessingOpOrPunc::RIGHT_PARENTHESIS)
                 parentheses = false;
         }
         if (parentheses)
@@ -230,22 +227,22 @@ static void dump_parenthesized(const SyntaxTree &tree, TokenStream &tokens,
             continue;
         }
         SyntaxChild c = tree.children(top.node)[top.next_child++];
-        if (c.is_token() && tree.is_split(token_index{c.index()})) {
+        if (c.is_token() && tree.is_split(TokenIndex{c.index()})) {
             /* a split '>>': its first '>', then the rest */
-            if (split_written != token_index{c.index()}) {
+            if (split_written != TokenIndex{c.index()}) {
                 common::buffer_append(out, "> ", 2);
-                split_written = token_index{c.index()};
+                split_written = TokenIndex{c.index()};
             } else {
                 OwnedBuffer spelling;
-                tokens.spelling(token_index{c.index()}, spelling.get());
+                tokens.spelling(TokenIndex{c.index()}, spelling.get());
                 common::buffer_append(out, spelling.data() + 1,
                                       spelling.size() - 1);
                 common::buffer_append(out, " ", 1);
-                split_written = token_index{UINT32_MAX};
+                split_written = TokenIndex{UINT32_MAX};
             }
         } else if (c.is_token())
-            dump_spelled_tokens(tokens, token_index{c.index()},
-                                token_index{c.index() + 1}, out);
+            dump_spelled_tokens(tokens, TokenIndex{c.index()},
+                                TokenIndex{c.index() + 1}, out);
         else
             enter(c.node());
     }
@@ -264,18 +261,18 @@ static void dump_parenthesized(const SyntaxTree &tree, TokenStream &tokens,
  * expression that gets no parentheses: there is nothing to check.
  */
 static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
-                                   node_index n, node_index declaration,
+                                   NodeIndex n, NodeIndex declaration,
                                    bool in_sequence, common::Buffer *out)
 {
     const SyntaxNode &s = tree[n];
     if (in_sequence) {
         declaration = n;
-        for (token_index t = s.first_token; t < s.end_token; t++)
+        for (TokenIndex t = s.first_token; t < s.end_token; t++)
             if (tokens.expansion(t))
                 return;
     }
     if (declaration && syntax_kind_is_expression(s.kind) &&
-        s.kind != syntax_kind::qualified_id) {
+        s.kind != SyntaxKind::qualified_id) {
         const SyntaxNode &d = tree[declaration];
         SourcePosition end = tokens.position(d.end_token - 1);
         uint32_t extent = tokens[d.end_token - 1].extent;
@@ -297,7 +294,7 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
         SyntaxChild c = tree.children(n)[i];
         if (!c.is_token())
             dump_expression_claims(tree, tokens, c.node(), declaration,
-                                   s.kind == syntax_kind::declaration_seq, out);
+                                   s.kind == SyntaxKind::declaration_seq, out);
     }
 }
 
@@ -313,13 +310,13 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
 {
     SyntaxContext context(tree, tokens, p);
     SyntaxScope scope(context);
-    OwnedArray<node_index> work;
+    OwnedArray<NodeIndex> work;
     if (tree.root)
         work.append(tree.root);
     while (!work.empty()) {
-        node_index n = work.back();
+        NodeIndex n = work.back();
         work.resize(work.size() - 1);
-        syntax_kind parent = tree[n].kind;
+        SyntaxKind parent = tree[n].kind;
         /* a node no alternative view of its kind reads */
         if (!syntax_alternative_matches(SyntaxRef(n))) {
             SourcePosition at = tokens.position(tree[n].first_token);
@@ -332,7 +329,7 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
             SyntaxChild c = tree.children(n)[i];
             if (c.is_token() || !c.index())
                 continue;
-            syntax_kind kind = tree[c.node()].kind;
+            SyntaxKind kind = tree[c.node()].kind;
             const char *why = "";
             if (!syntax_kind_in(kind, allowed))
                 why = "not-allowed";
@@ -356,8 +353,8 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
         tree.dump(tree.root, tokens, out);
     if (r.has(DumpOutput::expression_claims))
         dump_expression_claims(tree, tokens, tree.root, 0, false, out);
-    if (r.has(DumpOutput::declarator_claims))
-        declarator_claims(tree, tokens, p, out).write(SyntaxRef(tree.root));
+    if (r.has(DumpOutput::DeclaratorClaims))
+        DeclaratorClaims(tree, tokens, p, out).write(SyntaxRef(tree.root));
     if (r.has(DumpOutput::declarations)) {
         /* translation-unit: declaration-seq_opt; per declaration, whether
            it has an erroneous node, and whether a declaration in it was
@@ -367,25 +364,25 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
         /* a module unit's declarations: those of its global module
            fragment, its module-declaration, its purview and its private
            module fragment, in order */
-        OwnedArray<node_index> declarations;
+        OwnedArray<NodeIndex> declarations;
         tree.declarations(&declarations);
         {
-            for (node_index declaration : declarations) {
+            for (NodeIndex declaration : declarations) {
                 SyntaxChild c = SyntaxChild::node(declaration);
                 const SyntaxNode &d = tree[c.node()];
                 bool erroneous = false, fallback = false;
                 OwnedBuffer opaque;
-                if (d.kind == syntax_kind::unparsed)
+                if (d.kind == SyntaxKind::unparsed)
                     fallback = true;
-                OwnedArray<node_index> work;
+                OwnedArray<NodeIndex> work;
                 work.append(c.node());
                 while (!work.empty()) {
-                    node_index n = work.back();
+                    NodeIndex n = work.back();
                     work.resize(work.size() - 1);
                     const SyntaxNode &x = tree[n];
-                    if (x.kind == syntax_kind::erroneous)
+                    if (x.kind == SyntaxKind::erroneous)
                         erroneous = true;
-                    if (x.kind == syntax_kind::unparsed &&
+                    if (x.kind == SyntaxKind::unparsed &&
                         x.end_token > x.first_token) {
                         /* a part kept as tokens: where it starts, and where
                            its last token ends */
@@ -402,9 +399,9 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                         SyntaxChild y = tree.children(n)[k];
                         if (y.is_token())
                             continue;
-                        if (tree[y.node()].kind == syntax_kind::unparsed &&
-                            (x.kind == syntax_kind::declaration_seq ||
-                             x.kind == syntax_kind::linkage_specification))
+                        if (tree[y.node()].kind == SyntaxKind::unparsed &&
+                            (x.kind == SyntaxKind::declaration_seq ||
+                             x.kind == SyntaxKind::linkage_specification))
                             fallback = true;
                         work.append(y.node());
                     }
@@ -413,7 +410,7 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                 common::buffer_format_append(
                     out, "%s %s:%u:%u", syntax_kind_name(d.kind),
                     first.file_name, first.line, first.column);
-                token_index last = d.first_token;
+                TokenIndex last = d.first_token;
                 if (d.end_token > d.first_token)
                     last = d.end_token - 1;
                 SourcePosition end = tokens.position(last);

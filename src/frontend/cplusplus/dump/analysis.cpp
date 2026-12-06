@@ -33,21 +33,21 @@ bool dump_analysis_selftest(common::Buffer *out)
     bool ok = true;
     {
         Types t;
-        type_index i = t.fundamental(FundamentalType::int_);
-        type_index c = t.fundamental(FundamentalType::char_);
+        TypeIndex i = t.fundamental(FundamentalType::int_);
+        TypeIndex c = t.fundamental(FundamentalType::char_);
         ok &=
             analysis_check(out, i && c && i != c, "distinct fundamental types");
         ok &= analysis_check(out, t.fundamental(FundamentalType::int_) == i,
                              "a type made again is the same type");
-        qualified_type plain = qualified_type::make(i, cv_none);
-        qualified_type constant = qualified_type::make(i, cv_const);
+        QualifiedType plain = QualifiedType::make(i, cv_none);
+        QualifiedType constant = QualifiedType::make(i, cv_const);
         ok &= analysis_check(
             out,
             plain.unqualified() == constant.unqualified() &&
                 !(plain == constant) && constant.cv() == cv_const,
             "[basic.type.qualifier]/1: cv-qualified versions are "
             "distinct types of one record");
-        type_index p = t.pointer_to(plain), pc = t.pointer_to(constant);
+        TypeIndex p = t.pointer_to(plain), pc = t.pointer_to(constant);
         ok &= analysis_check(out, p != pc && t.pointer_to(plain) == p,
                              "int* and const int* differ");
         ok &= analysis_check(
@@ -59,8 +59,8 @@ bool dump_analysis_selftest(common::Buffer *out)
                                  t.array_of_unknown_bound_of(plain) !=
                                      t.array_of(plain, 0),
                              "[dcl.array]/1: arrays by bound");
-        qualified_type two[] = {plain, qualified_type::make(c, cv_none)};
-        type_index f = t.function(plain, {two, 2}, false);
+        QualifiedType two[] = {plain, QualifiedType::make(c, cv_none)};
+        TypeIndex f = t.function(plain, {two, 2}, false);
         ok &= analysis_check(
             out,
             t.function(plain, {two, 2}, false) == f &&
@@ -73,71 +73,70 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(type::Kind::ClassType, entity_index{1}) !=
-                    t.of_entity(type::Kind::ClassType, entity_index{2}) &&
-                t.of_entity(type::Kind::ClassType, entity_index{1}) !=
-                    t.of_entity(type::Kind::Enumeration, entity_index{1}),
+            t.of_entity(type::Kind::ClassType, EntityIndex{1}) !=
+                    t.of_entity(type::Kind::ClassType, EntityIndex{2}) &&
+                t.of_entity(type::Kind::ClassType, EntityIndex{1}) !=
+                    t.of_entity(type::Kind::Enumeration, EntityIndex{1}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
-                             t.pointer_to_member(entity_index{1}, plain) !=
-                                 t.pointer_to_member(entity_index{2}, plain),
+                             t.pointer_to_member(EntityIndex{1}, plain) !=
+                                 t.pointer_to_member(EntityIndex{2}, plain),
                              "[dcl.mptr]/1: pointers to members by class");
         /* enough types for the table to grow several times */
         size_t before = t.size();
-        qualified_type chain = plain;
+        QualifiedType chain = plain;
         for (int k = 0; k < 1000; k++)
-            chain = qualified_type::make(t.pointer_to(chain), cv_none);
+            chain = QualifiedType::make(t.pointer_to(chain), cv_none);
         ok &= analysis_check(out, t.size() == before + 999,
                              "p was the first of the chain");
-        qualified_type again = plain;
+        QualifiedType again = plain;
         for (int k = 0; k < 1000; k++)
-            again = qualified_type::make(t.pointer_to(again), cv_none);
+            again = QualifiedType::make(t.pointer_to(again), cv_none);
         ok &= analysis_check(out, again == chain && t.size() == before + 999,
                              "types are found again after the table grew");
     }
     {
         Entities e;
-        entity_index n = e.make(entity::Kind::NamespaceEntity, 7, 0);
-        entity_index x = e.make(entity::Kind::variable, 8, n);
+        EntityIndex n = e.make(entity::Kind::NamespaceEntity, 7, 0);
+        EntityIndex x = e.make(entity::Kind::variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
-        e.add_declaration(x, SyntaxRef(node_index(11)));
-        e.add_declaration(n, SyntaxRef(node_index(5)));
-        e.add_declaration(x, SyntaxRef(node_index(12)));
+        e.add_declaration(x, SyntaxRef(NodeIndex(11)));
+        e.add_declaration(n, SyntaxRef(NodeIndex(5)));
+        e.add_declaration(x, SyntaxRef(NodeIndex(12)));
         uint32_t first = e[x].first_declaration;
         ok &= analysis_check(
             out,
-            e.declaration(first).node == node_index(11) &&
+            e.declaration(first).node == NodeIndex(11) &&
                 e.declaration(e.declaration(first).next).node ==
-                    node_index(12) &&
+                    NodeIndex(12) &&
                 e[x].last_declaration == e.declaration(first).next &&
                 !e.declaration(e[x].last_declaration).next &&
-                e.declaration(e[n].first_declaration).node == node_index(5),
+                e.declaration(e[n].first_declaration).node == NodeIndex(5),
             "[basic.link]/1: an entity's declarations in order");
     }
     {
         /* the claims' encoding: what bench/cxx-sema.py has clang check */
         Types t;
-        qualified_type i =
-            qualified_type::make(t.fundamental(FundamentalType::int_), cv_none);
-        qualified_type c = qualified_type::make(
-            t.fundamental(FundamentalType::char_), cv_none);
-        qualified_type ci = qualified_type::make(i.unqualified(), cv_const);
-        qualified_type pci =
-            qualified_type::make(t.pointer_to(ci), cv_const | cv_volatile);
-        qualified_type a3 = qualified_type::make(t.array_of(pci, 3), cv_none);
-        qualified_type parameters[] = {c, i};
-        qualified_type f = qualified_type::make(
-            t.function(qualified_type::make(t.pointer_to(a3), cv_none),
+        QualifiedType i =
+            QualifiedType::make(t.fundamental(FundamentalType::int_), cv_none);
+        QualifiedType c =
+            QualifiedType::make(t.fundamental(FundamentalType::char_), cv_none);
+        QualifiedType ci = QualifiedType::make(i.unqualified(), cv_const);
+        QualifiedType pci =
+            QualifiedType::make(t.pointer_to(ci), cv_const | cv_volatile);
+        QualifiedType a3 = QualifiedType::make(t.array_of(pci, 3), cv_none);
+        QualifiedType parameters[] = {c, i};
+        QualifiedType f = QualifiedType::make(
+            t.function(QualifiedType::make(t.pointer_to(a3), cv_none),
                        {parameters, 2}, true),
             cv_none);
-        qualified_type g =
-            qualified_type::make(t.function(i, {}, true), cv_none);
-        qualified_type s = qualified_type::make(
-            t.of_entity(type::Kind::ClassType, entity_index{1}), cv_none);
+        QualifiedType g = QualifiedType::make(t.function(i, {}, true), cv_none);
+        QualifiedType s = QualifiedType::make(
+            t.of_entity(type::Kind::ClassType, EntityIndex{1}), cv_none);
         OwnedBuffer encoded;
-        auto claim = [&](qualified_type type, ValueCategory category,
+        auto claim = [&](QualifiedType type, ValueCategory category,
                          const char *expected) {
             encoded.clear();
             bool written =
@@ -166,7 +165,7 @@ bool dump_analysis_selftest(common::Buffer *out)
                     "...)>>");
         ok &=
             claim(g, ValueCategory::Prvalue, "::vcc_claim::function<int(...)>");
-        ok &= claim(qualified_type::make(t.pointer_to(s), cv_none),
+        ok &= claim(QualifiedType::make(t.pointer_to(s), cv_none),
                     ValueCategory::Prvalue, nullptr);
     }
     return ok;
@@ -184,7 +183,7 @@ bool dump_analysis_selftest(common::Buffer *out)
  * unknown bound).  A declaration with a token a macro made is left out: its
  * tokens are not at one place in the file.
  */
-static void dump_declaration_claims(const semantic_analysis &analysis,
+static void dump_declaration_claims(const SemanticAnalysis &analysis,
                                     const SyntaxTree &tree, TokenStream &tokens,
                                     common::Buffer *out)
 {
@@ -200,14 +199,14 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
             continue;
         const SyntaxNode &node = tree[d.declaration];
         bool from_macro = false;
-        for (token_index t = node.first_token; t < node.end_token; t++)
+        for (TokenIndex t = node.first_token; t < node.end_token; t++)
             if (tokens.expansion(t))
                 from_macro = true;
         claim.clear();
         if (from_macro ||
             !write_type_claim(analysis.type_table, d.type, claim.get()))
             continue;
-        token_index last = node.end_token - 1;
+        TokenIndex last = node.end_token - 1;
         auto body = d.declaration.function_definition().function_body();
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
@@ -240,7 +239,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
  * hexadecimal floating literal; false when there is none (a long double, an
  * infinity or a NaN, a pointer).
  */
-static bool dump_value_claim(const semantic_analysis &analysis,
+static bool dump_value_claim(const SemanticAnalysis &analysis,
                              const ImplementationDefinedBehavior &b,
                              const ExpressionMeaning &m, common::Buffer *out)
 {
@@ -278,7 +277,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
  * bench/cxx-sema.py checks as static_assert((E) == VALUE).  An expression
  * with a token a macro made, or one spelled over lines, is left out.
  */
-static void dump_type_claims(const semantic_analysis &analysis,
+static void dump_type_claims(const SemanticAnalysis &analysis,
                              const SyntaxTree &tree, TokenStream &tokens,
                              common::Buffer *out)
 {
@@ -297,18 +296,18 @@ static void dump_type_claims(const semantic_analysis &analysis,
         if (k == analysis.declarations.size())
             continue;
         j = k;
-        analysis_result result = analysis.declarations[j].result;
-        if (result != analysis_result::WellFormed &&
-            result != analysis_result::Unsupported)
+        AnalysisResult result = analysis.declarations[j].result;
+        if (result != AnalysisResult::WellFormed &&
+            result != AnalysisResult::Unsupported)
             continue;
-        token_index first = x.at.token(), end = x.at.token() + 1;
+        TokenIndex first = x.at.token(), end = x.at.token() + 1;
         if (!x.at.is_token()) {
             first = tree[x.at.index()].first_token;
             end = tree[x.at.index()].end_token;
         }
         bool from_macro = false;
         spelling.clear();
-        for (token_index t = first; t < end; t++) {
+        for (TokenIndex t = first; t < end; t++) {
             if (tokens.expansion(t))
                 from_macro = true;
             if (t > first)
@@ -324,11 +323,11 @@ static void dump_type_claims(const semantic_analysis &analysis,
              (GnuFlag::Noreturn | GnuFlag::Nothrow)))
             continue;
         claim.clear();
-        qualified_type claimed = x.meaning.type;
+        QualifiedType claimed = x.meaning.type;
         ValueCategory category = x.meaning.category;
         if (x.meaning.xvalue_lane) {
-            claimed = qualified_type::make(claimed.unqualified(),
-                                           x.meaning.xvalue_lane_cv);
+            claimed = QualifiedType::make(claimed.unqualified(),
+                                          x.meaning.xvalue_lane_cv);
             category = ValueCategory::Xvalue;
         }
         if (!write_expression_claim(analysis.type_table, claimed, category,
@@ -338,7 +337,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
             continue;
         /* just after the statement of a block the expression is in, or
            after its declaration */
-        token_index after = tree[x.declaration].end_token - 1;
+        TokenIndex after = tree[x.declaration].end_token - 1;
         if (x.place)
             after = x.place;
         if (tokens.expansion(after))
@@ -372,10 +371,10 @@ static void dump_type_claims(const semantic_analysis &analysis,
  * An entity whose symbol needs rules not written yet is "unsupported", a
  * tab and FILE:LINE:COLUMN of its name.
  */
-static void dump_symbols(const semantic_analysis &analysis, TokenStream &tokens,
+static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
                          common::Buffer *out)
 {
-    OwnedArray<entity_index> seen;
+    OwnedArray<EntityIndex> seen;
     OwnedBuffer symbol;
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
@@ -389,9 +388,9 @@ static void dump_symbols(const semantic_analysis &analysis, TokenStream &tokens,
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)
             if (a.node == d.outermost)
-                well_formed = a.result == analysis_result::WellFormed;
+                well_formed = a.result == AnalysisResult::WellFormed;
         bool again = false;
-        for (entity_index s : seen)
+        for (EntityIndex s : seen)
             if (s == d.entity)
                 again = true;
         if (!well_formed || again)
@@ -449,13 +448,13 @@ static void dump_symbols(const semantic_analysis &analysis, TokenStream &tokens,
  * declaration with a token a macro made is left out, and so is an entity
  * without a declared name (a namespace, a built-in function).
  */
-static void dump_lookup_claims(const semantic_analysis &analysis,
+static void dump_lookup_claims(const SemanticAnalysis &analysis,
                                TokenStream &tokens, common::Buffer *out)
 {
     /* each entity's first declared name, in the order they were declared */
-    OwnedArray<token_index, entity_index> first;
+    OwnedArray<TokenIndex, EntityIndex> first;
     first.resize(analysis.entity_table.size());
-    for (entity_index e; e.index() < analysis.entity_table.size(); e++)
+    for (EntityIndex e; e.index() < analysis.entity_table.size(); e++)
         first[e] = 0;
     /* only a name of the entity's first declaration: one declaration
        analysis records no declared_name for (a member's, in its class)
@@ -469,11 +468,11 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
         first[d.entity] = d.id;
     }
     OwnedBuffer spelling;
-    for (const semantic_analysis::NameUse &u : analysis.name_uses) {
+    for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
         if (!u.entity || u.entity.index() >= analysis.entity_table.size() ||
             u.declares)
             continue;
-        token_index declared_at = first[u.entity];
+        TokenIndex declared_at = first[u.entity];
         if (!declared_at || tokens.expansion(u.at) ||
             tokens.expansion(declared_at))
             continue;
@@ -557,7 +556,7 @@ static const char *binding_kind(const entity &x, entity::Kind k)
     }
 }
 
-static bool binding_place(TokenStream &tokens, source_location at,
+static bool binding_place(TokenStream &tokens, SourceLocation at,
                           const char **file, uint32_t *offset)
 {
     const SourceFiles::Entry *e = tokens.pp.files.find(at);
@@ -571,14 +570,14 @@ static bool binding_place(TokenStream &tokens, source_location at,
 /* the entity whose key a binding to e takes: a specialization's
    template's (recursively: a member template of a class template's
    specialization) */
-static entity_index binding_entity(const semantic_analysis &analysis,
-                                   entity_index e)
+static EntityIndex binding_entity(const SemanticAnalysis &analysis,
+                                  EntityIndex e)
 {
     size_t entity_count = analysis.entity_table.size();
     for (int depth = 0; depth < 8; depth++) {
         if (!analysis.entity_table[e].instantiation)
             break;
-        entity_index pattern = analysis.specialized_template(e);
+        EntityIndex pattern = analysis.specialized_template(e);
         if (!pattern || pattern.index() >= entity_count)
             break;
         e = pattern;
@@ -607,7 +606,7 @@ static bool binding_named(const char *names, const char *s, size_t n)
 /* whether a binding's entity is one a rename of every type reads: a class,
    enumeration, typedef or alias, a class or alias template, or an
    enumerator (-fcxx-dump-names=@types) */
-static bool binding_is_type(const semantic_analysis &analysis, entity_index e)
+static bool binding_is_type(const SemanticAnalysis &analysis, EntityIndex e)
 {
     switch (analysis.entity_table[e].kind) {
     case entity::Kind::ClassType:
@@ -647,30 +646,30 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
     OwnedBuffer a, b;
     for (size_t k = 1; k < count; k++) {
         const SyntaxNode &n = nodes[k];
-        if (n.kind == syntax_kind::qualified_id && n.child_count >= 2) {
+        if (n.kind == SyntaxKind::qualified_id && n.child_count >= 2) {
             /* Class::name in a declarator: the name of a member, or, when it
                repeats the last name of the nested-name-specifier, the
                class's own (a constructor or destructor): bound as that
                name is */
             const SyntaxChild *c =
-                tree.children(node_index(static_cast<uint32_t>(k)));
+                tree.children(NodeIndex(static_cast<uint32_t>(k)));
             const SyntaxChild &last = c[n.child_count - 1];
             if (c[0].is_token())
                 continue;
             const SyntaxNode &spec = nodes[c[0].index()];
-            if (spec.kind != syntax_kind::nested_name_specifier ||
+            if (spec.kind != SyntaxKind::nested_name_specifier ||
                 spec.child_count < 2)
                 continue;
-            const SyntaxChild *sc = tree.children(node_index(c[0].index()));
+            const SyntaxChild *sc = tree.children(NodeIndex(c[0].index()));
             const SyntaxChild &component = sc[spec.child_count - 2];
-            token_index class_token;
+            TokenIndex class_token;
             if (component.is_token())
-                class_token = token_index(component.index());
+                class_token = TokenIndex(component.index());
             else
                 class_token = nodes[component.index()].first_token;
-            token_index name_token;
+            TokenIndex name_token;
             if (last.is_token())
-                name_token = token_index(last.index());
+                name_token = TokenIndex(last.index());
             else
                 name_token = nodes[last.index()].end_token - 1;
             if (tokens[name_token].kind != TokenKind::Identifier ||
@@ -689,52 +688,52 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
         }
         bool any_child = false, first_only = false, expression_names = false;
         switch (n.kind) {
-        case syntax_kind::enumerator_list:
-        case syntax_kind::named_namespace_definition:
-        case syntax_kind::ptr_declarator:
-        case syntax_kind::member_declaration:
-        case syntax_kind::simple_declaration:
-        case syntax_kind::parameter_declaration:
-        case syntax_kind::designator:
+        case SyntaxKind::enumerator_list:
+        case SyntaxKind::named_namespace_definition:
+        case SyntaxKind::ptr_declarator:
+        case SyntaxKind::member_declaration:
+        case SyntaxKind::simple_declaration:
+        case SyntaxKind::parameter_declaration:
+        case SyntaxKind::designator:
             any_child = true;
             break;
-        case syntax_kind::primary_expression:
-        case syntax_kind::postfix_expression:
-        case syntax_kind::unary_expression:
-        case syntax_kind::multiplicative_expression:
-        case syntax_kind::additive_expression:
-        case syntax_kind::shift_expression:
-        case syntax_kind::compare_expression:
-        case syntax_kind::relational_expression:
-        case syntax_kind::equality_expression:
-        case syntax_kind::and_expression:
-        case syntax_kind::exclusive_or_expression:
-        case syntax_kind::inclusive_or_expression:
-        case syntax_kind::logical_and_expression:
-        case syntax_kind::logical_or_expression:
-        case syntax_kind::conditional_expression:
-        case syntax_kind::assignment_expression:
-        case syntax_kind::expression:
-        case syntax_kind::expression_statement:
-        case syntax_kind::jump_statement:
-        case syntax_kind::condition:
-        case syntax_kind::initializer_list:
-        case syntax_kind::braced_init_list:
-        case syntax_kind::designated_initializer_clause:
-        case syntax_kind::new_initializer:
-        case syntax_kind::simple_capture:
-        case syntax_kind::init_capture:
-        case syntax_kind::mem_initializer:
+        case SyntaxKind::primary_expression:
+        case SyntaxKind::postfix_expression:
+        case SyntaxKind::unary_expression:
+        case SyntaxKind::multiplicative_expression:
+        case SyntaxKind::additive_expression:
+        case SyntaxKind::shift_expression:
+        case SyntaxKind::compare_expression:
+        case SyntaxKind::relational_expression:
+        case SyntaxKind::equality_expression:
+        case SyntaxKind::and_expression:
+        case SyntaxKind::exclusive_or_expression:
+        case SyntaxKind::inclusive_or_expression:
+        case SyntaxKind::logical_and_expression:
+        case SyntaxKind::logical_or_expression:
+        case SyntaxKind::conditional_expression:
+        case SyntaxKind::assignment_expression:
+        case SyntaxKind::expression:
+        case SyntaxKind::expression_statement:
+        case SyntaxKind::jump_statement:
+        case SyntaxKind::condition:
+        case SyntaxKind::initializer_list:
+        case SyntaxKind::braced_init_list:
+        case SyntaxKind::designated_initializer_clause:
+        case SyntaxKind::new_initializer:
+        case SyntaxKind::simple_capture:
+        case SyntaxKind::init_capture:
+        case SyntaxKind::mem_initializer:
             /* a bare identifier in an expression is a variable or function
                unless it is called, braced or qualified (T(x), T{x}, T::x) or
                opens a template-id (T<int>) */
             expression_names = true;
             break;
-        case syntax_kind::enumerator_definition:
-        case syntax_kind::member_declarator:
-        case syntax_kind::noptr_declarator:
-        case syntax_kind::labeled_statement:
-        case syntax_kind::init_declarator:
+        case SyntaxKind::enumerator_definition:
+        case SyntaxKind::member_declarator:
+        case SyntaxKind::noptr_declarator:
+        case SyntaxKind::labeled_statement:
+        case SyntaxKind::init_declarator:
             first_only = true;
             break;
         default:
@@ -743,14 +742,14 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
         if (!any_child && !first_only && !expression_names)
             continue;
         const SyntaxChild *c =
-            tree.children(node_index(static_cast<uint32_t>(k)));
+            tree.children(NodeIndex(static_cast<uint32_t>(k)));
         for (uint32_t i = 0; i < n.child_count; i++) {
             if (c[i].is_token()) {
-                token_index t(c[i].index());
+                TokenIndex t(c[i].index());
                 bool followed = false;
                 if (expression_names && t.index() + 1 < plain.size()) {
                     a.clear();
-                    tokens.spelling(token_index(t.index() + 1), a.get());
+                    tokens.spelling(TokenIndex(t.index() + 1), a.get());
                     followed = (a.size() == 1 &&
                                 (a.data()[0] == '(' || a.data()[0] == '{' ||
                                  a.data()[0] == '<')) ||
@@ -771,11 +770,11 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
     }
     OwnedBuffer previous;
     for (size_t i = 1; i < plain.size(); i++) {
-        if (plain[i] || tokens[token_index(static_cast<uint32_t>(i))].kind !=
+        if (plain[i] || tokens[TokenIndex(static_cast<uint32_t>(i))].kind !=
                             TokenKind::Identifier)
             continue;
         previous.clear();
-        tokens.spelling(token_index(static_cast<uint32_t>(i - 1)),
+        tokens.spelling(TokenIndex(static_cast<uint32_t>(i - 1)),
                         previous.get());
         bool after_member_operator =
             (previous.size() == 1 && previous.data()[0] == '.') ||
@@ -785,7 +784,7 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
         /* (p->Base::f(): Base is a class's name) */
         previous.clear();
         if (i + 1 < plain.size())
-            tokens.spelling(token_index(static_cast<uint32_t>(i + 1)),
+            tokens.spelling(TokenIndex(static_cast<uint32_t>(i + 1)),
                             previous.get());
         if (previous.size() == 2 && !memcmp(previous.data(), "::", 2))
             continue;
@@ -793,13 +792,13 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
     }
 }
 
-static bool binding_is_enumerator(const semantic_analysis &analysis,
-                                  entity_index e)
+static bool binding_is_enumerator(const SemanticAnalysis &analysis,
+                                  EntityIndex e)
 {
     return e && analysis.entity_table[e].kind == entity::Kind::enumerator;
 }
 
-static void dump_bindings(const semantic_analysis &analysis,
+static void dump_bindings(const SemanticAnalysis &analysis,
                           const SyntaxTree &tree, TokenStream &tokens,
                           common::Buffer *out, const char *names)
 {
@@ -813,25 +812,25 @@ static void dump_bindings(const semantic_analysis &analysis,
     size_t token_count = tokens.made();
     /* every binding: a token, the entity, and whether it declares it */
     struct Binding {
-        token_index at;
-        entity_index entity;
+        TokenIndex at;
+        EntityIndex entity;
         bool declares;
     };
     OwnedArray<Binding> bindings;
     for (const DeclaredName &d : analysis.declared_names)
         bindings.append(
             Binding{.at = d.id, .entity = d.entity, .declares = true});
-    for (const semantic_analysis::NameUse &u : analysis.name_uses)
+    for (const SemanticAnalysis::NameUse &u : analysis.name_uses)
         bindings.append(
             Binding{.at = u.at, .entity = u.entity, .declares = u.declares});
-    for (const semantic_analysis::NameUse &u : analysis.instantiation_uses)
+    for (const SemanticAnalysis::NameUse &u : analysis.instantiation_uses)
         bindings.append(
             Binding{.at = u.at, .entity = u.entity, .declares = u.declares});
     /* each entity's first declared name: of its first declaration, or the
        first name a binding says declares it */
-    OwnedArray<token_index, entity_index> first;
+    OwnedArray<TokenIndex, EntityIndex> first;
     first.resize(entity_count);
-    for (entity_index e; e.index() < entity_count; e++)
+    for (EntityIndex e; e.index() < entity_count; e++)
         first[e] = 0;
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || d.entity.index() >= entity_count ||
@@ -866,7 +865,7 @@ static void dump_bindings(const semantic_analysis &analysis,
     plain.resize(token_count);
     for (size_t i = 0; i < token_count; i++)
         plain[i] = 0;
-    for (token_index t : analysis.plain_names)
+    for (TokenIndex t : analysis.plain_names)
         if (t.index() < token_count)
             plain[t.index()] = 1;
     if (types_only)
@@ -883,7 +882,7 @@ static void dump_bindings(const semantic_analysis &analysis,
                         binding_entity(analysis, bindings[k - 1].entity))) {
                     type_token[i] = 1;
                     spelling.clear();
-                    tokens.spelling(token_index(static_cast<uint32_t>(i)),
+                    tokens.spelling(TokenIndex(static_cast<uint32_t>(i)),
                                     spelling.get());
                     type_spellings.append(
                         common::hash_bytes(spelling.data(), spelling.size()));
@@ -900,13 +899,13 @@ static void dump_bindings(const semantic_analysis &analysis,
               spelling_hash_order);
     }
     for (size_t i = 0; i < token_count; i++) {
-        token_index at(static_cast<uint32_t>(i));
+        TokenIndex at(static_cast<uint32_t>(i));
         const Token &t = tokens[at];
         if (t.kind != TokenKind::Identifier)
             continue;
         const char *file = "";
         uint32_t offset = 0;
-        source_location place = t.location;
+        SourceLocation place = t.location;
         /* @types: a token a macro made is written where its characters are
            (the macro's body, or the argument at the invocation) with role
            `macro`, so that a rename edits that spelling when every
@@ -968,7 +967,7 @@ static void dump_bindings(const semantic_analysis &analysis,
         written.clear();
         for (uint32_t k = head[i]; k; k = next[k - 1]) {
             const Binding &b = bindings[k - 1];
-            entity_index e = binding_entity(analysis, b.entity);
+            EntityIndex e = binding_entity(analysis, b.entity);
             const char *how = "use";
             if (b.declares)
                 how = "declaration";
@@ -986,7 +985,7 @@ static void dump_bindings(const semantic_analysis &analysis,
                              analysis.entity_table[e].kind));
             const char *declared_file;
             uint32_t declared_offset;
-            token_index declared_at = first[e];
+            TokenIndex declared_at = first[e];
             if (declared_at && !tokens.expansion(declared_at) &&
                 binding_place(tokens, tokens[declared_at].location,
                               &declared_file, &declared_offset))
@@ -1001,9 +1000,9 @@ static void dump_bindings(const semantic_analysis &analysis,
                 const char *scope_file = "";
                 uint32_t scope_offset = 0;
                 bool found = false;
-                entity_index x = analysis.entity_table[e].enclosing;
+                EntityIndex x = analysis.entity_table[e].enclosing;
                 for (int depth = 0; x && depth < 32 && !found; depth++) {
-                    token_index named_at = first[x];
+                    TokenIndex named_at = first[x];
                     if (named_at && !tokens.expansion(named_at) &&
                         binding_place(tokens, tokens[named_at].location,
                                       &scope_file, &scope_offset))
@@ -1046,8 +1045,8 @@ static void dump_bindings(const semantic_analysis &analysis,
  * which bench/cxx-sema.py takes out).  A class of block scope is its name
  * alone; false for a class nested in one (clang names the function).
  */
-static bool layout_class_name(const semantic_analysis &analysis,
-                              TokenStream &tokens, entity_index c, bool nested,
+static bool layout_class_name(const SemanticAnalysis &analysis,
+                              TokenStream &tokens, EntityIndex c, bool nested,
                               bool base, common::Buffer *out)
 {
     const entity &x = analysis.entity_table[c];
@@ -1055,7 +1054,7 @@ static bool layout_class_name(const semantic_analysis &analysis,
        (A<int>), not written here */
     if (x.kind == entity::Kind::ClassType && x.instantiation)
         return false;
-    entity_index scope = x.enclosing;
+    EntityIndex scope = x.enclosing;
     if (scope) {
         const entity &s = analysis.entity_table[scope];
         if (s.kind == entity::Kind::BlockScope ||
@@ -1120,11 +1119,11 @@ static bool layout_class_name(const semantic_analysis &analysis,
  * clang -fdump-record-layouts-complete.  A class whose class-key a macro
  * made, or whose name clang would write another way, is left out.
  */
-static void dump_layout_claims(const semantic_analysis &analysis,
+static void dump_layout_claims(const SemanticAnalysis &analysis,
                                TokenStream &tokens, common::Buffer *out)
 {
     OwnedBuffer name, lines;
-    for (entity_index c{1}; c.index() < analysis.entity_table.size(); c++) {
+    for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
         const entity &x = analysis.entity_table[c];
         if (x.kind != entity::Kind::ClassType || !x.defined ||
             !x.details().size || tokens.expansion(x.details().class_key))
@@ -1150,8 +1149,8 @@ static void dump_layout_claims(const semantic_analysis &analysis,
         /* the non-virtual bases by offset, declaration order among equal
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
-        OwnedArray<entity_index> bases;
-        for (entity_index e : analysis.bases_of(x)) {
+        OwnedArray<EntityIndex> bases;
+        for (EntityIndex e : analysis.bases_of(x)) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();
@@ -1164,7 +1163,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             }
             bases[at_slot] = e;
         }
-        for (entity_index e : bases) {
+        for (EntityIndex e : bases) {
             const entity &b = analysis.entity_table[e];
             name.clear();
             if (!layout_class_name(
@@ -1178,7 +1177,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (entity_index member : analysis.members_of(x)) {
+        for (EntityIndex member : analysis.members_of(x)) {
             const entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
@@ -1238,11 +1237,11 @@ static bool section(const DumpRequest &r, DumpOutput d, common::Buffer *out)
     return true;
 }
 
-void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
+void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
                    const SyntaxTree &tree, TokenStream &tokens,
                    common::Buffer *out)
 {
-    EnumArray<analysis_result, size_t> by_result = {};
+    EnumArray<AnalysisResult, size_t> by_result = {};
     section(r, DumpOutput::analysis, out);
     for (const AnalysedDeclaration &d : analysis.declarations) {
         by_result[d.result]++;
@@ -1250,7 +1249,7 @@ void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
             continue;
         const SyntaxNode &s = tree[d.node];
         SourcePosition first = tokens.position(s.first_token);
-        token_index last = s.first_token;
+        TokenIndex last = s.first_token;
         if (s.end_token > s.first_token)
             last = s.end_token - 1;
         SourcePosition end = tokens.position(last);
@@ -1258,7 +1257,7 @@ void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
             out, "%s %s:%u:%u %s:%u:%u %s", syntax_kind_name(s.kind),
             first.file_name, first.line, first.column, end.file_name, end.line,
             end.column, analysis_result_name(d.result));
-        if (d.result == analysis_result::Unsupported)
+        if (d.result == AnalysisResult::Unsupported)
             common::buffer_format_append(
                 out, "=[%s]",
                 analysis.unsupported[d.first_unsupported].subclause);
@@ -1310,11 +1309,10 @@ void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
             out,
             "declarations %zu\nwell-formed %zu\nill-formed %zu\n"
             "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",
-            analysis.declarations.size(),
-            by_result[analysis_result::WellFormed],
-            by_result[analysis_result::IllFormed],
-            by_result[analysis_result::Unsupported],
-            by_result[analysis_result::NotParsed],
+            analysis.declarations.size(), by_result[AnalysisResult::WellFormed],
+            by_result[AnalysisResult::IllFormed],
+            by_result[AnalysisResult::Unsupported],
+            by_result[AnalysisResult::NotParsed],
             analysis.type_table.size() - 1, analysis.entity_table.size() - 1);
     }
 }

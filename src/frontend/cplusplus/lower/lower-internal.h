@@ -37,7 +37,7 @@ namespace cplusplus::lowering
 class Located
 {
   public:
-    Located(cc::Context *c, source_location location)
+    Located(cc::Context *c, SourceLocation location)
         : unit(c), previous(cc::ast_builder_location(c, location))
     {
     }
@@ -97,7 +97,7 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
 class CLowering
 {
   public:
-    CLowering(const semantic_analysis &analysis, TokenStream &tokens,
+    CLowering(const SemanticAnalysis &analysis, TokenStream &tokens,
               cc::Context *c, int target, const char *main_path, bool rtti,
               bool inlines_hidden, int default_visibility)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
@@ -152,12 +152,12 @@ class CLowering
 
     bool explicit_instantiations_complete();
     bool translation_unit();
-    bool names_unanalysed_class(qualified_type t) const;
+    bool names_unanalysed_class(QualifiedType t) const;
 
     LoweringFailure failure;
 
   private:
-    const semantic_analysis &analysis;
+    const SemanticAnalysis &analysis;
     TokenStream &tokens;
     cc::Context *c;
     int target_id;
@@ -183,14 +183,14 @@ class CLowering
         uint32_t call;
     };
     OwnedArray<PrioritizedInitializer> prioritized_initializers;
-    bool global_initializer(entity_index e, bool only_destroy);
+    bool global_initializer(EntityIndex e, bool only_destroy);
     bool dynamic_initialization();
     /* [basic.stc.thread]: a thread_local variable of namespace
        or class scope that code may have to initialize is reached through
        its thread wrapper _ZTW, which runs its initialization function
        _ZTH first (static-storage.cpp) */
     struct ThreadSymbols {
-        entity_index variable;
+        EntityIndex variable;
         uint32_t wrapper, init;
     };
     OwnedArray<ThreadSymbols> thread_variables;
@@ -198,7 +198,7 @@ class CLowering
        constant data: its symbol, made once (extended_temporary_data), and
        named by &r in another static initializer */
     struct ExtendedTemporarySymbol {
-        entity_index reference;
+        EntityIndex reference;
         uint32_t symbol;
         cc::AstQualifiedType type;
     };
@@ -207,22 +207,22 @@ class CLowering
        ([basic.start.dynamic]/7) */
     uint32_t tls_init = 0;
     OwnedArray<uint32_t> tls_calls;
-    bool needs_thread_wrapper(entity_index e) const;
-    size_t thread_entry(entity_index e, token_index at);
-    uint32_t thread_wrapper(entity_index e, token_index at);
-    uint32_t thread_symbol(entity_index e, const char *prefix,
-                           cc::AstQualifiedType f, token_index at);
+    bool needs_thread_wrapper(EntityIndex e) const;
+    size_t thread_entry(EntityIndex e, TokenIndex at);
+    uint32_t thread_wrapper(EntityIndex e, TokenIndex at);
+    uint32_t thread_symbol(EntityIndex e, const char *prefix,
+                           cc::AstQualifiedType f, TokenIndex at);
     uint32_t call_void(uint32_t f);
     uint32_t guarded_by_thread(uint32_t guard,
                                const OwnedArray<uint32_t> &calls);
-    bool thread_initializer(entity_index e);
+    bool thread_initializer(EntityIndex e);
     void thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
     /* the guard variables made, by their entity: a function body lowered
        again (a member template's) defines its guard once */
-    OwnedArray<entity_index> guarded_entities;
+    OwnedArray<EntityIndex> guarded_entities;
     OwnedArray<uint32_t> guards;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
@@ -235,20 +235,20 @@ class CLowering
     uint32_t destructor_registration(uint32_t d, cc::AstQualifiedType f,
                                      uint32_t object,
                                      bool thread_local_var = false);
-    cc::AstQualifiedType writable_type(qualified_type t, token_index at);
-    uint32_t initialization(entity_index e, uint32_t init, token_index at);
-    void static_initialization(entity_index e, uint32_t init,
-                               OwnedArray<uint32_t> &out, token_index at);
-    void guarded_initialization(const SemanticNode &n, entity_index destructor,
+    cc::AstQualifiedType writable_type(QualifiedType t, TokenIndex at);
+    uint32_t initialization(EntityIndex e, uint32_t init, TokenIndex at);
+    void static_initialization(EntityIndex e, uint32_t init,
+                               OwnedArray<uint32_t> &out, TokenIndex at);
+    void guarded_initialization(const SemanticNode &n, EntityIndex destructor,
                                 OwnedArray<uint32_t> &out);
     uint32_t local_function(const char *name, size_t length);
     /* the C symbol of each entity, 0 until made */
-    OwnedArray<uint32_t, entity_index> symbols;
+    OwnedArray<uint32_t, EntityIndex> symbols;
     /* the C struct of each class, 0 until made */
-    OwnedArray<cc::AstQualifiedType, entity_index> records;
-    OwnedArray<cc::AstQualifiedType, entity_index> data_records;
+    OwnedArray<cc::AstQualifiedType, EntityIndex> records;
+    OwnedArray<cc::AstQualifiedType, EntityIndex> data_records;
     /* the class whose initializer list is such a base's */
-    entity_index data_initialized = 0;
+    EntityIndex data_initialized = 0;
     /* the aggregate object being initialized, for default_member_initializer
        nodes that reference `this` ([dcl.init.aggr]) */
     uint32_t aggregate_object = 0;
@@ -256,22 +256,22 @@ class CLowering
     /* [ext:clang_vla] the C type of each variable length array type (by
        the type's index), made once: its bound is lowered once, where the
        array is first named (its declaration) */
-    OwnedArray<cc::AstQualifiedType, type_index> variable_arrays;
+    OwnedArray<cc::AstQualifiedType, TypeIndex> variable_arrays;
     /* a data member or base subobject: its field's number in its class's
        C struct, which has padding fields where C's layout would place a
        member earlier than the ABI does; a class: its C struct's number of
        fields */
-    OwnedArray<uint32_t, entity_index> c_fields;
+    OwnedArray<uint32_t, EntityIndex> c_fields;
     /* a base subobject whose field is the char array of its data size */
-    OwnedArray<uint8_t, entity_index> tail_reused;
+    OwnedArray<uint8_t, EntityIndex> tail_reused;
     /* a class named through a pointer or reference while another class's
        struct is being made: its tag exists, its fields wait until the
        outermost class is complete (else a member of it that is the class
        being made would be an incomplete struct); the classes waiting,
        with where each was named */
-    OwnedArray<uint8_t, entity_index> deferred_class;
-    OwnedArray<entity_index> deferred_classes;
-    OwnedArray<token_index> deferred_at;
+    OwnedArray<uint8_t, EntityIndex> deferred_class;
+    OwnedArray<EntityIndex> deferred_classes;
+    OwnedArray<TokenIndex> deferred_at;
     /* the nesting depth of the classes being made */
     uint32_t classes_in_progress = 0;
     /* the labels of the function being lowered: identifier, C label */
@@ -287,22 +287,22 @@ class CLowering
     bool body_may_throw = false;
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
-    uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t terminating_body(uint32_t block_node, TokenIndex at);
     uint32_t unexpected_filter(uint32_t block_node,
                                const ExceptionSpecification &allowed,
-                               token_index at);
+                               TokenIndex at);
     uint32_t terminate_function = 0;
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
        which may yet be found not to throw (non_throwing_inference) */
-    void note_call_may_throw(entity_index callee, qualified_type function_type);
-    OwnedArray<entity_index> throwing_callees;
+    void note_call_may_throw(EntityIndex callee, QualifiedType function_type);
+    OwnedArray<EntityIndex> throwing_callees;
     /* each lowered definition: whether its body may throw other than
        through its callees, the callees (throw_record_callees[first, first
        + count)) and, for a non-throwing function, its terminate handler
        (the block holding it and the body it guards) */
     struct ThrowRecord {
-        entity_index function;
+        EntityIndex function;
         bool direct = false;
         uint32_t first = 0, count = 0;
         uint32_t wrapper = 0, guarded = 0;
@@ -310,7 +310,7 @@ class CLowering
         uint32_t symbol = 0;
     };
     OwnedArray<ThrowRecord> throw_records;
-    OwnedArray<entity_index> throw_record_callees;
+    OwnedArray<EntityIndex> throw_record_callees;
     /* [except.spec]/5: the functions that cannot throw though not declared
        so (no throw, every call to one that cannot either), as LLVM infers
        nounwind; a terminate handler around a body that cannot throw is
@@ -319,18 +319,18 @@ class CLowering
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */
-    OwnedArray<uint32_t, entity_index> complete_symbols;
+    OwnedArray<uint32_t, EntityIndex> complete_symbols;
     /* each virtual destructor's deleting destructor (D0), 0 until made */
-    OwnedArray<uint32_t, entity_index> deleting_symbols;
-    bool deleting_destructor(entity_index e, token_index at, bool define);
+    OwnedArray<uint32_t, EntityIndex> deleting_symbols;
+    bool deleting_destructor(EntityIndex e, TokenIndex at, bool define);
     /* [abi:vtable]: each dynamic class's virtual table symbol, 0 until
        made, and __cxa_pure_virtual's ([abi:pure-virtual]) */
-    OwnedArray<uint32_t, entity_index> vtables;
+    OwnedArray<uint32_t, EntityIndex> vtables;
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
-    bool tables_elsewhere(entity_index k) const;
-    uint32_t vtable(entity_index k, token_index at);
+    bool tables_elsewhere(EntityIndex k) const;
+    uint32_t vtable(EntityIndex k, TokenIndex at);
     /* [abi:rtti]: type t's std::type_info object, the symbol _ZTI <type>
        (the exception lowering's way to a thrown or caught type's: call
        typeinfo_address for the void * a __cxa_throw or a handler's match
@@ -339,39 +339,39 @@ class CLowering
        when it is the run-time library's or another file's; 0 and a failure
        without -frtti (clang's -fno-rtti emits none) or for a type with no
        rules yet.  The table of a class's virtual table uses it too */
-    uint32_t typeinfo(type_index t, token_index at);
-    uint32_t parameter_object_symbol(entity_index e, const OwnedBuffer &name,
-                                     cc::AstQualifiedType t, token_index at);
-    uint32_t typeinfo_address(type_index t, token_index at);
-    bool typeinfo_internal(type_index t) const;
-    bool class_internal(entity_index k) const;
+    uint32_t typeinfo(TypeIndex t, TokenIndex at);
+    uint32_t parameter_object_symbol(EntityIndex e, const OwnedBuffer &name,
+                                     cc::AstQualifiedType t, TokenIndex at);
+    uint32_t typeinfo_address(TypeIndex t, TokenIndex at);
+    bool typeinfo_internal(TypeIndex t) const;
+    bool class_internal(EntityIndex k) const;
     uint32_t typeinfo_class_vtable(const char *name);
     bool fundamental_typeinfos();
     uint32_t string_symbol_pointer(uint32_t s, cc::AstQualifiedType array,
                                    cc::AstQualifiedType element);
-    OwnedArray<type_index> typeinfo_types;
+    OwnedArray<TypeIndex> typeinfo_types;
     OwnedArray<uint32_t> typeinfo_symbols;
     OwnedArray<cc::AstQualifiedType> typeinfo_arrays;
     /* the library's virtual tables of the type_info classes, by name */
     OwnedArray<const char *> runtime_vtable_names;
     OwnedArray<uint32_t> runtime_vtables;
-    cc::AstQualifiedType vtable_type(entity_index k);
+    cc::AstQualifiedType vtable_type(EntityIndex k);
     /* the address point of class k's virtual table: &vtable[2]
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
-    uint32_t address_point(entity_index k, uint32_t group, token_index at);
+    uint32_t address_point(EntityIndex k, uint32_t group, TokenIndex at);
     /* [abi:vtable-ctor]: a virtual table group as laid out for class k
        whose subobject is at base_offset in an object of class layout: k's
        own (k == layout) or a construction virtual table, which leaves out
        the tables of non-virtual bases without virtual bases
        ([abi:vtable-ctor-entries]) */
     struct TableSpec {
-        entity_index k = 0, layout = 0;
+        EntityIndex k = 0, layout = 0;
         uint64_t base_offset = 0;
         /* a construction virtual table; of a virtual base of layout */
         bool construction = false, is_virtual = false;
     };
-    uint64_t virtual_base_offset(entity_index layout, entity_index v) const;
+    uint64_t virtual_base_offset(EntityIndex layout, EntityIndex v) const;
     /* the offset of group's subobject from k's in the table's layout */
     int64_t group_location(const TableSpec &t, uint32_t group) const;
     bool group_included(const TableSpec &t, uint32_t group) const;
@@ -391,7 +391,7 @@ class CLowering
     void define_array(uint32_t s, cc::AstQualifiedType array,
                       const OwnedArray<uint32_t> &runs);
     /* the table's initializer, its symbol s defined with it */
-    bool table_definition(const TableSpec &t, uint32_t s, token_index at);
+    bool table_definition(const TableSpec &t, uint32_t s, TokenIndex at);
     /* &table[index], a void ** */
     uint32_t element_address(uint32_t s, cc::AstQualifiedType array,
                              uint32_t index);
@@ -403,49 +403,48 @@ class CLowering
         uint32_t table = 0, group = 0;
     };
     struct SubVtt {
-        entity_index of = 0;
+        EntityIndex of = 0;
         uint64_t offset = 0;
         uint32_t index = 0;
     };
     struct VttLayout {
-        entity_index k = 0;
+        EntityIndex k = 0;
         OwnedArray<TableSpec> tables;
         OwnedArray<VttEntry> entries;
         OwnedArray<SubVtt> subs;
     };
-    void vtt_of(entity_index k, VttLayout &out) const;
-    void vtt_tables(VttLayout &out, entity_index b, uint64_t at,
+    void vtt_of(EntityIndex k, VttLayout &out) const;
+    void vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
                     bool is_virtual) const;
     void vtt_pointer(VttLayout &out, uint64_t at, uint32_t table) const;
-    void vtt_secondary_pointers(VttLayout &out, entity_index b, uint64_t at,
+    void vtt_secondary_pointers(VttLayout &out, EntityIndex b, uint64_t at,
                                 bool morally_virtual, uint32_t table,
-                                OwnedArray<entity_index> &seen) const;
+                                OwnedArray<EntityIndex> &seen) const;
     /* whether e is not in seen yet, which it then is */
-    static bool first_time(OwnedArray<entity_index> &seen, entity_index e)
+    static bool first_time(OwnedArray<EntityIndex> &seen, EntityIndex e)
     {
-        for (entity_index s : seen)
+        for (EntityIndex s : seen)
             if (s == e)
                 return false;
         seen.append(e);
         return true;
     }
-    void vtt_virtual(VttLayout &out, entity_index b,
-                     OwnedArray<entity_index> &seen) const;
+    void vtt_virtual(VttLayout &out, EntityIndex b,
+                     OwnedArray<EntityIndex> &seen) const;
     /* class k's VTT symbol, defined with its construction virtual tables
        where k's virtual table is */
-    OwnedArray<uint32_t, entity_index> vtts;
-    uint32_t vtt(entity_index k, token_index at);
-    uint32_t vtt_define(entity_index k, uint32_t table, int storage,
-                        uint32_t flags, token_index at);
+    OwnedArray<uint32_t, EntityIndex> vtts;
+    uint32_t vtt(EntityIndex k, TokenIndex at);
+    uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
+                        uint32_t flags, TokenIndex at);
     /* the index in class k's VTT of the sub-VTT of its base of class b at
        offset */
-    uint32_t sub_vtt_index(entity_index k, entity_index b,
-                           uint64_t offset) const;
+    uint32_t sub_vtt_index(EntityIndex k, EntityIndex b, uint64_t offset) const;
     /* the address of the virtual base v of the object of class k at the
        address p (and again, a second copy of it): it plus
        the vbase offset in its virtual table ([abi:vtable-components]) */
-    uint32_t virtual_base_address(uint32_t p, uint32_t again, entity_index k,
-                                  entity_index v, cc::AstQualifiedType t);
+    uint32_t virtual_base_address(uint32_t p, uint32_t again, EntityIndex k,
+                                  EntityIndex v, cc::AstQualifiedType t);
     uint32_t table_adjusted(uint32_t p, uint32_t again, int64_t index,
                             cc::AstQualifiedType t);
     /* lowering a constructor's or destructor's body as one variant
@@ -453,21 +452,21 @@ class CLowering
        (which takes the VTT after this and leaves the virtual bases out),
        0 any other function; its class, its this and its VTT parameter */
     int structor_variant = 0;
-    entity_index structor_class = 0, structor_this = 0;
+    EntityIndex structor_class = 0, structor_this = 0;
     uint32_t vtt_parameter = 0;
     /* whether semantic node n is *this or this (in the function lowered) */
     bool at_this(uint32_t n) const;
     /* the base subobject (an entity) the object node n is of *this, 0 if
        none */
-    entity_index base_subobject_of(uint32_t n) const;
+    EntityIndex base_subobject_of(uint32_t n) const;
     /* the VTT argument of a base object constructor or destructor call
        on base subobject b, 0 if its class has no virtual bases */
-    uint32_t vtt_argument(entity_index b, token_index at);
+    uint32_t vtt_argument(EntityIndex b, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
-    cc::AstQualifiedType structor_type(entity_index e, token_index at);
+    cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
     uint32_t vtable_pointer_stores(const SemanticNode &n);
-    bool definition_body(entity_index e, uint32_t s, int variant);
+    bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
@@ -475,35 +474,35 @@ class CLowering
        the address point of the table it then points to; variant: a
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
-        entity_index f = 0;
+        EntityIndex f = 0;
         int64_t adjustment = 0, vcall = 0;
         int variant = 2;
         uint32_t symbol = 0;
         bool defined = false;
     };
     OwnedArray<ThunkRecord> thunks;
-    uint32_t thunk(entity_index f, int64_t adjustment, token_index at,
+    uint32_t thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
                    int64_t vcall = 0, int variant = 2);
-    bool thunk_definitions(entity_index f, token_index at);
-    bool thunk_body(const ThunkRecord &r, token_index at);
+    bool thunk_definitions(EntityIndex f, TokenIndex at);
+    bool thunk_body(const ThunkRecord &r, TokenIndex at);
     /* [abi:vtable-components]: the functions of virtual base v's vcall
        offsets, in order (v's own final overriders: the first of each
        signature in its tables not in its virtual bases) */
     struct VcallEntry {
-        entity_index f = 0;
+        EntityIndex f = 0;
         uint32_t group = 0, slot = 0;
     };
-    void vcall_functions(entity_index v, OwnedArray<VcallEntry> &out) const;
+    void vcall_functions(EntityIndex v, OwnedArray<VcallEntry> &out) const;
     /* slot i of group g, a virtual base's own table (offset 0 in it): the
        virtual base's own function there, and where the vcall offset a
        virtual thunk reads is (bytes from the address point, 0: the slot
        needs none, its function is the virtual base's own) */
-    entity_index virtual_slot_own(const VtableGroup &g, uint32_t i) const;
+    EntityIndex virtual_slot_own(const VtableGroup &g, uint32_t i) const;
     int64_t vcall_offset_offset(const VtableGroup &g, uint32_t i) const;
-    entity_index primary_virtual_class(entity_index k) const;
+    EntityIndex primary_virtual_class(EntityIndex k) const;
     /* the offset of the subobject of class f in the table's class k (the
        table's coordinates); false if not found once */
-    bool subobject_location(const TableSpec &t, entity_index f,
+    bool subobject_location(const TableSpec &t, EntityIndex f,
                             int64_t &out) const;
     /* set when a vcall offset's overrider was not located (the table is
        then refused) */
@@ -514,7 +513,7 @@ class CLowering
        kept null */
     uint32_t null_checked_offset(const SemanticNode &n, int64_t offset,
                                  cc::AstQualifiedType t);
-    uint32_t virtual_function(entity_index f, uint32_t object, token_index at,
+    uint32_t virtual_function(EntityIndex f, uint32_t object, TokenIndex at,
                               uint32_t next = 0);
     bool side_effect_free(uint32_t lowered) const;
     /* [stmt.dcl]/2: the automatic objects with a destructor that are in
@@ -535,14 +534,14 @@ class CLowering
         } kind = Kind::Object;
         uint32_t symbol = 0;
         /* an object's type: a class or an array of classes */
-        qualified_type object_type;
+        QualifiedType object_type;
         /* an object constructed in an operand that may not be evaluated:
            the bool variable set once it is ([class.temporary]/4), 0 if
            none */
         uint32_t flag = 0;
         /* the variable the object is (or whose reference it is bound to,
            [class.temporary]/6): what a goto's target has in scope */
-        entity_index owner = 0;
+        EntityIndex owner = 0;
         /* a loop whose continue is a goto to continue_label (a for
            statement whose condition declares: [stmt.for]/1 runs the step
            before the condition's variable is destroyed), leaving
@@ -560,7 +559,7 @@ class CLowering
         bool in_result = false;
     };
     OwnedArray<ScopeRecord> live;
-    void named_return_cleanup(entity_index e, token_index at,
+    void named_return_cleanup(EntityIndex e, TokenIndex at,
                               OwnedArray<uint32_t> &out);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
@@ -569,7 +568,7 @@ class CLowering
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0;
     uint32_t exception_symbol = 0;
-    OwnedArray<entity_index> unwind_destructors;
+    OwnedArray<EntityIndex> unwind_destructors;
     OwnedArray<uint32_t> unwind_functions;
     /* (parallel to them: the function takes a base object destructor's
        sub-VTT too) */
@@ -585,12 +584,12 @@ class CLowering
     };
     /* the unwind_counts value of that function */
     static constexpr uint64_t counted_at_run_time = UINT64_MAX;
-    PartialArray partial_array_cleanup(qualified_type element, token_index at,
+    PartialArray partial_array_cleanup(QualifiedType element, TokenIndex at,
                                        OwnedArray<uint32_t> &declarations);
     uint32_t partial_array_set(const PartialArray &p, uint32_t first,
                                uint32_t count);
-    uint32_t partial_unwind_function(entity_index destructor,
-                                     qualified_type element, token_index at);
+    uint32_t partial_unwind_function(EntityIndex destructor,
+                                     QualifiedType element, TokenIndex at);
     uint32_t cleanup_body(uint32_t f, uint32_t g, uint32_t statement);
     /* the member array whose array_loop is being lowered */
     PartialArray member_array;
@@ -606,37 +605,37 @@ class CLowering
        none */
     uint32_t destroyed_array(uint32_t s) const;
     uint32_t member_array_destruction(uint32_t s);
-    bool destructor_may_throw(qualified_type object) const;
-    void unwind_function_nothrow(uint32_t f, entity_index destructor);
-    uint32_t guarded_array_destruction(uint32_t lvalue, qualified_type object,
-                                       token_index at);
+    bool destructor_may_throw(QualifiedType object) const;
+    void unwind_function_nothrow(uint32_t f, EntityIndex destructor);
+    uint32_t guarded_array_destruction(uint32_t lvalue, QualifiedType object,
+                                       TokenIndex at);
     /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */
     uint32_t guarded_by_handlers(uint32_t body, const SemanticNode &n,
                                  bool rethrown);
-    uint32_t unwind_function(entity_index destructor, qualified_type object,
-                             token_index at, bool with_vtt = false);
+    uint32_t unwind_function(EntityIndex destructor, QualifiedType object,
+                             TokenIndex at, bool with_vtt = false);
     /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
     uint32_t guard_abort_cleanup = 0;
     uint32_t abort_guard(uint32_t guard_address, OwnedArray<uint32_t> &out);
-    uint32_t guard_base_with_vtt(uint32_t lvalue, qualified_type object,
-                                 entity_index destructor, uint32_t vtt,
-                                 token_index at, OwnedArray<uint32_t> &out);
-    uint32_t guard_object(uint32_t symbol, qualified_type object,
-                          entity_index destructor, token_index at,
+    uint32_t guard_base_with_vtt(uint32_t lvalue, QualifiedType object,
+                                 EntityIndex destructor, uint32_t vtt,
+                                 TokenIndex at, OwnedArray<uint32_t> &out);
+    uint32_t guard_object(uint32_t symbol, QualifiedType object,
+                          EntityIndex destructor, TokenIndex at,
                           OwnedArray<uint32_t> &out);
-    void guard_element(uint32_t lvalue, qualified_type element, token_index at,
+    void guard_element(uint32_t lvalue, QualifiedType element, TokenIndex at,
                        OwnedArray<uint32_t> &stmts,
                        OwnedArray<uint32_t> &aggregate_guards);
-    uint32_t guard_subobject(uint32_t lvalue, qualified_type object,
-                             entity_index destructor, token_index at,
+    uint32_t guard_subobject(uint32_t lvalue, QualifiedType object,
+                             EntityIndex destructor, TokenIndex at,
                              OwnedArray<uint32_t> &out);
     /* [except.ctor]/3: the constructor's member initializations, each
        followed by the guard that destroys the base or member it made if
        the constructor is left by an exception; the guards' count */
     uint32_t member_initializations(uint32_t initializations,
                                     OwnedArray<uint32_t> &out);
-    uint32_t guard_temporary(qualified_type object, entity_index destructor,
-                             token_index at);
+    uint32_t guard_temporary(QualifiedType object, EntityIndex destructor,
+                             TokenIndex at);
     uint32_t guard_set(uint32_t guard, uint32_t temporary,
                        cc::AstQualifiedType t);
     uint32_t guard_clear(uint32_t guard);
@@ -660,7 +659,7 @@ class CLowering
                                   OwnedArray<uint32_t> &out);
     uint32_t saved_argument(size_t i);
     /* the declaration lowered now: the owner of what it makes live */
-    entity_index declaring = 0;
+    EntityIndex declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the
        automatic variables in scope at it, as identifier, count, then the
        variables; made at the function's first goto */
@@ -669,7 +668,7 @@ class CLowering
     uint32_t function_root = 0;
     void label_scopes(uint32_t s, OwnedArray<uint32_t> &path);
     bool contains_label(uint32_t s, bool ignore_cases) const;
-    bool in_label_scope(uint32_t identifier, entity_index e) const;
+    bool in_label_scope(uint32_t identifier, EntityIndex e) const;
     /* [class.temporary]/4: the flag of a temporary constructed where it
        may not be (in an operand of ?:, && or ||), 0 elsewhere; the
        construction made that sets it; a statement run only if it is set */
@@ -689,20 +688,20 @@ class CLowering
                           bool reverse, uint32_t body);
     uint32_t each_element(uint32_t s, cc::AstQualifiedType array,
                           cc::AstQualifiedType element, uint64_t bound,
-                          bool reverse, entity_index e, token_index at,
+                          bool reverse, EntityIndex e, TokenIndex at,
                           const SemanticNode *construct = nullptr,
-                          qualified_type built_type = qualified_type());
+                          QualifiedType built_type = QualifiedType());
 
     /* declaring every function's symbol, which uses none */
     bool declaring_symbols = false;
-    OwnedArray<cc::AstQualifiedType, entity_index> debug_enums;
-    OwnedArray<entity_index, entity_index> first_enumerator, next_enumerator;
+    OwnedArray<cc::AstQualifiedType, EntityIndex> debug_enums;
+    OwnedArray<EntityIndex, EntityIndex> first_enumerator, next_enumerator;
     bool enumerators_gathered = false;
     void gather_enumerators();
-    void qualified_entity_name(entity_index e, common::Buffer *out) const;
-    void describe_entity(entity_index e, const char *lead,
+    void qualified_entity_name(EntityIndex e, common::Buffer *out) const;
+    void describe_entity(EntityIndex e, const char *lead,
                          const OwnedBuffer &why);
-    uint32_t fail(const char *what, token_index at)
+    uint32_t fail(const char *what, TokenIndex at)
     {
         if (!failure.what) {
             failure.what = what;
@@ -710,7 +709,7 @@ class CLowering
         }
         return 0;
     }
-    const struct type &record(qualified_type t) const
+    const struct type &record(QualifiedType t) const
     {
         return analysis.type_table[t.unqualified()];
     }
@@ -724,82 +723,81 @@ class CLowering
     }
 
     /* types and symbols */
-    cc::AstQualifiedType type(qualified_type t, token_index at);
-    cc::AstQualifiedType fundamental(FundamentalType f, token_index at);
-    cc::AstQualifiedType class_type(entity_index e, token_index at,
+    cc::AstQualifiedType type(QualifiedType t, TokenIndex at);
+    cc::AstQualifiedType fundamental(FundamentalType f, TokenIndex at);
+    cc::AstQualifiedType class_type(EntityIndex e, TokenIndex at,
                                     bool data_only = false);
     /* [abi:pod]: a class without its tail padding, as a base whose tail
        padding the derived class reuses is held in it */
-    cc::AstQualifiedType data_type(entity_index e, token_index at);
-    cc::AstQualifiedType class_tag(entity_index e);
-    cc::AstQualifiedType pointee_type(qualified_type t, token_index at);
-    cc::AstQualifiedType entity_type(entity_index e, token_index at);
-    bool is_reference(qualified_type t) const;
+    cc::AstQualifiedType data_type(EntityIndex e, TokenIndex at);
+    cc::AstQualifiedType class_tag(EntityIndex e);
+    cc::AstQualifiedType pointee_type(QualifiedType t, TokenIndex at);
+    cc::AstQualifiedType entity_type(EntityIndex e, TokenIndex at);
+    bool is_reference(QualifiedType t) const;
     /* -g (debug-names.cpp) */
-    void debug_scope(entity_index e, common::Buffer *out) const;
-    void debug_virtual_bases(entity_index e, cc::AstQualifiedType made,
-                             token_index at);
-    cc::AstQualifiedType debug_enum_type(sema::Enum enumeration,
-                                         token_index at);
-    cc::AstQualifiedType debug_type(qualified_type t, token_index at);
-    void debug_class_name(entity_index e, common::Buffer *out);
-    void debug_type_name(qualified_type t, common::Buffer *out);
-    void debug_value_name(qualified_type t, uint64_t value,
+    void debug_scope(EntityIndex e, common::Buffer *out) const;
+    void debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
+                             TokenIndex at);
+    cc::AstQualifiedType debug_enum_type(sema::Enum enumeration, TokenIndex at);
+    cc::AstQualifiedType debug_type(QualifiedType t, TokenIndex at);
+    void debug_class_name(EntityIndex e, common::Buffer *out);
+    void debug_type_name(QualifiedType t, common::Buffer *out);
+    void debug_value_name(QualifiedType t, uint64_t value,
                           common::Buffer *out) const;
     /* -g: AST_DEBUG_REFERENCE or AST_DEBUG_RVALUE_REFERENCE */
-    int reference_debug_kind(qualified_type t) const;
-    bool without_linkage(qualified_type t) const;
+    int reference_debug_kind(QualifiedType t) const;
+    bool without_linkage(QualifiedType t) const;
     /* the function whose definition a block-scope entity is in, 0 if none */
-    entity_index enclosing_function(entity_index e) const
+    EntityIndex enclosing_function(EntityIndex e) const
     {
         return cplusplus::enclosing_function(analysis.entity_table, e);
     }
     /* the function a member of a local class (or of a class nested in
        one) is in, 0 for any other entity */
-    entity_index local_class_function(entity_index e) const
+    EntityIndex local_class_function(EntityIndex e) const
     {
         return next_enclosing_function(analysis.entity_table, e);
     }
-    uint32_t symbol(entity_index e, token_index at, int variant = 2);
-    bool typeinfo_in_runtime(type_index t) const;
-    void symbol_linkage(entity_index e, int &storage, uint32_t &flags) const;
-    void gnu_attributes(entity_index e, uint32_t s);
+    uint32_t symbol(EntityIndex e, TokenIndex at, int variant = 2);
+    bool typeinfo_in_runtime(TypeIndex t) const;
+    void symbol_linkage(EntityIndex e, int &storage, uint32_t &flags) const;
+    void gnu_attributes(EntityIndex e, uint32_t s);
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
        says; -1: none */
-    int attributed_visibility(entity_index k, bool classes) const;
+    int attributed_visibility(EntityIndex k, bool classes) const;
     /* a type's: its class's or enumeration's (attributed, else
        -fvisibility='s), restricted by its template arguments'; a
        pointer's, reference's or array's is its operand's */
-    int type_visibility(qualified_type t, uint32_t depth) const;
+    int type_visibility(QualifiedType t, uint32_t depth) const;
     /* the most restrictive of the type arguments of specialization k's */
-    int arguments_visibility(entity_index k, uint32_t depth) const;
+    int arguments_visibility(EntityIndex k, uint32_t depth) const;
     /* entity e's symbol s: its visibility attribute, the class's and
        namespace's around it, -fvisibility-inlines-hidden, its template
        arguments' (and its classes'); s's visibility when one decides */
-    void symbol_visibility(entity_index e, uint32_t s);
+    void symbol_visibility(EntityIndex e, uint32_t s);
     /* class k's virtual table, VTT or type_info object s: the class's */
-    void class_symbol_visibility(type_index t, uint32_t s);
-    void spelling(entity_index e, OwnedBuffer &out);
+    void class_symbol_visibility(TypeIndex t, uint32_t s);
+    void spelling(EntityIndex e, OwnedBuffer &out);
     /* a constructor or destructor called: its symbol for a call */
-    uint32_t special_callee(entity_index e, token_index at);
-    bool trivial_default_constructor_entity(entity_index e) const;
+    uint32_t special_callee(EntityIndex e, TokenIndex at);
+    bool trivial_default_constructor_entity(EntityIndex e) const;
     /* a call of the constructor or destructor e on the object at the
        address object, with the arguments; with a VTT argument, of its
        base object variant */
-    uint32_t special_call(entity_index e, uint32_t object,
-                          CheckedSpan<const uint32_t> arguments, token_index at,
+    uint32_t special_call(EntityIndex e, uint32_t object,
+                          CheckedSpan<const uint32_t> arguments, TokenIndex at,
                           uint32_t vtt_argument = 0);
     /* whether e is a constructor or destructor of a class with virtual
        bases ([abi:mangling-special-ctor-dtor]: its variants differ) */
-    bool with_virtual_bases(entity_index e) const;
+    bool with_virtual_bases(EntityIndex e) const;
     /* the complete object variant of e, a constructor or destructor of a
        class with virtual bases; of an inline one, made once called */
-    bool complete_variant(entity_index e);
-    OwnedArray<entity_index> inline_structors;
+    bool complete_variant(EntityIndex e);
+    OwnedArray<EntityIndex> inline_structors;
     bool complete_variants();
     /* the destructor calls of live[mark ..], last constructed first */
-    void destroy(size_t mark, OwnedArray<uint32_t> &out, token_index at);
+    void destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at);
     /* the live objects a break (switch_ too) or continue (not) leaves:
        live's index of the innermost loop or switch, 0 if none */
     size_t leaving(bool is_break) const;
@@ -809,22 +807,22 @@ class CLowering
     /* the constructor n.b of the construct node n called on the object
        lvalue object, with n's arguments */
     uint32_t construct_at(const SemanticNode &n, uint32_t object, uint32_t vtt,
-                          token_index at);
+                          TokenIndex at);
     /* the object in symbol s, of type object_type (C type t) */
     /* (through: symbol s is a pointer to the object) */
-    uint32_t initialize_into(uint32_t s, qualified_type object_type,
+    uint32_t initialize_into(uint32_t s, QualifiedType object_type,
                              cc::AstQualifiedType t, uint32_t n,
                              bool through = false);
     bool piecewise_initializer(uint32_t n) const;
     /* a zeroed class object, set with memset where it is */
-    bool zeroed_in_place(const SemanticNode &x, qualified_type object_type);
-    uint32_t zero_in_place(const SemanticNode &x, qualified_type object_type,
+    bool zeroed_in_place(const SemanticNode &x, QualifiedType object_type);
+    uint32_t zero_in_place(const SemanticNode &x, QualifiedType object_type,
                            uint32_t object, cc::AstQualifiedType t);
     uint32_t aggregate_this(const SemanticNode &n);
-    uint32_t initialize_list_into(uint32_t object, qualified_type object_type,
+    uint32_t initialize_list_into(uint32_t object, QualifiedType object_type,
                                   cc::AstQualifiedType t, uint32_t n);
-    uint32_t scalar_zero(qualified_type object, cc::AstQualifiedType u,
-                         token_index at);
+    uint32_t scalar_zero(QualifiedType object, cc::AstQualifiedType u,
+                         TokenIndex at);
     /* while it lives: the pointer new or delete holds (a variable of type
        t) and the element count array_count reads */
     struct Allocation {
@@ -849,11 +847,11 @@ class CLowering
     uint32_t temporary_object(uint32_t n);
     /* the class or array of classes type: its innermost element type in
        object, and that class's destructor (0 if none or not a class) */
-    entity_index element_destructor(qualified_type type,
-                                    qualified_type &object) const;
+    EntityIndex element_destructor(QualifiedType type,
+                                   QualifiedType &object) const;
     /* the number of elements of type object in an array type (an array
        of arrays too), 0 if type is not an array */
-    uint64_t element_count(qualified_type type, qualified_type object) const
+    uint64_t element_count(QualifiedType type, QualifiedType object) const
     {
         if (type == object || !analysis.size_of_type(object))
             return 0;
@@ -862,8 +860,8 @@ class CLowering
     /* [basic.start.term]/1: the destruction of the static object e (an
        array's elements, last first, by a function of its own) registered
        with __cxa_atexit, appended to out */
-    void static_destruction(entity_index e, OwnedArray<uint32_t> &out,
-                            token_index at);
+    void static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
+                            TokenIndex at);
     /* [impl.clang]: a function lowering makes, named as LLVM names a
        clash: base, then base.N with one counter for the module */
     OwnedArray<const char *> generated_names;
@@ -871,7 +869,7 @@ class CLowering
     uint32_t generated_function(const char *base);
     /* [dcl.stc]/8: the class or array of classes type has a mutable
        subobject (a const object of it is not in read-only memory) */
-    bool has_mutable_subobject(qualified_type type) const;
+    bool has_mutable_subobject(QualifiedType type) const;
     /* [expr.new], [expr.delete]: the pointer the enclosing new_object or
        delete_object holds (a variable of type allocated_type) */
     uint32_t allocated_symbol = 0;
@@ -888,24 +886,24 @@ class CLowering
     uint32_t element_loop(uint32_t first, cc::AstQualifiedType object,
                           cc::AstQualifiedType size, uint32_t count,
                           bool reverse, uint32_t each,
-                          qualified_type built_type = qualified_type());
+                          QualifiedType built_type = QualifiedType());
     uint32_t held_value(uint32_t value, cc::AstQualifiedType t,
                         OwnedArray<uint32_t> &items);
     uint32_t new_object(const SemanticNode &n);
     uint32_t new_array(const SemanticNode &n, cc::AstQualifiedType t);
     uint32_t delete_array(const SemanticNode &n);
     uint32_t array_size(const SemanticNode &n);
-    uint32_t zero_elements(qualified_type element, uint32_t first,
+    uint32_t zero_elements(QualifiedType element, uint32_t first,
                            uint32_t count, cc::AstQualifiedType size,
-                           token_index at);
+                           TokenIndex at);
     uint32_t delete_object(const SemanticNode &n);
-    bool passed_indirectly(qualified_type t) const;
-    void refuse_dropped_trivial_abi(qualified_type t, token_index at);
-    bool nontrivial_object(qualified_type t) const;
-    bool result_in_memory(qualified_type t) const;
+    bool passed_indirectly(QualifiedType t) const;
+    void refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at);
+    bool nontrivial_object(QualifiedType t) const;
+    bool result_in_memory(QualifiedType t) const;
     /* a parameter's C type: a class passed by address is a pointer */
-    cc::AstQualifiedType parameter_type(qualified_type t, token_index at);
-    bool indirect_parameter(entity_index e) const;
+    cc::AstQualifiedType parameter_type(QualifiedType t, TokenIndex at);
+    bool indirect_parameter(EntityIndex e) const;
     /* [class.temporary]: the arguments' temporaries of the full-expression
        lowered now (collecting): their declarations, constructed where
        their argument is, and their destructor calls, run after it */
@@ -917,30 +915,30 @@ class CLowering
     /* [class.cdtor]: while a constant's base subobject is lowered, the
        class of the complete object, whose virtual table its virtual
        table pointer addresses, and the subobject's offset in it */
-    entity_index vptr_class = 0;
+    EntityIndex vptr_class = 0;
     uint64_t vptr_offset = 0;
     bool at_result_object = false;
     /* [class.copy.elision]/1.1: the automatic variable every return
        statement of the function lowered returns, constructed in the
        result object (clang's NRVO), 0 if none */
-    entity_index named_return = 0;
+    EntityIndex named_return = 0;
     /* the return type of a function that returns a class by address, which
        is built in the result object (AST_NODE_RESULT_OBJECT); none (0)
        for another */
-    qualified_type returned_in_place;
+    QualifiedType returned_in_place;
     /* ... in this local, where the result is C's return value */
     uint32_t result_local = 0;
     uint32_t function_symbol = 0;
     uint32_t result_node(cc::AstQualifiedType t);
-    bool empty_object(qualified_type t) const;
-    bool built_in_place(qualified_type t) const;
-    bool holds_address(entity_index c_) const;
+    bool empty_object(QualifiedType t) const;
+    bool built_in_place(QualifiedType t) const;
+    bool holds_address(EntityIndex c_) const;
     /* object = value, a call's result written there (AST_NODE_CALL_INTO) */
-    uint32_t store(cc::AstQualifiedType t, qualified_type object_type,
+    uint32_t store(cc::AstQualifiedType t, QualifiedType object_type,
                    uint32_t object, uint32_t value);
     uint32_t initializer(uint32_t n);
-    entity_index returned_variable(uint32_t return_operand) const;
-    void find_named_return(uint32_t statement, entity_index &found,
+    EntityIndex returned_variable(uint32_t return_operand) const;
+    void find_named_return(uint32_t statement, EntityIndex &found,
                            bool &mixed) const;
     /* a temporary of type t of the full-expression being collected: its
        symbol, declared in temporaries */
@@ -965,13 +963,13 @@ class CLowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const SemanticNode *static_backing = nullptr;
-    uint32_t reference_temporary_symbol(cc::AstQualifiedType t, token_index at);
+    uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
-    entity_index static_owner = 0;
+    EntityIndex static_owner = 0;
     uint32_t static_root = 0;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
@@ -983,28 +981,27 @@ class CLowering
                               cc::AstQualifiedType pointer);
     uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
     bool constant_extended_temporary(uint32_t binding) const;
-    uint32_t extended_temporary_data(entity_index e, uint32_t binding);
+    uint32_t extended_temporary_data(EntityIndex e, uint32_t binding);
     uint32_t temporary_of_member(uint32_t glvalue) const;
-    uint32_t extended_member_data(entity_index e, uint32_t binding,
+    uint32_t extended_member_data(EntityIndex e, uint32_t binding,
                                   uint32_t whole);
-    uint32_t extended_temporary_object(entity_index e);
+    uint32_t extended_temporary_object(EntityIndex e);
     uint32_t handed_on_argument(const SemanticNode &item,
-                                qualified_type parameter, token_index at);
+                                QualifiedType parameter, TokenIndex at);
     /* the destruction of the temporary of the prvalue n: at the end of
        the full-expression, or with the block's variables */
     void destroyed_temporary(const SemanticNode &n, uint32_t temporary,
-                             token_index at, uint32_t flag = 0,
+                             TokenIndex at, uint32_t flag = 0,
                              uint32_t guard = 0);
-    uint32_t destruction(uint32_t s, qualified_type object_type,
-                         token_index at);
+    uint32_t destruction(uint32_t s, QualifiedType object_type, TokenIndex at);
     unsigned conditional_depth = 0;
     OwnedArray<uint32_t> temporaries, destructions;
     uint32_t conditional(const SemanticNode &n);
     uint32_t conditional_omitted(const SemanticNode &n, cc::AstQualifiedType t);
-    uint32_t class_argument(uint32_t argument, qualified_type parameter,
-                            token_index at);
-    uint32_t indirect_argument(uint32_t argument, qualified_type parameter,
-                               token_index at);
+    uint32_t class_argument(uint32_t argument, QualifiedType parameter,
+                            TokenIndex at);
+    uint32_t indirect_argument(uint32_t argument, QualifiedType parameter,
+                               TokenIndex at);
     /* the full-expression e: its temporaries' declarations in before,
        their destruction in after */
     /* collecting the temporaries of a full-expression, from collect() to
@@ -1108,29 +1105,29 @@ class CLowering
     /* [ext:clang_source_location] __builtin_FILE() and the others, and the
        default argument whose are those of the call that uses it (the call,
        and the function it is in, while the argument is lowered) */
-    uint32_t source_location(const SemanticNode &n);
+    uint32_t SourceLocation(const SemanticNode &n);
     /* -Wpsabi's places (lower/psabi.cpp): of a definition's result and
        parameters, and of a call */
-    void psabi_definition(entity_index e, uint32_t s, const SemanticNode &body,
+    void psabi_definition(EntityIndex e, uint32_t s, const SemanticNode &body,
                           const OwnedArray<uint32_t> &parameters);
     void psabi_call(const SemanticNode &n, uint32_t call);
-    void psabi_constructor_call(token_index at, uint32_t call);
+    void psabi_constructor_call(TokenIndex at, uint32_t call);
     bool psabi_call_wanted(uint32_t call) const;
-    token_index name_before(token_index at) const;
-    token_index type_specifier_token(token_index at) const;
-    token_index parameter_token(entity_index e, token_index first,
-                                token_index end) const;
+    TokenIndex name_before(TokenIndex at) const;
+    TokenIndex type_specifier_token(TokenIndex at) const;
+    TokenIndex parameter_token(EntityIndex e, TokenIndex first,
+                               TokenIndex end) const;
     /* [dcl.fct.def.general]/8 __func__ and clang's __FUNCTION__, __PRETTY_FUNCTION__ */
     uint32_t predefined_name(const SemanticNode &n);
     uint32_t default_argument(const SemanticNode &n);
-    token_index call_site_at = 0;
-    entity_index call_site_function = 0;
+    TokenIndex call_site_at = 0;
+    EntityIndex call_site_function = 0;
     /* [impl.clang] one __builtin_source_location() object per content */
     struct EmittedSourceLocation {
         const char *file;
         uint32_t line;
         uint32_t column;
-        entity_index function;
+        EntityIndex function;
         uint32_t symbol;
     };
     OwnedArray<EmittedSourceLocation> source_locations;
@@ -1140,24 +1137,24 @@ class CLowering
     cc::AstQualifiedType member_function_pointer_type();
     /* the C type of a member function of type function called on an
        object of type object: the object's address first ([class.this]) */
-    cc::AstQualifiedType member_function_type(qualified_type object,
-                                              qualified_type function,
-                                              token_index at);
+    cc::AstQualifiedType member_function_type(QualifiedType object,
+                                              QualifiedType function,
+                                              TokenIndex at);
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */
-    bool member_pointer_value(uint32_t n, entity_index &member,
+    bool member_pointer_value(uint32_t n, EntityIndex &member,
                               int64_t &adjustment,
                               bool *variable = nullptr) const;
     uint32_t member_pointer(uint32_t n);
-    uint32_t member_pointer_constant(qualified_type t, entity_index member,
-                                     int64_t adjustment, token_index at);
-    uint32_t null_member_pointer(qualified_type t, token_index at);
+    uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
+                                     int64_t adjustment, TokenIndex at);
+    uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
     uint32_t member_function_pointer_of(uint32_t ptr, uint32_t adj,
-                                        token_index at);
+                                        TokenIndex at);
     uint32_t member_pointer_conversion(const SemanticNode &n);
     uint32_t member_pointer_object(const SemanticNode &n);
-    uint32_t member_pointer_test(uint32_t n, token_index at);
+    uint32_t member_pointer_test(uint32_t n, TokenIndex at);
     uint32_t member_pointer_equality(const SemanticNode &n, int op);
     uint32_t member_function_call(const SemanticNode &n,
                                   OwnedArray<uint32_t> &items, uint32_t &object,
@@ -1190,9 +1187,8 @@ class CLowering
     uint32_t compound_literal_of(uint32_t value, cc::AstQualifiedType t);
     /* whether an object of type t has a pointer to data member in it,
        whose null value is not all zero bits */
-    bool holds_data_member_pointer(qualified_type t) const;
-    bool static_zero_initialization(const entity &x, uint32_t s,
-                                    token_index at);
+    bool holds_data_member_pointer(QualifiedType t) const;
+    bool static_zero_initialization(const entity &x, uint32_t s, TokenIndex at);
     void address_taken(uint32_t lvalue);
 
     /* statements */
@@ -1209,7 +1205,7 @@ class CLowering
     uint32_t scoped_block(const SemanticNode &n, uint32_t prefix);
     uint32_t loop_body(uint32_t n, bool is_switch);
     uint32_t loop(uint32_t cond_node, uint32_t step_node, uint32_t body_node,
-                  token_index at);
+                  TokenIndex at);
     /* the statements of a condition that does not declare: none */
     OwnedArray<uint32_t> no_statements;
     uint32_t block(const uint32_t *items, uint32_t count);
@@ -1219,45 +1215,45 @@ class CLowering
     uint32_t condition(uint32_t n, OwnedArray<uint32_t> &out,
                        bool in_block = true);
     uint32_t label(uint32_t identifier);
-    bool function_definition(entity_index e);
+    bool function_definition(EntityIndex e);
     /* an inline function, a static one of a system header, or a member of
        an implicit instantiation ([temp.inst]/4: instantiated where used),
        that cannot be lowered is dropped, and a use of it refused: clang
        emits none that nothing uses (<immintrin.h> defines hundreds over
        builtins vcc lacks); one a use already named is not */
-    bool function_definition_or_drop(entity_index e);
+    bool function_definition_or_drop(EntityIndex e);
     /* per entity: a use made its symbol (symbol(), not declaring) */
-    OwnedArray<uint8_t, entity_index> used_symbols;
+    OwnedArray<uint8_t, EntityIndex> used_symbols;
     struct DroppedFunction {
-        entity_index entity;
+        EntityIndex entity;
         LoweringFailure failure;
     };
     OwnedArray<DroppedFunction> dropped_functions;
     /* [basic.def.odr]/11: the inline functions the analysis did not find
        needed, lowered at the end only if a lowered definition uses them
        (lower_waiting_functions); 0 for one lowered */
-    OwnedArray<entity_index> waiting_functions;
+    OwnedArray<EntityIndex> waiting_functions;
     /* by entity: whether it is in waiting_functions now */
-    OwnedArray<uint8_t, entity_index> is_waiting;
+    OwnedArray<uint8_t, EntityIndex> is_waiting;
     bool lowering_waiting = false;
     bool lower_waiting_functions();
-    bool variable_definition(entity_index e);
+    bool variable_definition(EntityIndex e);
     bool constant_initializer(uint32_t n) const;
     bool calls_immediate_function(const SemanticNode &n) const;
     bool wide_constant_arithmetic(uint32_t n) const;
-    uint32_t wide_integer(qualified_type t, unsigned __int128 v);
+    uint32_t wide_integer(QualifiedType t, unsigned __int128 v);
     bool address_constant(uint32_t n) const;
     bool constant_offset(uint32_t n) const;
     bool nonnull_address(uint32_t n) const;
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;
     bool static_lvalue(uint32_t n) const;
-    uint32_t constant_reference_referent(entity_index e) const;
+    uint32_t constant_reference_referent(EntityIndex e) const;
 };
 
 /* the C token of an operator, and whether it is a comparison
    (operators-and-calls.cpp) */
-int c_operator(preprocessing_op_or_punc op);
+int c_operator(PreprocessingOpOrPunc op);
 bool is_comparison(int op);
 
 } // namespace cplusplus::lowering

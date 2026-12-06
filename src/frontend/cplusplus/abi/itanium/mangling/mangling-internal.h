@@ -31,22 +31,22 @@ using itanium::Terminal;
 
 constexpr struct {
     uint8_t arity;
-    preprocessing_op_or_punc token;
+    PreprocessingOpOrPunc token;
 } operator_encodings[] = {
 #define ITANIUM_OPERATOR(name, code, arity, token)                             \
-    {arity, preprocessing_op_or_punc::token},
+    {arity, PreprocessingOpOrPunc::token},
 #include "frontend/itanium/operators.inc"
 #undef ITANIUM_OPERATOR
 };
 
 /* the operator written with op that has arity operands; none for another */
-inline ItaniumOperator operator_written(preprocessing_op_or_punc op,
+inline ItaniumOperator operator_written(PreprocessingOpOrPunc op,
                                         unsigned arity)
 {
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
         if (operator_encodings[i].token == op &&
-            operator_encodings[i].token != preprocessing_op_or_punc::Count &&
+            operator_encodings[i].token != PreprocessingOpOrPunc::Count &&
             operator_encodings[i].arity == arity)
             return static_cast<ItaniumOperator>(i);
     return ItaniumOperator::None;
@@ -58,7 +58,7 @@ inline ItaniumOperator operator_written(SyntaxElement op, unsigned arity)
 {
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
-        if (operator_encodings[i].token != preprocessing_op_or_punc::Count &&
+        if (operator_encodings[i].token != PreprocessingOpOrPunc::Count &&
             operator_encodings[i].arity == arity &&
             op.is(operator_encodings[i].token))
             return static_cast<ItaniumOperator>(i);
@@ -93,35 +93,34 @@ inline itanium::Builtin builtin_of(FundamentalType t)
 
 /* [dcl.type.simple]: the type of a simple-type-specifier that is one
    keyword alone (unsigned(4), int()); none for another keyword */
-inline FundamentalType simple_type_keyword_alone(standard_keyword k)
+inline FundamentalType simple_type_keyword_alone(StandardKeyword k)
 {
     static const struct {
-        standard_keyword keyword;
+        StandardKeyword keyword;
         FundamentalType type;
     } alone[] = {
-        {.keyword = standard_keyword::void_, .type = FundamentalType::void_},
-        {.keyword = standard_keyword::bool_, .type = FundamentalType::bool_},
-        {.keyword = standard_keyword::char_, .type = FundamentalType::char_},
-        {.keyword = standard_keyword::wchar_t_,
+        {.keyword = StandardKeyword::void_, .type = FundamentalType::void_},
+        {.keyword = StandardKeyword::bool_, .type = FundamentalType::bool_},
+        {.keyword = StandardKeyword::char_, .type = FundamentalType::char_},
+        {.keyword = StandardKeyword::wchar_t_,
          .type = FundamentalType::wchar_t_},
-        {.keyword = standard_keyword::char8_t_,
+        {.keyword = StandardKeyword::char8_t_,
          .type = FundamentalType::char8_t_},
-        {.keyword = standard_keyword::char16_t_,
+        {.keyword = StandardKeyword::char16_t_,
          .type = FundamentalType::char16_t_},
-        {.keyword = standard_keyword::char32_t_,
+        {.keyword = StandardKeyword::char32_t_,
          .type = FundamentalType::char32_t_},
-        {.keyword = standard_keyword::short_,
+        {.keyword = StandardKeyword::short_,
          .type = FundamentalType::short_int},
-        {.keyword = standard_keyword::int_, .type = FundamentalType::int_},
-        {.keyword = standard_keyword::signed_, .type = FundamentalType::int_},
-        {.keyword = standard_keyword::unsigned_,
+        {.keyword = StandardKeyword::int_, .type = FundamentalType::int_},
+        {.keyword = StandardKeyword::signed_, .type = FundamentalType::int_},
+        {.keyword = StandardKeyword::unsigned_,
          .type = FundamentalType::unsigned_int},
-        {.keyword = standard_keyword::long_, .type = FundamentalType::long_int},
-        {.keyword = standard_keyword::float_, .type = FundamentalType::float_},
-        {.keyword = standard_keyword::double_,
-         .type = FundamentalType::double_},
+        {.keyword = StandardKeyword::long_, .type = FundamentalType::long_int},
+        {.keyword = StandardKeyword::float_, .type = FundamentalType::float_},
+        {.keyword = StandardKeyword::double_, .type = FundamentalType::double_},
     };
-    if (k != standard_keyword::None)
+    if (k != StandardKeyword::None)
         for (const auto &a : alone)
             if (k == a.keyword)
                 return a.type;
@@ -134,14 +133,14 @@ inline FundamentalType simple_type_keyword_alone(standard_keyword k)
    <prefix> is a candidate too: its entity (scope), with no type.  A member
    function type also carries the class that owns the member. */
 struct ManglingCandidate {
-    qualified_type type;
-    entity_index scope = 0;
-    entity_index member_class = 0;
+    QualifiedType type;
+    EntityIndex scope = 0;
+    EntityIndex member_class = 0;
     /* Dp <type>, the expansion of the pattern type */
     bool expansion = false;
     /* a type naming a parameter by its level (TL0__, in leveled_template's
        constraint), not the candidate the same type written T_ is */
-    entity_index level_of = 0;
+    EntityIndex level_of = 0;
     /* scope the template whose templated class (the pattern) was seen,
        not the template as a prefix */
     bool pattern = false;
@@ -212,20 +211,20 @@ class ItaniumEncoder : public itanium::Writer
     size_t hidden = 0;
 };
 
-class itanium_mangler
+class ItaniumMangler
 {
   public:
-    itanium_mangler(const semantic_analysis &analysis, const Preprocessor &pp,
-                    common::Buffer *out, int variant)
+    ItaniumMangler(const SemanticAnalysis &analysis, const Preprocessor &pp,
+                   common::Buffer *out, int variant)
         : analysis(analysis), pp(pp), enc(out), ctor_dtor_variant(variant)
     {
     }
 
-    bool mangled_name(entity_index e);
+    bool mangled_name(EntityIndex e);
     /* [class.union.anon]/3, [impl.clang]: the variable e is a namespace's
        anonymous union variable, its symbol (_Z1i) that of its first member,
        without L even when static */
-    bool anonymous_union_variable(entity_index e) const;
+    bool anonymous_union_variable(EntityIndex e) const;
     /* the first construct the mangler had no rule for (refuse), and the
        part of the symbol it was in; nullptr none */
     const char *refused = nullptr;
@@ -233,7 +232,7 @@ class itanium_mangler
     OwnedBuffer refused_text;
     /* [abi:mangling-special-vtables]: <special-name> ::= TI <type>, the
        std::type_info object of typeid(<type>) */
-    bool typeinfo_name(type_index t, int what = 0)
+    bool typeinfo_name(TypeIndex t, int what = 0)
     {
         /* [abi:mangling-special-vtables]: TS <type>, the name string
            the object points to; what 2: the <type> alone, the
@@ -245,14 +244,14 @@ class itanium_mangler
             enc.write(Terminal::underscore_Z_mangled_name);
             enc.write(Terminal::TS_typeinfo_name);
         }
-        return type(qualified_type::make(t, cv_none));
+        return type(QualifiedType::make(t, cv_none));
     }
     /* [abi:mangling-special-temporaries]:
            <special-name> ::= GR <object name> _
                           ::= GR <object name> <seq-id> _
        the object name a variable's encoding (its <data name>), the
        first temporary without a seq-id, the next ones 0, 1, ... */
-    bool reference_temporary_name(entity_index e, uint32_t index)
+    bool reference_temporary_name(EntityIndex e, uint32_t index)
     {
         if (analysis.entity_table[e].kind != entity::Kind::variable)
             return false;
@@ -266,7 +265,7 @@ class itanium_mangler
         return true;
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TV <type> */
-    bool vtable_name(entity_index c)
+    bool vtable_name(EntityIndex c)
     {
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::TV_virtual_table);
@@ -274,7 +273,7 @@ class itanium_mangler
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TT <type>, the VTT
        ([abi:vtable-ctor-vtt]) */
-    bool vtt_name(entity_index c)
+    bool vtt_name(EntityIndex c)
     {
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::TT_vtt);
@@ -282,8 +281,8 @@ class itanium_mangler
     }
     /* [[impl.clang]] a construction virtual table ([abi:vtable-ctor]):
        TC <type> <offset> _ <base type>, the base's at offset in c */
-    bool construction_vtable_name(entity_index c, uint64_t offset,
-                                  entity_index base)
+    bool construction_vtable_name(EntityIndex c, uint64_t offset,
+                                  EntityIndex base)
     {
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::TC_construction_virtual_table);
@@ -297,7 +296,7 @@ class itanium_mangler
     /* [abi:mangling-special-guards]: <special-name> ::= GV <object name>,
        the guard variable of a variable's initialization, the object name
        its encoding */
-    bool guard_variable_name(entity_index e)
+    bool guard_variable_name(EntityIndex e)
     {
         const entity &x = analysis.entity_table[e];
         if (x.kind != entity::Kind::variable)
@@ -315,7 +314,7 @@ class itanium_mangler
        a this-adjusting thunk of function f (its variant): h and the
        adjustment, or v, the adjustment and the vcall offset's offset in
        the virtual table */
-    bool thunk_name(entity_index f, int64_t adjustment, int64_t vcall)
+    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall)
     {
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::T_thunk);
@@ -345,7 +344,7 @@ class itanium_mangler
     }
 
   private:
-    const semantic_analysis &analysis;
+    const SemanticAnalysis &analysis;
     const Preprocessor &pp;
     ItaniumEncoder enc;
     using Candidate = ManglingCandidate;
@@ -357,27 +356,27 @@ class itanium_mangler
     const char *mangling_part = "the name";
     /* the function template whose specialization's encoding is being
        mangled: what its function parameters' names are */
-    entity_index encoding_template = 0;
+    EntityIndex encoding_template = 0;
     /* while a type analysed in the parameter scope of a member template of
        a specialization is mangled: that template, whose own parameters the
        type's template parameter types are */
-    entity_index leveled_template = 0;
+    EntityIndex leveled_template = 0;
     /* while a member's requires-clause is mangled: the class
        specialization whose members it names */
-    entity_index constraint_members = 0;
+    EntityIndex constraint_members = 0;
     /* while the requires-clause of a member of a partial specialization's
        class is mangled, or of its member template: that class */
-    entity_index partial_class = 0;
+    EntityIndex partial_class = 0;
     /* while such a class's member alias is written: the template whose
        requires-clause names it */
-    entity_index partial_alias_pattern = 0;
+    EntityIndex partial_alias_pattern = 0;
     /* the dependent_written type being mangled: its bindings
        (sema.h: written_bindings), and the element of the packs among them
        a fold's pattern is mangled for */
     uint32_t written_first = 0, written_count = 0;
     uint32_t pack_element = UINT32_MAX;
     /* the local parameters of the requires-expression being mangled */
-    const OwnedArray<semantic_analysis::RequirementParameter>
+    const OwnedArray<SemanticAnalysis::RequirementParameter>
         *requirement_parameters = nullptr;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
@@ -399,13 +398,13 @@ class itanium_mangler
     uint64_t template_params_written = 0;
     bool alias_value_refused = false, alias_value_trial = false;
 
-    const struct type &record(qualified_type t) const
+    const struct type &record(QualifiedType t) const
     {
         return analysis.type_table[t.unqualified()];
     }
     /* a class or enumeration, including one whose body had an unsupported
        construct (class-specifier resets kind to none, keeping type) */
-    bool is_class_entity(entity_index e) const
+    bool is_class_entity(EntityIndex e) const
     {
         const entity &x = analysis.entity_table[e];
         if (x.kind == entity::Kind::ClassType)
@@ -414,7 +413,7 @@ class itanium_mangler
                analysis.type_table[x.type.unqualified()].kind ==
                    type::Kind::ClassType;
     }
-    bool is_enum_entity(entity_index e) const
+    bool is_enum_entity(EntityIndex e) const
     {
         const entity &x = analysis.entity_table[e];
         if (x.kind == entity::Kind::Enumeration)
@@ -429,7 +428,7 @@ class itanium_mangler
     {
         return pp.identifier_spelling(identifier - 1, length);
     }
-    bool punctuator(SyntaxElement c, preprocessing_op_or_punc op) const
+    bool punctuator(SyntaxElement c, PreprocessingOpOrPunc op) const
     {
         return c.is(op);
     }
@@ -437,78 +436,76 @@ class itanium_mangler
     void refuse_expression(SyntaxElement x);
 
     /* ---- symbols.cpp: [abi:mangling-structure] ---- */
-    bool encoding(entity_index e);
-    bool encoding_of_specialization(entity_index e);
+    bool encoding(EntityIndex e);
+    bool encoding_of_specialization(EntityIndex e);
 
     /* ---- names.cpp: [abi:mangle.name] and the names of operators,
        constructors and destructors ---- */
-    bool name(entity_index e);
-    bool nested_name(entity_index e);
+    bool name(EntityIndex e);
+    bool nested_name(EntityIndex e);
     void member_cv_ref_qualifiers(const entity &x);
-    bool prefix(entity_index scope);
-    bool unscoped_name(entity_index e);
-    bool unqualified_name(entity_index e, bool as_type = false);
-    bool unqualified_name_without_tags(entity_index e, bool as_type);
-    void abi_tags(entity_index e);
-    token_index implicit_abi_tag(entity_index e);
-    token_index class_abi_tag(qualified_type t);
-    bool same_tag(token_index a, token_index b);
-    bool has_abi_tag(entity_index e);
+    bool prefix(EntityIndex scope);
+    bool unscoped_name(EntityIndex e);
+    bool unqualified_name(EntityIndex e, bool as_type = false);
+    bool unqualified_name_without_tags(EntityIndex e, bool as_type);
+    void abi_tags(EntityIndex e);
+    TokenIndex implicit_abi_tag(EntityIndex e);
+    TokenIndex class_abi_tag(QualifiedType t);
+    bool same_tag(TokenIndex a, TokenIndex b);
+    bool has_abi_tag(EntityIndex e);
     bool source_name(uint32_t identifier);
     bool operator_name(const entity &x);
-    bool ctor_dtor_name(entity::SpecialMember which,
-                        entity_index inherited = 0);
-    bool is_std(entity_index scope) const;
-    bool in_inline_namespace(entity_index e) const;
-    bool in_unnamed_namespace(entity_index e) const;
+    bool ctor_dtor_name(entity::SpecialMember which, EntityIndex inherited = 0);
+    bool is_std(EntityIndex scope) const;
+    bool in_inline_namespace(EntityIndex e) const;
+    bool in_unnamed_namespace(EntityIndex e) const;
 
     /* ---- scopes.cpp: [abi:mangling-scope], [abi:closure-types] ---- */
-    bool local_name(entity_index e, entity_index function);
-    bool local_name_scope(entity_index function);
-    entity_index
-    local_function(entity_index e,
-                   Optional<entity_index &> local_class = {}) const;
-    void keep_local_entity_ordinal(entity_index e, uint64_t ordinal) const;
-    uint64_t local_class_ordinal(entity_index c, entity_index function) const;
-    void local_class_discriminator(entity_index c, entity_index function);
-    bool closure_type_name(entity_index c);
-    bool explicit_head(entity_index c) const;
-    bool closure_numbered(entity_index c) const;
+    bool local_name(EntityIndex e, EntityIndex function);
+    bool local_name_scope(EntityIndex function);
+    EntityIndex local_function(EntityIndex e,
+                               Optional<EntityIndex &> local_class = {}) const;
+    void keep_local_entity_ordinal(EntityIndex e, uint64_t ordinal) const;
+    uint64_t local_class_ordinal(EntityIndex c, EntityIndex function) const;
+    void local_class_discriminator(EntityIndex c, EntityIndex function);
+    bool closure_type_name(EntityIndex c);
+    bool explicit_head(EntityIndex c) const;
+    bool closure_numbered(EntityIndex c) const;
     /* writes "d [<number>] _" for a closure type or a class of one that is in a default argument, [abi:mangling-scope] */
-    void default_argument_scope(entity_index local_class);
-    bool translation_unit_number(entity_index c);
+    void default_argument_scope(EntityIndex local_class);
+    bool translation_unit_number(EntityIndex c);
 
     /* ---- types.cpp: [abi:mangling-type] ---- */
-    bool type(qualified_type t, entity_index member_class = 0);
-    bool type_alternative(qualified_type t, entity_index member_class);
+    bool type(QualifiedType t, EntityIndex member_class = 0);
+    bool type_alternative(QualifiedType t, EntityIndex member_class);
     static const char *type_kind_description(type::Kind kind);
     bool builtin_type(FundamentalType t);
-    bool va_list_type(qualified_type t);
+    bool va_list_type(QualifiedType t);
     bool placeholder_type(const struct type &r);
-    bool cv_qualified_type(qualified_type t);
+    bool cv_qualified_type(QualifiedType t);
     void cv_qualifiers(Qualifiers cv);
     void ref_qualifier(RefQualifier ref);
-    bool function_type(qualified_type t);
-    bool bare_function_type(qualified_type t);
+    bool function_type(QualifiedType t);
+    bool bare_function_type(QualifiedType t);
     /* a function type's return type */
-    bool result_type(qualified_type t);
+    bool result_type(QualifiedType t);
     /* a parameter of the function being named, referred to in an
        <expression> where the mangler now is */
     void referenced_function_param(uint32_t position);
-    bool enable_if_qualifier(entity_index e);
+    bool enable_if_qualifier(EntityIndex e);
     bool enable_if_arguments(uint32_t chain);
     bool enable_if_term_of(const EnableIfTerm &term);
-    bool class_enum_type(qualified_type t);
-    bool array_type(qualified_type t);
-    bool pointer_to_member_type(qualified_type t);
+    bool class_enum_type(QualifiedType t);
+    bool array_type(QualifiedType t);
+    bool pointer_to_member_type(QualifiedType t);
     bool bit_int_type(const struct type &r);
     bool vector_type(const struct type &r);
     bool type_transformation(const struct type &r);
-    bool nested_name_of_dependent_member(entity_index e);
-    bool prefix_of_dependent_member(type_index q);
-    bool type_of_written(qualified_type t, entity_index member_class);
-    bool typename_of_written(qualified_type t, SyntaxRef n);
-    bool make_integer_seq_of_written(qualified_type t);
+    bool nested_name_of_dependent_member(EntityIndex e);
+    bool prefix_of_dependent_member(TypeIndex q);
+    bool type_of_written(QualifiedType t, EntityIndex member_class);
+    bool typename_of_written(QualifiedType t, SyntaxRef n);
+    bool make_integer_seq_of_written(QualifiedType t);
 
     /* ---- template-arguments.cpp: [abi:mangle.template-arg] ---- */
     void template_param(uint64_t position)
@@ -517,43 +514,42 @@ class itanium_mangler
         enc.write(Terminal::T_template_param);
         enc.ordinal_underscore(position);
     }
-    bool class_template_args(entity_index c);
+    bool class_template_args(EntityIndex c);
     /* (close false: the E left to the caller, which writes a
        requires-clause before it) */
-    bool template_args(entity_index c, entity_index function = 0,
+    bool template_args(EntityIndex c, EntityIndex function = 0,
                        bool pack_brackets = true, uint32_t limit = UINT32_MAX,
                        bool close = true);
-    bool template_arg(entity_index c, uint32_t i, uint32_t element);
-    bool template_arg_of(entity_index c, uint32_t i, uint32_t element);
-    bool template_template_arg(entity_index t, uint32_t parameter);
-    void template_template_param_decl(entity_index parameter);
-    bool own_pack_expansion(qualified_type pattern);
-    bool constrained_parameter_decl(entity_index t, SyntaxRef q);
-    bool non_type_parameter_type(entity_index c, uint32_t i,
-                                 qualified_type declared);
-    bool template_arg_of_dependent_value(entity_index d);
+    bool template_arg(EntityIndex c, uint32_t i, uint32_t element);
+    bool template_arg_of(EntityIndex c, uint32_t i, uint32_t element);
+    bool template_template_arg(EntityIndex t, uint32_t parameter);
+    void template_template_param_decl(EntityIndex parameter);
+    bool own_pack_expansion(QualifiedType pattern);
+    bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);
+    bool non_type_parameter_type(EntityIndex c, uint32_t i,
+                                 QualifiedType declared);
+    bool template_arg_of_dependent_value(EntityIndex d);
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
-    bool parameter_object_arg(entity_index object);
-    bool parameter_object_value(qualified_type type, uint32_t node);
+    bool parameter_object_arg(EntityIndex object);
+    bool parameter_object_value(QualifiedType type, uint32_t node);
     /* a subobject of a template parameter object's value (node 0: an empty
        base class) */
     struct ObjectElement {
-        qualified_type type;
+        QualifiedType type;
         uint32_t node = 0;
     };
-    void parameter_object_elements(qualified_type type,
+    void parameter_object_elements(QualifiedType type,
                                    CheckedSpan<const uint32_t> items,
                                    uint32_t count,
                                    OwnedArray<ObjectElement> &elements);
     bool zero_object_value(uint32_t node) const;
-    bool template_parameter_object_name(entity_index object);
+    bool template_parameter_object_name(EntityIndex object);
 
     /* ---- expressions.cpp: what the four sources share ---- */
-    bool expr_primary_external(entity_index e);
-    bool default_constructor_arguments(qualified_type t);
-    bool expr_primary_value(qualified_type t, bool negative,
-                            uint64_t magnitude);
+    bool expr_primary_external(EntityIndex e);
+    bool default_constructor_arguments(QualifiedType t);
+    bool expr_primary_value(QualifiedType t, bool negative, uint64_t magnitude);
     bool expr_primary_value(FundamentalType t, bool negative,
                             uint64_t magnitude);
     void expr_primary_nullptr();
@@ -561,32 +557,32 @@ class itanium_mangler
     void function_param(uint32_t position, Qualifiers cv = cv_none,
                         bool outer = false);
     void sizeof_pack(uint64_t position);
-    bool expr_primary_of_variable(entity_index t, SyntaxElement name);
-    bool expr_primary_of_pattern_member(entity_index member);
-    bool partial_pattern_args(entity_index specialization);
-    bool expr_primary_of_enumerator(entity_index e);
-    bool expr_primary_of_integer_literal(token_index token);
+    bool expr_primary_of_variable(EntityIndex t, SyntaxElement name);
+    bool expr_primary_of_pattern_member(EntityIndex member);
+    bool partial_pattern_args(EntityIndex specialization);
+    bool expr_primary_of_enumerator(EntityIndex e);
+    bool expr_primary_of_integer_literal(TokenIndex token);
 
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
-    bool expression_of_constraint(entity_index t, SyntaxElement c);
-    bool constraint_written_type(entity_index t, SyntaxElement written);
-    bool compound_requirement(entity_index t, SyntaxElement req);
-    bool unresolved_name_of_constraint_member(entity_index t,
+    bool expression_of_constraint(EntityIndex t, SyntaxElement c);
+    bool constraint_written_type(EntityIndex t, SyntaxElement written);
+    bool compound_requirement(EntityIndex t, SyntaxElement req);
+    bool unresolved_name_of_constraint_member(EntityIndex t,
                                               SyntaxElement qualifier,
                                               SyntaxElement id);
-    bool function_id_of_constraint(entity_index t, SyntaxElement id);
-    bool call_of_constraint(entity_index t, SyntaxElement c);
-    bool unresolved_name_of_namespace_template_member(entity_index t,
+    bool function_id_of_constraint(EntityIndex t, SyntaxElement id);
+    bool call_of_constraint(EntityIndex t, SyntaxElement c);
+    bool unresolved_name_of_namespace_template_member(EntityIndex t,
                                                       SyntaxElement qualifier,
                                                       SyntaxElement name);
-    bool type_argument_of_constraint(entity_index t, SyntaxElement written);
-    bool template_args_of_constraint(entity_index t, SyntaxElement c);
-    bool constraint_namespace(entity_index t, SyntaxElement qualifier,
-                              entity_index &scope) const;
-    uint64_t constraint_level(entity_index t) const;
-    bool type_constraint(entity_index t, SyntaxElement q);
-    bool template_param_of_constraint(entity_index t, entity_index parameter);
-    bool template_param_of_written(entity_index parameter);
+    bool type_argument_of_constraint(EntityIndex t, SyntaxElement written);
+    bool template_args_of_constraint(EntityIndex t, SyntaxElement c);
+    bool constraint_namespace(EntityIndex t, SyntaxElement qualifier,
+                              EntityIndex &scope) const;
+    uint64_t constraint_level(EntityIndex t) const;
+    bool type_constraint(EntityIndex t, SyntaxElement q);
+    bool template_param_of_constraint(EntityIndex t, EntityIndex parameter);
+    bool template_param_of_written(EntityIndex parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
     bool expression_of_written(SyntaxElement c);
@@ -611,20 +607,20 @@ class itanium_mangler
     Form postfix_of_written(SyntaxElement expression);
     Form primary_of_written(SyntaxElement expression);
     bool fold_of_written(SyntaxElement fold);
-    bool type_of_cast(qualified_type t);
+    bool type_of_cast(QualifiedType t);
     bool type_operand_of_cast(SyntaxElement a);
-    const semantic_analysis::WrittenBinding *
+    const SemanticAnalysis::WrittenBinding *
     written_value_binding(SyntaxElement name) const;
     bool value_expansion(SyntaxElement pattern, uint32_t &count) const;
-    entity_index written_call(SyntaxElement call) const;
+    EntityIndex written_call(SyntaxElement call) const;
     /* an initializer-list's expressions, a pattern followed by ... as
        sp <expression> */
     bool expression_list_of_written(SyntaxElement list);
-    const semantic_analysis::WrittenBinding *
+    const SemanticAnalysis::WrittenBinding *
     written_binding(SyntaxElement name) const;
-    const semantic_analysis::WrittenBinding *
+    const SemanticAnalysis::WrittenBinding *
     written_object_binding(SyntaxElement name) const;
-    bool type_of_written_operand(SyntaxElement a, qualified_type &t,
+    bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
     bool cast_arguments_of_written(SyntaxElement list);
@@ -638,25 +634,25 @@ class itanium_mangler
         AliasTemplateId
     };
     QualifierLevel unresolved_qualifier_form(SyntaxElement q,
-                                             qualified_type &t) const;
+                                             QualifiedType &t) const;
     bool unresolved_qualifier_level(SyntaxElement q, QualifierLevel level,
-                                    qualified_type t);
+                                    QualifiedType t);
 
     /* ---- expressions-dependent-value.cpp, expressions-structure.cpp ---- */
-    bool expression_of_dependent_value(entity_index d);
-    bool expression_of_bound_value(entity_index d);
-    bool namespace_levels(entity_index s, uint64_t value);
-    bool namespace_levels_of(entity_index s, uint32_t depth);
+    bool expression_of_dependent_value(EntityIndex d);
+    bool expression_of_bound_value(EntityIndex d);
+    bool namespace_levels(EntityIndex s, uint64_t value);
+    bool namespace_levels_of(EntityIndex s, uint32_t depth);
     bool expression_of_structure(uint32_t s);
 
     /* ---- compression.cpp: [abi:mangling-compression], the builder's side ---- */
-    entity_index level_of_type(qualified_type t) const
+    EntityIndex level_of_type(QualifiedType t) const
     {
         if (leveled_template && analysis.type_depends_on_template_parameter(t))
             return leveled_template;
         return 0;
     }
-    void add_candidate(qualified_type t, entity_index member_class = 0)
+    void add_candidate(QualifiedType t, EntityIndex member_class = 0)
     {
         Candidate c;
         c.type = t;
@@ -664,20 +660,20 @@ class itanium_mangler
         c.level_of = level_of_type(t);
         enc.add_candidate(c);
     }
-    void add_candidate(entity_index scope)
+    void add_candidate(EntityIndex scope)
     {
         Candidate c;
         c.scope = scope;
         enc.add_candidate(c);
     }
-    bool substitution(qualified_type t, entity_index member_class = 0);
-    bool same_candidate(qualified_type a, qualified_type b) const;
-    bool substitution(entity_index scope);
+    bool substitution(QualifiedType t, EntityIndex member_class = 0);
+    bool same_candidate(QualifiedType a, QualifiedType b) const;
+    bool substitution(EntityIndex scope);
     static constexpr size_t no_candidate = SIZE_MAX;
-    size_t candidate_of(entity_index scope) const;
-    bool is_std_class_of_char(qualified_type t, const char *name,
+    size_t candidate_of(EntityIndex scope) const;
+    bool is_std_class_of_char(QualifiedType t, const char *name,
                               size_t n) const;
-    Terminal std_substitution(entity_index c) const;
+    Terminal std_substitution(EntityIndex c) const;
 };
 
 /* the written forms the mangler reads, through the views
@@ -723,12 +719,12 @@ inline void template_arguments_written(SyntaxElement id,
         arguments = c.arguments();
     if (!arguments)
         return;
-    if (!arguments.is(syntax_kind::template_argument_list)) {
+    if (!arguments.is(SyntaxKind::template_argument_list)) {
         out.append(arguments);
         return;
     }
     for (SyntaxElement x : arguments.elements())
-        if (!x.is(preprocessing_op_or_punc::COMMA))
+        if (!x.is(PreprocessingOpOrPunc::COMMA))
             out.append(x);
 }
 
@@ -755,33 +751,33 @@ inline BinaryParts binary_of(SyntaxElement e)
     if (!e.is_node())
         return {};
     switch (e.kind()) {
-    case syntax_kind::constraint_logical_or_expression:
+    case SyntaxKind::constraint_logical_or_expression:
         return binary_parts_of(ConstraintDisjunction(e).binary());
-    case syntax_kind::constraint_logical_and_expression:
+    case SyntaxKind::constraint_logical_and_expression:
         return binary_parts_of(ConstraintConjunction(e).binary());
-    case syntax_kind::logical_or_expression:
+    case SyntaxKind::logical_or_expression:
         return binary_parts_of(LogicalOrOperation(e).binary());
-    case syntax_kind::logical_and_expression:
+    case SyntaxKind::logical_and_expression:
         return binary_parts_of(LogicalAndOperation(e).binary());
-    case syntax_kind::inclusive_or_expression:
+    case SyntaxKind::inclusive_or_expression:
         return binary_parts_of(InclusiveOrOperation(e).binary());
-    case syntax_kind::exclusive_or_expression:
+    case SyntaxKind::exclusive_or_expression:
         return binary_parts_of(ExclusiveOrOperation(e).binary());
-    case syntax_kind::and_expression:
+    case SyntaxKind::and_expression:
         return binary_parts_of(AndOperation(e).binary());
-    case syntax_kind::equality_expression:
+    case SyntaxKind::equality_expression:
         return binary_parts_of(EqualityOperation(e).binary());
-    case syntax_kind::relational_expression:
+    case SyntaxKind::relational_expression:
         return binary_parts_of(RelationalOperation(e).binary());
-    case syntax_kind::compare_expression:
+    case SyntaxKind::compare_expression:
         return binary_parts_of(ThreeWayComparison(e).binary());
-    case syntax_kind::shift_expression:
+    case SyntaxKind::shift_expression:
         return binary_parts_of(ShiftOperation(e).binary());
-    case syntax_kind::additive_expression:
+    case SyntaxKind::additive_expression:
         return binary_parts_of(AdditiveOperation(e).binary());
-    case syntax_kind::multiplicative_expression:
+    case SyntaxKind::multiplicative_expression:
         return binary_parts_of(MultiplicativeOperation(e).binary());
-    case syntax_kind::pm_expression:
+    case SyntaxKind::pm_expression:
         return binary_parts_of(PointerToMemberOperation(e).binary());
     default:
         return {};
@@ -856,7 +852,7 @@ inline bool qualifier_name_list(SyntaxElement e, OwnedArray<SyntaxElement> &out)
    two children: the pattern and the ...); {} otherwise */
 inline SyntaxElement expansion_pattern(SyntaxElement e)
 {
-    if (!e.is_node() || !e.is(syntax_kind::type_id) || e.size() != 2)
+    if (!e.is_node() || !e.is(SyntaxKind::type_id) || e.size() != 2)
         return {};
     SyntaxElement pattern;
     bool ellipsis = false;
@@ -864,7 +860,7 @@ inline SyntaxElement expansion_pattern(SyntaxElement e)
         if (!pattern)
             pattern = x;
         else
-            ellipsis = x.is(preprocessing_op_or_punc::ELLIPSIS);
+            ellipsis = x.is(PreprocessingOpOrPunc::ELLIPSIS);
     }
     if (!ellipsis)
         return {};
@@ -875,7 +871,7 @@ inline SyntaxElement expansion_pattern(SyntaxElement e)
    another node or a token */
 inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
 {
-    if (!e.is(syntax_kind::simple_template_id))
+    if (!e.is(SyntaxKind::simple_template_id))
         return {};
     return SimpleTemplateId(e).template_id();
 }
@@ -886,16 +882,16 @@ inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
 inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
                              OwnedArray<SyntaxElement> &arguments)
 {
-    if (!e.is(syntax_kind::clang_type_trait_expression))
+    if (!e.is(SyntaxKind::clang_type_trait_expression))
         return false;
     bool first = true;
     for (SyntaxElement x : e.elements()) {
         if (first) {
             trait = x;
             first = false;
-        } else if (!x.is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-                   !x.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
-                   !x.is(preprocessing_op_or_punc::COMMA)) {
+        } else if (!x.is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
+                   !x.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
+                   !x.is(PreprocessingOpOrPunc::COMMA)) {
             arguments.append(x);
         }
     }
@@ -911,7 +907,7 @@ struct WrittenCallParts {
 
 inline WrittenCallParts parenthesized_of(SyntaxElement e)
 {
-    if (!e.is(syntax_kind::postfix_expression))
+    if (!e.is(SyntaxKind::postfix_expression))
         return {};
     PostfixOperation operation = e.postfix_expression().postfix_operation();
     if (PostfixOperationCall call = operation.call())
@@ -927,7 +923,7 @@ inline WrittenCallParts parenthesized_of(SyntaxElement e)
 inline BracedInitListBraced braced_conversion_of(SyntaxElement e,
                                                  SyntaxElement &type)
 {
-    if (!e.is(syntax_kind::postfix_expression))
+    if (!e.is(SyntaxKind::postfix_expression))
         return {};
     PostfixOperationTypeConversion conversion =
         e.postfix_expression().postfix_operation().type_conversion();

@@ -13,7 +13,7 @@
 namespace cplusplus
 {
 
-void Parser::prefix_declarations(OwnedArray<node_index> *out)
+void Parser::prefix_declarations(OwnedArray<NodeIndex> *out)
 {
     unit_begun = true;
     unit_mark = begin_node();
@@ -25,29 +25,29 @@ void Parser::prefix_declarations(OwnedArray<node_index> *out)
             out->append(pending[i].node());
 }
 
-node_index Parser::translation_unit()
+NodeIndex Parser::translation_unit()
 {
     if (unit_begun) {
         while (!at_end())
             declaration();
         if (position != unit_first)
-            finish_node(syntax_kind::declaration_seq, unit_mark, unit_first);
+            finish_node(SyntaxKind::declaration_seq, unit_mark, unit_first);
         tree.root =
-            finish_node(syntax_kind::translation_unit, unit_mark, unit_first);
+            finish_node(SyntaxKind::translation_unit, unit_mark, unit_first);
         pending.resize(unit_mark);
         return tree.root;
     }
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     /* the second alternative: a module unit ([module.unit]), from C++20 */
     if (tokens.files.behavior.has(LanguageFeature::modules) &&
         (at_module_declaration() ||
          (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
-          at(preprocessing_op_or_punc::SEMICOLON, 1))))
+          at(PreprocessingOpOrPunc::SEMICOLON, 1))))
         module_unit_rest(!at_module_declaration());
     else
         declaration_seq(false);
-    tree.root = finish_node(syntax_kind::translation_unit, mark, first);
+    tree.root = finish_node(SyntaxKind::translation_unit, mark, first);
     pending.resize(mark);
     return tree.root;
 }

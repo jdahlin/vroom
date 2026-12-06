@@ -19,15 +19,15 @@ namespace
 
 struct OpOrPuncDescription {
     const char *spelling;
-    preprocessing_op_or_punc primary;
+    PreprocessingOpOrPunc primary;
     const char *clang_name;
 };
 
 /* by enumerator; the scanner below walks its rows by number (elements) */
 constexpr auto op_or_punc_descriptions =
-    enum_table<preprocessing_op_or_punc, OpOrPuncDescription>({
+    enum_table<PreprocessingOpOrPunc, OpOrPuncDescription>({
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
-    {spelling, preprocessing_op_or_punc::primary, clang_name},
+    {spelling, PreprocessingOpOrPunc::primary, clang_name},
 #include "operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
@@ -55,7 +55,7 @@ struct OpOrPuncIndex {
 constexpr OpOrPuncIndex make_op_or_punc_index()
 {
     OpOrPuncIndex index{};
-    auto rows = static_cast<uint8_t>(preprocessing_op_or_punc::Count);
+    auto rows = static_cast<uint8_t>(PreprocessingOpOrPunc::Count);
     for (uint8_t i = 0; i < rows; i++) {
         const char *spelling = op_or_punc_descriptions.elements[i].spelling;
         uint8_t n = 0;
@@ -91,21 +91,19 @@ static_assert(
 
 } // namespace
 
-const char *preprocessing_op_or_punc_spelling(preprocessing_op_or_punc op)
+const char *preprocessing_op_or_punc_spelling(PreprocessingOpOrPunc op)
 {
     return op_or_punc_descriptions[op].spelling;
 }
 
 /* [lex.digraph]/2: "each alternative token behaves the same, respectively,
    as its primary token, except for its spelling" */
-preprocessing_op_or_punc
-preprocessing_op_or_punc_primary(preprocessing_op_or_punc op)
+PreprocessingOpOrPunc preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op)
 {
     return op_or_punc_descriptions[op].primary;
 }
 
-VPRIV const char *
-preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op)
+VPRIV const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op)
 {
     return op_or_punc_descriptions[op].clang_name;
 }
@@ -125,7 +123,7 @@ preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op)
  * inside one.
  */
 uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
-                                              preprocessing_op_or_punc *op,
+                                              PreprocessingOpOrPunc *op,
                                               bool *spelling_differs)
 {
     /* the first character decides the candidates; most characters start
@@ -168,7 +166,7 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
         if (!matches)
             continue;
         /* <=> is C++20's; before it, <= and > ([diff.cpp17.expr]) */
-        if (i == static_cast<int>(preprocessing_op_or_punc::SPACESHIP) &&
+        if (i == static_cast<int>(PreprocessingOpOrPunc::SPACESHIP) &&
             !behavior.has(LanguageFeature::three_way_comparison_operator))
             continue;
         /* .* and ->* are operators, but clang's raw lexer forms them too */
@@ -179,13 +177,13 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
     if (best < 0)
         return 0;
     /* [lex.pptoken]/3.2: <:: not followed by : or > */
-    if (best == static_cast<int>(preprocessing_op_or_punc::LESS_COLON) &&
+    if (best == static_cast<int>(PreprocessingOpOrPunc::LESS_COLON) &&
         c[2] == ':' && c[3] != ':' && c[3] != '>' &&
         behavior.has(LanguageFeature::less_colon_colon_is_less)) {
-        best = static_cast<int>(preprocessing_op_or_punc::LESS);
+        best = static_cast<int>(PreprocessingOpOrPunc::LESS);
         best_length = 1;
     }
-    *op = static_cast<preprocessing_op_or_punc>(best);
+    *op = static_cast<PreprocessingOpOrPunc>(best);
     uint32_t stop = end[best_length - 1];
     if (stop - at != best_length) {
         *spelling_differs = true;

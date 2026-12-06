@@ -8,65 +8,65 @@ namespace cplusplus::lowering
 {
 
 /* the C token of an operator */
-int c_operator(preprocessing_op_or_punc op)
+int c_operator(PreprocessingOpOrPunc op)
 {
     switch (preprocessing_op_or_punc_primary(op)) {
-    case preprocessing_op_or_punc::PLUS:
+    case PreprocessingOpOrPunc::PLUS:
         return lex::LexTokenPlus;
-    case preprocessing_op_or_punc::MINUS:
+    case PreprocessingOpOrPunc::MINUS:
         return lex::LexTokenMinus;
-    case preprocessing_op_or_punc::STAR:
+    case PreprocessingOpOrPunc::STAR:
         return lex::LexTokenStar;
-    case preprocessing_op_or_punc::SLASH:
+    case PreprocessingOpOrPunc::SLASH:
         return lex::LexTokenSlash;
-    case preprocessing_op_or_punc::PERCENT:
+    case PreprocessingOpOrPunc::PERCENT:
         return lex::LexTokenPercent;
-    case preprocessing_op_or_punc::CARET:
+    case PreprocessingOpOrPunc::CARET:
         return lex::LexTokenCaret;
-    case preprocessing_op_or_punc::AMPERSAND:
+    case PreprocessingOpOrPunc::AMPERSAND:
         return lex::LexTokenAmpersand;
-    case preprocessing_op_or_punc::BAR:
+    case PreprocessingOpOrPunc::BAR:
         return lex::LexTokenPipe;
-    case preprocessing_op_or_punc::LESS_LESS:
+    case PreprocessingOpOrPunc::LESS_LESS:
         return lex::LexTokenLessLess;
-    case preprocessing_op_or_punc::GREATER_GREATER:
+    case PreprocessingOpOrPunc::GREATER_GREATER:
         return lex::LexTokenGreaterGreater;
-    case preprocessing_op_or_punc::EQUAL_EQUAL:
+    case PreprocessingOpOrPunc::EQUAL_EQUAL:
         return lex::LexTokenEqualEqual;
-    case preprocessing_op_or_punc::EXCLAMATION_EQUAL:
+    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
         return lex::LexTokenExclamationEqual;
-    case preprocessing_op_or_punc::LESS:
+    case PreprocessingOpOrPunc::LESS:
         return lex::LexTokenLess;
-    case preprocessing_op_or_punc::GREATER:
+    case PreprocessingOpOrPunc::GREATER:
         return lex::LexTokenGreater;
-    case preprocessing_op_or_punc::LESS_EQUAL:
+    case PreprocessingOpOrPunc::LESS_EQUAL:
         return lex::LexTokenLessEqual;
-    case preprocessing_op_or_punc::GREATER_EQUAL:
+    case PreprocessingOpOrPunc::GREATER_EQUAL:
         return lex::LexTokenGreaterEqual;
-    case preprocessing_op_or_punc::TILDE:
+    case PreprocessingOpOrPunc::TILDE:
         return lex::LexTokenTilde;
-    case preprocessing_op_or_punc::EXCLAMATION:
+    case PreprocessingOpOrPunc::EXCLAMATION:
         return lex::LexTokenExclamation;
     /* a compound assignment's operator is the binary one */
-    case preprocessing_op_or_punc::PLUS_EQUAL:
+    case PreprocessingOpOrPunc::PLUS_EQUAL:
         return lex::LexTokenPlus;
-    case preprocessing_op_or_punc::MINUS_EQUAL:
+    case PreprocessingOpOrPunc::MINUS_EQUAL:
         return lex::LexTokenMinus;
-    case preprocessing_op_or_punc::STAR_EQUAL:
+    case PreprocessingOpOrPunc::STAR_EQUAL:
         return lex::LexTokenStar;
-    case preprocessing_op_or_punc::SLASH_EQUAL:
+    case PreprocessingOpOrPunc::SLASH_EQUAL:
         return lex::LexTokenSlash;
-    case preprocessing_op_or_punc::PERCENT_EQUAL:
+    case PreprocessingOpOrPunc::PERCENT_EQUAL:
         return lex::LexTokenPercent;
-    case preprocessing_op_or_punc::CARET_EQUAL:
+    case PreprocessingOpOrPunc::CARET_EQUAL:
         return lex::LexTokenCaret;
-    case preprocessing_op_or_punc::AMPERSAND_EQUAL:
+    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
         return lex::LexTokenAmpersand;
-    case preprocessing_op_or_punc::BAR_EQUAL:
+    case PreprocessingOpOrPunc::BAR_EQUAL:
         return lex::LexTokenPipe;
-    case preprocessing_op_or_punc::LESS_LESS_EQUAL:
+    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
         return lex::LexTokenLessLess;
-    case preprocessing_op_or_punc::GREATER_GREATER_EQUAL:
+    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
         return lex::LexTokenGreaterGreater;
     default:
         return 0;
@@ -128,8 +128,8 @@ uint32_t CLowering::vector_lane(const SemanticNode &n)
  */
 uint32_t CLowering::spaceship(const SemanticNode &n)
 {
-    entity_index category = record(n.type).entity;
-    const semantic_analysis::OrderingCategory *known =
+    EntityIndex category = record(n.type).entity;
+    const SemanticAnalysis::OrderingCategory *known =
         analysis.ordering_category_values(category);
     if (!known || !known->known)
         return fail("a three-way comparison of a category the program's "
@@ -137,7 +137,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
                     n.at);
     const int8_t *values = known->values;
     const entity &x = analysis.entity_table[category];
-    entity_index member = analysis.class_members[x.first_member];
+    EntityIndex member = analysis.class_members[x.first_member];
     class_type(category, n.at);
     cc::AstQualifiedType integer = cc::ast_builder_type_basic(cc::AstTypeInt);
     cc::AstQualifiedType t = ast_unqualified_type(type(node(n.a).type, n.at));
@@ -148,7 +148,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
     uint32_t held_q = full_expression_temporary(t);
     auto left = [&] { return c_variable(c, held_p, t); };
     auto right = [&] { return c_variable(c, held_q, t); };
-    auto compare = [&](preprocessing_op_or_punc op) {
+    auto compare = [&](PreprocessingOpOrPunc op) {
         return make(cc::AstNodeBinary, integer, left(), right(), 0,
                     static_cast<uint16_t>(c_operator(op)), 0);
     };
@@ -157,14 +157,14 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
     };
     uint32_t chosen = constant_int(values[3]);
     chosen = make(cc::AstNodeConditional, integer,
-                  compare(preprocessing_op_or_punc::GREATER),
+                  compare(PreprocessingOpOrPunc::GREATER),
                   constant_int(values[2]), chosen, 0, 0);
     chosen = make(cc::AstNodeConditional, integer,
-                  compare(preprocessing_op_or_punc::EQUAL_EQUAL),
+                  compare(PreprocessingOpOrPunc::EQUAL_EQUAL),
                   constant_int(values[1]), chosen, 0, 0);
     chosen = make(cc::AstNodeConditional, integer,
-                  compare(preprocessing_op_or_punc::LESS),
-                  constant_int(values[0]), chosen, 0, 0);
+                  compare(PreprocessingOpOrPunc::LESS), constant_int(values[0]),
+                  chosen, 0, 0);
     cc::AstQualifiedType field = type(analysis.entity_table[member].type, n.at);
     chosen = cast(chosen, ast_unqualified_type(field), cc::AstCastInteger);
     OwnedArray<uint32_t> values_list;
@@ -186,10 +186,10 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 
 uint32_t CLowering::binary(const SemanticNode &n)
 {
-    if (n.op == static_cast<uint8_t>(preprocessing_op_or_punc::SPACESHIP) &&
+    if (n.op == static_cast<uint8_t>(PreprocessingOpOrPunc::SPACESHIP) &&
         record(n.type).kind == type::Kind::ClassType)
         return spaceship(n);
-    int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
+    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
     if (!op)
         return fail("a binary operator", n.at);
     /* [conv.ptr]/1: a null pointer value is distinct from every pointer to
@@ -358,8 +358,8 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     if (!a || !b)
         return 0;
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-    if (preprocessing_op_or_punc_primary(static_cast<preprocessing_op_or_punc>(
-            n.op)) == preprocessing_op_or_punc::EQUAL) {
+    if (preprocessing_op_or_punc_primary(static_cast<PreprocessingOpOrPunc>(
+            n.op)) == PreprocessingOpOrPunc::EQUAL) {
         const struct type &r = record(n.type);
         if (empty_object(n.type)) {
             /* [intro.object]/8: an empty class's byte may be another
@@ -392,7 +392,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
             return data_size_assignment(n, a, b);
         return assign(t, a, b);
     }
-    int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
+    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
     if (!op)
         return fail("an assignment operator", n.at);
     cc::AstQualifiedType computation = 0;
@@ -725,8 +725,8 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                         void_type, cc::AstCastVoid);
         uint32_t arg_node = analysis.semantics.items(n.first)[0];
-        qualified_type ptr_type = node(arg_node).type;
-        qualified_type pointee = record(ptr_type).operand;
+        QualifiedType ptr_type = node(arg_node).type;
+        QualifiedType pointee = record(ptr_type).operand;
         uint64_t total = cc::ast_builder_type_size(c, type(pointee, n.at));
         if (!total || record(pointee).kind != type::Kind::ClassType)
             return cast(arguments[0], void_type, cc::AstCastVoid);
@@ -734,7 +734,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         covered.resize(static_cast<size_t>(total));
         for (size_t i = 0; i < covered.size(); i++)
             covered[i] = 0;
-        auto mark_type = [&](auto &&self, qualified_type qt,
+        auto mark_type = [&](auto &&self, QualifiedType qt,
                              uint64_t base_off) -> void {
             const struct type &rt = record(qt);
             if (rt.kind == type::Kind::array && rt.bound_known) {
@@ -745,14 +745,14 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                 return;
             }
             if (rt.kind == type::Kind::ClassType) {
-                entity_index ce = rt.entity;
+                EntityIndex ce = rt.entity;
                 const entity &cx = analysis.entity_table[ce];
-                for (entity_index base_index : analysis.bases_of(cx)) {
+                for (EntityIndex base_index : analysis.bases_of(cx)) {
                     const entity &b = analysis.entity_table[base_index];
                     if (!b.virtual_base)
                         self(self, b.type, base_off + b.details().offset);
                 }
-                for (entity_index me : analysis.members_of(cx)) {
+                for (EntityIndex me : analysis.members_of(cx)) {
                     const entity &mx = analysis.entity_table[me];
                     if (mx.bit_field) {
                         uint64_t start_byte =
@@ -980,7 +980,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     if (unevaluated_temporaries(n))
         return cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
-    qualified_type function_type = node(n.a).type;
+    QualifiedType function_type = node(n.a).type;
     if (n.b && !n.c && n.count == 1 &&
         node(n.a).kind == SemanticNode::Kind::entity &&
         analysis.entity_table[node(n.a).entity_a()].trivial_assignment)
@@ -1002,7 +1002,7 @@ uint32_t CLowering::call(const SemanticNode &n)
        full-expression, assigned by comma operands */
     bool in_place = false;
     /* the function named, called without virtual dispatch */
-    entity_index direct_callee = {};
+    EntityIndex direct_callee = {};
     if (member_pointer_call) {
         in_place = built_in_place(record(function_type).operand);
         if (in_place && !in_function)
@@ -1232,7 +1232,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
     const struct type &ft = record(function_type);
-    CheckedSpan<const qualified_type> parameters =
+    CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
@@ -1280,7 +1280,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         arguments[0] = comma(type_of(arguments[0]), first, arguments[0]);
         arguments[1] = c_variable(c, from, st);
     }
-    qualified_type result = record(function_type).operand;
+    QualifiedType result = record(function_type).operand;
     /* an atomic builtin's type is by its arguments: the call's */
     if (untyped_builtin)
         result = n.type;

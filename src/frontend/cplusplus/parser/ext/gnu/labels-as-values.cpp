@@ -24,25 +24,25 @@
 namespace cplusplus
 {
 
-node_index Parser::gnu_label_address()
+NodeIndex Parser::gnu_label_address()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* && */
     add_token(); /* identifier */
-    return finish_node(syntax_kind::gnu_label_address, mark, first);
+    return finish_node(SyntaxKind::gnu_label_address, mark, first);
 }
 
 /* after goto, at the '*' */
-node_index Parser::gnu_computed_goto(size_t mark, token_index first)
+NodeIndex Parser::gnu_computed_goto(size_t mark, TokenIndex first)
 {
     add_token(); /* * */
     expression();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the computed goto", "ext.gnu");
-    return finish_node(syntax_kind::gnu_computed_goto, mark, first);
+    return finish_node(SyntaxKind::gnu_computed_goto, mark, first);
 }
 
 } // namespace cplusplus

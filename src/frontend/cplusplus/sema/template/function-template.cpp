@@ -20,11 +20,11 @@ static bool conversion_has_placeholder(SyntaxRef id)
     if (id.size() != 2 || id[1].is_token())
         return false;
     SyntaxRef seq = id[1];
-    if (seq.is(syntax_kind::conversion_type_id))
+    if (seq.is(SyntaxKind::conversion_type_id))
         seq = seq[0];
     for (auto child : seq.elements())
-        if (child.is(standard_keyword::auto_) ||
-            child.is(syntax_kind::placeholder_type_specifier))
+        if (child.is(StandardKeyword::auto_) ||
+            child.is(SyntaxKind::placeholder_type_specifier))
             return true;
     return false;
 }
@@ -38,22 +38,21 @@ static bool conversion_has_placeholder(SyntaxRef id)
  * a constructor template's declarator ([temp.mem]/1) declares no type
  * ([class.ctor]/4), its decl-specifier-seq optional.
  */
-analysis_result semantic_analysis::function_template_declarator(
-    SyntaxRef definition, uint32_t lead, entity_index member_of,
-    entity_index scope, Specified &s, DeclaratorMeaning &m,
-    qualified_type &type)
+AnalysisResult SemanticAnalysis::function_template_declarator(
+    SyntaxRef definition, uint32_t lead, EntityIndex member_of,
+    EntityIndex scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
-    bool specifiers = definition[lead].is(syntax_kind::decl_specifier_seq);
+    bool specifiers = definition[lead].is(SyntaxKind::decl_specifier_seq);
     bool constructor =
         member_of &&
         declares_special_member(member_of, definition[lead + specifiers]);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    scoped_value in_scope(current_scope, scope);
+    ScopedValue in_scope(current_scope, scope);
     /* [dcl.spec.auto]/3: a declared return type with a placeholder,
        deduced per specialization (instantiate) */
     placeholder_allowed = true;
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     if (constructor && specifiers)
         r = constructor_specifiers(definition[lead], s);
     else if (specifiers) {
@@ -61,12 +60,12 @@ analysis_result semantic_analysis::function_template_declarator(
         SyntaxRef conversion;
         if (member_of)
             conversion = conversion_function_id_of(definition);
-        scoped_value allowed(explicit_allowed, explicit_allowed || conversion);
+        ScopedValue allowed(explicit_allowed, explicit_allowed || conversion);
         r = decl_specifier_seq(definition[lead], s, false);
     }
-    for (uint32_t i = 0; i < lead && r == analysis_result::WellFormed; i++)
+    for (uint32_t i = 0; i < lead && r == AnalysisResult::WellFormed; i++)
         r = gnu_attribute_specifier(definition[i], s);
-    if (r == analysis_result::WellFormed) {
+    if (r == AnalysisResult::WellFormed) {
         type = s.type;
         function_cv = cv_none;
         function_ref = RefQualifier::None;
@@ -89,17 +88,17 @@ analysis_result semantic_analysis::function_template_declarator(
         else if (conversion)
             r = qualified_conversion_type(definition, conversion, type);
     }
-    if (r == analysis_result::WellFormed) {
+    if (r == AnalysisResult::WellFormed) {
         /* [temp.decls]/1: "A template-id ... shall not be specified in the
            declaration of a primary template declaration" (a function
            template has no partial specialization) */
         SyntaxElement id = definition[lead + specifiers];
         bool function_declarator = false;
         while (id.is_node()) {
-            if (id.is(syntax_kind::ptr_declarator) && id.size()) {
+            if (id.is(SyntaxKind::ptr_declarator) && id.size()) {
                 id = id[id.size() - 1];
-            } else if (id.is(syntax_kind::declarator,
-                             syntax_kind::noptr_declarator) &&
+            } else if (id.is(SyntaxKind::declarator,
+                             SyntaxKind::noptr_declarator) &&
                        id.size()) {
                 function_declarator =
                     id.size() >= 2 && id[1].parameters_and_qualifiers();
@@ -110,13 +109,13 @@ analysis_result semantic_analysis::function_template_declarator(
         }
         /* (a static data member's variable template may be partially
            specialized, [temp.class.spec]) */
-        if (function_declarator && id.is(syntax_kind::simple_template_id))
+        if (function_declarator && id.is(SyntaxKind::simple_template_id))
             r = ill_formed(id,
                            "a template-id shall not be the name of a primary "
                            "function template's declaration",
                            "temp.decls");
     }
-    if (r == analysis_result::WellFormed) {
+    if (r == AnalysisResult::WellFormed) {
         if (member_of)
             member_template_declarator(1);
         if (constructor)
@@ -126,7 +125,7 @@ analysis_result semantic_analysis::function_template_declarator(
             r = declarator(definition, definition[lead + specifiers], type, m);
         if (member_of)
             member_template_declarator(0);
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(definition, type, member_of != 0);
     }
     expressions.resize(expressions_before);
@@ -140,10 +139,10 @@ analysis_result semantic_analysis::function_template_declarator(
  * attributes of allowed, one abi_tag; any other is not analysed
  * (subclause).
  */
-analysis_result semantic_analysis::function_template_attributes(
+AnalysisResult SemanticAnalysis::function_template_attributes(
     SyntaxRef n, const Specified &s, const DeclaratorMeaning &m,
     GnuFlags allowed, const char *subclause, GnuFlags &gnu_flags,
-    token_index &abi_tag)
+    TokenIndex &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
@@ -157,7 +156,7 @@ analysis_result semantic_analysis::function_template_attributes(
     abi_tag = m.abi_tag;
     if (!abi_tag)
         abi_tag = s.abi_tag;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -172,11 +171,11 @@ analysis_result semantic_analysis::function_template_attributes(
  * hold_names binds, which a call finds (call, postfix-expression.cpp); any
  * other use of it is [temp.names].
  */
-analysis_result
-semantic_analysis::function_template_definition(SyntaxRef n,
-                                                SyntaxRef definition)
+AnalysisResult
+SemanticAnalysis::function_template_definition(SyntaxRef n,
+                                               SyntaxRef definition)
 {
-    entity_index outer = current_scope;
+    EntityIndex outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
@@ -184,7 +183,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     /* a function-definition, or a simple-declaration of one declarator
        without an initializer: the template declared, defined later;
        [ext:gnu_attributes] before it, its specializations' */
-    bool defines = definition.is(syntax_kind::function_definition);
+    bool defines = definition.is(SyntaxKind::function_definition);
     uint32_t lead = leading_gnu_attributes(definition);
     SyntaxTail tail(definition, lead);
     /* [dcl.decl]/4: a trailing requires-clause (trailing_constraint),
@@ -195,28 +194,28 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             n, "temp.constr",
             "a function template with requires-clauses both in head and after");
     if (tail.size() != 3 + trailing ||
-        !tail[0].is(syntax_kind::decl_specifier_seq) || tail[1].is_token() ||
-        (defines && !tail[2 + trailing].is(syntax_kind::function_body,
-                                           syntax_kind::function_try_block)) ||
+        !tail[0].is(SyntaxKind::decl_specifier_seq) || tail[1].is_token() ||
+        (defines && !tail[2 + trailing].is(SyntaxKind::function_body,
+                                           SyntaxKind::function_try_block)) ||
         (!defines &&
-         (!tail[2 + trailing].is(preprocessing_op_or_punc::SEMICOLON) ||
-          (!tail[1].is(syntax_kind::noptr_declarator,
-                       syntax_kind::ptr_declarator, syntax_kind::declarator)))))
+         (!tail[2 + trailing].is(PreprocessingOpOrPunc::SEMICOLON) ||
+          (!tail[1].is(SyntaxKind::noptr_declarator, SyntaxKind::ptr_declarator,
+                       SyntaxKind::declarator)))))
         return not_supported_because(
             n, "temp.fct",
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
-    entity_index lookup_outer = outer;
+    EntityIndex scope = 0;
+    EntityIndex lookup_outer = outer;
     if (defining_class)
         lookup_outer = defining_class;
     VTRY(declared, template_parameter_scope(n, parameters, lookup_outer, 0,
                                             index, scope, first));
     Specified s;
     DeclaratorMeaning m;
-    qualified_type type;
-    scoped_value<bool> unchecked(enable_if_template_allowed, true);
-    scoped_value<uint32_t> unanalysed(enable_ifs_unanalysed, 0);
+    QualifiedType type;
+    ScopedValue<bool> unchecked(enable_if_template_allowed, true);
+    ScopedValue<uint32_t> unanalysed(enable_ifs_unanalysed, 0);
     VTRY(r,
          function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
@@ -232,7 +231,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     if (m.allocation != AllocationFunction::None)
         VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
-        entity_index tp = 0;
+        EntityIndex tp = 0;
         if (parameters.size() == 1)
             tp = template_parameter_entities[first];
         bool char_pack =
@@ -262,7 +261,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           static_cast<uint32_t>(parameters.size()));
     GnuFlags gnu_flags;
-    token_index abi_tag = 0;
+    TokenIndex abi_tag = 0;
     VTRY_SET(r, function_template_attributes(
                     n, s, m, gnu_inline_flags | GnuFlag::EnableIf, "temp.fct",
                     gnu_flags, abi_tag));
@@ -294,7 +293,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 packs++;
             }
         const struct type ft = type_table[type.unqualified()];
-        CheckedSpan<const qualified_type> list =
+        CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         /* [temp.param]/14: "A template parameter pack of a function
            template shall not be followed by another template parameter
@@ -387,12 +386,12 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     /* another declaration of a template declared before
        ([temp.over.link]/6: equivalent template-heads and function types),
        the first's record */
-    entity_index prior = entity_table.find(outer, name);
-    OwnedArray<template_ref> group;
+    EntityIndex prior = entity_table.find(outer, name);
+    OwnedArray<TemplateRef> group;
     if (prior)
         function_template_overloads(prior, group);
-    template_ref earlier;
-    for (template_ref g : group) {
+    TemplateRef earlier;
+    for (TemplateRef g : group) {
         /* [temp.friend]/9: a friend template constrained by an enclosing
            template's parameter redeclares none: it is another template of
            the name, an overload ([temp.over]) */
@@ -527,7 +526,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             }
             entity_table[f.entity].defined = true;
         }
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     FunctionTemplate record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
@@ -537,7 +536,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     record.hidden_friend = s.friend_ && defines;
     record.abi_tag = abi_tag;
     record.default_arguments = defaults;
-    entity_index t = record.entity;
+    EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
     entity_table[t].exceptions =
@@ -564,7 +563,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        call of the name weighs against the template's specializations
        ([temp.over]/1): the name is held by an entity of its own, the
        functions kept */
-    OwnedArray<entity_index> functions;
+    OwnedArray<EntityIndex> functions;
     /* (a scope with a using-directive, an inline namespace's among them,
        or names not known: lookup of the name finds more than the
        scope's own declarations, [namespace.udir]/2, unless no namespace
@@ -579,7 +578,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        a call of the name gathers the set's templates and functions,
        function_template_overloads and inline_set_functions) */
     if (own && entity_table[outer].has_using_directive) {
-        OwnedArray<entity_index> reached;
+        OwnedArray<EntityIndex> reached;
         OwnedArray<bool> inline_set;
         reached.append(outer);
         inline_set.append(true);
@@ -590,7 +589,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 if (u.scope != reached[i])
                     continue;
                 bool seen = false;
-                for (entity_index r2 : reached)
+                for (EntityIndex r2 : reached)
                     if (r2 == u.nominated)
                         seen = true;
                 if (seen)
@@ -615,10 +614,10 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        namespace) are another scope's declarations, held by that scope's
        name: they join calls of this one by lookup ([namespace.udir]/2), and
        what this declaration does to the scope's own set leaves them */
-    OwnedArray<template_ref> local;
-    for (template_ref g : group) {
+    OwnedArray<TemplateRef> local;
+    for (TemplateRef g : group) {
         bool held_here = false;
-        for (entity_index h = prior; h;
+        for (EntityIndex h = prior; h;
              h = entity_table[h].details().using_shadow_of)
             if (function_templates[g].name == h)
                 held_here = true;
@@ -644,7 +643,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        name's templates are overloaded, [temp.over]) */
     /* (an operator function template is followed: operator expressions
        find it, over.match.oper) */
-    entity_index held = entity_table.find(outer, name);
+    EntityIndex held = entity_table.find(outer, name);
     if (!held) {
         held = make_held_name(name, outer);
         entity_table.bind(outer, name, held);
@@ -654,13 +653,13 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                     held == prior &&
                     entity_table[held].kind == entity::Kind::none;
     if (overload)
-        for (entity_index f : functions) {
+        for (EntityIndex f : functions) {
             TemplateNameFunction x;
             x.name = held;
             x.function = f;
             template_name_functions.append(x);
         }
-    for (template_ref g : local)
+    for (TemplateRef g : local)
         function_templates[g].unusable = !overload;
     if (!overload && (!held || held.index() < before ||
                       entity_table[held].kind != entity::Kind::none)) {
@@ -670,10 +669,10 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 other.unusable = true;
     }
     function_templates.append(record);
-    last_function_template = template_ref::at(function_templates.size() - 1);
+    last_function_template = TemplateRef::at(function_templates.size() - 1);
     if (defaults)
         hold_template_defaults(last_function_template.number());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -685,12 +684,12 @@ semantic_analysis::function_template_definition(SyntaxRef n,
  * templates of the name, or arguments left to deduce from a target type,
  * are [over.over]'s.
  */
-analysis_result
-semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
-                                              ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
+                                             ExpressionMeaning &m)
 {
-    token_index name = 0;
-    template_ref found = 0;
+    TokenIndex name = 0;
+    TemplateRef found = 0;
     bool qualified = false;
     OwnedArray<TemplateArgument> specified;
     VTRY(parts, template_callee_parts(n, name, found, specified, qualified));
@@ -700,7 +699,7 @@ semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
         overloaded_written_expansion.clear();
         overloaded_written_at = 0;
         size_t uses_before = name_uses.size();
-        analysis_result named = named_entity(name, overload_target_choice, m);
+        AnalysisResult named = named_entity(name, overload_target_choice, m);
         name_uses.resize(uses_before);
         return named;
     }
@@ -738,15 +737,15 @@ semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
                            "specialization here";
         if (!found)
             return not_supported_because(n, "over.over", none);
-        OwnedArray<template_ref> group;
+        OwnedArray<TemplateRef> group;
         function_template_overloads(function_templates[found].name, group);
-        for (template_ref g : group)
+        for (TemplateRef g : group)
             if (entity_table[function_templates[g].entity].nonstatic_member)
                 return not_supported_because(n, "over.over", none);
         OwnedArray<OverloadCandidate> candidates;
         OwnedArray<uint32_t> first;
         OwnedArray<TemplateArgument> all;
-        qualified_type no_target;
+        QualifiedType no_target;
         if (written_at) {
             VTRY(made, template_candidates(n, group, {}, candidates, first, all,
                                            written, written_at, none_value,
@@ -758,27 +757,27 @@ semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
         }
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
-        entity_index chosen = 0;
+        EntityIndex chosen = 0;
         VTRY(made,
              instantiate(
                  n, function_templates[candidates[0].template_index].entity,
                  all.data() + first[0],
                  static_cast<uint32_t>(all.size()) - first[0], chosen));
         size_t uses_before = name_uses.size();
-        analysis_result named = named_entity(name, chosen, m);
+        AnalysisResult named = named_entity(name, chosen, m);
         name_uses.resize(uses_before);
         return named;
     }
-    entity_index e = 0;
+    EntityIndex e = 0;
     VTRY(r, instantiate(n, function_templates[ft].entity, specified.data(),
                         static_cast<uint32_t>(specified.size()), e));
     size_t uses_before = name_uses.size();
-    analysis_result named = named_entity(name, e, m);
+    AnalysisResult named = named_entity(name, e, m);
     name_uses.resize(uses_before);
     return named;
 }
 
-uint32_t semantic_analysis::hold_template_defaults(uint32_t template_index)
+uint32_t SemanticAnalysis::hold_template_defaults(uint32_t template_index)
 {
     uint32_t i = 0;
     for (const ParameterMeaning &p : function_parameters) {

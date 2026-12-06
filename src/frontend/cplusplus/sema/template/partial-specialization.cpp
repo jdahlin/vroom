@@ -22,10 +22,10 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
-analysis_result semantic_analysis::variable_partial_specialization(
-    SyntaxRef n, SyntaxRef declaration, SyntaxRef id, entity_index qualifier)
+AnalysisResult SemanticAnalysis::variable_partial_specialization(
+    SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
 {
-    entity_index outer = current_scope;
+    EntityIndex outer = current_scope;
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
        the template's namespace */
     if (qualifier)
@@ -43,7 +43,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
                               "partial specializations",
                               "temp.class.spec");
     LookupResult x;
-    entity_index named = 0;
+    EntityIndex named = 0;
     if (qualifier) {
         SyntaxElement template_name = id.simple_template_id().template_name();
         if (!template_name)
@@ -68,7 +68,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
     } else {
         template_id_name(id, x, named);
     }
-    template_ref vt = variable_template_of(named);
+    TemplateRef vt = variable_template_of(named);
     if (!vt)
         return not_supported_because(
             n, "temp.class.spec",
@@ -80,7 +80,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
                                      "a variable partial specialization with "
                                      "no parameters or elsewhere");
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
+    EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                          first));
     OwnedArray<TemplateArgument> arguments;
@@ -89,7 +89,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
     r = template_id_arguments_in(id, vt, scope, arguments);
     partial_arguments--;
     declaring_specializations--;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* [temp.class.spec]/9.2: a parameter used only in an expression of
        an argument (<I + 5, I * 2>) is not deducible: not judged */
@@ -102,7 +102,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
         if (a.kind != TemplateArgument::KindT::Pack || a.count == UINT32_MAX)
             continue;
         for (uint32_t k = 0; k < a.count; k++) {
-            entity_index d = pack_arguments[a.value + k].template_entity;
+            EntityIndex d = pack_arguments[a.value + k].template_entity;
             if (d && entity_table[d].details().expression)
                 return not_supported_because(
                     n, "temp.class.spec",
@@ -146,7 +146,7 @@ analysis_result semantic_analysis::variable_partial_specialization(
     if (!parameters.empty())
         equivalent_partial_specializations(
             static_cast<uint32_t>(function_templates.size()));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -158,10 +158,10 @@ analysis_result semantic_analysis::variable_partial_specialization(
  * uses neither; the template is not used ([temp.over.link]/7: functionally
  * equivalent but not equivalent, no diagnostic required)
  */
-void semantic_analysis::equivalent_partial_specializations(uint32_t added)
+void SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
 {
     const FunctionTemplate a =
-        function_templates[template_ref::from_number(added)];
+        function_templates[TemplateRef::from_number(added)];
     for (uint32_t k = 0; k < function_templates.size(); k++) {
         const FunctionTemplate &o = function_templates.at_index(k);
         if (k + 1 == added || o.primary != a.primary || !o.parameter_count)
@@ -191,7 +191,7 @@ void semantic_analysis::equivalent_partial_specializations(uint32_t added)
  * deduction succeeds both ways, so it is not more specialized than the
  * primary template (a constrained one may be, [temp.constr.order]).
  */
-bool semantic_analysis::permuted_arguments(
+bool SemanticAnalysis::permuted_arguments(
     SyntaxRef n, const OwnedArray<TemplateArgument> &arguments, uint32_t first,
     size_t count)
 {
@@ -224,7 +224,7 @@ bool semantic_analysis::permuted_arguments(
  * more constrained, [temp.constr.order]); other cases are
  * [temp.class.order]'s, not analysed.
  */
-bool semantic_analysis::primary_arguments(
+bool SemanticAnalysis::primary_arguments(
     SyntaxRef n, SyntaxRef primary,
     const OwnedArray<TemplateArgument> &arguments, uint32_t first, size_t count)
 {
@@ -243,8 +243,8 @@ bool semantic_analysis::primary_arguments(
        strictly more constrained than the primary */
     if (head_constraint(n) && !head_constraint(primary)) {
         OwnedArray<SyntaxRef> spec_params, prim_params;
-        if (n.size() && n[0].is(syntax_kind::template_head) && primary.size() &&
-            primary[0].is(syntax_kind::template_head) &&
+        if (n.size() && n[0].is(SyntaxKind::template_head) && primary.size() &&
+            primary[0].is(SyntaxKind::template_head) &&
             template_head_list(n[0], spec_params) &&
             template_head_list(primary[0], prim_params) &&
             spec_params.size() == prim_params.size()) {
@@ -272,7 +272,7 @@ bool semantic_analysis::primary_arguments(
 
 /* whether the class is an explicit specialization of a class template (its
    definition is the template<> one), not an implicit instantiation */
-bool semantic_analysis::explicitly_specialized_class(entity_index c) const
+bool SemanticAnalysis::explicitly_specialized_class(EntityIndex c) const
 {
     uint32_t record = entity_table[c].instantiation.number();
     if (!record)
@@ -280,7 +280,7 @@ bool semantic_analysis::explicitly_specialized_class(entity_index c) const
     const InstantiationRecord &r =
         instantiations[InstantiationRef::from_number(record)];
     return r.specialization == c && r.pattern &&
-           !function_templates[template_ref::from_number(r.pattern)]
+           !function_templates[TemplateRef::from_number(r.pattern)]
                 .parameter_count;
 }
 
@@ -294,24 +294,23 @@ bool semantic_analysis::explicitly_specialized_class(entity_index c) const
  * found as an out-of-class definition of a member class is.  A member the
  * template defines in its class is defined already there: not yet.
  */
-bool semantic_analysis::member_class_specialization(SyntaxRef n,
-                                                    SyntaxRef specifier,
-                                                    analysis_result &result)
+bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
+                                                   SyntaxRef specifier,
+                                                   AnalysisResult &result)
 {
     SyntaxRef nested;
-    token_index id = 0;
-    bool defines = specifier.is(syntax_kind::class_specifier);
+    TokenIndex id = 0;
+    bool defines = specifier.is(SyntaxKind::class_specifier);
     if (defines) {
         auto head = class_head_name(specifier[0]);
         if (head.is_node() && head.qualified_class_head_name() &&
-            head.size() == 2 &&
-            head[0].is(syntax_kind::nested_name_specifier) &&
+            head.size() == 2 && head[0].is(SyntaxKind::nested_name_specifier) &&
             head[1].is_token() && head[1].is_identifier()) {
             nested = head[0];
             id = head[1].token();
         }
     } else if (specifier.size() == 3 &&
-               specifier[1].is(syntax_kind::nested_name_specifier) &&
+               specifier[1].is(SyntaxKind::nested_name_specifier) &&
                specifier[2].is_token() && specifier[2].is_identifier()) {
         nested = specifier[1];
         id = specifier[2].token();
@@ -319,8 +318,8 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
     if (!nested)
         return false;
     NominatedScope ns;
-    analysis_result nr = nested_name_specifier(nested).into(ns);
-    if (nr != analysis_result::WellFormed) {
+    AnalysisResult nr = nested_name_specifier(nested).into(ns);
+    if (nr != AnalysisResult::WellFormed) {
         result = nr;
         return true;
     }
@@ -340,7 +339,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
                             "temp.expl.spec");
         return true;
     }
-    entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
+    EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
     if (!member || entity_table[member].kind != entity::Kind::ClassType ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
@@ -350,7 +349,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
                      &EntityDetails::explicitly_instantiated,
                      EntityDetails::InstantiationKind::Specialization);
     if (!defines) {
-        result = analysis_result::WellFormed;
+        result = AnalysisResult::WellFormed;
         return true;
     }
     /* [temp.expl.spec]/17: the specialization is the member's definition
@@ -380,23 +379,24 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
  * declared before the use that would instantiate the member's definition:
  * one defined already is not specialized.
  */
-bool semantic_analysis::member_enumeration_specialization(
-    SyntaxRef n, SyntaxRef specifier, analysis_result &result)
+bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
+                                                         SyntaxRef specifier,
+                                                         AnalysisResult &result)
 {
     /* template<> enum class A<int>::E; (an opaque-enum-declaration, its
        parts its own) declares the specialization, its definition to follow
        ([dcl.enum]/3) */
-    bool opaque = specifier.is(syntax_kind::opaque_enum_declaration);
+    bool opaque = specifier.is(SyntaxKind::opaque_enum_declaration);
     SyntaxElement head = specifier;
     if (!opaque)
         head = specifier[0];
-    if (!opaque && !head.is(syntax_kind::enum_head))
+    if (!opaque && !head.is(SyntaxKind::enum_head))
         return false;
     SyntaxRef nested;
-    token_index id = {};
+    TokenIndex id = {};
     for (SyntaxElement part : head.elements())
-        if (part.is(syntax_kind::enum_head_name) && part.size() == 2 &&
-            part[0].is(syntax_kind::nested_name_specifier) &&
+        if (part.is(SyntaxKind::enum_head_name) && part.size() == 2 &&
+            part[0].is(SyntaxKind::nested_name_specifier) &&
             part[1].is_identifier()) {
             nested = part[0];
             id = part[1].token();
@@ -404,8 +404,8 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!nested)
         return false;
     NominatedScope ns;
-    analysis_result nr = nested_name_specifier(nested).into(ns);
-    if (nr != analysis_result::WellFormed) {
+    AnalysisResult nr = nested_name_specifier(nested).into(ns);
+    if (nr != AnalysisResult::WellFormed) {
         result = nr;
         return true;
     }
@@ -425,7 +425,7 @@ bool semantic_analysis::member_enumeration_specialization(
                             "temp.expl.spec");
         return true;
     }
-    entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
+    EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
     if (!member || entity_table[member].kind != entity::Kind::Enumeration)
         return false;
     if (entity_table[member].defined) {
@@ -446,15 +446,15 @@ bool semantic_analysis::member_enumeration_specialization(
         bool scoped = false;
         FundamentalType fixed = FundamentalType::none;
         for (SyntaxElement part : head.elements()) {
-            if (part.is(syntax_kind::enum_key)) {
+            if (part.is(SyntaxKind::enum_key)) {
                 scoped = true;
                 if (fixed == FundamentalType::none)
                     fixed = FundamentalType::int_;
             }
-            if (part.is(syntax_kind::enum_base) && part.size() == 2) {
+            if (part.is(SyntaxKind::enum_base) && part.size() == 2) {
                 Specified base;
-                analysis_result br = decl_specifier_seq(part[1], base, true);
-                if (br != analysis_result::WellFormed) {
+                AnalysisResult br = decl_specifier_seq(part[1], base, true);
+                if (br != AnalysisResult::WellFormed) {
                     result = br;
                     return true;
                 }
@@ -472,12 +472,12 @@ bool semantic_analysis::member_enumeration_specialization(
             return true;
         }
         explicitly_specialized_enumerations.append(member);
-        result = analysis_result::WellFormed;
+        result = AnalysisResult::WellFormed;
         return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
     result = simple_declaration(n[3]);
-    if (result == analysis_result::WellFormed)
+    if (result == AnalysisResult::WellFormed)
         explicitly_specialized_enumerations.append(member);
     return true;
 }
@@ -492,7 +492,7 @@ bool semantic_analysis::member_enumeration_specialization(
  * the template-id's name, with arguments in terms of the specialization's
  * parameters; instantiate_class chooses it (matching_specialization).
  */
-analysis_result semantic_analysis::class_specialization_definition(
+AnalysisResult SemanticAnalysis::class_specialization_definition(
     SyntaxRef n, SyntaxRef specifier, const OwnedArray<SyntaxRef> &parameters)
 {
     const char *rule = "temp.class.spec";
@@ -511,7 +511,7 @@ analysis_result semantic_analysis::class_specialization_definition(
        simple-template-id of the partial specialization" (as an explicit
        specialization's, [temp.spec]/6; accessible()) */
     FlagSet exempt(explicit_declaration_names, true);
-    entity_index outer = current_scope;
+    EntityIndex outer = current_scope;
     /* [temp.class.spec]/5: a partial specialization of a member class
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); [temp.expl.spec]'s are not analysed
@@ -524,15 +524,15 @@ analysis_result semantic_analysis::class_specialization_definition(
     /* [temp.expl.spec]/17: a member class of a class template
        specialization, template<> struct S<int>::M ... */
     if (parameters.empty() && n.size() == 4 &&
-        n[3].is(syntax_kind::simple_declaration)) {
-        analysis_result mr = analysis_result::WellFormed;
+        n[3].is(SyntaxKind::simple_declaration)) {
+        AnalysisResult mr = AnalysisResult::WellFormed;
         if (member_class_specialization(n, specifier, mr))
             return mr;
     }
     /* [temp.expl.spec]/1 also declares a specialization without defining
        it: class-key simple-template-id ; (an elaborated-type-specifier),
        whose definition may follow */
-    bool defines = specifier.is(syntax_kind::class_specifier);
+    bool defines = specifier.is(SyntaxKind::class_specifier);
     /* the specialization's simple-template-id: a name that is a token
        (a plain identifier) is not one */
     auto written = specifier[1];
@@ -542,16 +542,16 @@ analysis_result semantic_analysis::class_specialization_definition(
     /* class-key nested-name-specifier simple-template-id ; */
     SyntaxRef nested_part;
     if (!defines && specifier.size() == 3 &&
-        specifier[1].is(syntax_kind::nested_name_specifier) &&
-        specifier[2].is(syntax_kind::simple_template_id)) {
+        specifier[1].is(SyntaxKind::nested_name_specifier) &&
+        specifier[2].is(SyntaxKind::simple_template_id)) {
         nested_part = specifier[1];
         written = specifier[2];
     } else if (!written.is_node()) {
         return not_supported_because(
             n, rule, "a class specialization head that is not a name");
     } else if (written.qualified_class_head_name() && written.size() == 2 &&
-               written[0].is(syntax_kind::nested_name_specifier) &&
-               written[1].is(syntax_kind::simple_template_id)) {
+               written[0].is(SyntaxKind::nested_name_specifier) &&
+               written[1].is(SyntaxKind::simple_template_id)) {
         nested_part = written[0];
         written = written[1];
     }
@@ -560,8 +560,8 @@ analysis_result semantic_analysis::class_specialization_definition(
         if (member_partial_class)
             ns.entity = member_partial_class;
         else {
-            analysis_result nr = nested_name_specifier(nested_part).into(ns);
-            if (nr != analysis_result::WellFormed)
+            AnalysisResult nr = nested_name_specifier(nested_part).into(ns);
+            if (nr != AnalysisResult::WellFormed)
                 return nr;
         }
         if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
@@ -579,7 +579,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         qualified_head = true;
     }
     LookupResult x;
-    entity_index named = 0;
+    EntityIndex named = 0;
     if (qualified_head) {
         if (!written.size() || !written[0].is_token())
             return not_supported_because(n, rule,
@@ -596,11 +596,11 @@ analysis_result semantic_analysis::class_specialization_definition(
             n, rule,
             "a class specialization whose template-id is not resolved");
     }
-    template_ref ct = class_template_of(named);
+    TemplateRef ct = class_template_of(named);
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
     if (!ct) {
-        analysis_result refused = not_supported(n, rule);
+        AnalysisResult refused = not_supported(n, rule);
         SyntaxElement template_name =
             written.simple_template_id().template_name();
         if (qualified_head && written.size() && written[0].is_token())
@@ -631,7 +631,7 @@ analysis_result semantic_analysis::class_specialization_definition(
             "a specialization of a class template declared in another scope");
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
+    EntityIndex scope = 0;
     VTRY(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first));
     /* the arguments, in the parameters' scope; what they record for
@@ -642,7 +642,7 @@ analysis_result semantic_analysis::class_specialization_definition(
     r = template_id_arguments_in(written, ct, scope, arguments);
     partial_arguments--;
     declaring_specializations--;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* [temp.param]/14: a template parameter pack of a partial
        specialization followed by another parameter is ill-formed unless
@@ -741,7 +741,7 @@ analysis_result semantic_analysis::class_specialization_definition(
             entity_table[r2.specialization].kind == entity::Kind::ClassType &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
-              !function_templates[template_ref::from_number(r2.pattern)]
+              !function_templates[TemplateRef::from_number(r2.pattern)]
                    .parameter_count) &&
             r2.argument_count == arguments.size()) {
             OwnedArray<TemplateArgument> d;
@@ -781,11 +781,11 @@ analysis_result semantic_analysis::class_specialization_definition(
                     provisional.primary = ct;
                     function_templates.append(provisional);
                     bool satisfied = true;
-                    analysis_result judged = template_constraints_satisfied(
-                        template_ref::at(function_templates.size() - 1), d,
+                    AnalysisResult judged = template_constraints_satisfied(
+                        TemplateRef::at(function_templates.size() - 1), d,
                         satisfied);
                     function_templates.truncate(function_templates.size() - 1);
-                    if (judged != analysis_result::WellFormed)
+                    if (judged != AnalysisResult::WellFormed)
                         return judged;
                     if (!satisfied)
                         match = false;
@@ -799,7 +799,7 @@ analysis_result semantic_analysis::class_specialization_definition(
     /* [temp.class.spec]/1: a partial specialization declared only is
        recorded by its definition */
     if (!defines && !parameters.empty())
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     FunctionTemplate record;
     record.entity = primary.entity;
     record.declaration = n;
@@ -819,7 +819,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         [](const FunctionTemplate &t) { return t.primary; });
     for (uint32_t on = templates_by_primary.first(ct); on;
          on = templates_by_primary.after(on)) {
-        FunctionTemplate &o = function_templates[template_ref::from_number(on)];
+        FunctionTemplate &o = function_templates[TemplateRef::from_number(on)];
         if (o.primary != ct || o.parameter_count || !parameters.empty())
             continue;
         bool same = true;
@@ -831,13 +831,13 @@ analysis_result semantic_analysis::class_specialization_definition(
            declaration (the instantiations that named it define it at
            their next use, instantiate_class) */
         if (!defines)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         if (o.definition)
             return not_supported_because(
                 n, rule, "a redefinition of an explicit specialization");
         o.declaration = n;
         o.definition = specifier;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
@@ -860,7 +860,7 @@ analysis_result semantic_analysis::class_specialization_definition(
             static_cast<uint32_t>(function_templates.size()));
     if (function_templates.back().entity.index() < prefix_entities)
         later_partial_specialization = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -887,33 +887,33 @@ analysis_result semantic_analysis::class_specialization_definition(
  * found; a failure there is no match ([temp.deduct]/8), the arguments
  * that aliases fold kept (void_t<typename T::type> of CWG 1558)
  */
-analysis_result semantic_analysis::substitute_specialization(
+AnalysisResult SemanticAnalysis::substitute_specialization(
     uint32_t specialization, const OwnedArray<TemplateArgument> &deduced,
     const TemplateArgument *arguments, uint32_t count, bool &substituted)
 {
     substituted = false;
     const FunctionTemplate s =
-        function_templates[template_ref::from_number(specialization)];
+        function_templates[TemplateRef::from_number(specialization)];
     SyntaxRef id = 0;
     if (s.is_variable) {
         /* [basic.lookup.unqual]/1: the template-id's name is looked up where
            the specialization was declared, a member variable template's in
            its class */
-        scoped_value<entity_index> declared_in(
-            current_scope, entity_table[s.entity].enclosing);
+        ScopedValue<EntityIndex> declared_in(current_scope,
+                                             entity_table[s.entity].enclosing);
         /* ... not from the member-specification of a class being defined
            now (a use while a class is instantiated): lookup_unqualified
            would start in that class and not reach the namespace the
            template is in, and no partial specialization would match */
-        entity_index class_kept = defining_class;
+        EntityIndex class_kept = defining_class;
         if (is_namespace(entity_table[s.entity].enclosing))
             class_kept = 0;
-        scoped_value<entity_index> not_in_class(defining_class, class_kept);
+        ScopedValue<EntityIndex> not_in_class(defining_class, class_kept);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */
         if (!id && s.declarator.size() == 3 &&
-            s.declarator[1].is(syntax_kind::init_declarator) &&
+            s.declarator[1].is(SyntaxKind::init_declarator) &&
             s.declarator[1][0].qualified_id() &&
             s.declarator[1][0].qualified_id().size() == 2)
             id = s.declarator[1][0].qualified_id()[1];
@@ -926,12 +926,12 @@ analysis_result semantic_analysis::substitute_specialization(
            S<T>::X<U*>): the arguments are the last template-id's, S<T> being
            bound where the specialization was declared */
         if (written.qualified_class_head_name() && written.size() == 2 &&
-            written[0].is(syntax_kind::nested_name_specifier) &&
-            written[1].is(syntax_kind::simple_template_id))
+            written[0].is(SyntaxKind::nested_name_specifier) &&
+            written[1].is(SyntaxKind::simple_template_id))
             id = written[1];
     }
-    entity_index scope = entity_table.make(entity::Kind::BlockScope, 0,
-                                           entity_table[s.entity].enclosing);
+    EntityIndex scope = entity_table.make(entity::Kind::BlockScope, 0,
+                                          entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(
             scope, template_parameter_entities[s.first_parameter + i],
@@ -941,34 +941,34 @@ analysis_result semantic_analysis::substitute_specialization(
     substituting++;
     partial_arguments++;
     declaring_specializations++;
-    analysis_result r =
+    AnalysisResult r =
         with_value(lookup_horizon, horizon_of(s.declaration), [&] {
             return template_id_arguments_in(id, s.primary, scope, again);
         });
     partial_arguments--;
     declaring_specializations--;
     substituting--;
-    if (r == analysis_result::IllFormed && undo_substitution(mark))
-        return analysis_result::WellFormed;
-    if (r != analysis_result::WellFormed)
+    if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        return AnalysisResult::WellFormed;
+    if (r != AnalysisResult::WellFormed)
         return r;
     if (again.size() != count)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     for (uint32_t i = 0; i < count; i++)
         if (!(again[i] == arguments[i]))
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
     substituted = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-bool semantic_analysis::pack_expansion_not_last(qualified_type t,
-                                                uint32_t depth) const
+bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
+                                               uint32_t depth) const
 {
     if (depth > 8)
         return false;
     const struct type &r = type_table[t.unqualified()];
     if (r.kind == type::Kind::Function) {
-        CheckedSpan<const qualified_type> list =
+        CheckedSpan<const QualifiedType> list =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++) {
             if (type_table[list[i].unqualified()].kind ==
@@ -1007,10 +1007,10 @@ bool semantic_analysis::pack_expansion_not_last(qualified_type t,
 /* [temp.deduct.type]/8: a partial specialization's argument x against
    the argument y it is matched with, the parameters it names deduced
    into d (set) */
-bool semantic_analysis::deduce_argument(const TemplateArgument &x,
-                                        const TemplateArgument &y,
-                                        OwnedArray<TemplateArgument> &d,
-                                        OwnedArray<bool> &set)
+bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
+                                       const TemplateArgument &y,
+                                       OwnedArray<TemplateArgument> &d,
+                                       OwnedArray<bool> &set)
 {
     if (x.kind != y.kind)
         return false;
@@ -1043,13 +1043,13 @@ bool semantic_analysis::deduce_argument(const TemplateArgument &x,
    two non-type parameters (auto* p, auto v) deduce from one another by their
    pointers: the type of x from the type of y when y has at least as many
    (auto from auto*, not auto* from auto) */
-bool semantic_analysis::placeholder_type_deduces(qualified_type x,
-                                                 qualified_type y) const
+bool SemanticAnalysis::placeholder_type_deduces(QualifiedType x,
+                                                QualifiedType y) const
 {
     if (!x.unqualified() || !y.unqualified() || !contains_placeholder(x) ||
         !contains_placeholder(y))
         return true;
-    auto depth = [&](qualified_type t) {
+    auto depth = [&](QualifiedType t) {
         uint32_t levels = 0;
         while (type_table[t.unqualified()].kind == type::Kind::Pointer) {
             t = type_table[t.unqualified()].operand;
@@ -1061,7 +1061,7 @@ bool semantic_analysis::placeholder_type_deduces(qualified_type x,
 }
 
 /* an element of a pack of arguments that is itself a pack expansion */
-bool semantic_analysis::is_expansion_element(const TemplateArgument &a)
+bool SemanticAnalysis::is_expansion_element(const TemplateArgument &a)
 {
     return a.kind == TemplateArgument::KindT::Pack && a.count == UINT32_MAX;
 }
@@ -1070,10 +1070,10 @@ bool semantic_analysis::is_expansion_element(const TemplateArgument &a)
    partial specialization's, <I1, In...>) against the elements of y, each
    in turn; an element that is the expansion of the specialization's own
    pack (count UINT32_MAX, its last) takes the rest of y's as its pack */
-bool semantic_analysis::deduce_pack_argument(const TemplateArgument &x,
-                                             const TemplateArgument &y,
-                                             OwnedArray<TemplateArgument> &d,
-                                             OwnedArray<bool> &set)
+bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
+                                            const TemplateArgument &y,
+                                            OwnedArray<TemplateArgument> &d,
+                                            OwnedArray<bool> &set)
 {
     for (uint32_t k = 0; k < x.count; k++) {
         const TemplateArgument e = pack_arguments[x.value + k];
@@ -1123,10 +1123,9 @@ bool semantic_analysis::deduce_pack_argument(const TemplateArgument &x,
     return true;
 }
 
-analysis_result semantic_analysis::matching_specialization(
-    SyntaxRef at, template_ref class_template,
-    const TemplateArgument *arguments, uint32_t count, uint32_t &pattern,
-    OwnedArray<TemplateArgument> &deduced)
+AnalysisResult SemanticAnalysis::matching_specialization(
+    SyntaxRef at, TemplateRef class_template, const TemplateArgument *arguments,
+    uint32_t count, uint32_t &pattern, OwnedArray<TemplateArgument> &deduced)
 {
     pattern = 0;
     deduced.clear();
@@ -1156,7 +1155,7 @@ analysis_result semantic_analysis::matching_specialization(
             same = template_arguments[s.first_pattern + i] == arguments[i];
         if (same) {
             pattern = n;
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
     }
     /* (deduction can declare templates: taken in as the walk goes on) */
@@ -1183,7 +1182,7 @@ analysis_result semantic_analysis::matching_specialization(
            is no competing partial specialization, substitution alone can
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
-            entity_index parameter =
+            EntityIndex parameter =
                 template_parameter_entities[s.first_parameter + i];
             if (!template_template_parameter(parameter))
                 continue;
@@ -1226,7 +1225,7 @@ analysis_result semantic_analysis::matching_specialization(
         if (!s.parameter_count) {
             pattern = k + 1;
             deduced.clear();
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         /* [temp.class.spec.match]/2: a parameter the arguments do not
            determine is not deduced (clang's "can never be used") */
@@ -1252,7 +1251,7 @@ analysis_result semantic_analysis::matching_specialization(
             head_constraint(s.declaration)) {
             satisfied = same_constraints(s.declaration, declaring_member_head);
         } else {
-            VTRY(c, template_constraints_satisfied(template_ref::at(k), d,
+            VTRY(c, template_constraints_satisfied(TemplateRef::at(k), d,
                                                    satisfied));
         }
         if (!satisfied)
@@ -1264,7 +1263,7 @@ analysis_result semantic_analysis::matching_specialization(
             all.append(a);
     }
     if (!matches)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* [temp.class.spec.match]/1.2: "If more than one matching
        specialization is found, the partial order rules ([temp.class.order])
        are used to determine whether one of the specializations is more
@@ -1312,10 +1311,10 @@ analysis_result semantic_analysis::matching_specialization(
     deduced.clear();
     for (uint32_t i = 0;
          i <
-         function_templates[template_ref::from_number(pattern)].parameter_count;
+         function_templates[TemplateRef::from_number(pattern)].parameter_count;
          i++)
         deduced.append(all[first_deduced[chosen] + i]);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* a value-dependent noexcept-specifier (dependent_exception_specifications)
@@ -1323,13 +1322,13 @@ analysis_result semantic_analysis::matching_specialization(
    member-specification of its class-specifier definition (a member
    function's, as less<void>'s operator()) is no part of the pattern
    ([temp.class.spec.match]/2 matches the template argument list) */
-bool semantic_analysis::value_dependent_noexcept_in(SyntaxRef n,
-                                                    SyntaxRef definition) const
+bool SemanticAnalysis::value_dependent_noexcept_in(SyntaxRef n,
+                                                   SyntaxRef definition) const
 {
     if (!n)
         return false;
-    token_index first = n.first_token(), end = n.end_token();
-    if (definition && definition.is(syntax_kind::class_specifier) &&
+    TokenIndex first = n.first_token(), end = n.end_token();
+    if (definition && definition.is(SyntaxKind::class_specifier) &&
         definition.size() && definition[0].end_token() < end)
         end = definition[0].end_token();
     for (SyntaxRef d : dependent_exception_specifications)

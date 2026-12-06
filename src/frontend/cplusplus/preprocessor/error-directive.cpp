@@ -15,7 +15,7 @@ namespace cplusplus
 /* the rest of the directive's logical line as written (phases 1 and 2
    applied), [impl.clang] as clang's message has it: its characters, comments included,
    leading spaces removed */
-void Preprocessor::rest_of_line(source_location from, OwnedBuffer &out)
+void Preprocessor::rest_of_line(SourceLocation from, OwnedBuffer &out)
 {
     const SourceFiles::Entry *e = files.find(from);
     out.clear();

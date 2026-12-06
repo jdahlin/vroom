@@ -21,32 +21,32 @@ namespace
 /* the tokens after which nothing of an assignment-expression follows */
 bool ends_operand(Parser &p)
 {
-    static const auto ends = std::to_array<const preprocessing_op_or_punc>(
-        {preprocessing_op_or_punc::SEMICOLON,
-         preprocessing_op_or_punc::RIGHT_PARENTHESIS,
-         preprocessing_op_or_punc::RIGHT_BRACKET,
-         preprocessing_op_or_punc::RIGHT_BRACE, preprocessing_op_or_punc::COMMA,
-         preprocessing_op_or_punc::COLON, preprocessing_op_or_punc::ELLIPSIS});
+    static const auto ends = std::to_array<const PreprocessingOpOrPunc>(
+        {PreprocessingOpOrPunc::SEMICOLON,
+         PreprocessingOpOrPunc::RIGHT_PARENTHESIS,
+         PreprocessingOpOrPunc::RIGHT_BRACKET,
+         PreprocessingOpOrPunc::RIGHT_BRACE, PreprocessingOpOrPunc::COMMA,
+         PreprocessingOpOrPunc::COLON, PreprocessingOpOrPunc::ELLIPSIS});
     if (p.at_end())
         return true;
-    for (preprocessing_op_or_punc op : ends)
+    for (PreprocessingOpOrPunc op : ends)
         if (p.at(op))
             return true;
     return false;
 }
 } // namespace
 
-node_index Parser::throw_expression()
+NodeIndex Parser::throw_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* throw */
     if (!ends_operand(*this)) {
         assignment_expression();
         if (failed())
             return 0;
     }
-    return finish_node(syntax_kind::throw_expression, mark, first);
+    return finish_node(SyntaxKind::throw_expression, mark, first);
 }
 
 } // namespace cplusplus

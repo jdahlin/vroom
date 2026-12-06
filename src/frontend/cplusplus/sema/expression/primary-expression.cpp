@@ -34,7 +34,7 @@ namespace cplusplus
  * suffix has a _Complex type, which the lexer does not record (it types
  * the literal as without the suffix).  Analysis has no complex types.
  */
-bool semantic_analysis::imaginary_literal(token_index t) const
+bool SemanticAnalysis::imaginary_literal(TokenIndex t) const
 {
     OwnedBuffer spelling;
     tokens.files.spelling(tokens.preprocessing(t), spelling.get());
@@ -49,7 +49,7 @@ bool semantic_analysis::imaginary_literal(token_index t) const
     return false;
 }
 
-analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const Token &k = tokens[t];
@@ -65,7 +65,7 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
         if (k.literal == LiteralKind::IntegerLiteral && imaginary_literal(t))
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary integer literal");
-        m.type = qualified_type::make(type_table.fundamental(k.type), cv_none);
+        m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
         if (!k.value_known)
             return ill_formed(
                 current_declaration,
@@ -75,7 +75,7 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
         m.value = integer_wrap(b, k.type, v.value);
         m.zero_literal =
             k.literal == LiteralKind::IntegerLiteral && v.value == 0;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case LiteralKind::FloatingPointLiteral:
         if (!fundamental_type_is_floating(k.type))
             return not_supported_because(
@@ -84,17 +84,17 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
         if (imaginary_literal(t))
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary floating literal");
-        m.type = qualified_type::make(type_table.fundamental(k.type), cv_none);
+        m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
         m.beyond_integral_constant = true;
         if (!k.value_known)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         if (k.type == FundamentalType::long_double) {
             /* kept as a double, when a double holds it */
             if (v.long_double_in_double) {
                 m.evaluation = constness::Constant;
                 m.value = v.long_double_bits;
             }
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         m.evaluation = constness::Constant;
         if (k.type == FundamentalType::float_) {
@@ -106,23 +106,23 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
         } else {
             m.value = v.floating_bits_low;
         }
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case LiteralKind::BooleanLiteral:
         /* [lex.bool]/1: "The Boolean literals are the keywords false and
            true.  Such literals are prvalues and have type bool." */
-        m.type = qualified_type::make(
+        m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::bool_), cv_none);
         m.evaluation = constness::Constant;
         m.value = integer_wrap(b, FundamentalType::bool_, v.value);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case LiteralKind::PointerLiteral:
         /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.
            It is a prvalue of type std::nullptr_t." */
-        m.type = qualified_type::make(
+        m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::std_nullptr_t), cv_none);
         m.evaluation = constness::Constant;
         m.value = 0;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     case LiteralKind::StringLiteral: {
         /* [lex.string]/5: "An ordinary string literal has type "array of n
            const char" where n is the size of the string", and so on for
@@ -132,7 +132,7 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
             return not_supported_because(
                 current_declaration, "lex.string",
                 "a string literal whose meaning could not be formed");
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     default:
         return not_supported_because(current_declaration, "lex.ext",
@@ -145,37 +145,37 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
  * expression whose type, value, and value category are identical to those
  * of E."
  */
-analysis_result semantic_analysis::parenthesized(SyntaxRef n,
-                                                 ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
+                                               ExpressionMeaning &m)
 {
-    if (n.size() != 3 || !n[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (n.size() != 3 || !n[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return not_supported_because(
             n, "expr.prim", "a primary expression of an unhandled form");
-    if (n[1].is(syntax_kind::compound_statement)) {
+    if (n[1].is(SyntaxKind::compound_statement)) {
         /* [ext.gnu] statement expression ({ stmt; ... expr; }) */
         if (!function_state.active)
             return not_supported_because(
                 n, "ext.gnu", "a statement expression outside a function");
-        scoped_value outer(current_scope);
+        ScopedValue outer(current_scope);
         open_scope(0, false);
         OwnedArray<SyntaxElement> items;
         for (auto c : n[1].elements()) {
-            if (c.is(preprocessing_op_or_punc::LEFT_BRACE,
-                     preprocessing_op_or_punc::RIGHT_BRACE))
+            if (c.is(PreprocessingOpOrPunc::LEFT_BRACE,
+                     PreprocessingOpOrPunc::RIGHT_BRACE))
                 continue;
-            if (c.is(syntax_kind::statement_seq)) {
+            if (c.is(SyntaxKind::statement_seq)) {
                 for (auto child : c.elements())
                     items.append(child);
                 continue;
             }
             items.append(c);
         }
-        analysis_result result = analysis_result::WellFormed;
+        AnalysisResult result = AnalysisResult::WellFormed;
         OwnedArray<uint32_t> statements;
         size_t body_count = items.size();
         bool has_value =
             body_count > 0 &&
-            items[body_count - 1].is(syntax_kind::expression_statement) &&
+            items[body_count - 1].is(SyntaxKind::expression_statement) &&
             items[body_count - 1].size() == 2;
         if (has_value)
             body_count--;
@@ -186,10 +186,10 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
         }
         uint32_t block = block_statement(n.first_token(), statements);
         uint32_t val_node = 0;
-        if (has_value && result == analysis_result::WellFormed) {
+        if (has_value && result == AnalysisResult::WellFormed) {
             ExpressionMeaning val;
             result = expression(items[items.size() - 1][0], val);
-            if (result == analysis_result::WellFormed) {
+            if (result == AnalysisResult::WellFormed) {
                 if (fundamental_of(val.type) != FundamentalType::void_ &&
                     type_table[val.type.unqualified()].kind !=
                         type::Kind::ClassType) {
@@ -202,22 +202,22 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
             }
         } else {
             m = ExpressionMeaning();
-            m.type = qualified_type::make(
+            m.type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
             m.category = ValueCategory::Prvalue;
             m.evaluation = constness::Unknown;
         }
-        if (result != analysis_result::WellFormed)
+        if (result != AnalysisResult::WellFormed)
             return result;
         m.node = expression_node(SemanticNode::Kind::statement_expression, m,
                                  n.first_token(), block, val_node);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     return expression(n[1], m);
 }
 
-bool semantic_analysis::string_literal_meaning(token_index t,
-                                               ExpressionMeaning &m)
+bool SemanticAnalysis::string_literal_meaning(TokenIndex t,
+                                              ExpressionMeaning &m)
 {
     const Token &k = tokens[t];
     FundamentalType element = k.type;
@@ -227,9 +227,9 @@ bool semantic_analysis::string_literal_meaning(token_index t,
         element != FundamentalType::char32_t_ &&
         element != FundamentalType::wchar_t_)
         return false;
-    qualified_type e =
-        qualified_type::make(type_table.fundamental(element), cv_const);
-    m.type = qualified_type::make(
+    QualifiedType e =
+        QualifiedType::make(type_table.fundamental(element), cv_const);
+    m.type = QualifiedType::make(
         type_table.array_of(
             e,
             static_cast<uint64_t>(tokens.files.value_of(k).string_length) + 1),
@@ -240,12 +240,12 @@ bool semantic_analysis::string_literal_meaning(token_index t,
     return true;
 }
 
-ExpressionMeaning semantic_analysis::integer_constant(FundamentalType type,
-                                                      uint64_t value,
-                                                      token_index at)
+ExpressionMeaning SemanticAnalysis::integer_constant(FundamentalType type,
+                                                     uint64_t value,
+                                                     TokenIndex at)
 {
     ExpressionMeaning c;
-    c.type = qualified_type::make(type_table.fundamental(type), cv_none);
+    c.type = QualifiedType::make(type_table.fundamental(type), cv_none);
     c.category = ValueCategory::Prvalue;
     c.evaluation = constness::Constant;
     c.value = value;

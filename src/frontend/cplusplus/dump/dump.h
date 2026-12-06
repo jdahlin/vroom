@@ -45,7 +45,7 @@ namespace cplusplus
     X(expression_claims, "expression-claims", Parsing,                         \
       "per expression: its tokens, and the same with every operator's "        \
       "operands parenthesized as the tree has them")                           \
-    X(declarator_claims, "declarator-claims", Parsing,                         \
+    X(DeclaratorClaims, "declarator-claims", Parsing,                          \
       "per declared name: the type its declarator gives it")                   \
     X(declarations, "declarations", Parsing,                                   \
       "per declaration: its kind, first and last token, erroneous and "        \
@@ -157,7 +157,7 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
 
 /* analysis, unsupported, declaration-claims, type-claims, lookup-claims,
    check-tree, tree, symbols, layout-claims, stats */
-void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
+void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
                    const SyntaxTree &tree, TokenStream &tokens,
                    common::Buffer *out);
 

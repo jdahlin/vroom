@@ -76,7 +76,7 @@ FundamentalType first_type_in_list(const ImplementationDefinedBehavior &b,
 
 void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
 {
-    source_location at = out.location;
+    SourceLocation at = out.location;
 
     /* [lex.icon]/1: "the sequence of binary-digits, octal-digits, digits,
        or hexadecimal-digits is interpreted as a base N integer as shown in

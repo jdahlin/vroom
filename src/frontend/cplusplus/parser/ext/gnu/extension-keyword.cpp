@@ -24,26 +24,26 @@
 namespace cplusplus
 {
 
-node_index Parser::gnu_extension_prefixed(node_index (Parser::*alternative)())
+NodeIndex Parser::gnu_extension_prefixed(NodeIndex (Parser::*alternative)())
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* __extension__ */
     (this->*alternative)();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::gnu_extension_declaration, mark, first);
+    return finish_node(SyntaxKind::gnu_extension_declaration, mark, first);
 }
 
-node_index Parser::gnu_extension_expression()
+NodeIndex Parser::gnu_extension_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* __extension__ */
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::gnu_extension_expression, mark, first);
+    return finish_node(SyntaxKind::gnu_extension_expression, mark, first);
 }
 
 } // namespace cplusplus

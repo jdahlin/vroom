@@ -182,7 +182,7 @@ struct ImplementationDefinedBehavior {
 /* [lex.separate]/1: "The text of the program is kept in units called source
    files".  A source location is the offset of a physical source file
    character in its source file (one source file per translation for now). */
-using source_location = uint32_t;
+using SourceLocation = uint32_t;
 
 struct SourcePosition {
     const char *file_name;
@@ -207,8 +207,8 @@ struct SourceFile {
     /* the position a diagnostic reports: physical line and column, or the
        presumed line and file name a line directive gave ([cpp.line]/3-4);
        the file name lives until the next add_line_directive */
-    SourcePosition position(source_location location) const;
-    void add_line_directive(source_location next_line, uint32_t line,
+    SourcePosition position(SourceLocation location) const;
+    void add_line_directive(SourceLocation next_line, uint32_t line,
                             const char *presumed_name, size_t length);
 
   private:
@@ -261,7 +261,7 @@ struct DiagnosticArgument {
 struct DiagnosticMessage {
     DiagnosticId id;
     DiagnosticSeverity severity;
-    source_location location;
+    SourceLocation location;
     uint8_t argument_count = 0;
     DiagnosticArgument arguments[4];
 
@@ -314,7 +314,7 @@ class DiagnosticConsumer
     const SourceFiles *files = nullptr;
     /* added to each location issued: a lexer's locations are offsets in its
        file, which source_files places in the translation unit's */
-    source_location location_base = 0;
+    SourceLocation location_base = 0;
     OwnedArray<DiagnosticMessage> messages;
     size_t error_count = 0, warning_count = 0, fatal_count = 0;
     /* while positive, issue() discards: the lexer looks ahead without consuming */
@@ -328,7 +328,7 @@ class DiagnosticConsumer
     DiagnosticSeverity severity_now(DiagnosticId id) const;
     /* a diagnostic with the severity it had when the condition for it was
        met (clang's -Wunused-macros, decided at the #define) */
-    DiagnosticMessage &issue_as(DiagnosticId id, source_location location,
+    DiagnosticMessage &issue_as(DiagnosticId id, SourceLocation location,
                                 DiagnosticSeverity severity);
     /* the options it was made with were replaced (a PCH's use: the unit's
        warnings): the severities found so far are stale */
@@ -344,7 +344,7 @@ class DiagnosticConsumer
 
     /* a diagnostic message to which the caller adds the arguments; a
        message that maps to "ignored" is discarded when the next is issued */
-    DiagnosticMessage &issue(DiagnosticId id, source_location location);
+    DiagnosticMessage &issue(DiagnosticId id, SourceLocation location);
     /* file:line:column: severity: text, as clang prints it */
     void render(const DiagnosticMessage &message, common::Buffer *out) const;
 
@@ -408,7 +408,7 @@ inline constexpr size_t enum_count<EncodingPrefix> =
 /* [lex.operators]: preprocessing-op-or-punc, in the order of the grammar; a
    digraph of [lex.digraph] Table 1 is an entry of its own whose primary token
    the table records */
-enum class preprocessing_op_or_punc : uint8_t {
+enum class PreprocessingOpOrPunc : uint8_t {
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name) name,
 #include "../../../frontend/cplusplus/lexer/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
@@ -432,12 +432,12 @@ struct PreprocessingToken {
        replacement" */
     bool not_replaceable = false;
     EncodingPrefix prefix = EncodingPrefix::None;
-    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::Count;
-    source_location location = 0; /* the first physical character */
-    uint32_t extent = 0;          /* the number of physical characters */
+    PreprocessingOpOrPunc op_or_punc = PreprocessingOpOrPunc::Count;
+    SourceLocation location = 0; /* the first physical character */
+    uint32_t extent = 0;         /* the number of physical characters */
     /* phase 4: where the macro invocation that produced the token is, the
        name of the outermost one (0: the token is not from a macro) */
-    source_location expansion = 0;
+    SourceLocation expansion = 0;
     union {
         /* [lex.ext]: a literal's: where the ud-suffix starts in the physical
            characters (0: none) */
@@ -523,7 +523,7 @@ struct Token {
     TokenKind kind = TokenKind::EndOfFile;
     LiteralKind literal = LiteralKind::None;
     FundamentalType type = FundamentalType::none; /* of a literal */
-    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::Count;
+    PreprocessingOpOrPunc op_or_punc = PreprocessingOpOrPunc::Count;
     int16_t keyword = -1; /* index in the keyword table ([lex.key]) */
     /* the literal's value is the one lexer::value_of() gives */
     bool value_known : 1 = false;
@@ -539,8 +539,8 @@ struct Token {
     EncodingPrefix prefix : 3 = EncodingPrefix::None;
     PreprocessingTokenKind preprocessing_kind : 5 =
         PreprocessingTokenKind::EndOfFile;
-    source_location location = 0; /* the first physical character */
-    uint32_t extent = 0;          /* the number of physical characters */
+    SourceLocation location = 0; /* the first physical character */
+    uint32_t extent = 0;         /* the number of physical characters */
     union {
         /* which literal_value of the lexer that converted the token is its
            value, counted from 1 (0: none) */
@@ -644,7 +644,7 @@ class Lexer
     uint32_t scan_comment(uint32_t at);
     uint32_t scan_pp_number(uint32_t at, bool *spelling_differs);
     uint32_t scan_preprocessing_op_or_punc(uint32_t at,
-                                           preprocessing_op_or_punc *op,
+                                           PreprocessingOpOrPunc *op,
                                            bool *spelling_differs);
     uint32_t scan_character_or_string_literal(uint32_t at,
                                               PreprocessingToken &token);
@@ -655,11 +655,11 @@ class Lexer
     bool is_identifier_start(uint32_t code_point) const;
     bool is_identifier_continue(uint32_t code_point) const;
     bool accept_extended_identifier_character(uint32_t code_point, bool first,
-                                              source_location at,
+                                              SourceLocation at,
                                               bool written_in_utf8);
     struct CChar;
     CChar evaluate_c_char(const char *spelling, size_t length, size_t *i,
-                          source_location at, EncodingPrefix prefix);
+                          SourceLocation at, EncodingPrefix prefix);
     void convert_character_literal(const char *spelling, size_t length,
                                    Token &out);
     /* the token's literal value, added if it has none */
@@ -681,7 +681,7 @@ class Lexer
     }
     struct PpNumberAnalysis;
     bool analyze_pp_number(const char *spelling, size_t length,
-                           source_location at, PpNumberAnalysis &a);
+                           SourceLocation at, PpNumberAnalysis &a);
     void convert_integer_literal(const PpNumberAnalysis &a, Token &out);
     void convert_floating_point_literal(const PpNumberAnalysis &a, Token &out);
 
@@ -701,9 +701,9 @@ class Lexer
     bool previous_identifier = false;
 };
 
-const char *preprocessing_op_or_punc_spelling(preprocessing_op_or_punc op);
-preprocessing_op_or_punc
-preprocessing_op_or_punc_primary(preprocessing_op_or_punc op);
+const char *preprocessing_op_or_punc_spelling(PreprocessingOpOrPunc op);
+PreprocessingOpOrPunc
+preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op);
 /* clang's token names (tok::getTokenName), for comparisons with clang's
    -dump-raw-tokens (preprocessing tokens) and -dump-tokens (tokens) */
 const char *clang_token_name(const Lexer &l, const PreprocessingToken &token);
@@ -734,7 +734,7 @@ class SourceFiles
         SourceFile file;
         Lexer lex;
         OwnedString name;
-        source_location base = 0;
+        SourceLocation base = 0;
         uint32_t index = 0;
         /* text made by phase 4, not read from a file */
         bool scratch = false;
@@ -793,15 +793,15 @@ class SourceFiles
        the translation unit */
     PreprocessingToken next(Entry &e, bool header_name_permitted = false);
 
-    const Entry *find(source_location location) const;
+    const Entry *find(SourceLocation location) const;
     /* find's last answer: locations asked for come in runs */
     mutable size_t last_found = 0;
     /* whether the source at location is a system header's: its file is
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
-    bool in_system_header(source_location location) const;
+    bool in_system_header(SourceLocation location) const;
     /* a line marker at location, its flags 3 or not */
-    void mark_system_header(source_location location, bool system);
+    void mark_system_header(SourceLocation location, bool system);
     Entry &operator[](size_t i)
     {
         return files[i];
@@ -810,10 +810,10 @@ class SourceFiles
     {
         return files.size();
     }
-    bool is_scratch(source_location location) const;
-    SourcePosition position(source_location location) const;
+    bool is_scratch(SourceLocation location) const;
+    SourcePosition position(SourceLocation location) const;
     /* where a token's first character is: after any splices before it */
-    source_location first_character(const PreprocessingToken &token) const;
+    SourceLocation first_character(const PreprocessingToken &token) const;
     size_t spelling(const PreprocessingToken &token, common::Buffer *out) const;
     /* phase 7 of tokens from any of the files ([lex.phases]/1.5-1.7) */
     Token convert(const PreprocessingToken &token);
@@ -836,16 +836,16 @@ class SourceFiles
     OwnedObjects<Entry> files;
     /* OPTIMIZATION: each file's base, in order, for find's search (an
        entry is large: its lexer) */
-    OwnedArray<source_location> bases;
+    OwnedArray<SourceLocation> bases;
     /* the scratch space the ## and # operators' pieces are appended to
        (scratch_text), its index in files + 1, 0 none yet */
     size_t scratch_space = 0;
     uint32_t scratch_capacity = 0;
     Entry conversion; /* an empty file: its lexer converts any file's tokens */
     RoundedLiterals rounded_literals{}; /* its floating-point literals' cache */
-    source_location next_base = 1;
+    SourceLocation next_base = 1;
     struct SystemMarker {
-        source_location from = 0;
+        SourceLocation from = 0;
         bool system = false;
     };
     OwnedArray<SystemMarker> system_markers;
@@ -943,7 +943,7 @@ struct ReplacementElement {
    definition." */
 struct MacroDefinition {
     uint32_t name = 0; /* the macro name's identifier ([cpp.replace]/8) */
-    source_location location = 0; /* the point of definition */
+    SourceLocation location = 0; /* the point of definition */
     /* the replacement list: elements [first_element, first_element + length) */
     uint32_t first_element = 0, length = 0;
     /* the identifier-list's identifiers */
@@ -1035,7 +1035,7 @@ class Preprocessor
         int32_t directory;
         /* the conditional nesting when the file was entered */
         uint32_t conditional_depth;
-        source_location included_at;
+        SourceLocation included_at;
         bool system_header;
         bool has_lookahead;
         PreprocessingToken lookahead;
@@ -1048,7 +1048,7 @@ class Preprocessor
     SourceFiles::Entry *main_file = nullptr;
     uint32_t predefines_file = UINT32_MAX;
     /* the end of the directive's last token so far */
-    source_location directive_end = 0;
+    SourceLocation directive_end = 0;
     /* the last token read from a source file (__LINE__) */
     PreprocessingToken last_file_token;
     unsigned collecting_arguments = 0, in_condition = 0;
@@ -1065,11 +1065,11 @@ class Preprocessor
     void skip_rest_of_directive();
     void expect_end_of_directive(const char *directive);
     void leave_file();
-    bool system_header_at(source_location location) const;
+    bool system_header_at(SourceLocation location) const;
 
     /* ---- [cpp.cond] */
     struct conditional {
-        source_location location;
+        SourceLocation location;
         bool group_taken; /* a group of the if-section was processed */
         bool else_seen;
     };
@@ -1086,7 +1086,7 @@ class Preprocessor
     void skip_group();
     PreprocessingToken directive_token_or_line();
     void suggest_conditional_directive(const PreprocessingToken &name);
-    bool evaluate_condition(source_location at);
+    bool evaluate_condition(SourceLocation at);
     bool evaluate_expression(const PreprocessingToken *tokens, size_t count,
                              uint64_t *result, Optional<bool &> negative = {});
     bool evaluate_defined_condition(const PreprocessingToken &name,
@@ -1117,7 +1117,7 @@ class Preprocessor
     bool guard_skips(uint64_t device, uint64_t inode);
     void directive_include(const PreprocessingToken &name, DirectiveKind kind);
     bool header_name_from_tokens(const PreprocessingToken &first,
-                                 OwnedBuffer &header, source_location *at);
+                                 OwnedBuffer &header, SourceLocation *at);
     void note_dependency(const char *path, bool system);
     /* after start() with stop_before_main and the tokens' end: the main
        file; false if it cannot be read */
@@ -1220,9 +1220,9 @@ class Preprocessor
                            OwnedArray<PreprocessingToken> &out);
     PreprocessingToken stringize_operand(Substitution &s, uint32_t at);
     PreprocessingToken stringize(const PreprocessingToken *tokens, size_t count,
-                                 source_location at);
+                                 SourceLocation at);
     bool concatenate(PreprocessingToken &left, const PreprocessingToken &right,
-                     source_location at);
+                     SourceLocation at);
     bool spelled(const char *text, size_t length, PreprocessingToken *out);
 
     /* ---- [cpp.line], [cpp.error], [cpp.pragma], [cpp.pragma.op] */
@@ -1231,7 +1231,7 @@ class Preprocessor
     bool string_contents(const PreprocessingToken &token, OwnedBuffer &out);
     void set_presumed_line(uint32_t line, const char *name, size_t length);
     void directive_line(const PreprocessingToken &name);
-    void rest_of_line(source_location from, OwnedBuffer &out);
+    void rest_of_line(SourceLocation from, OwnedBuffer &out);
     void directive_error(const PreprocessingToken &name, bool warning);
     void directive_pragma(const PreprocessingToken &name);
     void layout_pragma_directive(const PreprocessingToken *tokens,
@@ -1239,7 +1239,7 @@ class Preprocessor
     void attribute_pragma_directive(const PreprocessingToken *tokens,
                                     size_t count);
     void execute_pragma(const PreprocessingToken *tokens, size_t count,
-                        source_location at);
+                        SourceLocation at);
     void pragma_message(const PreprocessingToken *tokens, size_t count,
                         int kind);
     bool pragma_operator(const PreprocessingToken &name);
@@ -1248,7 +1248,7 @@ class Preprocessor
         int32_t macro;
     };
     OwnedArray<PushedMacro> pushed_macros;
-    source_location pragma_end = 0;
+    SourceLocation pragma_end = 0;
 
     /* ---- the extensions (ext/VENDOR/) */
     void gnu_line_marker(const PreprocessingToken &digits);

@@ -48,11 +48,11 @@ namespace cplusplus
 bool Parser::structured_binding_follows()
 {
     unsigned i = 0;
-    if (at(preprocessing_op_or_punc::AMPERSAND) ||
-        at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND))
+    if (at(PreprocessingOpOrPunc::AMPERSAND) ||
+        at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND))
         i = 1;
-    return at(preprocessing_op_or_punc::LEFT_BRACKET, i) &&
-           !at(preprocessing_op_or_punc::LEFT_BRACKET, i + 1);
+    return at(PreprocessingOpOrPunc::LEFT_BRACKET, i) &&
+           !at(PreprocessingOpOrPunc::LEFT_BRACKET, i + 1);
 }
 
 /*
@@ -61,15 +61,15 @@ bool Parser::structured_binding_follows()
  * identifier.  Structured bindings are C++17's (P0217R3); in an earlier
  * edition they are clang's extension, P9's.
  */
-node_index Parser::structured_binding_identifiers()
+NodeIndex Parser::structured_binding_identifiers()
 {
     if (!tokens.files.behavior.has(LanguageFeature::structured_bindings))
         return beyond_this_step();
-    if (!accept(preprocessing_op_or_punc::AMPERSAND))
-        accept(preprocessing_op_or_punc::AMPERSAND_AMPERSAND);
+    if (!accept(PreprocessingOpOrPunc::AMPERSAND))
+        accept(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND);
     add_token(); /* [ */
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     unsigned count = 0;
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
@@ -77,15 +77,15 @@ node_index Parser::structured_binding_identifiers()
     for (;;) {
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
-        names.declare(tokens.identifier(position), name_kind::Other);
+        names.declare(tokens.identifier(position), NameKind::Other);
         add_token();
         count++;
-        if (!accept(preprocessing_op_or_punc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::COMMA))
             break;
     }
     if (count > 1)
-        finish_node(syntax_kind::identifier_list, mark, first);
-    if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+        finish_node(SyntaxKind::identifier_list, mark, first);
+    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
         return expected("']' to end the identifier-list", "dcl.struct.bind");
     return 0;
 }

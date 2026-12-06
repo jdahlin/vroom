@@ -40,18 +40,18 @@ namespace cplusplus
  * /4: after the keyword template, "a < token is always assumed to introduce
  * a template-argument-list".
  */
-bool Parser::names_template(name_kind kind, bool qualified,
+bool Parser::names_template(NameKind kind, bool qualified,
                             bool template_keyword)
 {
     if (template_keyword || is_template_kind(kind))
         return true;
     return !qualified &&
-           (kind == name_kind::Function || kind == name_kind::NotDeclared) &&
+           (kind == NameKind::Function || kind == NameKind::NotDeclared) &&
            tokens.files.behavior.has(
                LanguageFeature::function_names_before_less);
 }
 
-name_kind Parser::lookup_qualified_or_specialization(
+NameKind Parser::lookup_qualified_or_specialization(
     ScopeIndex scope, uint32_t name, Optional<ScopeIndex &> found,
     Optional<bool &> dependent, bool nested) const
 {
@@ -60,21 +60,21 @@ name_kind Parser::lookup_qualified_or_specialization(
             return names.lookup_qualified_nested(in, name, found, dependent);
         return names.lookup_qualified(in, name, found, dependent);
     };
-    name_kind kind = lookup(scope);
-    if (kind != name_kind::NotDeclared)
+    NameKind kind = lookup(scope);
+    if (kind != NameKind::NotDeclared)
         return kind;
     for (size_t s = specialization_regions.size(); s-- > 0;) {
         const auto &r = specialization_regions[s];
         if (r.primary != scope)
             continue;
         kind = lookup(r.region);
-        if (kind != name_kind::NotDeclared)
+        if (kind != NameKind::NotDeclared)
             return kind;
     }
-    return name_kind::NotDeclared;
+    return NameKind::NotDeclared;
 }
 
-name_kind Parser::declared_kind(name_kind plain)
+NameKind Parser::declared_kind(NameKind plain)
 {
     if (template_scope != names.declaring_scope())
         return plain;
@@ -83,12 +83,12 @@ name_kind Parser::declared_kind(name_kind plain)
        export-declaration. In a function template declaration, the last
        component of the declarator-id shall not be a template-id." */
     switch (plain) {
-    case name_kind::TypeName:
-        return name_kind::TemplateName;
-    case name_kind::Function:
-        return name_kind::FunctionTemplate;
-    case name_kind::Other:
-        return name_kind::VariableTemplate;
+    case NameKind::TypeName:
+        return NameKind::TemplateName;
+    case NameKind::Function:
+        return NameKind::FunctionTemplate;
+    case NameKind::Other:
+        return NameKind::VariableTemplate;
     default:
         return plain;
     }
@@ -106,21 +106,21 @@ bool Parser::less_than_operator(unsigned i)
     const Token &before = peek(i - 1);
     if (before.kind == TokenKind::Literal)
         return true;
-    if (is_operator(before, preprocessing_op_or_punc::RIGHT_PARENTHESIS))
-        return !(i >= 3 &&
-                 is_operator(peek(i - 2),
-                             preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-                 at(standard_keyword::operator_, i - 3));
+    if (is_operator(before, PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        return !(
+            i >= 3 &&
+            is_operator(peek(i - 2), PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
+            at(StandardKeyword::operator_, i - 3));
     if (!at_identifier(i - 1))
         return false;
     if (i >= 2 &&
-        (is_operator(peek(i - 2), preprocessing_op_or_punc::COLON_COLON) ||
-         is_operator(peek(i - 2), preprocessing_op_or_punc::DOT) ||
-         is_operator(peek(i - 2), preprocessing_op_or_punc::ARROW) ||
-         at(standard_keyword::template_, i - 2)))
+        (is_operator(peek(i - 2), PreprocessingOpOrPunc::COLON_COLON) ||
+         is_operator(peek(i - 2), PreprocessingOpOrPunc::DOT) ||
+         is_operator(peek(i - 2), PreprocessingOpOrPunc::ARROW) ||
+         at(StandardKeyword::template_, i - 2)))
         return false;
     uint32_t name = tokens.identifier(position + i - 1);
-    return names.lookup_unqualified(name) == name_kind::Other &&
+    return names.lookup_unqualified(name) == NameKind::Other &&
            !names.declared_as_member_template(name) &&
            !names.declared_as_member_variable_template(name);
 }
@@ -147,36 +147,35 @@ unsigned Parser::angle_group_end(unsigned ahead)
         if (tokens.at_end(position + i))
             return 0;
         const Token &t = peek(i);
-        if (is_operator(t, preprocessing_op_or_punc::LESS)) {
+        if (is_operator(t, PreprocessingOpOrPunc::LESS)) {
             if (i == ahead || !less_than_operator(i))
                 depth++;
-        } else if (is_operator(t, preprocessing_op_or_punc::GREATER)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::GREATER)) {
             if (!--depth)
                 return i + 1;
         } else if (right_angles &&
-                   (is_operator(t, preprocessing_op_or_punc::GREATER_GREATER) ||
+                   (is_operator(t, PreprocessingOpOrPunc::GREATER_GREATER) ||
                     is_operator(
-                        t, preprocessing_op_or_punc::GREATER_GREATER_EQUAL))) {
+                        t, PreprocessingOpOrPunc::GREATER_GREATER_EQUAL))) {
             if (depth == 1)
                 return i;
             if (depth == 2) {
-                if (is_operator(t, preprocessing_op_or_punc::GREATER_GREATER))
+                if (is_operator(t, PreprocessingOpOrPunc::GREATER_GREATER))
                     return i + 1;
                 return i;
             }
             depth -= 2;
-        } else if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-                   is_operator(t, preprocessing_op_or_punc::LEFT_BRACKET) ||
-                   is_operator(t, preprocessing_op_or_punc::LEFT_BRACE)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+                   is_operator(t, PreprocessingOpOrPunc::LEFT_BRACKET) ||
+                   is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE)) {
             unsigned end = group_end(i);
             if (end <= i + 1)
                 return 0;
             i = end - 1;
-        } else if (is_operator(t, preprocessing_op_or_punc::SEMICOLON) ||
-                   is_operator(t,
-                               preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
-                   is_operator(t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
-                   is_operator(t, preprocessing_op_or_punc::RIGHT_BRACE)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::SEMICOLON) ||
+                   is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
+                   is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
+                   is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACE)) {
             return 0;
         }
     }
@@ -193,13 +192,13 @@ unsigned Parser::angle_group_end(unsigned ahead)
  */
 bool Parser::at_closing_angle()
 {
-    if (at(preprocessing_op_or_punc::GREATER) ||
-        at(preprocessing_op_or_punc::GREATER_EQUAL))
+    if (at(PreprocessingOpOrPunc::GREATER) ||
+        at(PreprocessingOpOrPunc::GREATER_EQUAL))
         return true;
     if (!tokens.files.behavior.has(LanguageFeature::right_angle_brackets))
         return false;
-    return at(preprocessing_op_or_punc::GREATER_GREATER) ||
-           at(preprocessing_op_or_punc::GREATER_GREATER_EQUAL);
+    return at(PreprocessingOpOrPunc::GREATER_GREATER) ||
+           at(PreprocessingOpOrPunc::GREATER_GREATER_EQUAL);
 }
 
 /*
@@ -210,28 +209,28 @@ bool Parser::at_closing_angle()
 bool Parser::angle_group_follows_call()
 {
     unsigned end = angle_group_end(0);
-    return end && (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, end) ||
-                   at(preprocessing_op_or_punc::COLON_COLON, end));
+    return end && (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, end) ||
+                   at(PreprocessingOpOrPunc::COLON_COLON, end));
 }
 
 bool Parser::accept_closing_angle()
 {
-    if (at(preprocessing_op_or_punc::GREATER))
-        return accept(preprocessing_op_or_punc::GREATER);
+    if (at(PreprocessingOpOrPunc::GREATER))
+        return accept(PreprocessingOpOrPunc::GREATER);
     if (!at_closing_angle())
         return false;
     /* the first '>' of the token ends the list; the rest is the current
        token until it is consumed */
     Token rest = peek();
     switch (preprocessing_op_or_punc_primary(rest.op_or_punc)) {
-    case preprocessing_op_or_punc::GREATER_GREATER:
-        rest.op_or_punc = preprocessing_op_or_punc::GREATER;
+    case PreprocessingOpOrPunc::GREATER_GREATER:
+        rest.op_or_punc = PreprocessingOpOrPunc::GREATER;
         break;
-    case preprocessing_op_or_punc::GREATER_EQUAL:
-        rest.op_or_punc = preprocessing_op_or_punc::EQUAL;
+    case PreprocessingOpOrPunc::GREATER_EQUAL:
+        rest.op_or_punc = PreprocessingOpOrPunc::EQUAL;
         break;
     default:
-        rest.op_or_punc = preprocessing_op_or_punc::GREATER_EQUAL;
+        rest.op_or_punc = PreprocessingOpOrPunc::GREATER_EQUAL;
         break;
     }
     pending.append(SyntaxChild::token(position));
@@ -245,8 +244,8 @@ bool Parser::accept_closing_angle()
  * The name since mark (an identifier, an operator-function-id or a
  * literal-operator-id), then < template-argument-list_opt >.
  */
-node_index Parser::template_id_rest(size_t mark, token_index first,
-                                    syntax_kind kind)
+NodeIndex Parser::template_id_rest(size_t mark, TokenIndex first,
+                                   SyntaxKind kind)
 {
     NestingLevel level(*this);
     if (!nesting_within_limit("template-argument-lists nested no deeper "
@@ -271,10 +270,10 @@ node_index Parser::template_id_rest(size_t mark, token_index first,
  * ellipsis.  [temp.variadic]/5: "A pack expansion consists of a pattern
  * and an ellipsis"; a template-argument followed by ... is one (C++11).
  */
-node_index Parser::template_argument_list()
+NodeIndex Parser::template_argument_list()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     unsigned count = 0;
     bool expansion = false;
     for (;;) {
@@ -282,18 +281,18 @@ node_index Parser::template_argument_list()
         if (failed())
             return 0;
         count++;
-        if (at(preprocessing_op_or_punc::ELLIPSIS)) {
+        if (at(PreprocessingOpOrPunc::ELLIPSIS)) {
             if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
                 return beyond_this_step();
             add_token();
             expansion = true;
         }
-        if (!accept(preprocessing_op_or_punc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::COMMA))
             break;
     }
     if (count == 1 && !expansion)
         return 0;
-    return finish_node(syntax_kind::template_argument_list, mark, first);
+    return finish_node(SyntaxKind::template_argument_list, mark, first);
 }
 
 /*
@@ -304,19 +303,19 @@ node_index Parser::template_argument_list()
  * The third alternative, id-expression (a template template argument,
  * [temp.arg.template]/1), is an expression's id-expression to the parser.
  */
-node_index Parser::template_argument()
+NodeIndex Parser::template_argument()
 {
     /* template-argument: braced-init-list (CWG2450, a C++26
        production): a later edition's */
-    if (at(preprocessing_op_or_punc::LEFT_BRACE))
+    if (at(PreprocessingOpOrPunc::LEFT_BRACE))
         return beyond_this_step();
     FailureState as_type;
     {
         TentativeParse attempt(*this);
-        node_index n = type_id();
+        NodeIndex n = type_id();
         if (!failed() &&
-            (at(preprocessing_op_or_punc::COMMA) ||
-             at(preprocessing_op_or_punc::ELLIPSIS) || at_closing_angle())) {
+            (at(PreprocessingOpOrPunc::COMMA) ||
+             at(PreprocessingOpOrPunc::ELLIPSIS) || at_closing_angle())) {
             attempt.commit();
             return n;
         }
@@ -327,7 +326,7 @@ node_index Parser::template_argument()
     FailureState as_expression;
     {
         TentativeParse attempt(*this);
-        node_index n = constant_expression();
+        NodeIndex n = constant_expression();
         if (!failed()) {
             attempt.commit();
             return n;

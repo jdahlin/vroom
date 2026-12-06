@@ -44,10 +44,10 @@ namespace cplusplus
  * and "long double _Complex"; _Complex alone is _Complex double, as clang
  * and GCC read it.  A complex integer type (_Complex int) is not analysed.
  */
-analysis_result semantic_analysis::complex_type(SyntaxRef seq,
-                                                const SimpleTypeKeywords &k,
-                                                unsigned keywords,
-                                                type_index &type)
+AnalysisResult SemanticAnalysis::complex_type(SyntaxRef seq,
+                                              const SimpleTypeKeywords &k,
+                                              unsigned keywords,
+                                              TypeIndex &type)
 {
     if (k.complex > 1)
         return ill_formed(seq, "_Complex appears at most once", "ext.gnu");
@@ -68,8 +68,8 @@ analysis_result semantic_analysis::complex_type(SyntaxRef seq,
             seq, "ext.gnu",
             "_Complex with this combination of type specifiers");
     type = type_table.complex_of(
-        qualified_type::make(type_table.fundamental(t), cv_none));
-    return analysis_result::WellFormed;
+        QualifiedType::make(type_table.fundamental(t), cv_none));
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -81,9 +81,9 @@ analysis_result semantic_analysis::complex_type(SyntaxRef seq,
  *   - long can be combined with double.
  *   - long can be combined with long."
  */
-analysis_result semantic_analysis::simple_type(SyntaxRef seq,
-                                               const SimpleTypeKeywords &k,
-                                               type_index &type)
+AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
+                                             const SimpleTypeKeywords &k,
+                                             TypeIndex &type)
 {
     const char *rule = "at most one defining-type-specifier is allowed in the "
                        "complete decl-specifier-seq of a declaration, but "
@@ -111,7 +111,7 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
         if (k.float16)
             half = FundamentalType::float16;
         type = type_table.fundamental(half);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (k.float128) {
         /* [ext:gnu_float128] (GCC manual 6.12): the type alone */
@@ -178,7 +178,7 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
             t = FundamentalType::unsigned_int;
     }
     type = type_table.fundamental(t);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

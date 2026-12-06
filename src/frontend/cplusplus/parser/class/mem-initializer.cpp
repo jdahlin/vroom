@@ -21,15 +21,15 @@
 namespace cplusplus
 {
 
-node_index Parser::ctor_initializer()
+NodeIndex Parser::ctor_initializer()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* : */
-    if (!comma_list(syntax_kind::mem_initializer_list,
+    if (!comma_list(SyntaxKind::mem_initializer_list,
                     [this] { mem_initializer(); }))
         return 0;
-    return finish_node(syntax_kind::ctor_initializer, mark, first);
+    return finish_node(SyntaxKind::ctor_initializer, mark, first);
 }
 
 /*
@@ -41,19 +41,19 @@ node_index Parser::ctor_initializer()
  *         class-or-decltype
  *         identifier
  */
-node_index Parser::mem_initializer()
+NodeIndex Parser::mem_initializer()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     ScopeIndex base = 0;
     class_or_decltype(&base);
     if (failed())
         return 0;
-    if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
         if (!parenthesized_expression_list("')' to close the mem-initializer",
                                            "class.base.init"))
             return 0;
-    } else if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
+    } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
         if (list_initialization_missing())
             return 0;
         braced_init_list();
@@ -63,7 +63,7 @@ node_index Parser::mem_initializer()
         return expected("'(' or '{' after the mem-initializer-id",
                         "class.base.init");
     }
-    return finish_node(syntax_kind::mem_initializer, mark, first);
+    return finish_node(SyntaxKind::mem_initializer, mark, first);
 }
 
 } // namespace cplusplus

@@ -27,11 +27,11 @@ namespace cplusplus
 
 /* whether the variable declared at variable is in scope at at: declared
    before it, in its scope or one enclosing it */
-bool semantic_analysis::in_scope(JumpPoint variable, JumpPoint at) const
+bool SemanticAnalysis::in_scope(JumpPoint variable, JumpPoint at) const
 {
     if (variable.at >= at.at)
         return false;
-    for (entity_index s = at.scope;; s = entity_table[s].enclosing) {
+    for (EntityIndex s = at.scope;; s = entity_table[s].enclosing) {
         if (s == variable.scope)
             return true;
         if (!s)
@@ -48,7 +48,7 @@ bool semantic_analysis::in_scope(JumpPoint variable, JumpPoint at) const
  * initialization".  The variables analysis has types for have vacuous
  * initialization exactly when they have no initializer.
  */
-bool semantic_analysis::jump_bypasses(JumpPoint from, JumpPoint to) const
+bool SemanticAnalysis::jump_bypasses(JumpPoint from, JumpPoint to) const
 {
     for (const JumpPoint &v : function_state.initialized)
         if (in_scope(v, to) && !in_scope(v, from))

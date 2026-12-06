@@ -25,11 +25,11 @@ namespace cplusplus
 /* the vector or scalar type's object initialized by the braced list, an
    lvalue in C and here too; the classes and arrays go with their rules of
    [dcl.init.list] and are not analysed */
-analysis_result semantic_analysis::gnu_compound_literal(SyntaxRef n,
-                                                        ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
+                                                      ExpressionMeaning &m)
 {
-    if (n.size() != 4 || !n[1].is(syntax_kind::type_id) ||
-        !n[3].is(syntax_kind::braced_init_list))
+    if (n.size() != 4 || !n[1].is(SyntaxKind::type_id) ||
+        !n[3].is(SyntaxKind::braced_init_list))
         return not_supported_because(
             n, "ext.gnu",
             "a compound literal that is not ( type-id ) braced-init-list");
@@ -46,7 +46,7 @@ analysis_result semantic_analysis::gnu_compound_literal(SyntaxRef n,
     m.beyond_integral_constant = true;
     m.node = expression_node(SemanticNode::Kind::compound_literal, m,
                              n.first_token(), result.node);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

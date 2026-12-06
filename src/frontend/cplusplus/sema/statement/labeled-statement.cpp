@@ -19,13 +19,13 @@ namespace cplusplus
 /* the identifier labels of a function body, before its statements are
    analysed: a goto can name a label that follows it ([stmt.label]/1); a
    lambda's or a local class's body is another function's */
-void semantic_analysis::collect_labels(SyntaxElement s)
+void SemanticAnalysis::collect_labels(SyntaxElement s)
 {
     if (s.is_token())
         return;
-    if (s.is(syntax_kind::lambda_expression, syntax_kind::class_specifier))
+    if (s.is(SyntaxKind::lambda_expression, SyntaxKind::class_specifier))
         return;
-    if (s.is(syntax_kind::labeled_statement) && s.size() && s[0].is_token() &&
+    if (s.is(SyntaxKind::labeled_statement) && s.size() && s[0].is_token() &&
         s[0].is_identifier()) {
         LabelRecord l;
         l.name = tokens.identifier(s[0].token());
@@ -44,8 +44,8 @@ void semantic_analysis::collect_labels(SyntaxElement s)
  *         attribute-specifier-seq_opt case constant-expression : statement
  *         attribute-specifier-seq_opt default : statement
  */
-analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
-                                                     uint32_t &built)
+AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
+                                                   uint32_t &built)
 {
     /* [stmt.label]/1: the optional attribute-specifier-seq appertains to
        the label; [dcl.attr.grammar]/6, [dcl.attr.likelihood]/1: ones that
@@ -53,8 +53,8 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
        passed over [impl.clang] */
     uint32_t lead = 0;
     while (lead < n.size() && !n[lead].is_token()) {
-        if (!n[lead].is(syntax_kind::attribute_specifier,
-                        syntax_kind::attribute_specifier_seq) ||
+        if (!n[lead].is(SyntaxKind::attribute_specifier,
+                        SyntaxKind::attribute_specifier_seq) ||
             !attributes_without_effect(n[lead]))
             return not_supported_because(
                 n, "dcl.attr", "attributes of a label that change something");
@@ -64,7 +64,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         return not_supported_because(n, "stmt.label",
                                      "a label with no statement parts");
     SyntaxTail m(n, lead);
-    token_index first = m[0].token();
+    TokenIndex first = m[0].token();
     const Token &t = tokens[first];
     SyntaxElement last = n[n.size() - 1];
     if (t.kind == TokenKind::Identifier) {
@@ -78,20 +78,20 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
                 l.analysed = true;
             }
         uint32_t labelled = 0;
-        analysis_result r = statement(last, labelled);
+        AnalysisResult r = statement(last, labelled);
         built = statement_node(SemanticNode::Kind::identifier_label, first,
                                labelled);
         semantics[built].value = tokens.identifier(first);
         return r;
     }
-    standard_keyword k = syntax_parser.keyword_of(t);
-    if (k != standard_keyword::case_ && k != standard_keyword::default_)
+    StandardKeyword k = syntax_parser.keyword_of(t);
+    if (k != StandardKeyword::case_ && k != StandardKeyword::default_)
         return not_supported_because(
             n, "stmt.label", "a label that is no identifier, case or default");
     JumpPoint here;
     here.scope = current_scope;
     here.at = first;
-    analysis_result result = analysis_result::WellFormed;
+    AnalysisResult result = AnalysisResult::WellFormed;
     /* [stmt.label]/2: "Case labels and default labels shall occur only in
        switch statements." */
     if (function_state.switches.empty()) {
@@ -106,7 +106,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
     SemanticNode::Kind kind = SemanticNode::Kind::default_label;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
-    if (k == standard_keyword::default_) {
+    if (k == StandardKeyword::default_) {
         if (m.size() != 3)
             return not_supported_because(n, "stmt.label",
                                          "a default label of unexpected shape");
@@ -122,7 +122,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         /* case constant-expression : statement, or GNU case lo ... hi :
            statement */
         SyntaxElement high;
-        if (m.size() == 6 && m[2].is(preprocessing_op_or_punc::ELLIPSIS)) {
+        if (m.size() == 6 && m[2].is(PreprocessingOpOrPunc::ELLIPSIS)) {
             high = m[3];
             is_range = true;
         } else if (m.size() != 4) {
@@ -132,7 +132,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         result = case_label(n, m[1], high, innermost, lo, hi);
         kind = SemanticNode::Kind::case_label;
     }
-    if (result != analysis_result::IllFormed &&
+    if (result != AnalysisResult::IllFormed &&
         jump_bypasses(function_state.switches[innermost].point, here))
         result = ill_formed(n,
                             "it is possible to transfer into a block, but not "
@@ -142,7 +142,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
     uint32_t labelled = 0;
     result = worse(result, statement(last, labelled));
     uint32_t hi_node = 0;
-    if (is_range && result == analysis_result::WellFormed) {
+    if (is_range && result == AnalysisResult::WellFormed) {
         ExpressionMeaning hi_m = integer_constant(
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
@@ -157,8 +157,8 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
  * constant-expression shall be a converted constant expression of the
  * adjusted type of the switch condition."
  */
-analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
-                                              size_t innermost, uint64_t &out)
+AnalysisResult SemanticAnalysis::case_value(SyntaxRef n, SyntaxElement value,
+                                            size_t innermost, uint64_t &out)
 {
     ExpressionMeaning m;
     VTRY(r, expression(value, m));
@@ -172,10 +172,9 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [expr.const]/10: the conversion sequence may be user-defined, a
            conversion function to the condition's type */
-        qualified_type to = function_state.switches[innermost].enumeration;
+        QualifiedType to = function_state.switches[innermost].enumeration;
         if (!to.unqualified())
-            to =
-                qualified_type::make(type_table.fundamental(adjusted), cv_none);
+            to = QualifiedType::make(type_table.fundamental(adjusted), cv_none);
         VTRY_VALUE(converted, conversion_function_call(n, m, to, false));
         if (!converted)
             return ill_formed(n, rule, "stmt.switch");
@@ -201,7 +200,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
         return not_supported_because(
             n, "expr.const", "a case value not converted as a constant");
     out = m.value;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -209,10 +208,10 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
  * have the same value after conversion."  For a GNU case range lo ... hi,
  * neither endpoint may overlap an earlier case value or range.
  */
-analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
-                                              SyntaxElement high,
-                                              size_t innermost, uint64_t &lo,
-                                              uint64_t &hi)
+AnalysisResult SemanticAnalysis::case_label(SyntaxRef n, SyntaxElement low,
+                                            SyntaxElement high,
+                                            size_t innermost, uint64_t &lo,
+                                            uint64_t &hi)
 {
     VTRY(r, case_value(n, low, innermost, lo));
     hi = lo;
@@ -227,7 +226,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
         return a < b;
     };
     if (high && less(hi, lo))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     for (size_t i = function_state.switches[innermost].first_value;
          i < function_state.case_values.size(); i++) {
         const auto &prev = function_state.case_values[i];
@@ -238,7 +237,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
                               "stmt.switch");
     }
     function_state.case_values.append({.lo = lo, .hi = hi});
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

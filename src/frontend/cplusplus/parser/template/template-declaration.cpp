@@ -80,28 +80,28 @@ struct TemplateParametersInEffect {
  * explicit-specialization (template < >) or an explicit-instantiation
  * (template not followed by <).
  */
-node_index Parser::template_declaration(node_index (Parser::*declaration)())
+NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
 {
-    if (!at(preprocessing_op_or_punc::LESS, 1))
+    if (!at(PreprocessingOpOrPunc::LESS, 1))
         return explicit_instantiation(declaration);
     size_t mark = begin_node();
-    token_index first = position;
-    if (at(preprocessing_op_or_punc::GREATER, 2)) {
+    TokenIndex first = position;
+    if (at(PreprocessingOpOrPunc::GREATER, 2)) {
         /* [temp.expl.spec]/1: template < > declaration.  The declaration
            declares no template: its name is a template-id or names one
            already declared */
         add_token();
         add_token();
         add_token();
-        scoped_value<Optional<ScopeIndex>> none(template_scope, none_value);
-        scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
-                                                  names.declaring_scope());
+        ScopedValue<Optional<ScopeIndex>> none(template_scope, none_value);
+        ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,
+                                                 names.declaring_scope());
         FlagSet explicit_(explicit_declaration, true);
         FlagSet not_instantiation(explicit_instantiation_, false);
         (this->*declaration)();
         if (failed())
             return 0;
-        return finish_node(syntax_kind::explicit_specialization, mark, first);
+        return finish_node(SyntaxKind::explicit_specialization, mark, first);
     }
     DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
     TemplateParametersInEffect in_effect(names, names.current());
@@ -111,23 +111,23 @@ node_index Parser::template_declaration(node_index (Parser::*declaration)())
     /* [temp.pre]/2: the declaration of a template-declaration declares
        something: a static_assert-declaration does not (clang: "a
        static_assert declaration cannot be a template") */
-    if (at(standard_keyword::static_assert_))
+    if (at(StandardKeyword::static_assert_))
         return violates("a declaration that declares a name in a "
                         "template-declaration",
                         "temp.pre", position);
-    scoped_value<Optional<ScopeIndex>> scope(template_scope,
+    ScopedValue<Optional<ScopeIndex>> scope(template_scope,
+                                            names.declaring_scope());
+    ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,
                                              names.declaring_scope());
-    scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
-                                              names.declaring_scope());
     FlagSet not_explicit(explicit_declaration, false);
     FlagSet not_instantiation(explicit_instantiation_, false);
-    if (at(standard_keyword::concept_))
+    if (at(StandardKeyword::concept_))
         concept_definition();
     else
         (this->*declaration)();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::template_declaration, mark, first);
+    return finish_node(SyntaxKind::template_declaration, mark, first);
 }
 
 /*
@@ -137,24 +137,24 @@ node_index Parser::template_declaration(node_index (Parser::*declaration)())
  * names a specialization that is declared already: it declares nothing
  * new (declared_names keeps a template's kind, declare_in).
  */
-node_index Parser::explicit_instantiation(node_index (Parser::*declaration)())
+NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
 {
     size_t mark = begin_node();
-    token_index first = position;
-    if (at(standard_keyword::extern_)) {
+    TokenIndex first = position;
+    if (at(StandardKeyword::extern_)) {
         if (!tokens.files.behavior.has(LanguageFeature::extern_templates))
             return beyond_this_step();
         add_token();
     }
     add_token(); /* template */
-    scoped_value<Optional<ScopeIndex>> none(template_scope, none_value);
-    scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
-                                              names.declaring_scope());
+    ScopedValue<Optional<ScopeIndex>> none(template_scope, none_value);
+    ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,
+                                             names.declaring_scope());
     FlagSet explicit_(explicit_declaration, true);
     FlagSet instantiation(explicit_instantiation_, true);
     /* [temp.explicit]/3: the declaration is no explicit-instantiation, an
        explicit-specialization or a template-declaration of its own */
-    if (at(standard_keyword::template_))
+    if (at(StandardKeyword::template_))
         return expected("a declaration after template", "temp.explicit");
     /* [dcl.attr.grammar]/5 as clang reads it: no attribute-specifier-seq
        begins an explicit instantiation's declaration; a GNU attribute is
@@ -167,7 +167,7 @@ node_index Parser::explicit_instantiation(node_index (Parser::*declaration)())
     (this->*declaration)();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::explicit_instantiation, mark, first);
+    return finish_node(SyntaxKind::explicit_instantiation, mark, first);
 }
 
 bool Parser::template_declarator_violates(const DeclSpecifierFacts &specifiers,
@@ -192,12 +192,12 @@ bool Parser::template_declarator_violates(const DeclSpecifierFacts &specifiers,
     return false;
 }
 
-node_index Parser::template_head()
+NodeIndex Parser::template_head()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* template */
-    if (!accept(preprocessing_op_or_punc::LESS))
+    if (!accept(PreprocessingOpOrPunc::LESS))
         return expected("'<' after template", "temp.pre");
     {
         /* [temp.param]/16: "When parsing a default template-argument for a
@@ -217,30 +217,30 @@ node_index Parser::template_head()
     }
     if (!accept_closing_angle())
         return expected("'>' to end the template-parameter-list", "temp.pre");
-    if (at(standard_keyword::requires_)) {
+    if (at(StandardKeyword::requires_)) {
         requires_clause();
         if (failed())
             return 0;
     }
-    return finish_node(syntax_kind::template_head, mark, first);
+    return finish_node(SyntaxKind::template_head, mark, first);
 }
 
-node_index Parser::template_parameter_list()
+NodeIndex Parser::template_parameter_list()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     unsigned count = 0;
     for (;;) {
         template_parameter();
         if (failed())
             return 0;
         count++;
-        if (!accept(preprocessing_op_or_punc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::COMMA))
             break;
     }
     if (count == 1)
         return 0;
-    return finish_node(syntax_kind::template_parameter_list, mark, first);
+    return finish_node(SyntaxKind::template_parameter_list, mark, first);
 }
 
 /*
@@ -250,86 +250,86 @@ node_index Parser::template_parameter_list()
  * requires f(x) and requires !C<T> are not this grammar ([temp.pre]/... a
  * parenthesized expression is).  P0734R0 (C++20).
  */
-node_index Parser::requires_clause()
+NodeIndex Parser::requires_clause()
 {
     if (!tokens.files.behavior.has(LanguageFeature::concepts))
         return beyond_this_step();
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* requires */
     constraint_logical_or_expression();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::requires_clause, mark, first);
+    return finish_node(SyntaxKind::requires_clause, mark, first);
 }
 
-node_index Parser::constraint_logical_or_expression()
+NodeIndex Parser::constraint_logical_or_expression()
 {
     FlagSet greater(greater_is_operator, true);
     /* clang's reading of [temp.pre]/9: a primary-expression followed by
        what would continue an expression (a binary operator other than &&
        and ||, a postfix operator, or a type's braced-init-list) needs
        parentheses */
-    auto primary = [&]() -> node_index {
-        token_index at_first = position;
+    auto primary = [&]() -> NodeIndex {
+        TokenIndex at_first = position;
         unsigned length = 0;
         /* a dependent qualified name without typename names a value
            ([temp.res]/5), so T::v { is no braced-init-list of a type */
         bool type = at_identifier() &&
                     classify_name(0, &length, false) == NameClass::Type;
-        node_index n = primary_expression();
+        NodeIndex n = primary_expression();
         if (failed())
             return 0;
         /* a postfix operator continues no constraint-logical-and-expression
            whatever the names are: in a declarator, a trailing-return-type
            after the requires-clause is clang's "trailing return type must
            appear before trailing requires clause" ([dcl.decl]/1) */
-        if (at(preprocessing_op_or_punc::DOT) ||
-            at(preprocessing_op_or_punc::ARROW) ||
-            at(preprocessing_op_or_punc::PLUS_PLUS) ||
-            at(preprocessing_op_or_punc::MINUS_MINUS))
+        if (at(PreprocessingOpOrPunc::DOT) ||
+            at(PreprocessingOpOrPunc::ARROW) ||
+            at(PreprocessingOpOrPunc::PLUS_PLUS) ||
+            at(PreprocessingOpOrPunc::MINUS_MINUS))
             return violates_whatever_the_names(
                 "parentheses around a postfix-expression in a "
                 "requires-clause; a trailing-return-type comes before "
                 "the requires-clause",
                 "temp.pre", at_first);
         if ((binary_operator_follows() &&
-             !at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
-             !at(preprocessing_op_or_punc::BAR_BAR)) ||
-            (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
+             !at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) &&
+             !at(PreprocessingOpOrPunc::BAR_BAR)) ||
+            (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
              !at_attribute_specifier()) ||
             (type && position == at_first + length &&
-             at(preprocessing_op_or_punc::LEFT_BRACE)))
+             at(PreprocessingOpOrPunc::LEFT_BRACE)))
             return violates("parentheses around an expression that is no "
                             "primary-expression in a requires-clause",
                             "temp.pre", at_first);
         return n;
     };
-    auto and_expression = [&]() -> node_index {
+    auto and_expression = [&]() -> NodeIndex {
         size_t mark = begin_node();
-        token_index first = position;
-        node_index n = primary();
+        TokenIndex first = position;
+        NodeIndex n = primary();
         if (failed())
             return 0;
-        while (accept(preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
+        while (accept(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
             primary();
             if (failed())
                 return 0;
-            n = finish_node(syntax_kind::constraint_logical_and_expression,
-                            mark, first);
+            n = finish_node(SyntaxKind::constraint_logical_and_expression, mark,
+                            first);
         }
         return n;
     };
     size_t mark = begin_node();
-    token_index first = position;
-    node_index n = and_expression();
+    TokenIndex first = position;
+    NodeIndex n = and_expression();
     if (failed())
         return 0;
-    while (accept(preprocessing_op_or_punc::BAR_BAR)) {
+    while (accept(PreprocessingOpOrPunc::BAR_BAR)) {
         and_expression();
         if (failed())
             return 0;
-        n = finish_node(syntax_kind::constraint_logical_or_expression, mark,
+        n = finish_node(SyntaxKind::constraint_logical_or_expression, mark,
                         first);
     }
     return n;

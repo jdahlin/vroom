@@ -22,7 +22,7 @@ bool Preprocessor::microsoft_pragma_operator(const PreprocessingToken &name)
 {
     PreprocessingToken t;
     if (!read_unexpanded(t) ||
-        !is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+        !is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
         quoted(diagnostics.issue(DiagnosticId::err_pp_expected_after,
                                  name.location),
                name)
@@ -38,9 +38,9 @@ bool Preprocessor::microsoft_pragma_operator(const PreprocessingToken &name)
                               name.location);
             return true;
         }
-        if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             depth++;
-        else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
                  depth-- == 0)
             break;
         tokens.append(t);

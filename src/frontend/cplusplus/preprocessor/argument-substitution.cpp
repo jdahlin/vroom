@@ -24,7 +24,7 @@ namespace cplusplus
 namespace
 {
 
-PreprocessingToken placemarker(source_location at)
+PreprocessingToken placemarker(SourceLocation at)
 {
     PreprocessingToken t;
     t.kind = PreprocessingTokenKind::Placemarker;
@@ -62,9 +62,9 @@ uint32_t Preprocessor::va_opt_end(uint32_t open, uint32_t end) const
     unsigned depth = 0;
     for (uint32_t i = open; i < end; i++) {
         const PreprocessingToken &t = elements[i].token;
-        if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             depth++;
-        else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
                  --depth == 0)
             return i;
     }
@@ -128,7 +128,7 @@ uint32_t Preprocessor::paste_operand(Substitution &s, uint32_t at,
                                      OwnedArray<PreprocessingToken> &out)
 {
     const ReplacementElement &e = elements[at];
-    if (is_operator(e.token, preprocessing_op_or_punc::HASH) &&
+    if (is_operator(e.token, PreprocessingOpOrPunc::HASH) &&
         s.m.function_like && at + 1 < s.end) {
         out.append(stringize_operand(s, at + 1));
         return after_stringize_operand(*this, s, at + 1);
@@ -154,7 +154,7 @@ uint32_t Preprocessor::paste_operand(Substitution &s, uint32_t at,
 PreprocessingToken Preprocessor::stringize_operand(Substitution &s, uint32_t at)
 {
     const ReplacementElement &e = elements[at];
-    source_location where = elements[at - 1].token.location;
+    SourceLocation where = elements[at - 1].token.location;
     if (is_va_opt(s.m, e)) {
         OwnedArray<PreprocessingToken> tokens;
         va_opt(s, at, tokens);
@@ -182,7 +182,7 @@ void Preprocessor::emit(Substitution &s, const PreprocessingToken *tokens,
 void Preprocessor::substitute_range(Substitution &s, uint32_t i,
                                     OwnedArray<PreprocessingToken> &out)
 {
-    using Op = preprocessing_op_or_punc;
+    using Op = PreprocessingOpOrPunc;
     const MacroDefinition &m = s.m;
     while (i < s.end) {
         const ReplacementElement &e = elements[i];

@@ -27,7 +27,7 @@ Entities::Entities()
 namespace
 {
 
-uint32_t scope_hash(entity_index scope, uint32_t name)
+uint32_t scope_hash(EntityIndex scope, uint32_t name)
 {
     /* OPTIMIZATION: a multiplicative mix of the two words, its high bits */
     uint64_t key = (uint64_t{scope.index()} << 32 | name) * 0x9E3779B97F4A7C15u;
@@ -36,7 +36,7 @@ uint32_t scope_hash(entity_index scope, uint32_t name)
 
 } // namespace
 
-entity_index Entities::find(entity_index scope, uint32_t name) const
+EntityIndex Entities::find(EntityIndex scope, uint32_t name) const
 {
     if (name >= scopes_by_name.size() ||
         !(scopes_by_name[name] >> (scope.index() & 63) & 1))
@@ -50,17 +50,17 @@ entity_index Entities::find(entity_index scope, uint32_t name) const
 }
 
 /* [dcl.link]/7: the first namespace-scope declaration of this C name. */
-entity_index Entities::find_c_linkage(uint32_t name, entity::Kind kind) const
+EntityIndex Entities::find_c_linkage(uint32_t name, entity::Kind kind) const
 {
-    const StableArray<entity, entity_index> &entries = records;
+    const StableArray<entity, EntityIndex> &entries = records;
     size_t count = records.size();
     c_linkage_by_name.update(c_linkage,
-                             [&](entity_index e) { return entries[e].name; });
+                             [&](EntityIndex e) { return entries[e].name; });
     /* (the first made of them) */
-    entity_index found = 0;
+    EntityIndex found = 0;
     for (uint32_t i = c_linkage_by_name.first(name); i;
          i = c_linkage_by_name.after(i)) {
-        entity_index at = c_linkage[i - 1];
+        EntityIndex at = c_linkage[i - 1];
         const entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
             (!e.enclosing ||
@@ -71,7 +71,7 @@ entity_index Entities::find_c_linkage(uint32_t name, entity::Kind kind) const
     return found;
 }
 
-void Entities::give_c_linkage(entity_index e)
+void Entities::give_c_linkage(EntityIndex e)
 {
     if (records[e].c_language_linkage)
         return;
@@ -79,7 +79,7 @@ void Entities::give_c_linkage(entity_index e)
     c_linkage.append(e);
 }
 
-bool Entities::bound_by_using(entity_index scope, uint32_t name) const
+bool Entities::bound_by_using(EntityIndex scope, uint32_t name) const
 {
     size_t mask = slots.size() - 1;
     for (size_t i = scope_hash(scope, name) & mask; slots[i].entity;
@@ -89,7 +89,7 @@ bool Entities::bound_by_using(entity_index scope, uint32_t name) const
     return false;
 }
 
-bool Entities::bound_by_using_access(entity_index scope, uint32_t name,
+bool Entities::bound_by_using_access(EntityIndex scope, uint32_t name,
                                      Access &access) const
 {
     size_t mask = slots.size() - 1;
@@ -125,7 +125,7 @@ void Entities::grow()
 }
 
 /* the entity e is what the name refers to in the scope from now on */
-void Entities::bind(entity_index scope, uint32_t name, entity_index e,
+void Entities::bind(EntityIndex scope, uint32_t name, EntityIndex e,
                     bool by_using_declaration, Access using_access)
 {
     size_t mask = slots.size() - 1;
@@ -154,18 +154,18 @@ void Entities::bind(entity_index scope, uint32_t name, entity_index e,
         grow();
 }
 
-entity_index Entities::make(entity::Kind kind, uint32_t name,
-                            entity_index enclosing)
+EntityIndex Entities::make(entity::Kind kind, uint32_t name,
+                           EntityIndex enclosing)
 {
     entity e;
     e.kind = kind;
     e.name = name;
     e.enclosing = enclosing;
     records.append(e);
-    return entity_index{static_cast<uint32_t>(records.size() - 1)};
+    return EntityIndex{static_cast<uint32_t>(records.size() - 1)};
 }
 
-void Entities::add_declaration(entity_index e, SyntaxRef node)
+void Entities::add_declaration(EntityIndex e, SyntaxRef node)
 {
     EntityDeclaration d;
     d.node = node;

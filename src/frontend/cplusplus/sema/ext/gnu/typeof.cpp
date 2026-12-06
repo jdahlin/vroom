@@ -23,14 +23,14 @@ namespace cplusplus
 {
 
 /* [ext:gnu_typeof] the type the specifier denotes */
-analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
-                                                   qualified_type &type)
+AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
+                                                 QualifiedType &type)
 {
     if (n.size() != 4)
         return not_supported_because(
             n, "ext.gnu", "a typeof specifier that is not typeof ( operand )");
     SyntaxElement operand = n[2];
-    if (operand.is(syntax_kind::type_id)) {
+    if (operand.is(SyntaxKind::type_id)) {
         variable_type_id = true;
         return type_id(operand).into(type);
     }
@@ -41,15 +41,15 @@ analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
                 n, "temp.dep.expr",
                 "typeof of a dependent expression during instantiation or "
                 "substitution");
-        type = qualified_type::make(dependent_written_type(n), cv_none);
-        return analysis_result::WellFormed;
+        type = QualifiedType::make(dependent_written_type(n), cv_none);
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
     unevaluated++;
     /* only the type of a binary128 object is used */
-    analysis_result r = passed_expression(operand, m);
+    AnalysisResult r = passed_expression(operand, m);
     unevaluated--;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     if (m.bit_field_width)
         return not_supported_because(n, "class.bit", "typeof of a bit-field");
@@ -65,7 +65,7 @@ analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
         return not_supported_because(
             n, "dcl.array", "typeof of a type with a variable array bound");
     type = m.type;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

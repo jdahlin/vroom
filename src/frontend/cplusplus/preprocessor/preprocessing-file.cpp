@@ -126,7 +126,7 @@ void Preprocessor::execute_definitions(SourceFiles::Entry &file)
     context_tokens.clear();
 }
 
-bool Preprocessor::system_header_at(source_location location) const
+bool Preprocessor::system_header_at(SourceLocation location) const
 {
     const SourceFiles::Entry *e = files.find(location);
     return e && e->system_header;
@@ -313,7 +313,7 @@ bool Preprocessor::enter_main(const char *path)
  */
 bool Preprocessor::at_directive(const PreprocessingToken &t)
 {
-    return t.at_start_of_line && is_operator(t, preprocessing_op_or_punc::HASH);
+    return t.at_start_of_line && is_operator(t, PreprocessingOpOrPunc::HASH);
 }
 
 /*

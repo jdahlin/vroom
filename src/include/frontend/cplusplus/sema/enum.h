@@ -29,7 +29,7 @@ class Enum
 {
   public:
     Enum() = default;
-    Enum(semantic_analysis &context, EnumIndex enumeration)
+    Enum(SemanticAnalysis &context, EnumIndex enumeration)
         : analysis(&context), id(enumeration)
     {
     }
@@ -65,11 +65,11 @@ class Enum
     }
     /* the entity's own facts (inline below semantic_analysis) */
     bool defined() const;
-    qualified_type type() const;
+    QualifiedType type() const;
     Access access() const;
     /* its own scope, for a name looked up in it: where enumeration code
        meets the rest of the analysis */
-    entity_index as_scope() const
+    EntityIndex as_scope() const
     {
         return id.index();
     }
@@ -96,13 +96,12 @@ class Enum
     /* [dcl.enum]/2: declares the enumerator at (a token) with its value
        (unknown after a refused initializer) and binds its name; added is
        it, the enumerators declared so far being the caller's */
-    analysis_result add_enumerator(SyntaxRef n, token_index at,
-                                   FundamentalType value_type, __int128 value,
-                                   bool value_unknown,
-                                   EnumeratorIndex &added) const;
+    AnalysisResult add_enumerator(SyntaxRef n, TokenIndex at,
+                                  FundamentalType value_type, __int128 value,
+                                  bool value_unknown,
+                                  EnumeratorIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
-    analysis_result introduce_enumerators(SyntaxRef n,
-                                          entity_index scope) const;
+    AnalysisResult introduce_enumerators(SyntaxRef n, EntityIndex scope) const;
     /* a definition analysis gave up in leaves it incomplete */
     void abandon() const;
 
@@ -110,7 +109,7 @@ class Enum
     /* the records are one of the properties' kept whole: a new one replaces
        it, one published is never changed */
     void publish(const EnumProperties &replacement) const;
-    semantic_analysis *analysis{};
+    SemanticAnalysis *analysis{};
     EnumIndex id;
 };
 
@@ -119,7 +118,7 @@ class Enum
 struct PriorDeclaration {
     Optional<Enum> enumeration;
     bool other = false;
-    entity_index hider{}, other_entity{};
+    EntityIndex hider{}, other_entity{};
 };
 
 inline const EnumProperties &Enum::properties() const
@@ -132,7 +131,7 @@ inline bool Enum::defined() const
 {
     return analysis->entity_table[id.index()].defined;
 }
-inline qualified_type Enum::type() const
+inline QualifiedType Enum::type() const
 {
     return analysis->entity_table[id.index()].type;
 }

@@ -30,7 +30,7 @@ namespace
 enum class TreeSort { Expression, Initializer, Statement };
 
 struct TreeChecker {
-    const semantic_analysis &analysis;
+    const SemanticAnalysis &analysis;
     TokenStream &tokens;
     common::Buffer *out;
     size_t problems = 0;
@@ -88,7 +88,7 @@ struct TreeChecker {
                record.kind == type::Kind::array;
     }
 
-    bool is_bool(qualified_type t) const
+    bool is_bool(QualifiedType t) const
     {
         const struct type &record = analysis.type_table[t.unqualified()];
         return record.kind == type::Kind::Fundamental &&
@@ -356,7 +356,7 @@ struct TreeChecker {
                 analysis.semantics[node.a].category != ValueCategory::Lvalue)
                 problem(n, "an asm output is not an lvalue");
             break;
-        case SemanticNode::Kind::source_location:
+        case SemanticNode::Kind::SourceLocation:
         case SemanticNode::Kind::predefined_name:
         case SemanticNode::Kind::label_address:
         case SemanticNode::Kind::variable_size:
@@ -522,16 +522,16 @@ struct TreeChecker {
 };
 
 /* the result of each declaration of declarations, by its node */
-analysis_result declaration_result(const semantic_analysis &analysis,
-                                   node_index declaration)
+AnalysisResult declaration_result(const SemanticAnalysis &analysis,
+                                  NodeIndex declaration)
 {
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.node == declaration)
             return d.result;
-    return analysis_result::Unsupported;
+    return AnalysisResult::Unsupported;
 }
 
-size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,
+size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
                   TokenStream &tokens, common::Buffer *out)
 {
     TreeChecker checker{.analysis = analysis, .tokens = tokens, .out = out};
@@ -542,11 +542,11 @@ size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,
             j++;
         if (j == analysis.declarations.size())
             break;
-        if (analysis.declarations[j].result != analysis_result::WellFormed)
+        if (analysis.declarations[j].result != AnalysisResult::WellFormed)
             continue;
         uint32_t n = x.meaning.node;
         if (!n) {
-            token_index at = x.at.token();
+            TokenIndex at = x.at.token();
             if (!x.at.is_token())
                 at = tree[x.at.index()].first_token;
             SourcePosition p = tokens.position(at);
@@ -564,9 +564,9 @@ size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,
             checker.problem(n, "the node's value category is not the "
                                "expression's");
     }
-    for (const semantic_analysis::DefinitionRecord &d : analysis.definitions) {
+    for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         if (declaration_result(analysis, d.declaration) !=
-            analysis_result::WellFormed)
+            AnalysisResult::WellFormed)
             continue;
         /* a system header's inline function whose body is not supported
            is left undefined (defer_unsupported_body): its tree is partial */
@@ -594,7 +594,7 @@ size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,
  *
  * with the type in the claims' encoding (type-claims.h).
  */
-void dump_node(const semantic_analysis &analysis, TokenStream &tokens,
+void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
                uint32_t n, unsigned depth, common::Buffer *out)
 {
     const SemanticNode &node = analysis.semantics[n];
@@ -648,10 +648,10 @@ void dump_node(const semantic_analysis &analysis, TokenStream &tokens,
                   depth + 1, out);
 }
 
-void dump_tree(const semantic_analysis &analysis, TokenStream &tokens,
+void dump_tree(const SemanticAnalysis &analysis, TokenStream &tokens,
                common::Buffer *out)
 {
-    for (const semantic_analysis::DefinitionRecord &d : analysis.definitions) {
+    for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         uint32_t root = analysis.entity_table[d.entity].definition;
         common::buffer_format_append(out, "definition of entity #%u\n",
                                      d.entity.index());

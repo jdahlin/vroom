@@ -31,12 +31,12 @@ namespace cplusplus
  * that makes a pointer, reference or function leaves it behind, an array
  * keeps it (the elements', [dcl.array]/1).
  */
-uint32_t semantic_analysis::typedef_alignment_of(const Specified &s,
-                                                 qualified_type declared) const
+uint32_t SemanticAnalysis::typedef_alignment_of(const Specified &s,
+                                                QualifiedType declared) const
 {
     if (!s.typedef_aligned)
         return 0;
-    type_index t = declared.unqualified();
+    TypeIndex t = declared.unqualified();
     while (type_table[t].kind == type::Kind::array)
         t = type_table[t].operand.unqualified();
     if (t != s.type.unqualified())
@@ -50,13 +50,14 @@ uint32_t semantic_analysis::typedef_alignment_of(const Specified &s,
  * aligned, whose alignment (`through`, typedef_alignment_of) the element
  * size must divide.
  */
-analysis_result semantic_analysis::array_element_alignment(
-    SyntaxRef at, qualified_type declared, uint32_t through)
+AnalysisResult SemanticAnalysis::array_element_alignment(SyntaxRef at,
+                                                         QualifiedType declared,
+                                                         uint32_t through)
 {
     if (!through ||
         type_table[declared.unqualified()].kind != type::Kind::array)
-        return analysis_result::WellFormed;
-    qualified_type element = declared;
+        return AnalysisResult::WellFormed;
+    QualifiedType element = declared;
     while (type_table[element.unqualified()].kind == type::Kind::array)
         element = type_table[element.unqualified()].operand;
     uint64_t size = size_of_type(element);
@@ -65,15 +66,15 @@ analysis_result semantic_analysis::array_element_alignment(
                           "the size of an array's element is a multiple of "
                           "its alignment",
                           "ext.gnu");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* whether an abstract declarator has a trailing-return-type ([dcl.decl]/5) */
-bool semantic_analysis::has_trailing_return_type(SyntaxElement d) const
+bool SemanticAnalysis::has_trailing_return_type(SyntaxElement d) const
 {
     if (d.is_token())
         return false;
-    if (d.is(syntax_kind::trailing_return_type))
+    if (d.is(SyntaxKind::trailing_return_type))
         return true;
     for (SyntaxElement c : d.elements())
         if (has_trailing_return_type(c))
@@ -81,8 +82,8 @@ bool semantic_analysis::has_trailing_return_type(SyntaxElement d) const
     return false;
 }
 
-Analysed<qualified_type>
-semantic_analysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
+Analysed<QualifiedType>
+SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(n, "dcl.name",
@@ -92,7 +93,7 @@ semantic_analysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     uint32_t count = n.size();
     bool expansion = type_id_expansion;
     type_id_expansion = false;
-    if (expansion && count == 2 && n[1].is(preprocessing_op_or_punc::ELLIPSIS))
+    if (expansion && count == 2 && n[1].is(PreprocessingOpOrPunc::ELLIPSIS))
         count = 1;
     bool run_time_bounds = variable_type_id && function_state.active;
     variable_type_id = false;
@@ -101,7 +102,7 @@ semantic_analysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     placeholder_forbidden = {};
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator
        with a trailing-return-type, in a type-id too (auto(*)() -> void) */
-    if (count == 2 && n[1].is(syntax_kind::abstract_declarator) &&
+    if (count == 2 && n[1].is(SyntaxKind::abstract_declarator) &&
         (!forbidden || has_trailing_return_type(n[1])))
         placeholder_allowed = true;
     if (!placeholder_allowed)
@@ -110,14 +111,14 @@ semantic_analysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     if (!s.has_type)
         return not_supported_because(n, "dcl.name",
                                      "a type-id whose specifiers name no type");
-    qualified_type type = s.type;
+    QualifiedType type = s.type;
     if (count == 1) {
         if (typedef_alignment)
             typedef_alignment.value() = s.typedef_aligned;
         return type;
     }
     DeclaratorMeaning m;
-    scoped_value<bool> run_time(variable_length_declarator, run_time_bounds);
+    ScopedValue<bool> run_time(variable_length_declarator, run_time_bounds);
     VTRY_SET(r, declarator(current_declaration, n[1], type, m));
     if (m.has_id)
         return not_supported_because(

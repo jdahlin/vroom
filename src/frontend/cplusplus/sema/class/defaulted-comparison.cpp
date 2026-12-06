@@ -18,14 +18,13 @@ namespace cplusplus
  * operator function shall have a declared return type bool."  The
  * friend operator== of a class without base classes is analysed.
  */
-bool semantic_analysis::defaulted_equality_declared(entity_index c,
-                                                    uint32_t name,
-                                                    qualified_type type)
+bool SemanticAnalysis::defaulted_equality_declared(EntityIndex c, uint32_t name,
+                                                   QualifiedType type)
 {
     const struct type &f = type_table[type.unqualified()];
-    bool three_way = name == operator_name(preprocessing_op_or_punc::SPACESHIP);
-    if ((name != operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) &&
-         name != operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
+    bool three_way = name == operator_name(PreprocessingOpOrPunc::SPACESHIP);
+    if ((name != operator_name(PreprocessingOpOrPunc::EQUAL_EQUAL) &&
+         name != operator_name(PreprocessingOpOrPunc::EXCLAMATION_EQUAL) &&
          !three_way) ||
         f.kind != type::Kind::Function || f.variadic || f.parameter_count != 2)
         return false;
@@ -34,21 +33,21 @@ bool semantic_analysis::defaulted_equality_declared(entity_index c,
         return false;
     if (!three_way && fundamental_of(f.operand) != FundamentalType::bool_)
         return false;
-    CheckedSpan<const qualified_type> parameters =
+    CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(type.unqualified());
-    qualified_type object =
-        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
-    qualified_type reference = qualified_type::make(
-        type_table.lvalue_reference_to(
-            qualified_type::make(object.unqualified(), cv_const)),
-        cv_none);
+    QualifiedType object =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType reference =
+        QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
+                                object.unqualified(), cv_const)),
+                            cv_none);
     return parameters[0] == parameters[1] &&
            (parameters[0] == object || parameters[0] == reference);
 }
 
-void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
+void SemanticAnalysis::note_defaulted_equality(EntityIndex c, EntityIndex f)
 {
-    CheckedSpan<const qualified_type> parameters =
+    CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(entity_table[f].type.unqualified());
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
        member that is not public counts */
@@ -69,10 +68,10 @@ void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
  * other subobject by ==.  The comparisons are joined by && into all
  * ([expr.log.and]); deleted set when one is ill-formed ([class.eq]/2).
  */
-analysis_result semantic_analysis::compare_subobjects(
-    token_index at, qualified_type type, ExpressionMeaning x,
-    ExpressionMeaning y, ExpressionMeaning &all, bool &any, bool &deleted,
-    OwnedArray<uint32_t> *statements, qualified_type category, bool &constant)
+AnalysisResult SemanticAnalysis::compare_subobjects(
+    TokenIndex at, QualifiedType type, ExpressionMeaning x, ExpressionMeaning y,
+    ExpressionMeaning &all, bool &any, bool &deleted,
+    OwnedArray<uint32_t> *statements, QualifiedType category, bool &constant)
 {
     /* a copy: array_element interns types, which moves the table */
     const struct type t = type_table[type.unqualified()];
@@ -90,20 +89,20 @@ analysis_result semantic_analysis::compare_subobjects(
                  compare_subobjects(at, t.operand, ex, ey, all, any, deleted,
                                     statements, category, constant));
             if (deleted)
-                return analysis_result::WellFormed;
+                return AnalysisResult::WellFormed;
         }
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     if (statements)
         return three_way_step(at, x, y, deleted, *statements, category,
                               constant);
     ExpressionMeaning equal;
-    analysis_result compared = binary_of(
-        current_declaration, at, preprocessing_op_or_punc::EQUAL_EQUAL,
-        SyntaxElement(), x, SyntaxElement(), y, equal);
-    if (compared == analysis_result::IllFormed) {
+    AnalysisResult compared =
+        binary_of(current_declaration, at, PreprocessingOpOrPunc::EQUAL_EQUAL,
+                  SyntaxElement(), x, SyntaxElement(), y, equal);
+    if (compared == AnalysisResult::IllFormed) {
         deleted = true;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     VTRY(r, compared);
     /* a bool prvalue each ([class.eq]/2) */
@@ -115,7 +114,7 @@ analysis_result semantic_analysis::compare_subobjects(
     }
     all = equal;
     any = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -125,14 +124,14 @@ analysis_result semantic_analysis::compare_subobjects(
  * P2448R2; the function is implicitly constexpr when it is
  * ([class.compare.default]/3).
  */
-analysis_result semantic_analysis::constexpr_compatible(SyntaxRef n,
-                                                        bool compatible)
+AnalysisResult SemanticAnalysis::constexpr_compatible(SyntaxRef n,
+                                                      bool compatible)
 {
     entity_table[last_declared].constexpr_ = compatible;
     if (compatible || !declared_constexpr ||
         tokens.files.behavior.has(
             LanguageFeature::constexpr_without_constant_result))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     entity_table[last_declared].constexpr_ = true;
     return ill_formed(n,
                       "an explicitly-defaulted function that is not "
@@ -148,10 +147,10 @@ analysis_result semantic_analysis::constexpr_compatible(SyntaxRef n,
  * bool prvalue; constexpr when that is potentially constant and the
  * parameters are literal ([class.compare.default]/3).
  */
-analysis_result
-semantic_analysis::defaulted_inequality(token_index at,
-                                        const OwnedArray<uint32_t> &parameters,
-                                        bool of_class, uint32_t &block)
+AnalysisResult
+SemanticAnalysis::defaulted_inequality(TokenIndex at,
+                                       const OwnedArray<uint32_t> &parameters,
+                                       bool of_class, uint32_t &block)
 {
     if (parameters.size() != 2u)
         return not_supported_because(
@@ -161,7 +160,7 @@ semantic_analysis::defaulted_inequality(token_index at,
     ExpressionMeaning equal;
     size_t issued = diagnostics.messages.size();
     for (int k = 0; k < 2; k++) {
-        analysis_result r = analysis_result::WellFormed;
+        AnalysisResult r = AnalysisResult::WellFormed;
         if (of_class && k == 0)
             r = this_object(at, sides[static_cast<size_t>(k)]);
         else
@@ -170,15 +169,15 @@ semantic_analysis::defaulted_inequality(token_index at,
                 sides[static_cast<size_t>(k)], false);
         VTRY(r2, r);
     }
-    analysis_result compared = binary_of(
-        current_declaration, at, preprocessing_op_or_punc::EQUAL_EQUAL,
-        SyntaxElement(), sides[0], SyntaxElement(), sides[1], equal);
-    if (compared == analysis_result::IllFormed) {
+    AnalysisResult compared =
+        binary_of(current_declaration, at, PreprocessingOpOrPunc::EQUAL_EQUAL,
+                  SyntaxElement(), sides[0], SyntaxElement(), sides[1], equal);
+    if (compared == AnalysisResult::IllFormed) {
         diagnostics.discard_since(issued);
         entity_table[last_declared].deleted = true;
         OwnedArray<uint32_t> none;
         block = block_statement(at, none);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     VTRY(r3, compared);
     /* [expr.unary.op]/9: the contextually converted operand negated */
@@ -186,7 +185,7 @@ semantic_analysis::defaulted_inequality(token_index at,
     equal.value = !equal.value;
     equal.node = expression_node(
         SemanticNode::Kind::unary, equal, at, equal.node, 0,
-        static_cast<uint8_t>(preprocessing_op_or_punc::EXCLAMATION));
+        static_cast<uint8_t>(PreprocessingOpOrPunc::EXCLAMATION));
     bool literal = true;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
@@ -200,7 +199,7 @@ semantic_analysis::defaulted_inequality(token_index at,
     statements.append(
         statement_node(SemanticNode::Kind::return_statement, at, equal.node));
     block = block_statement(at, statements);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -211,19 +210,19 @@ semantic_analysis::defaulted_inequality(token_index at,
  * statements `R c = x_i <=> y_i; if (c != 0) return c;` for one
  * subobject.
  */
-analysis_result semantic_analysis::three_way_step(
-    token_index at, ExpressionMeaning x, ExpressionMeaning y, bool &deleted,
-    OwnedArray<uint32_t> &statements, qualified_type category, bool &constant)
+AnalysisResult SemanticAnalysis::three_way_step(
+    TokenIndex at, ExpressionMeaning x, ExpressionMeaning y, bool &deleted,
+    OwnedArray<uint32_t> &statements, QualifiedType category, bool &constant)
 {
     ExpressionMeaning compared;
     size_t issued = diagnostics.messages.size();
-    analysis_result r =
-        binary_of(current_declaration, at, preprocessing_op_or_punc::SPACESHIP,
+    AnalysisResult r =
+        binary_of(current_declaration, at, PreprocessingOpOrPunc::SPACESHIP,
                   SyntaxElement(), x, SyntaxElement(), y, compared);
-    if (r == analysis_result::WellFormed &&
+    if (r == AnalysisResult::WellFormed &&
         compared.type.unqualified() != category.unqualified())
         r = implicit_conversion(current_declaration, compared, category, false);
-    if (r == analysis_result::IllFormed) {
+    if (r == AnalysisResult::IllFormed) {
         /* no usable <=> or a result not convertible to R: deleted
            ([class.spaceship]/2), but a subobject with only < and == is
            compared by the synthesized three-way comparison ([class.spaceship]/3,
@@ -238,7 +237,7 @@ analysis_result semantic_analysis::three_way_step(
     if (potential_constant(compared.node) == constness::NotConstant)
         constant = false;
     /* the variable c of type R, initialized by the comparison */
-    entity_index v = make_automatic_variable(current_scope, 0, category);
+    EntityIndex v = make_automatic_variable(current_scope, 0, category);
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
                                         InitForm::Copy));
     entity_table[v].definition = initial.node;
@@ -251,7 +250,7 @@ analysis_result semantic_analysis::three_way_step(
     ExpressionMeaning unequal, returned = variable;
     VTRY(r3,
          binary_of(current_declaration, at,
-                   preprocessing_op_or_punc::EXCLAMATION_EQUAL, SyntaxElement(),
+                   PreprocessingOpOrPunc::EXCLAMATION_EQUAL, SyntaxElement(),
                    variable, SyntaxElement(), zero, unequal));
     VTRY_VALUE(result, initialize_with(current_declaration, returned, category,
                                        InitForm::Copy));
@@ -259,7 +258,7 @@ analysis_result semantic_analysis::three_way_step(
     statements.append(statement_node(
         SemanticNode::Kind::if_statement, at, unequal.node,
         statement_node(SemanticNode::Kind::return_statement, at, result.node)));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -268,17 +267,17 @@ analysis_result semantic_analysis::three_way_step(
  * orderings); the body is the statements the subobjects made, then that
  * return.  Implicitly constexpr as ==.
  */
-analysis_result semantic_analysis::defaulted_three_way_end(
-    token_index at, const OwnedArray<uint32_t> &parameters, bool of_class,
-    qualified_type category, OwnedArray<uint32_t> &statements, bool constant,
+AnalysisResult SemanticAnalysis::defaulted_three_way_end(
+    TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
+    QualifiedType category, OwnedArray<uint32_t> &statements, bool constant,
     bool equality_compatible, uint32_t &block)
 {
-    entity_index c = type_table[category.unqualified()].entity;
+    EntityIndex c = type_table[category.unqualified()].entity;
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
         name = "equal";
     bool ambiguous = false;
-    entity_index e = class_member_lookup(
+    EntityIndex e = class_member_lookup(
         c, tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
         ambiguous);
     if (!e || ambiguous)
@@ -312,10 +311,10 @@ analysis_result semantic_analysis::defaulted_three_way_end(
                           "constexpr-compatible",
                           "class.compare.default");
     block = block_statement(at, statements);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-bool semantic_analysis::calls_non_constexpr(uint32_t node) const
+bool SemanticAnalysis::calls_non_constexpr(uint32_t node) const
 {
     const SemanticNode &x = semantics[node];
     switch (x.kind) {
@@ -342,13 +341,13 @@ bool semantic_analysis::calls_non_constexpr(uint32_t node) const
  * [cmp.categories]: 1 when t is std::strong_ordering, 2 for
  * std::weak_ordering and std::partial_ordering, else 0.
  */
-int semantic_analysis::comparison_category(qualified_type t)
+int SemanticAnalysis::comparison_category(QualifiedType t)
 {
     const struct type &k = type_table[t.unqualified()];
     if (k.kind != type::Kind::ClassType)
         return 0;
-    entity_index c = k.entity;
-    entity_index scope = entity_table[c].enclosing;
+    EntityIndex c = k.entity;
+    EntityIndex scope = entity_table[c].enclosing;
     uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (scope && is_namespace(scope) && entity_table[scope].name &&
@@ -369,14 +368,14 @@ int semantic_analysis::comparison_category(qualified_type t)
    nothing that can throw: no noexcept-specifier, no base class, members
    that are fundamental types or pointers (or arrays of them), and a result
    of bool, auto or a comparison category */
-bool semantic_analysis::cannot_throw_comparison(entity_index c)
+bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
 {
-    for (token_index t = current_declaration.first_token();
+    for (TokenIndex t = current_declaration.first_token();
          t < current_declaration.end_token(); t++)
         if (tokens[t].kind == TokenKind::keyword &&
-            syntax_parser.keyword_of(tokens[t]) == standard_keyword::noexcept_)
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::noexcept_)
             return false;
-    qualified_type returned =
+    QualifiedType returned =
         type_table[entity_table[last_declared].type.unqualified()].operand;
     if (!(returned == placeholder_type(false)) &&
         fundamental_of(returned) != FundamentalType::bool_ &&
@@ -385,8 +384,8 @@ bool semantic_analysis::cannot_throw_comparison(entity_index c)
     const entity &x = entity_table[c];
     if (x.details().base_count)
         return false;
-    for (entity_index member : members_of(x)) {
-        qualified_type t = entity_table[member].type;
+    for (EntityIndex member : members_of(x)) {
+        QualifiedType t = entity_table[member].type;
         while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         type::Kind k = type_table[t.unqualified()].kind;
@@ -406,11 +405,11 @@ bool semantic_analysis::cannot_throw_comparison(entity_index c)
  * false."  The body: return x.m0 == y.m0 && x.m1 == y.m1 ...; for the
  * class's bases and non-static data members.
  */
-analysis_result semantic_analysis::defaulted_equality(
-    token_index at, const OwnedArray<uint32_t> &parameters, uint32_t &block)
+AnalysisResult SemanticAnalysis::defaulted_equality(
+    TokenIndex at, const OwnedArray<uint32_t> &parameters, uint32_t &block)
 {
-    entity_index compared = defaulted_comparison;
-    scoped_value<entity_index> clear_compared(defaulted_comparison, 0);
+    EntityIndex compared = defaulted_comparison;
+    ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
     const entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
     entity_table[last_declared].compares_scalars =
@@ -428,9 +427,9 @@ analysis_result semantic_analysis::defaulted_equality(
             current_declaration, "class.compare.default",
             "a defaulted comparison without exactly two parameters");
     bool three_way = entity_table[last_declared].name ==
-                     operator_name(preprocessing_op_or_punc::SPACESHIP);
+                     operator_name(PreprocessingOpOrPunc::SPACESHIP);
     if (entity_table[last_declared].name ==
-        operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL))
+        operator_name(PreprocessingOpOrPunc::EXCLAMATION_EQUAL))
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
@@ -440,7 +439,7 @@ analysis_result semantic_analysis::defaulted_equality(
             "a defaulted comparison of a class with virtual bases");
     ExpressionMeaning all;
     bool any = false, deleted = false;
-    qualified_type category;
+    QualifiedType category;
     OwnedArray<uint32_t> statements;
     bool constant = true;
     /* [class.compare.default]/5: the == a defaulted <=> declares compares
@@ -453,15 +452,15 @@ analysis_result semantic_analysis::defaulted_equality(
             type_table[entity_table[last_declared].type.unqualified()].operand;
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
-            for (entity_index mem : members_of(x)) {
+            for (EntityIndex mem : members_of(x)) {
                 if (!entity_table[mem].name && entity_table[mem].bit_field)
                     continue;
                 if (is_floating(entity_table[mem].type))
                     cname = "partial_ordering";
             }
-            entity_index std_ns =
+            EntityIndex std_ns =
                 entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-            entity_index cat_e = 0;
+            EntityIndex cat_e = 0;
             if (std_ns && is_namespace(std_ns))
                 cat_e =
                     lookup_in_namespace(
@@ -472,7 +471,7 @@ analysis_result semantic_analysis::defaulted_equality(
                 return not_supported_because(
                     current_declaration, "class.spaceship",
                     "deduced defaulted operator<=> without <compare>");
-            category = qualified_type::make(
+            category = QualifiedType::make(
                 entity_table[cat_e].type.unqualified(), cv_none);
             entity_table[last_declared].type =
                 replace_placeholder(entity_table[last_declared].type, category);
@@ -481,8 +480,8 @@ analysis_result semantic_analysis::defaulted_equality(
         }
     }
     for (uint32_t i = 0; i < x.details().base_count + x.member_count; i++) {
-        entity_index member = 0, base = 0;
-        qualified_type type;
+        EntityIndex member = 0, base = 0;
+        QualifiedType type;
         if (i < x.details().base_count) {
             base =
                 type_table[entity_table[class_bases[x.details().first_base + i]]
@@ -499,23 +498,23 @@ analysis_result semantic_analysis::defaulted_equality(
         std::array<ExpressionMeaning, 2> sides;
         size_t issued = diagnostics.messages.size();
         for (int k = 0; k < 2; k++) {
-            analysis_result r = analysis_result::WellFormed;
+            AnalysisResult r = AnalysisResult::WellFormed;
             if (of_class && k == 0)
                 r = this_object(at, sides[static_cast<size_t>(k)]);
             else
                 r = named_entity(
                     at, entity_index_in(parameters[static_cast<size_t>(k)]),
                     sides[static_cast<size_t>(k)], false);
-            if (r == analysis_result::WellFormed && base)
+            if (r == AnalysisResult::WellFormed && base)
                 r = to_base(at, base, sides[static_cast<size_t>(k)]);
-            else if (r == analysis_result::WellFormed)
+            else if (r == AnalysisResult::WellFormed)
                 r = member_access(at, member, sides[static_cast<size_t>(k)]);
             VTRY(r2, r);
         }
         OwnedArray<uint32_t> *collected = nullptr;
         if (three_way)
             collected = &statements;
-        analysis_result r =
+        AnalysisResult r =
             compare_subobjects(at, type, sides[0], sides[1], all, any, deleted,
                                collected, category, constant);
         if (deleted) {
@@ -528,17 +527,17 @@ analysis_result semantic_analysis::defaulted_equality(
             entity_table[last_declared].deleted = true;
             OwnedArray<uint32_t> none;
             block = block_statement(at, none);
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         VTRY(r3, r);
         if (three_way && equal_known && !equal_deleted) {
             size_t before = diagnostics.messages.size();
             bool unused = true;
-            analysis_result q = compare_subobjects(
+            AnalysisResult q = compare_subobjects(
                 at, type, sides[0], sides[1], equal_all, equal_any,
                 equal_deleted, nullptr, category, unused);
             diagnostics.discard_since(before);
-            if (q != analysis_result::WellFormed)
+            if (q != AnalysisResult::WellFormed)
                 equal_known = false;
         }
     }
@@ -571,7 +570,7 @@ analysis_result semantic_analysis::defaulted_equality(
     statements.append(
         statement_node(SemanticNode::Kind::return_statement, at, all.node));
     block = block_statement(at, statements);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus
@@ -586,26 +585,25 @@ namespace cplusplus
  * is such an operator==, the only defaulted comparison analysed as a
  * member.  [class.eq]/1: its declared return type is bool.
  */
-bool semantic_analysis::defaulted_member_equality(entity_index c,
-                                                  SyntaxElement d,
-                                                  const Specified &s)
+bool SemanticAnalysis::defaulted_member_equality(EntityIndex c, SyntaxElement d,
+                                                 const Specified &s)
 {
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
         s.friend_ || s.explicit_ || s.declares_class || s.aligned)
         return false;
-    qualified_type type = s.type;
+    QualifiedType type = s.type;
     DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     in_member_declarator = true;
     function_parameters.clear();
-    analysis_result r = declarator(current_declaration, d, type, m);
+    AnalysisResult r = declarator(current_declaration, d, type, m);
     in_member_declarator = false;
-    if (r != analysis_result::WellFormed || !m.has_id || m.qualifier ||
+    if (r != AnalysisResult::WellFormed || !m.has_id || m.qualifier ||
         !m.operator_function || m.aligned ||
-        (m.implemented != preprocessing_op_or_punc::EQUAL_EQUAL &&
-         m.implemented != preprocessing_op_or_punc::EXCLAMATION_EQUAL &&
-         m.implemented != preprocessing_op_or_punc::SPACESHIP) ||
+        (m.implemented != PreprocessingOpOrPunc::EQUAL_EQUAL &&
+         m.implemented != PreprocessingOpOrPunc::EXCLAMATION_EQUAL &&
+         m.implemented != PreprocessingOpOrPunc::SPACESHIP) ||
         function_cv != cv_const || function_ref != RefQualifier::None)
         return false;
     for (const ParameterMeaning &parameter : function_parameters)
@@ -615,7 +613,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
     if (f.kind != type::Kind::Function || f.variadic ||
         f.parameter_count != 1 || f.operand.cv())
         return false;
-    bool three_way = m.implemented == preprocessing_op_or_punc::SPACESHIP;
+    bool three_way = m.implemented == PreprocessingOpOrPunc::SPACESHIP;
     if (three_way && !comparison_category(f.operand) &&
         !(f.operand == placeholder_type(false)))
         return false;
@@ -624,7 +622,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
     const struct type &first =
         type_table[type_table.parameters(type.unqualified())[0].unqualified()];
     return first.kind == type::Kind::LvalueReference &&
-           first.operand == qualified_type::make(
+           first.operand == QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_const);
 }
 
@@ -634,26 +632,26 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
  * f's first parameter (const C& or C) when f is a friend of it; 0 for
  * another function.
  */
-entity_index semantic_analysis::defaulted_comparison_class(entity_index f)
+EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
 {
     const entity &e = entity_table[f];
-    if (e.name != operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) &&
-        e.name != operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
-        e.name != operator_name(preprocessing_op_or_punc::SPACESHIP))
+    if (e.name != operator_name(PreprocessingOpOrPunc::EQUAL_EQUAL) &&
+        e.name != operator_name(PreprocessingOpOrPunc::EXCLAMATION_EQUAL) &&
+        e.name != operator_name(PreprocessingOpOrPunc::SPACESHIP))
         return {};
     if (entity_table[e.enclosing].kind == entity::Kind::ClassType)
         return e.enclosing;
     auto parameters = type_table.parameters(e.type.unqualified());
     if (parameters.size() != 2)
         return {};
-    qualified_type t = parameters[0];
+    QualifiedType t = parameters[0];
     if (type_table[t.unqualified()].kind == type::Kind::LvalueReference)
         t = type_table[t.unqualified()].operand;
     const struct type &k = type_table[t.unqualified()];
     if (k.kind != type::Kind::ClassType)
         return {};
-    entity_index c = k.entity;
-    if (friend_naming(f, [&](entity_index granting) { return granting == c; }))
+    EntityIndex c = k.entity;
+    if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
         return c;
     return {};
 }
@@ -668,14 +666,14 @@ entity_index semantic_analysis::defaulted_comparison_class(entity_index f)
  * [class.eq]/1: == has the declared return type bool.  Of f, defaulted
  * outside its class c (n).
  */
-analysis_result
-semantic_analysis::defaulted_comparison_signature(SyntaxRef n, entity_index f,
-                                                  entity_index c)
+AnalysisResult SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n,
+                                                                EntityIndex f,
+                                                                EntityIndex c)
 {
     const entity &e = entity_table[f];
     const struct type &t = type_table[e.type.unqualified()];
     auto parameters = type_table.parameters(e.type.unqualified());
-    for (qualified_type p : parameters)
+    for (QualifiedType p : parameters)
         if (depends_on_template_parameter(p))
             return not_supported_because(
                 n, "class.compare.default",
@@ -684,12 +682,12 @@ semantic_analysis::defaulted_comparison_signature(SyntaxRef n, entity_index f,
         return not_supported_because(
             n, "class.compare.default",
             "a defaulted comparison with an explicit object parameter");
-    qualified_type self =
-        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
-    qualified_type by_reference = qualified_type::make(
-        type_table.lvalue_reference_to(
-            qualified_type::make(self.unqualified(), cv_const)),
-        cv_none);
+    QualifiedType self =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType by_reference =
+        QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
+                                self.unqualified(), cv_const)),
+                            cv_none);
     bool member = e.enclosing == c;
     bool fits = false;
     if (member)
@@ -707,13 +705,13 @@ semantic_analysis::defaulted_comparison_signature(SyntaxRef n, entity_index f,
                           "const C& or a friend with two parameters of type "
                           "const C& or C",
                           "class.compare.default");
-    if (e.name != operator_name(preprocessing_op_or_punc::SPACESHIP) &&
+    if (e.name != operator_name(PreprocessingOpOrPunc::SPACESHIP) &&
         fundamental_of(t.operand) != FundamentalType::bool_)
         return ill_formed(n,
                           "a defaulted equality operator function shall "
                           "have the declared return type bool",
                           "class.eq");
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

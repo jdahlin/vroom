@@ -32,12 +32,12 @@ bool is_unary_operator(const Token &t)
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
-    case preprocessing_op_or_punc::STAR:
-    case preprocessing_op_or_punc::AMPERSAND:
-    case preprocessing_op_or_punc::PLUS:
-    case preprocessing_op_or_punc::MINUS:
-    case preprocessing_op_or_punc::EXCLAMATION:
-    case preprocessing_op_or_punc::TILDE:
+    case PreprocessingOpOrPunc::STAR:
+    case PreprocessingOpOrPunc::AMPERSAND:
+    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::EXCLAMATION:
+    case PreprocessingOpOrPunc::TILDE:
         return true;
     default:
         return false;
@@ -78,46 +78,46 @@ bool is_unary_operator(const Token &t)
  * await-expression is await-expression.cpp's and sizeof ... ( identifier )
  * P7's.  The first alternative passes its postfix-expression on.
  */
-node_index Parser::unary_expression()
+NodeIndex Parser::unary_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     if (at(ExtensionKeyword::Extension)) /* [ext.gnu] */
         return gnu_extension_expression();
     /* [ext:gnu_labels_as_values] */
-    if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) && at_identifier(1) &&
+    if (at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) && at_identifier(1) &&
         tokens.files.behavior.has(Extension::gnu_labels_as_values))
         return gnu_label_address();
-    if (is_unary_operator(peek()) || at(preprocessing_op_or_punc::PLUS_PLUS) ||
-        at(preprocessing_op_or_punc::MINUS_MINUS) ||
-        at(ExtensionKeyword::Real) || at(ExtensionKeyword::Imag)) {
+    if (is_unary_operator(peek()) || at(PreprocessingOpOrPunc::PLUS_PLUS) ||
+        at(PreprocessingOpOrPunc::MINUS_MINUS) || at(ExtensionKeyword::Real) ||
+        at(ExtensionKeyword::Imag)) {
         add_token();
         cast_expression();
         if (failed())
             return 0;
-        return finish_node(syntax_kind::unary_expression, mark, first);
+        return finish_node(SyntaxKind::unary_expression, mark, first);
     }
     /* [ext:clang_datasizeof] __datasizeof has sizeof's operands, but
        sizeof... */
     bool data_size = at(ExtensionKeyword::Datasizeof);
-    if (at(standard_keyword::sizeof_) || data_size) {
+    if (at(StandardKeyword::sizeof_) || data_size) {
         add_token();
-        if (!data_size && at(preprocessing_op_or_punc::ELLIPSIS)) {
+        if (!data_size && at(PreprocessingOpOrPunc::ELLIPSIS)) {
             /* [expr.sizeof]/5: sizeof ... ( identifier ) (C++11) */
             if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
                 return beyond_this_step();
             add_token();
-            if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                 return expected("'(' after sizeof...", "expr.sizeof");
             if (!at_identifier())
                 return expected("an identifier in sizeof...", "expr.sizeof");
             add_token();
-            if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                 return expected("')' after the identifier", "expr.sizeof");
-            return finish_node(syntax_kind::unary_expression, mark, first);
+            return finish_node(SyntaxKind::unary_expression, mark, first);
         }
         bool type = false;
-        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
             type = parenthesized_type_id(false);
             if (failed())
                 return 0;
@@ -132,11 +132,11 @@ node_index Parser::unary_expression()
             if (failed())
                 return 0;
         }
-        return finish_node(syntax_kind::unary_expression, mark, first);
+        return finish_node(SyntaxKind::unary_expression, mark, first);
     }
-    if (at(standard_keyword::alignof_)) {
+    if (at(StandardKeyword::alignof_)) {
         add_token();
-        if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             return expected("'(' after alignof", "expr.alignof");
         if (!parenthesized_type_id(false)) {
             if (failed())
@@ -153,19 +153,18 @@ node_index Parser::unary_expression()
             if (failed())
                 return 0;
         }
-        return finish_node(syntax_kind::unary_expression, mark, first);
+        return finish_node(SyntaxKind::unary_expression, mark, first);
     }
-    if (at(standard_keyword::noexcept_))
+    if (at(StandardKeyword::noexcept_))
         return noexcept_expression();
-    if (at(standard_keyword::new_) ||
-        (at(preprocessing_op_or_punc::COLON_COLON) &&
-         at(standard_keyword::new_, 1)))
+    if (at(StandardKeyword::new_) || (at(PreprocessingOpOrPunc::COLON_COLON) &&
+                                      at(StandardKeyword::new_, 1)))
         return new_expression();
-    if (at(standard_keyword::delete_) ||
-        (at(preprocessing_op_or_punc::COLON_COLON) &&
-         at(standard_keyword::delete_, 1)))
+    if (at(StandardKeyword::delete_) ||
+        (at(PreprocessingOpOrPunc::COLON_COLON) &&
+         at(StandardKeyword::delete_, 1)))
         return delete_expression();
-    if (at(standard_keyword::co_await_))
+    if (at(StandardKeyword::co_await_))
         return await_expression();
     return postfix_expression();
 }
@@ -180,23 +179,23 @@ node_index Parser::unary_expression()
  * evaluation of its operand, which is an unevaluated operand, can throw an
  * exception".
  */
-node_index Parser::noexcept_expression()
+NodeIndex Parser::noexcept_expression()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
     FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token();
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after noexcept", "expr.unary.noexcept");
     expression();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to close the operand of noexcept",
                         "expr.unary.noexcept");
-    return finish_node(syntax_kind::noexcept_expression, mark, first);
+    return finish_node(SyntaxKind::noexcept_expression, mark, first);
 }
 
 } // namespace cplusplus

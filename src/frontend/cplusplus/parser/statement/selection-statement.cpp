@@ -20,34 +20,34 @@
 namespace cplusplus
 {
 
-node_index Parser::selection_statement()
+NodeIndex Parser::selection_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    bool if_ = at(standard_keyword::if_);
+    bool if_ = at(StandardKeyword::if_);
     add_token();
-    if (if_ && at(standard_keyword::constexpr_)) {
+    if (if_ && at(StandardKeyword::constexpr_)) {
         if (!b.has(LanguageFeature::constexpr_if))
             return beyond_this_step();
         add_token();
-    } else if (if_ && (at(standard_keyword::consteval_) ||
-                       at(preprocessing_op_or_punc::EXCLAMATION))) {
+    } else if (if_ && (at(StandardKeyword::consteval_) ||
+                       at(PreprocessingOpOrPunc::EXCLAMATION))) {
         /* P1938R3 (C++23), [stmt.if]: if !_opt consteval compound-statement
            (else compound-statement)_opt: no parentheses, and both
            substatements are compound-statements (clang: "expected { after
            else"); n4861 has not got it yet */
-        accept(preprocessing_op_or_punc::EXCLAMATION);
-        if (!accept(standard_keyword::consteval_))
+        accept(PreprocessingOpOrPunc::EXCLAMATION);
+        if (!accept(StandardKeyword::consteval_))
             return expected("'consteval' after 'if !'", "stmt.if");
-        if (!at(preprocessing_op_or_punc::LEFT_BRACE))
+        if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
             return expected("a compound-statement after 'if consteval'",
                             "stmt.if");
         compound_statement();
         if (failed())
             return 0;
-        if (accept(standard_keyword::else_)) {
-            if (!at(preprocessing_op_or_punc::LEFT_BRACE))
+        if (accept(StandardKeyword::else_)) {
+            if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
                 return expected("a compound-statement after else of an "
                                 "if consteval",
                                 "stmt.if");
@@ -55,9 +55,9 @@ node_index Parser::selection_statement()
             if (failed())
                 return 0;
         }
-        return finish_node(syntax_kind::selection_statement, mark, first);
+        return finish_node(SyntaxKind::selection_statement, mark, first);
     }
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
         if (if_)
             return expected("'(' after if", "stmt.if");
         return expected("'(' after switch", "stmt.switch");
@@ -70,20 +70,20 @@ node_index Parser::selection_statement()
         if (failed())
             return 0;
     }
-    condition(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+    condition(PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' after the condition", "stmt.select");
     substatement();
     if (failed())
         return 0;
-    if (if_ && accept(standard_keyword::else_)) {
+    if (if_ && accept(StandardKeyword::else_)) {
         substatement();
         if (failed())
             return 0;
     }
-    return finish_node(syntax_kind::selection_statement, mark, first);
+    return finish_node(SyntaxKind::selection_statement, mark, first);
 }
 
 } // namespace cplusplus

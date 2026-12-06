@@ -30,8 +30,8 @@ namespace cplusplus
 {
 
 template <class Declaration, class Expression>
-node_index Parser::declaration_or_expression(Reading r, Declaration declaration,
-                                             Expression expression)
+NodeIndex Parser::declaration_or_expression(Reading r, Declaration declaration,
+                                            Expression expression)
 {
     if (r == Reading::Declaration)
         return declaration();
@@ -41,7 +41,7 @@ node_index Parser::declaration_or_expression(Reading r, Declaration declaration,
     bool declaration_parses = false;
     if (r == Reading::Either) {
         TentativeParse attempt(*this);
-        node_index n = declaration();
+        NodeIndex n = declaration();
         if (!failed()) {
             attempt.commit();
             return n;
@@ -56,7 +56,7 @@ node_index Parser::declaration_or_expression(Reading r, Declaration declaration,
     }
     {
         TentativeParse attempt(*this);
-        node_index n = expression();
+        NodeIndex n = expression();
         if (!failed() && !declaration_parses) {
             attempt.commit();
             return n;

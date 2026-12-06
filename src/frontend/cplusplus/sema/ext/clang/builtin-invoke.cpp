@@ -26,8 +26,8 @@ namespace cplusplus
 
 /* the expression a __builtin_invoke call stands for, of the arguments'
    meanings ops (the callable first) */
-analysis_result semantic_analysis::builtin_invoke(
-    SyntaxRef n, entity_index called, const OwnedArray<SyntaxElement> &written,
+AnalysisResult SemanticAnalysis::builtin_invoke(
+    SyntaxRef n, EntityIndex called, const OwnedArray<SyntaxElement> &written,
     const OwnedArray<ExpressionMeaning> &ops, ExpressionMeaning &m)
 {
     if (ops.empty())
@@ -41,7 +41,7 @@ analysis_result semantic_analysis::builtin_invoke(
     size_t skip = 1;
     OwnedArray<SyntaxElement> rest_syntax;
     OwnedArray<ExpressionMeaning> rest;
-    qualified_type t = f.type;
+    QualifiedType t = f.type;
     if (is_member_pointer(t)) {
         if (ops.size() < 2)
             return ill_formed(n,
@@ -66,15 +66,15 @@ analysis_result semantic_analysis::builtin_invoke(
            its conversion to that reference */
         if (type_table[object.type.unqualified()].kind ==
             type::Kind::ClassType) {
-            entity_index c = type_table[object.type.unqualified()].entity;
+            EntityIndex c = type_table[object.type.unqualified()].entity;
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
                 has_conversion_functions(c) &&
                 specialization_argument_count(c) == 1 &&
                 !base_subobjects(c, pointer.entity)) {
-                qualified_type referred =
+                QualifiedType referred =
                     specialization_template_argument(c, 0).type;
-                qualified_type to = qualified_type::make(
+                QualifiedType to = QualifiedType::make(
                     type_table.lvalue_reference_to(referred), cv_none);
                 VTRY(bound, reference_binding(n, object, to));
             }
@@ -94,7 +94,7 @@ analysis_result semantic_analysis::builtin_invoke(
                 bool handled = false;
                 VTRY(dereferenced,
                      overloaded_operator(
-                         n, n[1].token(), preprocessing_op_or_punc::STAR, false,
+                         n, n[1].token(), PreprocessingOpOrPunc::STAR, false,
                          operand_syntax, operands, handled, pointee));
                 if (!handled)
                     return not_supported_builtin(
@@ -108,7 +108,7 @@ analysis_result semantic_analysis::builtin_invoke(
                                         access));
         if (!function) {
             m = access;
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         }
         for (size_t i = skip; i < ops.size(); i++) {
             rest.append(ops[i]);
@@ -126,16 +126,16 @@ analysis_result semantic_analysis::builtin_invoke(
             operands.append(e);
         bool handled = false;
         VTRY(r, overloaded_operator(
-                    n, n[1].token(), preprocessing_op_or_punc::LEFT_PARENTHESIS,
+                    n, n[1].token(), PreprocessingOpOrPunc::LEFT_PARENTHESIS,
                     false, operand_syntax, operands, handled, m));
         if (handled)
-            return analysis_result::WellFormed;
+            return AnalysisResult::WellFormed;
         return ill_formed(n,
                           "the first argument of __builtin_invoke is not "
                           "callable",
                           "ext.clang");
     }
-    qualified_type function_type = f.type;
+    QualifiedType function_type = f.type;
     if (type_table[f.type.unqualified()].kind != type::Kind::Function ||
         f.category != ValueCategory::Lvalue) {
         VTRY(r, operand_value(n, f));

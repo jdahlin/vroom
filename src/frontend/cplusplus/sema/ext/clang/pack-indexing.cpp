@@ -31,12 +31,12 @@ namespace cplusplus
  * bound to elements, or the index is value-dependent
  * ([temp.dep.constexpr]/2), and element is not set.
  */
-analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
-                                              bool &dependent)
+AnalysisResult SemanticAnalysis::pack_index(SyntaxRef n, uint32_t &element,
+                                            bool &dependent)
 {
     element = 0;
     dependent = false;
-    token_index name = n[0].token();
+    TokenIndex name = n[0].token();
     uint32_t count = 0;
     bool own = false;
     if (!expansion_count(name, name + 1, count, own)) {
@@ -44,20 +44,20 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
             return not_supported_because(
                 n, "ext.clang", "an index into a pack that has no rules here");
         dependent = true;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     SyntaxElement index = n[3];
-    token_index first = first_token(index);
-    token_index end = first + 1;
+    TokenIndex first = first_token(index);
+    TokenIndex end = first + 1;
     if (!index.is_token())
         end = index.end_token();
     if (names_dependent_entity(first, end)) {
         dependent = true;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
-    analysis_result r = expression(index, m);
-    if (r == analysis_result::WellFormed)
+    AnalysisResult r = expression(index, m);
+    if (r == AnalysisResult::WellFormed)
         VTRY_SET(r, operand_value(n, m));
     bool constant = false;
     if (is_integral(m.type)) {
@@ -75,23 +75,23 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
                           "size of the pack",
                           "ext.clang");
     element = static_cast<uint32_t>(m.value);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:clang_pack_indexing] T...[I] as a type */
-analysis_result semantic_analysis::pack_index_type(SyntaxRef n,
-                                                   qualified_type &type,
-                                                   Qualifiers &cv)
+AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
+                                                 QualifiedType &type,
+                                                 Qualifiers &cv)
 {
     uint32_t element = 0;
     bool dependent = false;
     VTRY(r, pack_index(n, element, dependent));
     if (dependent) {
         /* [temp.dep.type]: a type known by how it is written */
-        type = qualified_type::make(dependent_written_type(n), cv_none);
-        return analysis_result::WellFormed;
+        type = QualifiedType::make(dependent_written_type(n), cv_none);
+        return AnalysisResult::WellFormed;
     }
-    token_index name = n[0].token();
+    TokenIndex name = n[0].token();
     ExpansionScope scope(*this, true, element, true);
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Types);
@@ -100,15 +100,15 @@ analysis_result semantic_analysis::pack_index_type(SyntaxRef n,
         return not_supported_because(
             n, "ext.clang",
             "a pack-index-specifier whose element is not an analysed type");
-    qualified_type t = entity_table[found.entity].type;
-    type = qualified_type::make(t.unqualified(), cv_none);
+    QualifiedType t = entity_table[found.entity].type;
+    type = QualifiedType::make(t.unqualified(), cv_none);
     cv |= t.cv();
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:clang_pack_indexing] E...[I] as an expression */
-analysis_result semantic_analysis::pack_index_expression(SyntaxRef n,
-                                                         ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::pack_index_expression(SyntaxRef n,
+                                                       ExpressionMeaning &m)
 {
     uint32_t element = 0;
     bool dependent = false;

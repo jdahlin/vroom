@@ -9,7 +9,7 @@ namespace cplusplus::lowering
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-cc::AstQualifiedType CLowering::vtable_type(entity_index k)
+cc::AstQualifiedType CLowering::vtable_type(EntityIndex k)
 {
     TableSpec t;
     t.k = k;
@@ -22,11 +22,11 @@ cc::AstQualifiedType CLowering::vtable_type(entity_index k)
    VTT and type_info of a class that an explicit instantiation declaration
    names (or a member class of one) are the unit's with the definition, with
    or without a key function */
-bool CLowering::tables_elsewhere(entity_index k) const
+bool CLowering::tables_elsewhere(EntityIndex k) const
 {
     if (class_internal(k))
         return false;
-    for (entity_index e = k;
+    for (EntityIndex e = k;
          e && analysis.entity_table[e].kind == entity::Kind::ClassType;
          e = analysis.entity_table[e].enclosing) {
         EntityDetails::InstantiationKind kind =
@@ -44,7 +44,7 @@ bool CLowering::tables_elsewhere(entity_index k) const
  * that they link as one, in a COMDAT group (as an inline function's,
  * symbol_linkage).  A class without linkage has a local one.
  */
-uint32_t CLowering::vtable(entity_index k, token_index at)
+uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
@@ -60,7 +60,7 @@ uint32_t CLowering::vtable(entity_index k, token_index at)
     /* [abi:vague-vtable]: a template specialization's tables, and those of
        a key function declared inline after the class, are emitted where
        used */
-    entity_index key = d->key_function;
+    EntityIndex key = d->key_function;
     if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
                 analysis.entity_table[key].inline_))
         key = 0;
@@ -96,8 +96,7 @@ uint32_t CLowering::vtable(entity_index k, token_index at)
     return s;
 }
 
-uint32_t CLowering::address_point(entity_index k, uint32_t group,
-                                  token_index at)
+uint32_t CLowering::address_point(EntityIndex k, uint32_t group, TokenIndex at)
 {
     TableSpec t;
     t.k = k;
@@ -112,8 +111,7 @@ uint32_t CLowering::address_point(entity_index k, uint32_t group,
 
 /* ---- virtual bases ([class.mi]/4) ---------------------------------- */
 
-uint64_t CLowering::virtual_base_offset(entity_index layout,
-                                        entity_index v) const
+uint64_t CLowering::virtual_base_offset(EntityIndex layout, EntityIndex v) const
 {
     return analysis.entity_table[analysis.virtual_base_of(layout, v)]
         .details()
@@ -172,7 +170,7 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
        point, "the vcall and vbase offsets added by the derived class all
        come before" them.  (A table of a virtual base whose own primary
        base is virtual is not laid out: vcall_unknown) */
-    entity_index primary_virtual = primary_virtual_class(g.subobject_class);
+    EntityIndex primary_virtual = primary_virtual_class(g.subobject_class);
     if (primary_virtual && g.in_virtual_base) {
         vcall_unknown = true;
         primary_virtual = {};
@@ -190,9 +188,9 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
                 out.append(0);
                 continue;
             }
-            entity_index original =
+            EntityIndex original =
                 analysis.vtable_slots[vd->first_slot + e.slot];
-            entity_index f = analysis.vtable_slots[g.first_slot + e.slot];
+            EntityIndex f = analysis.vtable_slots[g.first_slot + e.slot];
             int64_t location = 0;
             if (f == original) {
                 out.append(0);
@@ -207,7 +205,7 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
     for (uint32_t i = 0; i < sd->vbase_entry_count; i++) {
         if (primary_virtual && i == shared)
             primary_vcalls();
-        entity_index v = analysis.vbase_entries[sd->first_vbase_entry + i];
+        EntityIndex v = analysis.vbase_entries[sd->first_vbase_entry + i];
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }
@@ -215,7 +213,7 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
         primary_vcalls();
     /* the primary table of a virtual base: in the layout's table, or the
        construction table of a virtual base */
-    entity_index virtual_class = 0;
+    EntityIndex virtual_class = 0;
     if (g.virtual_primary)
         virtual_class = g.in_virtual_base;
     else if (!group && t.is_virtual)
@@ -233,7 +231,7 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
                       analysis.vtable_adjustments[vg.first_slot + e.slot];
         /* the final overrider in k's table for the virtual base's
            subobject, if k is not the virtual base itself */
-        entity_index f = e.f;
+        EntityIndex f = e.f;
         for (uint32_t h = 0; h < kd->group_count && t.k != virtual_class; h++) {
             const VtableGroup &kg = analysis.vtable_groups[kd->first_group + h];
             if (kg.in_virtual_base == virtual_class &&
@@ -253,7 +251,7 @@ void CLowering::group_offsets(const TableSpec &t, uint32_t group,
     }
 }
 
-void CLowering::vcall_functions(entity_index v,
+void CLowering::vcall_functions(EntityIndex v,
                                 OwnedArray<VcallEntry> &out) const
 {
     const DynamicClass *vd = analysis.dynamic_of(v);
@@ -262,7 +260,7 @@ void CLowering::vcall_functions(entity_index v,
         if (vg.in_virtual_base)
             continue;
         for (uint32_t k = 0; k < vg.slot_count; k++) {
-            entity_index f = analysis.vtable_slots[vg.first_slot + k];
+            EntityIndex f = analysis.vtable_slots[vg.first_slot + k];
             bool repeated = false;
             for (const VcallEntry &e : out)
                 repeated =
@@ -278,7 +276,7 @@ void CLowering::vcall_functions(entity_index v,
     }
 }
 
-entity_index CLowering::virtual_slot_own(const VtableGroup &g, uint32_t i) const
+EntityIndex CLowering::virtual_slot_own(const VtableGroup &g, uint32_t i) const
 {
     const DynamicClass *vd = analysis.dynamic_of(g.in_virtual_base);
     for (uint32_t h = 0; vd && h < vd->group_count; h++) {
@@ -292,13 +290,13 @@ entity_index CLowering::virtual_slot_own(const VtableGroup &g, uint32_t i) const
 
 /* the virtual base that ends k's primary base chain, whose virtual table
    pointer the chain's classes share ([abi:class-types] I); 0 if none */
-entity_index CLowering::primary_virtual_class(entity_index k) const
+EntityIndex CLowering::primary_virtual_class(EntityIndex k) const
 {
     for (;;) {
         const DynamicClass *d = analysis.dynamic_of(k);
         if (!d || !d->primary_base)
-            return entity_index{};
-        entity_index b =
+            return EntityIndex{};
+        EntityIndex b =
             record(analysis.entity_table[d->primary_base].type).entity;
         if (d->primary_is_virtual)
             return b;
@@ -312,7 +310,7 @@ int64_t CLowering::vcall_offset_offset(const VtableGroup &g, uint32_t i) const
         /* the primary table of a class whose primary chain ends in a
            virtual base A: A's functions called through it find their
            overriders by A's vcall offsets, after A's vbase offsets */
-        entity_index a = primary_virtual_class(g.subobject_class);
+        EntityIndex a = primary_virtual_class(g.subobject_class);
         /* (the table of a secondary base is the derived class's own: A is
            at a fixed place in it, a non-virtual adjustment is all that
            clang's thunk makes) */
@@ -321,7 +319,7 @@ int64_t CLowering::vcall_offset_offset(const VtableGroup &g, uint32_t i) const
         const DynamicClass *ad = analysis.dynamic_of(a);
         if (i >= ad->slot_count)
             return 0;
-        entity_index own = analysis.vtable_slots[ad->first_slot + i];
+        EntityIndex own = analysis.vtable_slots[ad->first_slot + i];
         if (own == analysis.vtable_slots[g.first_slot + i])
             return 0;
         OwnedArray<VcallEntry> entries;
@@ -335,7 +333,7 @@ int64_t CLowering::vcall_offset_offset(const VtableGroup &g, uint32_t i) const
     }
     if (!g.in_virtual_base || g.offset_in_virtual)
         return 0;
-    entity_index own = virtual_slot_own(g, i);
+    EntityIndex own = virtual_slot_own(g, i);
     if (!own || own == analysis.vtable_slots[g.first_slot + i])
         return 0;
     OwnedArray<VcallEntry> entries;
@@ -351,12 +349,12 @@ int64_t CLowering::vcall_offset_offset(const VtableGroup &g, uint32_t i) const
 
 /* f is t.k, one of its virtual bases, a non-virtual base of it or of
    one of its virtual bases (one such subobject) */
-bool CLowering::subobject_location(const TableSpec &t, entity_index f,
+bool CLowering::subobject_location(const TableSpec &t, EntityIndex f,
                                    int64_t &out) const
 {
-    auto nonvirtual = [&](entity_index from, int64_t at) {
+    auto nonvirtual = [&](EntityIndex from, int64_t at) {
         while (from != f) {
-            entity_index step = analysis.nonvirtual_step(from, f);
+            EntityIndex step = analysis.nonvirtual_step(from, f);
             at += static_cast<int64_t>(
                 analysis.entity_table[step].details().offset);
             from = record(analysis.entity_table[step].type).entity;
@@ -372,7 +370,7 @@ bool CLowering::subobject_location(const TableSpec &t, entity_index f,
     uint32_t found = 0;
     const entity &x = analysis.entity_table[t.k];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        entity_index w =
+        EntityIndex w =
             record(analysis
                        .entity_table[analysis.class_virtual_bases
                                          [x.details().first_virtual_base + i]]
@@ -461,7 +459,7 @@ uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
  * preorder, construct a sub-VTT".  The tables a sub-VTT's entries point
  * into are construction virtual tables, as clang's VTTBuilder makes them.
  */
-void CLowering::vtt_of(entity_index k, VttLayout &out) const
+void CLowering::vtt_of(EntityIndex k, VttLayout &out) const
 {
     out.k = k;
     out.tables.clear();
@@ -470,7 +468,7 @@ void CLowering::vtt_of(entity_index k, VttLayout &out) const
     vtt_tables(out, k, 0, false);
 }
 
-void CLowering::vtt_tables(VttLayout &out, entity_index b, uint64_t at,
+void CLowering::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
                            bool is_virtual) const
 {
     const entity &x = analysis.entity_table[b];
@@ -492,13 +490,13 @@ void CLowering::vtt_tables(VttLayout &out, entity_index b, uint64_t at,
     spec.is_virtual = is_virtual;
     out.tables.append(spec);
     vtt_pointer(out, at, table);
-    for (entity_index base_index : analysis.bases_of(x)) {
+    for (EntityIndex base_index : analysis.bases_of(x)) {
         const entity &base = analysis.entity_table[base_index];
         if (!base.virtual_base)
             vtt_tables(out, record(base.type).entity,
                        at + base.details().offset, false);
     }
-    OwnedArray<entity_index> seen;
+    OwnedArray<EntityIndex> seen;
     vtt_secondary_pointers(out, b, at, false, table, seen);
     if (b == out.k) {
         seen.clear();
@@ -524,18 +522,18 @@ void CLowering::vtt_pointer(VttLayout &out, uint64_t at, uint32_t table) const
         }
 }
 
-void CLowering::vtt_secondary_pointers(VttLayout &out, entity_index b,
+void CLowering::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
                                        uint64_t at, bool morally_virtual,
                                        uint32_t table,
-                                       OwnedArray<entity_index> &seen) const
+                                       OwnedArray<EntityIndex> &seen) const
 {
     const entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
     const DynamicClass *d = analysis.dynamic_of(b);
-    for (entity_index specifier : analysis.bases_of(x)) {
+    for (EntityIndex specifier : analysis.bases_of(x)) {
         const entity &base = analysis.entity_table[specifier];
-        entity_index of = record(base.type).entity;
+        EntityIndex of = record(base.type).entity;
         if (!analysis.entity_table[of].details().dynamic)
             continue;
         bool base_morally_virtual = morally_virtual, nonvirtual_primary = false;
@@ -558,13 +556,13 @@ void CLowering::vtt_secondary_pointers(VttLayout &out, entity_index b,
     }
 }
 
-void CLowering::vtt_virtual(VttLayout &out, entity_index b,
-                            OwnedArray<entity_index> &seen) const
+void CLowering::vtt_virtual(VttLayout &out, EntityIndex b,
+                            OwnedArray<EntityIndex> &seen) const
 {
     const entity &x = analysis.entity_table[b];
-    for (entity_index base_index : analysis.bases_of(x)) {
+    for (EntityIndex base_index : analysis.bases_of(x)) {
         const entity &base = analysis.entity_table[base_index];
-        entity_index of = record(base.type).entity;
+        EntityIndex of = record(base.type).entity;
         if (base.virtual_base) {
             if (!first_time(seen, of))
                 continue;
@@ -575,7 +573,7 @@ void CLowering::vtt_virtual(VttLayout &out, entity_index b,
     }
 }
 
-uint32_t CLowering::sub_vtt_index(entity_index k, entity_index b,
+uint32_t CLowering::sub_vtt_index(EntityIndex k, EntityIndex b,
                                   uint64_t offset) const
 {
     VttLayout layout;
@@ -594,7 +592,7 @@ uint32_t CLowering::sub_vtt_index(entity_index k, entity_index b,
  * table's offsets to top are from k's subobject ([abi:vtable-ctor-entries]:
  * "The offset-to-top fields refer to B").
  */
-bool CLowering::table_definition(const TableSpec &t, uint32_t s, token_index at)
+bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
 {
     const DynamicClass *d = analysis.dynamic_of(t.k);
     Shape sh;
@@ -639,7 +637,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, token_index at)
         }
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
-            entity_index f = analysis.vtable_slots[slot];
+            EntityIndex f = analysis.vtable_slots[slot];
             int64_t adjustment = analysis.vtable_adjustments[slot];
             /* [abi:mangling-special-thunks]: an overrider outside the
                virtual base whose table this is: its virtual thunk */
@@ -725,7 +723,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, token_index at)
  * table", and the VTT with them, with the virtual table's linkage
  * ([impl.clang]: _ZTT <type>, _ZTC <type> <offset> _ <base type>).
  */
-uint32_t CLowering::vtt(entity_index k, token_index at)
+uint32_t CLowering::vtt(EntityIndex k, TokenIndex at)
 {
     if (!vtable(k, at))
         return 0;
@@ -735,8 +733,8 @@ uint32_t CLowering::vtt(entity_index k, token_index at)
     return vtts[k];
 }
 
-uint32_t CLowering::vtt_define(entity_index k, uint32_t table, int storage,
-                               uint32_t flags, token_index at)
+uint32_t CLowering::vtt_define(EntityIndex k, uint32_t table, int storage,
+                               uint32_t flags, TokenIndex at)
 {
     OwnedBuffer name;
     if (!itanium_vtt_name(analysis, tokens.pp, k, name.get()))

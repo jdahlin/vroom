@@ -212,7 +212,7 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
 
 /* the pp-tokens of a pragma directive or of a _Pragma ([cpp.pragma.op]) */
 void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
-                                  source_location at)
+                                  SourceLocation at)
 {
     (void)at;
     if (!count)

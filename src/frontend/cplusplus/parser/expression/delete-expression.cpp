@@ -16,21 +16,21 @@ namespace cplusplus
  * alternative."  A '[' with anything in it begins the operand (a
  * lambda-expression).
  */
-node_index Parser::delete_expression()
+NodeIndex Parser::delete_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    accept(preprocessing_op_or_punc::COLON_COLON);
+    TokenIndex first = position;
+    accept(PreprocessingOpOrPunc::COLON_COLON);
     add_token(); /* delete */
-    if (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
-        at(preprocessing_op_or_punc::RIGHT_BRACKET, 1)) {
+    if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+        at(PreprocessingOpOrPunc::RIGHT_BRACKET, 1)) {
         add_token();
         add_token();
     }
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(syntax_kind::delete_expression, mark, first);
+    return finish_node(SyntaxKind::delete_expression, mark, first);
 }
 
 } // namespace cplusplus

@@ -32,12 +32,12 @@ namespace cplusplus
  * first_arguments (parallel to candidates, as template_candidates fills it):
  * 0, a function has no template arguments.
  */
-void semantic_analysis::function_candidates(
-    const OwnedArray<entity_index> &functions, bool member,
+void SemanticAnalysis::function_candidates(
+    const OwnedArray<EntityIndex> &functions, bool member,
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments) const
 {
-    for (entity_index f : functions) {
+    for (EntityIndex f : functions) {
         OverloadCandidate c;
         c.function = f;
         c.type = entity_table[f].type;
@@ -52,14 +52,14 @@ void semantic_analysis::function_candidates(
 
 /* the token of the name the postfix-expression of a call is, 0 if it is
    none of [over.call.func]/1's forms */
-token_index semantic_analysis::callee_name(SyntaxElement c) const
+TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
 {
     /* [expr.prim.paren]/1: a parenthesized member function expression
        (e.g. (assm->movaps)(...)) still designates the callee. */
     bool parenthesized = false;
-    while (c.is(syntax_kind::primary_expression) && c.size() == 3 &&
-           c[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-           c[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+    while (c.is(SyntaxKind::primary_expression) && c.size() == 3 &&
+           c[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
+           c[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
         c = c[1];
         parenthesized = true;
     }
@@ -72,42 +72,39 @@ token_index semantic_analysis::callee_name(SyntaxElement c) const
             return c.token();
         return 0;
     }
-    if (c.is(syntax_kind::operator_function_id))
+    if (c.is(SyntaxKind::operator_function_id))
         return c.first_token();
-    if (c.is(syntax_kind::qualified_id) && c.size() >= 2) {
+    if (c.is(SyntaxKind::qualified_id) && c.size() >= 2) {
         SyntaxElement rhs = c.back();
         if (rhs.is_token() && rhs.is_identifier())
             return rhs.token();
         if (SyntaxElement name = rhs.simple_template_id().template_name())
             return name.token();
-        if (rhs.is(syntax_kind::operator_function_id))
+        if (rhs.is(SyntaxKind::operator_function_id))
             return rhs.first_token();
     }
-    if (c.is(syntax_kind::postfix_expression) && c.size() == 3 &&
-        (c[1].is(preprocessing_op_or_punc::DOT,
-                 preprocessing_op_or_punc::ARROW))) {
+    if (c.is(SyntaxKind::postfix_expression) && c.size() == 3 &&
+        (c[1].is(PreprocessingOpOrPunc::DOT, PreprocessingOpOrPunc::ARROW))) {
         if (c[2].is_identifier())
             return c[2].token();
-        if (c[2].is(syntax_kind::qualified_id))
+        if (c[2].is(SyntaxKind::qualified_id))
             return callee_name(c[2]);
     }
     /* x.f<T> and x.template f<T> */
-    if (c.is(syntax_kind::postfix_expression) && c.size() >= 3 &&
-        (c[1].is(preprocessing_op_or_punc::DOT,
-                 preprocessing_op_or_punc::ARROW))) {
+    if (c.is(SyntaxKind::postfix_expression) && c.size() >= 3 &&
+        (c[1].is(PreprocessingOpOrPunc::DOT, PreprocessingOpOrPunc::ARROW))) {
         SyntaxElement id = c[c.size() - 1];
         if ((c.size() == 3 ||
-             (c.size() == 4 && c[2].is(standard_keyword::template_))) &&
+             (c.size() == 4 && c[2].is(StandardKeyword::template_))) &&
             id.simple_template_id().template_name())
             return id.simple_template_id().template_name().token();
         if ((c.size() == 3 ||
-             (c.size() == 4 && c[2].is(standard_keyword::template_))) &&
-            id.is(syntax_kind::template_id) && id[0].operator_function_id())
+             (c.size() == 4 && c[2].is(StandardKeyword::template_))) &&
+            id.is(SyntaxKind::template_id) && id[0].operator_function_id())
             return id[0].operator_function_id().operator_keyword().token();
     }
-    if (c.is(syntax_kind::postfix_expression) && c.size() == 3 &&
-        (c[1].is(preprocessing_op_or_punc::DOT,
-                 preprocessing_op_or_punc::ARROW)) &&
+    if (c.is(SyntaxKind::postfix_expression) && c.size() == 3 &&
+        (c[1].is(PreprocessingOpOrPunc::DOT, PreprocessingOpOrPunc::ARROW)) &&
         c[2].operator_function_id())
         return c[2].operator_function_id().operator_keyword().token();
     return 0;
@@ -130,9 +127,9 @@ token_index semantic_analysis::callee_name(SyntaxElement c) const
  * address is object) is made the best viable function of the set; the
  * arguments are analysed into early.
  */
-analysis_result semantic_analysis::resolve_call(
+AnalysisResult SemanticAnalysis::resolve_call(
     SyntaxRef n, const OwnedArray<SyntaxElement> &arguments,
-    OwnedArray<ExpressionMeaning> &early, const OwnedArray<entity_index> &set,
+    OwnedArray<ExpressionMeaning> &early, const OwnedArray<EntityIndex> &set,
     uint32_t object, ExpressionMeaning &f)
 {
     /* the use of the name lookup resolved: it is claimed to find the
@@ -140,12 +137,12 @@ analysis_result semantic_analysis::resolve_call(
     /* f's node, fetched at each use: analysing the arguments and
        choosing the function add nodes, which may move semantics' */
     auto callee = [&]() -> SemanticNode & { return semantics[f.node]; };
-    token_index callee_at = callee().at;
+    TokenIndex callee_at = callee().at;
     size_t use_count = name_uses.size();
     size_t use = latest_use(callee_at);
     const NameUse *uses = name_uses.data();
     if (use < use_count)
-        for (entity_index e : set)
+        for (EntityIndex e : set)
             if (uses[use].entity == e) {
                 name_uses[use].entity = 0;
                 break;
@@ -154,7 +151,7 @@ analysis_result semantic_analysis::resolve_call(
        element; class parameters retain their braced initializer. */
     for (size_t i = 0; i < early.size(); i++)
         if (!early[i].node && !early[i].overload_name &&
-            !arguments[i].is(syntax_kind::braced_init_list))
+            !arguments[i].is(SyntaxKind::braced_init_list))
             return not_supported_because(
                 n, "over.over",
                 "a call argument with no value that is not a braced-init-list");
@@ -164,21 +161,21 @@ analysis_result semantic_analysis::resolve_call(
            set; best_viable_function converts it for each candidate's
            parameter (overload_set_sequence) and call_with resolves it */
         bool is_set = overload_set_operand(arguments[i], e);
-        if (!is_set && !arguments[i].is(syntax_kind::braced_init_list)) {
+        if (!is_set && !arguments[i].is(SyntaxKind::braced_init_list)) {
             VTRY(r, passed_expression(arguments[i], e));
         }
         early.append(e);
     }
     for (size_t i = 0; i < arguments.size(); i++) {
-        if (!arguments[i].is(syntax_kind::braced_init_list))
+        if (!arguments[i].is(SyntaxKind::braced_init_list))
             continue;
         bool has_scalar_parameter = false;
-        for (entity_index e : set) {
+        for (EntityIndex e : set) {
             const struct type &ft =
                 type_table[entity_table[e].type.unqualified()];
             if (i >= ft.parameter_count)
                 continue;
-            qualified_type parameter =
+            QualifiedType parameter =
                 type_table.parameters(entity_table[e].type.unqualified())[i];
             type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
@@ -193,7 +190,7 @@ analysis_result semantic_analysis::resolve_call(
         DesignationSet designations;
         VTRY(listed, list_clauses(arguments[i], clauses, packs, designations));
         if (designations.any || clauses.size() != 1 ||
-            clauses[0].is(syntax_kind::braced_init_list))
+            clauses[0].is(SyntaxKind::braced_init_list))
             continue;
         ExpressionMeaning element;
         VTRY(r, expansion_expression(clauses[0], packs[0], element));
@@ -205,9 +202,9 @@ analysis_result semantic_analysis::resolve_call(
     uint32_t implicit_this = 0;
     if (!object && semantics[f.node].kind == SemanticNode::Kind::entity &&
         has_this_object()) {
-        entity_index from = current_class();
-        for (entity_index e : set) {
-            entity_index in = entity_table[e].enclosing;
+        EntityIndex from = current_class();
+        for (EntityIndex e : set) {
+            EntityIndex in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
                 (in != from && !base_step(from, in, ambiguous)) || ambiguous)
@@ -245,7 +242,7 @@ analysis_result semantic_analysis::resolve_call(
         implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
-    entity_index c = set[chosen];
+    EntityIndex c = set[chosen];
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == entity::Kind::Function &&
@@ -264,7 +261,7 @@ analysis_result semantic_analysis::resolve_call(
     /* a copy: deleted_use may define an implicit member, adding entities
        that may move entity_table's */
     const entity x = entity_table[c];
-    entity_index object_class = 0;
+    EntityIndex object_class = 0;
     if (object)
         object_class = type_table[implied.type.unqualified()].entity;
     /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
@@ -290,7 +287,7 @@ analysis_result semantic_analysis::resolve_call(
         semantics[f.node].kind == SemanticNode::Kind::bound_member_function &&
         semantics[f.node].c)
         object_class = entity_index_in(semantics[f.node].c);
-    entity_index access_class_of = object_class;
+    EntityIndex access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
     if (x.enclosing &&
@@ -338,7 +335,7 @@ analysis_result semantic_analysis::resolve_call(
         f.entity = c;
     }
     f.type = x.type;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

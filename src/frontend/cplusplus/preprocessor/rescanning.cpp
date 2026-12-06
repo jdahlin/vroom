@@ -113,7 +113,7 @@ bool Preprocessor::peek_left_parenthesis()
     stop_at_file_end = false;
     if (!more)
         return false;
-    if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return true;
     if (read_from_file)
         unread_file_token(t);
@@ -173,7 +173,7 @@ bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
 void Preprocessor::finish_replacement(const PreprocessingToken &name,
                                       OwnedArray<PreprocessingToken> &result)
 {
-    source_location expansion = name.location;
+    SourceLocation expansion = name.location;
     if (name.expansion)
         expansion = name.expansion;
     size_t kept = 0;
@@ -186,7 +186,7 @@ void Preprocessor::finish_replacement(const PreprocessingToken &name,
         t.expansion = expansion;
         /* [cpp.concat]/5 Example 2: a ## that a replacement produces "is not
            the ## operator" (nor a token of phase 7: clang's unknown) */
-        if (is_operator(t, preprocessing_op_or_punc::HASH_HASH))
+        if (is_operator(t, PreprocessingOpOrPunc::HASH_HASH))
             t.kind = PreprocessingTokenKind::OtherCharacter;
         result[kept++] = t;
     }

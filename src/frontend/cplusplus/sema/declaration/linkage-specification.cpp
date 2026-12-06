@@ -22,7 +22,7 @@
 namespace cplusplus
 {
 
-analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
+AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
 {
     uint32_t k = 0;
     while (k < n.size() && !n[k].is_token())
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
             braces = true;
             continue;
         }
-        if (x.is(syntax_kind::declaration_seq)) {
+        if (x.is(SyntaxKind::declaration_seq)) {
             for (SyntaxElement y : x.elements()) {
                 if (!y.is_token())
                     inner.append(y);
@@ -64,13 +64,13 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
         }
         inner.append(x);
     }
-    scoped_value language(c_language, c);
-    scoped_value without_braces(linkage_without_braces, !braces);
-    analysis_result result = analysis_result::WellFormed;
+    ScopedValue language(c_language, c);
+    ScopedValue without_braces(linkage_without_braces, !braces);
+    AnalysisResult result = AnalysisResult::WellFormed;
     for (SyntaxRef d : inner) {
         current_declaration = d;
         bool parsed = parsed_completely(d);
-        analysis_result r = analysis_result::NotParsed;
+        AnalysisResult r = AnalysisResult::NotParsed;
         if (parsed) {
             linkage_direct_specifiers = !braces;
             r = declaration_by_kind(d);
@@ -80,8 +80,8 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
            held: a namespace-definition beside them is still known, and so
            is what it declares (declaration() holds the whole
            linkage-specification when it is refused as a whole) */
-        if (r != analysis_result::WellFormed &&
-            !(parsed && d.is(syntax_kind::linkage_specification)))
+        if (r != AnalysisResult::WellFormed &&
+            !(parsed && d.is(SyntaxKind::linkage_specification)))
             hold_names(d);
         result = worse(result, r);
     }

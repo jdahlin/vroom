@@ -105,11 +105,11 @@ static Transformation transformation_named(const char *s, size_t n)
    denotes; one of a dependent operand is a dependent type, the same for
    the same keyword and operand ([temp.over.link]), and a template's
    instantiation analyses it again with its arguments */
-analysis_result
-semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
-                                             qualified_type &type)
+AnalysisResult
+SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
+                                            QualifiedType &type)
 {
-    token_index keyword = n[0].token();
+    TokenIndex keyword = n[0].token();
     OwnedBuffer written;
     tokens.spelling(keyword, written.get());
     Transformation which = transformation_named(written.data(), written.size());
@@ -126,12 +126,12 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         /* the operand: its type and cv-qualifiers */
         uint64_t operand = (static_cast<uint64_t>(t.cv().raw()) << 32) |
                            t.unqualified().index();
-        type = qualified_type::make(
+        type = QualifiedType::make(
             dependent_type(type_transformations,
                            type_transformations_by_operand,
                            entity::Kind::TypeTransformation, name, operand),
             cv_none);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     const struct type *k = &type_table[t.unqualified()];
     bool reference = k->kind == type::Kind::LvalueReference ||
@@ -142,22 +142,22 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
        cv-qualified is also considered to have the same cv-qualifications
        as its elements": removing them from the array removes them from its
        elements (std::remove_const_t<const char[2]> is char[2]) */
-    auto strip = [&](auto &self, qualified_type q,
-                     Qualifiers removed) -> qualified_type {
+    auto strip = [&](auto &self, QualifiedType q,
+                     Qualifiers removed) -> QualifiedType {
         const struct type &a = type_table[q.unqualified()];
         if (a.kind == type::Kind::array && !a.entity && !a.variable_bound) {
-            qualified_type element = self(self, a.operand, removed);
+            QualifiedType element = self(self, a.operand, removed);
             if (element == a.operand)
                 return q;
             if (a.bound_known)
-                return qualified_type::make(
+                return QualifiedType::make(
                     type_table.array_of(element, a.bound),
                     q.cv().without(removed));
-            return qualified_type::make(
+            return QualifiedType::make(
                 type_table.array_of_unknown_bound_of(element),
                 q.cv().without(removed));
         }
-        return qualified_type::make(q.unqualified(), q.cv().without(removed));
+        return QualifiedType::make(q.unqualified(), q.cv().without(removed));
     };
     switch (which) {
     case Transformation::RemoveCv:
@@ -171,7 +171,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         break;
     case Transformation::RemoveRestrict:
         type =
-            qualified_type::make(t.unqualified(), t.cv().without(cv_restrict));
+            QualifiedType::make(t.unqualified(), t.cv().without(cv_restrict));
         break;
     case Transformation::RemoveReference:
     case Transformation::RemoveCvref:
@@ -199,25 +199,25 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
     case Transformation::AddPointer:
         type = t;
         if (reference)
-            type = qualified_type::make(type_table.pointer_to(k->operand),
-                                        cv_none);
+            type =
+                QualifiedType::make(type_table.pointer_to(k->operand), cv_none);
         else
-            type = qualified_type::make(type_table.pointer_to(t), cv_none);
+            type = QualifiedType::make(type_table.pointer_to(t), cv_none);
         break;
     case Transformation::AddLvalueReference:
         type = t;
         if (reference)
-            type = qualified_type::make(
+            type = QualifiedType::make(
                 type_table.lvalue_reference_to(k->operand), cv_none);
         else if (!is_void)
-            type = qualified_type::make(type_table.lvalue_reference_to(t),
-                                        cv_none);
+            type =
+                QualifiedType::make(type_table.lvalue_reference_to(t), cv_none);
         break;
     case Transformation::AddRvalueReference:
         type = t;
         if (!reference && !is_void)
-            type = qualified_type::make(type_table.rvalue_reference_to(t),
-                                        cv_none);
+            type =
+                QualifiedType::make(type_table.rvalue_reference_to(t), cv_none);
         break;
     case Transformation::Decay:
         type = decayed(t);
@@ -240,13 +240,13 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
             return not_supported_because(n, "dcl.enum",
                                          "__underlying_type of an enumeration "
                                          "whose underlying type is not set");
-        type = qualified_type::make(type_table.fundamental(u), cv_none);
+        type = QualifiedType::make(type_table.fundamental(u), cv_none);
         break;
     }
     case Transformation::None:
         break;
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 static int unary_trait_named(const char *s, size_t n)
@@ -276,7 +276,7 @@ bool zero_length_array(const type &a)
 }
 } // namespace
 
-bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
+bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
 {
     const struct type *record = &type_table[t.unqualified()];
     type::Kind kind = record->kind;
@@ -286,7 +286,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        complete type but void, a dynamic class included; unless
        AddressSanitizer may pad a class's members (not followed) */
     if (which == static_cast<int>(UnaryTraitKind::is_bitwise_cloneable)) {
-        qualified_type e = t;
+        QualifiedType e = t;
         while (type_table[e.unqualified()].kind == type::Kind::array)
             e = type_table[e.unqualified()].operand;
         if (type_table[e.unqualified()].kind == type::Kind::ClassType &&
@@ -364,7 +364,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        unknown bound or an incomplete class (or array of one); an
        enumeration is not followed */
     case UnaryTraitKind::is_complete_type: {
-        qualified_type e = t;
+        QualifiedType e = t;
         while (type_table[e.unqualified()].kind == type::Kind::array) {
             if (!type_table[e.unqualified()].bound_known)
                 break;
@@ -527,8 +527,8 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         if (aggregate) {
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
                not defaulted or deleted on its first declaration */
-            entity_index c = type_table[t.unqualified()].entity;
-            entity_index d = entity_table[c].details().destructor;
+            EntityIndex c = type_table[t.unqualified()].entity;
+            EntityIndex d = entity_table[c].details().destructor;
             answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
                      declared_deleted(d);
             break;
@@ -537,7 +537,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
             break;
         /* [class.prop]/9: a trivial eligible (not deleted) default, copy
            or move constructor */
-        entity_index c = type_table[t.unqualified()].entity;
+        EntityIndex c = type_table[t.unqualified()].entity;
         bool trivial = false;
         for (GnuMember k :
              {GnuMember::DefaultConstructor, GnuMember::CopyConstructor,
@@ -569,9 +569,9 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
    a deleted one, or the implicit one deleted ([class.copy.ctor]/10), makes
    it ill-formed.  known is false for what is not analysed (constructor
    templates) */
-bool semantic_analysis::copy_constructible_from(entity_index c,
-                                                ValueCategory category,
-                                                bool source_const, bool &known)
+bool SemanticAnalysis::copy_constructible_from(EntityIndex c,
+                                               ValueCategory category,
+                                               bool source_const, bool &known)
 {
     CopySelection selected = select_copy_constructor(
         c, category != ValueCategory::Lvalue, source_const);
@@ -611,8 +611,8 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
    otherwise, and a To that is an array, a function or an abstract class
    (no object to return), is false.  declval<From>() is From&&: an xvalue,
    a function's lvalue.  unknown when the analysis cannot tell. */
-bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
-                                          qualified_type to, bool &known)
+bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
+                                         QualifiedType to, bool &known)
 {
     known = true;
     const struct type f = type_table[from.unqualified()];
@@ -658,7 +658,7 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
     if (s.function && entity_table[s.function].access != Access::Public)
         return false;
     if (s.base_from && s.base_to) {
-        OwnedArray<entity_index> steps;
+        OwnedArray<EntityIndex> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
             for (uint32_t i = 0; i < steps.size(); i++)
                 if (entity_table[steps[i]].access != Access::Public)
@@ -669,7 +669,7 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == type::Kind::ClassType) {
-        entity_index d = entity_table[t.entity].details().destructor;
+        EntityIndex d = entity_table[t.entity].details().destructor;
         if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
             return false;
@@ -687,9 +687,9 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
         if (entity_table[t.entity].details().constructor_templates) {
             InitializedValue made;
             bool ok = false;
-            analysis_result r =
+            AnalysisResult r =
                 try_initialization(n, value, to, InitForm::Copy, made, ok);
-            if (r != analysis_result::WellFormed)
+            if (r != AnalysisResult::WellFormed)
                 known = false;
             return ok;
         }
@@ -706,7 +706,7 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
    __is_polymorphic and __is_empty of a union, those and __is_aggregate
    and __is_final of an array, and the destructible traits of an array of
    unknown bound */
-bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
+bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
 {
     auto kind = static_cast<UnaryTraitKind>(which);
     if (which < static_cast<int>(UnaryTraitKind::is_abstract) ||
@@ -729,7 +729,7 @@ bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
         if (destructible && !outer.bound_known)
             return false;
     }
-    qualified_type e = t;
+    QualifiedType e = t;
     while (type_table[e.unqualified()].kind == type::Kind::array)
         e = type_table[e.unqualified()].operand;
     const struct type &ek = type_table[e.unqualified()];
@@ -753,8 +753,8 @@ bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
    polymorphic, abstract or final class but an aggregate and of implicit
    lifetime, and T[] is not destructible; an incomplete union is never
    empty, polymorphic or abstract */
-bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
-                                                int64_t &value)
+bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
+                                               int64_t &value)
 {
     auto kind = static_cast<UnaryTraitKind>(which);
     /* only the traits below complete the class: another (__is_class of
@@ -775,7 +775,7 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
         return false;
     }
     const struct type &outer = type_table[t.unqualified()];
-    qualified_type e = t;
+    QualifiedType e = t;
     while (type_table[e.unqualified()].kind == type::Kind::array)
         e = type_table[e.unqualified()].operand;
     const struct type &ek = type_table[e.unqualified()];
@@ -829,8 +829,8 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
    operand, chooses a candidate rewritten from an operator<=>
    ([over.match.oper]/3.4, /8); false where it is ill-formed or no
    operator function is chosen (the built-in operators) */
-analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
-    SyntaxRef n, preprocessing_op_or_punc op, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::clang_synthesizes_from_spaceship(
+    SyntaxRef n, PreprocessingOpOrPunc op, ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     VTRY_VALUE(u, type_id(n[4]));
@@ -853,22 +853,22 @@ analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
         substituting++;
         unevaluated++;
         operator_from_three_way = false;
-        analysis_result r = binary_operator_function(
+        AnalysisResult r = binary_operator_function(
             n, n.first_token(), op, SyntaxElement{}, left, SyntaxElement{},
             right, handled, result);
         unevaluated--;
         substituting--;
-        if (r == analysis_result::IllFormed) {
+        if (r == AnalysisResult::IllFormed) {
             if (!undo_substitution(mark))
                 return r;
-        } else if (r != analysis_result::WellFormed) {
+        } else if (r != AnalysisResult::WellFormed) {
             return r;
         } else {
             value = handled && operator_from_three_way;
         }
     }
     m = integer_constant(FundamentalType::bool_, value, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:clang_type_traits] clang-type-trait-expression: a prvalue of type
@@ -880,8 +880,8 @@ analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
      unary-traits.inc's traits of one type, by its category.
    A template's own operands are dependent: the template is analysed with
    its arguments when instantiated, as sizeof's operand is */
-analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
-                                                    ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
+                                                  ExpressionMeaning &m)
 {
     OwnedBuffer written;
     tokens.spelling(n[0].token(), written.get());
@@ -897,23 +897,23 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
     convertible = convertible || nothrow_convertible;
     struct SpaceshipTrait {
         const char *name;
-        preprocessing_op_or_punc op;
+        PreprocessingOpOrPunc op;
     };
     static constexpr auto spaceship_traits = std::to_array<SpaceshipTrait>({
         {.name = "__builtin_lt_synthesizes_from_spaceship",
-         .op = preprocessing_op_or_punc::LESS},
+         .op = PreprocessingOpOrPunc::LESS},
         {.name = "__builtin_le_synthesizes_from_spaceship",
-         .op = preprocessing_op_or_punc::LESS_EQUAL},
+         .op = PreprocessingOpOrPunc::LESS_EQUAL},
         {.name = "__builtin_gt_synthesizes_from_spaceship",
-         .op = preprocessing_op_or_punc::GREATER},
+         .op = PreprocessingOpOrPunc::GREATER},
         {.name = "__builtin_ge_synthesizes_from_spaceship",
-         .op = preprocessing_op_or_punc::GREATER_EQUAL},
+         .op = PreprocessingOpOrPunc::GREATER_EQUAL},
     });
     for (const SpaceshipTrait &trait : spaceship_traits) {
         if (!spelled(name, written.size(), trait.name))
             continue;
-        if (n.size() == 6 && n[2].is(syntax_kind::type_id) &&
-            n[4].is(syntax_kind::type_id))
+        if (n.size() == 6 && n[2].is(SyntaxKind::type_id) &&
+            n[4].is(SyntaxKind::type_id))
             return clang_synthesizes_from_spaceship(n, trait.op, m);
         return ill_formed(n, "the trait takes two types", "ext.clang");
     }
@@ -923,8 +923,8 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         return clang_constructible_trait(n, true, false, m);
     if (spelled(name, written.size(), "__is_trivially_constructible"))
         return clang_constructible_trait(n, false, true, m);
-    if (n.size() == 6 && n[2].is(syntax_kind::type_id) &&
-        n[4].is(syntax_kind::type_id)) {
+    if (n.size() == 6 && n[2].is(SyntaxKind::type_id) &&
+        n[4].is(SyntaxKind::type_id)) {
         if (spelled(name, written.size(), "__is_base_of"))
             return clang_base_of_trait(n, false, m);
         if (spelled(name, written.size(),
@@ -952,7 +952,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
        elements of the Nth dimension of the array type T (0: none, a
        dimension of unknown bound or no array) as a size_t */
     if (n.size() == 6 && spelled(name, written.size(), "__array_extent") &&
-        n[2].is(syntax_kind::type_id) && !n[4].is(syntax_kind::type_id)) {
+        n[2].is(SyntaxKind::type_id) && !n[4].is(SyntaxKind::type_id)) {
         VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t) ||
             names_dependent_entity(n[4].first_token(), n[4].end_token()))
@@ -975,7 +975,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "ext.clang", "__array_extent with a negative dimension");
         uint64_t extent = 0;
-        qualified_type k = t;
+        QualifiedType k = t;
         for (__int128 i = 0;; i++) {
             const struct type &at = type_table[k.unqualified()];
             if (at.kind != type::Kind::array)
@@ -989,7 +989,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         }
         m = integer_constant(FundamentalType::unsigned_long_int, extent,
                              n.first_token());
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* [ext:clang_type_traits] __is_lvalue_expr(expression) and
        __is_rvalue_expr(expression): the expression's value category
@@ -997,29 +997,29 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
        neither */
     bool lvalue_trait = spelled(name, written.size(), "__is_lvalue_expr");
     if ((lvalue_trait || spelled(name, written.size(), "__is_rvalue_expr")) &&
-        n.size() == 4 && !n[2].is(syntax_kind::type_id)) {
+        n.size() == 4 && !n[2].is(SyntaxKind::type_id)) {
         if (names_dependent_entity(n[2].first_token(), n[2].end_token()))
             return not_supported_because(n, "temp.dep.constexpr",
                                          "__is_lvalue_expr or __is_rvalue_expr "
                                          "of a dependent expression");
         ExpressionMeaning operand;
         unevaluated++;
-        analysis_result r = expression(n[2], operand);
+        AnalysisResult r = expression(n[2], operand);
         unevaluated--;
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             return r;
         bool answer = operand.category == ValueCategory::Prvalue;
         if (lvalue_trait)
             answer = operand.category == ValueCategory::Lvalue;
         m = integer_constant(FundamentalType::bool_, answer, n.first_token());
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* [ext:clang_type_traits] __can_pass_in_regs(T): of an unqualified
        complete class type, whether it is passed in registers ([abi:calls]:
        not non-trivial for the purposes of calls); anything else is
        ill-formed */
     if (spelled(name, written.size(), "__can_pass_in_regs")) {
-        if (n.size() != 4 || !n[2].is(syntax_kind::type_id))
+        if (n.size() != 4 || !n[2].is(SyntaxKind::type_id))
             return ill_formed(n, "the trait takes one type", "ext.clang");
         VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t))
@@ -1039,11 +1039,11 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                               "ext.clang");
         m = integer_constant(FundamentalType::bool_,
                              passes_in_registers(k.entity), n.first_token());
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* ( type-id ): a trait of the type's category */
     if (!same && !convertible && n.size() == 4 &&
-        n[2].is(syntax_kind::type_id)) {
+        n[2].is(SyntaxKind::type_id)) {
         int which = unary_trait_named(name, written.size());
         if (which < 0)
             return not_supported_because(
@@ -1068,11 +1068,11 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             result = FundamentalType::unsigned_long_int;
         m = integer_constant(result, static_cast<uint64_t>(value),
                              n.first_token());
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* ( type-id , type-id ) */
     if ((!same && !convertible) || n.size() != 6 ||
-        !n[2].is(syntax_kind::type_id) || !n[4].is(syntax_kind::type_id))
+        !n[2].is(SyntaxKind::type_id) || !n[4].is(SyntaxKind::type_id))
         return not_supported_because(
             n, "ext.clang",
             "a type trait builtin with an unrecognized name or argument form");
@@ -1128,9 +1128,9 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
                         LanguageFeature::guaranteed_copy_elision)) {
-                    qualified_type moved = qualified_type::make(
+                    QualifiedType moved = QualifiedType::make(
                         type_table.rvalue_reference_to(
-                            qualified_type::make(u.unqualified(), cv_none)),
+                            QualifiedType::make(u.unqualified(), cv_none)),
                         cv_none);
                     bool nothrow_move = false;
                     VTRY(r_move, constructible_types(n, u, {&moved, 1}, true,
@@ -1143,11 +1143,11 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         }
     }
     m = integer_constant(FundamentalType::bool_, answer, n.first_token());
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* whether t, without a reference, is a class type */
-bool semantic_analysis::class_or_referenced_class(qualified_type t) const
+bool SemanticAnalysis::class_or_referenced_class(QualifiedType t) const
 {
     const struct type *k = &type_table[t.unqualified()];
     if (k->kind == type::Kind::LvalueReference ||
@@ -1157,7 +1157,7 @@ bool semantic_analysis::class_or_referenced_class(qualified_type t) const
 }
 
 /* [meta.trans.other] decay_t<T>: the type of a T passed by value */
-qualified_type semantic_analysis::decayed(qualified_type t)
+QualifiedType SemanticAnalysis::decayed(QualifiedType t)
 {
     const struct type *k = &type_table[t.unqualified()];
     if (k->kind == type::Kind::LvalueReference ||
@@ -1165,10 +1165,10 @@ qualified_type semantic_analysis::decayed(qualified_type t)
         t = k->operand;
     k = &type_table[t.unqualified()];
     if (k->kind == type::Kind::array)
-        return qualified_type::make(type_table.pointer_to(k->operand), cv_none);
+        return QualifiedType::make(type_table.pointer_to(k->operand), cv_none);
     if (k->kind == type::Kind::Function)
-        return qualified_type::make(type_table.pointer_to(t), cv_none);
-    return qualified_type::make(t.unqualified(), cv_none);
+        return QualifiedType::make(type_table.pointer_to(t), cv_none);
+    return QualifiedType::make(t.unqualified(), cv_none);
 }
 
 /*
@@ -1184,7 +1184,7 @@ qualified_type semantic_analysis::decayed(qualified_type t)
  * says it exists.  Template and TypeIdentity are written as names of
  * templates; T... may expand an instantiation's pack.
  */
-bool semantic_analysis::is_builtin_common_type(uint32_t name) const
+bool SemanticAnalysis::is_builtin_common_type(uint32_t name) const
 {
     static const char spelled[] = "__builtin_common_type";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
@@ -1192,12 +1192,13 @@ bool semantic_analysis::is_builtin_common_type(uint32_t name) const
 
 /* a builtin template's template-arguments as written, each with whether
    it is a pack expansion */
-analysis_result semantic_analysis::builtin_template_arguments(
-    SyntaxRef id, OwnedArray<SyntaxElement> &written,
-    OwnedArray<bool> &expansion)
+AnalysisResult
+SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
+                                             OwnedArray<SyntaxElement> &written,
+                                             OwnedArray<bool> &expansion)
 {
     for (uint32_t i = 2; i + 1 < id.size(); i++) {
-        if (id[i].is(preprocessing_op_or_punc::ELLIPSIS)) {
+        if (id[i].is(PreprocessingOpOrPunc::ELLIPSIS)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(id, "temp.variadic",
                                              "a builtin template argument list "
@@ -1205,7 +1206,7 @@ analysis_result semantic_analysis::builtin_template_arguments(
             expansion.back() = true;
             continue;
         }
-        if (id[i].is(syntax_kind::template_argument_list)) {
+        if (id[i].is(SyntaxKind::template_argument_list)) {
             if (!expansion_list(id[i], written, expansion))
                 return not_supported_because(
                     id, "temp.variadic",
@@ -1217,23 +1218,23 @@ analysis_result semantic_analysis::builtin_template_arguments(
         }
     }
     for (size_t w = 0; w < written.size(); w++)
-        if (written[w].is(syntax_kind::type_id) && written[w].size() == 2 &&
-            written[w][1].is(preprocessing_op_or_punc::ELLIPSIS))
+        if (written[w].is(SyntaxKind::type_id) && written[w].size() == 2 &&
+            written[w][1].is(PreprocessingOpOrPunc::ELLIPSIS))
             expansion[w] = true;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* the types of the template-arguments written[from ...), a pack
    expansion's once per element; dependent when one is, or when it expands
    a template's own pack not bound to elements */
-analysis_result semantic_analysis::builtin_template_types(
+AnalysisResult SemanticAnalysis::builtin_template_types(
     SyntaxRef id, const OwnedArray<SyntaxElement> &written,
     const OwnedArray<bool> &expansion, size_t from,
-    OwnedArray<qualified_type> &types, bool &dependent)
+    OwnedArray<QualifiedType> &types, bool &dependent)
 {
     for (size_t w = from; w < written.size(); w++) {
         SyntaxElement a = written[w];
-        if (!a.is(syntax_kind::type_id))
+        if (!a.is(SyntaxKind::type_id))
             return not_supported_because(id, "ext.clang",
                                          "a builtin template argument that is "
                                          "not a type where types are expected");
@@ -1246,10 +1247,10 @@ analysis_result semantic_analysis::builtin_template_types(
         }
         uint32_t times = 1;
         if (expansion[w]) {
-            token_index first = first_token(a);
-            token_index end = a.end_token();
+            TokenIndex first = first_token(a);
+            TokenIndex end = a.end_token();
             if (end > first + 1 && SyntaxElement::from_token(end - 1).is(
-                                       preprocessing_op_or_punc::ELLIPSIS))
+                                       PreprocessingOpOrPunc::ELLIPSIS))
                 end--;
             /* a template's own pack, not bound to elements: a dependent
                template-id */
@@ -1259,24 +1260,24 @@ analysis_result semantic_analysis::builtin_template_types(
             }
         }
         for (uint32_t k = 0; k < times; k++) {
-            qualified_type t;
-            analysis_result r = analysis_result::WellFormed;
+            QualifiedType t;
+            AnalysisResult r = AnalysisResult::WellFormed;
             {
                 ExpansionScope scope(*this, expansion[w], k, true);
                 r = type_id(a).into(t);
             }
-            if (r != analysis_result::WellFormed)
+            if (r != AnalysisResult::WellFormed)
                 return r;
             if (depends_on_template_parameter(t))
                 dependent = true;
             types.append(t);
         }
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
-analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
-                                                       type_index &type)
+AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
+                                                     TypeIndex &type)
 {
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
@@ -1287,11 +1288,11 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
             "__builtin_common_type with too few arguments or a pack among the "
             "first three");
     /* the two templates, by name */
-    std::array<entity_index, 2> templates = {0, 0};
+    std::array<EntityIndex, 2> templates = {0, 0};
     for (uint32_t i = 0; i < 2; i++) {
         SyntaxElement a = written[i];
-        token_index first = first_token(a);
-        token_index end = first + 1;
+        TokenIndex first = first_token(a);
+        TokenIndex end = first + 1;
         if (!a.is_token())
             end = a.end_token();
         if (end != first + 1 || tokens[first].kind != TokenKind::Identifier)
@@ -1301,10 +1302,10 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
                 "a single name");
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        entity_index e = x.entity;
+        EntityIndex e = x.entity;
         if (!e)
             e = x.unknown_entity;
-        template_ref t = class_template_of(e);
+        TemplateRef t = class_template_of(e);
         if (!t)
             t = alias_template_of(e);
         if (!t || function_templates[t].is_parameter ||
@@ -1315,22 +1316,22 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
                 "alias template");
         templates[i] = e;
     }
-    if (!written[2].is(syntax_kind::type_id))
+    if (!written[2].is(SyntaxKind::type_id))
         return not_supported_because(
             id, "ext.clang",
             "__builtin_common_type whose third argument is not a type");
     VTRY_VALUE(empty, type_id(written[2]));
-    OwnedArray<qualified_type> types;
+    OwnedArray<QualifiedType> types;
     bool dependent = depends_on_template_parameter(empty);
     VTRY_SET(
         r, builtin_template_types(id, written, expansion, 3, types, dependent));
     if (dependent) {
         /* [temp.dep.type]/9: a template-id of dependent arguments */
         type = dependent_written_type(id);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     CommonFound found = CommonFound::None;
-    qualified_type c;
+    QualifiedType c;
     VTRY_SET(r, common_type_of(id, templates[0], types.data(),
                                static_cast<uint32_t>(types.size()), found, c));
     if (found == CommonFound::None) {
@@ -1340,7 +1341,7 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
                 "__builtin_common_type with no common type and a cv-qualified "
                 "fallback type");
         type = empty.unqualified();
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     return template_with_types(id, templates[1], &c, 1, type);
 }
@@ -1352,20 +1353,20 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
  * once, in a template-argument-list or a base-specifier-list
  * ([temp.variadic]/5): its pattern there is the template-id itself.
  */
-bool semantic_analysis::is_builtin_dedup_pack(uint32_t name) const
+bool SemanticAnalysis::is_builtin_dedup_pack(uint32_t name) const
 {
     static const char spelled[] = "__builtin_dedup_pack";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
-SyntaxElement semantic_analysis::dedup_pack_pattern(SyntaxElement x) const
+SyntaxElement SemanticAnalysis::dedup_pack_pattern(SyntaxElement x) const
 {
     /* down the type-id (or base-specifier's name) to its template-id */
-    while (!x.is_token() && !x.is(syntax_kind::simple_template_id)) {
-        if (x.is(syntax_kind::base_specifier))
+    while (!x.is_token() && !x.is(SyntaxKind::simple_template_id)) {
+        if (x.is(SyntaxKind::base_specifier))
             x = x[x.size() - 1];
         else if (x.size() == 1 ||
-                 (x.size() == 2 && x[1].is(preprocessing_op_or_punc::ELLIPSIS)))
+                 (x.size() == 2 && x[1].is(PreprocessingOpOrPunc::ELLIPSIS)))
             x = x[0];
         else
             return {};
@@ -1378,30 +1379,30 @@ SyntaxElement semantic_analysis::dedup_pack_pattern(SyntaxElement x) const
     return x;
 }
 
-analysis_result semantic_analysis::dedup_pack_types(
-    SyntaxRef id, OwnedArray<qualified_type> &types, bool &dependent)
+AnalysisResult SemanticAnalysis::dedup_pack_types(
+    SyntaxRef id, OwnedArray<QualifiedType> &types, bool &dependent)
 {
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     VTRY(listed, builtin_template_arguments(id, written, expansion));
-    OwnedArray<qualified_type> all;
+    OwnedArray<QualifiedType> all;
     bool depends = false;
     VTRY(r, builtin_template_types(id, written, expansion, 0, all, depends));
     if (depends) {
         dependent = true;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* (types may hold another expansion's elements: each of these once
        among themselves only) */
     size_t first = types.size();
-    for (qualified_type t : all) {
+    for (QualifiedType t : all) {
         bool seen = false;
         for (size_t i = first; i < types.size() && !seen; i++)
             seen = types[i] == t;
         if (!seen)
             types.append(t);
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -1410,42 +1411,42 @@ analysis_result semantic_analysis::dedup_pack_types(
  * sizeof...(T), else ill-formed (clang's errors).  libc++'s tuple_element
  * and __type_list use it.
  */
-bool semantic_analysis::is_builtin_type_pack_element(uint32_t name) const
+bool SemanticAnalysis::is_builtin_type_pack_element(uint32_t name) const
 {
     static const char spelled[] = "__type_pack_element";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
-analysis_result
-semantic_analysis::builtin_type_pack_element(SyntaxRef id, type_index &type,
-                                             Optional<Qualifiers &> cv)
+AnalysisResult
+SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
+                                            Optional<Qualifiers &> cv)
 {
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     VTRY(r, builtin_template_arguments(id, written, expansion));
-    if (written.empty() || expansion[0] || written[0].is(syntax_kind::type_id))
+    if (written.empty() || expansion[0] || written[0].is(SyntaxKind::type_id))
         return not_supported_because(id, "ext.clang",
                                      "__type_pack_element with no index or an "
                                      "index that is a pack or a type");
-    OwnedArray<qualified_type> types;
+    OwnedArray<QualifiedType> types;
     bool dependent = false;
     VTRY_SET(
         r, builtin_template_types(id, written, expansion, 1, types, dependent));
     /* N: value-dependent when it names a template's own parameter
        ([temp.dep.constexpr]/2) */
     SyntaxElement n = written[0];
-    token_index first = first_token(n);
-    token_index end = first + 1;
+    TokenIndex first = first_token(n);
+    TokenIndex end = first + 1;
     if (!n.is_token())
         end = n.end_token();
     if (dependent || names_dependent_entity(first, end)) {
         /* [temp.dep.type]/9: a template-id of dependent arguments */
         type = dependent_written_type(id);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
     r = expression(n, m);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         VTRY_SET(r, operand_value(id, m));
     bool constant = false;
     if (is_integral(m.type)) {
@@ -1473,7 +1474,7 @@ semantic_analysis::builtin_type_pack_element(SyntaxRef id, type_index &type,
     if (cv)
         cv.value() = types[m.value].cv();
     type = types[m.value].unqualified();
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -1481,25 +1482,25 @@ semantic_analysis::builtin_type_pack_element(SyntaxRef id, type_index &type,
  * B<T, 0, 1, ..., N - 1>; N a converted constant expression of type T, not
  * negative (clang's errors).  libc++'s make_integer_sequence uses it.
  */
-bool semantic_analysis::is_builtin_make_integer_seq(uint32_t name) const
+bool SemanticAnalysis::is_builtin_make_integer_seq(uint32_t name) const
 {
     static const char spelled[] = "__make_integer_seq";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
-analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
-                                                            type_index &type)
+AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
+                                                          TypeIndex &type)
 {
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     VTRY(r, builtin_template_arguments(id, written, expansion));
     if (written.size() != 3 || expansion[0] || expansion[1] || expansion[2] ||
-        written[2].is(syntax_kind::type_id))
+        written[2].is(SyntaxKind::type_id))
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq without a template, "
                                      "an element type and a length");
     /* B, by name */
-    token_index first = first_token(written[0]);
+    TokenIndex first = first_token(written[0]);
     if ((!written[0].is_token() && written[0].end_token() != first + 1) ||
         tokens[first].kind != TokenKind::Identifier)
         return not_supported_because(id, "ext.clang",
@@ -1507,17 +1508,17 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
                                      "argument not written as a single name");
     LookupResult x =
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-    entity_index b = x.entity;
+    EntityIndex b = x.entity;
     if (!b)
         b = x.unknown_entity;
-    template_ref t = class_template_of(b);
+    TemplateRef t = class_template_of(b);
     if (!t)
         t = alias_template_of(b);
     if (!t)
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq with a name that is "
                                      "no class or alias template");
-    if (!written[1].is(syntax_kind::type_id))
+    if (!written[1].is(SyntaxKind::type_id))
         return not_supported_because(
             id, "ext.clang",
             "__make_integer_seq whose element type argument is not a type");
@@ -1525,7 +1526,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
     /* N: value-dependent when it names a template's own parameter
        ([temp.dep.constexpr]/2) */
     SyntaxElement n = written[2];
-    token_index end = first_token(n) + 1;
+    TokenIndex end = first_token(n) + 1;
     if (!n.is_token())
         end = n.end_token();
     if (function_templates[t].is_parameter ||
@@ -1535,7 +1536,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
            the mangler, when only the length depends and it is a non-type
            template parameter's name: the template (element 0), the
            element type (1) and the parameter's position (2) */
-        entity_index length = 0;
+        EntityIndex length = 0;
         if (end == first_token(n) + 1 &&
             tokens[first_token(n)].kind == TokenKind::Identifier) {
             LookupResult named = lookup_unqualified(
@@ -1558,18 +1559,18 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
             part.element = 1;
             part.type = element;
             parts.append(part);
-            part.type = qualified_type();
+            part.type = QualifiedType();
             part.element = 2;
             part.pack_position =
                 static_cast<uint32_t>(entity_table[length].value) + 1;
             parts.append(part);
         }
         type = dependent_written_type(id, false, parts);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
     r = expression(n, m);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         VTRY_SET(r, operand_value(id, m));
     bool constant = false;
     FundamentalType f = fundamental_of(element);
@@ -1614,115 +1615,116 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
     arguments.append(make_pack({values.data(), values.size()}));
     if (ft.is_alias)
         return alias_template_specialization(id, t, arguments, type);
-    entity_index c = 0;
+    EntityIndex c = 0;
     VTRY_SET(r, instantiate_class(id, t, arguments.data(),
                                   static_cast<uint32_t>(arguments.size()), c));
     type = entity_table[c].type.unqualified();
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [meta.trans.other]/3: the common type of count types */
-analysis_result
-semantic_analysis::common_type_of(SyntaxRef id, entity_index base,
-                                  const qualified_type *types, uint32_t count,
-                                  CommonFound &found, qualified_type &out)
+AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
+                                                const QualifiedType *types,
+                                                uint32_t count,
+                                                CommonFound &found,
+                                                QualifiedType &out)
 {
     found = CommonFound::None;
     /* /3.1: "If sizeof...(T) is zero, there shall be no member type." */
     if (!count)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* /3.2: "If sizeof...(T) is one, ... common_type_t<T0, T0>" */
     if (count == 1) {
-        qualified_type two[2] = {types[0], types[0]};
-        type_index t = 0;
+        QualifiedType two[2] = {types[0], types[0]};
+        TypeIndex t = 0;
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        analysis_result r = template_with_types(id, base, two, 2, t);
+        AnalysisResult r = template_with_types(id, base, two, 2, t);
         substituting--;
-        if (r == analysis_result::IllFormed && undo_substitution(mark))
-            return analysis_result::WellFormed;
-        if (r != analysis_result::WellFormed)
+        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+            return AnalysisResult::WellFormed;
+        if (r != AnalysisResult::WellFormed)
             return r;
         found = CommonFound::Found;
-        out = qualified_type::make(t, cv_none);
-        return analysis_result::WellFormed;
+        out = QualifiedType::make(t, cv_none);
+        return AnalysisResult::WellFormed;
     }
     /* /3.4: "If sizeof...(T) is greater than two, ... Let C denote the
        same type, if any, as common_type_t<T1, T2>. If there is such a
        type C, the member typedef-name type shall denote the same type, if
        any, as common_type_t<C, R...>." (each through Template, which
        reaches the user's specializations) */
-    qualified_type c = types[0];
+    QualifiedType c = types[0];
     for (uint32_t i = 1; i < count; i++) {
-        qualified_type two[2] = {c, types[i]};
+        QualifiedType two[2] = {c, types[i]};
         if (count == 2)
             return common_type_pair(id, base, two[0], two[1], found, out);
-        type_index t = 0;
+        TypeIndex t = 0;
         {
             SubstitutionMark mark = mark_substitution();
             substituting++;
-            analysis_result r = template_with_types(id, base, two, 2, t);
+            AnalysisResult r = template_with_types(id, base, two, 2, t);
             substituting--;
-            if (r == analysis_result::IllFormed && undo_substitution(mark))
-                return analysis_result::WellFormed;
-            if (r != analysis_result::WellFormed)
+            if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+                return AnalysisResult::WellFormed;
+            if (r != AnalysisResult::WellFormed)
                 return r;
         }
-        c = qualified_type::make(t, cv_none);
+        c = QualifiedType::make(t, cv_none);
     }
     found = CommonFound::Found;
     out = c;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [meta.trans.other]/3.3: the common type of two types */
-analysis_result
-semantic_analysis::common_type_pair(SyntaxRef id, entity_index base,
-                                    qualified_type a, qualified_type b,
-                                    CommonFound &found, qualified_type &out)
+AnalysisResult
+SemanticAnalysis::common_type_pair(SyntaxRef id, EntityIndex base,
+                                   QualifiedType a, QualifiedType b,
+                                   CommonFound &found, QualifiedType &out)
 {
     found = CommonFound::None;
-    qualified_type d1 = decayed(a), d2 = decayed(b);
+    QualifiedType d1 = decayed(a), d2 = decayed(b);
     /* /3.3.1: "If is_same_v<T1, D1> is false or is_same_v<T2, D2> is
        false, let C denote the same type, if any, as
        common_type_t<D1, D2>." */
     if (!(d1 == a) || !(d2 == b)) {
-        std::array<qualified_type, 2> two = {d1, d2};
-        type_index t = 0;
+        std::array<QualifiedType, 2> two = {d1, d2};
+        TypeIndex t = 0;
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        analysis_result r = template_with_types(id, base, two.data(), 2, t);
+        AnalysisResult r = template_with_types(id, base, two.data(), 2, t);
         substituting--;
-        if (r == analysis_result::IllFormed && undo_substitution(mark))
-            return analysis_result::WellFormed;
-        if (r != analysis_result::WellFormed)
+        if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+            return AnalysisResult::WellFormed;
+        if (r != AnalysisResult::WellFormed)
             return r;
         found = CommonFound::Found;
-        out = qualified_type::make(t, cv_none);
-        return analysis_result::WellFormed;
+        out = QualifiedType::make(t, cv_none);
+        return AnalysisResult::WellFormed;
     }
     /* /3.3.3: "if decay_t<decltype(false ? declval<D1>() :
        declval<D2>())> denotes a valid type, let C denote that type" */
-    qualified_type c;
-    analysis_result r = common_conditional(id, d1, d2, found, c);
-    if (r != analysis_result::WellFormed || found == CommonFound::Found) {
+    QualifiedType c;
+    AnalysisResult r = common_conditional(id, d1, d2, found, c);
+    if (r != AnalysisResult::WellFormed || found == CommonFound::Found) {
         out = decayed(c);
         return r;
     }
     /* /3.3.4: "if COND-RES(CREF(D1), CREF(D2)) denotes a type, let C
        denote the type decay_t<COND-RES(CREF(D1), CREF(D2))>" (C++20) */
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus20)
-        return analysis_result::WellFormed;
-    qualified_type r1 = qualified_type::make(
-        type_table.lvalue_reference_to(
-            qualified_type::make(d1.unqualified(), d1.cv() | cv_const)),
-        cv_none);
-    qualified_type r2 = qualified_type::make(
-        type_table.lvalue_reference_to(
-            qualified_type::make(d2.unqualified(), d2.cv() | cv_const)),
-        cv_none);
+        return AnalysisResult::WellFormed;
+    QualifiedType r1 =
+        QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
+                                d1.unqualified(), d1.cv() | cv_const)),
+                            cv_none);
+    QualifiedType r2 =
+        QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
+                                d2.unqualified(), d2.cv() | cv_const)),
+                            cv_none);
     r = common_conditional(id, r1, r2, found, c);
-    if (r == analysis_result::WellFormed && found == CommonFound::Found)
+    if (r == AnalysisResult::WellFormed && found == CommonFound::Found)
         out = decayed(c);
     return r;
 }
@@ -1730,9 +1732,9 @@ semantic_analysis::common_type_pair(SyntaxRef id, entity_index base,
 /* declval<T>(): add_rvalue_reference_t<T>'s call, an lvalue of a function
    or of what an lvalue reference refers to, an xvalue of an object type, a
    prvalue of void */
-ExpressionMeaning semantic_analysis::declval_meaning(qualified_type given)
+ExpressionMeaning SemanticAnalysis::declval_meaning(QualifiedType given)
 {
-    qualified_type t = given;
+    QualifiedType t = given;
     const struct type &k = type_table[t.unqualified()];
     ValueCategory c = ValueCategory::Xvalue;
     if (k.kind == type::Kind::LvalueReference) {
@@ -1753,11 +1755,11 @@ ExpressionMeaning semantic_analysis::declval_meaning(qualified_type given)
 }
 
 /* decltype(false ? declval<A>() : declval<B>()), if it is a type */
-analysis_result semantic_analysis::common_conditional(SyntaxRef id,
-                                                      qualified_type a,
-                                                      qualified_type b,
-                                                      CommonFound &found,
-                                                      qualified_type &out)
+AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
+                                                    QualifiedType a,
+                                                    QualifiedType b,
+                                                    CommonFound &found,
+                                                    QualifiedType &out)
 {
     found = CommonFound::None;
     std::array<ExpressionMeaning, 2> e = {declval_meaning(a),
@@ -1768,45 +1770,46 @@ analysis_result semantic_analysis::common_conditional(SyntaxRef id,
     if (v0 || v1) {
         if (v0 && v1) {
             found = CommonFound::Found;
-            out = qualified_type::make(e[0].type.unqualified(), cv_none);
+            out = QualifiedType::make(e[0].type.unqualified(), cv_none);
         }
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     ExpressionMeaning condition;
-    condition.type = qualified_type::make(
+    condition.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::bool_), cv_none);
     condition.evaluation = constness::Constant;
     ExpressionMeaning m;
     SubstitutionMark mark = mark_substitution();
     substituting++;
     unevaluated++;
-    analysis_result r = conditional_operands(id, condition, e[0], e[1], m);
+    AnalysisResult r = conditional_operands(id, condition, e[0], e[1], m);
     unevaluated--;
     substituting--;
-    if (r == analysis_result::IllFormed && undo_substitution(mark))
-        return analysis_result::WellFormed;
-    if (r != analysis_result::WellFormed)
+    if (r == AnalysisResult::IllFormed && undo_substitution(mark))
+        return AnalysisResult::WellFormed;
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* [dcl.type.decltype]/1.3-1.5 */
     found = CommonFound::Found;
     out = m.type;
     if (m.category == ValueCategory::Lvalue)
-        out = qualified_type::make(type_table.lvalue_reference_to(m.type),
-                                   cv_none);
+        out = QualifiedType::make(type_table.lvalue_reference_to(m.type),
+                                  cv_none);
     else if (m.category == ValueCategory::Xvalue)
-        out = qualified_type::make(type_table.rvalue_reference_to(m.type),
-                                   cv_none);
-    return analysis_result::WellFormed;
+        out = QualifiedType::make(type_table.rvalue_reference_to(m.type),
+                                  cv_none);
+    return AnalysisResult::WellFormed;
 }
 
 /* the type the template named (a class or alias template) denotes with
    type arguments, its last parameter a pack taking the rest */
-analysis_result
-semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
-                                       const qualified_type *types,
-                                       uint32_t count, type_index &type)
+AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
+                                                     EntityIndex named,
+                                                     const QualifiedType *types,
+                                                     uint32_t count,
+                                                     TypeIndex &type)
 {
-    template_ref t = class_template_of(named);
+    TemplateRef t = class_template_of(named);
     bool alias = false;
     if (!t) {
         t = alias_template_of(named);
@@ -1852,11 +1855,11 @@ semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
     }
     if (alias)
         return alias_template_specialization(id, t, arguments, type);
-    entity_index c = 0;
+    EntityIndex c = 0;
     VTRY(r, instantiate_class(id, t, arguments.data(),
                               static_cast<uint32_t>(arguments.size()), c));
     type = entity_table[c].type.unqualified();
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -1872,10 +1875,10 @@ semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
  * corresponding types are signed char and unsigned char; the character
  * types and enumerations take the third rule.)
  */
-analysis_result semantic_analysis::changed_signedness(SyntaxRef n,
-                                                      qualified_type t,
-                                                      bool to_signed,
-                                                      qualified_type &type)
+AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
+                                                    QualifiedType t,
+                                                    bool to_signed,
+                                                    QualifiedType &type)
 {
     static const FundamentalType pairs[][2] = {
         {FundamentalType::signed_char, FundamentalType::unsigned_char},
@@ -1894,15 +1897,14 @@ analysis_result semantic_analysis::changed_signedness(SyntaxRef n,
     if (k.kind == type::Kind::Fundamental)
         f = k.fundamental;
     if (f == FundamentalType::char_) {
-        type = qualified_type::make(type_table.fundamental(pairs[0][side]),
-                                    t.cv());
-        return analysis_result::WellFormed;
+        type =
+            QualifiedType::make(type_table.fundamental(pairs[0][side]), t.cv());
+        return AnalysisResult::WellFormed;
     }
     for (const auto &p : pairs)
         if (f == p[0] || f == p[1]) {
-            type =
-                qualified_type::make(type_table.fundamental(p[side]), t.cv());
-            return analysis_result::WellFormed;
+            type = QualifiedType::make(type_table.fundamental(p[side]), t.cv());
+            return AnalysisResult::WellFormed;
         }
     bool by_size =
         k.kind == type::Kind::Enumeration || f == FundamentalType::wchar_t_ ||
@@ -1921,18 +1923,16 @@ analysis_result semantic_analysis::changed_signedness(SyntaxRef n,
                           "bool",
                           "meta.trans.sign");
     }
-    uint64_t size =
-        size_of_type(qualified_type::make(t.unqualified(), cv_none));
+    uint64_t size = size_of_type(QualifiedType::make(t.unqualified(), cv_none));
     if (!size)
         return not_supported_because(
             n, "ext.clang",
             "__make_signed or __make_unsigned of a type with no size");
     for (const auto &p : pairs)
-        if (size_of_type(qualified_type::make(type_table.fundamental(p[side]),
-                                              cv_none)) == size) {
-            type =
-                qualified_type::make(type_table.fundamental(p[side]), t.cv());
-            return analysis_result::WellFormed;
+        if (size_of_type(QualifiedType::make(type_table.fundamental(p[side]),
+                                             cv_none)) == size) {
+            type = QualifiedType::make(type_table.fundamental(p[side]), t.cv());
+            return AnalysisResult::WellFormed;
         }
     return not_supported_because(n, "ext.clang",
                                  "__make_signed or __make_unsigned with no "

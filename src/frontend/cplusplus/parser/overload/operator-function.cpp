@@ -36,43 +36,43 @@ bool is_overloadable_operator(const Token &t)
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
-    case preprocessing_op_or_punc::ARROW:
-    case preprocessing_op_or_punc::ARROW_STAR:
-    case preprocessing_op_or_punc::TILDE:
-    case preprocessing_op_or_punc::EXCLAMATION:
-    case preprocessing_op_or_punc::PLUS:
-    case preprocessing_op_or_punc::MINUS:
-    case preprocessing_op_or_punc::STAR:
-    case preprocessing_op_or_punc::SLASH:
-    case preprocessing_op_or_punc::PERCENT:
-    case preprocessing_op_or_punc::CARET:
-    case preprocessing_op_or_punc::AMPERSAND:
-    case preprocessing_op_or_punc::BAR:
-    case preprocessing_op_or_punc::EQUAL:
-    case preprocessing_op_or_punc::PLUS_EQUAL:
-    case preprocessing_op_or_punc::MINUS_EQUAL:
-    case preprocessing_op_or_punc::STAR_EQUAL:
-    case preprocessing_op_or_punc::SLASH_EQUAL:
-    case preprocessing_op_or_punc::PERCENT_EQUAL:
-    case preprocessing_op_or_punc::CARET_EQUAL:
-    case preprocessing_op_or_punc::AMPERSAND_EQUAL:
-    case preprocessing_op_or_punc::BAR_EQUAL:
-    case preprocessing_op_or_punc::EQUAL_EQUAL:
-    case preprocessing_op_or_punc::EXCLAMATION_EQUAL:
-    case preprocessing_op_or_punc::LESS:
-    case preprocessing_op_or_punc::GREATER:
-    case preprocessing_op_or_punc::LESS_EQUAL:
-    case preprocessing_op_or_punc::GREATER_EQUAL:
-    case preprocessing_op_or_punc::SPACESHIP:
-    case preprocessing_op_or_punc::AMPERSAND_AMPERSAND:
-    case preprocessing_op_or_punc::BAR_BAR:
-    case preprocessing_op_or_punc::LESS_LESS:
-    case preprocessing_op_or_punc::GREATER_GREATER:
-    case preprocessing_op_or_punc::LESS_LESS_EQUAL:
-    case preprocessing_op_or_punc::GREATER_GREATER_EQUAL:
-    case preprocessing_op_or_punc::PLUS_PLUS:
-    case preprocessing_op_or_punc::MINUS_MINUS:
-    case preprocessing_op_or_punc::COMMA:
+    case PreprocessingOpOrPunc::ARROW:
+    case PreprocessingOpOrPunc::ARROW_STAR:
+    case PreprocessingOpOrPunc::TILDE:
+    case PreprocessingOpOrPunc::EXCLAMATION:
+    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::STAR:
+    case PreprocessingOpOrPunc::SLASH:
+    case PreprocessingOpOrPunc::PERCENT:
+    case PreprocessingOpOrPunc::CARET:
+    case PreprocessingOpOrPunc::AMPERSAND:
+    case PreprocessingOpOrPunc::BAR:
+    case PreprocessingOpOrPunc::EQUAL:
+    case PreprocessingOpOrPunc::PLUS_EQUAL:
+    case PreprocessingOpOrPunc::MINUS_EQUAL:
+    case PreprocessingOpOrPunc::STAR_EQUAL:
+    case PreprocessingOpOrPunc::SLASH_EQUAL:
+    case PreprocessingOpOrPunc::PERCENT_EQUAL:
+    case PreprocessingOpOrPunc::CARET_EQUAL:
+    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
+    case PreprocessingOpOrPunc::BAR_EQUAL:
+    case PreprocessingOpOrPunc::EQUAL_EQUAL:
+    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
+    case PreprocessingOpOrPunc::LESS:
+    case PreprocessingOpOrPunc::GREATER:
+    case PreprocessingOpOrPunc::LESS_EQUAL:
+    case PreprocessingOpOrPunc::GREATER_EQUAL:
+    case PreprocessingOpOrPunc::SPACESHIP:
+    case PreprocessingOpOrPunc::AMPERSAND_AMPERSAND:
+    case PreprocessingOpOrPunc::BAR_BAR:
+    case PreprocessingOpOrPunc::LESS_LESS:
+    case PreprocessingOpOrPunc::GREATER_GREATER:
+    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
+    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
+    case PreprocessingOpOrPunc::PLUS_PLUS:
+    case PreprocessingOpOrPunc::MINUS_MINUS:
+    case PreprocessingOpOrPunc::COMMA:
         return true;
     default:
         return false;
@@ -87,10 +87,10 @@ bool is_overloadable_operator(const Token &t)
  * encoding-prefix and shall contain no characters other than the implicit
  * terminating '\0'."  User-defined literals are C++11's (N2765).
  */
-node_index Parser::operator_unqualified_id()
+NodeIndex Parser::operator_unqualified_id()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* operator */
     const Token &t = peek();
     if (t.literal == LiteralKind::StringLiteral ||
@@ -129,26 +129,25 @@ node_index Parser::operator_unqualified_id()
                                 "over.literal");
             add_token();
         }
-        node_index n =
-            finish_node(syntax_kind::literal_operator_id, mark, first);
+        NodeIndex n = finish_node(SyntaxKind::literal_operator_id, mark, first);
         /* template-id: literal-operator-id < template-argument-list_opt > */
-        if (at(preprocessing_op_or_punc::LESS))
-            return template_id_rest(mark, first, syntax_kind::template_id);
+        if (at(PreprocessingOpOrPunc::LESS))
+            return template_id_rest(mark, first, SyntaxKind::template_id);
         return n;
     }
-    if (at(standard_keyword::new_) || at(standard_keyword::delete_)) {
+    if (at(StandardKeyword::new_) || at(StandardKeyword::delete_)) {
         add_token();
-        if (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
-            at(preprocessing_op_or_punc::RIGHT_BRACKET, 1)) {
+        if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+            at(PreprocessingOpOrPunc::RIGHT_BRACKET, 1)) {
             add_token();
             add_token();
         }
-    } else if (at(standard_keyword::co_await_)) {
+    } else if (at(StandardKeyword::co_await_)) {
         add_token();
-    } else if ((at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-                at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1)) ||
-               (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
-                at(preprocessing_op_or_punc::RIGHT_BRACKET, 1))) {
+    } else if ((at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
+                at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 1)) ||
+               (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+                at(PreprocessingOpOrPunc::RIGHT_BRACKET, 1))) {
         add_token();
         add_token();
     } else if (is_overloadable_operator(t)) {
@@ -158,12 +157,12 @@ node_index Parser::operator_unqualified_id()
         conversion_type_id();
         if (failed())
             return 0;
-        return finish_node(syntax_kind::conversion_function_id, mark, first);
+        return finish_node(SyntaxKind::conversion_function_id, mark, first);
     }
-    node_index n = finish_node(syntax_kind::operator_function_id, mark, first);
+    NodeIndex n = finish_node(SyntaxKind::operator_function_id, mark, first);
     /* template-id: operator-function-id < template-argument-list_opt > */
-    if (at(preprocessing_op_or_punc::LESS))
-        return template_id_rest(mark, first, syntax_kind::template_id);
+    if (at(PreprocessingOpOrPunc::LESS))
+        return template_id_rest(mark, first, SyntaxKind::template_id);
     return n;
 }
 

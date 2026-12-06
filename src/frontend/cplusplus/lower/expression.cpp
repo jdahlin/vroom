@@ -30,8 +30,8 @@ uint32_t CLowering::expression(uint32_t index)
         return constant(n);
     case SemanticNode::Kind::string_literal:
         return string_literal(n);
-    case SemanticNode::Kind::source_location:
-        return source_location(n);
+    case SemanticNode::Kind::SourceLocation:
+        return SourceLocation(n);
     case SemanticNode::Kind::predefined_name:
         return predefined_name(n);
     case SemanticNode::Kind::default_argument:
@@ -75,7 +75,7 @@ uint32_t CLowering::expression(uint32_t index)
         return statement_expression(void_type, block(items));
     }
     case SemanticNode::Kind::entity: {
-        entity_index e = n.entity_a();
+        EntityIndex e = n.entity_a();
         const entity &x = analysis.entity_table[e];
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
@@ -133,7 +133,7 @@ uint32_t CLowering::expression(uint32_t index)
         uint32_t a = expression(n.a);
         if (!a)
             return 0;
-        int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
+        int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
         if (op == lex::LexTokenExclamation)
             return to_bool(make(cc::AstNodeUnary,
                                 cc::ast_builder_type_basic(cc::AstTypeInt),
@@ -289,7 +289,7 @@ uint32_t CLowering::expression(uint32_t index)
            backing array whose elements have destructors: constructed in
            place and destroyed as one object, not built of temporaries
            copied in as bytes */
-        qualified_type element;
+        QualifiedType element;
         if (static_backing == &node(n.a))
             return static_array(n.a);
         if (collecting && !static_glvalue &&
@@ -310,7 +310,7 @@ uint32_t CLowering::expression(uint32_t index)
                     return 0;
             }
             return cc::ast_builder_x86_generic(
-                c, semantic_analysis::x86_generic_builtin(n.op), values.data(),
+                c, SemanticAnalysis::x86_generic_builtin(n.op), values.data(),
                 n.count);
         }
         uint32_t a = expression(n.a);
@@ -402,7 +402,7 @@ uint32_t CLowering::expression(uint32_t index)
         if (!object)
             return 0;
         uint32_t vtt = 0;
-        if (entity_index b = base_subobject_of(n.a))
+        if (EntityIndex b = base_subobject_of(n.a))
             vtt = vtt_argument(b, n.at);
         if (failure.what)
             return 0;
@@ -432,7 +432,7 @@ uint32_t CLowering::aggregate_this(const SemanticNode &n)
     if (!aggregate_object || !in_function)
         return fail("a default member initializer with no aggregate object",
                     n.at);
-    entity_index this_e = n.entity_b();
+    EntityIndex this_e = n.entity_b();
     cc::AstQualifiedType this_t = pointer_to(aggregate_type);
     uint32_t this_sym = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, "", 0, this_t, cc::AstStorageAuto, 0, 1);

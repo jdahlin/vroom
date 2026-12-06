@@ -26,7 +26,7 @@ namespace cplusplus
 namespace
 {
 
-bool is_reference(const Types &table, qualified_type t)
+bool is_reference(const Types &table, QualifiedType t)
 {
     type::Kind k = table[t.unqualified()].kind;
     return k == type::Kind::LvalueReference || k == type::Kind::RvalueReference;
@@ -35,13 +35,13 @@ bool is_reference(const Types &table, qualified_type t)
 /* [temp.deduct.partial]/5: "If P is a reference type, P is replaced by the
    type referred to"; /7: "Remove any top-level cv-qualifiers" (the cv the
    referred type had kept for /6) */
-qualified_type transformed(const Types &table, qualified_type t,
-                           Qualifiers &referred_cv)
+QualifiedType transformed(const Types &table, QualifiedType t,
+                          Qualifiers &referred_cv)
 {
     if (is_reference(table, t))
         t = table[t.unqualified()].operand;
     referred_cv = t.cv();
-    return qualified_type::make(t.unqualified(), cv_none);
+    return QualifiedType::make(t.unqualified(), cv_none);
 }
 
 /* (a more cv-qualified than b) */
@@ -55,7 +55,7 @@ bool more_cv(Qualifiers a, Qualifiers b)
 /* typename X<T>::type, or a reference to one: as a parameter's type a
    non-deduced context ([temp.deduct.type]/5.1), as an argument's a unique
    type */
-bool semantic_analysis::member_of_unknown_specialization(qualified_type t) const
+bool SemanticAnalysis::member_of_unknown_specialization(QualifiedType t) const
 {
     if (is_reference(type_table, t))
         t = type_table[t.unqualified()].operand;
@@ -66,7 +66,7 @@ bool semantic_analysis::member_of_unknown_specialization(qualified_type t) const
 
 /* [temp.deduct.type]/5.1 and /5.2: Q::name and decltype(expression),
    dependent: nothing is deduced from them */
-bool semantic_analysis::non_deduced(qualified_type t) const
+bool SemanticAnalysis::non_deduced(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
     if (r.kind != type::Kind::Dependent)
@@ -75,12 +75,12 @@ bool semantic_analysis::non_deduced(qualified_type t) const
     if (x.kind == entity::Kind::DependentMember)
         return true;
     return x.kind == entity::Kind::DependentWritten &&
-           SyntaxRef(node_index(static_cast<uint32_t>(x.value)))
-               .is(syntax_kind::decltype_specifier);
+           SyntaxRef(NodeIndex(static_cast<uint32_t>(x.value)))
+               .is(SyntaxKind::decltype_specifier);
 }
 
 /* [temp.deduct.type]/5: a pointer whose pointee is a non-deduced context */
-bool semantic_analysis::pointer_to_non_deduced(qualified_type t) const
+bool SemanticAnalysis::pointer_to_non_deduced(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::Pointer && non_deduced(r.operand);
@@ -89,8 +89,7 @@ bool semantic_analysis::pointer_to_non_deduced(qualified_type t) const
 /* [temp.deduct.partial]/12: whether type t may name template tt (a
    template template parameter), as a specialization's template or as a
    template argument; true where this does not look inside */
-bool semantic_analysis::may_name_template(qualified_type t,
-                                          entity_index tt) const
+bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -124,9 +123,9 @@ bool semantic_analysis::may_name_template(qualified_type t,
 }
 
 /* a type partial ordering compares with deduce_type's rules alone */
-bool semantic_analysis::orderable(qualified_type t, bool packs,
-                                  Optional<bool &> pack_argument,
-                                  Optional<unsigned &> value_kinds) const
+bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
+                                 Optional<bool &> pack_argument,
+                                 Optional<unsigned &> value_kinds) const
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -166,7 +165,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                    auto ones, and the caller refuses auto against another
                    type; decltype(auto) and a constraint are not ordered) */
                 bool decltype_auto = false;
-                entity_index named_concept = entity_index();
+                EntityIndex named_concept = EntityIndex();
                 bool placeholder = contains_placeholder(
                     parameter.type, decltype_auto, named_concept);
                 if (placeholder &&
@@ -213,7 +212,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
         return packs && orderable(r.operand, packs, pack_argument, value_kinds);
     case type::Kind::PointerToMember:
         if (!r.entity &&
-            !orderable(qualified_type::make(type_index_in(r.bound), cv_none),
+            !orderable(QualifiedType::make(type_index_in(r.bound), cv_none),
                        packs, pack_argument, value_kinds))
             return false;
         return orderable(r.operand, packs, pack_argument, value_kinds);
@@ -227,7 +226,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
     case type::Kind::Function: {
         if (!orderable(r.operand, packs, pack_argument, value_kinds))
             return false;
-        CheckedSpan<const qualified_type> list =
+        CheckedSpan<const QualifiedType> list =
             type_table.parameters(t.unqualified());
         /* [temp.deduct.type]/10: a trailing function parameter pack is
            deduced element by element */
@@ -253,36 +252,35 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
  * F's transformed types (/2), together, so that one parameter of G has one
  * value.
  */
-bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
-                                                size_t arguments, bool &unknown,
-                                                OrderingDeduction &found,
-                                                bool f_reversed,
-                                                bool g_reversed, bool f_object,
-                                                bool g_object)
+bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
+                                               size_t arguments, bool &unknown,
+                                               OrderingDeduction &found,
+                                               bool f_reversed, bool g_reversed,
+                                               bool f_object, bool g_object)
 {
     OrderingScope deducing(ordering, found);
     const FunctionTemplate ff = function_templates[f];
     const FunctionTemplate gg = function_templates[g];
-    qualified_type ftype = entity_table[ff.entity].type;
-    qualified_type gtype = entity_table[gg.entity].type;
+    QualifiedType ftype = entity_table[ff.entity].type;
+    QualifiedType gtype = entity_table[gg.entity].type;
     struct type fr = type_table[ftype.unqualified()];
     struct type gr = type_table[gtype.unqualified()];
-    CheckedSpan<const qualified_type> fp =
+    CheckedSpan<const QualifiedType> fp =
         type_table.parameters(ftype.unqualified());
-    CheckedSpan<const qualified_type> gp =
+    CheckedSpan<const QualifiedType> gp =
         type_table.parameters(gtype.unqualified());
     /* [temp.func.order]/3: "If only one of the templates was originally a
        non-static member M of class X, a new first parameter is inserted in
        its function parameter list" */
-    OwnedArray<qualified_type> fwith, gwith;
+    OwnedArray<QualifiedType> fwith, gwith;
     if (f_object) {
         with_object_parameter(f, fp, gp, fwith);
-        fp = CheckedSpan<const qualified_type>(fwith.data(), fwith.size());
+        fp = CheckedSpan<const QualifiedType>(fwith.data(), fwith.size());
         fr.parameter_count++;
     }
     if (g_object) {
         with_object_parameter(g, gp, fp, gwith);
-        gp = CheckedSpan<const qualified_type>(gwith.data(), gwith.size());
+        gp = CheckedSpan<const QualifiedType>(gwith.data(), gwith.size());
         gr.parameter_count++;
     }
     /* [temp.func.order]/3 (CWG2445): a synthesized candidate of reversed
@@ -350,7 +348,7 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
     for (size_t k = 0; k < arguments; k++) {
         bool apack = k >= ffixed, ppack = k >= gfixed;
         /* (the arguments past the fixed parameters are the pack's) */
-        qualified_type a, p;
+        QualifiedType a, p;
         if (apack)
             a = type_table[fp[ffixed].unqualified()].operand;
         else
@@ -377,8 +375,8 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
         bool p_lvalue =
             type_table[p.unqualified()].kind == type::Kind::LvalueReference;
         Qualifiers acv = cv_none, pcv = cv_none;
-        qualified_type at = transformed(type_table, a, acv);
-        qualified_type pt = transformed(type_table, p, pcv);
+        QualifiedType at = transformed(type_table, a, acv);
+        QualifiedType pt = transformed(type_table, p, pcv);
         if (references) {
             /* [temp.deduct.partial]/9: "If, for a given type, the types
                are identical after the transformations above and both P and
@@ -471,8 +469,8 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
 /* [temp.deduct.partial]/3.3: "In other contexts the function template's
    function type is used": whether G's parameters are deduced from F's
    transformed function type (/2) */
-bool semantic_analysis::function_type_at_least_as_specialized(
-    template_ref f, template_ref g, OrderingDeduction &found)
+bool SemanticAnalysis::function_type_at_least_as_specialized(
+    TemplateRef f, TemplateRef g, OrderingDeduction &found)
 {
     OrderingScope deducing(ordering, found);
     const FunctionTemplate &ff = function_templates[f];
@@ -497,18 +495,17 @@ bool semantic_analysis::function_type_at_least_as_specialized(
  * is replaced by the type referred to", /7 "Remove any top-level
  * cv-qualifiers", and /9 for two references identical after that.
  */
-int semantic_analysis::conversion_template_order(entity_index t1,
-                                                 entity_index t2)
+int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
 {
     const FunctionTemplate ft1 =
         function_templates[entity_table[t1].template_record];
     const FunctionTemplate ft2 =
         function_templates[entity_table[t2].template_record];
-    qualified_type o1 = type_table[entity_table[t1].type.unqualified()].operand;
-    qualified_type o2 = type_table[entity_table[t2].type.unqualified()].operand;
+    QualifiedType o1 = type_table[entity_table[t1].type.unqualified()].operand;
+    QualifiedType o2 = type_table[entity_table[t2].type.unqualified()].operand;
     Qualifiers cv1 = cv_none, cv2 = cv_none;
-    qualified_type r1 = transformed(type_table, o1, cv1);
-    qualified_type r2 = transformed(type_table, o2, cv2);
+    QualifiedType r1 = transformed(type_table, o1, cv1);
+    QualifiedType r2 = transformed(type_table, o2, cv2);
     OrderingDeduction found;
     OrderingScope deducing(ordering, found);
     OwnedArray<TemplateArgument> v1, v2;
@@ -555,15 +552,14 @@ int semantic_analysis::conversion_template_order(entity_index t1,
 
 /* whether function template t's parameter i is a template parameter, by
    value or by reference */
-bool semantic_analysis::template_parameter_alone(template_ref t,
-                                                 uint32_t i) const
+bool SemanticAnalysis::template_parameter_alone(TemplateRef t, uint32_t i) const
 {
-    qualified_type type = entity_table[function_templates[t].entity].type;
+    QualifiedType type = entity_table[function_templates[t].entity].type;
     const struct type &r = type_table[type.unqualified()];
     if (r.kind != type::Kind::Function || i >= r.parameter_count)
         return false;
     Qualifiers cv = cv_none;
-    qualified_type p = transformed(
+    QualifiedType p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
     return type_table[p.unqualified()].kind == type::Kind::TemplateParameter;
 }
@@ -571,15 +567,15 @@ bool semantic_analysis::template_parameter_alone(template_ref t,
 /* whether t's function parameter i is, after
    [temp.deduct.partial]/5-/7, a template specialization named with
    dependent arguments */
-bool semantic_analysis::template_specialization_parameter(template_ref t,
-                                                          uint32_t i) const
+bool SemanticAnalysis::template_specialization_parameter(TemplateRef t,
+                                                         uint32_t i) const
 {
-    qualified_type type = entity_table[function_templates[t].entity].type;
+    QualifiedType type = entity_table[function_templates[t].entity].type;
     const struct type &r = type_table[type.unqualified()];
     if (r.kind != type::Kind::Function || i >= r.parameter_count)
         return false;
     Qualifiers cv = cv_none;
-    qualified_type p = transformed(
+    QualifiedType p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
     const struct type &q = type_table[p.unqualified()];
     if (q.kind != type::Kind::Dependent)
@@ -598,30 +594,30 @@ bool semantic_analysis::template_specialization_parameter(template_ref t,
  * rvalue reference type.  Otherwise, the new parameter is of type "lvalue
  * reference to cv X"."  out is t's parameters (own) after it.
  */
-void semantic_analysis::with_object_parameter(
-    template_ref t, CheckedSpan<const qualified_type> own,
-    CheckedSpan<const qualified_type> other, OwnedArray<qualified_type> &out)
+void SemanticAnalysis::with_object_parameter(
+    TemplateRef t, CheckedSpan<const QualifiedType> own,
+    CheckedSpan<const QualifiedType> other, OwnedArray<QualifiedType> &out)
 {
     const entity &m = entity_table[function_templates[t].entity];
-    qualified_type x = qualified_type::make(
+    QualifiedType x = QualifiedType::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
     bool rvalue = m.member_ref == RefQualifier::Rvalue;
     if (m.member_ref == RefQualifier::None && other.size() &&
         type_table[other[0].unqualified()].kind == type::Kind::RvalueReference)
         rvalue = true;
-    type_index object = type_table.lvalue_reference_to(x);
+    TypeIndex object = type_table.lvalue_reference_to(x);
     if (rvalue)
         object = type_table.rvalue_reference_to(x);
-    out.append(qualified_type::make(object, cv_none));
+    out.append(QualifiedType::make(object, cv_none));
     for (size_t i = 0; i < own.size(); i++)
         out.append(own[i]);
 }
 
-int semantic_analysis::function_template_order(template_ref f, template_ref g,
-                                               size_t arguments, bool &unknown,
-                                               bool f_reversed, bool g_reversed,
-                                               OrderingContext context,
-                                               bool f_object, bool g_object)
+int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
+                                              size_t arguments, bool &unknown,
+                                              bool f_reversed, bool g_reversed,
+                                              OrderingContext context,
+                                              bool f_object, bool g_object)
 {
     bool whole_type = context == OrderingContext::FunctionType;
     unknown = false;
@@ -630,8 +626,8 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
     bool packs_taken = false;
     /* the kinds of non-type parameter in the types: plain auto 1, other 2 */
     unsigned value_kinds = 0;
-    std::array<const template_ref, 2> both = {f, g};
-    for (template_ref x : both) {
+    std::array<const TemplateRef, 2> both = {f, g};
+    for (TemplateRef x : both) {
         const FunctionTemplate t = function_templates[x];
         /* [temp.deduct.partial]/12: a parameter no function parameter's
            type uses takes no part; where none of the types depends on a
@@ -639,9 +635,9 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
            its defaulted parameters alone: tuple(const T&...)), a template
            template parameter or a non-type pack is no obstacle */
         bool dependent_types = false;
-        qualified_type declared = entity_table[t.entity].type;
+        QualifiedType declared = entity_table[t.entity].type;
         const struct type d = type_table[declared.unqualified()];
-        CheckedSpan<const qualified_type> types_of =
+        CheckedSpan<const QualifiedType> types_of =
             type_table.parameters(declared.unqualified());
         for (uint32_t i = 0; i < d.parameter_count; i++)
             if (depends_on_template_parameter(types_of[i]))
@@ -661,12 +657,12 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                     template_parameter_nodes[t.first_parameter + i], form))
                 unknown = true;
             else if (dependent_types && form.template_template) {
-                entity_index pe =
+                EntityIndex pe =
                     template_parameter_entities[t.first_parameter + i];
                 /* [temp.deduct.type]/8: TT<A> is compared with the other's
                    parameter where that is a template parameter alone or
                    itself a specialization */
-                template_ref other = f;
+                TemplateRef other = f;
                 if (x == f)
                     other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
@@ -687,9 +683,9 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
             } else if (dependent_types && !form.type && form.pack)
                 packs_taken = true;
         }
-        qualified_type type = entity_table[t.entity].type;
+        QualifiedType type = entity_table[t.entity].type;
         const struct type r = type_table[type.unqualified()];
-        CheckedSpan<const qualified_type> list =
+        CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         /* [temp.deduct.partial]/3.1: the types used are those of
            parameters the call has arguments for, so a C ellipsis no
@@ -713,7 +709,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                    the other's parameter is a template parameter alone, it
                    is deduced from anything, and nothing of this one is
                    deduced from that parameter's unique type) */
-                template_ref other = f;
+                TemplateRef other = f;
                 if (x == f)
                     other = g;
                 if (f_reversed || g_reversed ||
@@ -761,10 +757,10 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
        F does not have a corresponding parameter, and if F does not have a
        trailing function parameter pack, then F is more specialized than
        G." */
-    auto trailing_pack = [&](template_ref x, uint32_t &position) {
-        qualified_type type = entity_table[function_templates[x].entity].type;
+    auto trailing_pack = [&](TemplateRef x, uint32_t &position) {
+        QualifiedType type = entity_table[function_templates[x].entity].type;
         const struct type r = type_table[type.unqualified()];
-        CheckedSpan<const qualified_type> list =
+        CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         position = r.parameter_count;
         if (!r.parameter_count ||
@@ -802,11 +798,11 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
     /* (the function parameters' types of the same form at least: T against
        const T & are not equivalent, PR53640) */
     {
-        qualified_type ft = entity_table[function_templates[f].entity].type;
-        qualified_type gt = entity_table[function_templates[g].entity].type;
-        CheckedSpan<const qualified_type> fl =
+        QualifiedType ft = entity_table[function_templates[f].entity].type;
+        QualifiedType gt = entity_table[function_templates[g].entity].type;
+        CheckedSpan<const QualifiedType> fl =
             type_table.parameters(ft.unqualified());
-        CheckedSpan<const qualified_type> gl =
+        CheckedSpan<const QualifiedType> gl =
             type_table.parameters(gt.unqualified());
         if (fl.size() != gl.size())
             return 0;
@@ -825,7 +821,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
 
 /* whether the template f has associated constraints ([temp.constr.decl]),
    an implicit guide's its constructor's too */
-bool semantic_analysis::ordering_constrained(template_ref f)
+bool SemanticAnalysis::ordering_constrained(TemplateRef f)
 {
     const FunctionTemplate &ft = function_templates[f];
     /* ([temp.constr.decl]/3: the template-head's constraints and the
@@ -836,11 +832,11 @@ bool semantic_analysis::ordering_constrained(template_ref f)
     if (!ft.implicit_guide || !ft.guide_constructor)
         return false;
     SyntaxElement constructor(ft.guide_constructor);
-    if (constructor.is(syntax_kind::template_declaration))
+    if (constructor.is(SyntaxKind::template_declaration))
         return template_head_constrained(ft.guide_constructor) ||
                trailing_constraint(ft.guide_constructor);
     for (SyntaxElement c : constructor.elements())
-        if (c.is(syntax_kind::requires_clause))
+        if (c.is(SyntaxKind::requires_clause))
             return true;
     return false;
 }
@@ -851,8 +847,7 @@ bool semantic_analysis::ordering_constrained(template_ref f)
  * their associated constraints ([temp.constr.normal]: concepts expanded):
  * 1 where f's subsume g's and are not subsumed by them, -1 the reverse.
  */
-int semantic_analysis::constraint_subsumption_order(template_ref f,
-                                                    template_ref g)
+int SemanticAnalysis::constraint_subsumption_order(TemplateRef f, TemplateRef g)
 {
     OwnedArray<uint64_t> a, b;
     function_template_atoms(f, a);
@@ -885,7 +880,7 @@ int semantic_analysis::constraint_subsumption_order(template_ref f,
  * pattern's, so a name of the enclosing template stands for the same
  * parameter in both and needs no mapping.
  */
-int semantic_analysis::member_constraint_order(entity_index f, entity_index g)
+int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
 {
     SyntaxElement cf(entity_table[f].details().trailing_constraint);
     SyntaxElement cg(entity_table[g].details().trailing_constraint);
@@ -894,7 +889,7 @@ int semantic_analysis::member_constraint_order(entity_index f, entity_index g)
         return 0;
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
-    entity_index scope = entity_table[f].enclosing;
+    EntityIndex scope = entity_table[f].enclosing;
     constraint_atoms(cf[1], scope, env, a, 0);
     constraint_atoms(cg[1], scope, env, b, 0);
     auto subsumes = [](const OwnedArray<uint64_t> &p,
@@ -920,15 +915,15 @@ int semantic_analysis::member_constraint_order(entity_index f, entity_index g)
 /* specialization_atoms' atoms of function template f, then its trailing
    requires-clause's and, an implicit guide's, its constructor's
    ([temp.constr.decl]/3, [over.match.class.deduct]/1.1) */
-void semantic_analysis::function_template_atoms(template_ref f,
-                                                OwnedArray<uint64_t> &atoms)
+void SemanticAnalysis::function_template_atoms(TemplateRef f,
+                                               OwnedArray<uint64_t> &atoms)
 {
     specialization_atoms(f.number(), atoms);
     const FunctionTemplate ft = function_templates[f];
-    entity_index scope = entity_table[ft.entity].enclosing;
+    EntityIndex scope = entity_table[ft.entity].enclosing;
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        entity_index p = template_parameter_entities[ft.first_parameter + i];
+        EntityIndex p = template_parameter_entities[ft.first_parameter + i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -940,27 +935,27 @@ void semantic_analysis::function_template_atoms(template_ref f,
     if (!ft.implicit_guide || !ft.guide_constructor)
         return;
     SyntaxElement constructor(ft.guide_constructor);
-    if (constructor.is(syntax_kind::template_declaration)) {
+    if (constructor.is(SyntaxKind::template_declaration)) {
         SyntaxRef member = ft.guide_constructor;
         add(head_constraint(member));
         add(trailing_constraint(member));
         return;
     }
     for (SyntaxElement c : constructor.elements())
-        if (c.is(syntax_kind::requires_clause) && c.size() == 2)
+        if (c.is(SyntaxKind::requires_clause) && c.size() == 2)
             add(c[1]);
 }
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-entity_index semantic_analysis::constraint_qualifier(entity_index scope,
-                                                     SyntaxElement q)
+EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
+                                                   SyntaxElement q)
 {
-    entity_index from = 0;
+    EntityIndex from = 0;
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        entity_index named = 0;
+        EntityIndex named = 0;
         if (from)
             named = lookup_qualified(from, tokens.identifier(x.token()),
                                      LookupFilter::Any)
@@ -976,10 +971,10 @@ entity_index semantic_analysis::constraint_qualifier(entity_index scope,
     return from;
 }
 
-entity_index semantic_analysis::constraint_member_concept(entity_index scope,
-                                                          token_index i)
+EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
+                                                        TokenIndex i)
 {
-    entity_index e = constraint_concept(scope, i);
+    EntityIndex e = constraint_concept(scope, i);
     if (!e)
         e = lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
                 .entity;
@@ -999,44 +994,44 @@ entity_index semantic_analysis::constraint_member_concept(entity_index scope,
  * and its mapping ([temp.constr.atomic]/2).  A disjunction is kept as one
  * atom, which can only miss a subsumption.
  */
-void semantic_analysis::constraint_atoms(
-    SyntaxElement e, entity_index scope,
+void SemanticAnalysis::constraint_atoms(
+    SyntaxElement e, EntityIndex scope,
     const OwnedArray<ConstraintBinding> &env, OwnedArray<uint64_t> &atoms,
     unsigned depth)
 {
-    while (e.is(syntax_kind::primary_expression) && e.size() == 3 &&
-           e[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    while (e.is(SyntaxKind::primary_expression) && e.size() == 3 &&
+           e[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         e = e[1];
-    if (e.is(syntax_kind::logical_and_expression,
-             syntax_kind::constraint_logical_and_expression) &&
+    if (e.is(SyntaxKind::logical_and_expression,
+             SyntaxKind::constraint_logical_and_expression) &&
         e.size() == 3) {
         constraint_atoms(e[0], scope, env, atoms, depth);
         constraint_atoms(e[2], scope, env, atoms, depth);
         return;
     }
     SyntaxElement id = e;
-    entity_index from = scope;
-    while (id.is_node() && !id.is(syntax_kind::simple_template_id) &&
+    EntityIndex from = scope;
+    while (id.is_node() && !id.is(SyntaxKind::simple_template_id) &&
            id.size()) {
         SyntaxElement last = id[id.size() - 1];
-        if (id.size() == 2 && id[0].is(syntax_kind::nested_name_specifier)) {
+        if (id.size() == 2 && id[0].is(SyntaxKind::nested_name_specifier)) {
             from = constraint_qualifier(from, id[0]);
         } else if (id.size() != 1) {
             break;
         }
         id = last;
     }
-    if (id.is(syntax_kind::simple_template_id) && id.size() >= 4 &&
+    if (id.is(SyntaxKind::simple_template_id) && id.size() >= 4 &&
         id[0].is_token() && depth < 32) {
-        entity_index named = constraint_member_concept(from, id[0].token());
-        template_ref ct;
+        EntityIndex named = constraint_member_concept(from, id[0].token());
+        TemplateRef ct;
         if (named)
             ct = concept_of(named);
         if (ct) {
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
             for (SyntaxElement x : id.elements())
-                if (x.is(syntax_kind::template_argument_list))
+                if (x.is(SyntaxKind::template_argument_list))
                     expansion_list(x, written, expansion);
             if (written.empty())
                 for (uint32_t i = 2; i + 1 < id.size(); i++)
@@ -1060,15 +1055,15 @@ void semantic_analysis::constraint_atoms(
 
 /* the atoms of concept ct's definition with its parameters mapped to
    arguments ([temp.constr.normal]/1.4) */
-void semantic_analysis::concept_atoms(template_ref ct,
-                                      const OwnedArray<uint64_t> &arguments,
-                                      OwnedArray<uint64_t> &atoms,
-                                      unsigned depth)
+void SemanticAnalysis::concept_atoms(TemplateRef ct,
+                                     const OwnedArray<uint64_t> &arguments,
+                                     OwnedArray<uint64_t> &atoms,
+                                     unsigned depth)
 {
     const FunctionTemplate c = function_templates[ct];
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
-        entity_index p = template_parameter_entities[c.first_parameter + i];
+        EntityIndex p = template_parameter_entities[c.first_parameter + i];
         env.append(ConstraintBinding{.name = entity_table[p].name,
                                      .value = arguments[i]});
     }
@@ -1084,12 +1079,12 @@ void semantic_analysis::concept_atoms(template_ref ct,
             entity_table[template_parameter_entities[c.first_parameter + i]]
                 .name;
         SyntaxElement body = c.definition[3];
-        token_index end = tree[body.index()].end_token;
-        for (token_index t = body.first_token(); t + 1 < end; t++)
+        TokenIndex end = tree[body.index()].end_token;
+        for (TokenIndex t = body.first_token(); t + 1 < end; t++)
             if (tokens[t].kind == TokenKind::Identifier &&
                 tokens.identifier(t) == name &&
                 tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
-                tokens[t + 1].op_or_punc == preprocessing_op_or_punc::STAR)
+                tokens[t + 1].op_or_punc == PreprocessingOpOrPunc::STAR)
                 composite_concept_arguments++;
     }
     constraint_atoms(c.definition[3], entity_table[c.entity].enclosing, env,
@@ -1099,17 +1094,16 @@ void semantic_analysis::concept_atoms(template_ref ct,
 /* constraint_mapping of a concept's argument; a reference type is
    remembered: normalization substitutes it into the concept's definition,
    where it can fail (T& into T*, [temp.constr.normal]/1; concept_atoms) */
-uint64_t semantic_analysis::concept_argument_mapping(
+uint64_t SemanticAnalysis::concept_argument_mapping(
     SyntaxElement a, const OwnedArray<ConstraintBinding> &env)
 {
     uint64_t mapped = constraint_mapping(a, env);
     if (a.is_node())
-        for (token_index t = a.first_token(); t < tree[a.index()].end_token;
-             t++)
+        for (TokenIndex t = a.first_token(); t < tree[a.index()].end_token; t++)
             if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-                (tokens[t].op_or_punc == preprocessing_op_or_punc::AMPERSAND ||
+                (tokens[t].op_or_punc == PreprocessingOpOrPunc::AMPERSAND ||
                  tokens[t].op_or_punc ==
-                     preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
+                     PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
                 reference_arguments.append(mapped);
                 break;
             }
@@ -1117,11 +1111,11 @@ uint64_t semantic_analysis::concept_argument_mapping(
 }
 
 /* the tokens of a, each name env binds replaced by what it stands for */
-uint64_t semantic_analysis::constraint_mapping(
+uint64_t SemanticAnalysis::constraint_mapping(
     SyntaxElement a, const OwnedArray<ConstraintBinding> &env) const
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    token_index first = 0, end = 0;
+    TokenIndex first = 0, end = 0;
     if (a.is_token()) {
         first = a.token();
         end = first + 1;
@@ -1130,7 +1124,7 @@ uint64_t semantic_analysis::constraint_mapping(
         end = tree[a.index()].end_token;
     }
     bool alone = end == first + 1;
-    for (token_index t = first; t < end; t++) {
+    for (TokenIndex t = first; t < end; t++) {
         auto x = static_cast<uint64_t>(tokens[t].kind);
         if (tokens[t].kind == TokenKind::Identifier) {
             uint32_t name = tokens.identifier(t);
@@ -1151,15 +1145,14 @@ uint64_t semantic_analysis::constraint_mapping(
 
 /* the atoms of partial specialization s's associated constraints
    ([temp.constr.decl]/3), its parameters mapped by position */
-void semantic_analysis::specialization_atoms(uint32_t s,
-                                             OwnedArray<uint64_t> &atoms)
+void SemanticAnalysis::specialization_atoms(uint32_t s,
+                                            OwnedArray<uint64_t> &atoms)
 {
-    const FunctionTemplate ft =
-        function_templates[template_ref::from_number(s)];
-    entity_index scope = entity_table[ft.entity].enclosing;
+    const FunctionTemplate ft = function_templates[TemplateRef::from_number(s)];
+    EntityIndex scope = entity_table[ft.entity].enclosing;
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        entity_index p = template_parameter_entities[ft.first_parameter + i];
+        EntityIndex p = template_parameter_entities[ft.first_parameter + i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -1171,18 +1164,18 @@ void semantic_analysis::specialization_atoms(uint32_t s,
             continue;
         SyntaxElement q = parts.constraint;
         uint32_t at = 0;
-        entity_index from = scope;
+        EntityIndex from = scope;
         if (!q.is_token() && q.size() >= 2 &&
-            q[0].is(syntax_kind::nested_name_specifier)) {
+            q[0].is(SyntaxKind::nested_name_specifier)) {
             at = 1;
             from = constraint_qualifier(from, q[0]);
         }
         SyntaxElement name = q;
         if (!q.is_token())
             name = q[at];
-        template_ref ct;
+        TemplateRef ct;
         if (name.is_token()) {
-            entity_index named = constraint_member_concept(from, name.token());
+            EntityIndex named = constraint_member_concept(from, name.token());
             if (named)
                 ct = concept_of(named);
         }
@@ -1204,7 +1197,7 @@ void semantic_analysis::specialization_atoms(uint32_t s,
 
 /* [temp.constr.order]: whether specialization s's constraints subsume t's
    and are not subsumed by them */
-bool semantic_analysis::more_constrained_specialization(uint32_t s, uint32_t t)
+bool SemanticAnalysis::more_constrained_specialization(uint32_t s, uint32_t t)
 {
     OwnedArray<uint64_t> a, b;
     specialization_atoms(s, a);
@@ -1233,15 +1226,13 @@ bool semantic_analysis::more_constrained_specialization(uint32_t s, uint32_t t)
  * one such parameter from the other ([temp.deduct.type]/9) is deducing
  * t's arguments from s's.
  */
-bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
-                                                      bool &unknown,
-                                                      OrderingDeduction &found)
+bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
+                                                     bool &unknown,
+                                                     OrderingDeduction &found)
 {
     OrderingScope deducing(ordering, found);
-    const FunctionTemplate ss =
-        function_templates[template_ref::from_number(s)];
-    const FunctionTemplate tt =
-        function_templates[template_ref::from_number(t)];
+    const FunctionTemplate ss = function_templates[TemplateRef::from_number(s)];
+    const FunctionTemplate tt = function_templates[TemplateRef::from_number(t)];
     if (ss.pattern_count != tt.pattern_count) {
         unknown = true;
         return false;
@@ -1354,7 +1345,7 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
 }
 
 /* a typename-specifier's type: T::type, enable_if_t<C>'s */
-bool semantic_analysis::dependent_member_type(qualified_type t) const
+bool SemanticAnalysis::dependent_member_type(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::Dependent &&

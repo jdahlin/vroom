@@ -20,7 +20,7 @@ namespace cplusplus
  * types or (possibly multi-dimensional) array thereof."  False also for what
  * has no rules here: a polymorphic class, a virtual base, a destructor.
  */
-bool semantic_analysis::structural_class(entity_index c) const
+bool SemanticAnalysis::structural_class(EntityIndex c) const
 {
     if (!require_complete(c))
         return false;
@@ -29,12 +29,12 @@ bool semantic_analysis::structural_class(entity_index c) const
         k.details().destructor ||
         literal_type(k.type) == constness::NotConstant)
         return false;
-    for (entity_index base_index : bases_of(k)) {
+    for (EntityIndex base_index : bases_of(k)) {
         const entity &b = entity_table[base_index];
         if (b.access != Access::Public || !structural_member_type(b.type))
             return false;
     }
-    for (entity_index member : members_of(k)) {
+    for (EntityIndex member : members_of(k)) {
         const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
@@ -45,7 +45,7 @@ bool semantic_analysis::structural_class(entity_index c) const
     return true;
 }
 
-bool semantic_analysis::structural_member_type(qualified_type t) const
+bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 {
     while (type_table[t.unqualified()].kind == type::Kind::array)
         t = type_table[t.unqualified()].operand;
@@ -63,12 +63,11 @@ bool semantic_analysis::structural_member_type(qualified_type t) const
  * which is evaluated, and the argument is the template parameter object of
  * its value.
  */
-analysis_result semantic_analysis::class_argument(SyntaxRef at,
-                                                  qualified_type to,
-                                                  SyntaxElement written,
-                                                  TemplateArgument &out)
+AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
+                                                SyntaxElement written,
+                                                TemplateArgument &out)
 {
-    qualified_type type = qualified_type::make(to.unqualified(), cv_none);
+    QualifiedType type = QualifiedType::make(to.unqualified(), cv_none);
     if (!structural_class(type_table[type.unqualified()].entity))
         return not_supported_because(
             at, "temp.param",
@@ -91,20 +90,20 @@ analysis_result semantic_analysis::class_argument(SyntaxRef at,
             at, "temp.arg.nontype",
             "a class argument the evaluator cannot evaluate");
     const ConstantValue result = state.objects[0].value;
-    token_index token = written.first_token();
+    TokenIndex token = written.first_token();
     if (written.is_token())
         token = written.token();
     uint32_t node = 0;
     {
         /* (the object is needed by every use of the specialization) */
-        scoped_value<uint32_t> evaluated(unevaluated, 0);
+        ScopedValue<uint32_t> evaluated(unevaluated, 0);
         node = parameter_object_node(state, type, result, token);
     }
     if (!node)
         return not_supported_because(
             at, "temp.arg.nontype",
             "a class argument with a subobject value of an unhandled kind");
-    entity_index object = template_parameter_object(type, node);
+    EntityIndex object = template_parameter_object(type, node);
     out.kind = TemplateArgument::KindT::value;
     out.type = type;
     out.value = object.index();
@@ -114,18 +113,18 @@ analysis_result semantic_analysis::class_argument(SyntaxRef at,
 /* the canonical initializer of a subobject of type type with the value v:
    0 for a value with no rules here */
 uint32_t
-semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
-                                         qualified_type type,
-                                         const ConstantValue &v, token_index at)
+SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
+                                        QualifiedType type,
+                                        const ConstantValue &v, TokenIndex at)
 {
     const struct type record = type_table[type.unqualified()];
     ExpressionMeaning m;
-    m.type = qualified_type::make(type.unqualified(), cv_none);
+    m.type = QualifiedType::make(type.unqualified(), cv_none);
     m.evaluation = constness::Constant;
     if (record.kind == type::Kind::ClassType ||
         record.kind == type::Kind::array) {
         OwnedArray<uint32_t> items;
-        entity_index active = 0;
+        EntityIndex active = 0;
         if (record.kind == type::Kind::array) {
             if (v.kind != ConstantValue::Kind::array)
                 return 0;
@@ -147,13 +146,13 @@ semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::ClassObject) {
-            entity_index c = record.entity;
+            EntityIndex c = record.entity;
             for (uint32_t i = 0; i < v.count; i++) {
-                entity_index member =
+                EntityIndex member =
                     class_members[entity_table[c].first_member + i];
                 if (!initializer_member(member))
                     continue;
-                qualified_type member_type = entity_table[member].type;
+                QualifiedType member_type = entity_table[member].type;
                 uint32_t item = parameter_object_node(
                     state, member_type, state.elements[v.first + i], at);
                 if (!item)
@@ -178,7 +177,7 @@ semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
             return 0;
-        entity_index target = v.designator;
+        EntityIndex target = v.designator;
         if (v.count) {
             if (v.first & element_place)
                 return 0;
@@ -215,7 +214,7 @@ semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
 
 /* [temp.type]/2: whether two canonical initializers of one type give
    template-argument-equivalent values */
-bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
+bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
 {
     const SemanticNode &x = semantics[a];
     const SemanticNode &y = semantics[b];
@@ -244,16 +243,15 @@ bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
 
 /* [temp.param]/8: "All such template parameters in the program of the same
    type with the same value denote the same template parameter object" */
-entity_index semantic_analysis::template_parameter_object(qualified_type type,
-                                                          uint32_t node)
+EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
+                                                        uint32_t node)
 {
-    qualified_type constant =
-        qualified_type::make(type.unqualified(), cv_const);
-    for (entity_index e : parameter_objects)
+    QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
+    for (EntityIndex e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    entity_index e = entity_table.make(entity::Kind::variable, 0, 0);
+    EntityIndex e = entity_table.make(entity::Kind::variable, 0, 0);
     entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;
@@ -270,7 +268,7 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
 
 /* [basic.link]/4: whether a value names an object or function no other
    translation unit can name */
-bool semantic_analysis::names_internal_object(uint32_t node) const
+bool SemanticAnalysis::names_internal_object(uint32_t node) const
 {
     const SemanticNode &x = semantics[node];
     if (x.kind == SemanticNode::Kind::initializer_list) {
@@ -285,13 +283,13 @@ bool semantic_analysis::names_internal_object(uint32_t node) const
     if (x.kind != SemanticNode::Kind::entity &&
         x.kind != SemanticNode::Kind::member_pointer)
         return false;
-    entity_index named = entity_index_in(x.a);
+    EntityIndex named = entity_index_in(x.a);
     return entity_table[named].linkage_of_name == entity::Linkage::Internal ||
            unit_local(named);
 }
 
 /* whether the integer or enumeration type t is signed */
-bool semantic_analysis::signed_literal(qualified_type t) const
+bool SemanticAnalysis::signed_literal(QualifiedType t) const
 {
     FundamentalType f = evaluated_type(t);
     return f != FundamentalType::none &&
@@ -300,10 +298,10 @@ bool semantic_analysis::signed_literal(qualified_type t) const
 
 /* whether the i-th argument of the specialization e (the element'th of a
    pack) is a template parameter object, object */
-bool semantic_analysis::specialization_parameter_object(entity_index e,
-                                                        uint32_t i,
-                                                        entity_index &object,
-                                                        uint32_t element) const
+bool SemanticAnalysis::specialization_parameter_object(EntityIndex e,
+                                                       uint32_t i,
+                                                       EntityIndex &object,
+                                                       uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     object = 0;

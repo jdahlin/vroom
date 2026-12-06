@@ -26,11 +26,11 @@ namespace cplusplus
  * to T'"; the object is "copy-initialized from the operand".  Not
  * analysed: [except.throw]/5's check of the destructor.
  */
-analysis_result semantic_analysis::throw_expression(ThrowExpression n,
-                                                    ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
+                                                  ExpressionMeaning &m)
 {
     uint32_t initialization = 0;
-    qualified_type object;
+    QualifiedType object;
     if (n.size() > 1) {
         ExpressionMeaning operand;
         VTRY(r, expression(n[1], operand));
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
             /* [class.copy.elision]/3: "An implicitly movable entity ... If the expression in a throw-expression
                is an id-expression that names an implicitly movable entity ... overload resolution to select the
                constructor for the copy is first performed as if the expression were an rvalue" */
-            entity_index movable = implicitly_movable(n[1]);
+            EntityIndex movable = implicitly_movable(n[1]);
             if (movable && movable.index() >= try_entities &&
                 operand.category == ValueCategory::Lvalue &&
                 operand.type.unqualified() == object.unqualified() &&
@@ -67,7 +67,7 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         /* the object's memory, which the initialization is of */
         ExpressionMeaning pointer;
         pointer.type =
-            qualified_type::make(type_table.pointer_to(object), cv_none);
+            QualifiedType::make(type_table.pointer_to(object), cv_none);
         pointer.category = ValueCategory::Prvalue;
         pointer.evaluation = constness::NotConstant;
         pointer.node = expression_node(SemanticNode::Kind::allocated, pointer,
@@ -99,8 +99,8 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         initialization = value.node;
     }
     m = ExpressionMeaning();
-    m.type = qualified_type::make(
-        type_table.fundamental(FundamentalType::void_), cv_none);
+    m.type = QualifiedType::make(type_table.fundamental(FundamentalType::void_),
+                                 cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::throw_exception, m,
@@ -108,7 +108,7 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
     semantics[m.node].computation = object;
     if (n.size() > 1)
         semantics[m.node].value = 1;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

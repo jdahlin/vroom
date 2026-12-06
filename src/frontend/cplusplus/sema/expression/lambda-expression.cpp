@@ -65,7 +65,7 @@
 namespace cplusplus
 {
 
-semantic_analysis::LambdaContext *semantic_analysis::current_lambda()
+SemanticAnalysis::LambdaContext *SemanticAnalysis::current_lambda()
 {
     if (lambdas.empty() || !function_state.active ||
         function_state.function != lambdas.back().call)
@@ -82,8 +82,8 @@ semantic_analysis::LambdaContext *semantic_analysis::current_lambda()
  * class scope, or namespace scope that contains the corresponding
  * lambda-expression."
  */
-analysis_result semantic_analysis::lambda_expression(LambdaExpression n,
-                                                     ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::lambda_expression(LambdaExpression n,
+                                                   ExpressionMeaning &m)
 {
     /* [expr.prim.lambda.closure]/1 (C++20): a lambda-expression may be in
        an unevaluated operand; its compound-statement is no unevaluated
@@ -94,14 +94,14 @@ analysis_result semantic_analysis::lambda_expression(LambdaExpression n,
         !tokens.files.behavior.has(LanguageFeature::unevaluated_lambdas))
         return ill_formed(n, "lambda expression in an unevaluated operand",
                           "expr.prim.lambda");
-    scoped_value evaluated(unevaluated, 0u);
-    scoped_value evaluated_operator(unevaluated_operator, 0u);
+    ScopedValue evaluated(unevaluated, 0u);
+    ScopedValue evaluated_operator(unevaluated_operator, 0u);
     return lambda_expression_analysed(n, m);
 }
 
-analysis_result
-semantic_analysis::lambda_expression_analysed(LambdaExpression n,
-                                              ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
+                                             ExpressionMeaning &m)
 {
     /* a lambda in a default argument or member initializer or while a
        candidate template is substituted; outside a function body only at
@@ -135,28 +135,28 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     bool has_placeholder = false;
     for (uint32_t i = 1; i + 1 < n.size(); i++) {
         SyntaxElement x = n[i];
-        if (x.is(syntax_kind::lambda_declarator) && !declarator)
+        if (x.is(SyntaxKind::lambda_declarator) && !declarator)
             declarator = x;
-        else if (x.is(syntax_kind::template_parameter_list,
-                      syntax_kind::type_parameter,
-                      syntax_kind::parameter_declaration))
+        else if (x.is(SyntaxKind::template_parameter_list,
+                      SyntaxKind::type_parameter,
+                      SyntaxKind::parameter_declaration))
             /* (a list of one template-parameter is that parameter) */
             template_list = x;
-        else if (x.is(syntax_kind::gnu_attribute_specifier)) {
+        else if (x.is(SyntaxKind::gnu_attribute_specifier)) {
             /* [ext:clang_lambda_attributes] P2173R1: before the
                lambda-declarator, as the ones after the parameters */
-            analysis_result a = lambda_gnu_attributes(x);
-            if (a != analysis_result::WellFormed)
+            AnalysisResult a = lambda_gnu_attributes(x);
+            if (a != AnalysisResult::WellFormed)
                 return a;
-        } else if (!x.is_token() && !x.is(syntax_kind::requires_clause,
-                                          syntax_kind::attribute_specifier_seq,
-                                          syntax_kind::attribute_specifier))
+        } else if (!x.is_token() && !x.is(SyntaxKind::requires_clause,
+                                          SyntaxKind::attribute_specifier_seq,
+                                          SyntaxKind::attribute_specifier))
             return not_supported_because(
                 n, "expr.prim.lambda",
                 "an unhandled part in a lambda-expression");
     }
     if (declarator &&
-        !declarator[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        !declarator[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         /* P1102R2: its specifiers and trailing-return-type are read after
            the ')' of the parameters */
         return not_supported_because(n, "expr.prim.lambda",
@@ -179,7 +179,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         /* a requires-clause after the parameters: a generic lambda's,
            (lambda_constraint) */
         if (!template_list && !has_placeholder &&
-            declarator[declarator.size() - 1].is(syntax_kind::requires_clause))
+            declarator[declarator.size() - 1].is(SyntaxKind::requires_clause))
             return not_supported_because(
                 n, "temp.constr",
                 "a trailing requires-clause on a non-generic lambda");
@@ -196,14 +196,14 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         l.enclosing_this = outer->enclosing_this;
         for (size_t i = outer->first_capture; i < lambda_captures.size(); i++)
             if (lambda_captures[i].star_this) {
-                qualified_type object =
+                QualifiedType object =
                     type_table[outer->enclosing_this.unqualified()].operand;
                 Qualifiers cv = object.cv();
                 if (!outer->mutable_)
                     cv |= cv_const;
-                l.enclosing_this = qualified_type::make(
+                l.enclosing_this = QualifiedType::make(
                     type_table.pointer_to(
-                        qualified_type::make(object.unqualified(), cv)),
+                        QualifiedType::make(object.unqualified(), cv)),
                     cv_none);
             }
     } else if (function_state.this_entity) {
@@ -211,8 +211,8 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     }
 
     /* the closure type, a local class with no name */
-    entity_index scope = current_scope;
-    entity_index member = 0;
+    EntityIndex scope = current_scope;
+    EntityIndex member = 0;
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
     uint32_t default_parameter = 0;
@@ -225,7 +225,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         !current_lambda() &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
             entity::Kind::ClassType) {
-        entity_index outermost = current_scope;
+        EntityIndex outermost = current_scope;
         while (outermost &&
                entity_table[outermost].kind == entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
@@ -247,7 +247,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         scope = defining_class;
     }
     /* the key of the closures kept: the member's, or a deduction's */
-    entity_index kept_key = member;
+    EntityIndex kept_key = member;
     if (!kept_key)
         kept_key = closure_reuse;
     if (kept_key)
@@ -259,7 +259,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    entity_index c = entity_table.make(entity::Kind::ClassType, 0, scope);
+    EntityIndex c = entity_table.make(entity::Kind::ClassType, 0, scope);
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
@@ -268,7 +268,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         entity_table.set(entity_table[c],
                          &EntityDetails::default_argument_definition,
                          default_argument_closure_context(scope));
-    entity_table[c].type = qualified_type::make(
+    entity_table[c].type = QualifiedType::make(
         type_table.of_entity(type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
@@ -283,8 +283,8 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     entity_table.add_declaration(c, n);
     l.closure = c;
     l.first_capture = static_cast<uint32_t>(lambda_captures.size());
-    analysis_result r = lambda_introducer(n.lambda_introducer(), l);
-    if (r != analysis_result::WellFormed) {
+    AnalysisResult r = lambda_introducer(n.lambda_introducer(), l);
+    if (r != AnalysisResult::WellFormed) {
         lambda_captures.resize(l.first_capture);
         entity_table[c].kind = entity::Kind::none;
         note_held(c);
@@ -292,16 +292,16 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     }
     bool has_capture = n.lambda_introducer().size() > 2;
 
-    qualified_type type;
+    QualifiedType type;
     OwnedArray<ParameterMeaning> parameters;
     bool generic = template_list || has_placeholder;
     if (generic)
         r = generic_lambda(n, template_list, declarator, l, has_capture, m);
     else
         r = lambda_call_type(n, declarator, l, type, parameters);
-    if (r == analysis_result::WellFormed && generic && l.capture_ill_formed)
-        r = analysis_result::IllFormed;
-    if (generic && kept_key && r == analysis_result::WellFormed) {
+    if (r == AnalysisResult::WellFormed && generic && l.capture_ill_formed)
+        r = AnalysisResult::IllFormed;
+    if (generic && kept_key && r == AnalysisResult::WellFormed) {
         /* a generic lambda among a deduction's arguments is one closure for
            the deduction and the initialization too */
         MemberClosure k;
@@ -324,7 +324,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     /* (a generic lambda's captures left the shared list in generic_lambda,
        before its closure object named what an enclosing lambda captures
        now: those stay) */
-    if (r != analysis_result::WellFormed) {
+    if (r != AnalysisResult::WellFormed) {
         if (lambda_captures.size() > l.first_capture)
             lambda_captures.resize(l.first_capture);
         entity_table[c].kind = entity::Kind::none;
@@ -342,9 +342,8 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
        operator or operator template is declared const
        ([class.mfct.non-static]) if and only if the lambda-expression's
        parameter-declaration-clause is not followed by mutable." */
-    uint32_t call_name =
-        operator_name(preprocessing_op_or_punc::LEFT_PARENTHESIS);
-    entity_index f = entity_table.make(entity::Kind::Function, call_name, c);
+    uint32_t call_name = operator_name(PreprocessingOpOrPunc::LEFT_PARENTHESIS);
+    EntityIndex f = entity_table.make(entity::Kind::Function, call_name, c);
     entity_table[f].type = type;
     entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
@@ -356,7 +355,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     entity_table[f].defined = true;
     entity_table[f].operator_function = true;
     entity_table.set(entity_table[f], &EntityDetails::implemented,
-                     preprocessing_op_or_punc::LEFT_PARENTHESIS);
+                     PreprocessingOpOrPunc::LEFT_PARENTHESIS);
     entity_table[f].placeholder_return =
         contains_placeholder(type_table[type.unqualified()].operand);
     entity_table.add_declaration(f, n);
@@ -364,7 +363,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     entity_table.set(entity_table[c], &EntityDetails::call_operator, f);
     l.call = f;
     r = lambda_default_arguments(n, f, parameters);
-    if (r != analysis_result::WellFormed) {
+    if (r != AnalysisResult::WellFormed) {
         entity_table[c].kind = entity::Kind::none;
         note_held(c);
         lambda_captures.resize(l.first_capture);
@@ -373,9 +372,9 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
 
     OwnedArray<CaptureRecord> captures;
     r = lambda_body(n, body, l, parameters, captures);
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         r = closure_class(c, n, has_capture);
-    if (r != analysis_result::WellFormed) {
+    if (r != AnalysisResult::WellFormed) {
         entity_table[c].kind = entity::Kind::none;
         note_held(c);
         entity_table.set(entity_table[c], &EntityDetails::size, 0);
@@ -400,8 +399,8 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
  * function call operator f.  One that names a local entity or this is not
  * analysed here (/8, [dcl.fct.default]/9: mostly ill-formed).
  */
-analysis_result semantic_analysis::lambda_default_arguments(
-    SyntaxRef n, entity_index f, const OwnedArray<ParameterMeaning> &list)
+AnalysisResult SemanticAnalysis::lambda_default_arguments(
+    SyntaxRef n, EntityIndex f, const OwnedArray<ParameterMeaning> &list)
 {
     bool any = false;
     for (const ParameterMeaning &p : list) {
@@ -409,23 +408,23 @@ analysis_result semantic_analysis::lambda_default_arguments(
             continue;
         any = true;
         SyntaxRef clause = node_of(p.default_argument);
-        token_index first = clause.first_token();
-        token_index end = clause.end_token();
+        TokenIndex first = clause.first_token();
+        TokenIndex end = clause.end_token();
         if (p.default_argument.is_token()) {
             first = p.default_argument.token();
             end = first + 1;
         }
-        for (token_index t = first; t < end; t++) {
+        for (TokenIndex t = first; t < end; t++) {
             /* (the name of a lambda in it, in a specialization, is not
                clang's yet) */
             if (instantiation_depth &&
-                is_operator(tokens[t], preprocessing_op_or_punc::LEFT_BRACKET))
+                is_operator(tokens[t], PreprocessingOpOrPunc::LEFT_BRACKET))
                 return not_supported_because(
                     n, "dcl.fct.default",
                     "a lambda's default argument with a lambda or a "
                     "subscript in a template's specialization");
             if (tokens[t].kind == TokenKind::keyword &&
-                syntax_parser.keyword_of(tokens[t]) == standard_keyword::this_)
+                syntax_parser.keyword_of(tokens[t]) == StandardKeyword::this_)
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming this");
@@ -452,22 +451,22 @@ analysis_result semantic_analysis::lambda_default_arguments(
         }
     }
     if (!any)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     OwnedArray<ParameterMeaning> saved =
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
     function_parameters.clear();
     for (const ParameterMeaning &p : list)
         function_parameters.append(p);
-    analysis_result r = default_arguments(n, f, entity::Kind::Function, true);
+    AnalysisResult r = default_arguments(n, f, entity::Kind::Function, true);
     function_parameters = static_cast<OwnedArray<ParameterMeaning> &&>(saved);
     return r;
 }
 
 /* whether an identifier of part is the name of an init-capture of l */
-bool semantic_analysis::names_init_capture(SyntaxElement part,
-                                           const LambdaContext &l) const
+bool SemanticAnalysis::names_init_capture(SyntaxElement part,
+                                          const LambdaContext &l) const
 {
-    for (token_index t = part.first_token(); t < part.end_token(); t++) {
+    for (TokenIndex t = part.first_token(); t < part.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
@@ -487,11 +486,11 @@ bool semantic_analysis::names_init_capture(SyntaxElement part,
 
 /* [ext:gnu_attributes] always_inline, noinline and the like on a lambda: no
    effect on the closure type */
-analysis_result semantic_analysis::lambda_gnu_attributes(SyntaxRef part)
+AnalysisResult SemanticAnalysis::lambda_gnu_attributes(SyntaxRef part)
 {
     gnu_attributes g;
-    analysis_result a = gnu_attribute_specifier(part, g);
-    if (a != analysis_result::WellFormed)
+    AnalysisResult a = gnu_attribute_specifier(part, g);
+    if (a != AnalysisResult::WellFormed)
         return a;
     GnuFlags flags = g.flags;
     if (g.aligned)
@@ -504,10 +503,10 @@ analysis_result semantic_analysis::lambda_gnu_attributes(SyntaxRef part)
  * lambda-declarator d of lambda-expression n (0: none), in the current
  * scope: a generic lambda's template-parameters' or a specialization's.
  */
-analysis_result
-semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
-                                    qualified_type &type,
-                                    OwnedArray<ParameterMeaning> &parameters)
+AnalysisResult
+SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
+                                   QualifiedType &type,
+                                   OwnedArray<ParameterMeaning> &parameters)
 {
     /* [expr.prim.lambda]/4: "If a lambda-expression does not include a
        lambda-declarator, it is as if the lambda-declarator were ().  The
@@ -522,15 +521,15 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     saved.function_cv = function_cv;
     saved.function_ref = function_ref;
     function_empty_pack = 0;
-    analysis_result r = analysis_result::WellFormed;
-    qualified_type returns = placeholder_type(false);
+    AnalysisResult r = AnalysisResult::WellFormed;
+    QualifiedType returns = placeholder_type(false);
     type = returns;
     if (d) {
         bool closed = false;
-        for (uint32_t i = 0; i < d.size() && r == analysis_result::WellFormed;
+        for (uint32_t i = 0; i < d.size() && r == AnalysisResult::WellFormed;
              i++) {
             SyntaxElement part = d[i];
-            if (part.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            if (part.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                 closed = true;
                 continue;
             }
@@ -541,7 +540,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                compound-statement, clang finds it in the declarator too
                [impl.clang]; the specifier is analysed in a scope that does
                not have it, so it is refused here, not taken as undeclared */
-            if (part.is(syntax_kind::noexcept_specifier) &&
+            if (part.is(SyntaxKind::noexcept_specifier) &&
                 names_init_capture(part, l)) {
                 r = not_supported_because(n, "expr.prim.lambda.capture",
                                           "an init-capture named in the "
@@ -549,25 +548,25 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 continue;
             }
             OwnedArray<SyntaxElement> specifiers;
-            if (part.is(syntax_kind::decl_specifier_seq)) {
+            if (part.is(SyntaxKind::decl_specifier_seq)) {
                 for (auto child : part.elements())
                     specifiers.append(child);
-            } else if (part.is(syntax_kind::gnu_attribute_specifier)) {
+            } else if (part.is(SyntaxKind::gnu_attribute_specifier)) {
                 /* [ext:gnu_attributes] always_inline and the like: no
                    effect on the closure type */
-                analysis_result a = lambda_gnu_attributes(part);
-                if (a != analysis_result::WellFormed)
+                AnalysisResult a = lambda_gnu_attributes(part);
+                if (a != AnalysisResult::WellFormed)
                     r = a;
             } else if (part.is_token()) {
                 specifiers.append(part);
             }
             for (SyntaxElement sp : specifiers) {
-                standard_keyword kw = standard_keyword::None;
+                StandardKeyword kw = StandardKeyword::None;
                 if (sp.is_token())
                     kw = sp.keyword();
-                if (kw == standard_keyword::mutable_)
+                if (kw == StandardKeyword::mutable_)
                     l.mutable_ = true;
-                else if (kw == standard_keyword::static_)
+                else if (kw == StandardKeyword::static_)
                 /* [ext:clang_later_edition_features] P1169R4 (C++23): the
                        function call operator is a static member function */
                 {
@@ -580,7 +579,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                                        "a static lambda has no captures and "
                                        "is not mutable",
                                        "expr.prim.lambda");
-                } else if (kw == standard_keyword::constexpr_)
+                } else if (kw == StandardKeyword::constexpr_)
                     /* [expr.prim.lambda.closure]/4: "The function call
                        operator or any given operator template
                        specialization is a constexpr function if either the
@@ -589,7 +588,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                        constexpr or consteval, or it satisfies the
                        requirements for a constexpr function" */
                     l.constexpr_ = true;
-                else if (kw == standard_keyword::consteval_) {
+                else if (kw == StandardKeyword::consteval_) {
                     /* [dcl.constexpr]/2: consteval implies constexpr; an
                        immediate function ([expr.const]/13) */
                     l.constexpr_ = true;
@@ -600,8 +599,8 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                         "a lambda specifier that has no rules");
                 }
             }
-            if (part.is(syntax_kind::trailing_return_type)) {
-                if (part.size() != 2 || !part[1].is(syntax_kind::type_id)) {
+            if (part.is(SyntaxKind::trailing_return_type)) {
+                if (part.size() != 2 || !part[1].is(SyntaxKind::type_id)) {
                     r = not_supported_because(
                         n, "dcl.fct",
                         "a lambda trailing return type that is not -> type-id");
@@ -616,7 +615,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                     r = not_supported_because(n, "expr.prim.lambda.capture",
                                               "an init-capture named in the "
                                               "trailing-return-type");
-                if (r != analysis_result::WellFormed)
+                if (r != AnalysisResult::WellFormed)
                     continue;
                 /* (names in it have the types of the members that would
                    capture them; those in the parameters do not) */
@@ -627,10 +626,10 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 /* [basic.scope.param]/1: the lambda-declarator's
                    parameters are in scope in the trailing-return-type:
                    their types first (analysed again below) */
-                entity_index outer = current_scope;
-                qualified_type probe = placeholder_type(false);
+                EntityIndex outer = current_scope;
+                QualifiedType probe = placeholder_type(false);
                 r = function(d, probe);
-                if (r == analysis_result::WellFormed) {
+                if (r == AnalysisResult::WellFormed) {
                     open_parameter_scope();
                     /* [dcl.spec.auto]/3: -> auto, -> decltype(auto) */
                     /* (not from C++23, whose implicit move of a returned
@@ -645,7 +644,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 if (declared_view_used)
                     expressions.resize(claims_before);
                 declaring_lambda = outer_declaring;
-                if (r == analysis_result::WellFormed && abstract_class(returns))
+                if (r == AnalysisResult::WellFormed && abstract_class(returns))
                     r = not_supported_because(
                         n, "class.abstract",
                         "a lambda returning an abstract class");
@@ -653,10 +652,10 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
         }
         type = returns;
         in_member_declarator = false;
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             r = function(d, type);
     } else {
-        type = qualified_type::make(
+        type = QualifiedType::make(
             type_table.function(returns, {}, false, false), cv_none);
     }
     parameters =
@@ -669,7 +668,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     function_cv = saved.function_cv;
     function_ref = saved.function_ref;
     for (const ParameterMeaning &parameter : parameters) {
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             break;
         /* [expr.prim.lambda.capture]/5: "If an identifier in a
            simple-capture appears as the declarator-id of a parameter of the
@@ -695,11 +694,10 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
  * operator l.call's body ([expr.prim.lambda.closure]/12), with its
  * parameters; the captures it made appended to captures.
  */
-analysis_result
-semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
-                               LambdaContext &l,
-                               OwnedArray<ParameterMeaning> &parameters,
-                               OwnedArray<CaptureRecord> &captures)
+AnalysisResult
+SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
+                              OwnedArray<ParameterMeaning> &parameters,
+                              OwnedArray<CaptureRecord> &captures)
 {
     /* the compound-statement, the function call operator's body
        ([expr.prim.lambda.closure]/12) */
@@ -707,8 +705,8 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     saved.function = std::move(function_state);
     function_state = FunctionContext();
     saved.block_variables =
-        static_cast<OwnedArray<entity_index> &&>(block_variables);
-    block_variables = OwnedArray<entity_index>();
+        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
+    block_variables = OwnedArray<EntityIndex>();
     saved.scope = current_scope;
     saved.last_declared = last_declared;
     saved.declaration = current_declaration;
@@ -718,7 +716,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     saved.placeholder_group = placeholder_group;
     saved.deducing_variable = deducing_variable;
     saved.in_condition = in_condition;
-    declaration_deduced = qualified_type();
+    declaration_deduced = QualifiedType();
     placeholder_group = false;
     deducing_variable = 0;
     in_condition = false;
@@ -738,11 +736,11 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
        body is the program's, not a deduction failure (as
        define_class_outside) */
     unsigned outer_substituting = substituting;
-    analysis_result r = with_value(
+    AnalysisResult r = with_value(
         substituting, 0, [&] { return analyse_function_body(n, body); });
-    if (outer_substituting && r == analysis_result::IllFormed)
+    if (outer_substituting && r == AnalysisResult::IllFormed)
         definition_failures++;
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         r = resolve_pending_uses(lambdas.back());
     else
         pending_uses.resize(0);
@@ -757,7 +755,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
         static_cast<OwnedArray<ParameterMeaning> &&>(saved.parameters);
     function_state = std::move(saved.function);
     block_variables =
-        static_cast<OwnedArray<entity_index> &&>(saved.block_variables);
+        static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
     current_scope = saved.scope;
     last_declared = saved.last_declared;
     current_declaration = saved.declaration;
@@ -788,17 +786,17 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
  * made here (implicit_captures), none by an instantiation's body: they
  * would change the closure type after its use.
  */
-analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
-                                                  SyntaxRef declarator,
-                                                  LambdaContext &l,
-                                                  bool has_capture,
-                                                  ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
+                                                SyntaxRef declarator,
+                                                LambdaContext &l,
+                                                bool has_capture,
+                                                ExpressionMeaning &m)
 {
-    entity_index c = l.closure;
+    EntityIndex c = l.closure;
     OwnedArray<SyntaxElement> list_items;
     if (!list)
         ;
-    else if (list.is(syntax_kind::template_parameter_list))
+    else if (list.is(SyntaxKind::template_parameter_list))
         for (uint32_t i = 0; i < list.size(); i++)
             list_items.append(list[i]);
     else
@@ -820,20 +818,20 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     VTRY(valid, validate_template_parameters(n, parameters, true, true, true));
     uint32_t clauses = 0;
     for (uint32_t i = 1; i + 1 < n.size(); i++)
-        clauses += n[i].is(syntax_kind::requires_clause);
+        clauses += n[i].is(SyntaxKind::requires_clause);
     if (clauses && declarator &&
-        declarator[declarator.size() - 1].is(syntax_kind::requires_clause))
+        declarator[declarator.size() - 1].is(SyntaxKind::requires_clause))
         return not_supported_because(
             n, "temp.constr",
             "requires-clauses both after the template head and the declarator");
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
+    EntityIndex scope = 0;
     VTRY(r, template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the template's declarator, in the template-parameters' scope; what
        it records for claims is the template's, which clang has none of */
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    qualified_type type;
+    QualifiedType type;
     OwnedArray<ParameterMeaning> call_parameters;
     r = with_value(current_scope, scope, [&] {
         return lambda_call_type(n, declarator, l, type, call_parameters);
@@ -852,36 +850,35 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     /* (a lambda in one may capture what a default argument may not
        name, [dcl.fct.default]/9: not analysed) */
     for (const ParameterMeaning &x : call_parameters) {
-        if (r != analysis_result::WellFormed || !x.default_argument ||
+        if (r != AnalysisResult::WellFormed || !x.default_argument ||
             x.default_argument.is_token())
             continue;
         SyntaxRef clause = node_of(x.default_argument);
-        for (token_index t = clause.first_token(); t < clause.end_token(); t++)
-            if (is_operator(tokens[t], preprocessing_op_or_punc::LEFT_BRACKET))
+        for (TokenIndex t = clause.first_token(); t < clause.end_token(); t++)
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::LEFT_BRACKET))
                 r = not_supported_because(
                     n, "dcl.fct.default",
                     "a generic lambda's default argument with a [");
     }
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     /* the body is analysed once per specialization, after the closure
        type is complete: the captures a capture-default makes are those
        of the names the body has (implicit_captures) */
-    if (r == analysis_result::WellFormed)
+    if (r == AnalysisResult::WellFormed)
         r = implicit_captures(n, l, call_parameters);
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
-    uint32_t call_name =
-        operator_name(preprocessing_op_or_punc::LEFT_PARENTHESIS);
+    uint32_t call_name = operator_name(PreprocessingOpOrPunc::LEFT_PARENTHESIS);
     FunctionTemplate record =
         new_template(call_name, c, n, index, first,
                      static_cast<uint32_t>(parameters.size()));
     record.definition = n;
     record.declarator = n;
     record.default_arguments = defaults;
-    entity_index t = record.entity;
+    EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = true;
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
@@ -894,7 +891,7 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     entity_table[t].immediate = l.immediate;
     entity_table[t].operator_function = true;
     entity_table.set(entity_table[t], &EntityDetails::implemented,
-                     preprocessing_op_or_punc::LEFT_PARENTHESIS);
+                     PreprocessingOpOrPunc::LEFT_PARENTHESIS);
     hold_template_name(record, call_name, c);
     entity_table.set(entity_table[c], &EntityDetails::call_operator, t);
     OwnedArray<CaptureRecord> captures;
@@ -926,15 +923,15 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
  * refuses both), or none
  */
 SyntaxElement
-semantic_analysis::lambda_constraint(SyntaxRef n,
-                                     Optional<bool &> trailing) const
+SemanticAnalysis::lambda_constraint(SyntaxRef n,
+                                    Optional<bool &> trailing) const
 {
     for (uint32_t i = 1; i + 1 < n.size(); i++) {
         SyntaxElement c = n[i];
-        bool in_declarator = c.is(syntax_kind::lambda_declarator);
+        bool in_declarator = c.is(SyntaxKind::lambda_declarator);
         if (in_declarator)
             c = c[c.size() - 1];
-        if (!c.is(syntax_kind::requires_clause) || c.size() != 2)
+        if (!c.is(SyntaxKind::requires_clause) || c.size() != 2)
             continue;
         if (trailing)
             trailing.value() = in_declarator;
@@ -945,11 +942,11 @@ semantic_analysis::lambda_constraint(SyntaxRef n,
 
 /* the invented template-parameters ([expr.prim.lambda.closure]/3) of
    lambda-expression n: one for each generic parameter type placeholder */
-uint32_t semantic_analysis::invented_parameter_count(SyntaxRef n) const
+uint32_t SemanticAnalysis::invented_parameter_count(SyntaxRef n) const
 {
     OwnedArray<SyntaxRef> placeholders;
     for (uint32_t i = 1; i + 1 < n.size(); i++)
-        if (n[i].is(syntax_kind::lambda_declarator))
+        if (n[i].is(SyntaxKind::lambda_declarator))
             abbreviated_clause(n[i], placeholders);
     return static_cast<uint32_t>(placeholders.size());
 }
@@ -960,12 +957,12 @@ uint32_t semantic_analysis::invented_parameter_count(SyntaxRef n) const
  * template-parameters' names are the arguments; with body, its
  * compound-statement too, as specialization's body.
  */
-analysis_result semantic_analysis::lambda_specialization(
-    SyntaxRef n, bool body, qualified_type &type, entity_index specialization)
+AnalysisResult SemanticAnalysis::lambda_specialization(
+    SyntaxRef n, bool body, QualifiedType &type, EntityIndex specialization)
 {
     SyntaxRef declarator = 0;
     for (uint32_t i = 1; i + 1 < n.size(); i++)
-        if (n[i].is(syntax_kind::lambda_declarator))
+        if (n[i].is(SyntaxKind::lambda_declarator))
             declarator = n[i];
     LambdaContext l;
     l.at = n;
@@ -991,13 +988,13 @@ analysis_result semantic_analysis::lambda_specialization(
         }
     l.sealed = true;
     OwnedArray<ParameterMeaning> parameters;
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
-        scoped_value<qualified_type> enclosing(specializing_lambda_this,
-                                               l.enclosing_this);
+        ScopedValue<QualifiedType> enclosing(specializing_lambda_this,
+                                             l.enclosing_this);
         r = lambda_call_type(n, declarator, l, type, parameters);
     }
-    if (r != analysis_result::WellFormed || !body) {
+    if (r != AnalysisResult::WellFormed || !body) {
         lambda_captures.resize(l.first_capture);
         /* (the declaration's parameters, whose default arguments the
            caller analyses for the specialization) */
@@ -1009,7 +1006,7 @@ analysis_result semantic_analysis::lambda_specialization(
     OwnedArray<CaptureRecord> captures;
     r = lambda_body(n, n[n.size() - 1], l, parameters, captures);
     /* (lambda_body took the captures off lambda_captures) */
-    if (r == analysis_result::WellFormed && captures.size() != made)
+    if (r == AnalysisResult::WellFormed && captures.size() != made)
         return not_supported_because(
             n, "expr.prim.lambda.capture",
             "a lambda that gained captures when its body was analysed again");

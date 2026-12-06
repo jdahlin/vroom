@@ -40,11 +40,11 @@
 #ifndef VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 #define VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 
-class declarator_claims
+class DeclaratorClaims
 {
   public:
-    declarator_claims(const SyntaxTree &tree, TokenStream &tokens,
-                      const Parser &p, common::Buffer *out)
+    DeclaratorClaims(const SyntaxTree &tree, TokenStream &tokens,
+                     const Parser &p, common::Buffer *out)
         : tree(tree), tokens(tokens), p(p), out(out)
     {
     }
@@ -84,7 +84,7 @@ class declarator_claims
     /* what [dcl.meaning] finds in a declarator */
     struct Declared {
         bool has_id = false;
-        token_index id_first = 0, id_end = 0;
+        TokenIndex id_first = 0, id_end = 0;
         Outermost last = Outermost::None;
     };
 
@@ -92,7 +92,7 @@ class declarator_claims
        the expressions the claim repeats as they are written */
     OwnedArray<uint32_t> parameter_names, mentioned_names;
 
-    bool is_operator_token(SyntaxElement c, preprocessing_op_or_punc op) const
+    bool is_operator_token(SyntaxElement c, PreprocessingOpOrPunc op) const
     {
         if (!c.is_token())
             return false;
@@ -107,7 +107,7 @@ class declarator_claims
     bool has_lambda(SyntaxRef n) const
     {
         auto node = n;
-        if (node.is(syntax_kind::lambda_expression))
+        if (node.is(SyntaxKind::lambda_expression))
             return true;
         for (auto c : node.elements()) {
             if (!c.is_token() && has_lambda(c))
@@ -116,16 +116,16 @@ class declarator_claims
         return false;
     }
 
-    bool is_kind(SyntaxElement c, syntax_kind kind) const
+    bool is_kind(SyntaxElement c, SyntaxKind kind) const
     {
         return c.is(kind);
     }
 
     bool is_attribute(SyntaxElement c) const
     {
-        return is_kind(c, syntax_kind::attribute_specifier) ||
-               is_kind(c, syntax_kind::attribute_specifier_seq) ||
-               is_kind(c, syntax_kind::alignment_specifier);
+        return is_kind(c, SyntaxKind::attribute_specifier) ||
+               is_kind(c, SyntaxKind::attribute_specifier_seq) ||
+               is_kind(c, SyntaxKind::alignment_specifier);
     }
 
     /* type = before type after */
@@ -140,9 +140,9 @@ class declarator_claims
     }
 
     /* the tokens [first, end) as written, and the identifiers among them */
-    void verbatim(token_index first, token_index end, common::Buffer *to)
+    void verbatim(TokenIndex first, TokenIndex end, common::Buffer *to)
     {
-        for (token_index t = first; t < end; t++) {
+        for (TokenIndex t = first; t < end; t++) {
             if (t > first)
                 common::buffer_append(to, " ", 1);
             tokens.spelling(t, to);
@@ -176,7 +176,7 @@ class declarator_claims
                 if (t.kind == TokenKind::Identifier) {
                     /* a template-name alone: a deduced class type, whose
                        type the claim cannot say */
-                    for (token_index n : tree.template_names_as_types)
+                    for (TokenIndex n : tree.template_names_as_types)
                         if (n == c.token())
                             return false;
                     /* a type-name */
@@ -185,62 +185,62 @@ class declarator_claims
                     continue;
                 }
                 switch (p.keyword_of(t)) {
-                case standard_keyword::const_:
+                case StandardKeyword::const_:
                     const_++;
                     break;
-                case standard_keyword::volatile_:
+                case StandardKeyword::volatile_:
                     volatile_++;
                     break;
-                case standard_keyword::signed_:
+                case StandardKeyword::signed_:
                     signed_++;
                     break;
-                case standard_keyword::unsigned_:
+                case StandardKeyword::unsigned_:
                     unsigned_++;
                     break;
-                case standard_keyword::short_:
+                case StandardKeyword::short_:
                     short_++;
                     break;
-                case standard_keyword::long_:
+                case StandardKeyword::long_:
                     long_++;
                     break;
-                case standard_keyword::char_:
+                case StandardKeyword::char_:
                     char_++;
                     break;
-                case standard_keyword::int_:
+                case StandardKeyword::int_:
                     int_++;
                     break;
-                case standard_keyword::double_:
+                case StandardKeyword::double_:
                     double_++;
                     break;
-                case standard_keyword::char8_t_:
-                case standard_keyword::char16_t_:
-                case standard_keyword::char32_t_:
-                case standard_keyword::wchar_t_:
-                case standard_keyword::bool_:
-                case standard_keyword::float_:
-                case standard_keyword::void_:
+                case StandardKeyword::char8_t_:
+                case StandardKeyword::char16_t_:
+                case StandardKeyword::char32_t_:
+                case StandardKeyword::wchar_t_:
+                case StandardKeyword::bool_:
+                case StandardKeyword::float_:
+                case StandardKeyword::void_:
                     tokens.spelling(c.token(), type.get());
                     named = true;
                     break;
-                case standard_keyword::auto_:
+                case StandardKeyword::auto_:
                     s.placeholder = true;
                     break;
-                case standard_keyword::typedef_:
+                case StandardKeyword::typedef_:
                     s.typedef_ = true;
                     break;
-                case standard_keyword::constexpr_:
+                case StandardKeyword::constexpr_:
                     s.constexpr_ = true;
                     break;
                 /* [dcl.meaning]/2: the specifiers that apply to the
                    declarator-id, not to its type */
-                case standard_keyword::static_:
-                case standard_keyword::thread_local_:
-                case standard_keyword::extern_:
-                case standard_keyword::mutable_:
-                case standard_keyword::inline_:
-                case standard_keyword::consteval_:
-                case standard_keyword::constinit_:
-                case standard_keyword::register_:
+                case StandardKeyword::static_:
+                case StandardKeyword::thread_local_:
+                case StandardKeyword::extern_:
+                case StandardKeyword::mutable_:
+                case StandardKeyword::inline_:
+                case StandardKeyword::consteval_:
+                case StandardKeyword::constinit_:
+                case StandardKeyword::register_:
                     break;
                 default:
                     return false;
@@ -249,26 +249,26 @@ class declarator_claims
             }
             auto child = c;
             switch (child.kind()) {
-            case syntax_kind::decltype_specifier:
+            case SyntaxKind::decltype_specifier:
                 if (has_lambda(c))
                     return false;
                 verbatim(child.first_token(), child.end_token(), type.get());
                 named = true;
                 break;
-            case syntax_kind::simple_type_specifier:
-                for (token_index n : tree.template_names_as_types)
+            case SyntaxKind::simple_type_specifier:
+                for (TokenIndex n : tree.template_names_as_types)
                     if (n >= child.first_token() && n < child.end_token())
                         return false;
                 verbatim(child.first_token(), child.end_token(), type.get());
                 named = true;
                 break;
-            case syntax_kind::elaborated_type_specifier:
-            case syntax_kind::elaborated_enum_specifier:
+            case SyntaxKind::elaborated_type_specifier:
+            case SyntaxKind::elaborated_enum_specifier:
                 verbatim(child.first_token(), child.end_token(), type.get());
                 named = true;
                 break;
-            case syntax_kind::class_specifier:
-            case syntax_kind::enum_specifier:
+            case SyntaxKind::class_specifier:
+            case SyntaxKind::enum_specifier:
                 /* [class.name]/1, [dcl.enum]/1: the specifier defines a type
                    and its name, which is how the claim says the type; an
                    unnamed one has no way to be said again */
@@ -323,7 +323,7 @@ class declarator_claims
     {
         SyntaxRef head = specifier;
         auto s = specifier;
-        if (s.size() && is_kind(s[0], syntax_kind::enum_head))
+        if (s.size() && is_kind(s[0], SyntaxKind::enum_head))
             head = s[0];
         auto h = head;
         for (uint32_t i = 0; i < h.size(); i++) {
@@ -332,21 +332,21 @@ class declarator_claims
                 tokens[c.token()].kind == TokenKind::Identifier) {
                 /* after a nested-name-specifier the name is not the next
                    token alone: the two are written together */
-                token_index first = c.token();
+                TokenIndex first = c.token();
                 if (i &&
-                    is_kind(head[i - 1], syntax_kind::nested_name_specifier))
+                    is_kind(head[i - 1], SyntaxKind::nested_name_specifier))
                     first = head[i - 1].first_token();
                 verbatim(first, c.token() + 1, type.get());
                 return true;
             }
-            if (is_kind(c, syntax_kind::enum_head_name)) {
+            if (is_kind(c, SyntaxKind::enum_head_name)) {
                 auto name = c;
                 verbatim(name.first_token(), name.end_token(), type.get());
                 return true;
             }
-            if (is_operator_token(c, preprocessing_op_or_punc::LEFT_BRACE) ||
-                is_kind(c, syntax_kind::unparsed) ||
-                is_kind(c, syntax_kind::enum_base))
+            if (is_operator_token(c, PreprocessingOpOrPunc::LEFT_BRACE) ||
+                is_kind(c, SyntaxKind::unparsed) ||
+                is_kind(c, SyntaxKind::enum_base))
                 break;
         }
         return false;
@@ -365,7 +365,7 @@ class declarator_claims
             SyntaxElement c = node[i];
             if (is_attribute(c))
                 continue;
-            if (is_kind(c, syntax_kind::nested_name_specifier)) {
+            if (is_kind(c, SyntaxKind::nested_name_specifier)) {
                 /* the class is the specifier without its last :: */
                 auto name = c;
                 wrap(type, "::vcc_claim::pointer_to_member_of<", ", ");
@@ -373,20 +373,19 @@ class declarator_claims
                 common::buffer_string_append(type.get(), ">");
                 d.last = Outermost::MemberPointer;
                 i++; /* its * */
-            } else if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
+            } else if (is_kind(c, SyntaxKind::cv_qualifier_seq)) {
                 auto seq = c;
                 for (uint32_t k = 0; k < seq.size(); k++)
                     if (!apply_cv_qualifier(c[k], type))
                         return false;
-            } else if (is_operator_token(c, preprocessing_op_or_punc::STAR)) {
+            } else if (is_operator_token(c, PreprocessingOpOrPunc::STAR)) {
                 wrap(type, "::vcc_claim::pointer_to<", ">");
                 d.last = Outermost::Pointer;
-            } else if (is_operator_token(c,
-                                         preprocessing_op_or_punc::AMPERSAND)) {
+            } else if (is_operator_token(c, PreprocessingOpOrPunc::AMPERSAND)) {
                 wrap(type, "::vcc_claim::lvalue_reference_to<", ">");
                 d.last = Outermost::Reference;
             } else if (is_operator_token(
-                           c, preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
+                           c, PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
                 wrap(type, "::vcc_claim::rvalue_reference_to<", ">");
                 d.last = Outermost::Reference;
             } else if (!apply_cv_qualifier(c, type)) {
@@ -401,10 +400,10 @@ class declarator_claims
         if (!c.is_token())
             return false;
         switch (p.keyword_of(tokens[c.token()])) {
-        case standard_keyword::const_:
+        case StandardKeyword::const_:
             wrap(type, "::vcc_claim::const_<", ">");
             return true;
-        case standard_keyword::volatile_:
+        case StandardKeyword::volatile_:
             wrap(type, "::vcc_claim::volatile_<", ">");
             return true;
         default:
@@ -435,21 +434,21 @@ class declarator_claims
                 continue;
             if (!closed) {
                 if (is_operator_token(
-                        c, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+                        c, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                     closed = true;
                 } else if (is_operator_token(
-                               c, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+                               c, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
                     continue;
                 } else if (!parameter_types(c, list, count)) {
                     return false;
                 }
                 continue;
             }
-            if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
+            if (is_kind(c, SyntaxKind::cv_qualifier_seq)) {
                 auto seq = c;
                 common::buffer_append(qualifiers.get(), " ", 1);
                 verbatim(seq.first_token(), seq.end_token(), qualifiers.get());
-            } else if (is_kind(c, syntax_kind::noexcept_specifier)) {
+            } else if (is_kind(c, SyntaxKind::noexcept_specifier)) {
                 auto spec = c;
                 if (tokens.files.behavior.edition >=
                     StandardEdition::Cplusplus17) {
@@ -479,24 +478,24 @@ class declarator_claims
        and the ellipsis, added to list */
     bool parameter_types(SyntaxElement c, OwnedBuffer &list, unsigned &count)
     {
-        if (is_operator_token(c, preprocessing_op_or_punc::COMMA))
+        if (is_operator_token(c, PreprocessingOpOrPunc::COMMA))
             return true;
-        if (is_operator_token(c, preprocessing_op_or_punc::ELLIPSIS)) {
+        if (is_operator_token(c, PreprocessingOpOrPunc::ELLIPSIS)) {
             if (count)
                 common::buffer_string_append(list.get(), ", ");
             common::buffer_string_append(list.get(), "...");
             count++;
             return true;
         }
-        if (is_kind(c, syntax_kind::parameter_declaration_clause) ||
-            is_kind(c, syntax_kind::parameter_declaration_list)) {
+        if (is_kind(c, SyntaxKind::parameter_declaration_clause) ||
+            is_kind(c, SyntaxKind::parameter_declaration_list)) {
             auto node = c;
             for (uint32_t i = 0; i < node.size(); i++)
                 if (!parameter_types(c[i], list, count))
                     return false;
             return true;
         }
-        if (!is_kind(c, syntax_kind::parameter_declaration))
+        if (!is_kind(c, SyntaxKind::parameter_declaration))
             return false;
         /* attribute-specifier-seq_opt decl-specifier-seq declarator_opt,
            then perhaps = initializer-clause */
@@ -508,12 +507,12 @@ class declarator_claims
         while (i < node.size() && is_attribute(c[i]))
             i++;
         if (i == node.size() ||
-            !is_kind(c[i], syntax_kind::decl_specifier_seq) ||
+            !is_kind(c[i], SyntaxKind::decl_specifier_seq) ||
             !specified_type(c[i], type, s))
             return false;
         i++;
         if (i < node.size() &&
-            !is_operator_token(c[i], preprocessing_op_or_punc::EQUAL) &&
+            !is_operator_token(c[i], PreprocessingOpOrPunc::EQUAL) &&
             !declared_type(c[i], type, s, d))
             return false;
         /* a placeholder in a parameter's type makes the function a template
@@ -581,31 +580,31 @@ class declarator_claims
         SyntaxRef n = declarator;
         auto node = n;
         switch (node.kind()) {
-        case syntax_kind::qualified_id:
+        case SyntaxKind::qualified_id:
             d.has_id = true;
             d.id_first = node.first_token();
             d.id_end = node.end_token();
             return true;
-        case syntax_kind::ptr_declarator:
-        case syntax_kind::ptr_abstract_declarator:
+        case SyntaxKind::ptr_declarator:
+        case SyntaxKind::ptr_abstract_declarator:
             /* ptr-operator ptr-declarator */
-            if (!node.size() || !is_kind(node[0], syntax_kind::ptr_operator) ||
+            if (!node.size() || !is_kind(node[0], SyntaxKind::ptr_operator) ||
                 !apply_ptr_operator(node[0], type, d))
                 return false;
             if (node.size() == 1)
                 return true;
             return declared_type(node[1], type, s, d);
-        case syntax_kind::parameters_and_qualifiers:
+        case SyntaxKind::parameters_and_qualifiers:
             /* an abstract declarator that is only its parameters */
             return apply_function(n, type, d);
-        case syntax_kind::declarator:
-        case syntax_kind::abstract_declarator: {
+        case SyntaxKind::declarator:
+        case SyntaxKind::abstract_declarator: {
             /* [dcl.fct]/2: noptr-declarator parameters-and-qualifiers
                trailing-return-type: "T shall be the single type-specifier
                auto", and the function returns "the type specified by the
                trailing-return-type" */
             if (node.size() != 2 ||
-                !is_kind(node[1], syntax_kind::trailing_return_type) ||
+                !is_kind(node[1], SyntaxKind::trailing_return_type) ||
                 !s.placeholder)
                 return false;
             auto trailing = node[1];
@@ -614,8 +613,8 @@ class declarator_claims
             s.placeholder = false;
             return declared_type(node[0], type, s, d);
         }
-        case syntax_kind::noptr_declarator:
-        case syntax_kind::noptr_abstract_declarator:
+        case SyntaxKind::noptr_declarator:
+        case SyntaxKind::noptr_abstract_declarator:
             break;
         default:
             /* ~ type-name, or what a later step parses */
@@ -628,9 +627,9 @@ class declarator_claims
         SyntaxElement head = {};
         if (node.size() >= 3 &&
             is_operator_token(node[0],
-                              preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+                              PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
             if (!is_operator_token(node[2],
-                                   preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+                                   PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                 return false;
             has_head = true;
             head = node[1];
@@ -638,8 +637,8 @@ class declarator_claims
         } else if (node.size() &&
                    ((node[0].is_token() &&
                      tokens[node[0].token()].kind == TokenKind::Identifier) ||
-                    is_kind(node[0], syntax_kind::qualified_id) ||
-                    is_kind(node[0], syntax_kind::unqualified_id))) {
+                    is_kind(node[0], SyntaxKind::qualified_id) ||
+                    is_kind(node[0], SyntaxKind::unqualified_id))) {
             has_head = true;
             head = node[0];
             i = 1;
@@ -656,16 +655,16 @@ class declarator_claims
             if (is_attribute(node[i])) {
                 i++;
             } else if (is_kind(node[i],
-                               syntax_kind::parameters_and_qualifiers)) {
+                               SyntaxKind::parameters_and_qualifiers)) {
                 suffixes.append(
                     {.function = true, .child = i, .has_bound = false});
                 i++;
-            } else if (is_operator_token(
-                           node[i], preprocessing_op_or_punc::LEFT_BRACKET)) {
+            } else if (is_operator_token(node[i],
+                                         PreprocessingOpOrPunc::LEFT_BRACKET)) {
                 bool has_bound =
                     i + 1 < node.size() &&
                     !is_operator_token(node[i + 1],
-                                       preprocessing_op_or_punc::RIGHT_BRACKET);
+                                       PreprocessingOpOrPunc::RIGHT_BRACKET);
                 suffixes.append({.function = false,
                                  .child = i + 1,
                                  .has_bound = has_bound});
@@ -698,7 +697,7 @@ class declarator_claims
     bool type_of_type_id(SyntaxRef type_id, OwnedBuffer &type)
     {
         auto node = type_id;
-        if (!node.is(syntax_kind::type_id, syntax_kind::defining_type_id))
+        if (!node.is(SyntaxKind::type_id, SyntaxKind::defining_type_id))
             return false;
         if (!node.size() || node[0].is_token())
             return false;
@@ -717,9 +716,9 @@ class declarator_claims
     void write_place(SyntaxRef anchor, SyntaxRef declaration)
     {
         auto d = declaration;
-        token_index last = d.end_token() - 1;
+        TokenIndex last = d.end_token() - 1;
         for (auto c : d.elements()) {
-            if (is_kind(c, syntax_kind::function_body) &&
+            if (is_kind(c, SyntaxKind::function_body) &&
                 c.first_token() > d.first_token())
                 last = c.first_token() - 1;
         }
@@ -739,9 +738,9 @@ class declarator_claims
        encoding does not have */
     bool has_vendor_attribute(SyntaxRef declaration) const
     {
-        for (token_index t = declaration.first_token();
+        for (TokenIndex t = declaration.first_token();
              t < declaration.end_token(); t++)
-            if (p.keyword_of(tokens[t]) == standard_keyword::Extension)
+            if (p.keyword_of(tokens[t]) == StandardKeyword::Extension)
                 return true;
         OwnedArray<SyntaxRef> work;
         work.append(declaration);
@@ -749,8 +748,8 @@ class declarator_claims
             SyntaxRef n = work.back();
             work.resize(work.size() - 1);
             auto s = n;
-            if (s.is(syntax_kind::attribute_scoped_token,
-                     syntax_kind::attribute_using_prefix) ||
+            if (s.is(SyntaxKind::attribute_scoped_token,
+                     SyntaxKind::attribute_using_prefix) ||
                 !strncmp(syntax_kind_subclause(s.kind()), "ext.", 4))
                 return true;
             for (uint32_t i = 0; i < s.size(); i++)
@@ -797,7 +796,7 @@ class declarator_claims
         if (d.last == Outermost::ArrayOfUnknownBound)
             common::buffer_string_append(out, "[]");
         common::buffer_append(out, "\t", 1);
-        for (token_index t = d.id_first; t < d.id_end; t++)
+        for (TokenIndex t = d.id_first; t < d.id_end; t++)
             tokens.spelling(t, out);
         common::buffer_append(out, "\t", 1);
         common::buffer_append(out, type.data(), type.size());
@@ -815,20 +814,19 @@ class declarator_claims
         while (i < node.size() && is_attribute(node[i]))
             i++;
         if (i == node.size() ||
-            !is_kind(node[i], syntax_kind::decl_specifier_seq))
+            !is_kind(node[i], SyntaxKind::decl_specifier_seq))
             return;
         SyntaxRef seq = node[i];
         for (i++; i < node.size(); i++) {
             SyntaxElement c = node[i];
-            if (is_kind(c, syntax_kind::function_body) ||
-                is_operator_token(c, preprocessing_op_or_punc::SEMICOLON))
+            if (is_kind(c, SyntaxKind::function_body) ||
+                is_operator_token(c, PreprocessingOpOrPunc::SEMICOLON))
                 break;
-            if (is_kind(c, syntax_kind::init_declarator_list)) {
+            if (is_kind(c, SyntaxKind::init_declarator_list)) {
                 auto list = c;
                 for (uint32_t k = 0; k < list.size(); k++) {
                     SyntaxElement item = c[k];
-                    if (is_operator_token(item,
-                                          preprocessing_op_or_punc::COMMA))
+                    if (is_operator_token(item, PreprocessingOpOrPunc::COMMA))
                         continue;
                     claim(anchor, declaration, seq, declarator_of(item));
                 }
@@ -842,7 +840,7 @@ class declarator_claims
        passes through */
     SyntaxElement declarator_of(SyntaxElement item) const
     {
-        if (is_kind(item, syntax_kind::init_declarator) && item.size())
+        if (is_kind(item, SyntaxKind::init_declarator) && item.size())
             return item[0];
         return item;
     }
@@ -859,7 +857,7 @@ class declarator_claims
         parameter_names.resize(0);
         mentioned_names.resize(0);
         for (auto child : node.elements(2)) {
-            if (!is_kind(child, syntax_kind::defining_type_id))
+            if (!is_kind(child, SyntaxKind::defining_type_id))
                 continue;
             auto id = child;
             Specifiers s;
@@ -891,18 +889,18 @@ class declarator_claims
         auto s = n;
         if (in_sequence) {
             anchor = n;
-            for (token_index t = s.first_token(); t < s.end_token(); t++)
+            for (TokenIndex t = s.first_token(); t < s.end_token(); t++)
                 if (tokens.expansion(t))
                     return;
         }
         if (anchor) {
             switch (s.kind()) {
-            case syntax_kind::simple_declaration:
-            case syntax_kind::function_definition:
+            case SyntaxKind::simple_declaration:
+            case SyntaxKind::function_definition:
                 if (!has_vendor_attribute(n))
                     declarators(anchor, n);
                 return;
-            case syntax_kind::alias_declaration:
+            case SyntaxKind::alias_declaration:
                 if (!has_vendor_attribute(n))
                     alias(anchor, n);
                 return;
@@ -912,7 +910,7 @@ class declarator_claims
         }
         for (auto c : s.elements()) {
             if (!c.is_token())
-                declarations(c, anchor, s.is(syntax_kind::declaration_seq));
+                declarations(c, anchor, s.is(SyntaxKind::declaration_seq));
         }
     }
 };

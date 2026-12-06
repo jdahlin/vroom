@@ -26,28 +26,28 @@ namespace cplusplus
  * operand."  The left operand is modified: no constant expression here
  * ([expr.const]/5.16).
  */
-analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
 {
     if (n.size() != 3 || !n[1].is_token())
         return not_supported_because(
             n, "expr.ass",
             "an assignment not made of two operands and an operator");
-    preprocessing_op_or_punc op =
+    PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[n[1].token()].op_or_punc);
     ExpressionMeaning left, right;
     /* [ext:clang_atomic] an atomic object is assigned (written with one
        atomic store or read-modify-write, C's code generator) */
     atomic_object_operand = true;
-    analysis_result r = expression(n[0], left);
-    if (r != analysis_result::WellFormed)
+    AnalysisResult r = expression(n[0], left);
+    if (r != AnalysisResult::WellFormed)
         return r;
-    if (n[2].is(syntax_kind::braced_init_list)) {
+    if (n[2].is(SyntaxKind::braced_init_list)) {
         /* [expr.ass]/8: a braced-init-list on the right of '=' initializes a
            temporary of the left operand's type, which is then assigned; of a
            class it is the argument of the operator function, compound ones
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
-        if (op != preprocessing_op_or_punc::EQUAL &&
+        if (op != PreprocessingOpOrPunc::EQUAL &&
             type_table[left.type.unqualified()].kind == type::Kind::ClassType)
             return braced_assignment(n, op, left, m);
         if (type_table[left.type.unqualified()].kind == type::Kind::ClassType) {
@@ -57,7 +57,7 @@ analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
                operators ([over.ics.list]/9, [over.ics.rank]/3.2.3: the
                temporary is a prvalue, so the rvalue reference binds better
                than a const lvalue reference) */
-            entity_index c = type_table[left.type.unqualified()].entity;
+            EntityIndex c = type_table[left.type.unqualified()].entity;
             LookupResult found =
                 lookup_qualified(c, operator_name(op), LookupFilter::Any);
             /* [temp.deduct.call]/1: an operator= template (hwy::Span's
@@ -68,12 +68,12 @@ analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
                 member_templates_of(found.unknown_entity))
                 return braced_assignment(n, op, left, m);
             if (found.entity && !found.ambiguous && !found.unknown) {
-                OwnedArray<entity_index> candidates;
+                OwnedArray<EntityIndex> candidates;
                 overload_set(found.entity, candidates);
                 /* the implicit and defaulted ones are candidates with
                    no entity: overload resolution decides them, or says
                    it cannot (class.copy.assign) */
-                for (entity_index f : candidates)
+                for (EntityIndex f : candidates)
                     if (!copy_assignment_operator(f, c) &&
                         !move_assignment_operator(f, c))
                         return braced_assignment(n, op, left, m);
@@ -81,7 +81,7 @@ analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
         }
         /* [impl.clang] a scalar's E1 op= {v} is E1 op= T{v}, T the left
            operand's type */
-        right.type = qualified_type::make(left.type.unqualified(), cv_none);
+        right.type = QualifiedType::make(left.type.unqualified(), cv_none);
         InitializedValue value;
         VTRY_SET(r, list_initialization(n[2], right.type, false, value));
         right.category = ValueCategory::Prvalue;
@@ -89,11 +89,11 @@ analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
         return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
     }
     /* [over.over]/1: "the left side of an assignment" */
-    if (op == preprocessing_op_or_punc::EQUAL)
+    if (op == PreprocessingOpOrPunc::EQUAL)
         r = target_expression(n[2], left.type, right);
     else
         VTRY_SET(r, expression(n[2], right));
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
 }
@@ -101,10 +101,10 @@ analysis_result semantic_analysis::assignment(SyntaxRef n, ExpressionMeaning &m)
 /* [expr.ass]/8: x = {v} of a class means x.operator=({v}), x op= {v}
    x.operator op=({v}): the operator functions are the candidates and the list is the argument, which
    initializes the chosen one's parameter ([over.ics.list]) */
-analysis_result
-semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
-                                     ExpressionMeaning &left,
-                                     ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
+                                                   PreprocessingOpOrPunc op,
+                                                   ExpressionMeaning &left,
+                                                   ExpressionMeaning &m)
 {
     OwnedArray<SyntaxElement> syntax;
     OwnedArray<ExpressionMeaning> operands;
@@ -113,12 +113,12 @@ semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
     syntax.append(n[2]);
     operands.append(ExpressionMeaning());
     bool handled = false;
-    analysis_result r = overloaded_operator(n, n[1].token(), op, false, syntax,
-                                            operands, handled, m);
-    if (r != analysis_result::WellFormed || handled)
+    AnalysisResult r = overloaded_operator(n, n[1].token(), op, false, syntax,
+                                           operands, handled, m);
+    if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [over.match.oper]/9: a class has no built-in compound assignment */
-    if (op != preprocessing_op_or_punc::EQUAL)
+    if (op != PreprocessingOpOrPunc::EQUAL)
         return ill_formed(n,
                           "no operator function for a compound assignment to "
                           "a class",
@@ -128,7 +128,7 @@ semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
        parameter initialized from the list ([over.ics.list]/7, a constructor
        of the class): the temporary the list initializes is assigned */
     ExpressionMeaning right;
-    right.type = qualified_type::make(left.type.unqualified(), cv_none);
+    right.type = QualifiedType::make(left.type.unqualified(), cv_none);
     InitializedValue value;
     VTRY(listed, list_initialization(n[2], right.type, false, value));
     right.category = ValueCategory::Prvalue;
@@ -139,35 +139,35 @@ semantic_analysis::braced_assignment(SyntaxRef n, preprocessing_op_or_punc op,
 /* [expr.ass] of the analysed operands: the operator function the overload
    rules select, or the built-in assignment (the traits ask it of declval
    operands too) */
-analysis_result semantic_analysis::assignment_of(
-    SyntaxRef n, token_index at, preprocessing_op_or_punc op,
+AnalysisResult SemanticAnalysis::assignment_of(
+    SyntaxRef n, TokenIndex at, PreprocessingOpOrPunc op,
     SyntaxElement left_syntax, SyntaxElement right_syntax,
     ExpressionMeaning &left, ExpressionMeaning &right, ExpressionMeaning &m)
 {
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     /* [over.match.oper]/2: an operand of class or enumeration type */
     bool handled = false;
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
-    if (r == analysis_result::WellFormed && handled &&
+    if (r == AnalysisResult::WellFormed && handled &&
         semantics[m.node].kind == SemanticNode::Kind::call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
         semantics[m.node].d = 1;
-    if (r != analysis_result::WellFormed || handled)
+    if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [ext:clang_atomic] an atomic object is assigned a value of its value
        type */
-    qualified_type assigned_type = left.type;
-    if (type_index value = atomic_value_type(left.type))
-        assigned_type = qualified_type::make(value, left.type.cv());
+    QualifiedType assigned_type = left.type;
+    if (TypeIndex value = atomic_value_type(left.type))
+        assigned_type = QualifiedType::make(value, left.type.cv());
     const struct type record = type_table[assigned_type.unqualified()];
     if (record.kind == type::Kind::ClassType)
         return class_assignment(n, op, left, right, m);
     if (record.kind != type::Kind::Fundamental &&
         record.kind != type::Kind::Pointer &&
         !(record.kind == type::Kind::PointerToMember &&
-          op == preprocessing_op_or_punc::EQUAL) &&
+          op == PreprocessingOpOrPunc::EQUAL) &&
         !is_vector_kind(record.kind) &&
         !(record.kind == type::Kind::Enumeration &&
           enumeration_of(assigned_type)))
@@ -181,17 +181,17 @@ analysis_result semantic_analysis::assignment_of(
                           "the assignment operators require a modifiable "
                           "lvalue as their left operand",
                           "expr.ass");
-    qualified_type target =
-        qualified_type::make(assigned_type.unqualified(), cv_none);
-    if (op == preprocessing_op_or_punc::EQUAL &&
+    QualifiedType target =
+        QualifiedType::make(assigned_type.unqualified(), cv_none);
+    if (op == PreprocessingOpOrPunc::EQUAL &&
         type_table[right.type.unqualified()].kind == type::Kind::ClassType) {
         VTRY(conversion,
              conversion_function_call(n, right, target, false).result());
     }
     VTRY_SET(r, operand_value(n, right));
     /* E1 op= E2: the type E1 op E2 is computed in */
-    qualified_type computation = target;
-    if (op == preprocessing_op_or_punc::EQUAL) {
+    QualifiedType computation = target;
+    if (op == PreprocessingOpOrPunc::EQUAL) {
         /* [expr.ass]/3: "If the right operand is an expression, it is
            implicitly converted to the cv-unqualified type of the left
            operand." */
@@ -202,13 +202,12 @@ analysis_result semantic_analysis::assignment_of(
            once. ... For += and -=, E1 shall either have arithmetic type or
            be a pointer to a possibly cv-qualified completely-defined object
            type.  In all other cases, E1 shall have arithmetic type." */
-        preprocessing_op_or_punc arithmetic_op =
-            compound_assignment_operator(op);
-        if (arithmetic_op == preprocessing_op_or_punc::Count)
+        PreprocessingOpOrPunc arithmetic_op = compound_assignment_operator(op);
+        if (arithmetic_op == PreprocessingOpOrPunc::Count)
             return not_supported_because(
                 n, "expr.ass", "an unrecognised compound assignment operator");
-        bool additive = arithmetic_op == preprocessing_op_or_punc::PLUS ||
-                        arithmetic_op == preprocessing_op_or_punc::MINUS;
+        bool additive = arithmetic_op == PreprocessingOpOrPunc::PLUS ||
+                        arithmetic_op == PreprocessingOpOrPunc::MINUS;
         /* [expr.ass]/6: "E1 shall have arithmetic type": an enumeration
            has none */
         if (record.kind == type::Kind::Enumeration)
@@ -244,7 +243,7 @@ analysis_result semantic_analysis::assignment_of(
         } else {
             ExpressionMeaning value = left, result;
             r = operand_value(n, value);
-            if (r == analysis_result::WellFormed &&
+            if (r == AnalysisResult::WellFormed &&
                 is_vector_kind(record.kind)) {
                 /* [ext:gnu_vector_size] E1 = E1 op E2 lane by lane;
                    [ext:clang_ext_vector_type] a compatible E2 counts as
@@ -252,10 +251,10 @@ analysis_result semantic_analysis::assignment_of(
                 if (vectors_compatible(value.type, right.type))
                     right.type = value.type;
                 r = vector_binary(n, at, arithmetic_op, value, right, result);
-            } else if (r == analysis_result::WellFormed)
+            } else if (r == AnalysisResult::WellFormed)
                 r = arithmetic(n, arithmetic_op, value, right, result);
             computation = result.type;
-            if (r == analysis_result::WellFormed)
+            if (r == AnalysisResult::WellFormed)
                 VTRY_SET(r, implicit_conversion(n, result, target, false));
         }
     }
@@ -267,7 +266,7 @@ analysis_result semantic_analysis::assignment_of(
     m.node = expression_node(SemanticNode::Kind::assignment, m, at, assigned,
                              right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = computation;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -281,21 +280,21 @@ analysis_result semantic_analysis::assignment_of(
  * Its result is the left operand, an lvalue ([class.copy.assign]/12:
  * "returns an lvalue reference to the object assigned to").
  */
-analysis_result semantic_analysis::class_assignment(SyntaxRef n,
-                                                    preprocessing_op_or_punc op,
-                                                    ExpressionMeaning &left,
-                                                    ExpressionMeaning &right,
-                                                    ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
+                                                  PreprocessingOpOrPunc op,
+                                                  ExpressionMeaning &left,
+                                                  ExpressionMeaning &right,
+                                                  ExpressionMeaning &m)
 {
     /* [over.match.oper]/3.3, /4: no operator function was viable, and no
        built-in candidate takes a class left operand (no temporary and no
        user-defined conversion is applied to it): ill-formed */
-    if (op != preprocessing_op_or_punc::EQUAL)
+    if (op != PreprocessingOpOrPunc::EQUAL)
         return ill_formed(n,
                           "no operator function for a compound assignment to "
                           "a class",
                           "over.match.oper");
-    entity_index c = type_table[left.type.unqualified()].entity;
+    EntityIndex c = type_table[left.type.unqualified()].entity;
     if (entity_table[c].kind != entity::Kind::ClassType)
         return not_supported_because(
             n, "class.pre",
@@ -317,9 +316,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
        operator.  A class with a user-declared assignment operator is
        binary_operator_function's. */
     if (right.type.unqualified() != left.type.unqualified()) {
-        qualified_type own_parameter = qualified_type::make(
+        QualifiedType own_parameter = QualifiedType::make(
             type_table.lvalue_reference_to(
-                qualified_type::make(left.type.unqualified(), cv_const)),
+                QualifiedType::make(left.type.unqualified(), cv_const)),
             cv_none);
         /* [namespace.udecl]/4, [over.match.funcs]/4: operator= a
            using-declaration brought in from a base class is a candidate,
@@ -329,14 +328,14 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
         if (implicit_conversion_sequence(right, own_parameter, true).kind ==
             ConversionSequence::Form::Bad)
             for (const UsingAssignment &u : using_assignments) {
-                entity_index base = u.Base;
+                EntityIndex base = u.Base;
                 if (u.Derived != c || !assigned_bitwise(base))
                     continue;
                 bool ambiguous_base = false;
                 if (!base_step(c, base, ambiguous_base) || ambiguous_base)
                     continue;
-                qualified_type base_parameter = qualified_type::make(
-                    type_table.lvalue_reference_to(qualified_type::make(
+                QualifiedType base_parameter = QualifiedType::make(
+                    type_table.lvalue_reference_to(QualifiedType::make(
                         entity_table[base].type.unqualified(), cv_const)),
                     cv_none);
                 if (implicit_conversion_sequence(right, base_parameter, true)
@@ -352,9 +351,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                operand), are not viable when the right operand has no
                implicit conversion sequence to X ([over.best.ics]); with
                none viable the expression is ill-formed ([over.match]/3) */
-            qualified_type parameter = qualified_type::make(
+            QualifiedType parameter = QualifiedType::make(
                 type_table.lvalue_reference_to(
-                    qualified_type::make(left.type.unqualified(), cv_const)),
+                    QualifiedType::make(left.type.unqualified(), cv_const)),
                 cv_none);
             ConversionSequence s =
                 implicit_conversion_sequence(right, parameter, true);
@@ -371,9 +370,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
         VTRY_VALUE(converted,
                    initialize_with(
                        n, right,
-                       qualified_type::make(left.type.unqualified(), cv_none),
+                       QualifiedType::make(left.type.unqualified(), cv_none),
                        InitForm::Copy));
-        right.type = qualified_type::make(left.type.unqualified(), cv_none);
+        right.type = QualifiedType::make(left.type.unqualified(), cv_none);
         right.category = ValueCategory::Prvalue;
         right.node = converted.node;
     }
@@ -421,12 +420,11 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
        (binary_operator_function): "overload resolution fails when there is
        no viable function" ([over.match]/3) */
     if (!assigned_bitwise(c)) {
-        LookupResult declared =
-            lookup_qualified(c, operator_name(preprocessing_op_or_punc::EQUAL),
-                             LookupFilter::Any);
+        LookupResult declared = lookup_qualified(
+            c, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
-            for (entity_index o : overloads_of(declared.entity))
+            for (EntityIndex o : overloads_of(declared.entity))
                 if (entity_table[o].kind == entity::Kind::Function &&
                     !entity_table[o].constraint_unsatisfied &&
                     !entity_table[o].trivial_assignment &&
@@ -468,7 +466,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     if (left.category == ValueCategory::Prvalue) {
         ExpressionMeaning address;
         address.type =
-            qualified_type::make(type_table.pointer_to(left.type), cv_none);
+            QualifiedType::make(type_table.pointer_to(left.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = constness::NotConstant;
         address.node = expression_node(SemanticNode::Kind::address, address,
@@ -493,7 +491,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     m.node = expression_node(SemanticNode::Kind::assignment, m, n.first_token(),
                              assigned, right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = left.type;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

@@ -35,10 +35,10 @@
 namespace cplusplus
 {
 
-node_index Parser::conversion_type_id()
+NodeIndex Parser::conversion_type_id()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
@@ -56,7 +56,7 @@ node_index Parser::conversion_type_id()
     while (at_ptr_operator()) {
         /* before C++11 (N2118) && is no ptr-operator: in
            &C::operator int && x it is the logical and */
-        if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
+        if (at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) &&
             !tokens.files.behavior.has(LanguageFeature::rvalue_references))
             break;
         Derivation kind = Derivation::None;
@@ -70,12 +70,12 @@ node_index Parser::conversion_type_id()
        conversion-declarator; one ptr-operator alone passes through */
     for (unsigned i = operators; i-- > 1;) {
         size_t from = declarator_mark + i - 1;
-        finish_node(syntax_kind::conversion_declarator, from,
+        finish_node(SyntaxKind::conversion_declarator, from,
                     tree[pending[from].node()].first_token);
     }
     if (!operators && pending.size() == mark + 1)
         return 0; /* a type-specifier-seq alone passes through */
-    return finish_node(syntax_kind::conversion_type_id, mark, first);
+    return finish_node(SyntaxKind::conversion_type_id, mark, first);
 }
 
 } // namespace cplusplus

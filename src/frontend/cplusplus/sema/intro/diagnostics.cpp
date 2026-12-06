@@ -276,7 +276,7 @@ bool DiagnosticConsumer::pop_mappings()
 }
 
 DiagnosticMessage &DiagnosticConsumer::issue(DiagnosticId id,
-                                             source_location location)
+                                             SourceLocation location)
 {
     return issue_as(id, location, severity_now(id));
 }
@@ -317,7 +317,7 @@ void DiagnosticConsumer::discard_since(size_t count)
 }
 
 DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
-                                                source_location location,
+                                                SourceLocation location,
                                                 DiagnosticSeverity severity)
 {
     /* clang: after a fatal error no diagnostic is issued */

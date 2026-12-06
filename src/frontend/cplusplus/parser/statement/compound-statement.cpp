@@ -17,26 +17,26 @@
 namespace cplusplus
 {
 
-node_index Parser::compound_statement()
+NodeIndex Parser::compound_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* { */
     DeclarativeRegion block(names, ScopeKind::Block);
     size_t sequence_mark = begin_node();
-    token_index sequence_first = position;
+    TokenIndex sequence_first = position;
     unsigned count = 0;
-    while (!at(preprocessing_op_or_punc::RIGHT_BRACE) && !at_end()) {
+    while (!at(PreprocessingOpOrPunc::RIGHT_BRACE) && !at_end()) {
         statement();
         if (failed())
             return 0;
         count++;
     }
     if (count > 1)
-        finish_node(syntax_kind::statement_seq, sequence_mark, sequence_first);
-    if (!accept(preprocessing_op_or_punc::RIGHT_BRACE))
+        finish_node(SyntaxKind::statement_seq, sequence_mark, sequence_first);
+    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
         return expected("'}' to end the compound-statement", "stmt.block");
-    return finish_node(syntax_kind::compound_statement, mark, first);
+    return finish_node(SyntaxKind::compound_statement, mark, first);
 }
 
 } // namespace cplusplus

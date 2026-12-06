@@ -9,9 +9,9 @@ namespace cplusplus
 /* the function whose definition a block-scope entity is declared in: the
    enclosing block scopes end at its parameter scope, whose enclosing entity
    is the function (function_body); 0 for an entity not in a function */
-entity_index enclosing_function(const Entities &table, entity_index e)
+EntityIndex enclosing_function(const Entities &table, EntityIndex e)
 {
-    entity_index s = table[e].enclosing;
+    EntityIndex s = table[e].enclosing;
     while (s && table[s].kind == entity::Kind::BlockScope)
         s = table[s].enclosing;
     if (s && table[s].kind == entity::Kind::Function)
@@ -19,9 +19,9 @@ entity_index enclosing_function(const Entities &table, entity_index e)
     return 0;
 }
 
-entity_index next_enclosing_function(const Entities &table, entity_index f)
+EntityIndex next_enclosing_function(const Entities &table, EntityIndex f)
 {
-    entity_index k = table[f].enclosing;
+    EntityIndex k = table[f].enclosing;
     if (!k || table[k].kind != entity::Kind::ClassType)
         return 0;
     while (table[k].enclosing &&
@@ -30,7 +30,7 @@ entity_index next_enclosing_function(const Entities &table, entity_index f)
     return enclosing_function(table, k);
 }
 
-bool visible_local_class(const Entities &table, entity_index c)
+bool visible_local_class(const Entities &table, EntityIndex c)
 {
     if (table[c].details().default_argument_definition)
         return table[c].details().default_argument_definition == 1;
@@ -38,12 +38,12 @@ bool visible_local_class(const Entities &table, entity_index c)
         table[c].details().default_argument_parameter)
         return true;
     /* (a class nested in a local class: as a member of it) */
-    entity_index f = next_enclosing_function(table, c);
+    EntityIndex f = next_enclosing_function(table, c);
     if (!f)
         f = enclosing_function(table, c);
     if (!f)
         return false;
-    for (entity_index g = next_enclosing_function(table, f); g;
+    for (EntityIndex g = next_enclosing_function(table, f); g;
          g = next_enclosing_function(table, g))
         f = g;
     /* (a static inline function, or one of an unnamed namespace, is no
@@ -55,12 +55,12 @@ bool visible_local_class(const Entities &table, entity_index c)
 }
 
 /* Find the outermost class in the function's scope. */
-entity_index
-itanium_mangler::local_function(entity_index e,
-                                Optional<entity_index &> local_class) const
+EntityIndex
+ItaniumMangler::local_function(EntityIndex e,
+                               Optional<EntityIndex &> local_class) const
 {
     const Entities &table = analysis.entity_table;
-    entity_index c = e;
+    EntityIndex c = e;
     /* (a local enumeration is a local entity as a class is,
        [basic.scope.block]; one of a class goes with its class) */
     if (is_enum_entity(c)) {
@@ -72,7 +72,7 @@ itanium_mangler::local_function(entity_index e,
         c = table[c].enclosing;
     if (!c || (!is_class_entity(c) && !is_enum_entity(c)))
         return 0;
-    entity_index function = enclosing_function(table, c);
+    EntityIndex function = enclosing_function(table, c);
     if (function && local_class)
         local_class.value() = c;
     return function;
@@ -80,8 +80,8 @@ itanium_mangler::local_function(entity_index e,
 
 /* [abi:mangling-scope]: count earlier classes and enumerations with the
    same name in the function. Unnamed ones have their own sequence, separate from lambdas. */
-uint64_t itanium_mangler::local_class_ordinal(entity_index c,
-                                              entity_index function) const
+uint64_t ItaniumMangler::local_class_ordinal(EntityIndex c,
+                                             EntityIndex function) const
 {
     const Entities &table = analysis.entity_table;
     if (c.index() < analysis.local_entity_ordinals.size() &&
@@ -93,7 +93,7 @@ uint64_t itanium_mangler::local_class_ordinal(entity_index c,
     uint64_t ordinal = 0;
     /* what is local to the function was made after it: a scan from the
        first entity made mangling quadratic in a large translation unit */
-    for (entity_index other{function.index() + 1}; other < c; other++) {
+    for (EntityIndex other{function.index() + 1}; other < c; other++) {
         const entity &x = table[other];
         uint32_t other_name = x.name;
         if (!other_name)
@@ -109,8 +109,8 @@ uint64_t itanium_mangler::local_class_ordinal(entity_index c,
 }
 
 /* local_entity_ordinals' entry for e */
-void itanium_mangler::keep_local_entity_ordinal(entity_index e,
-                                                uint64_t ordinal) const
+void ItaniumMangler::keep_local_entity_ordinal(EntityIndex e,
+                                               uint64_t ordinal) const
 {
     if (ordinal >= UINT32_MAX)
         return;
@@ -120,8 +120,8 @@ void itanium_mangler::keep_local_entity_ordinal(entity_index e,
     kept[e.index()] = static_cast<uint32_t>(ordinal + 1);
 }
 
-void itanium_mangler::local_class_discriminator(entity_index c,
-                                                entity_index function)
+void ItaniumMangler::local_class_discriminator(EntityIndex c,
+                                               EntityIndex function)
 {
     const entity &x = analysis.entity_table[c];
     if (x.details().lambda || (!x.name && !x.details().linkage_name))
@@ -132,7 +132,7 @@ void itanium_mangler::local_class_discriminator(entity_index c,
 
 /* [abi:mangling-scope]: Z <function encoding> E, the scope of a
    <local-name>; main's encoding is its name alone (local_name) */
-bool itanium_mangler::local_name_scope(entity_index function)
+bool ItaniumMangler::local_name_scope(EntityIndex function)
 {
     const entity &f = analysis.entity_table[function];
     size_t length = 0;
@@ -143,7 +143,7 @@ bool itanium_mangler::local_name_scope(entity_index function)
     enc.write(Terminal::Z_local_name);
     /* [impl.clang] a constructor or destructor as a context is the
        complete object's (C1, D1), whichever variant holds the entity */
-    scoped_value<int> complete(ctor_dtor_variant, 1);
+    ScopedValue<int> complete(ctor_dtor_variant, 1);
     if (is_main) {
         if (!unqualified_name(function))
             return false;
@@ -166,7 +166,7 @@ bool itanium_mangler::local_name_scope(entity_index function)
  * here are the function's static local variables, the only local entities
  * with a symbol in S1.
  */
-bool itanium_mangler::local_name(entity_index e, entity_index function)
+bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
 {
     const Entities &table = analysis.entity_table;
     const entity &x = table[e];
@@ -181,7 +181,7 @@ bool itanium_mangler::local_name(entity_index e, entity_index function)
         analysis.local_entity_ordinals[e.index()]) {
         earlier = analysis.local_entity_ordinals[e.index()] - 1;
     } else {
-        for (entity_index other{function.index() + 1}; other < e; other++)
+        for (EntityIndex other{function.index() + 1}; other < e; other++)
             if (table[other].kind == entity::Kind::variable &&
                 !table[other].automatic && table[other].name == x.name &&
                 table[other].enclosing &&
@@ -203,7 +203,7 @@ bool itanium_mangler::local_name(entity_index e, entity_index function)
  * (a lambda's function call operator is inline: one in a lambda's body
  * too); a closure type elsewhere is "unique to the translation unit".
  */
-void itanium_mangler::default_argument_scope(entity_index local_class)
+void ItaniumMangler::default_argument_scope(EntityIndex local_class)
 {
     uint32_t parameter =
         analysis.entity_table[local_class].details().default_argument_parameter;
@@ -217,7 +217,7 @@ void itanium_mangler::default_argument_scope(entity_index local_class)
     enc.write(Terminal::underscore);
 }
 
-bool itanium_mangler::closure_numbered(entity_index c) const
+bool ItaniumMangler::closure_numbered(EntityIndex c) const
 {
     const Entities &table = analysis.entity_table;
     /* [impl.clang] a default argument of a member function template
@@ -229,7 +229,7 @@ bool itanium_mangler::closure_numbered(entity_index c) const
         return true;
     /* (a member function of a local class: its enclosing function's
        too) */
-    for (entity_index f = enclosing_function(table, c); f;
+    for (EntityIndex f = enclosing_function(table, c); f;
          f = next_enclosing_function(table, f))
         if (table[f].inline_ || table[f].instantiation)
             return true;
@@ -240,15 +240,15 @@ bool itanium_mangler::closure_numbered(entity_index c) const
    enumeration, that is unique to the translation unit: the <source-name>
    $_N, N its number among those of its function (or of namespace scope,
    which counts others of functions too) in the order their names are first mangled (as clang's code generator mangles them) */
-bool itanium_mangler::translation_unit_number(entity_index c)
+bool ItaniumMangler::translation_unit_number(EntityIndex c)
 {
     const Entities &table = analysis.entity_table;
     if (!analysis.number_closures)
         return false;
-    entity_index context = enclosing_function(table, c);
+    EntityIndex context = enclosing_function(table, c);
     size_t n = 0;
     bool seen = false;
-    for (entity_index k : analysis.unnumbered_closures) {
+    for (EntityIndex k : analysis.unnumbered_closures) {
         if (k == c) {
             seen = true;
             break;
@@ -288,8 +288,8 @@ bool itanium_mangler::translation_unit_number(entity_index c)
    or template parameters of one position (<template-param>: a generic
    lambda's invented parameters are each its own), through pointers and
    references */
-static bool same_lambda_parameter(const semantic_analysis &analysis,
-                                  qualified_type a, qualified_type b)
+static bool same_lambda_parameter(const SemanticAnalysis &analysis,
+                                  QualifiedType a, QualifiedType b)
 {
     if (a == b)
         return true;
@@ -313,8 +313,8 @@ static bool same_lambda_parameter(const semantic_analysis &analysis,
 }
 
 /* [abi:closure-types]: two <lambda-sig>s alike */
-static bool same_lambda_signature(const semantic_analysis &analysis,
-                                  type_index a, type_index b)
+static bool same_lambda_signature(const SemanticAnalysis &analysis, TypeIndex a,
+                                  TypeIndex b)
 {
     const struct type &x = analysis.type_table[a];
     const struct type &y = analysis.type_table[b];
@@ -330,10 +330,10 @@ static bool same_lambda_signature(const semantic_analysis &analysis,
 
 /* whether closure type c's lambda has template-param-decls or a
    requires-clause of its own in its <lambda-sig> */
-bool itanium_mangler::explicit_head(entity_index c) const
+bool ItaniumMangler::explicit_head(EntityIndex c) const
 {
     const Entities &table = analysis.entity_table;
-    entity_index call = table[c].details().call_operator;
+    EntityIndex call = table[c].details().call_operator;
     if (table[call].kind != entity::Kind::TemplateEntity)
         return false;
     if (analysis.template_parameter_count(call) !=
@@ -344,10 +344,10 @@ bool itanium_mangler::explicit_head(entity_index c) const
         analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 
-bool itanium_mangler::closure_type_name(entity_index c)
+bool ItaniumMangler::closure_type_name(EntityIndex c)
 {
     const Entities &table = analysis.entity_table;
-    entity_index call = table[c].details().call_operator;
+    EntityIndex call = table[c].details().call_operator;
     if (!call)
         return false;
     if (!closure_numbered(c))
@@ -355,7 +355,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
     /* [impl.clang] the context of a closure type in an inline variable's
        initializer (the ABI's later data-member-prefix): the variable's
        <source-name> and M */
-    entity_index variable = table[c].details().closure_variable;
+    EntityIndex variable = table[c].details().closure_variable;
     if (variable) {
         if (!source_name(table[variable].name))
             return false;
@@ -378,11 +378,11 @@ bool itanium_mangler::closure_type_name(entity_index c)
            type, Tp before a pack's */
         for (uint32_t i = 0; i < explicit_count; i++) {
             bool pack = false;
-            qualified_type value_type;
-            semantic_analysis::TemplateParameterFormKind kind =
+            QualifiedType value_type;
+            SemanticAnalysis::TemplateParameterFormKind kind =
                 analysis.template_parameter_kind(call, i, pack, value_type);
             SyntaxRef q = analysis.parameter_type_constraint(call, i);
-            if (kind == semantic_analysis::TemplateParameterFormKind::Template)
+            if (kind == SemanticAnalysis::TemplateParameterFormKind::Template)
                 return false;
             if (pack)
                 enc.write(Terminal::Tp_pack_parameter_decl);
@@ -390,7 +390,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
                 if (!constrained_parameter_decl(call, q))
                     return false;
             } else if (kind ==
-                       semantic_analysis::TemplateParameterFormKind::Type) {
+                       SemanticAnalysis::TemplateParameterFormKind::Type) {
                 enc.write(Terminal::Ty_type_parameter_decl);
             } else {
                 enc.write(Terminal::Tn_non_type_parameter_decl);
@@ -409,13 +409,13 @@ bool itanium_mangler::closure_type_name(entity_index c)
                 return false;
         }
     }
-    qualified_type signature = table[call].type;
+    QualifiedType signature = table[call].type;
     if (!bare_function_type(signature))
         return false;
     enc.write(Terminal::E_end);
-    entity_index context = enclosing_function(table, c);
+    EntityIndex context = enclosing_function(table, c);
     uint64_t earlier = 0;
-    for (entity_index other : analysis.closure_entities) {
+    for (EntityIndex other : analysis.closure_entities) {
         if (other >= c)
             break;
         const entity &k = table[other];

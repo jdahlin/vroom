@@ -61,7 +61,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
                 keyword_by_identifier[pp.identifier - 1] =
                     static_cast<int16_t>(k + 2);
         }
-        preprocessing_op_or_punc op;
+        PreprocessingOpOrPunc op;
         if (k >= 0 && keyword_is_alternative_representation(k, &op)) {
             out.kind = TokenKind::OperatorOrPunctuator;
             out.op_or_punc = op;

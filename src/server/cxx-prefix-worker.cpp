@@ -53,13 +53,13 @@ enum {
 };
 
 /* strings, NUL after each */
-struct cxx_prefix_message {
+struct CxxPrefixMessage {
     char data[vccd::CXX_PREFIX_MESSAGE];
     size_t length;
     bool full;
 };
 
-static void cxx_prefix_put(cxx_prefix_message *m, const char *s)
+static void cxx_prefix_put(CxxPrefixMessage *m, const char *s)
 {
     size_t n = strlen(s) + 1;
 
@@ -71,8 +71,7 @@ static void cxx_prefix_put(cxx_prefix_message *m, const char *s)
     m->length += n;
 }
 
-static const char *cxx_prefix_get(const struct cxx_prefix_message *m,
-                                  size_t *at)
+static const char *cxx_prefix_get(const struct CxxPrefixMessage *m, size_t *at)
 {
     const char *s = m->data + *at;
 
@@ -98,7 +97,7 @@ struct CxxPrefixServer {
     CxxPrefixFile *files;
     size_t count, capacity;
     int reply; /* the child's */
-    cxx_prefix_message message;
+    CxxPrefixMessage message;
 };
 
 static void cxx_prefix_stat(CxxPrefixFile *f)
@@ -155,7 +154,7 @@ static bool cxx_prefix_unchanged(const struct CxxPrefixServer *s, size_t count)
 }
 
 /* one message and its descriptors; false at the socket's end */
-static bool cxx_prefix_receive(int fd, cxx_prefix_message *m, int *descriptors,
+static bool cxx_prefix_receive(int fd, CxxPrefixMessage *m, int *descriptors,
                                int want)
 {
     char control[CMSG_SPACE(3 * sizeof(int))];
@@ -270,7 +269,7 @@ VPRIV int cxx_prefix_worker_main(int control)
     if (!cxx_prefix_receive(control, &s.message, nullptr, 0))
         return 1;
     /* cwd, the environment up to an empty string, the arguments */
-    static cxx_prefix_message start;
+    static CxxPrefixMessage start;
 
     start = s.message;
     const char *cwd = cxx_prefix_get(&start, &at);
@@ -439,8 +438,7 @@ static bool cxx_prefix_environment_counts(const char *e)
 static void cxx_prefix_describe(int argc, char **argv,
                                 const driver::Environment *env,
                                 const struct CxxPrefixJob *j,
-                                cxx_prefix_message *key,
-                                cxx_prefix_message *start)
+                                CxxPrefixMessage *key, CxxPrefixMessage *start)
 {
     std::array<char, 4096> here;
     const char *cwd = env->cwd;
@@ -493,7 +491,7 @@ static void cxx_prefix_drop(CxxPrefixWorker *w)
 }
 
 static bool cxx_prefix_start(CxxPrefixWorker *w,
-                             const struct cxx_prefix_message *start)
+                             const struct CxxPrefixMessage *start)
 {
     int pair[2], error;
     posix_spawn_file_actions_t actions;
@@ -537,8 +535,8 @@ struct CxxPrefixHold {
 };
 
 /* the worker of key, started if need be; false: none */
-static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
-                               const struct cxx_prefix_message *start,
+static bool cxx_prefix_acquire(const struct CxxPrefixMessage *key,
+                               const struct CxxPrefixMessage *start,
                                CxxPrefixHold *hold)
 {
     CxxPrefixWorker *w = nullptr, *oldest = nullptr;
@@ -599,8 +597,8 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
 static char cxx_prefix_run(int control_socket, const struct CxxPrefixJob *j,
                            int outfd, int errfd)
 {
-    auto *m = static_cast<cxx_prefix_message *>(
-        calloc(1, sizeof(cxx_prefix_message)));
+    auto *m =
+        static_cast<CxxPrefixMessage *>(calloc(1, sizeof(CxxPrefixMessage)));
     std::array<int, 2> reply;
     char status = 0;
     std::array<char, 16> mask;
@@ -735,12 +733,12 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
         free(unwrapped);
         return -1;
     }
-    auto *key = static_cast<cxx_prefix_message *>(
-        calloc(2, sizeof(cxx_prefix_message)));
+    auto *key =
+        static_cast<CxxPrefixMessage *>(calloc(2, sizeof(CxxPrefixMessage)));
 
     if (!key)
         return -1;
-    cxx_prefix_message *start = key + 1;
+    CxxPrefixMessage *start = key + 1;
     int result = -1;
     driver::PchPrefix recipe = {};
     char **line = argv;

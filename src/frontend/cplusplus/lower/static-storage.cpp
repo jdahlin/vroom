@@ -15,7 +15,7 @@ namespace cplusplus::lowering
  * class or array that is not constant-initialized is not lowered.
  */
 bool CLowering::static_zero_initialization(const entity &x, uint32_t s,
-                                           token_index at)
+                                           TokenIndex at)
 {
     if (!holds_data_member_pointer(x.type))
         return true;
@@ -63,13 +63,12 @@ uint32_t CLowering::local_function(const char *name, size_t length)
 /* the initialization of variable e of static storage duration by
    initializer init, as an expression: a constructor's call or an
    assignment */
-uint32_t CLowering::initialization(entity_index e, uint32_t init,
-                                   token_index at)
+uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
 {
     uint32_t s = symbol(e, at);
     if (!s)
         return 0;
-    qualified_type t = analysis.entity_table[e].type;
+    QualifiedType t = analysis.entity_table[e].type;
     cc::AstQualifiedType u = type(t, at);
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
@@ -83,8 +82,8 @@ uint32_t CLowering::initialization(entity_index e, uint32_t init,
 
 /* [intro.execution]/5.3: the initialization of a static variable, a
    full-expression whose temporaries are made and destroyed with it */
-void CLowering::static_initialization(entity_index e, uint32_t init,
-                                      OwnedArray<uint32_t> &out, token_index at)
+void CLowering::static_initialization(EntityIndex e, uint32_t init,
+                                      OwnedArray<uint32_t> &out, TokenIndex at)
 {
     /* (in a function's block, where [except.ctor]/3's guards go) */
     Collection k = collect(in_function);
@@ -160,12 +159,12 @@ uint32_t CLowering::runtime_call(uint32_t &slot, const char *name,
    is called when the shared object d is unloaded": the complete object
    destructor of the object at address object, registered for
    __dso_handle's module, as clang does */
-void CLowering::static_destruction(entity_index e, OwnedArray<uint32_t> &out,
-                                   token_index at)
+void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
+                                   TokenIndex at)
 {
     const entity &x = analysis.entity_table[e];
-    qualified_type object;
-    entity_index destructor = element_destructor(x.type, object);
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(x.type, object);
     if (!destructor)
         return;
     uint32_t s = symbol(e, at);
@@ -245,11 +244,11 @@ uint32_t CLowering::destructor_registration(uint32_t d, cc::AstQualifiedType f,
  * object with a destructor is guarded for its registration alone.
  */
 void CLowering::guarded_initialization(const SemanticNode &n,
-                                       entity_index destructor,
+                                       EntityIndex destructor,
                                        OwnedArray<uint32_t> &out)
 {
-    entity_index e = n.entity_a();
-    entity_index function = enclosing_function(e);
+    EntityIndex e = n.entity_a();
+    EntityIndex function = enclosing_function(e);
     if (!function) {
         fail("a guarded local static outside a function", n.at);
         return;
@@ -393,7 +392,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
  */
 /* the function initializing the static variable e (or, only_destroy,
    registering its destruction), its call appended to initializers */
-bool CLowering::global_initializer(entity_index e, bool only_destroy)
+bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 {
     const entity &x = analysis.entity_table[e];
     const SemanticNode &init = node(x.definition);
@@ -485,13 +484,13 @@ bool CLowering::global_initializer(entity_index e, bool only_destroy)
     return true;
 }
 
-bool CLowering::needs_thread_wrapper(entity_index e) const
+bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.kind != entity::Kind::variable || !x.cxx_thread_local ||
         x.automatic || enclosing_function(e))
         return false;
-    qualified_type object;
+    QualifiedType object;
     bool destroyed = element_destructor(x.type, object) != 0;
     if (!x.defined)
         /* another translation unit's: [dcl.constinit]/1 says it needs no
@@ -502,8 +501,8 @@ bool CLowering::needs_thread_wrapper(entity_index e) const
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
    special names: TH, TW), of type f, with the variable's linkage */
-uint32_t CLowering::thread_symbol(entity_index e, const char *prefix,
-                                  cc::AstQualifiedType f, token_index at)
+uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
+                                  cc::AstQualifiedType f, TokenIndex at)
 {
     OwnedBuffer symbol_name;
     if (!itanium_symbol_name(analysis, tokens.pp, e, symbol_name.get(), 0)) {
@@ -558,7 +557,7 @@ uint32_t CLowering::call_void(uint32_t f)
 /* the index in thread_variables of e's, its _ZTW and _ZTH declared and the
    wrapper defined: run the initialization (an _ZTH another translation
    unit may not define), return the thread's object */
-size_t CLowering::thread_entry(entity_index e, token_index at)
+size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
 {
     for (size_t i = 0; i < thread_variables.size(); i++)
         if (thread_variables[i].variable == e)
@@ -608,7 +607,7 @@ size_t CLowering::thread_entry(entity_index e, token_index at)
 }
 
 /* the address of this thread's object e: _ZTW's call */
-uint32_t CLowering::thread_wrapper(entity_index e, token_index at)
+uint32_t CLowering::thread_wrapper(EntityIndex e, TokenIndex at)
 {
     size_t i = thread_entry(e, at);
     if (i == SIZE_MAX)
@@ -644,10 +643,10 @@ uint32_t CLowering::guarded_by_thread(uint32_t guard,
 
 /* the definition of thread_local variable e that code initializes or
    destroys: its function, and what _ZTH does */
-bool CLowering::thread_initializer(entity_index e)
+bool CLowering::thread_initializer(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
-    token_index at = 0;
+    TokenIndex at = 0;
     if (x.definition)
         at = node(x.definition).at;
     size_t entry = thread_entry(e, at);

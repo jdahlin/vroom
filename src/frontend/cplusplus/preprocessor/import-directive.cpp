@@ -25,8 +25,8 @@ static bool begins_import_directive(const PreprocessingToken &next)
     return !next.at_start_of_line &&
            (next.kind == PreprocessingTokenKind::HeaderName ||
             is_identifier(next) || is_string_literal(next) ||
-            is_operator(next, preprocessing_op_or_punc::LESS) ||
-            is_operator(next, preprocessing_op_or_punc::COLON));
+            is_operator(next, PreprocessingOpOrPunc::LESS) ||
+            is_operator(next, PreprocessingOpOrPunc::COLON));
 }
 
 /*

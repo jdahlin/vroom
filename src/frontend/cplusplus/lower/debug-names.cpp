@@ -9,9 +9,9 @@ namespace cplusplus::lowering
 {
 
 /* the namespaces around e, outermost first, "a::b", an unnamed one "?" */
-void CLowering::debug_scope(entity_index e, common::Buffer *out) const
+void CLowering::debug_scope(EntityIndex e, common::Buffer *out) const
 {
-    entity_index around = analysis.entity_table[e].enclosing;
+    EntityIndex around = analysis.entity_table[e].enclosing;
     while (around &&
            analysis.entity_table[around].kind != entity::Kind::NamespaceEntity)
         around = analysis.entity_table[around].enclosing;
@@ -32,7 +32,7 @@ void CLowering::debug_scope(entity_index e, common::Buffer *out) const
 
 /* a class's or enumeration's name within its namespace: the classes around
    it, its identifier and, a specialization's, its template arguments */
-void CLowering::debug_class_name(entity_index e, common::Buffer *out)
+void CLowering::debug_class_name(EntityIndex e, common::Buffer *out)
 {
     const entity x = analysis.entity_table[e];
     if (x.enclosing &&
@@ -78,7 +78,7 @@ void CLowering::debug_class_name(entity_index e, common::Buffer *out)
 }
 
 /* a non-type template argument of integral type */
-void CLowering::debug_value_name(qualified_type t, uint64_t value,
+void CLowering::debug_value_name(QualifiedType t, uint64_t value,
                                  common::Buffer *out) const
 {
     std::array<char, 24> text;
@@ -96,7 +96,7 @@ void CLowering::debug_value_name(qualified_type t, uint64_t value,
 }
 
 /* a template argument's type; "?" for the kinds not spelled yet */
-void CLowering::debug_type_name(qualified_type t, common::Buffer *out)
+void CLowering::debug_type_name(QualifiedType t, common::Buffer *out)
 {
     /* (a copy: naming an argument may make types, which moves the table) */
     const struct type r = record(t);
@@ -147,28 +147,28 @@ void CLowering::gather_enumerators()
     /* (backwards, so that each chain is in order) */
     for (auto i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
-        const entity &y = analysis.entity_table[entity_index(i)];
+        const entity &y = analysis.entity_table[EntityIndex(i)];
         if (y.kind != entity::Kind::enumerator ||
             record(y.type).kind != type::Kind::Enumeration)
             continue;
-        entity_index of = record(y.type).entity;
-        next_enumerator[entity_index(i)] = first_enumerator[of];
-        first_enumerator[of] = entity_index(i);
+        EntityIndex of = record(y.type).entity;
+        next_enumerator[EntityIndex(i)] = first_enumerator[of];
+        first_enumerator[of] = EntityIndex(i);
     }
 }
 
 /* the enumeration as -g describes it (made once) */
 cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
-                                                token_index at)
+                                                TokenIndex at)
 {
-    entity_index e = enumeration.as_scope();
+    EntityIndex e = enumeration.as_scope();
     if (debug_enums[e])
         return debug_enums[e];
     const EnumProperties &known = enumeration.properties();
     cc::AstQualifiedType underlying = fundamental(known.underlying, at);
     gather_enumerators();
     OwnedArray<uint32_t> enumerators;
-    for (entity_index i = first_enumerator[e]; i; i = next_enumerator[i]) {
+    for (EntityIndex i = first_enumerator[e]; i; i = next_enumerator[i]) {
         const entity &y = analysis.entity_table[i];
         size_t length = 0;
         const char *text = analysis.identifier_text(y.name, &length);
@@ -188,7 +188,7 @@ cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
 
 /* the type -g says for t where C's lost an enumeration: of one, or a
    pointer, reference or array of one; 0 where C's says it all */
-cc::AstQualifiedType CLowering::debug_type(qualified_type t, token_index at)
+cc::AstQualifiedType CLowering::debug_type(QualifiedType t, TokenIndex at)
 {
     if (!cc::ast_builder_debugging(c))
         return 0;
@@ -225,19 +225,19 @@ cc::AstQualifiedType CLowering::debug_type(qualified_type t, token_index at)
 /* -g: where the direct virtual bases of the class e are: through its
    virtual table ([abi:vtable-components]: the offset of the i-th virtual
    base is 3 + i entries below the address point, virtual_base_address) */
-void CLowering::debug_virtual_bases(entity_index e, cc::AstQualifiedType made,
-                                    token_index at)
+void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
+                                    TokenIndex at)
 {
     if (!cc::ast_builder_debugging(c))
         return;
     const entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (entity_index base_index : analysis.bases_of(x)) {
+    for (EntityIndex base_index : analysis.bases_of(x)) {
         const entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
         const DynamicClass *d = analysis.dynamic_of(e);
-        entity_index base = record(b.type).entity;
+        EntityIndex base = record(b.type).entity;
         uint32_t index = 0;
         while (d && index < d->vbase_entry_count &&
                analysis.vbase_entries[d->first_vbase_entry + index] != base)

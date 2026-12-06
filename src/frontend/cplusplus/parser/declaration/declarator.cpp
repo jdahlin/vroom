@@ -26,12 +26,12 @@ namespace cplusplus
 void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
                                 const DeclaratorFacts &facts)
 {
-    name_kind kind = name_kind::Other;
+    NameKind kind = NameKind::Other;
     if (facts.first == Derivation::Function)
-        kind = name_kind::Function;
+        kind = NameKind::Function;
     ScopeIndex region = 0;
     if (specifiers.typedef_) {
-        kind = name_kind::TypeName;
+        kind = NameKind::TypeName;
         if (facts.first == Derivation::None)
             region = specifiers.type_region;
     }
@@ -50,16 +50,16 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
  * member-declarator shall be present only if the declarator declares a
  * templated function" is semantic: the grammar takes it after any.
  */
-node_index Parser::init_declarator(const DeclSpecifierFacts &specifiers,
-                                   DeclaratorFacts &facts, bool first)
+NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
+                                  DeclaratorFacts &facts, bool first)
 {
     size_t mark;
-    token_index first_token;
+    TokenIndex first_token;
     if (first) {
         mark = pending.size() - 1;
         SyntaxChild c = pending.back();
         if (c.is_token())
-            first_token = token_index{c.index()};
+            first_token = TokenIndex{c.index()};
         else
             first_token = tree[c.node()].first_token;
     } else {
@@ -76,14 +76,14 @@ node_index Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     /* init-declarator: declarator requires-clause ([dcl.decl]/1); that
        its declarator declares a templated function is [dcl.decl]/3's
        semantic rule */
-    if (at(standard_keyword::requires_) && facts.first != Derivation::Function)
+    if (at(StandardKeyword::requires_) && facts.first != Derivation::Function)
         return violates("a requires-clause only after a function's declarator",
                         "dcl.decl", position);
-    if (at(standard_keyword::requires_)) {
+    if (at(StandardKeyword::requires_)) {
         requires_clause();
         if (failed())
             return 0;
-        return finish_node(syntax_kind::init_declarator, mark, first_token);
+        return finish_node(SyntaxKind::init_declarator, mark, first_token);
     }
     /* [class.static.data]/3: "The initializer expression in the definition
        of a static data member is in the scope of its class" */
@@ -92,13 +92,13 @@ node_index Parser::init_declarator(const DeclSpecifierFacts &specifiers,
         names.reenter(facts.member_of);
     FlagSet detour(lookup_in_member_scope,
                    lookup_in_member_scope || facts.has_member_of);
-    node_index init = initializer();
+    NodeIndex init = initializer();
     names.reenter(outer);
     if (!init && !failed())
         return 0; /* no initializer: the declarator passes through */
     if (failed())
         return 0;
-    return finish_node(syntax_kind::init_declarator, mark, first_token);
+    return finish_node(SyntaxKind::init_declarator, mark, first_token);
 }
 
 /*
@@ -116,14 +116,14 @@ node_index Parser::init_declarator(const DeclSpecifierFacts &specifiers,
  * the ptr-declarator parse finds first; the trailing-return-type is then
  * added around it.  abstract-pack-declarator is P7's.
  */
-node_index Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
+NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     ptr_declarator(form, facts);
     if (failed())
         return 0;
-    if (!at(preprocessing_op_or_punc::ARROW)) {
+    if (!at(PreprocessingOpOrPunc::ARROW)) {
         if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
             return gnu_declarator_suffix(mark, first, facts);
         return facts.node;
@@ -132,9 +132,9 @@ node_index Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
        are the declarator's last part */
     const SyntaxChild last = pending.back();
     if (last.is_token() ||
-        (tree[last.node()].kind != syntax_kind::noptr_declarator &&
-         tree[last.node()].kind != syntax_kind::noptr_abstract_declarator &&
-         tree[last.node()].kind != syntax_kind::parameters_and_qualifiers))
+        (tree[last.node()].kind != SyntaxKind::noptr_declarator &&
+         tree[last.node()].kind != SyntaxKind::noptr_abstract_declarator &&
+         tree[last.node()].kind != SyntaxKind::parameters_and_qualifiers))
         return expected("parameters-and-qualifiers before '->'", "dcl.decl");
     /* [basic.scope.param]/1: the parameters' scope "ends at the end of
        that function declarator", after the trailing-return-type */
@@ -150,9 +150,9 @@ node_index Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
     if (failed())
         return 0;
     facts.trailing_return = true;
-    syntax_kind kind = syntax_kind::declarator;
+    SyntaxKind kind = SyntaxKind::declarator;
     if (!facts.has_id)
-        kind = syntax_kind::abstract_declarator;
+        kind = SyntaxKind::abstract_declarator;
     facts.node = finish_node(kind, mark, first);
     if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
         return gnu_declarator_suffix(mark, first, facts);
@@ -172,12 +172,12 @@ node_index Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
  * D1, the ptr-operator applies to what D1 declares after D1's own parts:
  * it is the first derivation only when D1 has none.
  */
-node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
+NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
     if (!at_ptr_operator())
         return noptr_declarator(form, facts);
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     Derivation kind = Derivation::None;
     ptr_operator(&kind);
     if (failed())
@@ -185,18 +185,18 @@ node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     /* [dcl.ref]/5: "There shall be no references to references": a
        reference ptr-operator whose ptr-declarator starts with another */
     if (kind == Derivation::Reference &&
-        (at(preprocessing_op_or_punc::AMPERSAND) ||
-         at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND)))
+        (at(PreprocessingOpOrPunc::AMPERSAND) ||
+         at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)))
         return violates("no reference to a reference", "dcl.ref", position);
     bool inner = form != DeclaratorForm::Abstract || at_ptr_operator() ||
-                 at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-                 at(preprocessing_op_or_punc::LEFT_BRACKET);
+                 at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+                 at(PreprocessingOpOrPunc::LEFT_BRACKET);
     if (form == DeclaratorForm::Either &&
-        !(at_identifier() || at(preprocessing_op_or_punc::COLON_COLON) ||
-          at(preprocessing_op_or_punc::TILDE) || named_pack_follows() ||
+        !(at_identifier() || at(PreprocessingOpOrPunc::COLON_COLON) ||
+          at(PreprocessingOpOrPunc::TILDE) || named_pack_follows() ||
           abstract_pack_follows() || at_ptr_operator() ||
-          at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-          at(preprocessing_op_or_punc::LEFT_BRACKET)))
+          at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+          at(PreprocessingOpOrPunc::LEFT_BRACKET)))
         inner = false;
     if (inner) {
         ptr_declarator(form, facts);
@@ -205,9 +205,9 @@ node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     }
     if (facts.first == Derivation::None)
         facts.first = kind;
-    syntax_kind node = syntax_kind::ptr_declarator;
+    SyntaxKind node = SyntaxKind::ptr_declarator;
     if (!facts.has_id)
-        node = syntax_kind::ptr_abstract_declarator;
+        node = SyntaxKind::ptr_abstract_declarator;
     facts.node = finish_node(node, mark, first);
     return facts.node;
 }
@@ -231,57 +231,57 @@ node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 /* ... before a declarator-id */
 bool Parser::named_pack_follows()
 {
-    return (at(preprocessing_op_or_punc::ELLIPSIS) &&
-            (at_identifier(1) || at(preprocessing_op_or_punc::COLON_COLON, 1) ||
-             at(standard_keyword::operator_, 1)));
+    return (at(PreprocessingOpOrPunc::ELLIPSIS) &&
+            (at_identifier(1) || at(PreprocessingOpOrPunc::COLON_COLON, 1) ||
+             at(StandardKeyword::operator_, 1)));
 }
 
 /* ... with no declarator-id after it, not before ')' */
 bool Parser::abstract_pack_follows()
 {
-    return at(preprocessing_op_or_punc::ELLIPSIS) &&
+    return at(PreprocessingOpOrPunc::ELLIPSIS) &&
            tokens.files.behavior.has(LanguageFeature::variadic_templates) &&
            !named_pack_follows() &&
-           !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1) &&
-           !at(preprocessing_op_or_punc::LEFT_BRACKET, 1);
+           !at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 1) &&
+           !at(PreprocessingOpOrPunc::LEFT_BRACKET, 1);
 }
 
-node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
+NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     bool head = false;
-    if (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
-        at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
+    if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+        at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))
         return misplaced_attribute_brackets();
-    if (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
+    if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
         form == DeclaratorForm::Concrete)
         /* [ identifier-list ]: a structured binding ([dcl.struct.bind]): P5 */
         return beyond_this_step();
-    if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
         form == DeclaratorForm::Abstract && !parameters_follow(form) &&
         !(at_ptr_operator_at(1) ||
-          at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) ||
-          at(preprocessing_op_or_punc::LEFT_BRACKET, 1))) {
+          at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) ||
+          at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))) {
         /* ( ptr-abstract-declarator ) needs a ptr-abstract-declarator: a
            ( before anything else is not this declarator's (int(nullptr) in
            auto (*p)() -> int(nullptr); is an initializer) */
         return 0;
     }
-    if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
         !(form != DeclaratorForm::Concrete && parameters_follow(form))) {
         /* ( ptr-declarator ) */
         add_token();
         ptr_declarator(form, facts);
         if (failed())
             return 0;
-        if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
             return expected("')' to close the declarator", "dcl.decl");
         head = true;
     } else if (form != DeclaratorForm::Abstract &&
-               (at_identifier() || at(preprocessing_op_or_punc::COLON_COLON) ||
-                at(preprocessing_op_or_punc::TILDE) || named_pack_follows() ||
-                at(standard_keyword::operator_))) {
+               (at_identifier() || at(PreprocessingOpOrPunc::COLON_COLON) ||
+                at(PreprocessingOpOrPunc::TILDE) || named_pack_follows() ||
+                at(StandardKeyword::operator_))) {
         declarator_id(facts);
         if (failed())
             return 0;
@@ -305,24 +305,24 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 
     unsigned suffixes = 0;
     for (;;) {
-        if (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
-            at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
+        if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+            at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))
             return misplaced_attribute_brackets();
-        if (at(preprocessing_op_or_punc::LEFT_BRACKET)) {
+        if (at(PreprocessingOpOrPunc::LEFT_BRACKET)) {
             add_token();
-            if (!at(preprocessing_op_or_punc::RIGHT_BRACKET)) {
+            if (!at(PreprocessingOpOrPunc::RIGHT_BRACKET)) {
                 constant_expression();
                 if (failed())
                     return 0;
             }
-            if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+            if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
                 return expected("']' to close the array bound", "dcl.array");
             attribute_specifier_seq(true);
             if (failed())
                 return 0;
             if (facts.first == Derivation::None)
                 facts.first = Derivation::Array;
-        } else if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+        } else if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
                    (head || suffixes || form != DeclaratorForm::Concrete)) {
             if (form != DeclaratorForm::Concrete) {
                 if (!parameters_follow(form))
@@ -363,7 +363,7 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                        member function's: in a block, T x(this, ...) is
                        an initializer */
                     bool this_argument =
-                        block_scope && at(standard_keyword::this_, 1);
+                        block_scope && at(StandardKeyword::this_, 1);
                     if (failed_with.beyond_step && !this_argument) {
                         failure = failed_with;
                         return 0;
@@ -392,9 +392,9 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         /* declarator-id alone: it passes through */
         return 0;
     }
-    syntax_kind node = syntax_kind::noptr_declarator;
+    SyntaxKind node = SyntaxKind::noptr_declarator;
     if (!facts.has_id)
-        node = syntax_kind::noptr_abstract_declarator;
+        node = SyntaxKind::noptr_abstract_declarator;
     facts.node = finish_node(node, mark, first);
     return facts.node;
 }
@@ -409,43 +409,43 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 bool Parser::parenthesis_could_be_initializer()
 {
     /* ( ) is no initializer: the expression-list is not optional */
-    if (at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1))
+    if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 1))
         return false;
     const Token &t = peek(1);
-    standard_keyword k = keyword_of(t);
+    StandardKeyword k = keyword_of(t);
     switch (k) {
-    case standard_keyword::static_:
-    case standard_keyword::extern_:
-    case standard_keyword::thread_local_:
-    case standard_keyword::mutable_:
-    case standard_keyword::typedef_:
-    case standard_keyword::inline_:
-    case standard_keyword::constexpr_:
-    case standard_keyword::consteval_:
-    case standard_keyword::constinit_:
-    case standard_keyword::const_:
-    case standard_keyword::volatile_:
-    case standard_keyword::register_:
-    case standard_keyword::friend_:
-    case standard_keyword::virtual_:
-    case standard_keyword::explicit_:
+    case StandardKeyword::static_:
+    case StandardKeyword::extern_:
+    case StandardKeyword::thread_local_:
+    case StandardKeyword::mutable_:
+    case StandardKeyword::typedef_:
+    case StandardKeyword::inline_:
+    case StandardKeyword::constexpr_:
+    case StandardKeyword::consteval_:
+    case StandardKeyword::constinit_:
+    case StandardKeyword::const_:
+    case StandardKeyword::volatile_:
+    case StandardKeyword::register_:
+    case StandardKeyword::friend_:
+    case StandardKeyword::virtual_:
+    case StandardKeyword::explicit_:
         return false;
-    case standard_keyword::char_:
-    case standard_keyword::char8_t_:
-    case standard_keyword::char16_t_:
-    case standard_keyword::char32_t_:
-    case standard_keyword::wchar_t_:
-    case standard_keyword::bool_:
-    case standard_keyword::short_:
-    case standard_keyword::int_:
-    case standard_keyword::long_:
-    case standard_keyword::signed_:
-    case standard_keyword::unsigned_:
-    case standard_keyword::float_:
-    case standard_keyword::double_:
-    case standard_keyword::void_:
-        return at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 2) ||
-               at(preprocessing_op_or_punc::LEFT_BRACE, 2);
+    case StandardKeyword::char_:
+    case StandardKeyword::char8_t_:
+    case StandardKeyword::char16_t_:
+    case StandardKeyword::char32_t_:
+    case StandardKeyword::wchar_t_:
+    case StandardKeyword::bool_:
+    case StandardKeyword::short_:
+    case StandardKeyword::int_:
+    case StandardKeyword::long_:
+    case StandardKeyword::signed_:
+    case StandardKeyword::unsigned_:
+    case StandardKeyword::float_:
+    case StandardKeyword::double_:
+    case StandardKeyword::void_:
+        return at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 2) ||
+               at(PreprocessingOpOrPunc::LEFT_BRACE, 2);
     default:
         break;
     }
@@ -454,8 +454,8 @@ bool Parser::parenthesis_could_be_initializer()
     unsigned length = 0;
     if (classify_name(1, &length) == NameClass::Type &&
         !nested_name_specifier_follows(1))
-        return at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1 + length) ||
-               at(preprocessing_op_or_punc::LEFT_BRACE, 1 + length);
+        return at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1 + length) ||
+               at(PreprocessingOpOrPunc::LEFT_BRACE, 1 + length);
     return true;
 }
 
@@ -482,19 +482,18 @@ bool Parser::at_ptr_operator_at(unsigned ahead)
 
 bool Parser::at_ptr_operator()
 {
-    if (at(preprocessing_op_or_punc::STAR) ||
-        at(preprocessing_op_or_punc::CARET) ||
-        at(preprocessing_op_or_punc::AMPERSAND) ||
-        at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND))
+    if (at(PreprocessingOpOrPunc::STAR) || at(PreprocessingOpOrPunc::CARET) ||
+        at(PreprocessingOpOrPunc::AMPERSAND) ||
+        at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND))
         return true;
     /* nested-name-specifier * : the name's '::'s, then '*' */
     unsigned i = 0;
-    if (at(preprocessing_op_or_punc::COLON_COLON)) {
+    if (at(PreprocessingOpOrPunc::COLON_COLON)) {
         i++;
-    } else if (at(standard_keyword::decltype_)) {
+    } else if (at(StandardKeyword::decltype_)) {
         /* decltype-specifier :: */
         i = group_end(1);
-        if (!at(preprocessing_op_or_punc::COLON_COLON, i))
+        if (!at(PreprocessingOpOrPunc::COLON_COLON, i))
             return false;
         i++;
     }
@@ -503,35 +502,34 @@ bool Parser::at_ptr_operator()
        type_identity<T>::type::* ([expr.prim.id.qual]) */
     for (;;) {
         unsigned after = i;
-        if (any && at(standard_keyword::template_, after))
+        if (any && at(StandardKeyword::template_, after))
             after++;
         if (!at_identifier(after))
             break;
         after++;
-        if (at(preprocessing_op_or_punc::LESS, after)) {
+        if (at(PreprocessingOpOrPunc::LESS, after)) {
             after = angle_group_end(after);
             if (!after)
                 break;
         }
-        if (!at(preprocessing_op_or_punc::COLON_COLON, after))
+        if (!at(PreprocessingOpOrPunc::COLON_COLON, after))
             break;
         i = after + 1;
         any = true;
     }
-    return any && at(preprocessing_op_or_punc::STAR, i);
+    return any && at(PreprocessingOpOrPunc::STAR, i);
 }
 
-node_index Parser::ptr_operator(Derivation *kind)
+NodeIndex Parser::ptr_operator(Derivation *kind)
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     bool qualifiers = true;
-    if (at(preprocessing_op_or_punc::STAR) ||
-        at(preprocessing_op_or_punc::CARET)) {
+    if (at(PreprocessingOpOrPunc::STAR) || at(PreprocessingOpOrPunc::CARET)) {
         *kind = Derivation::Pointer;
         add_token();
-    } else if (at(preprocessing_op_or_punc::AMPERSAND) ||
-               at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
+    } else if (at(PreprocessingOpOrPunc::AMPERSAND) ||
+               at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
         *kind = Derivation::Reference;
         add_token();
         qualifiers = false;
@@ -541,7 +539,7 @@ node_index Parser::ptr_operator(Derivation *kind)
         nested_name_specifier(&scope, &known);
         if (failed())
             return 0;
-        if (!accept(preprocessing_op_or_punc::STAR))
+        if (!accept(PreprocessingOpOrPunc::STAR))
             return expected("'*' after the nested-name-specifier", "dcl.mptr");
         *kind = Derivation::MemberPointer;
     }
@@ -561,7 +559,7 @@ node_index Parser::ptr_operator(Derivation *kind)
             cv_qualifier_seq();
         }
     }
-    return finish_node(syntax_kind::ptr_operator, mark, first);
+    return finish_node(SyntaxKind::ptr_operator, mark, first);
 }
 
 /*
@@ -592,32 +590,32 @@ node_index Parser::ptr_operator(Derivation *kind)
  *     cv-qualifier:
  *         _Atomic
  */
-node_index Parser::cv_qualifier_seq()
+NodeIndex Parser::cv_qualifier_seq()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    while (accept(standard_keyword::const_) ||
-           accept(standard_keyword::volatile_) ||
+    TokenIndex first = position;
+    while (accept(StandardKeyword::const_) ||
+           accept(StandardKeyword::volatile_) ||
            accept(ExtensionKeyword::Restrict) ||
            accept(ExtensionKeyword::Nullability) ||
-           (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) &&
+           (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
             accept(ExtensionKeyword::Atomic)))
         ;
     if (position == first)
         return 0;
     if (position == first + 1)
         return 0; /* one cv-qualifier passes through */
-    return finish_node(syntax_kind::cv_qualifier_seq, mark, first);
+    return finish_node(SyntaxKind::cv_qualifier_seq, mark, first);
 }
 
 /*
  *     trailing-return-type:
  *         -> type-id
  */
-node_index Parser::trailing_return_type()
+NodeIndex Parser::trailing_return_type()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token();
     {
         /* [temp.res]/5: a type-id-only context */
@@ -626,7 +624,7 @@ node_index Parser::trailing_return_type()
     }
     if (failed())
         return 0;
-    return finish_node(syntax_kind::trailing_return_type, mark, first);
+    return finish_node(SyntaxKind::trailing_return_type, mark, first);
 }
 
 } // namespace cplusplus

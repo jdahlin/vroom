@@ -172,7 +172,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
     operand.clear();
     scope.clear();
     if (!read_unexpanded(t) ||
-        !is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+        !is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
         OwnedBuffer s;
         files.spelling(name, s.get());
         quoted(diagnostics.issue(DiagnosticId::err_pp_expected_after,
@@ -199,16 +199,16 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
                 << "')'";
             return false;
         }
-        if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             depth++;
-        else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
                  --depth == 0)
             break;
         inside.append(t);
     }
     /* identifier, or scope :: identifier (an attribute-token, [dcl.attr]) */
     if (inside.size() == 3 && is_identifier(inside[0]) &&
-        is_operator(inside[1], preprocessing_op_or_punc::COLON_COLON) &&
+        is_operator(inside[1], PreprocessingOpOrPunc::COLON_COLON) &&
         is_identifier(inside[2])) {
         files.spelling(inside[0], scope.get());
         files.spelling(inside[2], operand.get());
@@ -220,7 +220,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
         files.spelling(inside[0], operand.get());
         return true;
     }
-    source_location at = t.location;
+    SourceLocation at = t.location;
     if (!inside.empty())
         at = inside[0].location;
     diagnostics.issue(DiagnosticId::err_feature_check_malformed, at);
@@ -246,7 +246,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
     case DynamicMacro::File: {
         /* [cpp.predefined]/1: "The presumed name of the current source file
            (a character string literal)" */
-        source_location at = name.location;
+        SourceLocation at = name.location;
         if (name.expansion)
             at = name.expansion;
         string_literal_of(files.position(at).file_name, text.get());

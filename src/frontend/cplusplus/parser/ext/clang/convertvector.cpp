@@ -16,26 +16,25 @@
 namespace cplusplus
 {
 
-node_index Parser::clang_convertvector_expression()
+NodeIndex Parser::clang_convertvector_expression()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* __builtin_convertvector */
-    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
         return expected("'(' after __builtin_convertvector", "ext.clang");
     assignment_expression();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::COMMA))
         return expected("',' after the vector", "ext.clang");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end __builtin_convertvector", "ext.clang");
-    return finish_node(syntax_kind::clang_convertvector_expression, mark,
-                       first);
+    return finish_node(SyntaxKind::clang_convertvector_expression, mark, first);
 }
 
 } // namespace cplusplus

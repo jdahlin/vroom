@@ -38,15 +38,14 @@ namespace cplusplus
    and column" of the place it is evaluated at.  Only its type is
    analysed (decltype of it, libc++'s __bsl_ty): the object it points to
    is not made yet */
-analysis_result
-semantic_analysis::clang_source_location_object(SyntaxRef n,
-                                                ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::clang_source_location_object(SyntaxRef n,
+                                               ExpressionMeaning &m)
 {
-    entity_index impl = 0;
-    entity_index std_ =
-        entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex impl = 0;
+    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     if (std_ && is_namespace(std_)) {
-        entity_index named =
+        EntityIndex named =
             lookup_in_namespace(std_,
                                 tokens.pp.identifier("source_location", 15) + 1,
                                 LookupFilter::Types)
@@ -60,14 +59,14 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",
                           "ext.clang");
-    qualified_type object = qualified_type::make(
+    QualifiedType object = QualifiedType::make(
         type_table.of_entity(type::Kind::ClassType, impl), cv_const);
     m = ExpressionMeaning();
-    m.type = qualified_type::make(type_table.pointer_to(object), cv_none);
+    m.type = QualifiedType::make(type_table.pointer_to(object), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::Unknown;
     source_location_uses++;
-    token_index at = n.first_token();
+    TokenIndex at = n.first_token();
     if (!call_site_depth && source_location_at)
         at = source_location_at;
     if (call_site_depth)
@@ -76,10 +75,10 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
     else if (function_state.function)
         keep_pretty_function(function_state.function);
     m.node =
-        expression_node(SemanticNode::Kind::source_location, m, at, 0,
+        expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
                         function_state.function.index(),
                         static_cast<uint8_t>(SourceLocationBuiltin::Object));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:clang_source_location] __builtin_LINE() and the others.  Where it is
@@ -88,10 +87,10 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
    default argument ([dcl.fct.default]/5) the place is the call's, which
    is not known until a call uses the argument: a node for each, which
    bind_call_site gives that call's place */
-analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
-                                                         ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
+                                                       ExpressionMeaning &m)
 {
-    token_index first = n.first_token();
+    TokenIndex first = n.first_token();
     OwnedBuffer spelling;
     tokens.spelling(first, spelling.get());
     static const struct {
@@ -138,18 +137,17 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     source_location_uses++;
     if (numeric) {
-        m.type = qualified_type::make(
+        m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::unsigned_int), cv_none);
     } else {
-        qualified_type character = qualified_type::make(
+        QualifiedType character = QualifiedType::make(
             type_table.fundamental(FundamentalType::char_), cv_const);
-        m.type =
-            qualified_type::make(type_table.pointer_to(character), cv_none);
+        m.type = QualifiedType::make(type_table.pointer_to(character), cv_none);
     }
     /* a string's address is no constant analysis folds */
     m.evaluation = constness::Unknown;
     if (!call_site_depth && numeric) {
-        token_index at = first;
+        TokenIndex at = first;
         if (source_location_at)
             at = source_location_at;
         SourcePosition p = tokens.position(at);
@@ -158,23 +156,23 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
         if (which == SourceLocationBuiltin::Column)
             m.value = p.column;
         m.node = expression_node(SemanticNode::Kind::constant, m, first);
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
-    token_index at = first;
+    TokenIndex at = first;
     if (!call_site_depth && source_location_at)
         at = source_location_at;
     if (call_site_depth)
         call_site_nodes++;
-    m.node = expression_node(SemanticNode::Kind::source_location, m, at, 0,
+    m.node = expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
                              function_state.function.index(),
                              static_cast<uint8_t>(which));
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [dcl.fct.default]/5: a default argument that made source_location nodes
    from `nodes_before` on is wrapped, so that each call may bind them */
-uint32_t semantic_analysis::wrap_call_site(uint32_t node, token_index at,
-                                           uint32_t nodes_before)
+uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
+                                          uint32_t nodes_before)
 {
     if (call_site_nodes == nodes_before)
         return node;
@@ -193,7 +191,7 @@ uint32_t semantic_analysis::wrap_call_site(uint32_t node, token_index at,
 
 /* a call's use of a default argument: the argument bound to the call (the
    function the call is in, and where) */
-uint32_t semantic_analysis::bind_call_site(uint32_t node, token_index call)
+uint32_t SemanticAnalysis::bind_call_site(uint32_t node, TokenIndex call)
 {
     if (semantics[node].kind != SemanticNode::Kind::default_argument)
         return node;

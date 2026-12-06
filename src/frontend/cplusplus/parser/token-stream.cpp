@@ -34,7 +34,7 @@ PreprocessingToken TokenStream::read()
     return pp.next();
 }
 
-uint8_t TokenStream::layout_pragma_at(token_index i)
+uint8_t TokenStream::layout_pragma_at(TokenIndex i)
 {
     make_through(i);
     uint8_t in_effect = 0;
@@ -44,7 +44,7 @@ uint8_t TokenStream::layout_pragma_at(token_index i)
     return in_effect;
 }
 
-uint32_t TokenStream::target_pragma_at(token_index i)
+uint32_t TokenStream::target_pragma_at(TokenIndex i)
 {
     make_through(i);
     uint32_t in_effect = 0;
@@ -54,7 +54,7 @@ uint32_t TokenStream::target_pragma_at(token_index i)
     return in_effect;
 }
 
-bool TokenStream::floating_pragma_at(token_index i)
+bool TokenStream::floating_pragma_at(TokenIndex i)
 {
     make_through(i);
     return i.index() >= floating_pragma_from.index();
@@ -62,7 +62,7 @@ bool TokenStream::floating_pragma_at(token_index i)
 
 void TokenStream::resume()
 {
-    make_through(token_index{UINT32_MAX - 1});
+    make_through(TokenIndex{UINT32_MAX - 1});
     has_lookahead = false;
     if (!kept.empty() && kept.back().at.index() == tokens.size() - 1) {
         preprocessing_tokens.resize(kept.back().first);
@@ -95,7 +95,7 @@ bool TokenStream::rebuilds_as(const PreprocessingToken &first,
     return first.ud_suffix_offset == ud && first.op_or_punc == t.op_or_punc;
 }
 
-void TokenStream::make_more(token_index i)
+void TokenStream::make_more(TokenIndex i)
 {
     while (!complete && tokens.size() <= i.index()) {
         PreprocessingToken first = read();
@@ -103,17 +103,17 @@ void TokenStream::make_more(token_index i)
             /* a layout pragma ran before this token */
             layout_pragma_before = files.layout_pragma;
             layout_change_at.append(
-                token_index{static_cast<uint32_t>(tokens.size())});
+                TokenIndex{static_cast<uint32_t>(tokens.size())});
             layout_change_to.append(layout_pragma_before);
         }
         if (files.floating_point_pragma &&
             floating_pragma_from.index() == UINT32_MAX)
             floating_pragma_from =
-                token_index{static_cast<uint32_t>(tokens.size())};
+                TokenIndex{static_cast<uint32_t>(tokens.size())};
         if (files.target_pragma != target_pragma_before) {
             target_pragma_before = files.target_pragma;
             target_change_at.append(
-                token_index{static_cast<uint32_t>(tokens.size())});
+                TokenIndex{static_cast<uint32_t>(tokens.size())});
             target_change_to.append(target_pragma_before);
         }
         size_t begin = preprocessing_tokens.size();
@@ -155,13 +155,13 @@ void TokenStream::make_more(token_index i)
                 if (!(lookahead.kind ==
                           PreprocessingTokenKind::PreprocessingOpOrPunc &&
                       preprocessing_op_or_punc_primary(lookahead.op_or_punc) ==
-                          preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                          PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                     made.kind = TokenKind::Identifier;
             }
         }
         if (first.expansion != last_expansion) {
             expansion_runs.append(
-                {token_index{static_cast<uint32_t>(tokens.size() - 1)},
+                {TokenIndex{static_cast<uint32_t>(tokens.size() - 1)},
                  first.expansion});
             last_expansion = first.expansion;
         }
@@ -171,7 +171,7 @@ void TokenStream::make_more(token_index i)
         else {
             tokens.back().kept = true;
             kept.append(
-                {.at = token_index{static_cast<uint32_t>(tokens.size() - 1)},
+                {.at = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)},
                  .first = static_cast<uint32_t>(begin),
                  .count = static_cast<uint32_t>(count)});
         }
@@ -180,7 +180,7 @@ void TokenStream::make_more(token_index i)
     }
 }
 
-const Token &TokenStream::operator[](token_index i)
+const Token &TokenStream::operator[](TokenIndex i)
 {
     make_through(i);
     if (i.index() < tokens.size())
@@ -188,18 +188,18 @@ const Token &TokenStream::operator[](token_index i)
     return tokens.back();
 }
 
-bool TokenStream::at_end(token_index i)
+bool TokenStream::at_end(TokenIndex i)
 {
     make_through(i);
     return i.index() + 1 >= tokens.size() && complete;
 }
 
-const PreprocessingToken *TokenStream::pieces(token_index i, size_t *count,
+const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
                                               bool with_expansion)
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
     size_t low = 0, high = kept.size();
     if (!tokens[i].kept)
         low = high;
@@ -220,7 +220,7 @@ const PreprocessingToken *TokenStream::pieces(token_index i, size_t *count,
     return &own;
 }
 
-PreprocessingToken TokenStream::rebuild(token_index i, bool with_expansion)
+PreprocessingToken TokenStream::rebuild(TokenIndex i, bool with_expansion)
 {
     const Token &t = tokens[i];
     PreprocessingToken p;
@@ -244,19 +244,19 @@ PreprocessingToken TokenStream::rebuild(token_index i, bool with_expansion)
     return p;
 }
 
-PreprocessingToken TokenStream::preprocessing(token_index i)
+PreprocessingToken TokenStream::preprocessing(TokenIndex i)
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
     return rebuild(i);
 }
 
-source_location TokenStream::expansion(token_index i)
+SourceLocation TokenStream::expansion(TokenIndex i)
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
     size_t runs = expansion_runs.size();
     if (!runs || i < expansion_runs[0].first)
         return 0;
@@ -276,19 +276,19 @@ source_location TokenStream::expansion(token_index i)
     return expansion_runs[low - 1].expansion;
 }
 
-source_location TokenStream::location(token_index i)
+SourceLocation TokenStream::location(TokenIndex i)
 {
-    if (source_location e = expansion(i))
+    if (SourceLocation e = expansion(i))
         return e;
     return (*this)[i].location;
 }
 
-SourcePosition TokenStream::position(token_index i)
+SourcePosition TokenStream::position(TokenIndex i)
 {
     return files.position(location(i));
 }
 
-size_t TokenStream::spelling(token_index i, common::Buffer *out)
+size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
 {
     size_t count, written = 0;
     const PreprocessingToken *piece = pieces(i, &count, false);
@@ -304,7 +304,7 @@ size_t TokenStream::spelling(token_index i, common::Buffer *out)
     return written;
 }
 
-uint32_t TokenStream::identifier(token_index i)
+uint32_t TokenStream::identifier(TokenIndex i)
 {
     const Token &t = (*this)[i];
     if (i.index() >= tokens.size())
@@ -322,7 +322,7 @@ uint32_t TokenStream::identifier(token_index i)
     return own.identifier;
 }
 
-void TokenStream::name_token(token_index i, uint32_t id)
+void TokenStream::name_token(TokenIndex i, uint32_t id)
 {
     if (i.index() >= tokens.size())
         return;

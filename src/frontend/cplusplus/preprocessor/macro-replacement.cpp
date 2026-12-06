@@ -227,7 +227,7 @@ bool Preprocessor::check_macro_name(const PreprocessingToken &name,
     OwnedBuffer s;
     files.spelling(name, s.get());
     int k = lookup_keyword(behavior, s.data(), s.size());
-    preprocessing_op_or_punc op;
+    PreprocessingOpOrPunc op;
     if (k >= 0 && keyword_is_alternative_representation(k, &op) &&
         !behavior.microsoft_compatibility) {
         char aka[8];
@@ -331,7 +331,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
 
     PreprocessingToken t = directive_token();
     if (is_end(t)) {
-    } else if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+    } else if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
                !t.after_white_space) {
         m.function_like = true;
         if (!parameter_list(m, names)) {
@@ -348,7 +348,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
                 DiagnosticId::ext_c99_whitespace_required_after_macro_name,
                 t.location);
         else if (t.kind == PreprocessingTokenKind::OtherCharacter ||
-                 is_operator(t, preprocessing_op_or_punc::AT))
+                 is_operator(t, PreprocessingOpOrPunc::AT))
             diagnostics.issue(
                 DiagnosticId::ext_missing_whitespace_after_macro_name,
                 t.location);
@@ -400,8 +400,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
                 }
                 elements.append(e);
                 t = directive_token();
-                if (!is_operator(t,
-                                 preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+                if (!is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
                     diagnostics.issue(
                         DiagnosticId::err_pp_missing_lparen_in_vaopt_use,
                         t.location);
@@ -422,7 +421,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         if (va_opt_depth >= 0) {
             /* [cpp.subst]/4: "its closing ) is determined by skipping
                intervening pairs of matching left and right parentheses" */
-            if (is_operator(t, preprocessing_op_or_punc::HASH_HASH) &&
+            if (is_operator(t, PreprocessingOpOrPunc::HASH_HASH) &&
                 elements.size() == va_opt_start) {
                 diagnostics.issue(DiagnosticId::err_vaopt_paste_at_start,
                                   t.location);
@@ -430,14 +429,13 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
                 skip_rest_of_directive();
                 return;
             }
-            if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                 va_opt_depth++;
-            else if (is_operator(t,
-                                 preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+            else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
                      va_opt_depth-- == 0) {
                 if (elements.size() > va_opt_start &&
                     is_operator(elements[elements.size() - 1].token,
-                                preprocessing_op_or_punc::HASH_HASH)) {
+                                PreprocessingOpOrPunc::HASH_HASH)) {
                     diagnostics.issue(DiagnosticId::err_vaopt_paste_at_end,
                                       t.location);
                     elements.resize(m.first_element);
@@ -450,7 +448,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         /* [cpp.stringize]/1: "Each # preprocessing token in the replacement
            list for a function-like macro shall be followed by a parameter as
            the next preprocessing token in the replacement list." */
-        if (m.function_like && is_operator(t, preprocessing_op_or_punc::HASH)) {
+        if (m.function_like && is_operator(t, PreprocessingOpOrPunc::HASH)) {
             elements.append(e);
             t = directive_token();
             int32_t parameter = -1;
@@ -473,8 +471,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
                 elements.append({.token = t, .parameter = -1});
                 elements[elements.size() - 1].token.at_start_of_line = false;
                 t = directive_token();
-                if (!is_operator(t,
-                                 preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+                if (!is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
                     diagnostics.issue(
                         DiagnosticId::err_pp_missing_lparen_in_vaopt_use,
                         t.location);
@@ -512,13 +509,13 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
     if (m.length) {
         const ReplacementElement &a = elements[m.first_element];
         const ReplacementElement &z = elements[m.first_element + m.length - 1];
-        if (is_operator(a.token, preprocessing_op_or_punc::HASH_HASH)) {
+        if (is_operator(a.token, PreprocessingOpOrPunc::HASH_HASH)) {
             diagnostics.issue(DiagnosticId::err_paste_at_start,
                               a.token.location);
             elements.resize(m.first_element);
             return;
         }
-        if (is_operator(z.token, preprocessing_op_or_punc::HASH_HASH)) {
+        if (is_operator(z.token, PreprocessingOpOrPunc::HASH_HASH)) {
             diagnostics.issue(DiagnosticId::err_paste_at_end, z.token.location);
             elements.resize(m.first_element);
             return;
@@ -596,14 +593,14 @@ bool Preprocessor::parameter_list(MacroDefinition &m,
 {
     for (;;) {
         PreprocessingToken t = directive_token();
-        if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
             if (names.empty())
                 return true;
             diagnostics.issue(DiagnosticId::err_pp_expected_ident_in_arg_list,
                               t.location);
             return false;
         }
-        if (is_operator(t, preprocessing_op_or_punc::ELLIPSIS)) {
+        if (is_operator(t, PreprocessingOpOrPunc::ELLIPSIS)) {
             /* [cpp.replace]/12: '# define' identifier lparen '...' ')';
                C++11's (N1653), [ext:clang_later_edition_features] in
                C++98 */
@@ -613,7 +610,7 @@ bool Preprocessor::parameter_list(MacroDefinition &m,
             else
                 diagnostics.issue(DiagnosticId::ext_variadic_macro, t.location);
             t = directive_token();
-            if (!is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            if (!is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                 diagnostics.issue(
                     DiagnosticId::err_pp_missing_rparen_in_macro_def,
                     t.location);
@@ -646,18 +643,18 @@ bool Preprocessor::parameter_list(MacroDefinition &m,
             }
         names.append(id);
         t = directive_token();
-        if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
             return true;
-        if (is_operator(t, preprocessing_op_or_punc::COMMA))
+        if (is_operator(t, PreprocessingOpOrPunc::COMMA))
             continue;
-        if (is_operator(t, preprocessing_op_or_punc::ELLIPSIS) &&
+        if (is_operator(t, PreprocessingOpOrPunc::ELLIPSIS) &&
             behavior.has(Extension::gnu_named_variadic_macro)) {
             /* [ext:gnu_named_variadic_macro] the variable arguments
                named by the last parameter */
             diagnostics.issue(DiagnosticId::ext_named_variadic_macro,
                               t.location);
             t = directive_token();
-            if (!is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            if (!is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                 diagnostics.issue(
                     DiagnosticId::err_pp_missing_rparen_in_macro_def,
                     t.location);
@@ -745,9 +742,9 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
                 unread_file_token(t);
             return false;
         }
-        if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             depth++;
-        else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
             if (depth-- == 0) {
                 arguments.append({.begin = begin,
                                   .end = static_cast<uint32_t>(tokens.size()),
@@ -756,8 +753,7 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
                 *right_parenthesis = t;
                 break;
             }
-        } else if (is_operator(t, preprocessing_op_or_punc::COMMA) &&
-                   depth == 0 &&
+        } else if (is_operator(t, PreprocessingOpOrPunc::COMMA) && depth == 0 &&
                    !(m.variadic && arguments.size() + 1 >= m.parameter_count)) {
             arguments.append({.begin = begin,
                               .end = static_cast<uint32_t>(tokens.size()),
@@ -793,7 +789,7 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
     size_t n = arguments.size();
     if (n > m.parameter_count) {
         const Argument &extra = arguments[m.parameter_count];
-        source_location at = right_parenthesis->location;
+        SourceLocation at = right_parenthesis->location;
         if (extra.begin < extra.end)
             at = tokens[extra.begin].location;
         diagnostics.issue(DiagnosticId::err_too_many_args_in_macro_invoc, at);

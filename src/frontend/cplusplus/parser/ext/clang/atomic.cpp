@@ -29,21 +29,21 @@
 namespace cplusplus
 {
 
-node_index Parser::clang_atomic_type_specifier()
+NodeIndex Parser::clang_atomic_type_specifier()
 {
-    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1))
+    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1))
         return beyond_this_step();
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* _Atomic */
     add_token(); /* ( */
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
         return expected("')' to end the atomic type specifier", "ext.clang");
-    return finish_node(syntax_kind::clang_atomic_type_specifier, mark, first);
+    return finish_node(SyntaxKind::clang_atomic_type_specifier, mark, first);
 }
 
 } // namespace cplusplus

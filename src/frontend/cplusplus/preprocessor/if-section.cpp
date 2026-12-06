@@ -85,7 +85,7 @@ namespace
 /* [lex.digraph], [lex.key]/2: and, or, not, ...: an alternative token, not
    an identifier ([cpp.cond]/11 Note 2) */
 bool alternative_token(const Preprocessor &p, const PreprocessingToken &t,
-                       preprocessing_op_or_punc *op)
+                       PreprocessingOpOrPunc *op)
 {
     if (!is_identifier(t) || p.behavior.microsoft_compatibility)
         return false;
@@ -96,15 +96,15 @@ bool alternative_token(const Preprocessor &p, const PreprocessingToken &t,
 }
 
 /* the operator a token is, its alternative tokens included */
-preprocessing_op_or_punc operator_of(const Preprocessor &p,
-                                     const PreprocessingToken &t)
+PreprocessingOpOrPunc operator_of(const Preprocessor &p,
+                                  const PreprocessingToken &t)
 {
-    preprocessing_op_or_punc op;
+    PreprocessingOpOrPunc op;
     if (t.kind == PreprocessingTokenKind::PreprocessingOpOrPunc)
         return preprocessing_op_or_punc_primary(t.op_or_punc);
     if (alternative_token(p, t, &op))
         return op;
-    return preprocessing_op_or_punc::Count;
+    return PreprocessingOpOrPunc::Count;
 }
 
 /*
@@ -150,53 +150,52 @@ enum class BinaryLevel : unsigned {
 };
 
 struct BinaryOperator {
-    preprocessing_op_or_punc op;
+    PreprocessingOpOrPunc op;
     BinaryLevel level;
 };
 
 constexpr auto binary_operators = std::to_array<BinaryOperator>({
-    {.op = preprocessing_op_or_punc::STAR,
+    {.op = PreprocessingOpOrPunc::STAR,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = preprocessing_op_or_punc::SLASH,
+    {.op = PreprocessingOpOrPunc::SLASH,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = preprocessing_op_or_punc::PERCENT,
+    {.op = PreprocessingOpOrPunc::PERCENT,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = preprocessing_op_or_punc::PLUS,
+    {.op = PreprocessingOpOrPunc::PLUS,
      .level = BinaryLevel::AdditiveExpression},
-    {.op = preprocessing_op_or_punc::MINUS,
+    {.op = PreprocessingOpOrPunc::MINUS,
      .level = BinaryLevel::AdditiveExpression},
-    {.op = preprocessing_op_or_punc::LESS_LESS,
+    {.op = PreprocessingOpOrPunc::LESS_LESS,
      .level = BinaryLevel::ShiftExpression},
-    {.op = preprocessing_op_or_punc::GREATER_GREATER,
+    {.op = PreprocessingOpOrPunc::GREATER_GREATER,
      .level = BinaryLevel::ShiftExpression},
-    {.op = preprocessing_op_or_punc::LESS,
+    {.op = PreprocessingOpOrPunc::LESS,
      .level = BinaryLevel::RelationalExpression},
-    {.op = preprocessing_op_or_punc::GREATER,
+    {.op = PreprocessingOpOrPunc::GREATER,
      .level = BinaryLevel::RelationalExpression},
-    {.op = preprocessing_op_or_punc::LESS_EQUAL,
+    {.op = PreprocessingOpOrPunc::LESS_EQUAL,
      .level = BinaryLevel::RelationalExpression},
-    {.op = preprocessing_op_or_punc::GREATER_EQUAL,
+    {.op = PreprocessingOpOrPunc::GREATER_EQUAL,
      .level = BinaryLevel::RelationalExpression},
-    {.op = preprocessing_op_or_punc::EQUAL_EQUAL,
+    {.op = PreprocessingOpOrPunc::EQUAL_EQUAL,
      .level = BinaryLevel::EqualityExpression},
-    {.op = preprocessing_op_or_punc::EXCLAMATION_EQUAL,
+    {.op = PreprocessingOpOrPunc::EXCLAMATION_EQUAL,
      .level = BinaryLevel::EqualityExpression},
-    {.op = preprocessing_op_or_punc::AMPERSAND,
+    {.op = PreprocessingOpOrPunc::AMPERSAND,
      .level = BinaryLevel::AndExpression},
-    {.op = preprocessing_op_or_punc::CARET,
+    {.op = PreprocessingOpOrPunc::CARET,
      .level = BinaryLevel::ExclusiveOrExpression},
-    {.op = preprocessing_op_or_punc::BAR,
+    {.op = PreprocessingOpOrPunc::BAR,
      .level = BinaryLevel::InclusiveOrExpression},
-    {.op = preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+    {.op = PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
      .level = BinaryLevel::LogicalAndExpression},
-    {.op = preprocessing_op_or_punc::BAR_BAR,
+    {.op = PreprocessingOpOrPunc::BAR_BAR,
      .level = BinaryLevel::LogicalOrExpression},
-    {.op = preprocessing_op_or_punc::QUESTION,
+    {.op = PreprocessingOpOrPunc::QUESTION,
      .level = BinaryLevel::ConditionalExpression},
-    {.op = preprocessing_op_or_punc::COMMA,
-     .level = BinaryLevel::CommaExpression},
-    {.op = preprocessing_op_or_punc::COLON, .level = BinaryLevel::Colon},
-    {.op = preprocessing_op_or_punc::RIGHT_PARENTHESIS,
+    {.op = PreprocessingOpOrPunc::COMMA, .level = BinaryLevel::CommaExpression},
+    {.op = PreprocessingOpOrPunc::COLON, .level = BinaryLevel::Colon},
+    {.op = PreprocessingOpOrPunc::RIGHT_PARENTHESIS,
      .level = BinaryLevel::EndsExpression},
 });
 
@@ -205,7 +204,7 @@ BinaryLevel precedence(const Preprocessor &p, const PreprocessingToken &t)
 {
     if (is_end(t))
         return BinaryLevel::EndsExpression;
-    preprocessing_op_or_punc o = operator_of(p, t);
+    PreprocessingOpOrPunc o = operator_of(p, t);
     for (const BinaryOperator &b : binary_operators)
         if (b.op == o)
             return b.level;
@@ -261,7 +260,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
     PreprocessingToken defined = r.token;
     r.advance_unexpanded();
     bool parenthesized =
-        is_operator(r.token, preprocessing_op_or_punc::LEFT_PARENTHESIS);
+        is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS);
     if (parenthesized)
         r.advance_unexpanded();
     if (!is_identifier(r.token)) {
@@ -271,7 +270,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         p.diagnostics.issue(id, r.token.location);
         return false;
     }
-    preprocessing_op_or_punc alternative;
+    PreprocessingOpOrPunc alternative;
     if (alternative_token(p, r.token, &alternative)) {
         OwnedBuffer s;
         p.files.spelling(r.token, s.get());
@@ -289,8 +288,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         p.macros[static_cast<size_t>(m)].used = true;
     if (parenthesized) {
         r.advance_unexpanded();
-        if (!is_operator(r.token,
-                         preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        if (!is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
             p.diagnostics.issue(DiagnosticId::err_pp_expected_after,
                                 r.token.location)
                 << "'defined'"
@@ -322,7 +320,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
 static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
                            Preprocessor::value &v, bool live)
 {
-    using Op = preprocessing_op_or_punc;
+    using Op = PreprocessingOpOrPunc;
     v = Preprocessor::value();
     const PreprocessingToken t = r.token;
     switch (t.kind) {
@@ -475,7 +473,7 @@ static void unexpected_operator(Preprocessor &p,
                                 const Preprocessor::value &left,
                                 const PreprocessingToken &t)
 {
-    if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
         left.identifier) {
         p.quoted(p.diagnostics.issue(DiagnosticId::err_pp_expr_bad_token_lparen,
                                      left.identifier_token.location),
@@ -487,7 +485,7 @@ static void unexpected_operator(Preprocessor &p,
 
 static void converted_to_positive(Preprocessor &p, int side,
                                   const Preprocessor::value &v,
-                                  source_location at)
+                                  SourceLocation at)
 {
     char text[64];
     snprintf(text, sizeof text, "%lld to %llu", static_cast<long long>(v.bits),
@@ -502,7 +500,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
                             Preprocessor::value &left, BinaryLevel minimum,
                             bool live)
 {
-    using Op = preprocessing_op_or_punc;
+    using Op = PreprocessingOpOrPunc;
     BinaryLevel peek = precedence(p, r.token);
     if (peek == BinaryLevel::NoBinaryOperator) {
         unexpected_operator(p, left, r.token);
@@ -511,8 +509,8 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
     for (;;) {
         if (peek < minimum)
             return true;
-        preprocessing_op_or_punc o = operator_of(p, r.token);
-        source_location at = r.token.location;
+        PreprocessingOpOrPunc o = operator_of(p, r.token);
+        SourceLocation at = r.token.location;
         bool right_live = live;
         if ((o == Op::AMPERSAND_AMPERSAND && left.bits == 0) ||
             (o == Op::BAR_BAR && left.bits != 0) ||
@@ -764,7 +762,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
  * has-include-expression ([lex.pptoken]/3.3), then read with macros
  * replaced; an expression that cannot be evaluated is false.
  */
-bool Preprocessor::evaluate_condition(source_location at)
+bool Preprocessor::evaluate_condition(SourceLocation at)
 {
     OwnedArray<PreprocessingToken> line;
     int state = 0; /* 1: after __has_include, 2: after its ( */
@@ -774,7 +772,7 @@ bool Preprocessor::evaluate_condition(source_location at)
             break;
         line.append(t);
         if (state == 1 &&
-            is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             state = 2;
         else if (condition_word(*this, t, "__has_include") ||
                  condition_word(*this, t, "__has_include_next") ||
@@ -837,7 +835,7 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
         skip_rest_of_directive();
         return false;
     }
-    preprocessing_op_or_punc alternative;
+    PreprocessingOpOrPunc alternative;
     if (alternative_token(*this, t, &alternative)) {
         OwnedBuffer s;
         files.spelling(t, s.get());
@@ -1186,7 +1184,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
     snprintf(name_text, sizeof name_text, "%.*s",
              static_cast<int>(spelling.size()), spelling.data());
     r.advance_unexpanded();
-    if (!is_operator(r.token, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+    if (!is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
         diagnostics.issue(DiagnosticId::err_pp_expected_after, r.token.location)
             << name_text << "'('";
         return false;
@@ -1195,11 +1193,11 @@ bool Preprocessor::has_include(ExpressionReader &r,
     r.advance();
     OwnedBuffer header;
     bool angled;
-    source_location at = r.token.location;
+    SourceLocation at = r.token.location;
     if (r.token.kind == PreprocessingTokenKind::HeaderName ||
         is_string_literal(r.token)) {
         files.spelling(r.token, header.get());
-    } else if (is_operator(r.token, preprocessing_op_or_punc::LESS)) {
+    } else if (is_operator(r.token, PreprocessingOpOrPunc::LESS)) {
         /* [cpp.cond]/3: "The second form of has-include-expression is
            considered only if the first form does not match, in which case
            the preprocessing tokens are processed just as in normal text" */
@@ -1215,7 +1213,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
             if (r.token.after_white_space && header.size() > 1)
                 common::buffer_append(header.get(), " ", 1);
             files.spelling(r.token, header.get());
-            if (is_operator(r.token, preprocessing_op_or_punc::GREATER))
+            if (is_operator(r.token, PreprocessingOpOrPunc::GREATER))
                 break;
         }
     } else {
@@ -1230,21 +1228,20 @@ bool Preprocessor::has_include(ExpressionReader &r,
     if (embed) {
         /* [ext:clang_embed]: the embed-parameters up to the ) */
         unsigned depth = 0;
-        while (!is_end(r.token) &&
-               (depth ||
-                !is_operator(r.token,
-                             preprocessing_op_or_punc::RIGHT_PARENTHESIS))) {
-            if (is_operator(r.token,
-                            preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        while (
+            !is_end(r.token) &&
+            (depth ||
+             !is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS))) {
+            if (is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
                 depth++;
             else if (is_operator(r.token,
-                                 preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+                                 PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
                 depth--;
             parameter_tokens.append(r.token);
             r.advance();
         }
     }
-    if (!is_operator(r.token, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+    if (!is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
         diagnostics.issue(DiagnosticId::err_pp_expected_after, r.token.location)
             << name_text << "')'";
         return false;

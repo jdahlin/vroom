@@ -12,18 +12,18 @@
 namespace cplusplus
 {
 
-node_index Parser::expression_statement()
+NodeIndex Parser::expression_statement()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    if (!at(preprocessing_op_or_punc::SEMICOLON)) {
+    TokenIndex first = position;
+    if (!at(PreprocessingOpOrPunc::SEMICOLON)) {
         expression();
         if (failed())
             return 0;
     }
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the expression", "stmt.expr");
-    return finish_node(syntax_kind::expression_statement, mark, first);
+    return finish_node(SyntaxKind::expression_statement, mark, first);
 }
 
 } // namespace cplusplus

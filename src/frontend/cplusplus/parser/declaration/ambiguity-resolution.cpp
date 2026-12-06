@@ -26,55 +26,55 @@ bool Parser::cast_expression_follows()
         return true;
     if (t.kind == TokenKind::keyword) {
         switch (keyword_of(t)) {
-        case standard_keyword::this_:
-        case standard_keyword::sizeof_:
-        case standard_keyword::alignof_:
-        case standard_keyword::noexcept_:
-        case standard_keyword::new_:
-        case standard_keyword::delete_:
-        case standard_keyword::typeid_:
-        case standard_keyword::dynamic_cast_:
-        case standard_keyword::static_cast_:
-        case standard_keyword::reinterpret_cast_:
-        case standard_keyword::const_cast_:
-        case standard_keyword::operator_:
-        case standard_keyword::decltype_:
-        case standard_keyword::typename_:
-        case standard_keyword::requires_:
-        case standard_keyword::co_await_:
-        case standard_keyword::auto_:
-        case standard_keyword::char_:
-        case standard_keyword::char8_t_:
-        case standard_keyword::char16_t_:
-        case standard_keyword::char32_t_:
-        case standard_keyword::wchar_t_:
-        case standard_keyword::bool_:
-        case standard_keyword::short_:
-        case standard_keyword::int_:
-        case standard_keyword::long_:
-        case standard_keyword::signed_:
-        case standard_keyword::unsigned_:
-        case standard_keyword::float_:
-        case standard_keyword::double_:
-        case standard_keyword::void_:
+        case StandardKeyword::this_:
+        case StandardKeyword::sizeof_:
+        case StandardKeyword::alignof_:
+        case StandardKeyword::noexcept_:
+        case StandardKeyword::new_:
+        case StandardKeyword::delete_:
+        case StandardKeyword::typeid_:
+        case StandardKeyword::dynamic_cast_:
+        case StandardKeyword::static_cast_:
+        case StandardKeyword::reinterpret_cast_:
+        case StandardKeyword::const_cast_:
+        case StandardKeyword::operator_:
+        case StandardKeyword::decltype_:
+        case StandardKeyword::typename_:
+        case StandardKeyword::requires_:
+        case StandardKeyword::co_await_:
+        case StandardKeyword::auto_:
+        case StandardKeyword::char_:
+        case StandardKeyword::char8_t_:
+        case StandardKeyword::char16_t_:
+        case StandardKeyword::char32_t_:
+        case StandardKeyword::wchar_t_:
+        case StandardKeyword::bool_:
+        case StandardKeyword::short_:
+        case StandardKeyword::int_:
+        case StandardKeyword::long_:
+        case StandardKeyword::signed_:
+        case StandardKeyword::unsigned_:
+        case StandardKeyword::float_:
+        case StandardKeyword::double_:
+        case StandardKeyword::void_:
         /* an extension's keyword may be an operand (__func__, a builtin) */
-        case standard_keyword::Extension:
+        case StandardKeyword::Extension:
             return true;
         default:
             return false;
         }
     }
-    return at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-           at(preprocessing_op_or_punc::LEFT_BRACKET) ||
-           at(preprocessing_op_or_punc::COLON_COLON) ||
-           at(preprocessing_op_or_punc::TILDE) ||
-           at(preprocessing_op_or_punc::EXCLAMATION) ||
-           at(preprocessing_op_or_punc::PLUS) ||
-           at(preprocessing_op_or_punc::MINUS) ||
-           at(preprocessing_op_or_punc::STAR) ||
-           at(preprocessing_op_or_punc::AMPERSAND) ||
-           at(preprocessing_op_or_punc::PLUS_PLUS) ||
-           at(preprocessing_op_or_punc::MINUS_MINUS);
+    return at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+           at(PreprocessingOpOrPunc::LEFT_BRACKET) ||
+           at(PreprocessingOpOrPunc::COLON_COLON) ||
+           at(PreprocessingOpOrPunc::TILDE) ||
+           at(PreprocessingOpOrPunc::EXCLAMATION) ||
+           at(PreprocessingOpOrPunc::PLUS) ||
+           at(PreprocessingOpOrPunc::MINUS) ||
+           at(PreprocessingOpOrPunc::STAR) ||
+           at(PreprocessingOpOrPunc::AMPERSAND) ||
+           at(PreprocessingOpOrPunc::PLUS_PLUS) ||
+           at(PreprocessingOpOrPunc::MINUS_MINUS);
 }
 
 /*
@@ -115,13 +115,13 @@ bool Parser::parenthesized_type_id(bool cast)
         unknown_names_are_types = false;
         add_token();
         type_id();
-        if (!failed() && at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        if (!failed() && at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
             add_token();
             if (!cast || cast_expression_follows()) {
                 attempt.commit();
                 return true;
             }
-            compound_literal = at(preprocessing_op_or_punc::LEFT_BRACE);
+            compound_literal = at(PreprocessingOpOrPunc::LEFT_BRACE);
             /* [ext:gnu_compound_literals] (ext/gnu/compound-literal.cpp) */
             if (compound_literal &&
                 tokens.files.behavior.has(Extension::gnu_compound_literals)) {
@@ -147,7 +147,7 @@ bool Parser::parenthesized_type_id(bool cast)
             if (failed()) {
                 /* not for a name: a later step's grammar in the type-id */
                 possible = failure.beyond_step;
-            } else if (at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            } else if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
                 position++;
                 possible = !cast || cast_expression_follows();
             }

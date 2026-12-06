@@ -18,8 +18,7 @@ namespace cplusplus
 {
 
 /* the string-literal token t is "text" (an ordinary one): its text */
-bool semantic_analysis::plain_string_token(token_index t,
-                                           OwnedBuffer &text) const
+bool SemanticAnalysis::plain_string_token(TokenIndex t, OwnedBuffer &text) const
 {
     if (tokens[t].literal != LiteralKind::StringLiteral)
         return false;
@@ -27,86 +26,86 @@ bool semantic_analysis::plain_string_token(token_index t,
     return text.size() >= 2 && text.data()[0] == '"';
 }
 
-analysis_result semantic_analysis::diagnose_if_attribute(SyntaxRef at,
-                                                         SyntaxElement a,
-                                                         uint32_t count)
+AnalysisResult SemanticAnalysis::diagnose_if_attribute(SyntaxRef at,
+                                                       SyntaxElement a,
+                                                       uint32_t count)
 {
     /* name ( expression-list ): condition , message , type */
     if (count != 4 || a[2].is_token() || a[2].size() != 5 ||
         !a[2][2].is_token() || !a[2][4].is_token())
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     SyntaxElement condition = a[2][0];
     OwnedBuffer message, type;
     if (!plain_string_token(a[2][2].token(), message) ||
         !plain_string_token(a[2][4].token(), type))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     DiagnoseIfCondition d;
     if (type.size() == 7 && !memcmp(type.data(), "\"error\"", 7))
         d.error = true;
     else if (!(type.size() == 9 && !memcmp(type.data(), "\"warning\"", 9)))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     d.at = at.first_token();
     d.source = condition;
     d.message = a[2][2].token();
     pending_diagnose_ifs.append(d);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* d's condition analysed in the scope of the parameters of the function e
    (function_parameters), as a trial: false where analysis cannot follow */
-bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
-                                                DiagnoseIfCondition &d,
-                                                entity_index e,
-                                                Optional<uint32_t &> chain)
+bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
+                                               DiagnoseIfCondition &d,
+                                               EntityIndex e,
+                                               Optional<uint32_t &> chain)
 {
     if (names_dependent_entity(d.source.first_token(), d.source.end_token()))
         return false;
     uint32_t independent = independent_errors;
     uint32_t dependent = dependent_errors;
     size_t unsupported_before = unsupported.size();
-    scoped_value in_outer(current_scope);
-    analysis_result r = analysis_result::WellFormed;
+    ScopedValue in_outer(current_scope);
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
         DiagnosticsSuppressed hush(diagnostics);
         open_parameter_scope();
-        entity_index scope = current_scope;
+        EntityIndex scope = current_scope;
         ExpressionMeaning m;
         r = expression(d.source, m);
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             r = contextual_bool(declaration, m);
-        if (r == analysis_result::WellFormed) {
+        if (r == AnalysisResult::WellFormed) {
             d.condition = m.node;
             d.function = e;
             d.first_parameter =
                 static_cast<uint32_t>(diagnose_if_parameters.size());
             for (const ParameterMeaning &p : function_parameters) {
-                entity_index named = 0;
+                EntityIndex named = 0;
                 if (p.id)
                     named = entity_table.find(scope, tokens.identifier(p.id));
                 diagnose_if_parameters.append(named);
                 d.parameter_count++;
             }
         }
-        if (r == analysis_result::WellFormed && chain) {
-            scoped_value<uint32_t> first(condition_first_parameter,
-                                         d.first_parameter);
-            scoped_value<uint32_t> count(condition_parameter_count,
-                                         d.parameter_count);
+        if (r == AnalysisResult::WellFormed && chain) {
+            ScopedValue<uint32_t> first(condition_first_parameter,
+                                        d.first_parameter);
+            ScopedValue<uint32_t> count(condition_parameter_count,
+                                        d.parameter_count);
             r = enable_if_condition_added(d.source, chain.value());
         }
     }
     independent_errors = independent;
     dependent_errors = dependent;
     unsupported.resize(unsupported_before);
-    return r == analysis_result::WellFormed;
+    return r == AnalysisResult::WellFormed;
 }
 
 /* the conditions written in the declaration of the function e, analysed as a
    trial: one analysis cannot follow (a member of the class being defined,
    say) leaves the function undiagnosed, as one that is not a constant
    expression does */
-void semantic_analysis::diagnose_if_declared(SyntaxRef declaration,
-                                             entity_index e)
+void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
+                                            EntityIndex e)
 {
     if (!entity_table[e].gnu_flags.has(GnuFlag::DiagnoseIf))
         return;
@@ -125,13 +124,12 @@ void semantic_analysis::diagnose_if_declared(SyntaxRef declaration,
         pending_diagnose_ifs.append(d);
 }
 
-analysis_result semantic_analysis::diagnose_if_call(token_index at,
-                                                    entity_index f,
-                                                    const uint32_t *arguments,
-                                                    size_t count)
+AnalysisResult SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
+                                                  const uint32_t *arguments,
+                                                  size_t count)
 {
     if (!entity_table[f].gnu_flags.has(GnuFlag::DiagnoseIf))
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* by index: evaluating a condition may append to diagnose_ifs */
     for (size_t i = 0; i < diagnose_ifs.size(); i++) {
         const DiagnoseIfCondition d = diagnose_ifs[i];
@@ -149,19 +147,19 @@ analysis_result semantic_analysis::diagnose_if_call(token_index at,
         diagnostics.issue(DiagnosticId::sema_user_warning, tokens.location(at))
             << message.c_str();
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* whether condition is constant true where it is written, as a trial: one
    that names a parameter is not */
-bool semantic_analysis::constant_true_condition(SyntaxRef at,
-                                                SyntaxElement condition)
+bool SemanticAnalysis::constant_true_condition(SyntaxRef at,
+                                               SyntaxElement condition)
 {
     uint32_t independent = independent_errors;
     uint32_t dependent = dependent_errors;
     size_t unsupported_before = unsupported.size();
     bool constant = false, value = false;
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
         DiagnosticsSuppressed hush(diagnostics);
         r = bool_constant_expression(at, condition, constant, value);
@@ -169,13 +167,12 @@ bool semantic_analysis::constant_true_condition(SyntaxRef at,
     independent_errors = independent;
     dependent_errors = dependent;
     unsupported.resize(unsupported_before);
-    return r == analysis_result::WellFormed && constant && value;
+    return r == AnalysisResult::WellFormed && constant && value;
 }
 
 /* [ext:gnu_attributes] the deferred conditions written in the declaration
    of the constructor e */
-void semantic_analysis::enable_if_declared(SyntaxRef declaration,
-                                           entity_index e)
+void SemanticAnalysis::enable_if_declared(SyntaxRef declaration, EntityIndex e)
 {
     OwnedArray<DiagnoseIfCondition> kept;
     /* the mangling of the deferred conditions, kept where no other
@@ -209,8 +206,8 @@ void semantic_analysis::enable_if_declared(SyntaxRef declaration,
  * evaluated removes it too.  The parameters are bound to the arguments
  * converted to their types ([expr.call]/8).
  */
-semantic_analysis::ConditionAnswer semantic_analysis::enable_if_answer(
-    SyntaxRef at, entity_index f, qualified_type function,
+SemanticAnalysis::ConditionAnswer SemanticAnalysis::enable_if_answer(
+    SyntaxRef at, EntityIndex f, QualifiedType function,
     const OwnedArray<ExpressionMeaning> &arguments)
 {
     ConditionAnswer answer = ConditionAnswer::Holds;
@@ -230,13 +227,13 @@ semantic_analysis::ConditionAnswer semantic_analysis::enable_if_answer(
             DiagnosticsSuppressed hush(diagnostics);
             for (size_t k = 0; k < d.parameter_count && followed; k++) {
                 ExpressionMeaning argument = arguments[k];
-                qualified_type parameter =
+                QualifiedType parameter =
                     type_table.parameters(function.unqualified())[k];
                 InitializedValue value;
                 followed =
                     argument.node &&
                     initialize_with(at, argument, parameter, InitForm::Copy)
-                            .into(value) == analysis_result::WellFormed &&
+                            .into(value) == AnalysisResult::WellFormed &&
                     value.node;
                 converted.append(value.node);
             }

@@ -248,7 +248,7 @@ void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
             const SourceFiles::Entry *e = files.find(piece.location);
             /* a replaced token is where its invocation is; its physical
                characters only when it is not */
-            source_location place = piece.location;
+            SourceLocation place = piece.location;
             const unsigned char *physical = nullptr;
             if (piece.expansion)
                 place = piece.expansion;
@@ -272,7 +272,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
     if (r.phase4_diagnostics_only)
         diagnostics.suppressed++;
     OwnedBuffer spelling;
-    for (token_index i = 0;; i++) {
+    for (TokenIndex i = 0;; i++) {
         const Token t = tokens[i];
         size_t count;
         const PreprocessingToken *piece = tokens.pieces(i, &count);
@@ -294,7 +294,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
             if (p.kind != PreprocessingTokenKind::EndOfFile)
                 files.spelling(p, spelling.get());
             const SourceFiles::Entry *e = files.find(p.location);
-            source_location place = p.location;
+            SourceLocation place = p.location;
             const unsigned char *physical = nullptr;
             if (p.expansion)
                 place = p.expansion;

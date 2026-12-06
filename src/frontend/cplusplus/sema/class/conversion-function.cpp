@@ -36,11 +36,11 @@
 namespace cplusplus
 {
 
-using Sequence = semantic_analysis::ConversionSequence;
+using Sequence = SemanticAnalysis::ConversionSequence;
 
 /* the spelling operator <conversion>, which no identifier has: the name
    of every conversion function, told apart by its type */
-uint32_t semantic_analysis::conversion_function_name() const
+uint32_t SemanticAnalysis::conversion_function_name() const
 {
     static const char rest[] = " <conversion>";
     if (!conversion_function_identifier)
@@ -54,8 +54,8 @@ uint32_t semantic_analysis::conversion_function_name() const
  * type-specifier-seq, then each ptr-operator of the conversion-declarator,
  * first to last.
  */
-analysis_result semantic_analysis::conversion_type(SyntaxRef id,
-                                                   qualified_type &type)
+AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
+                                                 QualifiedType &type)
 {
     if (id.size() != 2 || id[1].is_token())
         return not_supported_because(id, "class.conv.fct",
@@ -63,7 +63,7 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
                                      "node of the expected form");
     auto t = id[1];
     SyntaxRef seq = t;
-    if (t.is(syntax_kind::conversion_type_id))
+    if (t.is(SyntaxKind::conversion_type_id))
         seq = t[0];
     Specified s;
     VTRY(r, decl_specifier_seq(seq, s, false));
@@ -76,7 +76,7 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
             "a type-specifier");
     type = s.type;
     if (t == seq)
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     /* the ptr-operators, in source order (a conversion-declarator nests
        the rest after its first) */
     OwnedArray<SyntaxRef> work;
@@ -86,20 +86,20 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
     while (!work.empty()) {
         SyntaxRef k = work.back();
         work.resize(work.size() - 1);
-        if (k.is(syntax_kind::conversion_declarator)) {
+        if (k.is(SyntaxKind::conversion_declarator)) {
             for (uint32_t i = k.size(); i-- > 0;)
                 if (!k[i].is_token())
                     work.append(k[i]);
             continue;
         }
-        if (!k.is(syntax_kind::ptr_operator))
+        if (!k.is(SyntaxKind::ptr_operator))
             return not_supported_because(
                 k, "class.conv.fct",
                 "a conversion-declarator part that is no ptr-operator");
         DeclaratorMeaning m;
         VTRY_SET(r, pointer_operator(k, type, m));
     }
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -116,10 +116,10 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
  * (member_declarators), with the conversion-type-id's type as the
  * decl-specifier-seq's.
  */
-analysis_result
-semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
-                                              SyntaxRef id, Access access,
-                                              OwnedArray<SyntaxRef> &bodies)
+AnalysisResult
+SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
+                                             SyntaxRef id, Access access,
+                                             OwnedArray<SyntaxRef> &bodies)
 {
     Specified s;
     uint32_t first = 0;
@@ -129,17 +129,17 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
         VTRY(r, gnu_attribute_specifier(n[first], s));
         first++;
     }
-    if (first < n.size() && n[first].is(syntax_kind::decl_specifier_seq)) {
+    if (first < n.size() && n[first].is(SyntaxKind::decl_specifier_seq)) {
         auto seq = n[first];
         first++;
         bool outer_virtual = virtual_allowed, outer_explicit = explicit_allowed;
         virtual_allowed = explicit_allowed = true;
         declaration_access = access;
-        analysis_result r = decl_specifier_seq(seq, s, false);
+        AnalysisResult r = decl_specifier_seq(seq, s, false);
         virtual_allowed = outer_virtual;
         explicit_allowed = outer_explicit;
         declaration_access = Access::Public;
-        if (r != analysis_result::WellFormed)
+        if (r != AnalysisResult::WellFormed)
             return r;
         if (s.has_type)
             return ill_formed(seq,
@@ -167,10 +167,9 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
         while (!work.empty()) {
             SyntaxRef k = work.back();
             work.resize(work.size() - 1);
-            if (k.is(syntax_kind::function_body,
-                     syntax_kind::compound_statement))
+            if (k.is(SyntaxKind::function_body, SyntaxKind::compound_statement))
                 continue;
-            if (k.is(syntax_kind::trailing_return_type))
+            if (k.is(SyntaxKind::trailing_return_type))
                 return ill_formed(k,
                                   "a conversion function shall not have a "
                                   "trailing-return-type",
@@ -180,7 +179,7 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
                     work.append(k[i]);
         }
     }
-    qualified_type type;
+    QualifiedType type;
     /* [dcl.spec.auto]/3: "The placeholder type can appear with a function
        declarator in the ... conversion-function-id": its type deduced
        from the body's return statements as auto f()'s (/4) */
@@ -207,41 +206,41 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
    here is the template-parameters' of the member (a conversion function
    template's own T is found first, [temp.local]/7), so the class's scope is
    tried only when the names do not resolve without it */
-analysis_result semantic_analysis::qualified_conversion_type(
-    SyntaxRef declaration, SyntaxRef conversion, qualified_type &type)
+AnalysisResult SemanticAnalysis::qualified_conversion_type(
+    SyntaxRef declaration, SyntaxRef conversion, QualifiedType &type)
 {
     size_t unsupported_before = unsupported.size();
-    analysis_result r = conversion_type(conversion, type);
+    AnalysisResult r = conversion_type(conversion, type);
     SyntaxElement q = DeclaratorParts::of_declaration(declaration).qualifier();
-    if (r == analysis_result::WellFormed || !q)
+    if (r == AnalysisResult::WellFormed || !q)
         return r;
     VTRY_VALUE(ns, nested_name_specifier(q));
     if (!is_class_entity(ns.entity))
         return r;
     unsupported.resize(unsupported_before);
-    scoped_value saved(current_scope, ns.entity);
+    ScopedValue saved(current_scope, ns.entity);
     r = conversion_type(conversion, type);
     return r;
 }
 
-SyntaxRef semantic_analysis::conversion_function_id_of(SyntaxRef n) const
+SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
 {
     SyntaxElement id = DeclaratorParts::of_declaration(n).unqualified();
-    if (!id.is(syntax_kind::conversion_function_id))
+    if (!id.is(SyntaxKind::conversion_function_id))
         return 0;
     return id;
 }
 
-entity_index semantic_analysis::own_conversion_functions(entity_index c) const
+EntityIndex SemanticAnalysis::own_conversion_functions(EntityIndex c) const
 {
     return entity_table.find(c, conversion_function_name());
 }
 
-entity_index
-semantic_analysis::conversion_function_declared_by(entity_index c,
-                                                   SyntaxRef definition)
+EntityIndex
+SemanticAnalysis::conversion_function_declared_by(EntityIndex c,
+                                                  SyntaxRef definition)
 {
-    for (entity_index overload : overloads_of(own_conversion_functions(c)))
+    for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(overload, definition))
             return overload;
     return 0;
@@ -255,7 +254,7 @@ semantic_analysis::conversion_function_declared_by(entity_index c,
  * True when none of the class's, nor a base's (std::atomic<bool>'s is
  * __atomic_base's), is.
  */
-bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
+bool SemanticAnalysis::conversion_ignores_value_category(EntityIndex c) const
 {
     if (entity_table[c].kind != entity::Kind::ClassType)
         return false;
@@ -267,42 +266,42 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
                     .entity))
             return false;
     return std::ranges::none_of(
-        overloads_of(own_conversion_functions(c)), [&](entity_index f) {
+        overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
             return entity_table[f].member_ref != RefQualifier::None;
         });
 }
 
-bool semantic_analysis::base_has_conversion_functions(entity_index c) const
+bool SemanticAnalysis::base_has_conversion_functions(EntityIndex c) const
 {
     const entity &x = entity_table[c];
-    return std::ranges::any_of(bases_of(x), [&](entity_index base_index) {
+    return std::ranges::any_of(bases_of(x), [&](EntityIndex base_index) {
         return has_conversion_functions(
             type_table[entity_table[base_index].type.unqualified()].entity);
     });
 }
 
-bool semantic_analysis::has_conversion_functions(entity_index c) const
+bool SemanticAnalysis::has_conversion_functions(EntityIndex c) const
 {
     return entity_table[c].kind != entity::Kind::ClassType ||
            own_conversion_functions(c) || base_has_conversion_functions(c);
 }
 
-bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
-                                                    qualified_type to)
+bool SemanticAnalysis::conversion_may_yield_lvalue(EntityIndex c,
+                                                   QualifiedType to)
 {
-    OwnedArray<entity_index> functions, templates, specializations;
+    OwnedArray<EntityIndex> functions, templates, specializations;
     if (entity_table[c].kind != entity::Kind::ClassType ||
         !entity_table[c].details().size ||
         !visible_conversion_functions(c, functions, templates) ||
         !deduce_conversion_templates(
             templates,
-            qualified_type::make(type_table.lvalue_reference_to(to), cv_none),
+            QualifiedType::make(type_table.lvalue_reference_to(to), cv_none),
             specializations))
         return true;
     /* [dcl.init.ref]/5.1.2: an lvalue of a type reference-compatible with
        the one referred to (operator const char *&() binds no Builtin&:
        V8's LocalCursor beside operator+=(Builtin&, int)) */
-    for (entity_index f : functions) {
+    for (EntityIndex f : functions) {
         ExpressionMeaning result = conversion_function_result(f);
         if (result.category == ValueCategory::Lvalue &&
             (type_table[result.type.unqualified()].kind ==
@@ -310,7 +309,7 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
              reference_compatible(to, result.type)))
             return true;
     }
-    for (entity_index f : specializations)
+    for (EntityIndex f : specializations)
         if (conversion_function_result(f).category == ValueCategory::Lvalue)
             return true;
     return false;
@@ -319,16 +318,16 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
 /* [dcl.init.ref]/5.3.1: an rvalue reference binds directly to what a
    conversion function yields when that is an xvalue or a class prvalue of a
    reference-compatible type */
-bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
-                                                    qualified_type to)
+bool SemanticAnalysis::conversion_may_yield_rvalue(EntityIndex c,
+                                                   QualifiedType to)
 {
-    OwnedArray<entity_index> functions, templates;
+    OwnedArray<EntityIndex> functions, templates;
     if (entity_table[c].kind != entity::Kind::ClassType ||
         !entity_table[c].details().size ||
         !visible_conversion_functions(c, functions, templates) ||
         !templates.empty())
         return true;
-    for (entity_index f : functions) {
+    for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
         ExpressionMeaning result = conversion_function_result(f);
@@ -355,9 +354,9 @@ bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
  * rvalue reference to object type, and a prvalue otherwise."
  */
 ExpressionMeaning
-semantic_analysis::conversion_function_result(entity_index f) const
+SemanticAnalysis::conversion_function_result(EntityIndex f) const
 {
-    qualified_type result =
+    QualifiedType result =
         type_table[entity_table[f].type.unqualified()].operand;
     ExpressionMeaning value;
     value.type = result;
@@ -383,15 +382,15 @@ semantic_analysis::conversion_function_result(entity_index f) const
  * one candidate; a non-virtual base twice makes its derived-to-base
  * conversion ambiguous, which the conversion refuses.
  */
-bool semantic_analysis::visible_conversion_functions(
-    entity_index c, OwnedArray<entity_index> &out,
-    Optional<OwnedArray<entity_index> &> templates)
+bool SemanticAnalysis::visible_conversion_functions(
+    EntityIndex c, OwnedArray<EntityIndex> &out,
+    Optional<OwnedArray<EntityIndex> &> templates)
 {
     size_t first = out.size();
     size_t templates_first = 0;
     if (templates)
         templates_first = templates.value().size();
-    for (entity_index overload : overloads_of(own_conversion_functions(c))) {
+    for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
         if (!entity_table[overload].conversion_function) {
@@ -410,16 +409,16 @@ bool semantic_analysis::visible_conversion_functions(
     if (templates)
         templates_own_end = templates.value().size();
     /* the class's own conversion function templates */
-    OwnedArray<template_ref> own_templates;
+    OwnedArray<TemplateRef> own_templates;
     if (templates)
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
-    for (entity_index base_index : bases_of(c)) {
-        entity_index b =
+    for (EntityIndex base_index : bases_of(c)) {
+        EntityIndex b =
             type_table[entity_table[base_index].type.unqualified()].entity;
         if (entity_table[b].kind != entity::Kind::ClassType)
             return false;
-        OwnedArray<entity_index> inherited;
+        OwnedArray<EntityIndex> inherited;
         size_t templates_before = 0;
         if (templates)
             templates_before = templates.value().size();
@@ -430,14 +429,14 @@ bool semantic_analysis::visible_conversion_functions(
            signature once the template parameters are matched
            ([temp.over.link]) */
         if (templates && !own_templates.empty()) {
-            OwnedArray<entity_index> &all = templates.value();
+            OwnedArray<EntityIndex> &all = templates.value();
             size_t kept = templates_before;
             for (size_t k = templates_before; k < all.size(); k++) {
-                OwnedArray<template_ref> group;
+                OwnedArray<TemplateRef> group;
                 function_template_overloads(all[k], group);
                 bool hidden = false;
-                for (template_ref g : group)
-                    for (template_ref own : own_templates) {
+                for (TemplateRef g : group)
+                    for (TemplateRef own : own_templates) {
                         const FunctionTemplate &o = function_templates[own];
                         if (equivalent_template(
                                 function_templates[g], SyntaxRef(),
@@ -450,11 +449,11 @@ bool semantic_analysis::visible_conversion_functions(
             }
             all.resize(kept);
         }
-        for (entity_index f : inherited) {
+        for (EntityIndex f : inherited) {
             /* the declared type: operator int and operator int& convert to
                different types, though both give an int */
-            type_index to = type_table[entity_table[f].type.unqualified()]
-                                .operand.unqualified();
+            TypeIndex to = type_table[entity_table[f].type.unqualified()]
+                               .operand.unqualified();
             bool hidden = false;
             for (size_t k = first; k < own_end && !hidden; k++)
                 hidden = type_table[entity_table[out[k]].type.unqualified()]
@@ -484,9 +483,9 @@ bool semantic_analysis::visible_conversion_functions(
  * conversion sequence from the return type of F2".  A base's function takes
  * the object by a derived-to-base conversion (object_sequence, [over.ics.rank]/4.4).
  */
-bool semantic_analysis::deduce_conversion_templates(
-    const OwnedArray<entity_index> &conv_templates, qualified_type to,
-    OwnedArray<entity_index> &candidates, bool implicit_only)
+bool SemanticAnalysis::deduce_conversion_templates(
+    const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
+    OwnedArray<EntityIndex> &candidates, bool implicit_only)
 {
     /* [temp.deduct.conv]/1: "Template argument deduction is done by
        comparing the return type of the conversion function template (call
@@ -498,20 +497,20 @@ bool semantic_analysis::deduce_conversion_templates(
     bool a_reference =
         type_table[to.unqualified()].kind == type::Kind::LvalueReference ||
         type_table[to.unqualified()].kind == type::Kind::RvalueReference;
-    qualified_type dest = qualified_type::make(to.unqualified(), cv_none);
+    QualifiedType dest = QualifiedType::make(to.unqualified(), cv_none);
     if (a_reference)
         dest = type_table[to.unqualified()].operand;
-    for (entity_index held : conv_templates) {
-        OwnedArray<template_ref> group;
+    for (EntityIndex held : conv_templates) {
+        OwnedArray<TemplateRef> group;
         function_template_overloads(held, group);
-        for (template_ref g : group) {
+        for (TemplateRef g : group) {
             /* (an explicit one's default template arguments, substituted
                here, may need what the type converted to has not: llvm-libc's
                DyadicFloat::operator T() needs FPBits<T>) */
             if (implicit_only && conversion_template_explicit(g))
                 continue;
             const FunctionTemplate ft = function_templates[g];
-            qualified_type ret =
+            QualifiedType ret =
                 type_table[entity_table[ft.entity].type.unqualified()].operand;
             /* /2: "If P is a reference type, the type referred to by P is
                used in place of P"; /3: "If A is not a reference type: ...
@@ -523,7 +522,7 @@ bool semantic_analysis::deduce_conversion_templates(
                 rk.kind == type::Kind::RvalueReference)
                 ret = rk.operand;
             if (!a_reference)
-                ret = qualified_type::make(ret.unqualified(), cv_none);
+                ret = QualifiedType::make(ret.unqualified(), cv_none);
             OwnedArray<TemplateArgument> values;
             OwnedArray<bool> set;
             for (uint32_t i = 0; i < ft.parameter_count; i++) {
@@ -557,13 +556,13 @@ bool semantic_analysis::deduce_conversion_templates(
                 bool defaulted = false;
                 for (bool s : set)
                     defaulted |= !s;
-                entity_index owner = entity_table[ft.entity].enclosing;
+                EntityIndex owner = entity_table[ft.entity].enclosing;
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == entity::Kind::ClassType &&
                     !entity_table[owner].details().size)
                     continue;
             }
-            entity_index spec = 0;
+            EntityIndex spec = 0;
             SubstitutionMark mark = mark_substitution();
             substituting++;
             unevaluated++;
@@ -583,13 +582,13 @@ bool semantic_analysis::deduce_conversion_templates(
                 continue;
             }
             defaulting_conversions.append(key);
-            analysis_result dr =
+            AnalysisResult dr =
                 default_template_arguments(current_declaration, g, values, set);
             defaulting_conversions.resize(defaulting_conversions.size() - 1);
-            if (dr != analysis_result::WellFormed) {
+            if (dr != AnalysisResult::WellFormed) {
                 unevaluated--;
                 substituting--;
-                if (dr == analysis_result::IllFormed && undo_substitution(mark))
+                if (dr == AnalysisResult::IllFormed && undo_substitution(mark))
                     continue;
                 return false;
             }
@@ -600,12 +599,12 @@ bool semantic_analysis::deduce_conversion_templates(
                turboshaft Var<T>::operator V<U>() requires
                v_traits<U>::implicitly_constructible_from<T>) */
             bool satisfied = true;
-            analysis_result cr =
+            AnalysisResult cr =
                 template_constraints_satisfied(g, values, satisfied);
-            if (cr != analysis_result::WellFormed) {
+            if (cr != AnalysisResult::WellFormed) {
                 unevaluated--;
                 substituting--;
-                if (cr == analysis_result::IllFormed && undo_substitution(mark))
+                if (cr == AnalysisResult::IllFormed && undo_substitution(mark))
                     continue;
                 return false;
             }
@@ -614,14 +613,14 @@ bool semantic_analysis::deduce_conversion_templates(
                 substituting--;
                 continue;
             }
-            analysis_result r =
+            AnalysisResult r =
                 instantiate(current_declaration, ft.entity, values.data(),
                             ft.parameter_count, spec);
             unevaluated--;
             substituting--;
-            if (r == analysis_result::IllFormed && undo_substitution(mark))
+            if (r == AnalysisResult::IllFormed && undo_substitution(mark))
                 continue;
-            if (r != analysis_result::WellFormed || !spec)
+            if (r != AnalysisResult::WellFormed || !spec)
                 return false;
             candidates.append(spec);
         }
@@ -629,9 +628,9 @@ bool semantic_analysis::deduce_conversion_templates(
     return true;
 }
 
-bool semantic_analysis::has_conversion_function_templates(entity_index c)
+bool SemanticAnalysis::has_conversion_function_templates(EntityIndex c)
 {
-    OwnedArray<entity_index> functions, templates;
+    OwnedArray<EntityIndex> functions, templates;
     return !visible_conversion_functions(c, functions, templates) ||
            !templates.empty();
 }
@@ -643,33 +642,33 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
    further standard conversion cannot reach either ([over.best.ics]/4) */
 /* every conversion function of class c and its bases, templates
    included, yields a class (or a reference to one) */
-bool semantic_analysis::conversion_functions_yield_classes(entity_index c)
+bool SemanticAnalysis::conversion_functions_yield_classes(EntityIndex c)
 {
-    OwnedArray<entity_index> functions, templates;
+    OwnedArray<EntityIndex> functions, templates;
     if (entity_table[c].kind != entity::Kind::ClassType ||
         !entity_table[c].details().size)
         return false;
     (void)visible_conversion_functions(c, functions, templates);
-    for (entity_index f : functions) {
-        qualified_type t = conversion_function_result(f).type;
+    for (EntityIndex f : functions) {
+        QualifiedType t = conversion_function_result(f).type;
         if (type_table[t.unqualified()].kind != type::Kind::ClassType)
             return false;
     }
     return conversion_templates_yield_classes(c);
 }
 
-bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
+bool SemanticAnalysis::conversion_templates_yield_classes(EntityIndex c)
 {
-    OwnedArray<entity_index> functions, held;
+    OwnedArray<EntityIndex> functions, held;
     if (!visible_conversion_functions(c, functions, held))
         return false;
-    for (entity_index h : held) {
-        OwnedArray<template_ref> group;
+    for (EntityIndex h : held) {
+        OwnedArray<TemplateRef> group;
         function_template_overloads(h, group);
         if (group.empty())
             return false;
-        for (template_ref g : group) {
-            qualified_type ret =
+        for (TemplateRef g : group) {
+            QualifiedType ret =
                 type_table[entity_table[function_templates[g].entity]
                                .type.unqualified()]
                     .operand;
@@ -685,10 +684,9 @@ bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
                     entity::Kind::TemplateSpecialization ||
                 !entity_table[r.entity].instantiation)
                 return false;
-            entity_index t =
-                instantiations[entity_table[r.entity].instantiation]
-                    .template_entity;
-            template_ref tr = entity_table[t].template_record;
+            EntityIndex t = instantiations[entity_table[r.entity].instantiation]
+                                .template_entity;
+            TemplateRef tr = entity_table[t].template_record;
             if (!tr || !function_templates[tr].is_class)
                 return false;
         }
@@ -698,28 +696,28 @@ bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
 
 /* whether a conversion function template held under the name is not
    declared explicit (an explicit(bool) may be either) */
-bool semantic_analysis::conversion_template_explicit(template_ref g)
+bool SemanticAnalysis::conversion_template_explicit(TemplateRef g)
 {
     SyntaxRef d = function_templates[g].declaration;
-    for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-        standard_keyword k = standard_keyword::None;
+    for (TokenIndex t = d.first_token(); t + 1 < d.end_token(); t++) {
+        StandardKeyword k = StandardKeyword::None;
         if (tokens[t].kind == TokenKind::keyword)
             k = syntax_parser.keyword_of(tokens[t]);
-        if (k == standard_keyword::operator_)
+        if (k == StandardKeyword::operator_)
             break;
-        if (k == standard_keyword::explicit_ &&
+        if (k == StandardKeyword::explicit_ &&
             !is_operator(tokens[t + 1],
-                         preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                         PreprocessingOpOrPunc::LEFT_PARENTHESIS))
             return true;
     }
     return false;
 }
 
-bool semantic_analysis::implicit_conversion_template(entity_index held)
+bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
 {
-    OwnedArray<template_ref> group;
+    OwnedArray<TemplateRef> group;
     function_template_overloads(held, group);
-    for (template_ref g : group)
+    for (TemplateRef g : group)
         if (!conversion_template_explicit(g))
             return true;
     return false;
@@ -727,40 +725,39 @@ bool semantic_analysis::implicit_conversion_template(entity_index held)
 
 /* whether one of them may be a candidate of a copy-initialization
    ([over.match.copy]/1.2) */
-bool semantic_analysis::has_implicit_conversion_function_templates(
-    entity_index c)
+bool SemanticAnalysis::has_implicit_conversion_function_templates(EntityIndex c)
 {
-    OwnedArray<entity_index> functions, templates;
+    OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(c, functions, templates))
         return true;
-    for (entity_index held : templates)
+    for (EntityIndex held : templates)
         if (implicit_conversion_template(held))
             return true;
     return false;
 }
 
-entity_index
-semantic_analysis::conversion_function_for(const ExpressionMeaning &m,
-                                           qualified_type to, bool direct,
-                                           bool &ambiguous, bool &unknown)
+EntityIndex
+SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
+                                          QualifiedType to, bool direct,
+                                          bool &ambiguous, bool &unknown)
 {
     ambiguous = unknown = false;
-    entity_index c = type_table[m.type.unqualified()].entity;
+    EntityIndex c = type_table[m.type.unqualified()].entity;
     if (entity_table[c].kind != entity::Kind::ClassType) {
         unknown = true;
         return 0;
     }
-    OwnedArray<entity_index> candidates;
-    OwnedArray<entity_index> conv_templates;
+    OwnedArray<EntityIndex> candidates;
+    OwnedArray<EntityIndex> conv_templates;
     conversion_receiver = c;
     if (!visible_conversion_functions(c, candidates, conv_templates) ||
         !deduce_conversion_templates(conv_templates, to, candidates)) {
         unknown = true;
         return 0;
     }
-    entity_index best = 0;
+    EntityIndex best = 0;
     Sequence best_object, best_second;
-    for (entity_index f : candidates) {
+    for (EntityIndex f : candidates) {
         const entity &x = entity_table[f];
         ExpressionMeaning value = conversion_function_result(f);
         /* [dcl.spec.auto]/11: operator auto whose return type is not
@@ -775,8 +772,8 @@ semantic_analysis::conversion_function_for(const ExpressionMeaning &m,
             (!direct ||
              (value.type.unqualified() != to.unqualified() &&
               !qualification_convertible(
-                  qualified_type::make(value.type.unqualified(), cv_none),
-                  qualified_type::make(to.unqualified(), cv_none)))))
+                  QualifiedType::make(value.type.unqualified(), cv_none),
+                  QualifiedType::make(to.unqualified(), cv_none)))))
             continue;
         Sequence object = object_sequence(m, f);
         if (object.kind != Sequence::Form::Standard)
@@ -820,9 +817,9 @@ semantic_analysis::conversion_function_for(const ExpressionMeaning &m,
             cmp = 1;
         else if (x.instantiation && entity_table[best].instantiation) {
             /* [over.match.best]/2.5: the more specialized template */
-            entity_index t1 = instantiations[x.instantiation].template_entity;
-            entity_index t2 = instantiations[entity_table[best].instantiation]
-                                  .template_entity;
+            EntityIndex t1 = instantiations[x.instantiation].template_entity;
+            EntityIndex t2 = instantiations[entity_table[best].instantiation]
+                                 .template_entity;
             if (t1 != t2)
                 cmp = -conversion_template_order(t1, t2);
         }
@@ -840,12 +837,12 @@ semantic_analysis::conversion_function_for(const ExpressionMeaning &m,
     return best;
 }
 
-bool semantic_analysis::result_destructible(qualified_type t) const
+bool SemanticAnalysis::result_destructible(QualifiedType t) const
 {
     const struct type &x = type_table[t.unqualified()];
     if (x.kind != type::Kind::ClassType)
         return true;
-    entity_index d = entity_table[x.entity].details().destructor;
+    EntityIndex d = entity_table[x.entity].details().destructor;
     return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
 }
 
@@ -858,13 +855,13 @@ bool semantic_analysis::result_destructible(qualified_type t) const
  * into the object being initialized."  False when the class
  * has none that does; m is then unchanged.
  */
-Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
-                                                           ExpressionMeaning &m,
-                                                           qualified_type to,
-                                                           bool direct)
+Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
+                                                          ExpressionMeaning &m,
+                                                          QualifiedType to,
+                                                          bool direct)
 {
     bool ambiguous = false, unknown = false;
-    entity_index f = conversion_function_for(m, to, direct, ambiguous, unknown);
+    EntityIndex f = conversion_function_for(m, to, direct, ambiguous, unknown);
     if (unknown)
         return not_supported_because(at, "over.match.conv",
                                      "a conversion for which the choice of "
@@ -880,7 +877,7 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
             "standard conversion sequences are not compared)");
     if (!f)
         return false;
-    entity_index c = type_table[m.type.unqualified()].entity;
+    EntityIndex c = type_table[m.type.unqualified()].entity;
     if (!accessible(f, c))
         /* [class.access]/4 */
         return ill_formed(at,
@@ -888,7 +885,7 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
                           "only by members and friends of the class in which "
                           "it is declared",
                           "class.access");
-    token_index t = at.first_token();
+    TokenIndex t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));
     /* [expr.prim.lambda.closure]/9: the conversion function of a lambda
@@ -933,10 +930,10 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
         else if (entity_table[f].instantiation) {
             /* (their partial ordering, [temp.func.order], is not trusted
                to find an ambiguity here) */
-            OwnedArray<entity_index> functions, templates;
-            OwnedArray<template_ref> group;
+            OwnedArray<EntityIndex> functions, templates;
+            OwnedArray<TemplateRef> group;
             bool all = visible_conversion_functions(c, functions, templates);
-            for (entity_index held : templates)
+            for (EntityIndex held : templates)
                 function_template_overloads(held, group);
             if (!all || group.size() > 1)
                 why = "an aggregate prvalue, one of several conversion "
@@ -951,7 +948,7 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
        full-expression, as for a member function's call (member_access) */
     const entity &x = entity_table[f];
     ExpressionMeaning address;
-    address.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
+    address.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     address.category = ValueCategory::Prvalue;
     address.evaluation = constness::NotConstant;
     address.node =
@@ -959,12 +956,12 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */
-    entity_index owner = x.enclosing;
+    EntityIndex owner = x.enclosing;
     if (owner != c) {
-        qualified_type base_type = qualified_type::make(
+        QualifiedType base_type = QualifiedType::make(
             entity_table[owner].type.unqualified(), m.type.cv());
-        qualified_type to_pointer =
-            qualified_type::make(type_table.pointer_to(base_type), cv_none);
+        QualifiedType to_pointer =
+            QualifiedType::make(type_table.pointer_to(base_type), cv_none);
         /* [over.match.funcs]/4: one a using-declaration made a member of a
            derived class ([namespace.udecl]/19) takes the object whatever
            the base's access */

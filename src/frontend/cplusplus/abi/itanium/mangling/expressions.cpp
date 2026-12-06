@@ -32,17 +32,16 @@ namespace cplusplus
  */
 /* [abi:expressions]' <expr-primary> of a variable the template's scope
    declares, written unqualified: L_Z <encoding> E; false for another name */
-bool itanium_mangler::expr_primary_of_variable(entity_index t,
-                                               SyntaxElement name)
+bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
 {
     if (!name.is_token() || !name.is_identifier() || !t)
         return false;
     uint32_t id = analysis.token_identifier(name.token());
-    entity_index target = 0;
+    EntityIndex target = 0;
     /* (a member's own requires-clause: its class's members first) */
     if (constraint_members)
         target = analysis.entity_table.find(constraint_members, id);
-    for (entity_index s = analysis.entity_table[t].enclosing; !target;
+    for (EntityIndex s = analysis.entity_table[t].enclosing; !target;
          s = analysis.entity_table[s].enclosing) {
         target = analysis.entity_table.find(s, id);
         if (!s)
@@ -50,7 +49,7 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
     }
     if (!target || analysis.entity_table[target].kind != entity::Kind::variable)
         return false;
-    entity_index of = analysis.entity_table[target].enclosing;
+    EntityIndex of = analysis.entity_table[target].enclosing;
     if (of && analysis.entity_table[of].kind == entity::Kind::ClassType &&
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
@@ -60,16 +59,16 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
 /* [impl.clang] a member of a partial specialization is named through its
    template-id, the arguments in the partial specialization's own
    parameters; nothing for a member of the primary template */
-bool itanium_mangler::partial_pattern_args(entity_index specialization)
+bool ItaniumMangler::partial_pattern_args(EntityIndex specialization)
 {
     uint32_t count = analysis.partial_pattern_count(specialization);
     if (!count)
         return true;
     /* (the class's level: T_, not a leveled parameter) */
-    scoped_value<entity_index> in_level(leveled_template, entity_index());
+    ScopedValue<EntityIndex> in_level(leveled_template, EntityIndex());
     enc.write(Terminal::I_template_args);
     for (uint32_t i = 0; i < count; i++) {
-        qualified_type argument;
+        QualifiedType argument;
         bool is_value = false;
         uint64_t value = 0;
         if (!analysis.partial_pattern_argument(specialization, i, argument,
@@ -94,12 +93,12 @@ bool itanium_mangler::partial_pattern_args(entity_index specialization)
 
    the templated class's name without template-args, a candidate apart from
    the template's as a prefix */
-bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
+bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
 {
     const Entities &table = analysis.entity_table;
-    entity_index of = table[member].enclosing;
-    entity_index written = analysis.specialized_template(of);
-    entity_index space = table[of].enclosing;
+    EntityIndex of = table[member].enclosing;
+    EntityIndex written = analysis.specialized_template(of);
+    EntityIndex space = table[of].enclosing;
     if (space && table[space].kind != entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
                       "requires-clause");
@@ -144,7 +143,7 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
 
 /* the construct the mangler has no rule for, the first one only (the
    innermost that failed): what, in mangling_part */
-bool itanium_mangler::refuse(const char *what)
+bool ItaniumMangler::refuse(const char *what)
 {
     if (!refused) {
         refused = what;
@@ -155,14 +154,14 @@ bool itanium_mangler::refuse(const char *what)
 
 /* a dependent expression not mangled: its tokens as written (up to 60
    characters) and its kind */
-void itanium_mangler::refuse_expression(SyntaxElement x)
+void ItaniumMangler::refuse_expression(SyntaxElement x)
 {
     if (refused)
         return;
     refused_text.clear();
     common::buffer_string_append(refused_text.get(), "the expression '");
     /* (a token element's own token: it has no first_token) */
-    token_index first = 0, end = 0;
+    TokenIndex first = 0, end = 0;
     if (x.is_node()) {
         first = x.first_token();
         end = x.end_token();
@@ -170,7 +169,7 @@ void itanium_mangler::refuse_expression(SyntaxElement x)
         first = x.token();
         end = first + 1;
     }
-    for (token_index t = first; t < end; t++) {
+    for (TokenIndex t = first; t < end; t++) {
         if (refused_text.size() > 70) {
             common::buffer_string_append(refused_text.get(), " ...");
             break;
@@ -195,9 +194,9 @@ void itanium_mangler::refuse_expression(SyntaxElement x)
 
 /* [abi:mangling.literal] an enumerator named in a dependent expression: its
    value, L <type> <value> E, the type its enumeration (as clang) */
-bool itanium_mangler::expr_primary_of_enumerator(entity_index e)
+bool ItaniumMangler::expr_primary_of_enumerator(EntityIndex e)
 {
-    qualified_type of = analysis.entity_table[e].type;
+    QualifiedType of = analysis.entity_table[e].type;
     uint64_t magnitude = 0;
     bool negative = analysis.enumerator_value(e, magnitude);
     if (!expr_primary_value(of, negative, magnitude))
@@ -208,7 +207,7 @@ bool itanium_mangler::expr_primary_of_enumerator(entity_index e)
 /* [abi:mangling.literal] an integer-literal: L <type> <value> E, the type
    the first of [lex.icon]'s table that holds it (long is as wide as a
    pointer), the value in decimal */
-bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
+bool ItaniumMangler::expr_primary_of_integer_literal(TokenIndex token)
 {
     OwnedBuffer spelling;
     analysis.token_spelling(token, spelling.get());
@@ -290,7 +289,7 @@ bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
  *
  * an object or function named by its external name.
  */
-bool itanium_mangler::expr_primary_external(entity_index e)
+bool ItaniumMangler::expr_primary_external(EntityIndex e)
 {
     enc.write(Terminal::L_Z_external_name);
     if (!encoding(e))
@@ -307,22 +306,22 @@ bool itanium_mangler::expr_primary_external(entity_index e)
  * [abi:mangling.literal]: the value in decimal, n before a negative one's
  * magnitude (a bool's 0 or 1).
  */
-bool itanium_mangler::expr_primary_value(qualified_type t, bool negative,
-                                         uint64_t magnitude)
+bool ItaniumMangler::expr_primary_value(QualifiedType t, bool negative,
+                                        uint64_t magnitude)
 {
     enc.write(Terminal::L_expr_primary);
     return type(t) && expr_primary_end(negative, magnitude);
 }
 
-bool itanium_mangler::expr_primary_value(FundamentalType t, bool negative,
-                                         uint64_t magnitude)
+bool ItaniumMangler::expr_primary_value(FundamentalType t, bool negative,
+                                        uint64_t magnitude)
 {
     enc.write(Terminal::L_expr_primary);
     return builtin_type(t) && expr_primary_end(negative, magnitude);
 }
 
 /* (the value and E after the type) */
-bool itanium_mangler::expr_primary_end(bool negative, uint64_t magnitude)
+bool ItaniumMangler::expr_primary_end(bool negative, uint64_t magnitude)
 {
     enc.value_number(negative, magnitude);
     enc.write(Terminal::E_end);
@@ -331,7 +330,7 @@ bool itanium_mangler::expr_primary_end(bool negative, uint64_t magnitude)
 
 /* [abi:expressions] <expr-primary> ::= L <nullptr type> E, nullptr's
    ([abi:mangling.literal]: its type alone) */
-void itanium_mangler::expr_primary_nullptr()
+void ItaniumMangler::expr_primary_nullptr()
 {
     enc.write(Terminal::L_expr_primary);
     builtin_type(FundamentalType::std_nullptr_t);
@@ -345,8 +344,8 @@ void itanium_mangler::expr_primary_nullptr()
 
    the parameter at position (from 1); outer, [impl.clang] a
    requires-expression's in a template-head's requires-clause, written fL0p */
-void itanium_mangler::function_param(uint32_t position, Qualifiers cv,
-                                     bool outer)
+void ItaniumMangler::function_param(uint32_t position, Qualifiers cv,
+                                    bool outer)
 {
     if (outer) {
         enc.write(Terminal::fL_outer_function_param);
@@ -375,7 +374,7 @@ void itanium_mangler::function_param(uint32_t position, Qualifiers cv,
  * one in a return type ([impl.clang]: in a parameter's type of the function
  * itself, decltype(x), L is 1: fL0p; in its return type, 0: fp)
  */
-void itanium_mangler::referenced_function_param(uint32_t position)
+void ItaniumMangler::referenced_function_param(uint32_t position)
 {
     uint32_t level = function_type_depth;
     if (level && in_result_type)
@@ -394,7 +393,7 @@ void itanium_mangler::referenced_function_param(uint32_t position)
 
 /* [abi:expressions] <expression> ::= sZ <template-param>, sizeof... of a
    parameter pack */
-void itanium_mangler::sizeof_pack(uint64_t position)
+void ItaniumMangler::sizeof_pack(uint64_t position)
 {
     enc.write(Terminal::sZ_sizeof_pack);
     template_param(position);

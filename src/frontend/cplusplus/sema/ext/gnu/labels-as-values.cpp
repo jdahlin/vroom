@@ -28,8 +28,8 @@ namespace cplusplus
 /* [ext:gnu_labels_as_values] &&label: a prvalue of type void*.  The label
    is looked up when the function is complete (it may be defined later:
    check_indirect_gotos) */
-analysis_result semantic_analysis::gnu_label_address(SyntaxRef n,
-                                                     ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
+                                                   ExpressionMeaning &m)
 {
     if (!function_state.active || n.size() != 2 || !n[1].is_identifier())
         return not_supported_because(
@@ -41,23 +41,22 @@ analysis_result semantic_analysis::gnu_label_address(SyntaxRef n,
     g.point.at = n[0].token();
     g.node = n;
     function_state.label_addresses.append(g);
-    qualified_type pointee = qualified_type::make(
+    QualifiedType pointee = QualifiedType::make(
         type_table.fundamental(FundamentalType::void_), cv_none);
     m = ExpressionMeaning();
-    m.type = qualified_type::make(type_table.pointer_to(pointee), cv_none);
+    m.type = QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = constness::NotConstant;
     m.node =
         expression_node(SemanticNode::Kind::label_address, m, n[0].token());
     semantics[m.node].value = g.name;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /* [ext:gnu_labels_as_values] goto * expression ;: the operand is
    implicitly converted to const void*, as clang does (an integer is an
    error) */
-analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
-                                                     uint32_t &built)
+AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
 {
     if (!function_state.active || n.size() != 4)
         return not_supported_because(
@@ -66,10 +65,10 @@ analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
     ExpressionMeaning m;
     VTRY(r, expression(n[2], m));
     VTRY_SET(r, operand_value(n, m));
-    qualified_type pointee = qualified_type::make(
+    QualifiedType pointee = QualifiedType::make(
         type_table.fundamental(FundamentalType::void_), cv_const);
-    qualified_type target =
-        qualified_type::make(type_table.pointer_to(pointee), cv_none);
+    QualifiedType target =
+        QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     VTRY_SET(r, implicit_conversion(n, m, target, false));
     GotoRecord g;
     g.point.scope = current_scope;
@@ -87,9 +86,9 @@ analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
    (clang's "cannot jump from this indirect goto statement to one of its
    possible targets": [stmt.dcl]/3).  A computed goto with no label address
    taken has no target (clang's err_indirect_goto_without_addrlabel) */
-analysis_result semantic_analysis::check_indirect_gotos()
+AnalysisResult SemanticAnalysis::check_indirect_gotos()
 {
-    analysis_result result = analysis_result::WellFormed;
+    AnalysisResult result = AnalysisResult::WellFormed;
     for (const GotoRecord &a : function_state.label_addresses) {
         bool found = false;
         for (const LabelRecord &l : function_state.labels)

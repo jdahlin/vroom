@@ -13,7 +13,7 @@
 namespace cplusplus
 {
 
-template_ref semantic_analysis::variable_template_of(entity_index e) const
+TemplateRef SemanticAnalysis::variable_template_of(EntityIndex e) const
 {
     return template_of_form(e, &FunctionTemplate::is_variable);
 }
@@ -27,57 +27,57 @@ template_ref semantic_analysis::variable_template_of(entity_index e) const
  * template-parameters' types, the initializer per specialization
  * (instantiate_variable).
  */
-analysis_result
-semantic_analysis::variable_template_definition(SyntaxRef n,
-                                                SyntaxRef declaration)
+AnalysisResult
+SemanticAnalysis::variable_template_definition(SyntaxRef n,
+                                               SyntaxRef declaration)
 {
-    entity_index outer = current_scope;
+    EntityIndex outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
     auto item = declaration[skip + 1];
-    if (item.is(syntax_kind::member_declarator_list) && item.size() == 1)
+    if (item.is(SyntaxKind::member_declarator_list) && item.size() == 1)
         item = item[0];
     bool has_init = false, has_definition = false;
     SyntaxElement decl_part = item;
-    if (item.is(syntax_kind::init_declarator, syntax_kind::member_declarator)) {
-        if (item.size() != 2 || item[1].is(syntax_kind::requires_clause))
+    if (item.is(SyntaxKind::init_declarator, SyntaxKind::member_declarator)) {
+        if (item.size() != 2 || item[1].is(SyntaxKind::requires_clause))
             return not_supported_because(n, "temp.pre",
                                          "a variable template declarator with "
                                          "a requires-clause or extra parts");
         decl_part = item[0];
         has_init = true;
-    } else if (declaration.is(syntax_kind::simple_declaration)) {
+    } else if (declaration.is(SyntaxKind::simple_declaration)) {
         /* (no initializer: the declaration is a definition) */
         has_definition = true;
-    } else if (!declaration.is(syntax_kind::member_declaration)) {
+    } else if (!declaration.is(SyntaxKind::member_declaration)) {
         return not_supported_because(
             n, "temp.pre", "a variable template in this kind of declaration");
     }
     /* (the name is not known before the declarator: the template-parameters
        are checked against it below) */
     uint32_t index = 0, first = 0;
-    entity_index scope = 0;
+    EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                          first));
     if (default_missing_after_one(parameters))
         return not_supported_because(n, "temp.param",
                                      "a variable template parameter with no "
                                      "default after a defaulted one");
-    entity_index saved_scope = current_scope;
+    EntityIndex saved_scope = current_scope;
     Qualifiers saved_cv = function_cv;
     RefQualifier saved_ref = function_ref;
     current_scope = scope;
-    scoped_value<entity_index> member_scope(template_member_scope, scope);
+    ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
        declarator-id of a member's definition outside its class (A::B<T>::m,
        with a private B) have the access of the class (the plain names
        before the first template-id) */
-    entity_index declarator_context = declarator_access_class(declaration);
+    EntityIndex declarator_context = declarator_access_class(declaration);
     if (!declarator_context)
         declarator_context = access_class;
-    scoped_value<entity_index> declarator_access(access_class,
-                                                 declarator_context);
+    ScopedValue<EntityIndex> declarator_access(access_class,
+                                               declarator_context);
     Specified s;
     DeclaratorMeaning m;
     /* [dcl.spec.auto]/4: a placeholder in a variable template's
@@ -85,18 +85,18 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     placeholder_allowed = has_init;
     r = decl_specifier_seq(declaration[skip], s, false);
     placeholder_allowed = false;
-    qualified_type type = s.type;
-    if (r == analysis_result::WellFormed) {
+    QualifiedType type = s.type;
+    if (r == AnalysisResult::WellFormed) {
         function_cv = cv_none;
         function_ref = RefQualifier::None;
         r = declarator(declaration, decl_part, type, m);
-        if (r == analysis_result::WellFormed)
+        if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(declaration, type, false);
     }
     current_scope = saved_scope;
     function_cv = saved_cv;
     function_ref = saved_ref;
-    if (r != analysis_result::WellFormed)
+    if (r != AnalysisResult::WellFormed)
         return r;
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
         s.extern_ || s.declares_enumeration ||
@@ -108,9 +108,9 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
                                      "a variable template declaration with "
                                      "specifiers or a type not handled");
     for (SyntaxElement k : declaration[skip].elements()) {
-        if (k.is(syntax_kind::class_specifier,
-                 syntax_kind::elaborated_type_specifier,
-                 syntax_kind::enum_specifier))
+        if (k.is(SyntaxKind::class_specifier,
+                 SyntaxKind::elaborated_type_specifier,
+                 SyntaxKind::enum_specifier))
             return not_supported_because(n, "temp.pre",
                                          "a variable template whose specifiers "
                                          "declare a class or enumeration");
@@ -123,8 +123,8 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
                                          "than a static member definition");
-        entity_index prior = entity_table.find(m.qualifier, name);
-        template_ref vt = variable_template_of(prior);
+        EntityIndex prior = entity_table.find(m.qualifier, name);
+        TemplateRef vt = variable_template_of(prior);
         if (!vt || function_templates[vt].definition ||
             function_templates[vt].parameter_count != parameters.size() ||
             !same_template_parameters(first,
@@ -141,12 +141,12 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
         record.declarator = declaration;
         record.first_parameter = first;
         entity_table[record.entity].defined = true;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
-    if (entity_index prior = entity_table.find(outer, name)) {
+    if (EntityIndex prior = entity_table.find(outer, name)) {
         /* [basic.def.odr]: a second definition of a variable template.
            A redeclaration without one has no rules yet */
-        template_ref vt = variable_template_of(prior);
+        TemplateRef vt = variable_template_of(prior);
         if (vt && function_templates[vt].definition &&
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
@@ -172,7 +172,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     record.declarator = declaration;
     record.is_variable = true;
     hold_template_name(record, name, outer);
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -186,28 +186,28 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
  * binding its name (declare_variable_specialization); inline, [impl.clang] as
  * clang makes an implicit instantiation (linkonce_odr).
  */
-analysis_result semantic_analysis::variable_template_id(SyntaxRef n,
-                                                        ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
+                                                      ExpressionMeaning &m)
 {
     LookupResult x;
-    entity_index named = 0;
+    EntityIndex named = 0;
     if (!template_id_name(n, x, named))
         return not_supported_because(
             n, "temp.names",
             "a variable template-id whose template name is not resolved");
-    if (template_ref ct = concept_of(named))
+    if (TemplateRef ct = concept_of(named))
         if (!x.ambiguous)
             return concept_id(n, ct, m);
-    template_ref vt = variable_template_of(named);
+    TemplateRef vt = variable_template_of(named);
     if (!vt && !x.ambiguous) {
-        template_ref ft = function_template_of(x.unknown_entity);
+        TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
-        entity_index of = 0;
+        EntityIndex of = 0;
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
         if (of && entity_table[of].kind == entity::Kind::ClassType) {
-            template_ref found = function_template_of(x.unknown_entity, true);
+            TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
                 ft = found;
@@ -222,16 +222,16 @@ analysis_result semantic_analysis::variable_template_id(SyntaxRef n,
     return variable_template_id_of(n, vt, m);
 }
 
-analysis_result semantic_analysis::variable_template_id_of(SyntaxRef n,
-                                                           template_ref vt,
-                                                           ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
+                                                         TemplateRef vt,
+                                                         ExpressionMeaning &m)
 {
     OwnedArray<TemplateArgument> arguments;
     VTRY(r, template_id_arguments(n, vt, arguments));
     if (dependent_arguments(arguments))
         return not_supported_because(
             n, "temp.dep", "a variable template-id with dependent arguments");
-    entity_index e = 0;
+    EntityIndex e = 0;
     VTRY_SET(r,
              instantiate_variable(n, vt, arguments.data(),
                                   static_cast<uint32_t>(arguments.size()), e));
@@ -242,10 +242,10 @@ analysis_result semantic_analysis::variable_template_id_of(SyntaxRef n,
     return r;
 }
 
-analysis_result
-semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
-                                        const TemplateArgument *arguments,
-                                        uint32_t count, entity_index &e)
+AnalysisResult
+SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
+                                       const TemplateArgument *arguments,
+                                       uint32_t count, EntityIndex &e)
 {
     e = 0;
     const FunctionTemplate ft = function_templates[vt];
@@ -262,7 +262,7 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
                                          "a variable template specialization "
                                          "used by itself or failed before");
         e = x.specialization;
-        return analysis_result::WellFormed;
+        return AnalysisResult::WellFormed;
     }
     /* [temp.names]/8: "When the template-name of a simple-template-id
        names a constrained non-function template ... the constraints of
@@ -274,7 +274,7 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(vt, values, satisfied));
         if (!satisfied && substituting)
-            return analysis_result::IllFormed;
+            return AnalysisResult::IllFormed;
         if (!satisfied)
             return ill_formed(at,
                               "the template's constraints are not satisfied",
@@ -293,8 +293,8 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
     uint32_t index = record_instantiation(ft, arguments, count);
     FunctionTemplate definition = ft;
     if (pattern) {
-        definition = function_templates[template_ref::from_number(pattern)];
-        entity_index bound = entity_table.make(
+        definition = function_templates[TemplateRef::from_number(pattern)];
+        EntityIndex bound = entity_table.make(
             entity::Kind::BlockScope, 0, entity_table[ft.entity].enclosing);
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(
@@ -304,7 +304,7 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;
     }
-    entity_index scope = instantiations.at_index(index).scope;
+    EntityIndex scope = instantiations.at_index(index).scope;
     InstantiationContext context;
     enter_instantiation(context, scope, definition.declaration);
     template_member_scope = scope;
@@ -315,11 +315,11 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
     /* (a partial specialization's declarator-id: its template-id) */
     declarator_template_id = pattern != 0;
     size_t refusals_before = unsupported.size();
-    analysis_result r = analysis_result::WellFormed;
+    AnalysisResult r = AnalysisResult::WellFormed;
     {
         /* (its placeholder type is deduced as a variable's) */
-        scoped_value<bool> of_specialization(specialization_declarator,
-                                             pattern != 0);
+        ScopedValue<bool> of_specialization(specialization_declarator,
+                                            pattern != 0);
         r = simple_declaration(definition.declarator);
     }
     declarator_template_id = false;
@@ -327,14 +327,14 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
     leave_instantiation(context);
     /* an argument that makes the declaration ill-formed: [impl.clang] clang
        reports it at the template, with a note at the use */
-    if (r != analysis_result::WellFormed ||
+    if (r != AnalysisResult::WellFormed ||
         !instantiations.at_index(index).specialization)
         return not_supported_since(
             at, "temp.inst", "a variable template instantiation that failed",
             refusals_before);
     instantiations.at_index(index).defined = true;
     e = instantiations.at_index(index).specialization;
-    return analysis_result::WellFormed;
+    return AnalysisResult::WellFormed;
 }
 
 } // namespace cplusplus

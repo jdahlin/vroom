@@ -21,13 +21,13 @@
 namespace cplusplus
 {
 
-node_index Parser::using_declaration()
+NodeIndex Parser::using_declaration()
 {
     size_t mark = begin_node();
-    token_index first = position;
+    TokenIndex first = position;
     add_token(); /* using */
     if (!comma_list(
-            syntax_kind::using_declarator_list, [this] { using_declarator(); },
+            SyntaxKind::using_declarator_list, [this] { using_declarator(); },
             [this] {
                 /* GNU attributes after a using-declarator (clang's
                    extension; libc++'s using_if_exists) */
@@ -40,9 +40,9 @@ node_index Parser::using_declaration()
                     attribute_specifier_seq();
             }))
         return 0;
-    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
         return expected("';' after the using-declaration", "namespace.udecl");
-    return finish_node(syntax_kind::using_declaration, mark, first);
+    return finish_node(SyntaxKind::using_declaration, mark, first);
 }
 
 /*
@@ -54,14 +54,14 @@ node_index Parser::using_declaration()
  * names a constructor declares no name; a name
  * the parser cannot look up (a class's member) is declared as nothing.
  */
-node_index Parser::using_declarator()
+NodeIndex Parser::using_declarator()
 {
     size_t mark = begin_node();
-    token_index first = position;
-    bool typename_ = accept(standard_keyword::typename_);
+    TokenIndex first = position;
+    bool typename_ = accept(StandardKeyword::typename_);
     ScopeIndex scope = 0;
     bool known = false;
-    node_index qualifier = nested_name_specifier(&scope, &known);
+    NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!qualifier)
@@ -69,24 +69,24 @@ node_index Parser::using_declarator()
     /* the unqualified-id's own template-id would overwrite it */
     uint32_t qualifier_name = last_qualifier_name;
     /* unqualified-id: no template keyword before it */
-    if (at(standard_keyword::template_))
+    if (at(StandardKeyword::template_))
         return expected("an unqualified-id after the nested-name-specifier",
                         "namespace.udecl");
     uint32_t name = 0;
-    if (at(standard_keyword::operator_)) {
+    if (at(StandardKeyword::operator_)) {
         operator_unqualified_id();
         if (failed())
             return 0;
-    } else if (at(preprocessing_op_or_punc::TILDE)) {
+    } else if (at(PreprocessingOpOrPunc::TILDE)) {
         size_t tilde_mark = begin_node();
-        token_index tilde_first = position;
+        TokenIndex tilde_first = position;
         add_token();
-        if (at(standard_keyword::decltype_))
+        if (at(StandardKeyword::decltype_))
             return beyond_this_step();
         if (!at_identifier())
             return expected("a type-name after '~'", "expr.prim.id.unqual");
         add_token();
-        finish_node(syntax_kind::unqualified_id, tilde_mark, tilde_first);
+        finish_node(SyntaxKind::unqualified_id, tilde_mark, tilde_first);
     } else if (at_identifier()) {
         name = tokens.identifier(position);
         add_token();
@@ -95,7 +95,7 @@ node_index Parser::using_declarator()
     }
     /* [namespace.udecl]/5: "A using-declarator shall not name a
        template-id." */
-    if (at(preprocessing_op_or_punc::LESS))
+    if (at(PreprocessingOpOrPunc::LESS))
         return violates_whatever_the_names(
             "no template-id in a using-declarator", "namespace.udecl",
             position);
@@ -108,11 +108,11 @@ node_index Parser::using_declarator()
     bool constructor = name && name == qualifier_name &&
                        names.kind_of(names.current()) == ScopeKind::Class;
     if (name && !constructor) {
-        name_kind kind = name_kind::NotDeclared;
+        NameKind kind = NameKind::NotDeclared;
         ScopeIndex owned = 0;
         bool dependent = false;
         if (typename_) {
-            kind = name_kind::TypeName;
+            kind = NameKind::TypeName;
             /* [temp.dep.type]/9: a type named through a dependent
                nested-name-specifier is dependent */
             dependent = qualifier_dependent;
@@ -123,7 +123,7 @@ node_index Parser::using_declarator()
                member is, the parser cannot tell, but it names no type
                without typename: it is declared as something that is no
                type, as a call of it in a member's body needs */
-            kind = name_kind::Other;
+            kind = NameKind::Other;
             dependent = true;
             /* a member template the class's bases declare (the qualifier
                names one of them: LLVM's TrailingObjects, using
@@ -135,21 +135,21 @@ node_index Parser::using_declarator()
                 bool base_dependent = false;
                 if (names.lookup_qualified(names.current(), name, in_base,
                                            base_dependent) ==
-                    name_kind::TemplateName) {
-                    kind = name_kind::TemplateName;
+                    NameKind::TemplateName) {
+                    kind = NameKind::TemplateName;
                     owned = in_base;
                 } else if (names.declared_only_as_member_type_template(name)) {
                     /* (a base the parser does not resolve, a partial
                        specialization's: every member template of the name
                        read is a class or alias template) */
-                    kind = name_kind::TemplateName;
+                    kind = NameKind::TemplateName;
                 }
             }
         }
-        if (kind != name_kind::NotDeclared && kind != name_kind::NamespaceName)
+        if (kind != NameKind::NotDeclared && kind != NameKind::NamespaceName)
             names.declare(name, kind, owned, dependent);
     }
-    return finish_node(syntax_kind::using_declarator, mark, first);
+    return finish_node(SyntaxKind::using_declarator, mark, first);
 }
 
 } // namespace cplusplus

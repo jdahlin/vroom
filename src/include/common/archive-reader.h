@@ -47,7 +47,7 @@ struct ArchiveMember {
     const char *header;   /* its 60 bytes */
     size_t header_offset; /* in the archive */
     common::ArchiveMemberKind kind;
-    common::ArchiveNameKind name_kind;
+    common::ArchiveNameKind NameKind;
     bool
         header_valid; /* ends in "`\n"; a BSD name is no longer than the data */
     bool has_data;    /* false for a thin archive's member files */

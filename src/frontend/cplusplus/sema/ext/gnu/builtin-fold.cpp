@@ -62,10 +62,10 @@ static int shared_integer_operation(BuiltinIntegerOp op)
 }
 
 /* [expr.const]: the integer builtins, on the first argument's width */
-constness semantic_analysis::evaluate_integer_builtin(ConstantEvaluation &state,
-                                                      const GnuBuiltin &b,
-                                                      const SemanticNode &call,
-                                                      ConstantValue &v)
+constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
+                                                     const GnuBuiltin &b,
+                                                     const SemanticNode &call,
+                                                     ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     std::array<ConstantValue, 2> x;
@@ -132,7 +132,7 @@ static FpClass classify_floating_value(double d, bool single)
     return FpClass::Normal;
 }
 
-constness semantic_analysis::evaluate_floating_classification(
+constness SemanticAnalysis::evaluate_floating_classification(
     ConstantEvaluation &state, const GnuBuiltin &b, const SemanticNode &call,
     ConstantValue &v)
 {
@@ -286,10 +286,10 @@ constness semantic_analysis::evaluate_floating_classification(
  * forms): the element values are the array's, an access past the end is not
  * a constant expression.
  */
-constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
-                                                     const GnuBuiltin &b,
-                                                     const SemanticNode &call,
-                                                     ConstantValue &v)
+constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
+                                                    const GnuBuiltin &b,
+                                                    const SemanticNode &call,
+                                                    ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     /* (memcmp and memchr take void pointers: the pointer is the argument
@@ -324,8 +324,8 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
         value = static_cast<uint64_t>(state.elements[at].integer);
         return true;
     };
-    qualified_type from = semantics[nodes[0]].type;
-    qualified_type element;
+    QualifiedType from = semantics[nodes[0]].type;
+    QualifiedType element;
     if (is_pointer(from))
         element = type_table[from.unqualified()].operand;
     else
@@ -427,12 +427,12 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
  * number for yet is not a constant.
  */
 constness
-semantic_analysis::evaluate_classify_type_builtin(const SemanticNode &call,
-                                                  ConstantValue &v)
+SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
+                                                 ConstantValue &v)
 {
     if (call.count != 1)
         return constness::Unknown;
-    qualified_type t = semantics[semantics.items(call.first)[0]].type;
+    QualifiedType t = semantics[semantics.items(call.first)[0]].type;
     const struct type &r = type_table[t.unqualified()];
     int number = -1;
     switch (r.kind) {
@@ -474,7 +474,7 @@ semantic_analysis::evaluate_classify_type_builtin(const SemanticNode &call,
 
 /* whether evaluating the expression n changes nothing: names, constants
    and the operators that only compute (no assignment, increment or call) */
-bool semantic_analysis::effect_free(uint32_t n) const
+bool SemanticAnalysis::effect_free(uint32_t n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
@@ -502,7 +502,7 @@ bool semantic_analysis::effect_free(uint32_t n) const
     }
 }
 
-bool semantic_analysis::reads_a_value(uint32_t n) const
+bool SemanticAnalysis::reads_a_value(uint32_t n) const
 {
     if (!n)
         return false;
@@ -540,7 +540,7 @@ bool semantic_analysis::reads_a_value(uint32_t n) const
  * the closest-subobject types only.  Any other call is not a constant
  * here.
  */
-constness semantic_analysis::evaluate_object_size_builtin(
+constness SemanticAnalysis::evaluate_object_size_builtin(
     ConstantEvaluation &state, const SemanticNode &call, ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
@@ -593,14 +593,14 @@ constness semantic_analysis::evaluate_object_size_builtin(
     c = evaluate_node(state, items[1], type);
     if (c != constness::Constant)
         return c;
-    qualified_type from = semantics[node].type;
+    QualifiedType from = semantics[node].type;
     if (pointer.kind != ConstantValue::Kind::Pointer ||
         type.kind != ConstantValue::Kind::Integer || !pointer.count ||
         !is_pointer(from))
         return constness::Unknown;
     bool closest = type.integer & 1;
     uint64_t offset = 0, step = 0, end = 0;
-    if (entity_index e = pointed_variable(state, pointer, offset, step)) {
+    if (EntityIndex e = pointed_variable(state, pointer, offset, step)) {
         end = size_of_type(entity_table[e].type);
         if (closest && pointer.extent && pointer.offset <= pointer.extent &&
             step < end)
@@ -631,9 +631,10 @@ constness semantic_analysis::evaluate_object_size_builtin(
  * type; the value is whether that changed it.  A constant expression
  * writes the object the pointer designates.
  */
-constness semantic_analysis::evaluate_overflow_builtin(
-    ConstantEvaluation &state, const GnuBuiltin &b, const SemanticNode &call,
-    ConstantValue &v)
+constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
+                                                      const GnuBuiltin &b,
+                                                      const SemanticNode &call,
+                                                      ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     if (call.count != 3)
@@ -701,10 +702,10 @@ constness semantic_analysis::evaluate_overflow_builtin(
  * when either step carried (borrowed).  A constant expression writes the
  * object the pointer designates.
  */
-constness semantic_analysis::evaluate_carry_builtin(ConstantEvaluation &state,
-                                                    const GnuBuiltin &b,
-                                                    const SemanticNode &call,
-                                                    ConstantValue &v)
+constness SemanticAnalysis::evaluate_carry_builtin(ConstantEvaluation &state,
+                                                   const GnuBuiltin &b,
+                                                   const SemanticNode &call,
+                                                   ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     if (call.count != 4)
@@ -746,10 +747,10 @@ constness semantic_analysis::evaluate_carry_builtin(ConstantEvaluation &state,
     return constness::Constant;
 }
 
-constness semantic_analysis::evaluate_builtin_fold(ConstantEvaluation &state,
-                                                   const GnuBuiltin &b,
-                                                   const SemanticNode &call,
-                                                   ConstantValue &v)
+constness SemanticAnalysis::evaluate_builtin_fold(ConstantEvaluation &state,
+                                                  const GnuBuiltin &b,
+                                                  const SemanticNode &call,
+                                                  ConstantValue &v)
 {
     switch (b.fold) {
     case BuiltinFold::Integer:
