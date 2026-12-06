@@ -27,13 +27,17 @@ def main():
             f = os.path.join(d, name + ".cpp")
             open(f, "w").write(text + "\n")
             t = time.time()
-            r = subprocess.run([vpp, "-x", "c++", "-c", f, "-o", f + ".o"],
-                               capture_output=True, text=True)
+            try:
+                rc = subprocess.run([vpp, "-x", "c++", "-c", f, "-o", f + ".o"],
+                                    capture_output=True, text=True,
+                                    timeout=a.seconds).returncode
+            except subprocess.TimeoutExpired:
+                rc = -1  # a hang fails the shape; the others still run
             dt = time.time() - t
-            ok = r.returncode in (0, 1) and dt < a.seconds
+            ok = rc in (0, 1) and dt < a.seconds
             if want is not None:
-                ok = ok and r.returncode == want
-            print("%-12s rc=%d %.2fs %s" % (name, r.returncode, dt, "ok" if ok else "FAIL"))
+                ok = ok and rc == want
+            print("%-12s rc=%d %.2fs %s" % (name, rc, dt, "ok" if ok else "FAIL"))
             bad += not ok
     return 1 if bad else 0
 
