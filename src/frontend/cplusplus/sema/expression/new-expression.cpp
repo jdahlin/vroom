@@ -47,10 +47,17 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
     for (;;) {
         if (d.is(syntax_kind::noptr_new_declarator)) {
             auto bounds = d;
-            if (bounds.size() != 3)
-                return not_supported_because(d, "expr.new",
-                                             "an array new-declarator without "
-                                             "exactly one bracketed bound");
+            /* [expr.new]/6: the bounds after the first are constant
+               expressions; the allocated type is the array of them, the
+               last the innermost (new T[n][2][3] allocates n of T[2][3]) */
+            if (bounds.size() < 3 || bounds.size() % 3 != 0)
+                return not_supported_because(
+                    d, "expr.new",
+                    "an array new-declarator with attributes after a bound");
+            for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
+                 k -= 3) {
+                VTRY_SET(r, array(d.index(), d[k], type));
+            }
             bound = d[1];
             return analysis_result::well_formed;
         }
