@@ -1047,7 +1047,7 @@ size_t unity_split(const Command &c, size_t target)
             bytes += sizes[i++];
         }
         std::array<char, PATH_MAX * 2> path;
-        snprintf(path.data(), sizeof path, "%s.vref-part-%zu.cpp", c.file,
+        snprintf(path.data(), sizeof path, "%s.vref-part-%zu.cpp", source,
                  made++);
         RenameState::Chunk ch;
         ch.path = copy_of(path.data(), strlen(path.data()));
@@ -1675,8 +1675,13 @@ void entities_find(const Array<Record> &all, bool every_name)
         if (!kept || entity_order(&type_entities[i], &type_entities[kept - 1]))
             type_entities[kept++] = type_entities[i];
     type_entities.count = kept;
-    for (size_t i = 0; i < type_entities.count; i++)
-        type_entities[i].new_spelling = camel_of(type_entities[i].old_spelling);
+    for (size_t i = 0; i < type_entities.count; i++) {
+        TypeEntity &e = type_entities[i];
+        e.new_spelling = camel_of(e.old_spelling);
+        /* (_2D would become 2d) */
+        if (!identifier(state.spellings[e.new_spelling]))
+            e.why = "its CamelCase spelling is no identifier";
+    }
 }
 
 /* ---- the types as a list, and renamed from a list ---- */
