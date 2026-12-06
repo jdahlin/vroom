@@ -141,6 +141,9 @@ constexpr const char read_outside_lifetime[] =
 constexpr const char index_unknown_bound[] =
     "indexing of array without known bound is not allowed in a "
     "constant expression";
+constexpr const char *overlapping_literals =
+    "comparison of addresses of potentially overlapping literals has "
+    "unspecified value";
 constexpr const char *use_of_this =
     "use of 'this' pointer is only allowed within the evaluation of a call "
     "to a 'constexpr' member function";
@@ -261,6 +264,9 @@ constexpr uint32_t unknown_bound_base = UINT32_MAX - 1;
 /* the elements of an array object the evaluation does not hold: places
    above any element of the evaluation, one range per object */
 constexpr uint32_t opaque_array_base = 0x40000000u;
+/* the version of a string literal's pointers outside any invocation: this
+   bit and the literal's token */
+constexpr uint32_t literal_version = 0x80000000u;
 /* designate_static_part's key for an element of such an array, apart from
    the member and base entities that key the other parts */
 constexpr uint32_t opaque_element_key = 0xe0000000u;
@@ -4601,9 +4607,17 @@ constness semantic_analysis::first_element_pointer(constant_evaluation &state,
     v.literal = !(array & element_place) && state.objects[array].literal;
     /* each evaluation of a string literal is its own for a comparison
        ([lex.string]/9: whether they are one object is unspecified): the
-       pointers made from it share the version */
-    if (v.literal)
+       pointers made from it share the version.  Outside any invocation
+       the literal is evaluated once, as the initializer of the variable
+       that holds the pointer, whose value is the same each time it is
+       read (clang: string == also_string): the literal's version */
+    if (v.literal) {
         v.stamp = ++state.serials;
+        if (!state.frame)
+            for (const auto &made : state.literals)
+                if (made.object == array)
+                    v.stamp = literal_version | made.at.index();
+    }
     return constness::constant;
 }
 
@@ -4892,12 +4906,23 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         return CONST_UNKNOWN;
     int order = 0;
     /* [expr.eq]/3.1: whether two distinct string literals share an object
-       is unspecified: [impl.clang] clang does not take the comparison of the
-       address of a literal with one of an object as a constant */
+       is unspecified */
     if (p.count && q.count && (p.literal || q.literal) &&
         !(p.literal && q.literal && p.stamp == q.stamp && p.base == q.base)) {
         if (state.potential)
             return CONST_UNKNOWN;
+        /* [impl.clang] a literal's address and an object's (inside it, not
+           past its end) are not equal */
+        if (equality && p.literal != q.literal) {
+            const constant_value *object = &p;
+            if (p.literal)
+                object = &q;
+            if (object->extent && object->offset >= object->extent)
+                return CONST_UNKNOWN;
+            v = value_of(result,
+                         op == preprocessing_op_or_punc::EXCLAMATION_EQUAL);
+            return constness::constant;
+        }
         /* [lex.string]/9: two literals whose characters differ somewhere
            in what both still have cannot overlap, so their addresses
            differ ([expr.eq]/3.1: the others are unspecified) */
@@ -4930,8 +4955,10 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
                     return constness::constant;
                 }
             }
-            /* (the same literal read twice has two versions here: equal
-               bytes are not known to be a rule) */
+            /* (equal bytes where both have them: the literals may
+               overlap, clang: "comparison of addresses of potentially
+               overlapping literals has unspecified value") */
+            return CONST_NOT_CONSTANT_NOTE(rule_note::overlapping_literals);
         }
         return CONST_NOT_CONSTANT;
     }
