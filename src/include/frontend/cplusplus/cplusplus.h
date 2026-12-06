@@ -520,6 +520,8 @@ struct token {
     uint16_t bit_precise_width = 0;
     /* the literal's value is the one lexer::value_of() gives */
     bool value_known = false;
+    /* token_stream::name_token gave it a name (token_stream::named) */
+    bool named = false;
     preprocessing_token
         preprocessing; /* the preprocessing token it came from */
     /* which literal_value of the lexer that converted the token is its

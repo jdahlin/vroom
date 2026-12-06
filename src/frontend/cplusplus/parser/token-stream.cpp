@@ -62,7 +62,6 @@ void token_stream::resume()
         preprocessing_tokens.resize(kept.back().first);
         kept.resize(kept.size() - 1);
     }
-    identifiers.resize(tokens.size() - 1);
     tokens.truncate(tokens.size() - 1);
     complete = false;
 }
@@ -102,7 +101,6 @@ void token_stream::make_more(token_index i)
         }
         size_t begin = preprocessing_tokens.size();
         preprocessing_tokens.append(first);
-        identifiers.append(0);
         if (is_string_literal(first)) {
             /* [lex.phases]/1.6: the string literals that follow are part of
                the same token */
@@ -223,19 +221,27 @@ size_t token_stream::spelling(token_index i, common::Buffer *out)
 uint32_t token_stream::identifier(token_index i)
 {
     const token &t = (*this)[i];
-    if (i.index() < identifiers.size() && t.kind != token_kind::identifier)
-        return identifiers[i];
-    if (t.kind != token_kind::identifier || i.index() >= tokens.size())
+    if (i.index() >= tokens.size())
         return 0;
-    if (!identifiers[i])
-        identifiers[i] = pp.identifier(t.preprocessing) + 1;
-    return identifiers[i];
+    if (t.named)
+        for (size_t k = named.size(); k-- > 0;)
+            if (named[k].at == i)
+                return named[k].name;
+    if (t.kind != token_kind::identifier)
+        return 0;
+    /* (an identifier has no ud-suffix: the union holds its number) */
+    token &own = tokens[i];
+    if (!own.preprocessing.identifier)
+        own.preprocessing.identifier = pp.identifier(t.preprocessing) + 1;
+    return own.preprocessing.identifier;
 }
 
 void token_stream::name_token(token_index i, uint32_t id)
 {
-    if (i.index() < identifiers.size())
-        identifiers[i] = id;
+    if (i.index() >= tokens.size())
+        return;
+    tokens[i].named = true;
+    named.append({i, id});
 }
 
 } // namespace cplusplus

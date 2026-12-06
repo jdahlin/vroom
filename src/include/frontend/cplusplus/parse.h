@@ -104,7 +104,13 @@ class token_stream
     };
     owned_array<kept_pieces> kept;
     owned_array<preprocessing_token> preprocessing_tokens;
-    owned_array<uint32_t, token_index> identifiers;
+    /* the names name_token gave, rare (an identifier's own number is its
+       preprocessing token's, set when first asked) */
+    struct NamedToken {
+        token_index at;
+        uint32_t name;
+    };
+    owned_array<NamedToken> named;
     /* the preprocessing token read ahead to see whether a string literal is
        followed by another */
     preprocessing_token lookahead;
