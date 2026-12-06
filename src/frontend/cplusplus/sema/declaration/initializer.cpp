@@ -720,7 +720,13 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
         /* [dcl.init]/17.3: "If the destination type is an array of
            characters, ... and the initializer is a string-literal, see
            [dcl.init.string]." */
-        if (is_unparenthesized_string_literal(tokens, clause) &&
+        /* (a string-literal in parentheses: GCC's and clang's extension,
+           without a diagnostic) */
+        SyntaxElement inner = clause;
+        while (!inner.is_token() && inner.is(syntax_kind::primary_expression) &&
+               inner.size() == 3)
+            inner = inner[1];
+        if (is_unparenthesized_string_literal(tokens, inner) &&
             character_type(fundamental_of(target.operand))) {
             VTRY(r, expression(clause, m));
             result.evaluation = constness::constant;
@@ -733,11 +739,6 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
             return not_supported_because(
                 at, "dcl.init", "a parenthesized aggregate initialization");
         VTRY(r, expression(clause, m));
-        /* a string-literal in parentheses: GCC's and clang's extension */
-        if (m.string_literal)
-            return not_supported_because(
-                at, "dcl.init.string",
-                "a parenthesized string literal for an array");
         return ill_formed(at,
                           "an array is initialized by a braced-init-list, or "
                           "by a string-literal if it is an array of "
@@ -1595,16 +1596,15 @@ analysis_result semantic_analysis::array_list_initialization(
         character_type(fundamental_of(target.operand)))
         return initialize_from(list, clauses[0], type,
                                initialization_form(direct, true), result);
-    /* ... in parentheses: an extension */
+    /* ... in parentheses: an extension (initialize_from) */
     if (clauses.size() == 1 && !clauses[0].is_token() &&
         character_type(fundamental_of(target.operand))) {
         SyntaxElement inner = clauses[0];
         while (inner.is(syntax_kind::primary_expression) && inner.size() == 3)
             inner = inner[1];
         if (is_unparenthesized_string_literal(tokens, inner))
-            return not_supported_because(
-                list, "dcl.init.string",
-                "a parenthesized string literal in braces");
+            return initialize_from(list, clauses[0], type,
+                                   initialization_form(direct, true), result);
     }
     /* [dcl.init.aggr]/9: "An array of unknown bound initialized with a
        brace-enclosed initializer-list containing n initializer-clauses
