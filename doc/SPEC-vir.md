@@ -1,9 +1,10 @@
 # VIR 1.0 specification
 
-Status: **draft 0.5, 2026-11-11**. Implemented: the format and its tools in
-sections 3-12, 16-18 and 22.5 (V1's first half; 0.4's corrections are listed
-in its pull request), and section 15's allocator and checker on a synthetic
-target (`PLAN-vir.md` V4, first part); nothing else. Plan and steps
+Status: **draft 0.5, 2026-11-11; status notes updated 2026-12-07**. VIR is
+vcc's only code generator, at every level (`OPTIMIZATION.md`). Not built:
+the interpreter (13), the passes 14.1-14.5 on VIR itself, and with the
+interpreter `virtest --equiv` and `fuzz-vir`. What the design has not proven
+is in 20.1. Plan and steps
 are in `PLAN-vir.md`; the reasons behind the rules are in `RESEARCH-vir.md`
 (rule numbers R1-R20 refer to its section 5). Changed in 0.5, from the
 allocator's implementation: 15.1 the full `vir_regs`/`vir_fix`; 15.2 spill
@@ -35,21 +36,19 @@ constants, 6 memory model, 7 instructions, 8 control flow, 9 ABI signatures,
 ## 1. Scope
 
 1.1 VIR is a per-function SSA representation between the shared AST walker
-(`codegen/walk/`) and a CPU's lowering (`LO()`), used at `-O2` only.
+(`codegen/walk/`) and a CPU's lowering (`LO()`), used at every optimization
+level.
 
 1.2 A VIR function is built **for one target**: the ABI classification, the
 data model and the choice of what is held in memory are the target's and are
 fixed when the function is built. 1.0 targets: x86-64 Linux, arm64 Linux and
 macOS. All are little-endian with 64-bit pointers; VIR 1.0 assumes both.
 
-1.3 Not in 1.0 (a function that needs one of these is not built as VIR and
-takes the ordinary path): calls to `returns_twice` functions, `setjmp`,
-`alloca` and VLAs, `_BitInt` values wider than 64 bits, `__int128` on Windows x64, x87
-`long double` and binary128 as values, C vector types (VIR's own vectors,
-section 7.5, are made by the loop vectorizer only), `_Float16`, tail calls,
-`naked` functions, interrupt calling conventions, and (until the step that
-splits the target's asm handling, X6) inline assembly other than an empty
-barrier.
+1.3 A function VIR cannot compile is a compile error naming the function and
+the reason; there is no other path. The reasons are `codegen/vir/failure.h`,
+which is the authority on what is not handled. Draft 0.1 excluded much that
+has since been added, among it `alloca` and VLAs, `setjmp`, `__int128`, x87
+`long double`, inline assembly, `musttail` and exceptions.
 
 1.3.1 `__int128` (x86-64 SysV and arm64): VIR has no 128-bit type.  The
 builder splits each value into two `i64` halves (`virbuild_wide_*` in
@@ -881,6 +880,9 @@ Details the table leaves out, as implemented:
 
 ## 13. Interpreter (`virrun`)
 
+**Not implemented.** This section is the design. Until it exists, this text
+is the only definition of sections 5-10, against R7 (20.1).
+
 13.1 The interpreter is the reference for sections 5-10. Where this text and
 the interpreter disagree, one of them has a bug; tests are written against the
 text.
@@ -932,15 +934,15 @@ refinement of it, in canonical form. This section first says what exists
 
 14.0 **What exists** (`doc/quality/DESIGN-vir-optimizer.md` has the design).
 
-- *The builder's passes* (`src/codegen/vir/pass-table.c`) work on the builder's
+- *The builder's passes* (`src/codegen/vir/pass-table.cpp`) work on the builder's
   pre-IR, before `to-vir`: `thread`, `rpo`, `preds`, `seal`, `promote`,
   `trivial`, `dead-params`, `simplify` (with its `-again` rows),
   `condition-merge`, `if-conversion`, `vectorize`, `split`, `slot-uses`; then
   `to-vir` and `canon` produce the function the rest of this specification is
   about. They stay until each is ported to VIR, one row at a time.
 - *Passes on VIR* are `vir_pass_info` rows of the registry
-  (`src/include/vir/pass.h`, `src/vir/pass-list.c`; one pass per file in
-  `src/vir/pass/`), each `bool run(vir_fn *f, vir_pass_context *ctx)`: it gets
+  (`src/include/vir/pass.h`, `src/vir/pass-list.cpp`; one pass per file, to
+  go in `src/vir/pass/`), each `bool run(vir_fn *f, vir_pass_context *ctx)`: it gets
   a canonical, verified function in the thread's `vir_ctx`, sees only `f` and
   the context (the unit when `virtest` runs it, a budget for fixed points,
   the `changes` it adds the instructions it rewrote or removed to), returns
@@ -1290,24 +1292,22 @@ x86-like constraints) until V2 brings real input.
 | Tool | Use |
 |---|---|
 | `virtest [--no-verify] [--bless] [--passes A,B,...] FILE` | Parse, run the passes named in the file (`canon` and the registry's, 14.0) or by `--passes` (which overrides the file), verify before the first registry pass and after each pass (`@f bN.I: after PASS: RULE: message`; the first failure stops that function), print, and parse and print the result again (11.1); `--equiv` adds 13.9 (with the interpreter); `--bless` rewrites the expected output |
-| `virrun FILE` | Section 13 |
-| `virgen --seed=N [--size=N]` | A random verified unit using the built-in externs only, for `--equiv` and for `fuzz-vir` |
+| `virrun FILE` | Section 13 (not implemented) |
+| `bench/virgen.py` | Generated integer and control-flow units; `bench/virgen-test.py` checks that they verify and round-trip |
 | `vpp -fvir-dump=...` | 11.7 |
-| `src/test/fuzz/fuzz-vir` | libFuzzer over the parser, verifier, passes and interpreter: parse must not crash; a verified function must stay verified and equivalent after each pass |
+| `src/test/fuzz/fuzz-vir` (not implemented) | libFuzzer over the parser, verifier, passes and interpreter: parse must not crash; a verified function must stay verified and equivalent after each pass |
 
-Options (`doc/OPTIMIZATION.md`): VIR is the code generator of `-O2` and up
-(`-O1` or `-fno-vir` leaves it out); `-fvir-verify` verifies each function
+Options (`doc/OPTIMIZATION.md`): `-fvir-verify` verifies each function
 after the builder, `-fvir-passes=verify` after every pass; `-fvir-stats`
 prints per TU how many functions were built as VIR and the reason for each
 that was not; `-fvir-passes=a,b,...` overrides the pass list (`-NAME`,
 `+NAME`, `only=`, `verify`, `time`, `analyses`:
-`src/codegen/vir/pass-table.c`); `-fvir-passes=analyses` checks, after every
+`src/codegen/vir/pass-table.cpp`); `-fvir-passes=analyses` checks, after every
 pass on VIR, that the analyses its `keeps` row names are what a fresh
 computation gives.
 
-Reasons a function is not built (stable names, counted): `returns_twice`,
-`alloca`, `wide_int`, `long_double`, `vector`, `asm_unsupported`, `tail`,
-`naked`, `too_large`, `unimplemented:<what>`.
+The reasons a function is not built have stable names, counted by
+`-fvir-stats`: `codegen/vir/failure.h`.
 
 ## 17. Tests
 
@@ -1342,7 +1342,7 @@ requires that `virtest` never crashes.
 - parser/printer: every instruction and flag once; round trip identical;
 - verifier: one failing unit per rule id in section 12 (`test/vir/bad/`),
   each expecting that id;
-- interpreter: one unit per instruction with boundary values, and one per
+- interpreter (once it exists): one unit per instruction with boundary values, and one per
   immediate-UB case expecting its report;
 - each pass: positive cases, and negative cases for every "allowed when"
   condition in 10.2 that the pass uses.
@@ -1636,6 +1636,19 @@ Of the 69 operations the walker calls, by how VIR handles them:
 | O5 | Atomic orderings other than sequentially consistent | Three flag bits reserved when the walker passes an ordering |
 | O6 | A binary on-disk form for vccd's cache | After 1.0; the arrays are already position-independent |
 | O7 | The alias tag field on `load`/`store` | Reserved as 0; its meaning is defined when the first pass uses it |
+
+### 20.1 Not yet proven
+
+Choices that no tool or demanding client has tested. Each is cheaper to change
+now than after more passes rely on it.
+
+| # | Choice | What is unproven | Next step |
+|---|---|---|---|
+| P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. No audit has checked that the passes in `codegen/vir/` clear the flags | Audit the passes; reconsider when an optimization is blocked by it |
+| P2 | The interpreter is the specification and precedes the first pass (R7) | Not followed: passes exist and `virrun` does not, so nothing executes the pointer and UB rules | `virrun` for integers and memory, before more passes move onto VIR and before formal checking |
+| P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Define tags with the first pass that uses them, and the interpreter's check with them |
+| P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
+| P5 | Optimizations on VIR itself (14) | The optimizations work on the builder's pre-IR; the registry has only `compact`, so the refinement rules of 10 have no pass testing them in isolation | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
 
 ## 21. Traceability
 
