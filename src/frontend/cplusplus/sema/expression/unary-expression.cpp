@@ -1129,6 +1129,15 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f.non_throwing;
+            /* [temp.inst]/15: a specialization's specification not
+               instantiated yet (deferred, or one that needs itself): its
+               type does not say it */
+            if (callee.kind == semantic_node::Kind::entity && callee.a &&
+                entity_table[callee.entity_a()].exceptions.allows ==
+                    exception_specification::Allowance::unknown)
+                return not_supported_because(
+                    n, "expr.unary.noexcept",
+                    "noexcept of a call whose specification is not known");
             if (!tokens.files.behavior.has(
                     language_feature::exception_specification_in_type)) {
                 /* before C++17 the specification is the function's, and

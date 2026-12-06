@@ -194,8 +194,9 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
        constructor) in a namespace-scope initializer: not analysed; a
        data member of an initializer list's temporary is analysed (the
        temporary is the initializer's own, destroyed with it); one in
-       a constant expression's evaluation only (constant_only) is */
-    if (aggregate_prvalue(m) && !at_block_scope() &&
+       a constant expression's evaluation only (constant_only) is, and one
+       in an unevaluated operand, which makes no temporary ([expr.context]/1) */
+    if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
         (entity_table[e].kind != entity::Kind::variable ||
          !entity_table[e].nonstatic_member ||
          entity_table[e].enclosing != object_class ||
