@@ -220,6 +220,10 @@ void ast_builder_symbol_assembler_name(cc::Context *c, uint32_t s,
 /* emitted though nothing refers to it (attribute used); a static local
    is then a top-level symbol too */
 void ast_builder_symbol_keep(cc::Context *c, uint32_t s);
+/* a static local emitted with its function, referenced or not (an inline
+   function's: where the function is); its declaration node is in the
+   function's body */
+void ast_builder_symbol_with_function(cc::Context *c, uint32_t s);
 /* a function the program's start runs (.init_array; the default
    priority): GNU C's __attribute__((constructor)) */
 void ast_builder_symbol_constructor(cc::Context *c, uint32_t s);

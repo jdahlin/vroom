@@ -2426,8 +2426,6 @@ SemaCXX/constant-expression-cxx14.cpp:262 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++23 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:47 -std=c++14 -Werror=return-type
-SemaCXX/constant-expression-cxx14.cpp:47 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:59 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:830 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:830 -std=c++20 -Werror=return-type

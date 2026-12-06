@@ -1984,16 +1984,6 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "a _Thread_local variable at block scope is "
                               "declared static",
                               "ext.clang");
-        /* [dcl.constexpr]/3.5.3: no definition of a variable of static or
-           thread storage duration in a constexpr function's body (before
-           C++23): clang's "never produces a constant expression" is not
-           analysed */
-        if (s.cxx_thread_local && function_state.active &&
-            function_state.function &&
-            entity_table[function_state.function].constexpr_)
-            return not_supported_because(
-                declaration, "dcl.constexpr",
-                "thread_local in a constexpr function");
         /* (an earlier declaration without it) */
         if (!x.c11_thread_local && !specialization_declares_member &&
             !variable_instantiating &&
@@ -2105,6 +2095,10 @@ analysis_result semantic_analysis::declare_with_initializer(
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
                                          s.constexpr_, default_constructed));
+        /* (a constexpr object of a class whose default constructor is
+           trivial: no value, nothing to construct) */
+        if (s.constexpr_ && !default_constructed)
+            entity_table[declared_entity].constexpr_ = true;
     }
     if (r == analysis_result::well_formed && !initialized &&
         entity_table[declared_entity].automatic && function_state.active &&

@@ -699,11 +699,14 @@ uint32_t c_lowering::declaration(const semantic_node &n)
     if (!x.automatic) {
         cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
         /* [impl.clang]: a static local is emitted with its function,
-           referred to or not; an inline function's only where the
-           function is (not yet) */
-        if (!analysis.entity_table[enclosing_function(e)].inline_)
-            cc::ast_builder_symbol_keep(c, s);
+           referred to or not; an inline function's where the function is
+           (its declaration in the body) */
         cc::ast_builder_symbol_body(c, s, init);
+        if (analysis.entity_table[enclosing_function(e)].inline_) {
+            cc::ast_builder_symbol_with_function(c, s);
+            return c_declare(c, s);
+        }
+        cc::ast_builder_symbol_keep(c, s);
         return c_statement(c, 0);
     }
     return c_declare(c, s, init);

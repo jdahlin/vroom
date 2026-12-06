@@ -165,6 +165,10 @@ constexpr const char pointer_to_temporary[] =
     "pointer to temporary is not a constant expression";
 constexpr const char *read_unknown_value =
     "read of variable whose value is not known";
+constexpr const char *static_definition =
+    "control flows through the definition of a static variable";
+constexpr const char *thread_local_definition =
+    "control flows through the definition of a thread_local variable";
 constexpr const char *unknown_dynamic_type =
     "virtual function called on object whose dynamic type is not "
     "constant";
@@ -8917,8 +8921,19 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
            operator: no specialization of it is constexpr, its call is
            none, [expr.prim.lambda.closure]/4, [expr.const]/5.2) */
         if (!e.automatic) {
-            if (!e.constexpr_ && !e.type.cv().has(cv_const))
-                return CONST_NOT_CONSTANT_RULE;
+            /* (usable: its value is read as any such variable's; a
+               constexpr variable's declaration is ill-formed otherwise) */
+            if ((e.usable == constness::constant || e.constexpr_) &&
+                !e.unusable_initializer)
+                return constness::constant;
+            if (state.potential)
+                return CONST_NOT_CONSTANT;
+            if (e.usable == constness::not_constant || e.unusable_initializer) {
+                if (e.c11_thread_local)
+                    return CONST_NOT_CONSTANT_NOTE(
+                        rule_note::thread_local_definition);
+                return CONST_NOT_CONSTANT_NOTE(rule_note::static_definition);
+            }
             return CONST_UNKNOWN;
         }
         /* [basic.scope.pdecl]/1: the variable is in scope in its own

@@ -336,6 +336,11 @@ void ast_builder_symbol_keep(cc::Context *c, uint32_t s)
         cc::ast_builder_toplevel(c, s);
 }
 
+void ast_builder_symbol_with_function(cc::Context *c, uint32_t s)
+{
+    ast_builder_attributes(c, s)->used = 1;
+}
+
 /* a string of the symbol's attributes: its index + 1 */
 static uint32_t ast_builder_attribute_string(cc::Context *c, const char *name,
                                              size_t length)
