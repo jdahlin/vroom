@@ -17,9 +17,9 @@ namespace cplusplus
  */
 bool ItaniumMangler::class_template_args(EntityIndex c)
 {
-    const entity &x = analysis.entity_table[c];
+    const Entity &x = analysis.entity_table[c];
     if ((!is_class_entity(c) &&
-         x.kind != entity::Kind::TemplateSpecialization) ||
+         x.kind != Entity::Kind::TemplateSpecialization) ||
         !x.instantiation)
         return true;
     add_candidate(analysis.specialized_template(c));
@@ -193,7 +193,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             if (EntityIndex own = analysis.specialization_own_pack(c, i, k)) {
                 /* a non-type pack: the expansion of the parameter as an expression
                    (sp), in a template argument (X ... E) */
-                if (analysis.entity_table[own].kind == entity::Kind::None) {
+                if (analysis.entity_table[own].kind == Entity::Kind::None) {
                     enc.write(Terminal::X_template_arg_expression);
                     enc.write(Terminal::sp_pack_expansion_expression);
                     template_param(analysis.entity_table[own].value);
@@ -203,8 +203,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 /* a pattern written as a type-id (tup<T&&...>): the pack
                    expansion of its type, Dp <type> (collect_written_bindings) */
                 if (analysis.entity_table[own].kind ==
-                    entity::Kind::DependentWritten) {
-                    const entity &w = analysis.entity_table[own];
+                    Entity::Kind::DependentWritten) {
+                    const Entity &w = analysis.entity_table[own];
                     auto pattern =
                         SyntaxRef(NodeIndex(static_cast<uint32_t>(w.value)));
                     if (!pattern.is(SyntaxKind::type_id)) {
@@ -240,7 +240,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 /* a template template-parameter pack's: Dp, then the
                    <template-template-param> */
                 if (analysis.entity_table[own].kind ==
-                    entity::Kind::TemplateEntity) {
+                    Entity::Kind::TemplateEntity) {
                     enc.write(Terminal::Dp_pack_expansion);
                     auto position =
                         static_cast<uint32_t>(analysis.entity_table[own].value);
@@ -249,7 +249,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                     continue;
                 }
                 if (analysis.entity_table[own].kind !=
-                    entity::Kind::TypedefName)
+                    Entity::Kind::TypedefName)
                     return false;
                 if (!own_pack_expansion(analysis.entity_table[own].type))
                     return false;
@@ -295,7 +295,7 @@ bool ItaniumMangler::own_pack_expansion(QualifiedType pattern)
         if (c.expansion)
             same = same_candidate(c.type, pattern);
         else if (!c.type.cv() && c.type.unqualified() &&
-                 record(c.type).kind == type::Kind::PackExpansion)
+                 record(c.type).kind == Type::Kind::PackExpansion)
             same = same_candidate(record(c.type).operand, pattern);
         if (same) {
             enc.substitution(i);
@@ -340,8 +340,8 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
            specialization's alias template: LLVM's
            WrapperFunction<Sig>::ResultSerializer), clang's
            N <prefix of the class> <unqualified-name> E as well */
-        if (table[scope].kind != entity::Kind::NamespaceEntity &&
-            table[scope].kind != entity::Kind::ClassType)
+        if (table[scope].kind != Entity::Kind::NamespaceEntity &&
+            table[scope].kind != Entity::Kind::ClassType)
             return false;
         enc.write(Terminal::N_nested_name);
         if (!prefix(scope) || !unqualified_name(t))
@@ -361,9 +361,9 @@ bool ItaniumMangler::expression_of_bound_value(EntityIndex d)
 {
     if (analysis.entity_table[d].value)
         return expression_of_dependent_value(d);
-    const struct type &w = record(analysis.entity_table[d].type);
-    if (w.kind != type::Kind::Dependent ||
-        analysis.entity_table[w.entity].kind != entity::Kind::DependentWritten)
+    const struct Type &w = record(analysis.entity_table[d].type);
+    if (w.kind != Type::Kind::Dependent ||
+        analysis.entity_table[w.entity].kind != Entity::Kind::DependentWritten)
         return false;
     auto n = SyntaxRef(NodeIndex(
         static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
@@ -382,10 +382,10 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
         /* an expression kept as written (dependent_value_entity): X
            <expression> E, the names an alias template bound in it as
            their types */
-        const struct type &w = record(analysis.entity_table[d].type);
-        if (w.kind != type::Kind::Dependent ||
+        const struct Type &w = record(analysis.entity_table[d].type);
+        if (w.kind != Type::Kind::Dependent ||
             analysis.entity_table[w.entity].kind !=
-                entity::Kind::DependentWritten)
+                Entity::Kind::DependentWritten)
             return false;
         auto n = SyntaxRef(NodeIndex(
             static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
@@ -400,7 +400,7 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
             for (uint32_t i = 0; i < written_count && !pattern; i++) {
                 const auto &b = analysis.written_bindings[written_first + i];
                 if (b.identifier || b.cast != SyntaxRef(n).index().index() ||
-                    record(b.type).kind != type::Kind::PackExpansion)
+                    record(b.type).kind != Type::Kind::PackExpansion)
                     continue;
                 pattern = true;
                 done = type(b.type);
@@ -452,16 +452,16 @@ void ItaniumMangler::parameter_object_elements(
     QualifiedType t, CheckedSpan<const uint32_t> items, uint32_t count,
     OwnedArray<ObjectElement> &elements)
 {
-    const struct type r = record(t);
-    if (r.kind != type::Kind::ClassType) {
+    const struct Type r = record(t);
+    if (r.kind != Type::Kind::ClassType) {
         for (uint32_t i = 0; i < count; i++)
             elements.append(ObjectElement{.type = r.operand, .node = items[i]});
         return;
     }
-    const entity &c = analysis.entity_table[r.entity];
+    const Entity &c = analysis.entity_table[r.entity];
     uint32_t item = 0, member = 0;
     for (EntityIndex base_index : analysis.bases_of(c)) {
-        const entity &base = analysis.entity_table[base_index];
+        const Entity &base = analysis.entity_table[base_index];
         if (base.field == UINT32_MAX) {
             elements.append(ObjectElement{.type = base.type, .node = 0});
             continue;
@@ -540,10 +540,10 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
     if (x.kind != SemanticNode::Kind::constant)
         return refuse("a template parameter object's value of this kind");
     QualifiedType unqualified = QualifiedType::make(t.unqualified(), cv_none);
-    const struct type r = record(unqualified);
-    if (r.kind == type::Kind::Pointer || r.kind == type::Kind::PointerToMember)
+    const struct Type r = record(unqualified);
+    if (r.kind == Type::Kind::Pointer || r.kind == Type::Kind::PointerToMember)
         return expr_primary_value(unqualified, false, x.value);
-    if (r.kind == type::Kind::Fundamental &&
+    if (r.kind == Type::Kind::Fundamental &&
         fundamental_type_is_floating(r.fundamental)) {
         /* [abi:mangling.literal]: a floating literal is its bytes in hex,
            high-order first */
@@ -619,14 +619,14 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            <element type> L _Z <encoding> E E E ([abi:expressions]' sub-object
            expression, offset 0 left out) */
         QualifiedType object_type = analysis.entity_table[named].type;
-        const struct type &object = record(object_type);
+        const struct Type &object = record(object_type);
         QualifiedType argument_type =
             analysis.specialization_argument(c, i, element);
-        const struct type &parameter_type = record(argument_type);
+        const struct Type &parameter_type = record(argument_type);
         bool element_of =
-            !reference && object.kind == type::Kind::Array &&
-            parameter_type.kind == type::Kind::Pointer &&
-            (record(parameter_type.operand).kind != type::Kind::Array ||
+            !reference && object.kind == Type::Kind::Array &&
+            parameter_type.kind == Type::Kind::Pointer &&
+            (record(parameter_type.operand).kind != Type::Kind::Array ||
              parameter_type.operand.unqualified() ==
                  object.operand.unqualified());
         /* [impl.clang] a function template's argument converted to its
@@ -635,7 +635,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            without it */
         bool converted =
             !element_of && parameter_type.operand != object_type &&
-            analysis.entity_table[c].kind == entity::Kind::Function;
+            analysis.entity_table[c].kind == Entity::Kind::Function;
         if (converted) {
             enc.write(Terminal::X_template_arg_expression);
             enc.write(Terminal::cv_cast);
@@ -689,7 +689,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
         return true;
     }
     QualifiedType of = analysis.specialization_argument(c, i, element);
-    if (record(of).kind == type::Kind::PointerToMember && v) {
+    if (record(of).kind == Type::Kind::PointerToMember && v) {
         /* [abi:mangle.template-arg] a pointer to member &C::m (its value
            the member, member_pointer_argument): the address of the
            member's external name, X ad L _Z <encoding> E E; a null one is

@@ -73,10 +73,10 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(type::Kind::ClassType, EntityIndex{1}) !=
-                    t.of_entity(type::Kind::ClassType, EntityIndex{2}) &&
-                t.of_entity(type::Kind::ClassType, EntityIndex{1}) !=
-                    t.of_entity(type::Kind::Enumeration, EntityIndex{1}),
+            t.of_entity(Type::Kind::ClassType, EntityIndex{1}) !=
+                    t.of_entity(Type::Kind::ClassType, EntityIndex{2}) &&
+                t.of_entity(Type::Kind::ClassType, EntityIndex{1}) !=
+                    t.of_entity(Type::Kind::Enumeration, EntityIndex{1}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
                              t.pointer_to_member(EntityIndex{1}, plain) !=
@@ -97,8 +97,8 @@ bool dump_analysis_selftest(common::Buffer *out)
     }
     {
         Entities e;
-        EntityIndex n = e.make(entity::Kind::NamespaceEntity, 7, 0);
-        EntityIndex x = e.make(entity::Kind::Variable, 8, n);
+        EntityIndex n = e.make(Entity::Kind::NamespaceEntity, 7, 0);
+        EntityIndex x = e.make(Entity::Kind::Variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
@@ -134,7 +134,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             cv_none);
         QualifiedType g = QualifiedType::make(t.function(i, {}, true), cv_none);
         QualifiedType s = QualifiedType::make(
-            t.of_entity(type::Kind::ClassType, EntityIndex{1}), cv_none);
+            t.of_entity(Type::Kind::ClassType, EntityIndex{1}), cv_none);
         OwnedBuffer encoded;
         auto claim = [&](QualifiedType type, ValueCategory category,
                          const char *expected) {
@@ -216,14 +216,14 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
                                      tokens.position(node.first_token).line,
                                      tokens.position(last).line, end.line,
                                      end.column + extent);
-        const type &record = analysis.type_table[d.type.unqualified()];
-        if (d.kind == entity::Kind::TypedefName)
+        const Type &record = analysis.type_table[d.type.unqualified()];
+        if (d.kind == Entity::Kind::TypedefName)
             common::buffer_string_append(out, "type");
-        else if (d.kind == entity::Kind::Function)
+        else if (d.kind == Entity::Kind::Function)
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
-        if (record.kind == type::Kind::Array && !record.bound_known)
+        if (record.kind == Type::Kind::Array && !record.bound_known)
             common::buffer_string_append(out, "[]");
         common::buffer_string_append(out, "\t");
         tokens.spelling(d.id, out);
@@ -243,10 +243,10 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
                              const ImplementationDefinedBehavior &b,
                              const ExpressionMeaning &m, common::Buffer *out)
 {
-    const type &record = analysis.type_table[m.type.unqualified()];
+    const Type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != ValueCategory::Prvalue ||
-        m.evaluation != constness::Constant ||
-        record.kind != type::Kind::Fundamental)
+        m.evaluation != Constness::Constant ||
+        record.kind != Type::Kind::Fundamental)
         return false;
     FundamentalType t = record.fundamental;
     if (fundamental_type_is_integral(t)) {
@@ -379,11 +379,11 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
-        const entity &e = analysis.entity_table[d.entity];
-        if (e.kind != entity::Kind::Function &&
-            e.kind != entity::Kind::Variable)
+        const Entity &e = analysis.entity_table[d.entity];
+        if (e.kind != Entity::Kind::Function &&
+            e.kind != Entity::Kind::Variable)
             continue;
-        if (e.kind == entity::Kind::Variable && e.automatic)
+        if (e.kind == Entity::Kind::Variable && e.automatic)
             continue;
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)
@@ -410,9 +410,9 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         }
         common::buffer_append(out, symbol.data(), symbol.size());
         const char *linkage = "none";
-        if (e.linkage_of_name == entity::Linkage::External)
+        if (e.linkage_of_name == Entity::Linkage::External)
             linkage = "external";
-        else if (e.linkage_of_name == entity::Linkage::Internal)
+        else if (e.linkage_of_name == Entity::Linkage::Internal)
             linkage = "internal";
         const char *defined = "declared";
         if (e.defined)
@@ -478,22 +478,22 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             continue;
         const char *kind = "other";
         switch (analysis.entity_table[u.entity].kind) {
-        case entity::Kind::Variable:
+        case Entity::Kind::Variable:
             kind = "variable";
             break;
-        case entity::Kind::Function:
+        case Entity::Kind::Function:
             kind = "function";
             break;
-        case entity::Kind::Enumerator:
+        case Entity::Kind::Enumerator:
             kind = "enumerator";
             break;
-        case entity::Kind::ClassType:
+        case Entity::Kind::ClassType:
             kind = "class";
             break;
-        case entity::Kind::Enumeration:
+        case Entity::Kind::Enumeration:
             kind = "enumeration";
             break;
-        case entity::Kind::TypedefName:
+        case Entity::Kind::TypedefName:
             kind = "typedef";
             break;
         default:
@@ -528,28 +528,28 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
  * `expanded`: vref refuses to edit there.  An entity without a declared
  * name (a namespace, a built-in function) has KEY `-`.
  */
-static const char *binding_kind(const entity &x, entity::Kind k)
+static const char *binding_kind(const Entity &x, Entity::Kind k)
 {
-    if (k == entity::Kind::ClassType && x.union_)
+    if (k == Entity::Kind::ClassType && x.union_)
         return "union";
     switch (k) {
-    case entity::Kind::Variable:
+    case Entity::Kind::Variable:
         return "variable";
-    case entity::Kind::StructuredBinding:
+    case Entity::Kind::StructuredBinding:
         return "binding";
-    case entity::Kind::Function:
+    case Entity::Kind::Function:
         return "function";
-    case entity::Kind::Enumerator:
+    case Entity::Kind::Enumerator:
         return "enumerator";
-    case entity::Kind::ClassType:
+    case Entity::Kind::ClassType:
         return "class";
-    case entity::Kind::Enumeration:
+    case Entity::Kind::Enumeration:
         return "enumeration";
-    case entity::Kind::TypedefName:
+    case Entity::Kind::TypedefName:
         return "typedef";
-    case entity::Kind::TemplateEntity:
+    case Entity::Kind::TemplateEntity:
         return "template";
-    case entity::Kind::NamespaceEntity:
+    case Entity::Kind::NamespaceEntity:
         return "namespace";
     default:
         return "other";
@@ -609,12 +609,12 @@ static bool binding_named(const char *names, const char *s, size_t n)
 static bool binding_is_type(const SemanticAnalysis &analysis, EntityIndex e)
 {
     switch (analysis.entity_table[e].kind) {
-    case entity::Kind::ClassType:
-    case entity::Kind::Enumeration:
-    case entity::Kind::TypedefName:
-    case entity::Kind::Enumerator:
+    case Entity::Kind::ClassType:
+    case Entity::Kind::Enumeration:
+    case Entity::Kind::TypedefName:
+    case Entity::Kind::Enumerator:
         return true;
-    case entity::Kind::TemplateEntity:
+    case Entity::Kind::TemplateEntity:
         return analysis.is_type_template(e);
     default:
         return false;
@@ -795,7 +795,7 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
 static bool binding_is_enumerator(const SemanticAnalysis &analysis,
                                   EntityIndex e)
 {
-    return e && analysis.entity_table[e].kind == entity::Kind::Enumerator;
+    return e && analysis.entity_table[e].kind == Entity::Kind::Enumerator;
 }
 
 static void dump_bindings(const SemanticAnalysis &analysis,
@@ -1049,19 +1049,19 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
                               TokenStream &tokens, EntityIndex c, bool nested,
                               bool base, common::Buffer *out)
 {
-    const entity &x = analysis.entity_table[c];
+    const Entity &x = analysis.entity_table[c];
     /* a class template's specialization: clang writes its arguments
        (A<int>), not written here */
-    if (x.kind == entity::Kind::ClassType && x.instantiation)
+    if (x.kind == Entity::Kind::ClassType && x.instantiation)
         return false;
     EntityIndex scope = x.enclosing;
     if (scope) {
-        const entity &s = analysis.entity_table[scope];
-        if (s.kind == entity::Kind::BlockScope ||
-            s.kind == entity::Kind::Function) {
+        const Entity &s = analysis.entity_table[scope];
+        if (s.kind == Entity::Kind::BlockScope ||
+            s.kind == Entity::Kind::Function) {
             if (nested)
                 return false;
-        } else if (s.kind == entity::Kind::NamespaceEntity) {
+        } else if (s.kind == Entity::Kind::NamespaceEntity) {
             if (!layout_class_name(analysis, tokens, scope, true, false, out))
                 return false;
         } else if (!layout_class_name(analysis, tokens, scope, true, false,
@@ -1069,7 +1069,7 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
             return false;
         }
     }
-    if (x.kind == entity::Kind::NamespaceEntity) {
+    if (x.kind == Entity::Kind::NamespaceEntity) {
         if (x.inline_ && x.name)
             return true;
         if (!x.name) {
@@ -1080,14 +1080,14 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
     /* a class a typedef names for linkage purposes: clang writes that
        name for it as a base and as a scope, not as the record's own */
     uint32_t spelled_name = x.name;
-    if (!spelled_name && (nested || base) && x.kind == entity::Kind::ClassType)
+    if (!spelled_name && (nested || base) && x.kind == Entity::Kind::ClassType)
         spelled_name = x.details().linkage_name;
     if (spelled_name) {
         size_t length = 0;
         const char *spelled =
             tokens.pp.identifier_spelling(spelled_name - 1, &length);
         common::buffer_append(out, spelled, length);
-    } else if (x.kind == entity::Kind::ClassType && x.defined) {
+    } else if (x.kind == Entity::Kind::ClassType && x.defined) {
         SourcePosition at = tokens.position(x.details().class_key);
         common::buffer_format_append(out, "(unnamed at %u:%u)", at.line,
                                      at.column);
@@ -1124,8 +1124,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
 {
     OwnedBuffer name, lines;
     for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
-        const entity &x = analysis.entity_table[c];
-        if (x.kind != entity::Kind::ClassType || !x.defined ||
+        const Entity &x = analysis.entity_table[c];
+        if (x.kind != Entity::Kind::ClassType || !x.defined ||
             !x.details().size || tokens.expansion(x.details().class_key))
             continue;
         name.clear();
@@ -1164,7 +1164,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             bases[at_slot] = e;
         }
         for (EntityIndex e : bases) {
-            const entity &b = analysis.entity_table[e];
+            const Entity &b = analysis.entity_table[e];
             name.clear();
             if (!layout_class_name(
                     analysis, tokens,
@@ -1178,7 +1178,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             common::buffer_string_append(lines.get(), "\n");
         }
         for (EntityIndex member : analysis.members_of(x)) {
-            const entity &m = analysis.entity_table[member];
+            const Entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
             if (m.bit_field)
@@ -1201,7 +1201,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
         /* [abi:class-types] III: the virtual bases, after the members, in
            the order of clang's dump (the order of their construction) */
         for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-            const entity &b =
+            const Entity &b =
                 analysis.entity_table[analysis.class_virtual_bases
                                           [x.details().first_virtual_base + i]];
             name.clear();

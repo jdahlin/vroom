@@ -103,7 +103,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                 n, "class.free",
                 "an ambiguous or unknown member allocation function name");
         if (found.entity) {
-            if (entity_table[found.entity].kind != entity::Kind::Function)
+            if (entity_table[found.entity].kind != Entity::Kind::Function)
                 return not_supported_because(
                     n, "class.free",
                     "a member allocation function name that is not a function");
@@ -142,7 +142,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         return AnalysisResult::WellFormed;
     }
     if (found.ambiguous || found.unknown || !found.entity ||
-        entity_table[found.entity].kind != entity::Kind::Function)
+        entity_table[found.entity].kind != Entity::Kind::Function)
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
@@ -178,9 +178,9 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
          allocation_functions(n, kind, scope, set, in_class, true, templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
     auto matches = [&](QualifiedType t) {
-        const struct type &f = type_table[t.unqualified()];
-        const struct type &a = type_table[wanted];
-        if (f.kind != type::Kind::Function || f.variadic != a.variadic ||
+        const struct Type &f = type_table[t.unqualified()];
+        const struct Type &a = type_table[wanted];
+        if (f.kind != Type::Kind::Function || f.variadic != a.variadic ||
             f.parameter_count != a.parameter_count)
             return false;
         CheckedSpan<const QualifiedType> fp =
@@ -206,7 +206,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                 type_table.fundamental(FundamentalType::void_), cv_none)),
             cv_none);
         pointer.category = ValueCategory::Prvalue;
-        pointer.evaluation = constness::NotConstant;
+        pointer.evaluation = Constness::NotConstant;
         pointer.node =
             expression_node(SemanticNode::Kind::zero, pointer, n.first_token());
         arguments.append(pointer);
@@ -222,13 +222,13 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             e.category = ValueCategory::Lvalue;
             /* ([expr.type]/1: an expression of reference type is of the
                type referred to) */
-            const struct type &t = type_table[e.type.unqualified()];
-            if (t.kind == type::Kind::LvalueReference ||
-                t.kind == type::Kind::RvalueReference)
+            const struct Type &t = type_table[e.type.unqualified()];
+            if (t.kind == Type::Kind::LvalueReference ||
+                t.kind == Type::Kind::RvalueReference)
                 e.type = t.operand;
-            if (t.kind == type::Kind::RvalueReference)
+            if (t.kind == Type::Kind::RvalueReference)
                 e.category = ValueCategory::Xvalue;
-            e.evaluation = constness::NotConstant;
+            e.evaluation = Constness::NotConstant;
             e.node =
                 expression_node(SemanticNode::Kind::zero, e, n.first_token());
             arguments.append(e);
@@ -398,8 +398,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        one too */
     bool array = static_cast<bool>(bound);
     uint64_t known_count = 0;
-    if (!array && type_table[type.unqualified()].kind == type::Kind::Array) {
-        const struct type &a = type_table[type.unqualified()];
+    if (!array && type_table[type.unqualified()].kind == Type::Kind::Array) {
+        const struct Type &a = type_table[type.unqualified()];
         if (!a.bound_known)
             /* /8: the bound from the new-initializer */
             return not_supported_because(
@@ -411,43 +411,43 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* [temp.inst]/2: a specialization named only is defined here (before
        the reference into type_table: completing may grow it) */
     require_complete(type);
-    const struct type &allocated = type_table[type.unqualified()];
-    bool object_type = allocated.kind != type::Kind::LvalueReference &&
-                       allocated.kind != type::Kind::RvalueReference &&
-                       allocated.kind != type::Kind::Function &&
-                       !(allocated.kind == type::Kind::Fundamental &&
+    const struct Type &allocated = type_table[type.unqualified()];
+    bool object_type = allocated.kind != Type::Kind::LvalueReference &&
+                       allocated.kind != Type::Kind::RvalueReference &&
+                       allocated.kind != Type::Kind::Function &&
+                       !(allocated.kind == Type::Kind::Fundamental &&
                          allocated.fundamental == FundamentalType::void_);
     if (!object_type)
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
                           "expr.new");
-    if (allocated.kind == type::Kind::Array) {
+    if (allocated.kind == Type::Kind::Array) {
         /* [expr.new]/6: a multidimensional array new (e.g. new Uint32By256[4])
            with a known inner bound, scalar element type, and no initializer
            needs only the byte allocation. */
         QualifiedType inner = type;
         bool bounded_scalar = i >= count;
         while (bounded_scalar &&
-               type_table[inner.unqualified()].kind == type::Kind::Array) {
-            const struct type &a = type_table[inner.unqualified()];
+               type_table[inner.unqualified()].kind == Type::Kind::Array) {
+            const struct Type &a = type_table[inner.unqualified()];
             if (!a.bound_known)
                 bounded_scalar = false;
             inner = a.operand;
         }
         if (bounded_scalar) {
-            type::Kind ik = type_table[inner.unqualified()].kind;
-            bounded_scalar = ik == type::Kind::Fundamental ||
-                             ik == type::Kind::Pointer ||
-                             ik == type::Kind::Enumeration;
+            Type::Kind ik = type_table[inner.unqualified()].kind;
+            bounded_scalar = ik == Type::Kind::Fundamental ||
+                             ik == Type::Kind::Pointer ||
+                             ik == Type::Kind::Enumeration;
         }
         if (!bounded_scalar)
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
     EntityIndex c = 0;
-    if (allocated.kind == type::Kind::ClassType) {
+    if (allocated.kind == Type::Kind::ClassType) {
         c = allocated.entity;
-        if (entity_table[c].kind != entity::Kind::ClassType)
+        if (entity_table[c].kind != Entity::Kind::ClassType)
             return not_supported_because(
                 n, "class.pre",
                 "a new of a class type whose entity is not a class");
@@ -540,10 +540,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning b;
         VTRY_SET(r, expression(bound, b));
         VTRY_SET(r, operand_value(n, b));
-        const struct type &bt = type_table[b.type.unqualified()];
-        bool integral = (bt.kind == type::Kind::Fundamental &&
+        const struct Type &bt = type_table[b.type.unqualified()];
+        bool integral = (bt.kind == Type::Kind::Fundamental &&
                          fundamental_type_is_integral(bt.fundamental)) ||
-                        bt.kind == type::Kind::Enumeration;
+                        bt.kind == Type::Kind::Enumeration;
         if (!integral)
             /* a class's conversion function; a floating value, which clang
                refuses */
@@ -551,7 +551,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                          "an array new bound that is not of "
                                          "integral or enumeration type");
         if (listed_array) {
-            if (b.evaluation != constness::Constant || !b.value)
+            if (b.evaluation != Constness::Constant || !b.value)
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with a braced list and a bound that is not "
@@ -559,13 +559,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             listed_bound = b.value;
         }
         bool negative = false;
-        if (b.evaluation == constness::Constant &&
-            bt.kind == type::Kind::Fundamental &&
+        if (b.evaluation == Constness::Constant &&
+            bt.kind == Type::Kind::Fundamental &&
             fundamental_type_is_signed(tokens.files.behavior, bt.fundamental) &&
             static_cast<int64_t>(b.value) < 0)
             negative = true;
         VTRY_SET(r, implicit_conversion(n, b, size_type, false));
-        if (b.evaluation == constness::Constant) {
+        if (b.evaluation == Constness::Constant) {
             /* "The expression is erroneous if: the expression is of
                non-class type and its value before converting to std::size_t
                is less than zero; ... its value is such that the size of the
@@ -585,7 +585,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         } else {
             requested.type = size_type;
             requested.category = ValueCategory::Prvalue;
-            requested.evaluation = constness::NotConstant;
+            requested.evaluation = Constness::NotConstant;
             uint32_t counted = b.node;
             if (elements) {
                 /* the count, held: the size's and the elements' */
@@ -660,7 +660,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             ExpressionMeaning a;
             a.type = align_type;
             a.category = ValueCategory::Prvalue;
-            a.evaluation = constness::Constant;
+            a.evaluation = Constness::Constant;
             a.value = alignment;
             a.node = expression_node(SemanticNode::Kind::constant, a, at);
             arguments.append(a);
@@ -727,7 +727,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        function (std::size_t, std::size_t). */
     if (in_class && placement && !entity_table[function].implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
-        const struct type &at_type =
+        const struct Type &at_type =
             type_table[entity_table[function].type.unqualified()];
         auto allocation_parameters =
             type_table.parameters(entity_table[function].type.unqualified());
@@ -749,7 +749,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                     unsized_usual = true;
             if (in_class_delete && !unsized_usual)
                 for (EntityIndex f : deallocations) {
-                    const struct type &ft =
+                    const struct Type &ft =
                         type_table[entity_table[f].type.unqualified()];
                     auto parameters = type_table.parameters(
                         entity_table[f].type.unqualified());
@@ -807,13 +807,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(type), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     ExpressionMeaning pointer = m;
     pointer.node = expression_node(SemanticNode::Kind::allocated, pointer, at);
     ExpressionMeaning object;
     object.type = type;
     object.category = ValueCategory::Lvalue;
-    object.evaluation = constness::NotConstant;
+    object.evaluation = Constness::NotConstant;
     object.node = expression_node(SemanticNode::Kind::indirection, object, at,
                                   pointer.node);
     if (!array)
@@ -836,7 +836,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            performed."  /7: "If a program calls for the
            default-initialization of an object of a const-qualified type
            T, T shall be a const-default-constructible class type" */
-        if (c && entity_table[c].kind == entity::Kind::ClassType &&
+        if (c && entity_table[c].kind == Entity::Kind::ClassType &&
             default_constructor_deleted(c))
             return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
@@ -915,7 +915,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialized new of a class without a constructor");
-            } else if (c && entity_table[c].kind == entity::Kind::ClassType &&
+            } else if (c && entity_table[c].kind == Entity::Kind::ClassType &&
                        default_constructor_deleted(c)) {
                 /* /8.2: "the object is default-initialized" */
                 return deleted_default_construction(n);
@@ -923,7 +923,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 ExpressionMeaning zero;
                 zero.type = QualifiedType::make(type.unqualified(), cv_none);
                 zero.category = ValueCategory::Prvalue;
-                zero.evaluation = constness::Constant;
+                zero.evaluation = Constness::Constant;
                 value.node =
                     expression_node(SemanticNode::Kind::zero, zero, at);
             }
@@ -1045,7 +1045,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                     type.unqualified(), cv_none)),
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
-        freed.evaluation = constness::NotConstant;
+        freed.evaluation = Constness::NotConstant;
         freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
@@ -1057,7 +1057,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 type_table.fundamental(FundamentalType::unsigned_long_int),
                 cv_none);
             held.category = ValueCategory::Prvalue;
-            held.evaluation = constness::NotConstant;
+            held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
             bytes.node = expression_node(
                 SemanticNode::Kind::array_size, bytes, at,
@@ -1100,7 +1100,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                     type.unqualified(), cv_none)),
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
-        freed.evaluation = constness::NotConstant;
+        freed.evaluation = Constness::NotConstant;
         freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
@@ -1109,7 +1109,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             ExpressionMeaning e;
             e.type = semantics[kept].type;
             e.category = semantics[kept].category;
-            e.evaluation = constness::NotConstant;
+            e.evaluation = Constness::NotConstant;
             e.node = kept;
             release.append(e);
         }

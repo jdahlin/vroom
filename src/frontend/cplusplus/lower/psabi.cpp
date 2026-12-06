@@ -146,7 +146,7 @@ void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
 void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
 {
     if (!psabi_call_wanted(call) ||
-        record(node(n.a).type).kind == type::Kind::Pointer ||
+        record(node(n.a).type).kind == Type::Kind::Pointer ||
         analysis.token_in_system_header(n.at))
         return;
     uint32_t named = n.a;

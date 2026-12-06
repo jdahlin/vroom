@@ -130,7 +130,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<PendingNoexcept> kept;
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == entity::Kind::ClassType &&
+        entity_table[defining_class].kind == Entity::Kind::ClassType &&
         entity_table[c].enclosing == defining_class)
         return result;
     for (const PendingNoexcept &p : pending_noexcepts) {
@@ -163,14 +163,14 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         result = worse(result, r);
         if (r != AnalysisResult::WellFormed)
             continue;
-        entity &f = entity_table[p.function];
+        Entity &f = entity_table[p.function];
         if (non_throwing)
             f.exceptions.allows = ExceptionSpecification::Allowance::None;
         else
             f.exceptions.allows = ExceptionSpecification::Allowance::All;
         if (!non_throwing)
             continue;
-        const struct type old = type_table[f.type.unqualified()];
+        const struct Type old = type_table[f.type.unqualified()];
         OwnedArray<QualifiedType> parameters;
         for (uint32_t i = 0; i < old.parameter_count; i++)
             parameters.append(type_table.parameters(f.type.unqualified())[i]);
@@ -346,11 +346,11 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         uint32_t d = entity_table[found.entity].first_declaration;
         /* a type alias declared before: no later member of the name
            can overload it ([class.mem]/6 sees the same alias) */
-        entity::Kind kind = entity_table[found.entity].kind;
+        Entity::Kind kind = entity_table[found.entity].kind;
         /* ... nor can a data member declared before */
         if (d &&
-            (kind == entity::Kind::TypedefName ||
-             kind == entity::Kind::Variable) &&
+            (kind == Entity::Kind::TypedefName ||
+             kind == Entity::Kind::Variable) &&
             entity_table.declaration(d).node.first_token() < first)
             continue;
         if (d &&
@@ -405,11 +405,11 @@ bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, EntityIndex c)
             if (!p.id || tokens.identifier(p.id) != name)
                 continue;
             TypeIndex k = p.type.unqualified();
-            while (type_table[k].kind == type::Kind::LvalueReference ||
-                   type_table[k].kind == type::Kind::RvalueReference ||
-                   type_table[k].kind == type::Kind::Pointer)
+            while (type_table[k].kind == Type::Kind::LvalueReference ||
+                   type_table[k].kind == Type::Kind::RvalueReference ||
+                   type_table[k].kind == Type::Kind::Pointer)
                 k = type_table[k].operand.unqualified();
-            if (type_table[k].kind == type::Kind::ClassType &&
+            if (type_table[k].kind == Type::Kind::ClassType &&
                 type_table[k].entity == c)
                 return true;
         }
@@ -433,7 +433,7 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        EntityIndex e = entity_table.make(entity::Kind::Variable, name, scope);
+        EntityIndex e = entity_table.make(Entity::Kind::Variable, name, scope);
         entity_table[e].type = parameter.type;
         entity_table[e].automatic = true;
         if (parameter.pack_name) {
@@ -602,9 +602,9 @@ SemanticAnalysis::resolved_exceptions(ExceptionSpecification exceptions,
 {
     if (exceptions.allows != ExceptionSpecification::Allowance::Implicit)
         return exceptions;
-    const struct type &f = type_table[type.unqualified()];
+    const struct Type &f = type_table[type.unqualified()];
     exceptions.allows = ExceptionSpecification::Allowance::All;
-    if ((f.kind == type::Kind::Function && f.non_throwing) ||
+    if ((f.kind == Type::Kind::Function && f.non_throwing) ||
         gnu_flags.has(GnuFlag::Nothrow))
         exceptions.allows = ExceptionSpecification::Allowance::None;
     return exceptions;

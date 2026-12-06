@@ -58,8 +58,8 @@ EntityIndex SemanticAnalysis::named_overload_set(SyntaxElement e,
         lookup_unqualified(tokens.identifier(at), LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous)
         return 0;
-    const entity &first = entity_table[found.entity];
-    if (first.kind != entity::Kind::Function || !first.details().next_overload)
+    const Entity &first = entity_table[found.entity];
+    if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return 0;
     return found.entity;
 }
@@ -128,8 +128,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     }
     if (!found.entity)
         return false;
-    const entity &first = entity_table[found.entity];
-    if (first.kind != entity::Kind::Function || !first.details().next_overload)
+    const Entity &first = entity_table[found.entity];
+    if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return false;
     overload_set(found.entity, out.functions);
     return true;
@@ -231,10 +231,10 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
    static_cast<Sig>(&T::Process)) denotes */
 EntityIndex SemanticAnalysis::named_scope(EntityIndex e) const
 {
-    if (!e || entity_table[e].kind != entity::Kind::TypedefName)
+    if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
         return e;
-    const struct type &t = type_table[entity_table[e].type.unqualified()];
-    if (t.kind == type::Kind::ClassType && is_class_entity(t.entity))
+    const struct Type &t = type_table[entity_table[e].type.unqualified()];
+    if (t.kind == Type::Kind::ClassType && is_class_entity(t.entity))
         return t.entity;
     return e;
 }
@@ -272,8 +272,8 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
     }
     if (!found.entity)
         return false;
-    const entity &first = entity_table[found.entity];
-    if (first.kind != entity::Kind::Function)
+    const Entity &first = entity_table[found.entity];
+    if (first.kind != Entity::Kind::Function)
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
         return false;
@@ -302,17 +302,17 @@ bool SemanticAnalysis::function_target(
     if (member_class)
         member_class.value() = 0;
     ft = target;
-    const struct type &t = type_table[target.unqualified()];
-    if (t.kind == type::Kind::Pointer ||
-        t.kind == type::Kind::LvalueReference ||
-        t.kind == type::Kind::RvalueReference) {
+    const struct Type &t = type_table[target.unqualified()];
+    if (t.kind == Type::Kind::Pointer ||
+        t.kind == Type::Kind::LvalueReference ||
+        t.kind == Type::Kind::RvalueReference) {
         ft = t.operand;
-    } else if (t.kind == type::Kind::PointerToMember) {
+    } else if (t.kind == Type::Kind::PointerToMember) {
         ft = t.operand;
         if (member_class)
             member_class.value() = t.entity;
     }
-    return type_table[ft.unqualified()].kind == type::Kind::Function;
+    return type_table[ft.unqualified()].kind == Type::Kind::Function;
 }
 
 /*
@@ -346,7 +346,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
        cv-qualifier-seq is kept in the entity, not in its type, so the target
        is compared without the one it has, and the member must have it */
     QualifiedType member_target = ft;
-    const struct type &target_type = type_table[ft.unqualified()];
+    const struct Type &target_type = type_table[ft.unqualified()];
     bool member_cv_target =
         member_class && target_type.function_ref == RefQualifier::None;
     if (member_cv_target)
@@ -355,7 +355,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
                                           RefQualifier::None),
             ft.cv());
     for (EntityIndex f : set.functions) {
-        const entity &x = entity_table[f];
+        const Entity &x = entity_table[f];
         if (member_class) {
             if (!x.nonstatic_member)
                 continue;
@@ -399,7 +399,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
         return AnalysisResult::WellFormed;
     }
     for (TemplateRef t : set.templates) {
-        const entity &te = entity_table[function_templates[t].entity];
+        const Entity &te = entity_table[function_templates[t].entity];
         if (member_class) {
             if (!te.nonstatic_member)
                 continue;
@@ -410,7 +410,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
         OwnedArray<TemplateArgument> arguments;
         bool failed = false;
         QualifiedType target = ft;
-        const struct type &tf = type_table[ft.unqualified()];
+        const struct Type &tf = type_table[ft.unqualified()];
         if (member_class && tf.function_cv &&
             tf.function_ref == RefQualifier::None) {
             /* [over.over]/3 (a pointer to member function): the template's
@@ -427,7 +427,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
         /* [over.over]/2 with [conv.fctptr]: a noexcept template's
            specialization converts to a target that may throw, so deduce
            against the target made non-throwing */
-        const struct type wanted = type_table[target.unqualified()];
+        const struct Type wanted = type_table[target.unqualified()];
         if (type_table[te.type.unqualified()].non_throwing &&
             !wanted.non_throwing) {
             OwnedArray<QualifiedType> parameters;
@@ -644,11 +644,11 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
 {
     ConversionSequence s;
     QualifiedType ft;
-    const struct type &p = type_table[parameter.unqualified()];
-    if (p.kind == type::Kind::ClassType ||
+    const struct Type &p = type_table[parameter.unqualified()];
+    if (p.kind == Type::Kind::ClassType ||
         depends_on_template_parameter(parameter)) {
         s.kind = ConversionSequence::Form::Unknown;
-        if (p.kind == type::Kind::ClassType)
+        if (p.kind == Type::Kind::ClassType)
             s.user_defined_if_viable = true;
         return s;
     }
@@ -658,11 +658,11 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
        temporary ([dcl.init.ref]/5.4), which a const lvalue reference or an
        rvalue reference binds (const Fn &: libc++'s pair) */
     bool to_pointer_reference = false;
-    if ((p.kind == type::Kind::LvalueReference ||
-         p.kind == type::Kind::RvalueReference) &&
+    if ((p.kind == Type::Kind::LvalueReference ||
+         p.kind == Type::Kind::RvalueReference) &&
         (is_pointer(p.operand) || is_member_pointer(p.operand)) &&
         function_target(p.operand, ft, member_class)) {
-        if (p.kind == type::Kind::LvalueReference && p.operand.cv() != cv_const)
+        if (p.kind == Type::Kind::LvalueReference && p.operand.cv() != cv_const)
             return s;
         to_pointer_reference = true;
     }
@@ -672,13 +672,13 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
            to members.  A reference to a pointer or to a class is not
            followed here; a reference to any other type (const E &) takes
            no function name, which has no type to convert */
-        if (p.kind == type::Kind::LvalueReference ||
-            p.kind == type::Kind::RvalueReference) {
-            type::Kind referred = type_table[p.operand.unqualified()].kind;
-            if (referred != type::Kind::Fundamental &&
-                referred != type::Kind::Enumeration)
+        if (p.kind == Type::Kind::LvalueReference ||
+            p.kind == Type::Kind::RvalueReference) {
+            Type::Kind referred = type_table[p.operand.unqualified()].kind;
+            if (referred != Type::Kind::Fundamental &&
+                referred != Type::Kind::Enumeration)
                 s.kind = ConversionSequence::Form::Unknown;
-            if (referred == type::Kind::ClassType)
+            if (referred == Type::Kind::ClassType)
                 s.user_defined_if_viable = true;
         }
         return s;
@@ -712,8 +712,8 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     if (function && member_class && entity_table[function].nonstatic_member) {
         EntityIndex declaring = entity_table[function].enclosing;
         if (declaring != member_class &&
-            entity_table[declaring].kind == entity::Kind::ClassType &&
-            entity_table[member_class].kind == entity::Kind::ClassType &&
+            entity_table[declaring].kind == Entity::Kind::ClassType &&
+            entity_table[member_class].kind == Entity::Kind::ClassType &&
             !derived_from(member_class, declaring))
             return s;
     }
@@ -724,11 +724,11 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     if (to_pointer_reference) {
         s.reference = true;
         s.binds_rvalue = true;
-        s.rvalue_reference = p.kind == type::Kind::RvalueReference;
-    } else if (p.kind != type::Kind::Pointer) {
+        s.rvalue_reference = p.kind == Type::Kind::RvalueReference;
+    } else if (p.kind != Type::Kind::Pointer) {
         s.reference = true;
         s.function_lvalue = true;
-        s.rvalue_reference = p.kind == type::Kind::RvalueReference;
+        s.rvalue_reference = p.kind == Type::Kind::RvalueReference;
     }
     return s;
 }
@@ -751,9 +751,9 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     EntityIndex member_class = 0;
     /* (a reference to a pointer or pointer to member: the pointer's
        target, overload_set_sequence) */
-    const struct type &tr = type_table[target.unqualified()];
-    if ((tr.kind == type::Kind::LvalueReference ||
-         tr.kind == type::Kind::RvalueReference) &&
+    const struct Type &tr = type_table[target.unqualified()];
+    if ((tr.kind == Type::Kind::LvalueReference ||
+         tr.kind == Type::Kind::RvalueReference) &&
         (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
         target = tr.operand;
     if (!function_target(target, ft, member_class))
@@ -805,7 +805,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
-    if (!unevaluated && entity_table[chosen].kind == entity::Kind::Function) {
+    if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
         if (!instantiation_depth &&
             !entity_table[chosen].details().member_needed_by)
             entity_table.set(entity_table[chosen],

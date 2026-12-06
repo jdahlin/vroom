@@ -253,7 +253,7 @@ class ItaniumMangler
        first temporary without a seq-id, the next ones 0, 1, ... */
     bool reference_temporary_name(EntityIndex e, uint32_t index)
     {
-        if (analysis.entity_table[e].kind != entity::Kind::Variable)
+        if (analysis.entity_table[e].kind != Entity::Kind::Variable)
             return false;
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::GR_reference_temporary);
@@ -298,8 +298,8 @@ class ItaniumMangler
        its encoding */
     bool guard_variable_name(EntityIndex e)
     {
-        const entity &x = analysis.entity_table[e];
-        if (x.kind != entity::Kind::Variable)
+        const Entity &x = analysis.entity_table[e];
+        if (x.kind != Entity::Kind::Variable)
             return refuse("a guard variable of an entity that is no variable");
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::GV_guard_variable);
@@ -398,7 +398,7 @@ class ItaniumMangler
     uint64_t template_params_written = 0;
     bool alias_value_refused = false, alias_value_trial = false;
 
-    const struct type &record(QualifiedType t) const
+    const struct Type &record(QualifiedType t) const
     {
         return analysis.type_table[t.unqualified()];
     }
@@ -406,21 +406,21 @@ class ItaniumMangler
        construct (class-specifier resets kind to none, keeping type) */
     bool is_class_entity(EntityIndex e) const
     {
-        const entity &x = analysis.entity_table[e];
-        if (x.kind == entity::Kind::ClassType)
+        const Entity &x = analysis.entity_table[e];
+        if (x.kind == Entity::Kind::ClassType)
             return true;
-        return x.kind == entity::Kind::None && x.type.unqualified() &&
+        return x.kind == Entity::Kind::None && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type::Kind::ClassType;
+                   Type::Kind::ClassType;
     }
     bool is_enum_entity(EntityIndex e) const
     {
-        const entity &x = analysis.entity_table[e];
-        if (x.kind == entity::Kind::Enumeration)
+        const Entity &x = analysis.entity_table[e];
+        if (x.kind == Entity::Kind::Enumeration)
             return true;
-        return x.kind == entity::Kind::None && x.type.unqualified() &&
+        return x.kind == Entity::Kind::None && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type::Kind::Enumeration;
+                   Type::Kind::Enumeration;
     }
     /* an entity's name: token_stream::identifier's number, the
        preprocessor's plus one (0 is no identifier) */
@@ -443,7 +443,7 @@ class ItaniumMangler
        constructors and destructors ---- */
     bool name(EntityIndex e);
     bool nested_name(EntityIndex e);
-    void member_cv_ref_qualifiers(const entity &x);
+    void member_cv_ref_qualifiers(const Entity &x);
     bool prefix(EntityIndex scope);
     bool unscoped_name(EntityIndex e);
     bool unqualified_name(EntityIndex e, bool as_type = false);
@@ -454,8 +454,8 @@ class ItaniumMangler
     bool same_tag(TokenIndex a, TokenIndex b);
     bool has_abi_tag(EntityIndex e);
     bool source_name(uint32_t identifier);
-    bool operator_name(const entity &x);
-    bool ctor_dtor_name(entity::SpecialMember which, EntityIndex inherited = 0);
+    bool operator_name(const Entity &x);
+    bool ctor_dtor_name(Entity::SpecialMember which, EntityIndex inherited = 0);
     bool is_std(EntityIndex scope) const;
     bool in_inline_namespace(EntityIndex e) const;
     bool in_unnamed_namespace(EntityIndex e) const;
@@ -478,10 +478,10 @@ class ItaniumMangler
     /* ---- types.cpp: [abi:mangling-type] ---- */
     bool type(QualifiedType t, EntityIndex member_class = 0);
     bool type_alternative(QualifiedType t, EntityIndex member_class);
-    static const char *type_kind_description(type::Kind kind);
+    static const char *type_kind_description(Type::Kind kind);
     bool builtin_type(FundamentalType t);
     bool va_list_type(QualifiedType t);
-    bool placeholder_type(const struct type &r);
+    bool placeholder_type(const struct Type &r);
     bool cv_qualified_type(QualifiedType t);
     void cv_qualifiers(Qualifiers cv);
     void ref_qualifier(RefQualifier ref);
@@ -498,9 +498,9 @@ class ItaniumMangler
     bool class_enum_type(QualifiedType t);
     bool array_type(QualifiedType t);
     bool pointer_to_member_type(QualifiedType t);
-    bool bit_int_type(const struct type &r);
-    bool vector_type(const struct type &r);
-    bool type_transformation(const struct type &r);
+    bool bit_int_type(const struct Type &r);
+    bool vector_type(const struct Type &r);
+    bool type_transformation(const struct Type &r);
     bool nested_name_of_dependent_member(EntityIndex e);
     bool prefix_of_dependent_member(TypeIndex q);
     bool type_of_written(QualifiedType t, EntityIndex member_class);

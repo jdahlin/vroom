@@ -16,7 +16,7 @@ uint32_t CLowering::held_value(uint32_t value, cc::AstQualifiedType t,
     uint32_t lowered = expression(value);
     if (!lowered)
         return 0;
-    if (record(node(value).type).kind == type::Kind::Pointer)
+    if (record(node(value).type).kind == Type::Kind::Pointer)
         lowered = cast(lowered, t, cc::AstCastPointerToPointer);
     uint32_t symbol = c_local(c, t);
     items.append(c_declare(c, symbol));

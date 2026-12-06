@@ -110,9 +110,9 @@ uint32_t CLowering::vector_lane(const SemanticNode &n)
     /* (the vector's type with the index, as C's parser has it; aux 1: a
        vector of bool, whose lanes are bits) */
     uint16_t bits = 0;
-    const struct type &vt = analysis.type_table[node(n.a).type.unqualified()];
-    const struct type &lane = analysis.type_table[vt.operand.unqualified()];
-    if (lane.kind == type::Kind::Fundamental &&
+    const struct Type &vt = analysis.type_table[node(n.a).type.unqualified()];
+    const struct Type &lane = analysis.type_table[vt.operand.unqualified()];
+    if (lane.kind == Type::Kind::Fundamental &&
         lane.fundamental == FundamentalType::bool_)
         bits = 1;
     return make(cc::AstNodeIndex, type(n.type, n.at), first, to_ptrdiff(index),
@@ -136,7 +136,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
                     "<compare> declares in a way not followed",
                     n.at);
     const int8_t *values = known->values;
-    const entity &x = analysis.entity_table[category];
+    const Entity &x = analysis.entity_table[category];
     EntityIndex member = analysis.class_members[x.first_member];
     class_type(category, n.at);
     cc::AstQualifiedType integer = cc::ast_builder_type_basic(cc::AstTypeInt);
@@ -187,7 +187,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 uint32_t CLowering::binary(const SemanticNode &n)
 {
     if (n.op == static_cast<uint8_t>(PreprocessingOpOrPunc::SPACESHIP) &&
-        record(n.type).kind == type::Kind::ClassType)
+        record(n.type).kind == Type::Kind::ClassType)
         return spaceship(n);
     int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
     if (!op)
@@ -203,7 +203,7 @@ uint32_t CLowering::binary(const SemanticNode &n)
         return to_bool(cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt),
             static_cast<int64_t>(op == lex::LexTokenExclamationEqual)));
-    if (record(node(n.a).type).kind == type::Kind::PointerToMember)
+    if (record(node(n.a).type).kind == Type::Kind::PointerToMember)
         return member_pointer_equality(n, op);
     uint32_t a = expression(n.a), b = expression(n.b);
     if (!a || !b)
@@ -219,8 +219,8 @@ uint32_t CLowering::binary(const SemanticNode &n)
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     /* [expr.add]/4: a pointer and an integer; C has the pointer first and
        the integer as a ptrdiff_t */
-    bool a_pointer = record(node(n.a).type).kind == type::Kind::Pointer;
-    bool b_pointer = record(node(n.b).type).kind == type::Kind::Pointer;
+    bool a_pointer = record(node(n.a).type).kind == Type::Kind::Pointer;
+    bool b_pointer = record(node(n.b).type).kind == Type::Kind::Pointer;
     if (a_pointer && !b_pointer)
         b = to_ptrdiff(b);
     else if (b_pointer && !a_pointer) {
@@ -245,7 +245,7 @@ uint32_t CLowering::data_size_assignment(const SemanticNode &n, uint32_t a,
         return fail("an assignment of a class with tail padding outside a "
                     "statement",
                     n.at);
-    const entity &x = analysis.entity_table[record(n.type).entity];
+    const Entity &x = analysis.entity_table[record(n.type).entity];
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     cc::AstQualifiedType pointer = pointer_to(t);
     if (!(cc::ast_builder_ast(c)->nodes[b].flags & cc::AstNodeFlagLvalue)) {
@@ -289,7 +289,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     uint32_t a = object(n.a);
     uint32_t b = 0;
     /* (an array is not assignable: its list initializes it) */
-    bool initializes = n.c || record(n.type).kind == type::Kind::Array;
+    bool initializes = n.c || record(n.type).kind == Type::Kind::Array;
     if (a && initializes &&
         node(n.b).kind == SemanticNode::Kind::initializer_list &&
         piecewise_initializer(n.b)) {
@@ -335,7 +335,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
        value is the member's, [dcl.init.aggr]/4.2, not a temporary) */
     bool destroyed =
         !n.c && n.d != 1 && !is_glvalue(right) &&
-        record(right.type).kind == type::Kind::ClassType &&
+        record(right.type).kind == Type::Kind::ClassType &&
         analysis.entity_table[record(right.type).entity].details().destructor &&
         (right.kind == SemanticNode::Kind::initializer_list ||
          right.kind == SemanticNode::Kind::zero ||
@@ -360,7 +360,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     if (preprocessing_op_or_punc_primary(static_cast<PreprocessingOpOrPunc>(
             n.op)) == PreprocessingOpOrPunc::EQUAL) {
-        const struct type &r = record(n.type);
+        const struct Type &r = record(n.type);
         if (empty_object(n.type)) {
             /* [intro.object]/8: an empty class's byte may be another
                member's ([[no_unique_address]]): nothing is stored, whatever
@@ -386,7 +386,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
             cc::AstQualifiedType at = pointer_to(t);
             return dereference(comma(at, into, address_of(a, at)), t);
         }
-        if (r.kind == type::Kind::ClassType &&
+        if (r.kind == Type::Kind::ClassType &&
             analysis.entity_table[r.entity].details().data_size <
                 analysis.entity_table[r.entity].details().size)
             return data_size_assignment(n, a, b);
@@ -396,7 +396,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     if (!op)
         return fail("an assignment operator", n.at);
     cc::AstQualifiedType computation = 0;
-    if (record(node(n.a).type).kind == type::Kind::Pointer) {
+    if (record(node(n.a).type).kind == Type::Kind::Pointer) {
         computation = t;
         b = to_ptrdiff(b);
     } else
@@ -594,8 +594,8 @@ uint32_t CLowering::x86_header_call(uint32_t function,
         function = node(function).a;
     if (node(function).kind != SemanticNode::Kind::entity)
         return 0;
-    const entity &f = analysis.entity_table[node(function).entity_a()];
-    if (f.kind != entity::Kind::Function || !f.c_language_linkage ||
+    const Entity &f = analysis.entity_table[node(function).entity_a()];
+    if (f.kind != Entity::Kind::Function || !f.c_language_linkage ||
         f.defined || !f.name)
         return 0;
     size_t length = 0;
@@ -617,8 +617,8 @@ const char *CLowering::library_name(uint32_t function, size_t &length,
         function = node(function).a;
     if (node(function).kind != SemanticNode::Kind::entity)
         return nullptr;
-    const entity &f = analysis.entity_table[node(function).entity_a()];
-    if (f.kind != entity::Kind::Function || !f.name)
+    const Entity &f = analysis.entity_table[node(function).entity_a()];
+    if (f.kind != Entity::Kind::Function || !f.name)
         return nullptr;
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
     /* (a standard name defined here too, as clang; but its own sqrt) */
@@ -728,7 +728,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         QualifiedType ptr_type = node(arg_node).type;
         QualifiedType pointee = record(ptr_type).operand;
         uint64_t total = cc::ast_builder_type_size(c, type(pointee, n.at));
-        if (!total || record(pointee).kind != type::Kind::ClassType)
+        if (!total || record(pointee).kind != Type::Kind::ClassType)
             return cast(arguments[0], void_type, cc::AstCastVoid);
         OwnedArray<uint8_t> covered;
         covered.resize(static_cast<size_t>(total));
@@ -736,24 +736,24 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             covered[i] = 0;
         auto mark_type = [&](auto &&self, QualifiedType qt,
                              uint64_t base_off) -> void {
-            const struct type &rt = record(qt);
-            if (rt.kind == type::Kind::Array && rt.bound_known) {
+            const struct Type &rt = record(qt);
+            if (rt.kind == Type::Kind::Array && rt.bound_known) {
                 uint64_t elem_size =
                     cc::ast_builder_type_size(c, type(rt.operand, n.at));
                 for (uint64_t i = 0; i < rt.bound; i++)
                     self(self, rt.operand, base_off + i * elem_size);
                 return;
             }
-            if (rt.kind == type::Kind::ClassType) {
+            if (rt.kind == Type::Kind::ClassType) {
                 EntityIndex ce = rt.entity;
-                const entity &cx = analysis.entity_table[ce];
+                const Entity &cx = analysis.entity_table[ce];
                 for (EntityIndex base_index : analysis.bases_of(cx)) {
-                    const entity &b = analysis.entity_table[base_index];
+                    const Entity &b = analysis.entity_table[base_index];
                     if (!b.virtual_base)
                         self(self, b.type, base_off + b.details().offset);
                 }
                 for (EntityIndex me : analysis.members_of(cx)) {
-                    const entity &mx = analysis.entity_table[me];
+                    const Entity &mx = analysis.entity_table[me];
                     if (mx.bit_field) {
                         uint64_t start_byte =
                             (base_off * 8 + mx.details().offset) / 8;
@@ -828,7 +828,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                                .details()
                                .gnu_builtin_row);
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-        bool pointer = record(node(items[0]).type).kind == type::Kind::Pointer;
+        bool pointer = record(node(items[0]).type).kind == Type::Kind::Pointer;
         uint32_t alignment = items[1];
         while (node(alignment).kind == SemanticNode::Kind::conversion)
             alignment = node(alignment).a;
@@ -957,7 +957,7 @@ uint32_t CLowering::trivial_assignment_call(const SemanticNode &n)
         stored = comma(pointer, right_first, stored);
     uint32_t from =
         dereference(cast(source, pointer, cc::AstCastPointerToPointer), t);
-    const entity &x = analysis.entity_table[record(n.type).entity];
+    const Entity &x = analysis.entity_table[record(n.type).entity];
     uint32_t copied = 0;
     if (empty_object(n.type))
         /* nothing is stored */
@@ -1071,8 +1071,8 @@ uint32_t CLowering::call(const SemanticNode &n)
             }
             cc::AstQualifiedType rtype =
                 ast_unqualified_type(type(n.type, n.at));
-            const struct type &rt = analysis.type_table[n.type.unqualified()];
-            if (rt.kind == type::Kind::Fundamental &&
+            const struct Type &rt = analysis.type_table[n.type.unqualified()];
+            if (rt.kind == Type::Kind::Fundamental &&
                 rt.fundamental == FundamentalType::void_) {
                 if (seq)
                     return cast(seq, rtype, cc::AstCastVoid);
@@ -1082,7 +1082,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                     rtype, cc::AstCastVoid);
             }
             uint32_t result = 0;
-            if (n.count == 0 && rt.kind == type::Kind::Pointer) {
+            if (n.count == 0 && rt.kind == Type::Kind::Pointer) {
                 if (!noop_coro_symbol) {
                     static const char nm[] = "__NoopCoro_ResumeDestroy";
                     noop_coro_symbol = local_function(nm, sizeof nm - 1);
@@ -1101,7 +1101,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                 result = first_arg;
             } else {
                 int ck = cc::AstCastInteger;
-                if (rt.kind == type::Kind::Pointer)
+                if (rt.kind == Type::Kind::Pointer)
                     ck = cc::AstCastIntegerToPointer;
                 result =
                     cast(cc::ast_builder_integer(
@@ -1146,7 +1146,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                 analysis.semantics.items(n.first);
             const SemanticNode &a0 = node(items[0]);
             if (a0.kind == SemanticNode::Kind::constant &&
-                record(a0.type).kind == type::Kind::Fundamental &&
+                record(a0.type).kind == Type::Kind::Fundamental &&
                 (record(a0.type).fundamental == FundamentalType::double_ ||
                  record(a0.type).fundamental == FundamentalType::long_double)) {
                 /* (the builtin's entity may be spelled by its library
@@ -1215,7 +1215,7 @@ uint32_t CLowering::call(const SemanticNode &n)
             callee = expression(function);
             if (!callee)
                 return 0;
-            if (record(function_type).kind == type::Kind::Pointer)
+            if (record(function_type).kind == Type::Kind::Pointer)
                 function_type = record(function_type).operand;
             else
                 callee = cast(callee, pointer_to(type_of(callee)),
@@ -1231,7 +1231,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         }
     }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-    const struct type &ft = record(function_type);
+    const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
     for (uint32_t i = 0; i < n.count; i++) {
@@ -1249,8 +1249,8 @@ uint32_t CLowering::call(const SemanticNode &n)
             /* a class's object initialized by a braced-init-list
                ([dcl.init.list]/3.4): its value */
             a = compound_literal(items[i]);
-        else if (builtin && node(items[i]).evaluation == constness::Constant &&
-                 record(node(items[i]).type).kind == type::Kind::Fundamental &&
+        else if (builtin && node(items[i]).evaluation == Constness::Constant &&
+                 record(node(items[i]).type).kind == Type::Kind::Fundamental &&
                  record(node(items[i]).type).fundamental ==
                      FundamentalType::int_)
             /* a builtin's immediate operand may be a constexpr variable,
@@ -1267,7 +1267,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     /* (a class parameter by value is an object of its own, not held) */
     if (n.d && arguments.size() == 2 && collecting && n.count &&
         n.count <= ft.parameter_count &&
-        record(parameters[n.count - 1]).kind != type::Kind::ClassType &&
+        record(parameters[n.count - 1]).kind != Type::Kind::ClassType &&
         !side_effect_free(arguments[1])) {
         /* [expr.ass]/1, [over.match.oper]/2: an assignment operator's right
            operand, held, is evaluated before its left: C leaves a call's

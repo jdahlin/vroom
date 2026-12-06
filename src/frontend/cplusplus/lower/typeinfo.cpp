@@ -28,7 +28,7 @@ struct SeenBases {
 uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
                    SeenBases &seen)
 {
-    const entity &b = analysis.entity_table[base];
+    const Entity &b = analysis.entity_table[base];
     EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
     uint32_t flags = 0;
     if (b.virtual_base) {
@@ -48,7 +48,7 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
                 flags |= vmi_non_diamond_repeat;
         }
     }
-    const entity &x = analysis.entity_table[of];
+    const Entity &x = analysis.entity_table[of];
     for (EntityIndex base_index : analysis.bases_of(x))
         flags |= vmi_flags(analysis, base_index, seen);
     return flags;
@@ -62,10 +62,10 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
    table and type information link as one */
 bool CLowering::class_internal(EntityIndex k) const
 {
-    const entity &x = analysis.entity_table[k];
-    return x.linkage_of_name == entity::Linkage::Internal ||
+    const Entity &x = analysis.entity_table[k];
+    return x.linkage_of_name == Entity::Linkage::Internal ||
            analysis.unit_local(k) ||
-           (x.linkage_of_name == entity::Linkage::None &&
+           (x.linkage_of_name == Entity::Linkage::None &&
             !visible_local_class(analysis.entity_table, k)) ||
            (x.instantiation &&
             analysis.type_without_external_linkage(x.type, true, true));
@@ -73,19 +73,19 @@ bool CLowering::class_internal(EntityIndex k) const
 
 bool CLowering::typeinfo_internal(TypeIndex t) const
 {
-    const struct type &r = analysis.type_table[t];
+    const struct Type &r = analysis.type_table[t];
     switch (r.kind) {
-    case type::Kind::ClassType:
+    case Type::Kind::ClassType:
         return class_internal(r.entity);
-    case type::Kind::Enumeration: {
-        const entity &x = analysis.entity_table[r.entity];
-        return x.linkage_of_name == entity::Linkage::Internal ||
-               x.linkage_of_name == entity::Linkage::None;
+    case Type::Kind::Enumeration: {
+        const Entity &x = analysis.entity_table[r.entity];
+        return x.linkage_of_name == Entity::Linkage::Internal ||
+               x.linkage_of_name == Entity::Linkage::None;
     }
-    case type::Kind::Pointer:
-    case type::Kind::Array:
+    case Type::Kind::Pointer:
+    case Type::Kind::Array:
         return typeinfo_internal(r.operand.unqualified());
-    case type::Kind::PointerToMember:
+    case Type::Kind::PointerToMember:
         return typeinfo_internal(r.operand.unqualified()) ||
                (r.entity && class_internal(r.entity));
     default:
@@ -142,7 +142,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     for (size_t i = 0; i < typeinfo_types.size(); i++)
         if (typeinfo_types[i] == t)
             return typeinfo_symbols[i];
-    const struct type r = analysis.type_table[t];
+    const struct Type r = analysis.type_table[t];
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedBuffer name;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
@@ -156,21 +156,21 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     EntityIndex k = 0;
     const DynamicClass *d = nullptr;
     switch (r.kind) {
-    case type::Kind::Fundamental:
+    case Type::Kind::Fundamental:
         library = "__fundamental_type_info";
         break;
-    case type::Kind::ClassType: {
+    case Type::Kind::ClassType: {
         k = r.entity;
         if (!analysis.entity_table[k].details().size)
             return fail("the std::type_info object of an incomplete class", at);
         d = analysis.dynamic_of(k);
-        const entity &x = analysis.entity_table[k];
+        const Entity &x = analysis.entity_table[k];
         if (x.details().base_count) {
             /* [impl.clang]: one public non-virtual base, dynamic as
                the class is unless it is empty */
             bool single = x.details().base_count == 1;
             if (single) {
-                const entity &b =
+                const Entity &b =
                     analysis.entity_table
                         [analysis.class_bases[x.details().first_base]];
                 EntityIndex be = record(b.type).entity;
@@ -189,20 +189,20 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
         }
         break;
     }
-    case type::Kind::Enumeration:
+    case Type::Kind::Enumeration:
         library = "__enum_type_info";
         break;
-    case type::Kind::Function:
+    case Type::Kind::Function:
         library = "__function_type_info";
         break;
-    case type::Kind::Array:
+    case Type::Kind::Array:
         library = "__array_type_info";
         break;
-    case type::Kind::Pointer:
+    case Type::Kind::Pointer:
         library = "__pointer_type_info";
         length = 4;
         break;
-    case type::Kind::PointerToMember:
+    case Type::Kind::PointerToMember:
         library = "__pointer_to_member_type_info";
         length = 5;
         break;
@@ -303,11 +303,11 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
         return true;
     };
     switch (r.kind) {
-    case type::Kind::Pointer:
-    case type::Kind::PointerToMember: {
+    case Type::Kind::Pointer:
+    case Type::Kind::PointerToMember: {
         QualifiedType to = r.operand;
-        const struct type &pr = analysis.type_table[to.unqualified()];
-        if (pr.kind == type::Kind::Function && pr.non_throwing)
+        const struct Type &pr = analysis.type_table[to.unqualified()];
+        if (pr.kind == Type::Kind::Function && pr.non_throwing)
             return fail("the std::type_info object of a pointer to a "
                         "noexcept function",
                         at);
@@ -319,15 +319,15 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
         integer(2, qualifiers);
         if (!pointee(3, to.unqualified()))
             return 0;
-        if (r.kind == type::Kind::PointerToMember &&
+        if (r.kind == Type::Kind::PointerToMember &&
             !pointee(4, analysis.entity_table[r.entity].type.unqualified()))
             return 0;
         break;
     }
-    case type::Kind::ClassType: {
-        const entity &x = analysis.entity_table[k];
+    case Type::Kind::ClassType: {
+        const Entity &x = analysis.entity_table[k];
         if (length == 3 && x.details().base_count) {
-            const entity &b =
+            const Entity &b =
                 analysis
                     .entity_table[analysis.class_bases[x.details().first_base]];
             if (!pointee(2, b.type.unqualified()))
@@ -342,7 +342,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
             for (uint32_t i = 0; i < x.details().base_count; i++) {
                 EntityIndex be =
                     analysis.class_bases[x.details().first_base + i];
-                const entity &b = analysis.entity_table[be];
+                const Entity &b = analysis.entity_table[be];
                 if (!pointee(3 + 2 * i, b.type.unqualified()))
                     return 0;
                 /* [abi:rtti-layout]: "__offset_flags: the low-order byte

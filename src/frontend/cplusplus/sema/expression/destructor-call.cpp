@@ -36,11 +36,11 @@ SyntaxElement SemanticAnalysis::destructor_id(SyntaxElement id) const
    of these types are collectively called scalar types." */
 bool SemanticAnalysis::scalar_type(TypeIndex t) const
 {
-    const struct type &x = type_table[t];
-    if (x.kind == type::Kind::Fundamental)
+    const struct Type &x = type_table[t];
+    if (x.kind == Type::Kind::Fundamental)
         return x.fundamental != FundamentalType::void_;
-    return x.kind == type::Kind::Pointer || x.kind == type::Kind::Enumeration ||
-           x.kind == type::Kind::PointerToMember;
+    return x.kind == Type::Kind::Pointer || x.kind == Type::Kind::Enumeration ||
+           x.kind == Type::Kind::PointerToMember;
 }
 
 /*
@@ -79,7 +79,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     TokenIndex t = written.token();
     uint32_t id = tokens.identifier(t);
     if (in_scope && scope &&
-        entity_table[scope].kind == entity::Kind::ClassType &&
+        entity_table[scope].kind == Entity::Kind::ClassType &&
         entity_table[scope].name == id) {
         /* [class.pre]/2: the injected-class-name, the class's own name in
            its scope */
@@ -98,9 +98,9 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             "an ambiguous or unknown type name after ~");
     if (!x.entity)
         return AnalysisResult::WellFormed;
-    entity::Kind k = entity_table[x.entity].kind;
-    if (k != entity::Kind::ClassType && k != entity::Kind::Enumeration &&
-        k != entity::Kind::TypedefName)
+    Entity::Kind k = entity_table[x.entity].kind;
+    if (k != Entity::Kind::ClassType && k != Entity::Kind::Enumeration &&
+        k != Entity::Kind::TypedefName)
         /* (a class template's name, which the injected-class-name of the
            class hides in its scope) */
         return AnalysisResult::WellFormed;
@@ -149,13 +149,13 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     SyntaxElement name = destructor_id(access[2]);
     TokenIndex at = n.first_token();
     VTRY(r, member_object(access, arrow, true, m));
-    const struct type object = type_table[m.type.unqualified()];
+    const struct Type object = type_table[m.type.unqualified()];
     TypeIndex object_type = m.type.unqualified();
     bool scalar = scalar_type(object_type);
-    if (object.kind != type::Kind::ClassType && !scalar) {
+    if (object.kind != Type::Kind::ClassType && !scalar) {
         /* (void: a Microsoft extension, a pseudo-destructor on type void) */
         if ((fundamental_of(m.type) == FundamentalType::none &&
-             object.kind != type::Kind::Pointer) ||
+             object.kind != Type::Kind::Pointer) ||
             fundamental_of(m.type) == FundamentalType::void_)
             return not_supported_because(
                 n, "expr.ref",
@@ -169,7 +169,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     if (!scalar) {
         c = object.entity;
         require_complete(c);
-        if (entity_table[c].kind != entity::Kind::ClassType)
+        if (entity_table[c].kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
                                          "a destructor call on a class type "
@@ -249,17 +249,17 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                     break;
                 }
                 EntityIndex next = x.entity;
-                if (entity_table[next].kind == entity::Kind::TypedefName) {
-                    const struct type &synonym =
+                if (entity_table[next].kind == Entity::Kind::TypedefName) {
+                    const struct Type &synonym =
                         type_table[entity_table[next].type.unqualified()];
-                    if (synonym.kind != type::Kind::ClassType)
+                    if (synonym.kind != Type::Kind::ClassType)
                         return not_supported_because(
                             n, "basic.lookup.qual",
                             "a typedef before :: ~ that does not name a class");
                     next = synonym.entity;
                 }
                 if (!is_namespace(next) &&
-                    entity_table[next].kind != entity::Kind::ClassType)
+                    entity_table[next].kind != Entity::Kind::ClassType)
                     return not_supported_because(
                         n, "basic.lookup.qual",
                         "a name before :: ~ that is neither a namespace nor a "
@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         } else {
             VTRY_VALUE(nominated, nested_name_specifier(specifier));
             if (!nominated.entity ||
-                entity_table[nominated.entity].kind != entity::Kind::ClassType)
+                entity_table[nominated.entity].kind != Entity::Kind::ClassType)
                 return not_supported_because(n, "basic.lookup.qual",
                                              "a nested-name-specifier before ~ "
                                              "that does not name a class");
@@ -293,9 +293,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             /* [expr.ref]/6.2: the object expression's class derived from
                the qualifier's, whose destructor it names: called on the
                base class subobject, not virtually ([class.virtual]/16) */
-            const struct type &base = type_table[qualifier];
+            const struct Type &base = type_table[qualifier];
             bool ambiguous = false;
-            if (base.kind != type::Kind::ClassType || !c ||
+            if (base.kind != Type::Kind::ClassType || !c ||
                 !base_step(c, base.entity, ambiguous))
                 return not_supported_because(
                     n, "expr.ref",
@@ -339,7 +339,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     result.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::void_), cv_none);
     result.category = ValueCategory::Prvalue;
-    result.evaluation = constness::NotConstant;
+    result.evaluation = Constness::NotConstant;
     EntityIndex destructor = 0;
     if (c && destroys(c)) {
         destructor = entity_table[c].details().destructor;
@@ -382,13 +382,13 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         address.type =
             QualifiedType::make(type_table.pointer_to(m.type), cv_none);
         address.category = ValueCategory::Prvalue;
-        address.evaluation = constness::NotConstant;
+        address.evaluation = Constness::NotConstant;
         address.node =
             expression_node(SemanticNode::Kind::address, address, at, m.node);
         ExpressionMeaning named_function;
         named_function.type = entity_table[destructor].type;
         named_function.category = ValueCategory::Lvalue;
-        named_function.evaluation = constness::Constant;
+        named_function.evaluation = Constness::Constant;
         named_function.entity = destructor;
         uint32_t callee = expression_node(
             SemanticNode::Kind::entity, named_function, at, destructor.index());

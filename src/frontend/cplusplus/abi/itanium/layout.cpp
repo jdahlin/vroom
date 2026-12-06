@@ -44,12 +44,12 @@ uint64_t align_up(uint64_t n, uint64_t alignment)
 
 /* the class a base class subobject or a data member is an object of,
    through any array bounds; 0 for a member that is no class object */
-EntityIndex class_of_component(const SemanticAnalysis &a, const entity &m)
+EntityIndex class_of_component(const SemanticAnalysis &a, const Entity &m)
 {
     QualifiedType t = m.type;
-    while (a.type_table[t.unqualified()].kind == type::Kind::Array)
+    while (a.type_table[t.unqualified()].kind == Type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
-    if (a.type_table[t.unqualified()].kind != type::Kind::ClassType)
+    if (a.type_table[t.unqualified()].kind != Type::Kind::ClassType)
         return 0;
     return a.type_table[t.unqualified()].entity;
 }
@@ -60,10 +60,10 @@ EntityIndex class_of_component(const SemanticAnalysis &a, const entity &m)
  * ([intro.object]/7: potentially-overlapping); [impl.clang] one of class
  * type only, an array's elements are laid out as any member's.
  */
-bool potentially_overlapping_class(const SemanticAnalysis &a, const entity &m)
+bool potentially_overlapping_class(const SemanticAnalysis &a, const Entity &m)
 {
     return m.no_unique_address &&
-           a.type_table[m.type.unqualified()].kind == type::Kind::ClassType;
+           a.type_table[m.type.unqualified()].kind == Type::Kind::ClassType;
 }
 
 /*
@@ -74,13 +74,13 @@ bool potentially_overlapping_class(const SemanticAnalysis &a, const entity &m)
  */
 bool empty_class(const SemanticAnalysis &a, EntityIndex c)
 {
-    const entity &x = a.entity_table[c];
+    const Entity &x = a.entity_table[c];
     /* "no virtual functions": a dynamic class has its virtual table
        pointer */
     if (x.details().dynamic)
         return false;
     for (EntityIndex member_index : a.members_of(x)) {
-        const entity &m = a.entity_table[member_index];
+        const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
         if (m.base_subobject && empty_class(a, class_of_component(a, m)))
@@ -106,7 +106,7 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
  */
 bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
 {
-    const entity &x = a.entity_table[c];
+    const Entity &x = a.entity_table[c];
     /* [impl.clang] a destructor or copy assignment operator deleted on its
        first declaration is no user-declared one here, as constructors */
     if ((x.details().destructor &&
@@ -124,7 +124,7 @@ bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
         if (!a.entity_table[k].deleted)
             return false;
     for (EntityIndex member_index : a.members_of(x)) {
-        const entity &m = a.entity_table[member_index];
+        const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.name)
             continue;
         /* [impl.clang] a default member initializer (no aggregate in
@@ -133,9 +133,9 @@ bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
             return false;
         /* C++03 clause 9 paragraph 4: a POD-struct has no "non-static data members of
            type ... reference" */
-        type::Kind kind = a.type_table[m.type.unqualified()].kind;
-        if (kind == type::Kind::LvalueReference ||
-            kind == type::Kind::RvalueReference)
+        Type::Kind kind = a.type_table[m.type.unqualified()].kind;
+        if (kind == Type::Kind::LvalueReference ||
+            kind == Type::Kind::RvalueReference)
             return false;
         EntityIndex of = class_of_component(a, m);
         if (of && !pod_for_layout(a, of))
@@ -181,7 +181,7 @@ class ClassLayout
                                 OwnedArray<PrimaryClaim> &claims,
                                 OwnedArray<EntityIndex> &visited) const;
     const char *finalization();
-    bool zero_size_members_only(const entity &x) const;
+    bool zero_size_members_only(const Entity &x) const;
 
   private:
     SemanticAnalysis &analysis;
@@ -218,9 +218,9 @@ class ClassLayout
     {
         if (empty_class(analysis, of))
             return true;
-        const entity &x = table[of];
+        const Entity &x = table[of];
         for (EntityIndex base : analysis.bases_of(x)) {
-            const entity &b = table[base];
+            const Entity &b = table[base];
             if (b.virtual_base)
                 continue;
             if (has_empty_subobject(class_of_component(analysis, b), false))
@@ -228,13 +228,13 @@ class ClassLayout
         }
         for (uint32_t i = 0; complete && i < x.details().virtual_base_count;
              i++) {
-            const entity &b = table[analysis.class_virtual_bases
+            const Entity &b = table[analysis.class_virtual_bases
                                         [x.details().first_virtual_base + i]];
             if (has_empty_subobject(class_of_component(analysis, b), false))
                 return true;
         }
         for (EntityIndex member : analysis.members_of(x)) {
-            const entity &m = table[member];
+            const Entity &m = table[member];
             EntityIndex inner = class_of_component(analysis, m);
             if (!inner || m.base_subobject)
                 continue;
@@ -250,7 +250,7 @@ class ClassLayout
     bool each_subobject(EntityIndex of, uint64_t at, bool complete, F &&f);
     /* the objects of class `of` a member of that class type (or an array
        of them) is, at most most_recorded_elements (too_many past it) */
-    uint64_t elements(const entity &m, EntityIndex of)
+    uint64_t elements(const Entity &m, EntityIndex of)
     {
         uint64_t element = table[of].object_size();
         uint64_t count = 1;
@@ -272,10 +272,10 @@ class ClassLayout
                 return true;
         return false;
     }
-    const char *base(entity &b);
-    void bit_field(entity &m, bool packed = false);
-    const char *data_member(entity &m);
-    void potentially_overlapping_member(entity &m, EntityIndex of,
+    const char *base(Entity &b);
+    void bit_field(Entity &m, bool packed = false);
+    const char *data_member(Entity &m);
+    void potentially_overlapping_member(Entity &m, EntityIndex of,
                                         uint64_t member_alignment);
 };
 
@@ -292,9 +292,9 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
 {
     if (!f(of, at))
         return false;
-    const entity &x = table[of];
+    const Entity &x = table[of];
     for (EntityIndex base_index : analysis.bases_of(x)) {
-        const entity &b = table[base_index];
+        const Entity &b = table[base_index];
         /* a virtual base is placed by the most derived class (III) */
         if (b.virtual_base)
             continue;
@@ -304,7 +304,7 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
     }
     /* a complete object (a member's) has its virtual bases too */
     for (uint32_t i = 0; complete && i < x.details().virtual_base_count; i++) {
-        const entity &b =
+        const Entity &b =
             table[analysis
                       .class_virtual_bases[x.details().first_virtual_base + i]];
         if (!each_subobject(class_of_component(analysis, b),
@@ -312,7 +312,7 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
             return false;
     }
     for (EntityIndex member_index : analysis.members_of(x)) {
-        const entity &m = table[member_index];
+        const Entity &m = table[member_index];
         EntityIndex inner = class_of_component(analysis, m);
         if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
             continue;
@@ -403,12 +403,12 @@ const char *ClassLayout::initialization()
 static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
 {
     const Entities &table = analysis.entity_table;
-    const entity &d = table[of];
+    const Entity &d = table[of];
     uint64_t end = d.details().data_size;
     if (d.details().virtual_base_count)
         end = d.details().nv_size;
     for (EntityIndex base_index : analysis.bases_of(d)) {
-        const entity &b = table[base_index];
+        const Entity &b = table[base_index];
         if (b.virtual_base)
             continue;
         EntityIndex bc = class_of_component(analysis, b);
@@ -431,10 +431,10 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
  * bases takes its nvsize and nvalign, its virtual bases being the most
  * derived class's (III).
  */
-const char *ClassLayout::base(entity &b)
+const char *ClassLayout::base(Entity &b)
 {
     EntityIndex of = class_of_component(analysis, b);
-    const entity &d = table[of];
+    const Entity &d = table[of];
     uint64_t base_alignment = d.details().alignment;
     if (d.details().virtual_base_count)
         base_alignment = d.details().nv_alignment;
@@ -477,7 +477,7 @@ const char *ClassLayout::base(entity &b)
  * its type's.  One wider than its type ([class.bit]/1's padding bits) is
  * unsupported where it is declared.
  */
-void ClassLayout::bit_field(entity &m, bool packed)
+void ClassLayout::bit_field(Entity &m, bool packed)
 {
     uint64_t unit = analysis.size_of_type(m.type) * 8;
     uint64_t type_alignment = analysis.alignment_of_type(m.type);
@@ -528,7 +528,7 @@ void ClassLayout::bit_field(entity &m, bool packed)
  * its size: a later member may use its tail padding (a POD for the
  * purpose of layout, [abi:pod], has none, its data size being its size).
  */
-void ClassLayout::potentially_overlapping_member(entity &m, EntityIndex of,
+void ClassLayout::potentially_overlapping_member(Entity &m, EntityIndex of,
                                                  uint64_t member_alignment)
 {
     if (empty_class(analysis, of)) {
@@ -562,13 +562,13 @@ void ClassLayout::potentially_overlapping_member(entity &m, EntityIndex of,
  * raises a member's alignment; packed lowers it to one byte, which
  * aligned raises.
  */
-const char *ClassLayout::data_member(entity &m)
+const char *ClassLayout::data_member(Entity &m)
 {
     uint64_t member_size = analysis.size_of_type(m.type);
     uint64_t member_alignment = analysis.alignment_of_type(m.type);
-    type::Kind kind = analysis.type_table[m.type.unqualified()].kind;
-    if (kind == type::Kind::LvalueReference ||
-        kind == type::Kind::RvalueReference) {
+    Type::Kind kind = analysis.type_table[m.type.unqualified()].kind;
+    if (kind == Type::Kind::LvalueReference ||
+        kind == Type::Kind::RvalueReference) {
         /* [abi:class-types]: a member of reference type is laid out as a
            pointer (clang's and GCC's) */
         member_size = analysis.pointer_size();
@@ -637,7 +637,7 @@ const char *ClassLayout::data_member(entity &m)
  */
 const char *ClassLayout::allocation_of_members()
 {
-    const entity &x = table[c];
+    const Entity &x = table[c];
     /* [ext:gnu_attributes] a packed class's members have no padding; with
        a base or a virtual table pointer clang packs them too, in rules this
        does not follow yet */
@@ -658,7 +658,7 @@ const char *ClassLayout::allocation_of_members()
             return rule;
     }
     for (EntityIndex specifier : analysis.bases_of(x)) {
-        entity &b = table[specifier];
+        Entity &b = table[specifier];
         if (b.virtual_base || (dyn && dyn->primary_base == specifier))
             continue;
         const char *rule = base(b);
@@ -666,7 +666,7 @@ const char *ClassLayout::allocation_of_members()
             return rule;
     }
     for (EntityIndex member : analysis.members_of(x)) {
-        entity &m = table[member];
+        Entity &m = table[member];
         if (m.base_subobject)
             continue;
         if (m.bit_field) {
@@ -723,9 +723,9 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
             claims.append(PrimaryClaim{
                 .virtual_class = p, .anchor = anchor, .offset = offset});
     }
-    const entity &x = table[of];
+    const Entity &x = table[of];
     for (EntityIndex base_index : analysis.bases_of(x)) {
-        const entity &b = table[base_index];
+        const Entity &b = table[base_index];
         EntityIndex k = class_of_component(analysis, b);
         if (!b.virtual_base) {
             indirect_primary_bases(k, anchor, offset + b.details().offset,
@@ -744,7 +744,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
 
 const char *ClassLayout::virtual_base_allocation()
 {
-    entity &x = table[c];
+    Entity &x = table[c];
     table.set(x, &EntityDetails::nv_size, size);
     table.set(x, &EntityDetails::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
@@ -776,11 +776,11 @@ const char *ClassLayout::virtual_base_allocation()
         }
     };
     for (EntityIndex v : order) {
-        entity &b = table[analysis.virtual_base_of(c, v)];
+        Entity &b = table[analysis.virtual_base_of(c, v)];
         if (dyn && dyn->primary_base) {
             /* allocated with the primary base chain: at the offset of the
                primary base and of the virtual base within it */
-            const entity &pb = table[dyn->primary_base];
+            const Entity &pb = table[dyn->primary_base];
             EntityIndex pk = class_of_component(analysis, pb);
             if (dyn->primary_is_virtual && pk == v) {
                 table.set(b, &EntityDetails::offset, pb.details().offset);
@@ -844,14 +844,14 @@ const char *ClassLayout::virtual_base_allocation()
  * size for a POD for the purpose of layout ([abi:pod]), whose tail
  * padding is not reused.
  */
-bool ClassLayout::zero_size_members_only(const entity &x) const
+bool ClassLayout::zero_size_members_only(const Entity &x) const
 {
     if (x.details().dynamic || x.details().base_count ||
         x.details().virtual_base_count)
         return false;
     bool any = false;
     for (EntityIndex member : analysis.members_of(x)) {
-        const entity &m = table[member];
+        const Entity &m = table[member];
         if (m.bit_field && !m.details().bit_width)
             continue;
         if (analysis.size_of_type(m.type))
@@ -863,7 +863,7 @@ bool ClassLayout::zero_size_members_only(const entity &x) const
 
 const char *ClassLayout::finalization()
 {
-    entity &x = table[c];
+    Entity &x = table[c];
     table.set(x, &EntityDetails::alignment, alignment);
     raise_size(data_size());
     table.set(x, &EntityDetails::size, align_up(size, alignment));

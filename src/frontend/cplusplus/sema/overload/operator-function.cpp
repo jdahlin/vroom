@@ -217,13 +217,13 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
 {
     if (entity_table[f].details().allocation != AllocationFunction::None)
         return allocation_function_declaration(n, f);
-    const entity &x = entity_table[f];
+    const Entity &x = entity_table[f];
     PreprocessingOpOrPunc op = x.details().implemented;
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
     bool member = x.enclosing &&
-                  entity_table[x.enclosing].kind == entity::Kind::ClassType;
+                  entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     /* [over.oper]/7 (C++23): a member function with an explicit object
        parameter is a non-static member function: its object is the first
        of its parameters, the operands' count then the parameters' */
@@ -255,12 +255,12 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
         bool of_class = false;
         for (uint32_t i = 0; i < function.parameter_count; i++) {
             QualifiedType t = parameters[i];
-            const struct type &r = type_table[t.unqualified()];
-            if (r.kind == type::Kind::LvalueReference ||
-                r.kind == type::Kind::RvalueReference)
+            const struct Type &r = type_table[t.unqualified()];
+            if (r.kind == Type::Kind::LvalueReference ||
+                r.kind == Type::Kind::RvalueReference)
                 t = r.operand;
-            type::Kind k = type_table[t.unqualified()].kind;
-            if (k == type::Kind::ClassType || k == type::Kind::Enumeration)
+            Type::Kind k = type_table[t.unqualified()].kind;
+            if (k == Type::Kind::ClassType || k == Type::Kind::Enumeration)
                 of_class = true;
         }
         if (!of_class)
@@ -360,7 +360,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
 bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
                                                 EntityIndex c) const
 {
-    const entity &x = entity_table[f];
+    const Entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its
        parameter) */
     if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
@@ -370,7 +370,7 @@ bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
     if (!x.operator_function ||
         x.details().implemented != PreprocessingOpOrPunc::EQUAL)
         return false;
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     uint32_t object_parameters = 0;
     if (x.explicit_object)
         object_parameters = 1;
@@ -378,18 +378,18 @@ bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
         return false;
     QualifiedType p =
         type_table.parameters(x.type.unqualified())[object_parameters];
-    const struct type &r = type_table[p.unqualified()];
-    if (r.kind == type::Kind::LvalueReference)
+    const struct Type &r = type_table[p.unqualified()];
+    if (r.kind == Type::Kind::LvalueReference)
         p = r.operand;
-    const struct type &t = type_table[p.unqualified()];
-    return t.kind == type::Kind::ClassType && t.entity == c;
+    const struct Type &t = type_table[p.unqualified()];
+    return t.kind == Type::Kind::ClassType && t.entity == c;
 }
 
 bool SemanticAnalysis::moved_bitwise(EntityIndex c)
 {
     /* [class.copy.assign]/9: trivial when no subobject's assignment is an
        operator function and the class has no virtual function */
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     return x.defaulted_move_assignment && !x.details().dynamic &&
            !assignment_not_trivial(c);
 }
@@ -401,7 +401,7 @@ bool SemanticAnalysis::copied_bitwise(EntityIndex c)
        subobject's assignment is an operator function; a user-declared move
        assignment operator of the class does not change that (/2 deletes
        only the implicitly declared copy one) */
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     return x.defaulted_copy_assignment && !x.details().dynamic &&
            !assignment_not_trivial(c);
 }
@@ -414,7 +414,7 @@ bool SemanticAnalysis::restricted_trivial_assignment(EntityIndex c)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        const entity &x = entity_table[f];
+        const Entity &x = entity_table[f];
         if (x.trivial_assignment && (x.access != Access::Public || x.deleted))
             return true;
     }
@@ -429,7 +429,7 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
     /* [class.copy.assign]/2: a declared move constructor or move
        assignment operator makes the implicit copy assignment deleted:
        not analysed */
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.details().dynamic ||
         ((x.defaulted_move_constructor || x.defaulted_move_assignment) &&
          !x.defaulted_copy_assignment))
@@ -446,7 +446,7 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
                            member_function_template_of(found.unknown_entity)))
         return false;
     for (EntityIndex overload : overloads_of(found.entity)) {
-        if (entity_table[overload].kind != entity::Kind::Function)
+        if (entity_table[overload].kind != Entity::Kind::Function)
             return false;
         /* (a base's: its own class's, weighed for the subobject below) */
         if (entity_table[overload].enclosing != c)
@@ -460,7 +460,7 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
     return true;
@@ -472,15 +472,15 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
    declares (an operator=(X&) is not chosen for const X& or X&&) */
 bool SemanticAnalysis::subobject_assigned_by_defaults(EntityIndex c)
 {
-    const entity &x = entity_table[c];
-    if (x.kind != entity::Kind::ClassType || x.details().dynamic ||
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType || x.details().dynamic ||
         x.details().virtual_base_count || !x.defaulted_copy_assignment ||
         !x.defaulted_move_assignment)
         return false;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
     return true;

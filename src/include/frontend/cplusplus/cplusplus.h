@@ -1068,12 +1068,12 @@ class Preprocessor
     bool system_header_at(SourceLocation location) const;
 
     /* ---- [cpp.cond] */
-    struct conditional {
+    struct Conditional {
         SourceLocation location;
         bool group_taken; /* a group of the if-section was processed */
         bool else_seen;
     };
-    OwnedArray<conditional> conditionals;
+    OwnedArray<Conditional> conditionals;
     ImplementationDefinedBehavior condition_behavior;
     SourceFile condition_file;
     Lexer condition_lexer; /* phase 7 of #if's literals, as intmax_t */

@@ -27,11 +27,11 @@ namespace cplusplus
 __attribute__((noinline)) bool
 SemanticAnalysis::overrides_but_for_object(EntityIndex e, EntityIndex g) const
 {
-    const entity &gx = entity_table[g];
-    const struct type &gt = type_table[gx.type.unqualified()];
-    const struct type &et = type_table[entity_table[e].type.unqualified()];
+    const Entity &gx = entity_table[g];
+    const struct Type &gt = type_table[gx.type.unqualified()];
+    const struct Type &et = type_table[entity_table[e].type.unqualified()];
     bool same = gx.name == entity_table[e].name &&
-                gx.special == entity::SpecialMember::None &&
+                gx.special == Entity::SpecialMember::None &&
                 gt.parameter_count + 1 == et.parameter_count &&
                 gt.variadic == et.variadic;
     for (uint32_t p = 0; same && p < gt.parameter_count; p++)
@@ -44,12 +44,12 @@ SemanticAnalysis::overrides_but_for_object(EntityIndex e, EntityIndex g) const
    parameter-type-list and cv-qualification of virtual function g */
 bool SemanticAnalysis::overrides_function(EntityIndex e, EntityIndex g) const
 {
-    const entity &gx = entity_table[g];
+    const Entity &gx = entity_table[g];
     /* [class.virtual]/7: "Even though destructors are not inherited, a
        destructor in a derived class overrides a base class destructor
        declared virtual" */
-    if (gx.special == entity::SpecialMember::Destructor ||
-        entity_table[e].special == entity::SpecialMember::Destructor)
+    if (gx.special == Entity::SpecialMember::Destructor ||
+        entity_table[e].special == Entity::SpecialMember::Destructor)
         return gx.special == entity_table[e].special;
     /* [class.conv.fct]/1: conversion functions to different types are
        different functions, though vcc gives them one name */
@@ -113,16 +113,16 @@ bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 bool SemanticAnalysis::covariant_override(TypeIndex base_function,
                                           TypeIndex function)
 {
-    const struct type &b = type_table[base_function];
-    const struct type &d = type_table[function];
-    if (b.kind != type::Kind::Function || d.kind != type::Kind::Function ||
+    const struct Type &b = type_table[base_function];
+    const struct Type &d = type_table[function];
+    if (b.kind != Type::Kind::Function || d.kind != Type::Kind::Function ||
         b.parameter_count != d.parameter_count)
         return false;
-    const struct type &br = type_table[b.operand.unqualified()];
-    const struct type &dr = type_table[d.operand.unqualified()];
-    if (br.kind != dr.kind || (br.kind != type::Kind::Pointer &&
-                               br.kind != type::Kind::LvalueReference &&
-                               br.kind != type::Kind::RvalueReference))
+    const struct Type &br = type_table[b.operand.unqualified()];
+    const struct Type &dr = type_table[d.operand.unqualified()];
+    if (br.kind != dr.kind || (br.kind != Type::Kind::Pointer &&
+                               br.kind != Type::Kind::LvalueReference &&
+                               br.kind != Type::Kind::RvalueReference))
         return false;
     /* the rest of the type is the base function's */
     if (type_table.function(
@@ -134,9 +134,9 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     QualifiedType bc = br.operand, dc = dr.operand;
     if (dc.cv().without(bc.cv()))
         return false;
-    const struct type &bt = type_table[bc.unqualified()];
-    const struct type &dt = type_table[dc.unqualified()];
-    if (bt.kind != type::Kind::ClassType || dt.kind != type::Kind::ClassType ||
+    const struct Type &bt = type_table[bc.unqualified()];
+    const struct Type &dt = type_table[dc.unqualified()];
+    if (bt.kind != Type::Kind::ClassType || dt.kind != Type::Kind::ClassType ||
         bt.entity == dt.entity)
         return false;
     /* (a class template's specialization still to instantiate is not
@@ -178,7 +178,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
     EntityIndex overridden = 0;
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
             type_table[entity_table[base_index].type.unqualified()].entity;
@@ -268,7 +268,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
     if (overridden) {
-        const entity &g = entity_table[overridden];
+        const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
            function or covariant": covariant returns are not analysed */
@@ -283,17 +283,17 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         if (g.type != entity_table[e].type && !stricter &&
             !covariant_override(g.type.unqualified(),
                                 entity_table[e].type.unqualified())) {
-            const struct type &gt = type_table[g.type.unqualified()];
-            const struct type &et =
+            const struct Type &gt = type_table[g.type.unqualified()];
+            const struct Type &et =
                 type_table[entity_table[e].type.unqualified()];
-            if (gt.kind == type::Kind::Function &&
-                et.kind == type::Kind::Function && gt.operand != et.operand) {
-                const struct type &br = type_table[gt.operand.unqualified()];
-                const struct type &dr = type_table[et.operand.unqualified()];
-                auto simple = [](type::Kind k) {
-                    return k == type::Kind::Fundamental ||
-                           k == type::Kind::Enumeration ||
-                           k == type::Kind::ClassType;
+            if (gt.kind == Type::Kind::Function &&
+                et.kind == Type::Kind::Function && gt.operand != et.operand) {
+                const struct Type &br = type_table[gt.operand.unqualified()];
+                const struct Type &dr = type_table[et.operand.unqualified()];
+                auto simple = [](Type::Kind k) {
+                    return k == Type::Kind::Fundamental ||
+                           k == Type::Kind::Enumeration ||
+                           k == Type::Kind::ClassType;
                 };
                 /* "both are pointers to classes, both are lvalue
                    references to classes, or both are rvalue references to
@@ -310,15 +310,15 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                    complete at the point of declaration of D::f or shall be
                    the class type D" */
                 if (br.kind == dr.kind &&
-                    (br.kind == type::Kind::Pointer ||
-                     br.kind == type::Kind::LvalueReference ||
-                     br.kind == type::Kind::RvalueReference)) {
-                    const struct type &dc =
+                    (br.kind == Type::Kind::Pointer ||
+                     br.kind == Type::Kind::LvalueReference ||
+                     br.kind == Type::Kind::RvalueReference)) {
+                    const struct Type &dc =
                         type_table[dr.operand.unqualified()];
-                    const struct type &bc =
+                    const struct Type &bc =
                         type_table[br.operand.unqualified()];
-                    if (dc.kind == type::Kind::ClassType &&
-                        bc.kind == type::Kind::ClassType &&
+                    if (dc.kind == Type::Kind::ClassType &&
+                        bc.kind == Type::Kind::ClassType &&
                         dc.entity != bc.entity && dc.entity != c &&
                         !entity_table[dc.entity].defined &&
                         !entity_table[dc.entity].instantiation)
@@ -332,21 +332,21 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                             "class.virtual");
                 }
             }
-            if (gt.kind == type::Kind::Function &&
-                et.kind == type::Kind::Function) {
+            if (gt.kind == Type::Kind::Function &&
+                et.kind == Type::Kind::Function) {
                 /* "an unambiguous and accessible direct or indirect base
                    class": a private or protected base on the way to a
                    class of the base function's return type */
-                const struct type &bp = type_table[gt.operand.unqualified()];
-                const struct type &dp = type_table[et.operand.unqualified()];
-                if (bp.kind == dp.kind && bp.kind == type::Kind::Pointer) {
-                    const struct type &bc =
+                const struct Type &bp = type_table[gt.operand.unqualified()];
+                const struct Type &dp = type_table[et.operand.unqualified()];
+                if (bp.kind == dp.kind && bp.kind == Type::Kind::Pointer) {
+                    const struct Type &bc =
                         type_table[bp.operand.unqualified()];
-                    const struct type &dc =
+                    const struct Type &dc =
                         type_table[dp.operand.unqualified()];
                     OwnedArray<EntityIndex> steps;
-                    if (bc.kind == type::Kind::ClassType &&
-                        dc.kind == type::Kind::ClassType &&
+                    if (bc.kind == Type::Kind::ClassType &&
+                        dc.kind == Type::Kind::ClassType &&
                         bc.entity != dc.entity &&
                         single_nonvirtual_path(dc.entity, bc.entity) &&
                         nonvirtual_path(dc.entity, bc.entity, steps))
@@ -459,10 +459,10 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(EntityIndex c,
 bool SemanticAnalysis::primary_base_choice(EntityIndex c,
                                            EntityIndex &primary) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().base_count && !primary; i++) {
         EntityIndex specifier = class_bases[x.details().first_base + i];
-        const entity &base = entity_table[specifier];
+        const Entity &base = entity_table[specifier];
         if (base.virtual_base)
             continue;
         if (entity_table[type_table[base.type.unqualified()].entity]
@@ -505,7 +505,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
 {
     /* a copy: declare_implicit below adds an entity, which may move
        entity_table's (its bases, members and type, read here, stay) */
-    const entity x = entity_table[c];
+    const Entity x = entity_table[c];
     EntityIndex primary = 0;
     if (!primary_base_choice(c, primary))
         /* a primary base that is not the first base: allocated first
@@ -618,7 +618,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             /* [class.virtual]/17: "A function with a deleted definition
                shall not override a function that does not have a deleted
                definition." */
-            const entity &cx = entity_table[c];
+            const Entity &cx = entity_table[c];
             for (uint32_t i = 0;
                  i < cx.details().base_count + cx.details().virtual_base_count;
                  i++) {
@@ -697,7 +697,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            the deleting destructor, calls delete() after destroying the
            object." */
         uint32_t entries = 1;
-        if (entity_table[v.f].special == entity::SpecialMember::Destructor)
+        if (entity_table[v.f].special == Entity::SpecialMember::Destructor)
             entries = 2;
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
@@ -921,13 +921,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            [class.abstract]/3, which clang applies at the closing } */
         TypeIndex self = x.type.unqualified();
         for (EntityIndex e = c + 1; e.index() < entity_table.size(); e++) {
-            const entity &m = entity_table[e];
+            const Entity &m = entity_table[e];
             if (m.enclosing != c)
                 continue;
-            const struct type &t = type_table[m.type.unqualified()];
-            if (m.kind == entity::Kind::Variable && !m.nonstatic_member) {
+            const struct Type &t = type_table[m.type.unqualified()];
+            if (m.kind == Entity::Kind::Variable && !m.nonstatic_member) {
                 QualifiedType u = m.type;
-                while (type_table[u.unqualified()].kind == type::Kind::Array)
+                while (type_table[u.unqualified()].kind == Type::Kind::Array)
                     u = type_table[u.unqualified()].operand;
                 if (u.unqualified() == self)
                     return not_supported_because(
@@ -936,8 +936,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                         "abstract class");
                 continue;
             }
-            if (m.kind != entity::Kind::Function ||
-                t.kind != type::Kind::Function)
+            if (m.kind != Entity::Kind::Function ||
+                t.kind != Type::Kind::Function)
                 continue;
             if (t.operand.unqualified() == self)
                 return not_supported_because(
@@ -1015,7 +1015,7 @@ uint32_t SemanticAnalysis::vtable_pointer_store(EntityIndex c, TokenIndex at)
     stored.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::void_), cv_none);
     stored.category = ValueCategory::Prvalue;
-    stored.evaluation = constness::NotConstant;
+    stored.evaluation = Constness::NotConstant;
     uint32_t e = expression_node(SemanticNode::Kind::vtable_pointer_store,
                                  stored, at, self.node, c.index());
     return statement_node(SemanticNode::Kind::expression_statement, at, e);
@@ -1031,15 +1031,15 @@ uint32_t SemanticAnalysis::vtable_pointer_store(EntityIndex c, TokenIndex at)
  */
 bool SemanticAnalysis::destructor_vtable_store_unneeded(EntityIndex c)
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.final_)
         return true;
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
+        const Entity &m = entity_table[member_index];
         if (m.base_subobject)
             continue;
         EntityIndex k = element_class(m.type);
-        if (k && entity_table[k].kind == entity::Kind::ClassType && destroys(k))
+        if (k && entity_table[k].kind == Entity::Kind::ClassType && destroys(k))
             return false;
     }
     return true;

@@ -38,7 +38,7 @@ bool SemanticAnalysis::explicit_body(SyntaxElement body,
 
 AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
 {
-    entity &x = entity_table[f];
+    Entity &x = entity_table[f];
     if (x.first_declaration != x.last_declaration)
         /* /4 */
         return ill_formed(n,

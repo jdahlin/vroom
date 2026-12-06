@@ -24,6 +24,12 @@ DEFINITION = re.compile(r'\b(?:struct|class|union|enum(?:\s+(?:class|struct))?)\
 ALIAS = re.compile(r'\busing\s+(\w+)\s*=')
 ENUM_BODY = re.compile(r'\benum\b[^;{()=]*\{([^{}]*)\}')
 CAMEL = re.compile(r'[A-Z][A-Za-z0-9]*')
+# names the language or the library looks up by their spelling
+PROTOCOL = {'difference_type', 'iterator_concept', 'value_type', 'native_handle_type', 'type_'}
+# (port/thread.h is std::thread's interface)
+PROTOCOL_OF = {'src/include/port/thread.h': {'thread', 'type', 'decay'},
+               # (`using type =`: a trait's)
+               'src/include/frontend/cplusplus/sema.h': {'type'}}
 
 
 def camel(name):
@@ -56,7 +62,7 @@ def names_of(path):
         found.update(n for n in pattern.findall(code) if not camel(n))
     for body in ENUM_BODY.findall(code):
         found.update(n for n in enumerators(body) if not camel(n))
-    return found
+    return found - PROTOCOL - PROTOCOL_OF.get(path, set())
 
 
 def checked(path):

@@ -36,11 +36,11 @@ bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
         offset = at;
         return true;
     }
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
-        const entity &b = entity_table[base_index];
-        const struct type &t = type_table[b.type.unqualified()];
-        if (b.virtual_base || t.kind != type::Kind::ClassType ||
+        const Entity &b = entity_table[base_index];
+        const struct Type &t = type_table[b.type.unqualified()];
+        if (b.virtual_base || t.kind != Type::Kind::ClassType ||
             !offsetof_member(t.entity, name, at + b.details().offset, found,
                              offset))
             return false;
@@ -66,9 +66,9 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         SyntaxElement c = n[i];
         if (c.is(PreprocessingOpOrPunc::DOT))
             continue;
-        const struct type record = type_table[t.unqualified()];
+        const struct Type record = type_table[t.unqualified()];
         if (c.is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
-            if (record.kind != type::Kind::Array)
+            if (record.kind != Type::Kind::Array)
                 return ill_formed(n,
                                   "a subscript in the member-designator "
                                   "shall designate an array element",
@@ -93,7 +93,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             continue;
         }
         require_complete(record.entity);
-        if (record.kind != type::Kind::ClassType ||
+        if (record.kind != Type::Kind::ClassType ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
@@ -108,8 +108,8 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                 "its non-virtual bases");
         EntityIndex member = found[0];
         offset += base_offset;
-        const entity &e = entity_table[member];
-        if (e.kind != entity::Kind::Variable || !e.nonstatic_member ||
+        const Entity &e = entity_table[member];
+        if (e.kind != Entity::Kind::Variable || !e.nonstatic_member ||
             e.details().anonymous_object)
             return not_supported_because(n, "ext.gnu",
                                          "offsetof of a name that is not a "
@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
            (and so on, outwards) */
         EntityIndex member_of = e.enclosing;
         while (entity_table[member_of].details().anonymous_object) {
-            const entity &object = entity_table
+            const Entity &object = entity_table
                 [entity_table[member_of].details().anonymous_object];
             offset += object.details().offset;
             member_of = object.enclosing;

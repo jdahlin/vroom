@@ -41,7 +41,7 @@ bool ItaniumMangler::namespace_levels_of(EntityIndex s, uint32_t depth)
  */
 bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
 {
-    const entity &x = analysis.entity_table[d];
+    const Entity &x = analysis.entity_table[d];
     if (!x.value)
         return false;
     using Form = DependentValueForm;
@@ -144,7 +144,7 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
         return source_name(x.name);
     }
     EntityIndex q = record(x.type).entity;
-    const entity &spec = analysis.entity_table[q];
+    const Entity &spec = analysis.entity_table[q];
     if (is(Form::VariableSpecialization) ||
         is(Form::NegatedVariableSpecialization)) {
         /* a variable template's specialization, [!] [ns::] v<args>:

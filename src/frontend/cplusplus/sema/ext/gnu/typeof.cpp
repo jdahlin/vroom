@@ -53,10 +53,10 @@ AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
         return r;
     if (m.bit_field_width)
         return not_supported_because(n, "class.bit", "typeof of a bit-field");
-    const struct type record = type_table[m.type.unqualified()];
-    if (record.kind == type::Kind::None ||
-        record.kind == type::Kind::Placeholder ||
-        record.kind == type::Kind::Dependent)
+    const struct Type record = type_table[m.type.unqualified()];
+    if (record.kind == Type::Kind::None ||
+        record.kind == Type::Kind::Placeholder ||
+        record.kind == Type::Kind::Dependent)
         return not_supported_because(n, "ext.gnu",
                                      "typeof of an operand with no type, a "
                                      "placeholder or a dependent type");

@@ -50,21 +50,21 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                 tokens.pp.identifier("source_location", 15) + 1,
                                 LookupFilter::Types)
                 .entity;
-        if (named && entity_table[named].kind == entity::Kind::ClassType)
+        if (named && entity_table[named].kind == Entity::Kind::ClassType)
             impl = declared_in(named, tokens.pp.identifier("__impl", 6) + 1,
                                LookupFilter::Types);
     }
-    if (!impl || entity_table[impl].kind != entity::Kind::ClassType)
+    if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)
         return ill_formed(n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",
                           "ext.clang");
     QualifiedType object = QualifiedType::make(
-        type_table.of_entity(type::Kind::ClassType, impl), cv_const);
+        type_table.of_entity(Type::Kind::ClassType, impl), cv_const);
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(object), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::Unknown;
+    m.evaluation = Constness::Unknown;
     source_location_uses++;
     TokenIndex at = n.first_token();
     if (!call_site_depth && source_location_at)
@@ -145,13 +145,13 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         m.type = QualifiedType::make(type_table.pointer_to(character), cv_none);
     }
     /* a string's address is no constant analysis folds */
-    m.evaluation = constness::Unknown;
+    m.evaluation = Constness::Unknown;
     if (!call_site_depth && numeric) {
         TokenIndex at = first;
         if (source_location_at)
             at = source_location_at;
         SourcePosition p = tokens.position(at);
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         m.value = p.line;
         if (which == SourceLocationBuiltin::Column)
             m.value = p.column;
@@ -178,7 +178,7 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
         return node;
     SemanticNode wrapper = semantics[node];
     wrapper.kind = SemanticNode::Kind::default_argument;
-    wrapper.evaluation = constness::Unknown;
+    wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
     wrapper.a = node;
     wrapper.b = 0;

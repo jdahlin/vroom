@@ -27,7 +27,7 @@ bool CLowering::tables_elsewhere(EntityIndex k) const
     if (class_internal(k))
         return false;
     for (EntityIndex e = k;
-         e && analysis.entity_table[e].kind == entity::Kind::ClassType;
+         e && analysis.entity_table[e].kind == Entity::Kind::ClassType;
          e = analysis.entity_table[e].enclosing) {
         EntityDetails::InstantiationKind kind =
             analysis.entity_table[e].details().explicitly_instantiated;
@@ -56,7 +56,7 @@ uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
     OwnedBuffer name;
     if (!itanium_vtable_name(analysis, tokens.pp, k, name.get()))
         return fail("a virtual table whose symbol is not mangled", at);
-    const entity &x = analysis.entity_table[k];
+    const Entity &x = analysis.entity_table[k];
     /* [abi:vague-vtable]: a template specialization's tables, and those of
        a key function declared inline after the class, are emitted where
        used */
@@ -368,7 +368,7 @@ bool CLowering::subobject_location(const TableSpec &t, EntityIndex f,
     if (analysis.nonvirtual_subobjects(t.k, f))
         return false;
     uint32_t found = 0;
-    const entity &x = analysis.entity_table[t.k];
+    const Entity &x = analysis.entity_table[t.k];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
         EntityIndex w =
             record(analysis
@@ -471,7 +471,7 @@ void CLowering::vtt_of(EntityIndex k, VttLayout &out) const
 void CLowering::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
                            bool is_virtual) const
 {
-    const entity &x = analysis.entity_table[b];
+    const Entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count)
         return;
     if (b != out.k) {
@@ -491,7 +491,7 @@ void CLowering::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
     out.tables.append(spec);
     vtt_pointer(out, at, table);
     for (EntityIndex base_index : analysis.bases_of(x)) {
-        const entity &base = analysis.entity_table[base_index];
+        const Entity &base = analysis.entity_table[base_index];
         if (!base.virtual_base)
             vtt_tables(out, record(base.type).entity,
                        at + base.details().offset, false);
@@ -527,12 +527,12 @@ void CLowering::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
                                        uint32_t table,
                                        OwnedArray<EntityIndex> &seen) const
 {
-    const entity &x = analysis.entity_table[b];
+    const Entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
     const DynamicClass *d = analysis.dynamic_of(b);
     for (EntityIndex specifier : analysis.bases_of(x)) {
-        const entity &base = analysis.entity_table[specifier];
+        const Entity &base = analysis.entity_table[specifier];
         EntityIndex of = record(base.type).entity;
         if (!analysis.entity_table[of].details().dynamic)
             continue;
@@ -559,9 +559,9 @@ void CLowering::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
 void CLowering::vtt_virtual(VttLayout &out, EntityIndex b,
                             OwnedArray<EntityIndex> &seen) const
 {
-    const entity &x = analysis.entity_table[b];
+    const Entity &x = analysis.entity_table[b];
     for (EntityIndex base_index : analysis.bases_of(x)) {
-        const entity &base = analysis.entity_table[base_index];
+        const Entity &base = analysis.entity_table[base_index];
         EntityIndex of = record(base.type).entity;
         if (base.virtual_base) {
             if (!first_time(seen, of))
@@ -647,7 +647,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                calls use: D2 for an inline one, as clang) and the deleting
                one; [abi:pure-virtual]: a pure virtual function's slot */
             bool destructor = analysis.entity_table[f].special ==
-                              entity::SpecialMember::Destructor;
+                              Entity::SpecialMember::Destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
             cc::AstQualifiedType ft = entity_type(f, at);

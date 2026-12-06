@@ -123,7 +123,7 @@ bool SemanticAnalysis::floating_pragma_here()
  * operands converted to t; a shift's right operand has its own promoted
  * type right.  A comparison's value is a bool.
  */
-constness fold_binary(const ImplementationDefinedBehavior &b,
+Constness fold_binary(const ImplementationDefinedBehavior &b,
                       bool floating_point_pragma, PreprocessingOpOrPunc op,
                       FundamentalType t, FundamentalType right, uint64_t x,
                       uint64_t y, uint64_t &out)
@@ -131,40 +131,40 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
     bool comparison = folded_comparison(op);
     /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
     if (t == FundamentalType::float128 || right == FundamentalType::float128)
-        return constness::Unknown;
+        return Constness::Unknown;
     /* a long double's values are exact in a double, its results need not
        be: comparisons only */
     if (t == FundamentalType::long_double && !comparison)
-        return constness::Unknown;
+        return Constness::Unknown;
     if (fundamental_type_is_floating(t)) {
         double p = floating_value(x), q = floating_value(y);
         if (comparison) {
             if (p != p || q != q)
-                return constness::Unknown;
+                return Constness::Unknown;
             out = comparison_value(op, p < q, p == q);
-            return constness::Constant;
+            return Constness::Constant;
         }
         /* the rounding mode a pragma sets ([cfenv.syn], C's 7.6.1) */
         if (floating_point_pragma)
-            return constness::Unknown;
+            return Constness::Unknown;
         double r = floating_operation(t, op, p, q);
         /* [expr.pre]/4: a division by zero or an operation with no
            mathematical result (a NaN) is undefined; a result beyond the
            type's range is the infinity, as clang folds it ([impl.clang]; a conversion
            to a narrower type does the same) */
         if ((op == PreprocessingOpOrPunc::SLASH && q == 0) || isnan(r))
-            return constness::NotConstant;
+            return Constness::NotConstant;
         out = floating_kept(r);
-        return constness::Constant;
+        return Constness::Constant;
     }
     /* (a 128-bit operation is not evaluated here: integer_kept_exactly) */
     if (fundamental_type_width(b, t) >= 128)
-        return constness::Unknown;
+        return Constness::Unknown;
     __int128 p = integer_value(b, t, x);
     if (comparison) {
         __int128 q = integer_value(b, t, y);
         out = comparison_value(op, p < q, p == q);
-        return constness::Constant;
+        return Constness::Constant;
     }
     __int128 q = integer_value(b, right, y);
     bool is_signed = fundamental_type_is_signed(b, t);
@@ -194,9 +194,9 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
            in the type of the result, (a/b)*b + a%b is equal to a; otherwise,
            the behavior of both a/b and a%b is undefined." */
         if (q == 0)
-            return constness::NotConstant;
+            return Constness::NotConstant;
         if (is_signed && !integer_holds(b, t, p / q))
-            return constness::NotConstant;
+            return Constness::NotConstant;
         if (op == PreprocessingOpOrPunc::SLASH)
             r = p / q;
         else
@@ -217,7 +217,7 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
            is negative, or greater than or equal to the width of the
            promoted left operand." */
         if (q < 0 || q >= width)
-            return constness::NotConstant;
+            return Constness::NotConstant;
         if (op == PreprocessingOpOrPunc::GREATER_GREATER) {
             /* [expr.shift]/3: "The value of E1 >> E2 is E1/2^E2, rounded
                down." */
@@ -235,57 +235,57 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
                                   << static_cast<int>(q));
         if (is_signed && !b.has(LanguageFeature::modular_left_shift) &&
             (p < 0 || (r >> width) != 0))
-            return constness::NotConstant;
+            return Constness::NotConstant;
         break;
     default:
-        return constness::Unknown;
+        return Constness::Unknown;
     }
     /* signed overflow: [expr.pre]/4 */
     if (is_signed && !shift && !integer_holds(b, t, r))
-        return constness::NotConstant;
+        return Constness::NotConstant;
     out = integer_wrap(b, t, static_cast<unsigned __int128>(r));
-    return constness::Constant;
+    return Constness::Constant;
 }
 
 /*
  * [expr.unary.op]/7, /8, /9, /10: unary +, -, ~ on an operand promoted to
  * t, ! on one converted to bool.
  */
-constness fold_unary(const ImplementationDefinedBehavior &b,
+Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out)
 {
     if (op == PreprocessingOpOrPunc::PLUS) {
         out = x;
-        return constness::Constant;
+        return Constness::Constant;
     }
     if (op == PreprocessingOpOrPunc::EXCLAMATION) {
         out = !x;
-        return constness::Constant;
+        return Constness::Constant;
     }
     if (fundamental_type_is_floating(t)) {
         if (op != PreprocessingOpOrPunc::MINUS)
-            return constness::Unknown;
+            return Constness::Unknown;
         out = floating_kept(-floating_value(x));
-        return constness::Constant;
+        return Constness::Constant;
     }
     /* (a 128-bit operation is not evaluated here) */
     if (fundamental_type_width(b, t) >= 128)
-        return constness::Unknown;
+        return Constness::Unknown;
     __int128 v = integer_value(b, t, x);
     if (op == PreprocessingOpOrPunc::TILDE) {
         out = integer_wrap(b, t, ~static_cast<unsigned __int128>(v));
-        return constness::Constant;
+        return Constness::Constant;
     }
     if (op != PreprocessingOpOrPunc::MINUS)
-        return constness::Unknown;
+        return Constness::Unknown;
     /* [expr.unary.op]/8: "The negative of an unsigned quantity is computed
        by subtracting its value from 2^n"; a signed one that overflows is
        undefined ([expr.pre]/4) */
     if (fundamental_type_is_signed(b, t) && !integer_holds(b, t, -v))
-        return constness::NotConstant;
+        return Constness::NotConstant;
     out = integer_wrap(b, t, static_cast<unsigned __int128>(-v));
-    return constness::Constant;
+    return Constness::Constant;
 }
 
 } // namespace cplusplus

@@ -47,7 +47,7 @@ namespace cplusplus
 
 /* /5's members: the non-static data members, not a base subobject or an
    unnamed bit-field (which is not a member, [class.bit]/2) */
-static bool binding_data_member(const entity &m)
+static bool binding_data_member(const Entity &m)
 {
     return !m.base_subobject && !(m.bit_field && !m.name);
 }
@@ -75,9 +75,9 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
                                                   bool named, InitForm form,
                                                   EntityIndex &v)
 {
-    v = entity_table.make(entity::Kind::Variable, 0, current_scope);
+    v = entity_table.make(Entity::Kind::Variable, 0, current_scope);
     entity_table[v].defined = true;
-    entity_table[v].automatic = binding_storage == entity::Linkage::None;
+    entity_table[v].automatic = binding_storage == Entity::Linkage::None;
     if (is_namespace(current_scope))
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
@@ -114,7 +114,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         name.declaration = n;
         name.outermost = current_declaration;
         name.entity = v;
-        name.kind = entity::Kind::Variable;
+        name.kind = Entity::Kind::Variable;
         name.type = entity_table[v].type;
         name.claimable = false;
         declared_names.append(name);
@@ -144,7 +144,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
                              false, InitForm::Copy, from));
     QualifiedType array = add_cv(
         QualifiedType::make(m.type.unqualified(), m.type.cv()), s.type.cv());
-    const struct type a = type_table[array.unqualified()];
+    const struct Type a = type_table[array.unqualified()];
     QualifiedType element = a.operand;
     OwnedArray<uint32_t> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
@@ -162,7 +162,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     ExpressionMeaning list;
     list.type = array;
     list.category = ValueCategory::Prvalue;
-    list.evaluation = constness::NotConstant;
+    list.evaluation = Constness::NotConstant;
     list.node = expression_node(SemanticNode::Kind::initializer_list, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
     e = make_automatic_variable(current_scope, 0, array);
@@ -211,9 +211,9 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
         return not_supported_because(n, "dcl.struct.bind",
                                      "a std trait template with no parameters");
     EntityIndex p = template_parameter_entities[ft.first_parameter];
-    const entity &x = entity_table[p];
-    if (x.kind == entity::Kind::TypedefName ||
-        x.kind == entity::Kind::TemplateEntity ||
+    const Entity &x = entity_table[p];
+    if (x.kind == Entity::Kind::TypedefName ||
+        x.kind == Entity::Kind::TemplateEntity ||
         template_parameter_is_pack(ft.first_parameter) ||
         depends_on_template_parameter(x.type) || !is_integral(x.type))
         return not_supported_because(
@@ -248,7 +248,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
     if (ft.parameter_count != count ||
         entity_table[template_parameter_entities[ft.first_parameter + count -
                                                  1]]
-                .kind != entity::Kind::TypedefName)
+                .kind != Entity::Kind::TypedefName)
         return not_supported_because(
             n, "dcl.struct.bind",
             "a std tuple trait with unexpected parameters");
@@ -260,7 +260,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
     EntityIndex c = 0;
     VTRY_SET(r, instantiate_class(n, ct, a.data(), count, c));
     require_complete(c);
-    if (entity_table[c].kind != entity::Kind::ClassType ||
+    if (entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
@@ -306,9 +306,9 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
         return AnalysisResult::WellFormed;
     }
     found = true;
-    const entity &x = entity_table[v];
-    if (x.kind != entity::Kind::Variable || x.nonstatic_member ||
-        !is_integral(x.type) || x.usable != constness::Constant)
+    const Entity &x = entity_table[v];
+    if (x.kind != Entity::Kind::Variable || x.nonstatic_member ||
+        !is_integral(x.type) || x.usable != Constness::Constant)
         return not_supported_because(
             n, "dcl.struct.bind",
             "a trait value that is no constant integral static member");
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::tuple_element_of(SyntaxRef n, uint32_t i,
 {
     EntityIndex t = 0;
     VTRY(r, tuple_trait_member(n, "tuple_element", true, i, type, "type", t));
-    if (!t || entity_table[t].kind != entity::Kind::TypedefName ||
+    if (!t || entity_table[t].kind != Entity::Kind::TypedefName ||
         depends_on_template_parameter(entity_table[t].type))
         return not_supported_because(
             n, "dcl.struct.bind", "a tuple_element with no usable type member");
@@ -354,7 +354,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     EntityIndex member = class_member_lookup(c, name, ambiguous);
     /* a member template ([temp.mem]): not analysed */
     if (ambiguous ||
-        (member && entity_table[member].kind != entity::Kind::Function))
+        (member && entity_table[member].kind != Entity::Kind::Function))
         return not_supported_because(
             n, "dcl.struct.bind",
             "a get member that is ambiguous or no function");
@@ -383,7 +383,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     ExpressionMeaning object;
     VTRY(r, named_entity(at, e, object, false));
     if (type_table[entity_table[e].type.unqualified()].kind !=
-        type::Kind::LvalueReference) {
+        Type::Kind::LvalueReference) {
         object.category = ValueCategory::Xvalue;
         object.node =
             expression_node(SemanticNode::Kind::entity, object, at, e.index());
@@ -413,11 +413,11 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
            analysed */
         const FunctionTemplate f = function_templates[g];
         if (f.parameter_count) {
-            entity::Kind first =
+            Entity::Kind first =
                 entity_table[template_parameter_entities[f.first_parameter]]
                     .kind;
-            if (first == entity::Kind::TypedefName ||
-                first == entity::Kind::TemplateEntity)
+            if (first == Entity::Kind::TypedefName ||
+                first == Entity::Kind::TemplateEntity)
                 continue;
         }
         VTRY_SET(r, index_argument(n, g, i, index));
@@ -446,10 +446,10 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
 /* /5: the number of non-static data members of class c and its bases */
 uint32_t SemanticAnalysis::binding_member_count(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     uint32_t count = 0;
     for (EntityIndex member : members_of(x)) {
-        const entity &m = entity_table[member];
+        const Entity &m = entity_table[member];
         if (binding_data_member(m))
             count++;
     }
@@ -469,15 +469,15 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                                                        EntityIndex &holder)
 {
     require_complete(c);
-    const entity &x = entity_table[c];
-    if (x.kind != entity::Kind::ClassType || !x.details().size ||
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType || !x.details().size ||
         x.details().virtual_base_count)
         return not_supported_because(
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");
     uint32_t own = 0;
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
+        const Entity &m = entity_table[member_index];
         if (!binding_data_member(m))
             continue;
         /* an anonymous union (or struct) member */
@@ -550,7 +550,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                                      "a constexpr structured binding");
     if (s.typedef_ || s.extern_ || s.inline_ || s.virtual_ || s.friend_ ||
         s.explicit_ || s.declares_class ||
-        type_table[s.type.unqualified()].kind != type::Kind::Placeholder ||
+        type_table[s.type.unqualified()].kind != Type::Kind::Placeholder ||
         s.type.unqualified() == placeholder_type(true).unqualified())
         return ill_formed(declaration,
                           "the decl-specifier-seq of a structured binding "
@@ -572,13 +572,13 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         return not_supported_because(
             declaration, "dcl.link",
             "a static or namespace-scope structured binding in C");
-    ScopedValue<entity::Linkage> storage(binding_storage,
-                                         entity::Linkage::None);
+    ScopedValue<Entity::Linkage> storage(binding_storage,
+                                         Entity::Linkage::None);
     if (!automatic)
-        binding_storage = entity::Linkage::External;
+        binding_storage = Entity::Linkage::External;
     if (!automatic &&
         (s.static_ || (s.type.cv() & (cv_const | cv_volatile)) == cv_const))
-        binding_storage = entity::Linkage::Internal;
+        binding_storage = Entity::Linkage::Internal;
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
@@ -605,7 +605,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
             return not_supported_because(
                 declaration, "basic.scope.declarative",
                 "a binding name already declared in the scope");
-        EntityIndex b = entity_table.make(entity::Kind::StructuredBinding, name,
+        EntityIndex b = entity_table.make(Entity::Kind::StructuredBinding, name,
                                           current_scope);
         entity_table.bind(current_scope, name, b);
         if (!first_binding)
@@ -617,7 +617,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     auto give_up = [&](AnalysisResult r) {
         if (r != AnalysisResult::WellFormed)
             for (uint32_t k = 0; k < count; k++) {
-                entity_table[first_binding + k].kind = entity::Kind::None;
+                entity_table[first_binding + k].kind = Entity::Kind::None;
                 note_held(first_binding + k);
             }
         return r;
@@ -645,22 +645,22 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     }
     /* "where the assignment-expression is of array or non-union class
        type" */
-    const struct type source = type_table[m.type.unqualified()];
-    bool array = source.kind == type::Kind::Array;
+    const struct Type source = type_table[m.type.unqualified()];
+    bool array = source.kind == Type::Kind::Array;
     if (!array) {
-        if (source.kind != type::Kind::ClassType &&
-            source.kind != type::Kind::Fundamental &&
-            source.kind != type::Kind::Pointer &&
-            source.kind != type::Kind::Enumeration)
+        if (source.kind != Type::Kind::ClassType &&
+            source.kind != Type::Kind::Fundamental &&
+            source.kind != Type::Kind::Pointer &&
+            source.kind != Type::Kind::Enumeration)
             return give_up(not_supported_because(
                 declaration, "dcl.struct.bind",
                 "a structured binding of this kind of type"));
-        if (source.kind == type::Kind::ClassType &&
-            entity_table[source.entity].kind != entity::Kind::ClassType)
+        if (source.kind == Type::Kind::ClassType &&
+            entity_table[source.entity].kind != Entity::Kind::ClassType)
             return give_up(not_supported_because(
                 declaration, "class.pre",
                 "a structured binding of a class that was not analysed"));
-        if (source.kind != type::Kind::ClassType ||
+        if (source.kind != Type::Kind::ClassType ||
             entity_table[source.entity].union_)
             return give_up(ill_formed(declaration,
                                       "the initializer of a structured "
@@ -701,17 +701,17 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     entity_table.set(entity_table[e], &EntityDetails::binding_count, count);
     /* "The type of the id-expression e is called E." */
     QualifiedType type = entity_table[e].type;
-    const struct type &declared = type_table[type.unqualified()];
-    if (declared.kind == type::Kind::LvalueReference ||
-        declared.kind == type::Kind::RvalueReference)
+    const struct Type &declared = type_table[type.unqualified()];
+    if (declared.kind == Type::Kind::LvalueReference ||
+        declared.kind == Type::Kind::RvalueReference)
         type = declared.operand;
-    const struct type object = type_table[type.unqualified()];
+    const struct Type object = type_table[type.unqualified()];
     for (uint32_t k = 0; k < count; k++) {
         entity_table.set(entity_table[first_binding + k],
                          &EntityDetails::binding_object, e);
         entity_table[first_binding + k].field = k;
     }
-    if (object.kind == type::Kind::Array) {
+    if (object.kind == Type::Kind::Array) {
         /* /3: "If E is an array type with element type T, the number of
            elements in the identifier-list shall be equal to the number of
            elements of E.  Each vi is the name of an lvalue that refers to
@@ -790,7 +790,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
             return give_up(not_supported_because(
                 declaration, "dcl.struct.bind",
                 "static bindings of members of a base class"));
-        const entity &h = entity_table[holder];
+        const Entity &h = entity_table[holder];
         uint32_t k = 0;
         for (EntityIndex x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
@@ -823,10 +823,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         EntityIndex member = entity_table[b].details().binding_target;
         entity_table[b].type = use.type;
         if (member) {
-            type::Kind kind =
+            Type::Kind kind =
                 type_table[entity_table[member].type.unqualified()].kind;
-            if (kind == type::Kind::LvalueReference ||
-                kind == type::Kind::RvalueReference)
+            if (kind == Type::Kind::LvalueReference ||
+                kind == Type::Kind::RvalueReference)
                 entity_table[b].type = entity_table[member].type;
         }
     }
@@ -842,7 +842,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
                                                         EntityIndex b,
                                                         ExpressionMeaning &m)
 {
-    const entity x = entity_table[b];
+    const Entity x = entity_table[b];
     /* /2: "If the initializer refers to one of the names introduced by
        the structured binding declaration, the program is ill-formed." */
     if (!x.details().binding_object)
@@ -854,7 +854,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
     /* named in a lambda-expression (or a local class) of the function it
        is declared in: the capture of a structured binding */
     EntityIndex s = x.enclosing;
-    while (s && entity_table[s].kind == entity::Kind::BlockScope)
+    while (s && entity_table[s].kind == Entity::Kind::BlockScope)
         s = entity_table[s].enclosing;
     if (entity_table[x.details().binding_object].automatic &&
         (!function_state.active || s != function_state.function)) {
@@ -867,7 +867,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
            member function of a local class of the function it is
            declared in it is not odr-usable, so such a use is ill-formed */
         if (function_state.active && !current_lambda() && !unevaluated && s &&
-            entity_table[s].kind == entity::Kind::Function)
+            entity_table[s].kind == Entity::Kind::Function)
             return ill_formed_at_token(t,
                                        "if a local entity is odr-used in a "
                                        "declarative region in which it is "
@@ -889,7 +889,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (x.details().binding_target &&
         entity_table[x.details().binding_target].kind ==
-            entity::Kind::Variable &&
+            Entity::Kind::Variable &&
         !entity_table[x.details().binding_target].nonstatic_member) {
         r = named_entity(t, x.details().binding_target, m, false);
     } else {

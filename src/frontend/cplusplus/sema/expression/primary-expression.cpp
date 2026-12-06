@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
                 current_declaration,
                 "an integer or character literal that no type represents",
                 "lex.icon");
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         m.value = integer_wrap(b, k.type, v.value);
         m.zero_literal =
             k.literal == LiteralKind::IntegerLiteral && v.value == 0;
@@ -91,12 +91,12 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
         if (k.type == FundamentalType::long_double) {
             /* kept as a double, when a double holds it */
             if (v.long_double_in_double) {
-                m.evaluation = constness::Constant;
+                m.evaluation = Constness::Constant;
                 m.value = v.long_double_bits;
             }
             return AnalysisResult::WellFormed;
         }
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         if (k.type == FundamentalType::float_) {
             m.value = floating_kept(std::bit_cast<float>(
                 static_cast<uint32_t>(v.floating_bits_low)));
@@ -112,7 +112,7 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
            true.  Such literals are prvalues and have type bool." */
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::bool_), cv_none);
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         m.value = integer_wrap(b, FundamentalType::bool_, v.value);
         return AnalysisResult::WellFormed;
     case LiteralKind::PointerLiteral:
@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
            It is a prvalue of type std::nullptr_t." */
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::std_nullptr_t), cv_none);
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         m.value = 0;
         return AnalysisResult::WellFormed;
     case LiteralKind::StringLiteral: {
@@ -192,12 +192,12 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
             if (result == AnalysisResult::WellFormed) {
                 if (fundamental_of(val.type) != FundamentalType::void_ &&
                     type_table[val.type.unqualified()].kind !=
-                        type::Kind::ClassType) {
+                        Type::Kind::ClassType) {
                     VTRY_SET(result, operand_value(n, val));
                 }
                 m = val;
                 m.category = ValueCategory::Prvalue;
-                m.evaluation = constness::Unknown;
+                m.evaluation = Constness::Unknown;
                 val_node = val.node;
             }
         } else {
@@ -205,7 +205,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
             m.type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
             m.category = ValueCategory::Prvalue;
-            m.evaluation = constness::Unknown;
+            m.evaluation = Constness::Unknown;
         }
         if (result != AnalysisResult::WellFormed)
             return result;
@@ -235,7 +235,7 @@ bool SemanticAnalysis::string_literal_meaning(TokenIndex t,
             static_cast<uint64_t>(tokens.files.value_of(k).string_length) + 1),
         cv_none);
     m.category = ValueCategory::Lvalue;
-    m.evaluation = constness::Constant;
+    m.evaluation = Constness::Constant;
     m.string_literal = t;
     return true;
 }
@@ -247,7 +247,7 @@ ExpressionMeaning SemanticAnalysis::integer_constant(FundamentalType type,
     ExpressionMeaning c;
     c.type = QualifiedType::make(type_table.fundamental(type), cv_none);
     c.category = ValueCategory::Prvalue;
-    c.evaluation = constness::Constant;
+    c.evaluation = Constness::Constant;
     c.value = value;
     c.node = expression_node(SemanticNode::Kind::constant, c, at);
     return c;

@@ -53,10 +53,10 @@ uint32_t SemanticTree::list(CheckedSpan<const uint32_t> items)
 
 void SemanticAnalysis::require_destructor_definition(QualifiedType type)
 {
-    while (type_table[type.unqualified()].kind == type::Kind::Array)
+    while (type_table[type.unqualified()].kind == Type::Kind::Array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
-    if (object.kind != type::Kind::ClassType)
+    if (object.kind != Type::Kind::ClassType)
         return;
     EntityIndex destructor = entity_table[object.entity].details().destructor;
     if (destructor) {
@@ -120,7 +120,7 @@ void SemanticAnalysis::default_argument_used(uint32_t node)
                    only: the list also has functions named in operands not
                    evaluated (std::declval, whose definition is ill-formed) */
                 if (entity_table[f].special ==
-                        entity::SpecialMember::Constructor &&
+                        Entity::SpecialMember::Constructor &&
                     need_specialization_definition(current_declaration, f) !=
                         AnalysisResult::WellFormed)
                     return;
@@ -130,7 +130,7 @@ void SemanticAnalysis::default_argument_used(uint32_t node)
                    as a needed member's; without it the call named a weak
                    undefined symbol, 0 at run time */
                 if (entity_table[f].special !=
-                        entity::SpecialMember::Constructor &&
+                        Entity::SpecialMember::Constructor &&
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     InstantiationRecord &rec = instantiations.at_index(idx);
@@ -155,7 +155,7 @@ bool SemanticAnalysis::virtual_table_needed(EntityIndex c) const
         EntityDetails::InstantiationKind::Definition)
         return true;
     for (EntityIndex k : constructors_of(c)) {
-        const entity &x = entity_table[k];
+        const Entity &x = entity_table[k];
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }
@@ -169,7 +169,7 @@ bool SemanticAnalysis::pass_deferred_needs()
 {
     bool passed = false;
     for (const DeferredNeed &d : deferred_needs) {
-        const entity &by = entity_table[d.by];
+        const Entity &by = entity_table[d.by];
         if ((by.member_definition_needed ||
              (by.virtual_ && virtual_table_needed(by.enclosing))) &&
             !entity_table[d.needed].member_definition_needed) {
@@ -202,7 +202,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
         if ((kind == SemanticNode::Kind::entity ||
              kind == SemanticNode::Kind::member_pointer) &&
             a &&
-            entity_table[entity_index_in(a)].kind == entity::Kind::Function &&
+            entity_table[entity_index_in(a)].kind == Entity::Kind::Function &&
             !(kind == SemanticNode::Kind::entity &&
               !entity_table[entity_index_in(a)].nonstatic_member &&
               entity_table[entity_index_in(a)].details().next_overload))
@@ -218,7 +218,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = entity_index_in(b);
         else if ((kind == SemanticNode::Kind::entity) && a &&
                  entity_table[entity_index_in(a)].kind ==
-                     entity::Kind::Variable)
+                     Entity::Kind::Variable)
             function = entity_index_in(a);
         if (function) {
             if (!instantiation_depth &&
@@ -244,7 +244,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
         if ((kind == SemanticNode::Kind::entity ||
              kind == SemanticNode::Kind::member_pointer) &&
             a &&
-            entity_table[entity_index_in(a)].kind == entity::Kind::Function)
+            entity_table[entity_index_in(a)].kind == Entity::Kind::Function)
             function = entity_index_in(a);
         else if (kind == SemanticNode::Kind::construct ||
                  kind == SemanticNode::Kind::destroy ||
@@ -254,14 +254,14 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             default_argument_needed.append(function);
         if (m.category == ValueCategory::Prvalue) {
             QualifiedType object = m.type;
-            while (type_table[object.unqualified()].kind == type::Kind::Array)
+            while (type_table[object.unqualified()].kind == Type::Kind::Array)
                 object = type_table[object.unqualified()].operand;
             /* [expr.call]/7: a prvalue's type is complete (its class
                instantiated, its destructor declared) */
-            if (type_table[object.unqualified()].kind == type::Kind::ClassType)
+            if (type_table[object.unqualified()].kind == Type::Kind::ClassType)
                 require_complete(object);
-            const struct type &record = type_table[object.unqualified()];
-            if (record.kind == type::Kind::ClassType &&
+            const struct Type &record = type_table[object.unqualified()];
+            if (record.kind == Type::Kind::ClassType &&
                 entity_table[record.entity].details().destructor)
                 default_argument_needed.append(
                     entity_table[record.entity].details().destructor);

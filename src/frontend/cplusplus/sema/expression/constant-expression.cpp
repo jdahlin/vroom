@@ -128,13 +128,13 @@ bool integer_kept_exactly(const ImplementationDefinedBehavior &behavior,
     return v == static_cast<uint64_t>(v);
 }
 
-constness combined_constness(constness a, constness b)
+Constness combined_constness(Constness a, Constness b)
 {
-    if (a == constness::NotConstant || b == constness::NotConstant)
-        return constness::NotConstant;
-    if (a == constness::Unknown || b == constness::Unknown)
-        return constness::Unknown;
-    return constness::Constant;
+    if (a == Constness::NotConstant || b == Constness::NotConstant)
+        return Constness::NotConstant;
+    if (a == Constness::Unknown || b == Constness::Unknown)
+        return Constness::Unknown;
+    return Constness::Constant;
 }
 
 double floating_value(uint64_t kept)
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::constant_expression(SyntaxRef at,
 {
     constant = false;
     constant_stop = 0;
-    if (m.evaluation == constness::Unknown) {
+    if (m.evaluation == Constness::Unknown) {
         /* what the operators could not fold: the evaluator's */
         if (!m.node) {
             constant_stop = 2;
@@ -221,14 +221,14 @@ AnalysisResult SemanticAnalysis::constant_expression(SyntaxRef at,
             evaluated_meaning(m, v);
         return r;
     }
-    constant = m.evaluation == constness::Constant;
-    if (m.evaluation == constness::NotConstant) {
+    constant = m.evaluation == Constness::Constant;
+    if (m.evaluation == Constness::NotConstant) {
         constant_stop = 1;
         /* the analysis folded it as not constant without saying by which
            rule: the evaluator applies [expr.const]/5 to the tree, and when
            a rule of it holds as clang applies it the expression is not a
            constant expression [impl.clang] */
-        if (m.node && semantics[m.node].evaluation == constness::NotConstant &&
+        if (m.node && semantics[m.node].evaluation == Constness::NotConstant &&
             refuted_by_rule(m.node))
             constant_stop = 3;
     }

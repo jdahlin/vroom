@@ -177,8 +177,8 @@ bool SemanticAnalysis::template_head_list(
 
 bool SemanticAnalysis::template_template_parameter(EntityIndex e) const
 {
-    const entity &x = entity_table[e];
-    return x.kind == entity::Kind::TemplateEntity && x.template_record &&
+    const Entity &x = entity_table[e];
+    return x.kind == Entity::Kind::TemplateEntity && x.template_record &&
            function_templates[x.template_record].is_parameter;
 }
 
@@ -200,9 +200,9 @@ SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
     pack = template_parameter_is_pack(index);
     EntityIndex e = template_parameter_entities[index];
     value_type = QualifiedType();
-    if (entity_table[e].kind == entity::Kind::TypedefName)
+    if (entity_table[e].kind == Entity::Kind::TypedefName)
         return TemplateParameterFormKind::Type;
-    if (entity_table[e].kind == entity::Kind::TemplateEntity)
+    if (entity_table[e].kind == Entity::Kind::TemplateEntity)
         return TemplateParameterFormKind::Template;
     value_type = entity_table[e].type;
     return TemplateParameterFormKind::Value;
@@ -215,10 +215,10 @@ bool SemanticAnalysis::template_argument_declaration(
     EntityIndex parameter = template_parameter_entities
         [function_templates[entity_table[t].template_record].first_parameter +
          i];
-    const entity &p = entity_table[parameter];
-    const entity &a = entity_table[named];
-    if (p.kind != entity::Kind::TemplateEntity || !p.template_record ||
-        a.kind != entity::Kind::TemplateEntity || !a.template_record)
+    const Entity &p = entity_table[parameter];
+    const Entity &a = entity_table[named];
+    if (p.kind != Entity::Kind::TemplateEntity || !p.template_record ||
+        a.kind != Entity::Kind::TemplateEntity || !a.template_record)
         return false;
     uint32_t count = template_parameter_count(parameter);
     bool same = count == template_parameter_count(named);
@@ -251,14 +251,14 @@ bool SemanticAnalysis::template_argument_declaration(
 /* whether t is the name of a template parameter pack */
 bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
 {
-    const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type::Kind::LvalueReference ||
-        r.kind == type::Kind::RvalueReference ||
-        r.kind == type::Kind::Pointer || r.kind == type::Kind::Array)
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference ||
+        r.kind == Type::Kind::Pointer || r.kind == Type::Kind::Array)
         return names_template_parameter_pack(r.operand);
     /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
-    if (r.kind == type::Kind::Dependent && r.entity &&
-        entity_table[r.entity].kind == entity::Kind::TemplateSpecialization &&
+    if (r.kind == Type::Kind::Dependent && r.entity &&
+        entity_table[r.entity].kind == Entity::Kind::TemplateSpecialization &&
         entity_table[r.entity].instantiation) {
         const InstantiationRecord &x =
             instantiations[entity_table[r.entity].instantiation];
@@ -271,7 +271,7 @@ bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
         }
         return false;
     }
-    if (r.kind != type::Kind::TemplateParameter)
+    if (r.kind != Type::Kind::TemplateParameter)
         return false;
     /* the first slot holding it */
     uint32_t found = 0;
@@ -322,7 +322,7 @@ SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
     auto count = static_cast<uint32_t>(elements.size());
-    EntityIndex e = entity_table.make(entity::Kind::Pack, name, scope);
+    EntityIndex e = entity_table.make(Entity::Kind::Pack, name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;
@@ -352,7 +352,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
     for (EntityIndex s = start;; s = entity_table[s].enclosing) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
-            if (entity_table[e].kind != entity::Kind::Pack)
+            if (entity_table[e].kind != Entity::Kind::Pack)
                 return 0;
             if (entity_table[e].argument_bound)
                 argument_named = true;
@@ -736,10 +736,10 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
         op != PreprocessingOpOrPunc::LESS_EQUAL &&
         op != PreprocessingOpOrPunc::GREATER_EQUAL;
     auto followed = [&](const ExpressionMeaning &x) {
-        type::Kind k = type_table[x.type.unqualified()].kind;
-        if (k == type::Kind::ClassType || k == type::Kind::Enumeration)
+        Type::Kind k = type_table[x.type.unqualified()].kind;
+        if (k == Type::Kind::ClassType || k == Type::Kind::Enumeration)
             return as_binary || comma;
-        return k != type::Kind::None;
+        return k != Type::Kind::None;
     };
     for (const ExpressionMeaning &x : operands)
         if (!followed(x))
@@ -764,7 +764,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             m.type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
             m.category = ValueCategory::Prvalue;
-            m.evaluation = constness::Constant;
+            m.evaluation = Constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m, at);
             return AnalysisResult::WellFormed;
@@ -795,7 +795,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             return AnalysisResult::WellFormed;
         if (!unevaluated &&
             (in_constexpr_function() ||
-             rhs.evaluation == constness::Constant) &&
+             rhs.evaluation == Constness::Constant) &&
             destroyed_temporary(lhs))
             return not_supported_because(n, "class.temporary",
                                          "a comma whose discarded left operand "
@@ -804,13 +804,13 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.comma]/1: "the lhs expression is a discarded-value
            expression"; the result is the rhs operand's */
         out = rhs;
-        if (lhs.evaluation != constness::Constant &&
-            (lhs.evaluation == constness::NotConstant ||
-             rhs.evaluation != constness::NotConstant)) {
+        if (lhs.evaluation != Constness::Constant &&
+            (lhs.evaluation == Constness::NotConstant ||
+             rhs.evaluation != Constness::NotConstant)) {
             out.evaluation = lhs.evaluation;
             out.entity = 0;
         }
-        if (lhs.evaluation != constness::Constant)
+        if (lhs.evaluation != Constness::Constant)
             out.entity = 0;
         out.beyond_integral_constant = true;
         out.zero_literal = false;

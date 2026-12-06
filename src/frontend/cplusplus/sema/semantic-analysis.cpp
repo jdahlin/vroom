@@ -125,28 +125,28 @@ namespace
 {
 /* what a template-id's name is when it is no template of the kind used
    ([temp.names]/1), for the detail of the refusal */
-const char *template_name_names(const entity &e)
+const char *template_name_names(const Entity &e)
 {
     switch (e.kind) {
-    case entity::Kind::TemplateEntity:
+    case Entity::Kind::TemplateEntity:
         return "names a template of another kind than the use needs";
-    case entity::Kind::TemplateSpecialization:
+    case Entity::Kind::TemplateSpecialization:
         return "names a template specialization";
-    case entity::Kind::ClassType:
+    case Entity::Kind::ClassType:
         return "names a class that is not a template";
-    case entity::Kind::Function:
+    case Entity::Kind::Function:
         return "names a function";
-    case entity::Kind::Variable:
+    case Entity::Kind::Variable:
         return "names a variable";
-    case entity::Kind::TypedefName:
+    case Entity::Kind::TypedefName:
         return "names a typedef-name";
-    case entity::Kind::Enumeration:
+    case Entity::Kind::Enumeration:
         return "names an enumeration";
-    case entity::Kind::Enumerator:
+    case Entity::Kind::Enumerator:
         return "names an enumerator";
-    case entity::Kind::NamespaceEntity:
+    case Entity::Kind::NamespaceEntity:
         return "names a namespace";
-    case entity::Kind::Pack:
+    case Entity::Kind::Pack:
         return "names a pack";
     default:
         break;
@@ -283,15 +283,15 @@ AnalysisResult SemanticAnalysis::ill_formed_at_token(TokenIndex at,
 
 bool SemanticAnalysis::argument_bound_type(QualifiedType t) const
 {
-    const struct type *x = &type_table[t.unqualified()];
-    if (x->kind == type::Kind::LvalueReference ||
-        x->kind == type::Kind::RvalueReference)
+    const struct Type *x = &type_table[t.unqualified()];
+    if (x->kind == Type::Kind::LvalueReference ||
+        x->kind == Type::Kind::RvalueReference)
         x = &type_table[x->operand.unqualified()];
     switch (x->kind) {
-    case type::Kind::Pointer:
-    case type::Kind::Array:
-    case type::Kind::Function:
-    case type::Kind::PointerToMember:
+    case Type::Kind::Pointer:
+    case Type::Kind::Array:
+    case Type::Kind::Function:
+    case Type::Kind::PointerToMember:
         return false;
     default:
         return true;
@@ -478,7 +478,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     else if (!d.has_unsupported && d.result == AnalysisResult::NotParsed)
         cause = EntityDetails::HeldCause::NotParsed;
     for (size_t i = held_before; i < held_pending.size(); i++) {
-        entity &held = entity_table[held_pending[i]];
+        Entity &held = entity_table[held_pending[i]];
         if (d.has_unsupported && !held.details().held_because)
             entity_table.set(held, &EntityDetails::held_because,
                              unsupported[unsupported_before].subclause);
@@ -493,7 +493,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     }
     held_pending.resize(held_before);
     for (size_t i = scopes_before; i < unknown_scopes_pending.size(); i++) {
-        entity &scope = entity_table[unknown_scopes_pending[i]];
+        Entity &scope = entity_table[unknown_scopes_pending[i]];
         if (d.has_unsupported && !scope.details().unknown_because)
             entity_table.set(scope, &EntityDetails::unknown_because,
                              unsupported[unsupported_before].subclause);
@@ -706,13 +706,13 @@ void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
 {
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         EntityIndex p = template_parameter_entities[ft.first_parameter + i];
-        const entity &x = entity_table[p];
+        const Entity &x = entity_table[p];
         TemplateArgument a;
-        if (x.kind == entity::Kind::TemplateEntity) {
+        if (x.kind == Entity::Kind::TemplateEntity) {
             a.kind = TemplateArgument::KindT::TemplateName;
             a.template_entity = p;
             a.value = i;
-        } else if (x.kind == entity::Kind::TypedefName) {
+        } else if (x.kind == Entity::Kind::TypedefName) {
             a.type = x.type;
         } else {
             /* a non-type parameter: its position */

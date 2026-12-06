@@ -115,7 +115,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     bool in_default =
         !function_state.active && default_argument_function &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
-            entity::Kind::ClassType;
+            Entity::Kind::ClassType;
     /* (an aggregate's default member initializer: the class's scope,
        member_default_in_aggregate) */
     bool in_member_default =
@@ -224,10 +224,10 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     if (!in_default && function_state.active && default_argument_function &&
         !current_lambda() &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
-            entity::Kind::ClassType) {
+            Entity::Kind::ClassType) {
         EntityIndex outermost = current_scope;
         while (outermost &&
-               entity_table[outermost].kind == entity::Kind::BlockScope)
+               entity_table[outermost].kind == Entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
         in_default_call =
             outermost &&
@@ -259,7 +259,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    EntityIndex c = entity_table.make(entity::Kind::ClassType, 0, scope);
+    EntityIndex c = entity_table.make(Entity::Kind::ClassType, 0, scope);
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
@@ -269,7 +269,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                          &EntityDetails::default_argument_definition,
                          default_argument_closure_context(scope));
     entity_table[c].type = QualifiedType::make(
-        type_table.of_entity(type::Kind::ClassType, c), cv_none);
+        type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
     if (!function_state.active && deducing_variable &&
@@ -286,7 +286,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     AnalysisResult r = lambda_introducer(n.lambda_introducer(), l);
     if (r != AnalysisResult::WellFormed) {
         lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity::Kind::None;
+        entity_table[c].kind = Entity::Kind::None;
         note_held(c);
         return r;
     }
@@ -327,7 +327,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     if (r != AnalysisResult::WellFormed) {
         if (lambda_captures.size() > l.first_capture)
             lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity::Kind::None;
+        entity_table[c].kind = Entity::Kind::None;
         note_held(c);
         return r;
     }
@@ -343,7 +343,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        ([class.mfct.non-static]) if and only if the lambda-expression's
        parameter-declaration-clause is not followed by mutable." */
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LEFT_PARENTHESIS);
-    EntityIndex f = entity_table.make(entity::Kind::Function, call_name, c);
+    EntityIndex f = entity_table.make(Entity::Kind::Function, call_name, c);
     entity_table[f].type = type;
     entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
@@ -364,7 +364,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     l.call = f;
     r = lambda_default_arguments(n, f, parameters);
     if (r != AnalysisResult::WellFormed) {
-        entity_table[c].kind = entity::Kind::None;
+        entity_table[c].kind = Entity::Kind::None;
         note_held(c);
         lambda_captures.resize(l.first_capture);
         return r;
@@ -375,7 +375,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     if (r == AnalysisResult::WellFormed)
         r = closure_class(c, n, has_capture);
     if (r != AnalysisResult::WellFormed) {
-        entity_table[c].kind = entity::Kind::None;
+        entity_table[c].kind = Entity::Kind::None;
         note_held(c);
         entity_table.set(entity_table[c], &EntityDetails::size, 0);
         return r;
@@ -434,17 +434,17 @@ AnalysisResult SemanticAnalysis::lambda_default_arguments(
                 lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
             if (!found.entity)
                 continue;
-            const entity &x = entity_table[found.entity];
+            const Entity &x = entity_table[found.entity];
             /* [expr.const]: an immediate invocation in it is checked
                where it is used, which analysis does not follow */
             if (x.immediate)
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming an immediate function");
-            if ((x.kind == entity::Kind::Variable ||
-                 x.kind == entity::Kind::StructuredBinding) &&
+            if ((x.kind == Entity::Kind::Variable ||
+                 x.kind == Entity::Kind::StructuredBinding) &&
                 !is_namespace(x.enclosing) &&
-                entity_table[x.enclosing].kind != entity::Kind::ClassType)
+                entity_table[x.enclosing].kind != Entity::Kind::ClassType)
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming a local variable");
@@ -457,7 +457,7 @@ AnalysisResult SemanticAnalysis::lambda_default_arguments(
     function_parameters.clear();
     for (const ParameterMeaning &p : list)
         function_parameters.append(p);
-    AnalysisResult r = default_arguments(n, f, entity::Kind::Function, true);
+    AnalysisResult r = default_arguments(n, f, Entity::Kind::Function, true);
     function_parameters = static_cast<OwnedArray<ParameterMeaning> &&>(saved);
     return r;
 }
@@ -488,7 +488,7 @@ bool SemanticAnalysis::names_init_capture(SyntaxElement part,
    effect on the closure type */
 AnalysisResult SemanticAnalysis::lambda_gnu_attributes(SyntaxRef part)
 {
-    gnu_attributes g;
+    GnuAttributeSet g;
     AnalysisResult a = gnu_attribute_specifier(part, g);
     if (a != AnalysisResult::WellFormed)
         return a;
@@ -967,7 +967,7 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
     LambdaContext l;
     l.at = n;
     l.closure = entity_table[current_scope].enclosing;
-    while (entity_table[l.closure].kind != entity::Kind::ClassType)
+    while (entity_table[l.closure].kind != Entity::Kind::ClassType)
         l.closure = entity_table[l.closure].enclosing;
     l.call = specialization;
     l.first_capture = static_cast<uint32_t>(lambda_captures.size());

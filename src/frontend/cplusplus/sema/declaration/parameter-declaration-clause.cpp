@@ -65,7 +65,7 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     while (n[lead].is_node()) {
         auto c = n[lead];
         if (c.gnu_attribute_specifier()) {
-            gnu_attributes g;
+            GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
             if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
                 g.section || g.abi_tag)
@@ -180,8 +180,8 @@ AnalysisResult
 SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
                                                 bool member)
 {
-    const struct type &f = type_table[type.unqualified()];
-    if (f.kind != type::Kind::Function ||
+    const struct Type &f = type_table[type.unqualified()];
+    if (f.kind != Type::Kind::Function ||
         (!f.function_cv && f.function_ref == RefQualifier::None))
         return AnalysisResult::WellFormed;
     if (member)
@@ -210,8 +210,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
 {
     /* [dcl.fct]/11: "Functions shall not have a return type of type array or
        function" */
-    type::Kind returned = type_table[type.unqualified()].kind;
-    if (returned == type::Kind::Array || returned == type::Kind::Function) {
+    Type::Kind returned = type_table[type.unqualified()].kind;
+    if (returned == Type::Kind::Array || returned == Type::Kind::Function) {
         /* a qualified function type is the more specific rule's */
         VTRY(r, misplaced_function_qualifiers(parameters, type, false));
         return ill_formed(parameters,
@@ -481,16 +481,16 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack form that is not expanded");
-                const struct type &element = type_table[t.unqualified()];
-                if ((element.kind == type::Kind::Fundamental &&
+                const struct Type &element = type_table[t.unqualified()];
+                if ((element.kind == Type::Kind::Fundamental &&
                      element.fundamental == FundamentalType::void_))
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack expanding to void");
-                if (element.kind == type::Kind::Array)
+                if (element.kind == Type::Kind::Array)
                     t = QualifiedType::make(
                         type_table.pointer_to(element.operand), cv_none);
-                else if (element.kind == type::Kind::Function)
+                else if (element.kind == Type::Kind::Function)
                     t = QualifiedType::make(type_table.pointer_to(t), cv_none);
                 list.append(QualifiedType::make(t.unqualified(), cv_none));
                 ParameterMeaning parameter;
@@ -533,8 +533,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "an explicit object parameter shall not "
                                   "have a default argument",
                                   "dcl.fct.default");
-            const struct type &object = type_table[t.unqualified()];
-            if (object.kind == type::Kind::Fundamental &&
+            const struct Type &object = type_table[t.unqualified()];
+            if (object.kind == Type::Kind::Fundamental &&
                 object.fundamental == FundamentalType::void_)
                 return ill_formed(declarations2[k],
                                   "an explicit object parameter shall not "
@@ -567,8 +567,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     QualifiedType::make(t.unqualified(), cv_none)),
                 cv_none);
         }
-        const struct type &record = type_table[t.unqualified()];
-        bool is_void = record.kind == type::Kind::Fundamental &&
+        const struct Type &record = type_table[t.unqualified()];
+        bool is_void = record.kind == Type::Kind::Fundamental &&
                        record.fundamental == FundamentalType::void_;
         if (is_void) {
             /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
@@ -600,10 +600,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
         }
-        if (record.kind == type::Kind::Array)
+        if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
                                     cv_none);
-        else if (record.kind == type::Kind::Function)
+        else if (record.kind == Type::Kind::Function)
             t = QualifiedType::make(type_table.pointer_to(t), cv_none);
         if (has_variable_bound(t))
             return not_supported_because(
@@ -779,24 +779,24 @@ SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
         VTRY_VALUE(type, type_id(c));
         types.append(type.unqualified().index());
         QualifiedType base = type;
-        const struct type *t = &type_table[base.unqualified()];
+        const struct Type *t = &type_table[base.unqualified()];
         bool through = false;
-        if (t->kind == type::Kind::Pointer ||
-            t->kind == type::Kind::LvalueReference) {
+        if (t->kind == Type::Kind::Pointer ||
+            t->kind == Type::Kind::LvalueReference) {
             through = true;
             base = t->operand;
             t = &type_table[base.unqualified()];
         }
-        if (t->kind == type::Kind::Fundamental &&
+        if (t->kind == Type::Kind::Fundamental &&
             (t->fundamental != FundamentalType::void_ || through))
             continue;
-        if (t->kind == type::Kind::Enumeration ||
-            t->kind == type::Kind::PointerToMember ||
-            t->kind == type::Kind::TemplateParameter ||
-            t->kind == type::Kind::Dependent)
+        if (t->kind == Type::Kind::Enumeration ||
+            t->kind == Type::Kind::PointerToMember ||
+            t->kind == Type::Kind::TemplateParameter ||
+            t->kind == Type::Kind::Dependent)
             continue;
-        if (t->kind == type::Kind::ClassType &&
-            entity_table[t->entity].kind == entity::Kind::ClassType &&
+        if (t->kind == Type::Kind::ClassType &&
+            entity_table[t->entity].kind == Entity::Kind::ClassType &&
             (member || size_of_type(base)))
             continue;
         return not_supported_because(
@@ -977,7 +977,7 @@ bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
                                                QualifiedType &type) const
 {
     EntityIndex e = lookup(invented_parameter_name(seq));
-    if (!e || entity_table[e].kind != entity::Kind::TypedefName)
+    if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
         return false;
     type = entity_table[e].type;
     return true;

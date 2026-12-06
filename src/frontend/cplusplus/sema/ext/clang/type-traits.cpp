@@ -129,14 +129,14 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         type = QualifiedType::make(
             dependent_type(type_transformations,
                            type_transformations_by_operand,
-                           entity::Kind::TypeTransformation, name, operand),
+                           Entity::Kind::TypeTransformation, name, operand),
             cv_none);
         return AnalysisResult::WellFormed;
     }
-    const struct type *k = &type_table[t.unqualified()];
-    bool reference = k->kind == type::Kind::LvalueReference ||
-                     k->kind == type::Kind::RvalueReference;
-    bool is_void = k->kind == type::Kind::Fundamental &&
+    const struct Type *k = &type_table[t.unqualified()];
+    bool reference = k->kind == Type::Kind::LvalueReference ||
+                     k->kind == Type::Kind::RvalueReference;
+    bool is_void = k->kind == Type::Kind::Fundamental &&
                    k->fundamental == FundamentalType::void_;
     /* [basic.type.qualifier]/3: "An array type whose elements are
        cv-qualified is also considered to have the same cv-qualifications
@@ -144,8 +144,8 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
        elements (std::remove_const_t<const char[2]> is char[2]) */
     auto strip = [&](auto &self, QualifiedType q,
                      Qualifiers removed) -> QualifiedType {
-        const struct type &a = type_table[q.unqualified()];
-        if (a.kind == type::Kind::Array && !a.entity && !a.variable_bound) {
+        const struct Type &a = type_table[q.unqualified()];
+        if (a.kind == Type::Kind::Array && !a.entity && !a.variable_bound) {
             QualifiedType element = self(self, a.operand, removed);
             if (element == a.operand)
                 return q;
@@ -183,17 +183,17 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         break;
     case Transformation::RemovePointer:
         type = t;
-        if (k->kind == type::Kind::Pointer)
+        if (k->kind == Type::Kind::Pointer)
             type = k->operand;
         break;
     case Transformation::RemoveExtent:
         type = t;
-        if (k->kind == type::Kind::Array)
+        if (k->kind == Type::Kind::Array)
             type = k->operand;
         break;
     case Transformation::RemoveAllExtents:
         type = t;
-        while (type_table[type.unqualified()].kind == type::Kind::Array)
+        while (type_table[type.unqualified()].kind == Type::Kind::Array)
             type = type_table[type.unqualified()].operand;
         break;
     case Transformation::AddPointer:
@@ -230,7 +230,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         /* [meta.trans.other] underlying_type: "the underlying type of T"
            ([dcl.enum]/5, /7), cv-unqualified; "Mandates: T is a complete
            enumeration type" (clang: an error otherwise) */
-        if (k->kind != type::Kind::Enumeration)
+        if (k->kind != Type::Kind::Enumeration)
             return ill_formed(n,
                               "the operand of __underlying_type is an "
                               "enumeration type",
@@ -270,7 +270,7 @@ namespace
 {
 
 /* an array type T[0] ([ext:gnu_zero_length_array]) */
-bool zero_length_array(const type &a)
+bool zero_length_array(const Type &a)
 {
     return a.bound_known && a.bound == 0 && !a.entity && !a.variable_bound;
 }
@@ -278,8 +278,8 @@ bool zero_length_array(const type &a)
 
 bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
 {
-    const struct type *record = &type_table[t.unqualified()];
-    type::Kind kind = record->kind;
+    const struct Type *record = &type_table[t.unqualified()];
+    Type::Kind kind = record->kind;
     FundamentalType f = fundamental_of(t);
     /* [ext:clang_type_traits] __is_bitwise_cloneable: whether an object
        may be copied by its bytes (clang's isBitwiseCloneableType): every
@@ -287,13 +287,13 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        AddressSanitizer may pad a class's members (not followed) */
     if (which == static_cast<int>(UnaryTraitKind::is_bitwise_cloneable)) {
         QualifiedType e = t;
-        while (type_table[e.unqualified()].kind == type::Kind::Array)
+        while (type_table[e.unqualified()].kind == Type::Kind::Array)
             e = type_table[e.unqualified()].operand;
-        if (type_table[e.unqualified()].kind == type::Kind::ClassType &&
+        if (type_table[e.unqualified()].kind == Type::Kind::ClassType &&
             tokens.files.behavior.address_field_padding)
             return false;
         value =
-            !(kind == type::Kind::Fundamental && f == FundamentalType::void_);
+            !(kind == Type::Kind::Fundamental && f == FundamentalType::void_);
         return true;
     }
     /* [ext:clang_type_traits] the class-property traits of _Atomic(T)
@@ -301,7 +301,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        destructible and literal and nothing else; a complex type is as a
        scalar, but an aggregate, and without unique object
        representations */
-    if ((kind == type::Kind::Atomic || kind == type::Kind::Complex) &&
+    if ((kind == Type::Kind::Atomic || kind == Type::Kind::Complex) &&
         which >= static_cast<int>(UnaryTraitKind::is_abstract) &&
         which != static_cast<int>(UnaryTraitKind::is_complete_type) &&
         which != static_cast<int>(UnaryTraitKind::is_implicit_lifetime)) {
@@ -322,29 +322,29 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
                       w <= UnaryTraitKind::has_nothrow_move_assign);
         if (!known)
             return false;
-        if (kind == type::Kind::Atomic)
+        if (kind == Type::Kind::Atomic)
             value = scalar_like;
         else
             value = !complex_false;
         return true;
     }
-    if (kind == type::Kind::Atomic || kind == type::Kind::Complex ||
-        kind == type::Kind::None || kind == type::Kind::Placeholder ||
-        kind == type::Kind::PackExpansion ||
-        kind == type::Kind::TemplateParameter ||
-        kind == type::Kind::Dependent ||
+    if (kind == Type::Kind::Atomic || kind == Type::Kind::Complex ||
+        kind == Type::Kind::None || kind == Type::Kind::Placeholder ||
+        kind == Type::Kind::PackExpansion ||
+        kind == Type::Kind::TemplateParameter ||
+        kind == Type::Kind::Dependent ||
         f == FundamentalType::builtin_va_list ||
         f == FundamentalType::builtin_va_list_tag)
         return false;
     bool is_void =
-        kind == type::Kind::Fundamental && f == FundamentalType::void_;
-    bool reference = kind == type::Kind::LvalueReference ||
-                     kind == type::Kind::RvalueReference;
+        kind == Type::Kind::Fundamental && f == FundamentalType::void_;
+    bool reference = kind == Type::Kind::LvalueReference ||
+                     kind == Type::Kind::RvalueReference;
     bool is_union =
-        kind == type::Kind::ClassType && entity_table[record->entity].union_;
-    bool member_pointer = kind == type::Kind::PointerToMember;
+        kind == Type::Kind::ClassType && entity_table[record->entity].union_;
+    bool member_pointer = kind == Type::Kind::PointerToMember;
     /* [basic.fundamental]/15: void, std::nullptr_t, the arithmetic types */
-    bool fundamental = kind == type::Kind::Fundamental;
+    bool fundamental = kind == Type::Kind::Fundamental;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool answer = false;
     switch (static_cast<UnaryTraitKind>(which)) {
@@ -365,16 +365,16 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        enumeration is not followed */
     case UnaryTraitKind::is_complete_type: {
         QualifiedType e = t;
-        while (type_table[e.unqualified()].kind == type::Kind::Array) {
+        while (type_table[e.unqualified()].kind == Type::Kind::Array) {
             if (!type_table[e.unqualified()].bound_known)
                 break;
             e = type_table[e.unqualified()].operand;
         }
-        const struct type &ek = type_table[e.unqualified()];
-        if (ek.kind == type::Kind::Enumeration)
+        const struct Type &ek = type_table[e.unqualified()];
+        if (ek.kind == Type::Kind::Enumeration)
             return false;
-        answer = !is_void && ek.kind != type::Kind::Array;
-        if (ek.kind == type::Kind::ClassType) {
+        answer = !is_void && ek.kind != Type::Kind::Array;
+        if (ek.kind == Type::Kind::ClassType) {
             require_complete(ek.entity);
             answer = entity_table[ek.entity].details().size != 0;
         }
@@ -384,38 +384,38 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        no array of [dcl.array]/1 (its bound is greater than zero); a bound
        that is a template-parameter's (entity) is not 0 */
     case UnaryTraitKind::is_array:
-        answer = kind == type::Kind::Array && !zero_length_array(*record);
+        answer = kind == Type::Kind::Array && !zero_length_array(*record);
         break;
     case UnaryTraitKind::is_bounded_array:
-        answer = kind == type::Kind::Array && record->bound_known &&
+        answer = kind == Type::Kind::Array && record->bound_known &&
                  !zero_length_array(*record);
         break;
     case UnaryTraitKind::is_unbounded_array:
-        answer = kind == type::Kind::Array && !record->bound_known;
+        answer = kind == Type::Kind::Array && !record->bound_known;
         break;
     case UnaryTraitKind::is_pointer:
-        answer = kind == type::Kind::Pointer;
+        answer = kind == Type::Kind::Pointer;
         break;
     case UnaryTraitKind::is_lvalue_reference:
-        answer = kind == type::Kind::LvalueReference;
+        answer = kind == Type::Kind::LvalueReference;
         break;
     case UnaryTraitKind::is_rvalue_reference:
-        answer = kind == type::Kind::RvalueReference;
+        answer = kind == Type::Kind::RvalueReference;
         break;
     case UnaryTraitKind::is_reference:
         answer = reference;
         break;
     case UnaryTraitKind::is_function:
-        answer = kind == type::Kind::Function;
+        answer = kind == Type::Kind::Function;
         break;
     case UnaryTraitKind::is_enum:
-        answer = kind == type::Kind::Enumeration;
+        answer = kind == Type::Kind::Enumeration;
         break;
     case UnaryTraitKind::is_scoped_enum:
         answer = scoped_enumeration(t);
         break;
     case UnaryTraitKind::is_class:
-        answer = kind == type::Kind::ClassType && !is_union;
+        answer = kind == Type::Kind::ClassType && !is_union;
         break;
     case UnaryTraitKind::is_union:
         answer = is_union;
@@ -437,8 +437,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        cv-qualified versions of these types are collectively called scalar
        types." */
     case UnaryTraitKind::is_scalar:
-        answer = is_arithmetic(t) || kind == type::Kind::Enumeration ||
-                 kind == type::Kind::Pointer || member_pointer ||
+        answer = is_arithmetic(t) || kind == Type::Kind::Enumeration ||
+                 kind == Type::Kind::Pointer || member_pointer ||
                  f == FundamentalType::std_nullptr_t;
         break;
     /* [basic.compound]/1 */
@@ -449,7 +449,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        cv-qualified) type that is not a function type, not a reference
        type, and not cv void." */
     case UnaryTraitKind::is_object:
-        answer = kind != type::Kind::Function && !reference && !is_void;
+        answer = kind != Type::Kind::Function && !reference && !is_void;
         break;
     /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
     case UnaryTraitKind::is_const:
@@ -509,12 +509,12 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     case UnaryTraitKind::is_bitwise_cloneable:
         return false;
     case UnaryTraitKind::is_implicit_lifetime: {
-        if (kind == type::Kind::Array) {
+        if (kind == Type::Kind::Array) {
             answer = true;
             break;
         }
-        if (kind != type::Kind::ClassType) {
-            answer = !is_void && !reference && kind != type::Kind::Function;
+        if (kind != Type::Kind::ClassType) {
+            answer = !is_void && !reference && kind != Type::Kind::Function;
             break;
         }
         auto ask = [&](UnaryTraitKind k, bool &a) {
@@ -554,7 +554,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     /* [meta.unary.prop.query] rank: the number of dimensions */
     case UnaryTraitKind::array_rank:
         value = 0;
-        while (type_table[t.unqualified()].kind == type::Kind::Array) {
+        while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             t = type_table[t.unqualified()].operand;
             value++;
         }
@@ -615,30 +615,30 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
                                          QualifiedType to, bool &known)
 {
     known = true;
-    const struct type f = type_table[from.unqualified()];
-    const struct type t = type_table[to.unqualified()];
-    bool from_void = f.kind == type::Kind::Fundamental &&
+    const struct Type f = type_table[from.unqualified()];
+    const struct Type t = type_table[to.unqualified()];
+    bool from_void = f.kind == Type::Kind::Fundamental &&
                      f.fundamental == FundamentalType::void_;
-    bool to_void = t.kind == type::Kind::Fundamental &&
+    bool to_void = t.kind == Type::Kind::Fundamental &&
                    t.fundamental == FundamentalType::void_;
     if (from_void || to_void)
         return from_void && to_void;
-    if (t.kind == type::Kind::Array || t.kind == type::Kind::Function)
+    if (t.kind == Type::Kind::Array || t.kind == Type::Kind::Function)
         return false;
     if (abstract_class(to))
         return false;
     ExpressionMeaning value;
     value.type = from;
     value.category = ValueCategory::Xvalue;
-    if (f.kind == type::Kind::Function)
+    if (f.kind == Type::Kind::Function)
         value.category = ValueCategory::Lvalue;
     /* a reference From: declval<From&>() is an lvalue, From&& an xvalue */
-    if (f.kind == type::Kind::LvalueReference ||
-        f.kind == type::Kind::RvalueReference) {
+    if (f.kind == Type::Kind::LvalueReference ||
+        f.kind == Type::Kind::RvalueReference) {
         value.type = f.operand;
         value.category = ValueCategory::Lvalue;
-        if (f.kind == type::Kind::RvalueReference &&
-            type_table[f.operand.unqualified()].kind != type::Kind::Function)
+        if (f.kind == Type::Kind::RvalueReference &&
+            type_table[f.operand.unqualified()].kind != Type::Kind::Function)
             value.category = ValueCategory::Xvalue;
     }
     ConversionSequence s = implicit_conversion_sequence(value, to, true);
@@ -668,7 +668,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     /* [stmt.return]/3: the returned object's destructor is potentially
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
-    if (t.kind == type::Kind::ClassType) {
+    if (t.kind == Type::Kind::ClassType) {
         EntityIndex d = entity_table[t.entity].details().destructor;
         if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
@@ -676,8 +676,8 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     }
     /* [dcl.init]/17.6.2: an object of the class or of a class derived from
        it is copied by the class's constructors */
-    if (!s.function && t.kind == type::Kind::ClassType &&
-        type_table[value.type.unqualified()].kind == type::Kind::ClassType &&
+    if (!s.function && t.kind == Type::Kind::ClassType &&
+        type_table[value.type.unqualified()].kind == Type::Kind::ClassType &&
         same_or_derived_class(value, t.entity)) {
         /* [dcl.init]/17.6.2: copy-initialization from the class's own type
            considers all its constructors, [temp.mem]/1: the specializations
@@ -722,18 +722,18 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
     bool destructible = kind == UnaryTraitKind::is_trivially_destructible ||
                         kind == UnaryTraitKind::is_destructible ||
                         kind == UnaryTraitKind::is_nothrow_destructible;
-    const struct type &outer = type_table[t.unqualified()];
-    if (outer.kind == type::Kind::Array) {
+    const struct Type &outer = type_table[t.unqualified()];
+    if (outer.kind == Type::Kind::Array) {
         if (looks_past_array)
             return false;
         if (destructible && !outer.bound_known)
             return false;
     }
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == type::Kind::Array)
+    while (type_table[e.unqualified()].kind == Type::Kind::Array)
         e = type_table[e.unqualified()].operand;
-    const struct type &ek = type_table[e.unqualified()];
-    if (ek.kind != type::Kind::ClassType)
+    const struct Type &ek = type_table[e.unqualified()];
+    if (ek.kind != Type::Kind::ClassType)
         return false;
     complete_for_trait(ek.entity);
     const auto &c = entity_table[ek.entity];
@@ -774,13 +774,13 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     default:
         return false;
     }
-    const struct type &outer = type_table[t.unqualified()];
+    const struct Type &outer = type_table[t.unqualified()];
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == type::Kind::Array)
+    while (type_table[e.unqualified()].kind == Type::Kind::Array)
         e = type_table[e.unqualified()].operand;
-    const struct type &ek = type_table[e.unqualified()];
-    if (ek.kind != type::Kind::ClassType ||
-        entity_table[ek.entity].kind != entity::Kind::ClassType)
+    const struct Type &ek = type_table[e.unqualified()];
+    if (ek.kind != Type::Kind::ClassType ||
+        entity_table[ek.entity].kind != Entity::Kind::ClassType)
         return false;
     bool destructible = kind == UnaryTraitKind::is_destructible ||
                         kind == UnaryTraitKind::is_nothrow_destructible ||
@@ -788,34 +788,34 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     /* of an array the answer is the array's, whatever its element: the
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
-    if (outer.kind != type::Kind::Array || (destructible && outer.bound_known))
+    if (outer.kind != Type::Kind::Array || (destructible && outer.bound_known))
         complete_for_trait(ek.entity);
-    const entity &c = entity_table[ek.entity];
-    if (outer.kind != type::Kind::Array && (c.defined || c.details().size))
+    const Entity &c = entity_table[ek.entity];
+    if (outer.kind != Type::Kind::Array && (c.defined || c.details().size))
         return false;
     switch (kind) {
     case UnaryTraitKind::is_empty:
     case UnaryTraitKind::is_polymorphic:
     case UnaryTraitKind::is_abstract:
-        if (outer.kind != type::Kind::Array && !c.union_)
+        if (outer.kind != Type::Kind::Array && !c.union_)
             return false;
         value = 0;
         return true;
     case UnaryTraitKind::is_final:
-        if (outer.kind != type::Kind::Array)
+        if (outer.kind != Type::Kind::Array)
             return false;
         value = 0;
         return true;
     case UnaryTraitKind::is_aggregate:
     case UnaryTraitKind::is_implicit_lifetime:
-        if (outer.kind != type::Kind::Array)
+        if (outer.kind != Type::Kind::Array)
             return false;
         value = 1;
         return true;
     case UnaryTraitKind::is_destructible:
     case UnaryTraitKind::is_nothrow_destructible:
     case UnaryTraitKind::is_trivially_destructible:
-        if (outer.kind != type::Kind::Array || outer.bound_known)
+        if (outer.kind != Type::Kind::Array || outer.bound_known)
             return false;
         value = 0;
         return true;
@@ -977,8 +977,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         uint64_t extent = 0;
         QualifiedType k = t;
         for (__int128 i = 0;; i++) {
-            const struct type &at = type_table[k.unqualified()];
-            if (at.kind != type::Kind::Array)
+            const struct Type &at = type_table[k.unqualified()];
+            if (at.kind != Type::Kind::Array)
                 break;
             if (i == dimension) {
                 if (at.bound_known)
@@ -1026,8 +1026,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "__can_pass_in_regs of a dependent type");
-        const struct type &k = type_table[t.unqualified()];
-        if (k.kind != type::Kind::ClassType || t.cv())
+        const struct Type &k = type_table[t.unqualified()];
+        if (k.kind != Type::Kind::ClassType || t.cv())
             return ill_formed(n,
                               "__can_pass_in_regs of a type that is not an "
                               "unqualified class type",
@@ -1109,8 +1109,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                     "analysis does not form");
             bool throwing = false;
             VTRY(r_throw, potentially_throwing(n, made.node, throwing));
-            const struct type &to = type_table[u.unqualified()];
-            if (!throwing && to.kind == type::Kind::ClassType) {
+            const struct Type &to = type_table[u.unqualified()];
+            if (!throwing && to.kind == Type::Kind::ClassType) {
                 /* [impl.clang] the converted object is destroyed in the
                    expression clang asks about: a destructor that may throw
                    makes it false */
@@ -1121,9 +1121,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    class is converted to a temporary of To, which To's
                    copy or move constructor then initializes the object
                    from (P0135R1 made it the result object) */
-                const struct type &from =
+                const struct Type &from =
                     type_table[referenced_type(t).unqualified()];
-                bool same_class = from.kind == type::Kind::ClassType &&
+                bool same_class = from.kind == Type::Kind::ClassType &&
                                   same_or_derived_class(value, to.entity);
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
@@ -1149,24 +1149,24 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
 /* whether t, without a reference, is a class type */
 bool SemanticAnalysis::class_or_referenced_class(QualifiedType t) const
 {
-    const struct type *k = &type_table[t.unqualified()];
-    if (k->kind == type::Kind::LvalueReference ||
-        k->kind == type::Kind::RvalueReference)
+    const struct Type *k = &type_table[t.unqualified()];
+    if (k->kind == Type::Kind::LvalueReference ||
+        k->kind == Type::Kind::RvalueReference)
         k = &type_table[k->operand.unqualified()];
-    return k->kind == type::Kind::ClassType;
+    return k->kind == Type::Kind::ClassType;
 }
 
 /* [meta.trans.other] decay_t<T>: the type of a T passed by value */
 QualifiedType SemanticAnalysis::decayed(QualifiedType t)
 {
-    const struct type *k = &type_table[t.unqualified()];
-    if (k->kind == type::Kind::LvalueReference ||
-        k->kind == type::Kind::RvalueReference)
+    const struct Type *k = &type_table[t.unqualified()];
+    if (k->kind == Type::Kind::LvalueReference ||
+        k->kind == Type::Kind::RvalueReference)
         t = k->operand;
     k = &type_table[t.unqualified()];
-    if (k->kind == type::Kind::Array)
+    if (k->kind == Type::Kind::Array)
         return QualifiedType::make(type_table.pointer_to(k->operand), cv_none);
-    if (k->kind == type::Kind::Function)
+    if (k->kind == Type::Kind::Function)
         return QualifiedType::make(type_table.pointer_to(t), cv_none);
     return QualifiedType::make(t.unqualified(), cv_none);
 }
@@ -1548,7 +1548,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            entity_table[length].kind == entity::Kind::None) {
+            entity_table[length].kind == Entity::Kind::None) {
             WrittenBinding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1735,22 +1735,22 @@ SemanticAnalysis::common_type_pair(SyntaxRef id, EntityIndex base,
 ExpressionMeaning SemanticAnalysis::declval_meaning(QualifiedType given)
 {
     QualifiedType t = given;
-    const struct type &k = type_table[t.unqualified()];
+    const struct Type &k = type_table[t.unqualified()];
     ValueCategory c = ValueCategory::Xvalue;
-    if (k.kind == type::Kind::LvalueReference) {
+    if (k.kind == Type::Kind::LvalueReference) {
         t = k.operand;
         c = ValueCategory::Lvalue;
-    } else if (k.kind == type::Kind::RvalueReference) {
+    } else if (k.kind == Type::Kind::RvalueReference) {
         t = k.operand;
     }
-    if (type_table[t.unqualified()].kind == type::Kind::Function)
+    if (type_table[t.unqualified()].kind == Type::Kind::Function)
         c = ValueCategory::Lvalue;
     if (fundamental_of(t) == FundamentalType::void_)
         c = ValueCategory::Prvalue;
     ExpressionMeaning e;
     e.type = t;
     e.category = c;
-    e.evaluation = constness::NotConstant;
+    e.evaluation = Constness::NotConstant;
     return e;
 }
 
@@ -1777,7 +1777,7 @@ AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
     ExpressionMeaning condition;
     condition.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::bool_), cv_none);
-    condition.evaluation = constness::Constant;
+    condition.evaluation = Constness::Constant;
     ExpressionMeaning m;
     SubstitutionMark mark = mark_substitution();
     substituting++;
@@ -1829,7 +1829,7 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
     OwnedArray<TemplateArgument> arguments;
     for (uint32_t i = 0; i < fixed; i++) {
         if (entity_table[template_parameter_entities[ft.first_parameter + i]]
-                .kind != entity::Kind::TypedefName)
+                .kind != Entity::Kind::TypedefName)
             return not_supported_because(id, "ext.clang",
                                          "a builtin template result for a "
                                          "template with a non-type parameter");
@@ -1840,7 +1840,7 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
     if (pack) {
         if (entity_table[template_parameter_entities[ft.first_parameter +
                                                      fixed]]
-                .kind != entity::Kind::TypedefName)
+                .kind != Entity::Kind::TypedefName)
             return not_supported_because(
                 id, "ext.clang",
                 "a builtin template result for a template with a non-type "
@@ -1892,9 +1892,9 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
     unsigned side = 1;
     if (to_signed)
         side = 0;
-    const struct type &k = type_table[t.unqualified()];
+    const struct Type &k = type_table[t.unqualified()];
     FundamentalType f = FundamentalType::none;
-    if (k.kind == type::Kind::Fundamental)
+    if (k.kind == Type::Kind::Fundamental)
         f = k.fundamental;
     if (f == FundamentalType::char_) {
         type =
@@ -1907,7 +1907,7 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
             return AnalysisResult::WellFormed;
         }
     bool by_size =
-        k.kind == type::Kind::Enumeration || f == FundamentalType::wchar_t_ ||
+        k.kind == Type::Kind::Enumeration || f == FundamentalType::wchar_t_ ||
         f == FundamentalType::char8_t_ || f == FundamentalType::char16_t_ ||
         f == FundamentalType::char32_t_;
     if (!by_size) {

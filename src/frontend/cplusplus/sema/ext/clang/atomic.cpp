@@ -38,10 +38,10 @@ AnalysisResult SemanticAnalysis::clang_atomic_type(SyntaxRef n,
                                                    QualifiedType &type)
 {
     VTRY_VALUE(value, type_id(n[2]));
-    type::Kind k = type_table[value.unqualified()].kind;
-    if (value.cv() || k == type::Kind::Array || k == type::Kind::Function ||
-        k == type::Kind::Atomic || k == type::Kind::LvalueReference ||
-        k == type::Kind::RvalueReference)
+    Type::Kind k = type_table[value.unqualified()].kind;
+    if (value.cv() || k == Type::Kind::Array || k == Type::Kind::Function ||
+        k == Type::Kind::Atomic || k == Type::Kind::LvalueReference ||
+        k == Type::Kind::RvalueReference)
         return ill_formed(n,
                           "_Atomic cannot be applied to an array, function, "
                           "reference, atomic or qualified type",
@@ -56,13 +56,13 @@ AnalysisResult SemanticAnalysis::clang_atomic_type(SyntaxRef n,
 AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
                                                     QualifiedType value)
 {
-    const struct type &record = type_table[value.unqualified()];
+    const struct Type &record = type_table[value.unqualified()];
     /* (clang's rules for an atomic _BitInt, by its width, are not
        analysed) */
-    if (record.kind == type::Kind::BitInt)
+    if (record.kind == Type::Kind::BitInt)
         return not_supported_because(n, "ext.clang",
                                      "_Atomic of a _BitInt type");
-    if (record.kind != type::Kind::ClassType)
+    if (record.kind != Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
     bool known = true;
     bool copyable = class_trivially_copyable(record.entity, known);
@@ -85,11 +85,11 @@ AnalysisResult SemanticAnalysis::atomic_value_check(SyntaxRef n,
    not read or assigned implicitly. */
 TypeIndex SemanticAnalysis::atomic_class_value_type(QualifiedType t) const
 {
-    const struct type &atomic = type_table[t.unqualified()];
-    if (atomic.kind != type::Kind::Atomic)
+    const struct Type &atomic = type_table[t.unqualified()];
+    if (atomic.kind != Type::Kind::Atomic)
         return 0;
     QualifiedType value = atomic.operand;
-    if (type_table[value.unqualified()].kind != type::Kind::ClassType)
+    if (type_table[value.unqualified()].kind != Type::Kind::ClassType)
         return 0;
     uint64_t size = size_of_type(value);
     if (size != 1 && size != 2 && size != 4 && size != 8)
@@ -102,8 +102,8 @@ TypeIndex SemanticAnalysis::atomic_class_value_type(QualifiedType t) const
    front end calls the others "wide", through libatomic) */
 TypeIndex SemanticAnalysis::atomic_value_type(QualifiedType t) const
 {
-    const struct type &atomic = type_table[t.unqualified()];
-    if (atomic.kind != type::Kind::Atomic)
+    const struct Type &atomic = type_table[t.unqualified()];
+    if (atomic.kind != Type::Kind::Atomic)
         return 0;
     QualifiedType value = atomic.operand;
     /* (float and double too, which C's code generator loads, stores,

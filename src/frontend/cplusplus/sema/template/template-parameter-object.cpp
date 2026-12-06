@@ -24,18 +24,18 @@ bool SemanticAnalysis::structural_class(EntityIndex c) const
 {
     if (!require_complete(c))
         return false;
-    const entity &k = entity_table[c];
+    const Entity &k = entity_table[c];
     if (!k.defined || k.details().dynamic || k.details().virtual_base_count ||
         k.details().destructor ||
-        literal_type(k.type) == constness::NotConstant)
+        literal_type(k.type) == Constness::NotConstant)
         return false;
     for (EntityIndex base_index : bases_of(k)) {
-        const entity &b = entity_table[base_index];
+        const Entity &b = entity_table[base_index];
         if (b.access != Access::Public || !structural_member_type(b.type))
             return false;
     }
     for (EntityIndex member : members_of(k)) {
-        const entity &m = entity_table[member];
+        const Entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
         if (m.access != Access::Public || m.mutable_member ||
@@ -47,9 +47,9 @@ bool SemanticAnalysis::structural_class(EntityIndex c) const
 
 bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == type::Kind::Array)
+    while (type_table[t.unqualified()].kind == Type::Kind::Array)
         t = type_table[t.unqualified()].operand;
-    if (type_table[t.unqualified()].kind == type::Kind::ClassType)
+    if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
         return structural_class(type_table[t.unqualified()].entity);
     /* (a scalar type is structural: a floating member too, though a
        floating parameter has no rules yet) */
@@ -79,13 +79,13 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
             at, "temp.arg.nontype",
             "a class argument whose initialization is not kept");
     ConstantEvaluation state;
-    constness c = evaluate_object_initializer(state, type, value.node);
-    if (c == constness::NotConstant)
+    Constness c = evaluate_object_initializer(state, type, value.node);
+    if (c == Constness::NotConstant)
         return ill_formed(at,
                           "a template argument shall be a converted constant "
                           "expression of the type of the parameter",
                           "temp.arg.nontype");
-    if (c != constness::Constant || state.heap_live)
+    if (c != Constness::Constant || state.heap_live)
         return not_supported_because(
             at, "temp.arg.nontype",
             "a class argument the evaluator cannot evaluate");
@@ -117,15 +117,15 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                                         QualifiedType type,
                                         const ConstantValue &v, TokenIndex at)
 {
-    const struct type record = type_table[type.unqualified()];
+    const struct Type record = type_table[type.unqualified()];
     ExpressionMeaning m;
     m.type = QualifiedType::make(type.unqualified(), cv_none);
-    m.evaluation = constness::Constant;
-    if (record.kind == type::Kind::ClassType ||
-        record.kind == type::Kind::Array) {
+    m.evaluation = Constness::Constant;
+    if (record.kind == Type::Kind::ClassType ||
+        record.kind == Type::Kind::Array) {
         OwnedArray<uint32_t> items;
         EntityIndex active = 0;
-        if (record.kind == type::Kind::Array) {
+        if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return 0;
             for (uint32_t i = 0; i < v.count; i++) {
@@ -166,7 +166,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
-    if (record.kind == type::Kind::PointerToMember) {
+    if (record.kind == Type::Kind::PointerToMember) {
         if (v.kind != ConstantValue::Kind::MemberPointer)
             return 0;
         if (v.designator)
@@ -174,7 +174,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                                    v.designator.index());
         return expression_node(SemanticNode::Kind::constant, m, at);
     }
-    if (record.kind == type::Kind::Pointer) {
+    if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
             return 0;
         EntityIndex target = v.designator;
@@ -196,7 +196,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         ExpressionMeaning object;
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
-        object.evaluation = constness::Constant;
+        object.evaluation = Constness::Constant;
         object.node = expression_node(SemanticNode::Kind::entity, object, at,
                                       target.index());
         address_of_glvalue(at, object);
@@ -251,16 +251,16 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    EntityIndex e = entity_table.make(entity::Kind::Variable, 0, 0);
-    entity &x = entity_table[e];
+    EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, 0);
+    Entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;
     x.defined = true;
     x.definition = node;
-    x.linkage_of_name = entity::Linkage::External;
+    x.linkage_of_name = Entity::Linkage::External;
     if (type_without_external_linkage(type, true, true) ||
         names_internal_object(node))
-        x.linkage_of_name = entity::Linkage::Internal;
+        x.linkage_of_name = Entity::Linkage::Internal;
     entity_table.edit(x).template_parameter_object = true;
     parameter_objects.append(e);
     return e;
@@ -284,7 +284,7 @@ bool SemanticAnalysis::names_internal_object(uint32_t node) const
         x.kind != SemanticNode::Kind::member_pointer)
         return false;
     EntityIndex named = entity_index_in(x.a);
-    return entity_table[named].linkage_of_name == entity::Linkage::Internal ||
+    return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }
 
@@ -307,7 +307,7 @@ bool SemanticAnalysis::specialization_parameter_object(EntityIndex e,
     object = 0;
     if (a.kind != TemplateArgument::KindT::Value || a.template_entity ||
         !a.value ||
-        type_table[a.type.unqualified()].kind != type::Kind::ClassType)
+        type_table[a.type.unqualified()].kind != Type::Kind::ClassType)
         return false;
     object = entity_index_in(a.value);
     return true;

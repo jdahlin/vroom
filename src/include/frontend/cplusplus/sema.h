@@ -115,7 +115,7 @@ bool parameter_repeats(const Parameters &parameters, uint32_t i)
     return false;
 }
 
-struct type {
+struct Type {
     /* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
        compound type */
     enum class Kind : uint8_t {
@@ -204,9 +204,9 @@ struct type {
 };
 
 /* a GNU or an extended vector, whose operators work lane by lane */
-inline bool is_vector_kind(type::Kind kind)
+inline bool is_vector_kind(Type::Kind kind)
 {
-    return kind == type::Kind::Vector || kind == type::Kind::ExtVector;
+    return kind == Type::Kind::Vector || kind == Type::Kind::ExtVector;
 }
 
 /*
@@ -240,7 +240,7 @@ class Types
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     TypeIndex function_qualified(TypeIndex f, Qualifiers function_cv,
                                  RefQualifier function_ref);
-    TypeIndex of_entity(type::Kind kind, EntityIndex entity);
+    TypeIndex of_entity(Type::Kind kind, EntityIndex entity);
     TypeIndex pointer_to_member(EntityIndex class_entity, QualifiedType member);
     TypeIndex dependent_pointer_to_member(TypeIndex class_type,
                                           QualifiedType member);
@@ -251,25 +251,25 @@ class Types
     TypeIndex bit_int(uint64_t width, uint32_t parameter, bool is_unsigned);
     TypeIndex vector_of(QualifiedType element, uint64_t count);
     /* a vector of the kind of vector, with element and count */
-    TypeIndex vector_like(type::Kind vector, QualifiedType element,
+    TypeIndex vector_like(Type::Kind vector, QualifiedType element,
                           uint64_t count)
     {
-        if (vector == type::Kind::ExtVector)
+        if (vector == Type::Kind::ExtVector)
             return ext_vector_of(element, count, 0);
         return vector_of(element, count);
     }
-    TypeIndex vector_mask_of(const type &vector, uint64_t element,
+    TypeIndex vector_mask_of(const Type &vector, uint64_t element,
                              bool long_is_64);
     TypeIndex ext_vector_of(QualifiedType element, uint64_t count,
                             uint32_t parameter);
 
-    const type &operator[](TypeIndex t) const
+    const Type &operator[](TypeIndex t) const
     {
         return records[t];
     }
     CheckedSpan<const QualifiedType> parameters(TypeIndex t) const
     {
-        const type &r = records[t];
+        const Type &r = records[t];
         return {parameter_lists.data() + r.first_parameter, r.parameter_count};
     }
     /* the number of types, the unused type 0 included */
@@ -280,15 +280,15 @@ class Types
 
   private:
     /* the type equal to t, or t added */
-    TypeIndex intern(const type &t,
+    TypeIndex intern(const Type &t,
                      CheckedSpan<const QualifiedType> parameters);
-    uint32_t hash(const type &t,
+    uint32_t hash(const Type &t,
                   CheckedSpan<const QualifiedType> parameters) const;
-    bool same(const type &a, CheckedSpan<const QualifiedType> a_parameters,
+    bool same(const Type &a, CheckedSpan<const QualifiedType> a_parameters,
               TypeIndex b) const;
     void grow();
 
-    StableArray<type, TypeIndex> records;
+    StableArray<Type, TypeIndex> records;
     StableArray<QualifiedType> parameter_lists;
     /* open addressing: a type's index, 0 for an empty slot */
     OwnedArray<TypeIndex> slots;
@@ -403,7 +403,7 @@ inline constexpr struct {
 
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
-enum class constness : uint8_t { Constant, NotConstant, Unknown };
+enum class Constness : uint8_t { Constant, NotConstant, Unknown };
 
 /* [class.access]/1: a member's access; inaccessible: none, as a member of a
    class it reaches through a private base ([class.access.base]/1) */
@@ -972,7 +972,7 @@ class EntityDetailsPointer
     EntityDetails *details = nullptr;
 };
 
-struct entity {
+struct Entity {
     /* [basic.link]/2 */
     enum class Linkage : uint8_t {
         None,
@@ -1067,7 +1067,7 @@ struct entity {
     {
         return member_cv == cv && member_ref == ref;
     }
-    bool same_qualifiers(const entity &other) const
+    bool same_qualifiers(const Entity &other) const
     {
         return has_qualifiers(other.member_cv, other.member_ref);
     }
@@ -1100,7 +1100,7 @@ struct entity {
     /* [expr.const]/4: a variable usable in constant expressions: whether
        it is (constant, with its value as expression_meaning keeps one),
        is not, or analysis could not tell (unknown) */
-    constness usable = constness::NotConstant;
+    Constness usable = Constness::NotConstant;
     /* [class.access]: a member's access */
     Access access = Access::Public;
     /* a member function that is a constructor ([class.ctor]) or a
@@ -1378,7 +1378,7 @@ struct entity {
  * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
  * kind) makes one, so a function taking an EnumIndex checks nothing.
  */
-template <entity::Kind K> class EntityIndexOf
+template <Entity::Kind K> class EntityIndexOf
 {
   public:
     EntityIndexOf() = default;
@@ -1402,7 +1402,7 @@ template <entity::Kind K> class EntityIndexOf
 };
 
 /* its copies share their details (entity_details_pointer); its bytes move */
-template <> inline constexpr bool relocatable_record<entity> = true;
+template <> inline constexpr bool relocatable_record<Entity> = true;
 
 /* [class.virtual], [abi:vtable-components]: what a dynamic class adds to
    its entity: its primary base (a base class subobject entity sharing the
@@ -1473,7 +1473,7 @@ class Entities
     Entities(const Entities &) = delete;
     Entities &operator=(const Entities &) = delete;
 
-    EntityIndex make(entity::Kind kind, uint32_t name, EntityIndex enclosing);
+    EntityIndex make(Entity::Kind kind, uint32_t name, EntityIndex enclosing);
     /* the entity a name bound in a scope refers to, 0 if none: what a
        declaration in the scope finds of an earlier one
        ([basic.scope.declarative]/4).  A name is bound where its entity is
@@ -1484,7 +1484,7 @@ class Entities
        ([basic.link]/7), an unscoped enumerator in its enumeration
        ([dcl.enum]/11) */
     EntityIndex find(EntityIndex scope, uint32_t name) const;
-    EntityIndex find_c_linkage(uint32_t name, entity::Kind kind) const;
+    EntityIndex find_c_linkage(uint32_t name, Entity::Kind kind) const;
     /* e has C language linkage: the one way to say so, as find_c_linkage
        looks only among those */
     void give_c_linkage(EntityIndex e);
@@ -1502,11 +1502,11 @@ class Entities
        be introduced by declarations in more than one place) */
     void add_declaration(EntityIndex e, SyntaxRef node);
 
-    entity &operator[](EntityIndex e)
+    Entity &operator[](EntityIndex e)
     {
         return records[e];
     }
-    const entity &operator[](EntityIndex e) const
+    const Entity &operator[](EntityIndex e) const
     {
         return records[e];
     }
@@ -1520,14 +1520,14 @@ class Entities
     }
 
     /* e's details for writing (entities::set when only one member changes) */
-    EntityDetails &edit(entity &e)
+    EntityDetails &edit(Entity &e)
     {
         return e.rest.write(detail_records);
     }
     /* e.*member = value, which makes no details (and no copy of shared
        ones) where the member already has the value, a default for most */
     template <typename T>
-    void set(entity &e, T EntityDetails::*member,
+    void set(Entity &e, T EntityDetails::*member,
              const typename MemberValue<T>::type &assigned)
     {
         if (!(e.details().*member == assigned))
@@ -1537,7 +1537,7 @@ class Entities
   private:
     /* made before records, which refer into it */
     StableArray<EntityDetails> detail_records;
-    StableArray<entity, EntityIndex> records;
+    StableArray<Entity, EntityIndex> records;
     StableArray<EntityDeclaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an
        empty slot has entity 0 */
@@ -1673,13 +1673,13 @@ template <typename Steps> class EntityRange
 
 /* the links the chains follow */
 struct ConstructorLink {
-    static EntityIndex next(const entity &e)
+    static EntityIndex next(const Entity &e)
     {
         return e.details().next_constructor;
     }
 };
 struct OverloadLink {
-    static EntityIndex next(const entity &e)
+    static EntityIndex next(const Entity &e)
     {
         return e.details().next_overload;
     }
@@ -1862,7 +1862,7 @@ struct DeclaredName {
     SyntaxRef outermost = 0;
     EntityIndex entity = 0;
     TokenIndex id = 0;
-    entity::Kind kind = entity::Kind::None;
+    Entity::Kind kind = Entity::Kind::None;
     QualifiedType type;
     /* whether a claim can be placed just after the declaration: not for a
        declaration in a condition or init-statement */
@@ -1962,7 +1962,7 @@ __int128 integer_value(const ImplementationDefinedBehavior &behavior,
                        FundamentalType t, uint64_t kept);
 /* the constness of an operation on operands of the given constnesses,
    before it is evaluated */
-constness combined_constness(constness a, constness b);
+Constness combined_constness(Constness a, Constness b);
 /* a floating-point value as an expression_meaning keeps it */
 double floating_value(uint64_t kept);
 bool floating_is_signaling_nan(uint64_t kept);
@@ -1987,11 +1987,11 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
    for what is not folded (long double, 128 bits, a pragma's rounding).
    fold_binary: operands converted to t, a shift's right operand of type
    right; fold_unary: + - ~ on an operand promoted to t, ! on a bool */
-constness fold_binary(const ImplementationDefinedBehavior &b,
+Constness fold_binary(const ImplementationDefinedBehavior &b,
                       bool floating_point_pragma, PreprocessingOpOrPunc op,
                       FundamentalType t, FundamentalType right, uint64_t x,
                       uint64_t y, uint64_t &out);
-constness fold_unary(const ImplementationDefinedBehavior &b,
+Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out);
 
@@ -2029,7 +2029,7 @@ struct ExpressionMeaning {
        integral value sign- or zero-extended to 64 bits, or a float or
        double value as binary64 bits.  A glvalue: whether evaluating it
        (not reading the object) is constant */
-    constness evaluation = constness::Unknown;
+    Constness evaluation = Constness::Unknown;
     uint64_t value = 0;
     /* [conv.ptr]/1: an integer literal with value zero */
     bool zero_literal = false;
@@ -2166,7 +2166,7 @@ struct SemanticNode {
     Kind kind = Kind::none;
     uint8_t op = 0;
     ValueCategory category = ValueCategory::Prvalue;
-    constness evaluation = constness::Unknown;
+    Constness evaluation = Constness::Unknown;
     QualifiedType type;
     /* a compound assignment's computation type */
     QualifiedType computation;
@@ -2642,16 +2642,16 @@ class SemanticAnalysis
     /* t, or the type a reference t refers to ([dcl.ref]) */
     QualifiedType referenced_type(QualifiedType t) const
     {
-        const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type::Kind::LvalueReference ||
-            r.kind == type::Kind::RvalueReference)
+        const struct Type &r = type_table[t.unqualified()];
+        if (r.kind == Type::Kind::LvalueReference ||
+            r.kind == Type::Kind::RvalueReference)
             return r.operand;
         return t;
     }
     /* t, or the innermost element type of an array t ([dcl.array]) */
     QualifiedType element_type(QualifiedType t) const
     {
-        while (type_table[t.unqualified()].kind == type::Kind::Array)
+        while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         return t;
     }
@@ -2659,8 +2659,8 @@ class SemanticAnalysis
        other type */
     EntityIndex element_class(QualifiedType t) const
     {
-        const struct type &r = type_table[element_type(t).unqualified()];
-        if (r.kind != type::Kind::ClassType)
+        const struct Type &r = type_table[element_type(t).unqualified()];
+        if (r.kind != Type::Kind::ClassType)
             return 0;
         return r.entity;
     }
@@ -2679,7 +2679,7 @@ class SemanticAnalysis
     bool named(EntityIndex e, const char *text) const;
     /* class x's non-static data members, in declaration order
        (entity::first_member) */
-    MemberRun members_of(const entity &x) const
+    MemberRun members_of(const Entity &x) const
     {
         return {class_members, x.first_member, x.first_member + x.member_count};
     }
@@ -2689,7 +2689,7 @@ class SemanticAnalysis
     }
     /* class x's direct base class subobjects, in order
        (entity_details::first_base) */
-    BaseRun bases_of(const entity &x) const
+    BaseRun bases_of(const Entity &x) const
     {
         const EntityDetails &d = x.details();
         return {class_bases, d.first_base, d.first_base + d.base_count};
@@ -2699,7 +2699,7 @@ class SemanticAnalysis
         return bases_of(entity_table[c]);
     }
     /* class x's user-declared constructors, in the order of the chain */
-    ConstructorChain constructors_of(const entity &x) const
+    ConstructorChain constructors_of(const Entity &x) const
     {
         return {entity_table, x.details().first_constructor, EntityIndex{}};
     }
@@ -2714,12 +2714,12 @@ class SemanticAnalysis
     }
     bool is_class_entity(EntityIndex k) const
     {
-        return k && entity_table[k].kind == entity::Kind::ClassType;
+        return k && entity_table[k].kind == Entity::Kind::ClassType;
     }
     /* whether t, cv-qualified or not, is a class type or a union */
     bool is_class_type(QualifiedType t) const
     {
-        return type_table[t.unqualified()].kind == type::Kind::ClassType;
+        return type_table[t.unqualified()].kind == Type::Kind::ClassType;
     }
     bool abstract_class(QualifiedType t) const;
     /* the keyword node n begins with, none when it begins with a node or
@@ -2767,7 +2767,7 @@ class SemanticAnalysis
     explicitly_instantiated(EntityIndex f) const;
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
-    class_explicitly_instantiated(const entity &x) const;
+    class_explicitly_instantiated(const Entity &x) const;
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(EntityIndex c) const
     {
@@ -2785,9 +2785,9 @@ class SemanticAnalysis
                      bool ignore_exception_specification = false) const;
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
-    constness literal_type(QualifiedType t) const;
-    constness implicit_default_constexpr(EntityIndex c) const;
-    constness literal_class(EntityIndex c) const;
+    Constness literal_type(QualifiedType t) const;
+    Constness implicit_default_constexpr(EntityIndex c) const;
+    Constness literal_class(EntityIndex c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
@@ -3421,7 +3421,7 @@ class SemanticAnalysis
        constructor, a static data member or a member function of class c),
        0 if none */
     EntityIndex explicit_instantiation_target(
-        const entity &c, const DeclaratorMeaning &m, QualifiedType type,
+        const Entity &c, const DeclaratorMeaning &m, QualifiedType type,
         Qualifiers cv, RefQualifier ref, bool has_specifiers, bool variable);
     /* [dcl.fct]/2: noptr-declarator parameters-and-qualifiers
        trailing-return-type (placeholder-type-specifier.cpp) */
@@ -3472,7 +3472,7 @@ class SemanticAnalysis
     EntityIndex make_held_name(uint32_t name, EntityIndex scope);
     bool declared_by(EntityIndex e, SyntaxRef node) const;
     AnalysisResult declare_local(SyntaxRef declaration, TokenIndex id,
-                                 entity::Kind kind, QualifiedType type,
+                                 Entity::Kind kind, QualifiedType type,
                                  const Specified &s,
                                  EntityIndex &declared_entity);
     /* [basic.lookup.unqual]/1: the entity an unqualified name finds from
@@ -3732,7 +3732,7 @@ class SemanticAnalysis
        namespace it declares */
     AnalysisResult
     declare_in_block_with_linkage(SyntaxRef declaration, TokenIndex id,
-                                  entity::Kind kind, QualifiedType type,
+                                  Entity::Kind kind, QualifiedType type,
                                   const Specified &s, bool initialized,
                                   EntityIndex &declared_entity);
     /* [basic.link]/7: the functions and variables declared only in
@@ -3953,8 +3953,8 @@ class SemanticAnalysis
                     if (friend_names(friends[r - 1], e) &&
                         test(friends[r - 1].granting))
                         return true;
-        const entity &x = entity_table[e];
-        if (x.kind == entity::Kind::ClassType)
+        const Entity &x = entity_table[e];
+        if (x.kind == Entity::Kind::ClassType)
             for (uint32_t r = friends_by_name.first(x.name); r;
                  r = friends_by_name.after(r))
                 if (friend_names(friends[r - 1], e) &&
@@ -4107,7 +4107,7 @@ class SemanticAnalysis
     AnalysisResult missing_member(TokenIndex t, EntityIndex scope);
     /* a dependent type of kind, one per name and value in list */
     TypeIndex dependent_type(OwnedArray<EntityIndex> &list,
-                             RecordChains &by_operand, entity::Kind kind,
+                             RecordChains &by_operand, Entity::Kind kind,
                              uint32_t name, uint64_t value);
     /* the type typename Q::name for a dependent Q, one per Q and name */
     TypeIndex dependent_member_type(TypeIndex qualifier, uint32_t name);
@@ -4260,7 +4260,7 @@ class SemanticAnalysis
     QualifiedType reference_to(QualifiedType type, bool rvalue);
     /* the array type array (a record of type::Kind::Array) is with its
        element type replaced by element (its bound kept) */
-    TypeIndex array_with_element(const struct type &array,
+    TypeIndex array_with_element(const struct Type &array,
                                  QualifiedType element);
     /* [dcl.fct] */
     AnalysisResult function(SyntaxRef parameters, QualifiedType &type);
@@ -4268,7 +4268,7 @@ class SemanticAnalysis
     misplaced_function_qualifiers(SyntaxRef n, QualifiedType type, bool member);
     /* [ext:gnu_attributes] the attributes of a gnu-attribute-specifier
        (or a gnu-attribute-specifier-seq) analysis has rules for */
-    struct gnu_attributes {
+    struct GnuAttributeSet {
         uint64_t aligned = 0;
         GnuFlags flags;
         TokenIndex section = 0, abi_tag = 0;
@@ -4285,7 +4285,7 @@ class SemanticAnalysis
            non-type template-parameter N names */
         ExtVectorAttribute ext_vector;
     };
-    AnalysisResult gnu_attribute_specifier(SyntaxRef n, gnu_attributes &g);
+    AnalysisResult gnu_attribute_specifier(SyntaxRef n, GnuAttributeSet &g);
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
@@ -4302,11 +4302,11 @@ class SemanticAnalysis
     /* the conditions of first, then those of second */
     uint32_t enable_if_joined(uint32_t first, uint32_t second);
     AnalysisResult add_gnu_abi_tag(SyntaxRef at, TokenIndex literal,
-                                   gnu_attributes &g);
+                                   GnuAttributeSet &g);
     AnalysisResult gnu_integer_argument(SyntaxRef at, SyntaxElement argument,
                                         uint64_t &value);
     AnalysisResult gnu_cleanup_function(SyntaxRef at, SyntaxElement a,
-                                        uint32_t count, gnu_attributes &g);
+                                        uint32_t count, GnuAttributeSet &g);
     bool gnu_cleanup_takes_pointer(EntityIndex function) const;
     bool code_align_argument(TokenIndex at) const;
     AnalysisResult assume_argument(Statement n, SyntaxElement c, TokenIndex &t,
@@ -4429,7 +4429,7 @@ class SemanticAnalysis
        which the declaration n of the function f gives it (specialization:
        f a function template's specialization, its template's) */
     AnalysisResult default_arguments(SyntaxRef n, EntityIndex f,
-                                     entity::Kind kind,
+                                     Entity::Kind kind,
                                      bool specialization = false);
     /* the member functions of the classes being defined whose default
        arguments wait for the class to be complete ([class.mem]/6): their
@@ -4601,7 +4601,7 @@ class SemanticAnalysis
     AnalysisResult placeholder_declaration(SyntaxRef declaration,
                                            const DeclaratorMeaning &m,
                                            QualifiedType type,
-                                           entity::Kind kind, bool placeholder,
+                                           Entity::Kind kind, bool placeholder,
                                            bool initialized);
     /* [dcl.spec.auto]/13: a variable declared with a placeholder that
        redeclares an earlier variable (or defines one by a qualified name):
@@ -4795,7 +4795,7 @@ class SemanticAnalysis
     /* [basic.link], [basic.scope.declarative]: the name of a declarator
        declared at global namespace scope, or redeclared; the entity */
     AnalysisResult declare(SyntaxRef declaration, TokenIndex id,
-                           entity::Kind kind, QualifiedType type,
+                           Entity::Kind kind, QualifiedType type,
                            const Specified &s,
                            ExceptionSpecification exceptions, bool definition,
                            bool initialized, EntityIndex &declared_entity);
@@ -5519,13 +5519,13 @@ class SemanticAnalysis
     /* [ext:gnu_typeof] the type typeof ( expression or type-id ) denotes */
     AnalysisResult gnu_typeof_type(SyntaxRef n, QualifiedType &type);
     AnalysisResult clang_ext_vector_count(SyntaxRef at, SyntaxElement count,
-                                          gnu_attributes &g);
-    AnalysisResult clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
+                                          GnuAttributeSet &g);
+    AnalysisResult clang_ext_vector_type(SyntaxRef at, const GnuAttributeSet &g,
                                          QualifiedType &type);
     AnalysisResult clang_ext_vector_attribute(SyntaxElement c,
-                                              gnu_attributes &g, bool &is);
-    uint64_t vector_layout(const type &record, bool alignment) const;
-    uint64_t ext_vector_layout(const type &record, bool alignment) const;
+                                              GnuAttributeSet &g, bool &is);
+    uint64_t vector_layout(const Type &record, bool alignment) const;
+    uint64_t ext_vector_layout(const Type &record, bool alignment) const;
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;
     EntityIndex value_parameter_named(SyntaxElement e);
     EntityIndex value_parameter_in(SyntaxElement e);
@@ -5697,7 +5697,7 @@ class SemanticAnalysis
     /* [conv.qual]/3: whether a prvalue of type from converts to type to by
        a qualification conversion */
     void member_pointer_qualification(ExpressionMeaning &m, QualifiedType to);
-    bool same_pointer_level(const struct type &x, const struct type &y) const;
+    bool same_pointer_level(const struct Type &x, const struct Type &y) const;
     bool qualification_convertible(QualifiedType from, QualifiedType to) const;
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
@@ -5823,17 +5823,17 @@ class SemanticAnalysis
                                      ConstantValue &v, bool &constant);
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
-    constness evaluate_value(uint32_t node, ConstantValue &v,
+    Constness evaluate_value(uint32_t node, ConstantValue &v,
                              bool manifestly_constant_evaluated = true);
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
-    constness evaluate_effects(uint32_t node);
+    Constness evaluate_effects(uint32_t node);
     /* [ext:clang_vla] node's value as clang folds an array bound that is no
        constant expression and reads nothing ((long)(char *)0 + 1) */
-    constness fold_constant(uint32_t node, ConstantValue &v);
+    Constness fold_constant(uint32_t node, ConstantValue &v);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
-    constness evaluate_reference_binding(uint32_t node, bool automatic = false,
+    Constness evaluate_reference_binding(uint32_t node, bool automatic = false,
                                          EntityIndex variable = {});
     /* whether the last evaluation's not_constant was a rule of [expr.const]/5
        that clang applies as it is */
@@ -5850,7 +5850,7 @@ class SemanticAnalysis
     bool refuted_by_rule(uint32_t node);
     /* the read of a variable not usable in constant expressions: not_constant
        with its rule, or unknown */
-    constness unusable_variable_read(const entity &e, bool potential) const;
+    Constness unusable_variable_read(const Entity &e, bool potential) const;
     /* one evaluation's state: the objects of the evaluation (locals and
        parameters of the constexpr functions it calls, [expr.const]/5.8:
        their lifetime began within it), the depth of invocations and the
@@ -6057,7 +6057,7 @@ class SemanticAnalysis
     /* the evaluation of an object of type t initialized by init, which is
        state.objects[0] ([temp.arg.nontype]/2's converted argument of class
        type) */
-    constness evaluate_object_initializer(ConstantEvaluation &state,
+    Constness evaluate_object_initializer(ConstantEvaluation &state,
                                           QualifiedType t, uint32_t init);
     /* the object a destructor runs on at the end of its scope: the last one
        made, or the one given (a variable's initialization may make others,
@@ -6065,14 +6065,14 @@ class SemanticAnalysis
     static constexpr uint32_t last_object = ~0u;
     void add_destroyed(ConstantEvaluation &state, QualifiedType type,
                        uint32_t object = last_object);
-    constness destroy_object(ConstantEvaluation &state, uint32_t place,
+    Constness destroy_object(ConstantEvaluation &state, uint32_t place,
                              QualifiedType type);
-    constness end_full_expression(ConstantEvaluation &state, size_t keep,
-                                  constness c, ConstantValue &result);
-    constness leave_scope(ConstantEvaluation &state, size_t objects,
+    Constness end_full_expression(ConstantEvaluation &state, size_t keep,
+                                  Constness c, ConstantValue &result);
+    Constness leave_scope(ConstantEvaluation &state, size_t objects,
                           size_t elements, bool &returned,
-                          ConstantValue &result, constness c);
-    constness evaluate_union_initialization(ConstantEvaluation &state,
+                          ConstantValue &result, Constness c);
+    Constness evaluate_union_initialization(ConstantEvaluation &state,
                                             uint32_t init, bool zero,
                                             uint32_t given,
                                             const uint32_t *items,
@@ -6084,12 +6084,12 @@ class SemanticAnalysis
                               const ConstantValue &p, uint32_t &object);
     bool designate_static_part(ConstantEvaluation &state, uint32_t whole,
                                uint32_t &part, uint32_t tree, EntityIndex key);
-    constness base_subobject_place(ConstantEvaluation &state, uint32_t place,
+    Constness base_subobject_place(ConstantEvaluation &state, uint32_t place,
                                    EntityIndex base, uint32_t &out,
                                    QualifiedType pointer_type, TokenIndex at);
     bool find_base_subobject(ConstantEvaluation &state, uint32_t place,
                              EntityIndex base, uint32_t &out);
-    constness derived_object_place(const ConstantEvaluation &state,
+    Constness derived_object_place(const ConstantEvaluation &state,
                                    uint32_t place, EntityIndex base,
                                    uint32_t &out) const;
     bool has_indeterminate_member(const ConstantEvaluation &state,
@@ -6103,14 +6103,14 @@ class SemanticAnalysis
                                             EntityIndex base) const;
     uint32_t empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
                                      uint32_t variable_node, TokenIndex at);
-    constness downcast_static_base(ConstantEvaluation &state, uint32_t place,
+    Constness downcast_static_base(ConstantEvaluation &state, uint32_t place,
                                    EntityIndex base, ConstantValue &v,
                                    QualifiedType pointer_type, TokenIndex at);
-    constness convert_base_pointer(ConstantEvaluation &state, bool to_base,
+    Constness convert_base_pointer(ConstantEvaluation &state, bool to_base,
                                    EntityIndex base, const ConstantValue &p,
                                    ConstantValue &v, QualifiedType pointer_type,
                                    TokenIndex at);
-    constness evaluate_subscript_pointer(ConstantEvaluation &state,
+    Constness evaluate_subscript_pointer(ConstantEvaluation &state,
                                          uint32_t node, ConstantValue &moved);
     ConstantValue bit_field_stored(uint32_t target, ConstantValue v) const;
     ConstantValue bit_field_member_stored(EntityIndex member,
@@ -6124,7 +6124,7 @@ class SemanticAnalysis
                                 bool constructed = false) const;
     bool subobject_of_class(const ConstantEvaluation &state, uint32_t place,
                             EntityIndex target, uint32_t &out) const;
-    constness virtual_target(const ConstantEvaluation &state,
+    Constness virtual_target(const ConstantEvaluation &state,
                              const ConstantValue &self, EntityIndex f,
                              EntityIndex &g, ConstantValue &adjusted) const;
     uint32_t pointer_tree(const ConstantEvaluation &state, QualifiedType t,
@@ -6142,106 +6142,106 @@ class SemanticAnalysis
                             QualifiedType &type, TokenIndex at, uint32_t depth);
     bool immediate_function_address(const ConstantEvaluation &state,
                                     const ConstantValue &v) const;
-    constness permitted_result(const ConstantEvaluation &state,
+    Constness permitted_result(const ConstantEvaluation &state,
                                const ConstantValue &v,
                                bool reference = false) const;
     ConstantValue vector_value(ConstantEvaluation &state,
                                const OwnedArray<ConstantValue> &values);
-    constness evaluate_vector_splat(ConstantEvaluation &state,
+    Constness evaluate_vector_splat(ConstantEvaluation &state,
                                     const SemanticNode &x, ConstantValue &v);
-    constness evaluate_vector_cast(ConstantEvaluation &state,
+    Constness evaluate_vector_cast(ConstantEvaluation &state,
                                    const SemanticNode &x, ConstantValue &v);
-    constness evaluate_vector_binary(ConstantEvaluation &state,
+    Constness evaluate_vector_binary(ConstantEvaluation &state,
                                      const SemanticNode &x, ConstantValue &v);
-    constness evaluate_vector_unary(ConstantEvaluation &state,
+    Constness evaluate_vector_unary(ConstantEvaluation &state,
                                     const SemanticNode &x, ConstantValue &v);
-    constness evaluate_vector_assignment(ConstantEvaluation &state,
+    Constness evaluate_vector_assignment(ConstantEvaluation &state,
                                          const SemanticNode &x,
                                          QualifiedType assigned,
                                          uint32_t target,
                                          const ConstantValue &y);
-    constness evaluate_vector_lanes(ConstantEvaluation &state,
+    Constness evaluate_vector_lanes(ConstantEvaluation &state,
                                     PreprocessingOpOrPunc op,
                                     const ConstantValue (&whole)[2],
                                     const bool (&vector)[2],
                                     const FundamentalType (&lane)[2],
                                     uint32_t count, FundamentalType out,
                                     ConstantValue &v);
-    constness evaluate_node(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_node(ConstantEvaluation &state, uint32_t node,
                             ConstantValue &v);
     /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
        in the evaluation (handled false: the call is some other) */
-    constness evaluate_allocation_call(ConstantEvaluation &state,
+    Constness evaluate_allocation_call(ConstantEvaluation &state,
                                        EntityIndex called,
                                        const SemanticNode &call,
                                        ConstantValue &v, bool &handled);
     /* [expr.static.cast]/13: the cast of an allocation's pointer to T*:
        the storage becomes an array of T with no element alive */
-    constness cast_allocation(ConstantEvaluation &state, QualifiedType to,
+    Constness cast_allocation(ConstantEvaluation &state, QualifiedType to,
                               ConstantValue &v);
     /* the heap object an allocation's array (or its raw storage) is, among
        the evaluation's objects: p's base, or ~0u */
-    constness placement_target(const ConstantEvaluation &state,
+    Constness placement_target(const ConstantEvaluation &state,
                                const ConstantValue &where, uint32_t argument,
                                QualifiedType made) const;
     void mark_temporaries(ConstantEvaluation &state, size_t objects_before,
                           uint32_t object, QualifiedType referred) const;
     uint32_t allocation_owner(const ConstantEvaluation &state,
                               const ConstantValue &p) const;
-    constness evaluate_memory_copy(ConstantEvaluation &state,
+    Constness evaluate_memory_copy(ConstantEvaluation &state,
                                    const SemanticNode &call, ConstantValue &v);
     void array_element_pointer(const ConstantEvaluation &state, uint32_t place,
                                ConstantValue &p) const;
-    constness evaluate_statement(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_statement(ConstantEvaluation &state, uint32_t node,
                                  bool &returned, ConstantValue &result);
-    constness evaluate_floating_builtin(ConstantEvaluation &state,
+    Constness evaluate_floating_builtin(ConstantEvaluation &state,
                                         EntityIndex builtin,
                                         const SemanticNode &call,
                                         ConstantValue &v);
-    constness evaluate_query_builtin(ConstantEvaluation &state, int which,
+    Constness evaluate_query_builtin(ConstantEvaluation &state, int which,
                                      const SemanticNode &call,
                                      ConstantValue &v);
-    constness evaluate_bit_count(ConstantEvaluation &state, int which,
+    Constness evaluate_bit_count(ConstantEvaluation &state, int which,
                                  const SemanticNode &call, ConstantValue &v);
-    constness evaluate_builtin_fold(ConstantEvaluation &state,
+    Constness evaluate_builtin_fold(ConstantEvaluation &state,
                                     const GnuBuiltin &b,
                                     const SemanticNode &call, ConstantValue &v);
-    constness evaluate_integer_builtin(ConstantEvaluation &state,
+    Constness evaluate_integer_builtin(ConstantEvaluation &state,
                                        const GnuBuiltin &b,
                                        const SemanticNode &call,
                                        ConstantValue &v);
-    constness evaluate_floating_classification(ConstantEvaluation &state,
+    Constness evaluate_floating_classification(ConstantEvaluation &state,
                                                const GnuBuiltin &b,
                                                const SemanticNode &call,
                                                ConstantValue &v);
-    constness evaluate_string_builtin(ConstantEvaluation &state,
+    Constness evaluate_string_builtin(ConstantEvaluation &state,
                                       const GnuBuiltin &b,
                                       const SemanticNode &call,
                                       ConstantValue &v);
-    constness evaluate_classify_type_builtin(const SemanticNode &call,
+    Constness evaluate_classify_type_builtin(const SemanticNode &call,
                                              ConstantValue &v);
     bool effect_free(uint32_t n) const;
     /* a value read in n that a write may change: an lvalue-to-rvalue
        conversion ([conv.lval]) of an object not const */
     bool reads_a_value(uint32_t n) const;
-    constness evaluate_object_size_builtin(ConstantEvaluation &state,
+    Constness evaluate_object_size_builtin(ConstantEvaluation &state,
                                            const SemanticNode &call,
                                            ConstantValue &v);
-    constness evaluate_carry_builtin(ConstantEvaluation &state,
+    Constness evaluate_carry_builtin(ConstantEvaluation &state,
                                      const GnuBuiltin &b,
                                      const SemanticNode &call,
                                      ConstantValue &v);
-    constness evaluate_overflow_builtin(ConstantEvaluation &state,
+    Constness evaluate_overflow_builtin(ConstantEvaluation &state,
                                         const GnuBuiltin &b,
                                         const SemanticNode &call,
                                         ConstantValue &v);
-    constness evaluate_stdc_bits(ConstantEvaluation &state, int which,
+    Constness evaluate_stdc_bits(ConstantEvaluation &state, int which,
                                  const SemanticNode &call, ConstantValue &v);
-    constness evaluate_align(ConstantEvaluation &state, int which,
+    Constness evaluate_align(ConstantEvaluation &state, int which,
                              const SemanticNode &call, ConstantValue &v);
-    constness evaluate_bswap(ConstantEvaluation &state,
+    Constness evaluate_bswap(ConstantEvaluation &state,
                              const SemanticNode &call, ConstantValue &v);
-    constness evaluate_call(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_call(ConstantEvaluation &state, uint32_t node,
                             ConstantValue &v);
     /* [impl.clang] diagnose_if: whether the condition is a constant
        expression with the value true when the parameters have the values of
@@ -6253,50 +6253,50 @@ class SemanticAnalysis
     bool function_pointer_type(QualifiedType t) const;
     uint32_t reference_tree(const ConstantEvaluation &state, QualifiedType t,
                             const ConstantValue &v, TokenIndex at);
-    constness evaluate_discarded(ConstantEvaluation &state, uint32_t node);
+    Constness evaluate_discarded(ConstantEvaluation &state, uint32_t node);
     bool discarded_indirection(ConstantEvaluation &state, uint32_t node,
-                               constness &c);
-    constness accessed_member(ConstantEvaluation &state, uint32_t node,
+                               Constness &c);
+    Constness accessed_member(ConstantEvaluation &state, uint32_t node,
                               EntityIndex &member);
-    bool closure_this(const entity &e) const;
+    bool closure_this(const Entity &e) const;
     uint32_t unknown_referent_object(ConstantEvaluation &state, EntityIndex e);
     bool captured_reference_outside(const ConstantEvaluation &state,
                                     uint32_t node) const;
     uint64_t complete_object_of(const ConstantEvaluation &state,
                                 const ConstantValue &p) const;
-    constness converted_member_class(EntityIndex target,
+    Constness converted_member_class(EntityIndex target,
                                      EntityIndex member_class) const;
-    constness complete_object_has_member(QualifiedType t,
+    Constness complete_object_has_member(QualifiedType t,
                                          EntityIndex target) const;
-    constness member_class_place(const ConstantEvaluation &state,
+    Constness member_class_place(const ConstantEvaluation &state,
                                  uint32_t place, EntityIndex member,
                                  uint32_t &out) const;
-    constness evaluate_object(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_object(ConstantEvaluation &state, uint32_t node,
                               uint32_t &object);
-    constness evaluate_read(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_read(ConstantEvaluation &state, uint32_t node,
                             ConstantValue &v);
     /* [dcl.init.ref]: a reference bound to the glvalue node: the pointer
        to its object */
-    constness evaluate_binding(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_binding(ConstantEvaluation &state, uint32_t node,
                                ConstantValue &v);
     /* [conv.array]: the pointer to the first element of the array glvalue */
-    constness evaluate_array_pointer(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_array_pointer(ConstantEvaluation &state, uint32_t node,
                                      ConstantValue &v);
-    constness first_element_pointer(ConstantEvaluation &state, uint32_t array,
+    Constness first_element_pointer(ConstantEvaluation &state, uint32_t array,
                                     ConstantValue &v);
     /* [lex.string]/9: a read-only char array object of text and its zero */
     uint32_t text_object(ConstantEvaluation &state, const char *text,
                          size_t size);
-    constness evaluate_source_location(ConstantEvaluation &state,
+    Constness evaluate_source_location(ConstantEvaluation &state,
                                        const SemanticNode &x, ConstantValue &v);
-    constness source_location_object(ConstantEvaluation &state, TokenIndex at,
+    Constness source_location_object(ConstantEvaluation &state, TokenIndex at,
                                      EntityIndex function,
                                      QualifiedType pointer, ConstantValue &v);
     /* [expr.add]/4: p moved by n elements */
-    constness offset_pointer(const ConstantValue &p, __int128 n,
+    Constness offset_pointer(const ConstantValue &p, __int128 n,
                              ConstantValue &moved) const;
     /* [expr.unary.op]/1: the place of the object p points to */
-    constness pointed_place(const ConstantEvaluation &state,
+    Constness pointed_place(const ConstantEvaluation &state,
                             const ConstantValue &p, uint32_t &place) const;
     /* [expr.add], [expr.rel], [expr.eq]: a binary operator with a pointer
        operand */
@@ -6308,13 +6308,13 @@ class SemanticAnalysis
     EntityIndex pointed_variable(const ConstantEvaluation &state,
                                  const ConstantValue &p, uint64_t &offset,
                                  uint64_t &step) const;
-    constness evaluate_pointer_binary(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_pointer_binary(ConstantEvaluation &state, uint32_t node,
                                       ConstantValue &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of
        one object of static storage duration (designate_static_part) */
-    constness static_part_order(const ConstantEvaluation &state, uint32_t a,
+    Constness static_part_order(const ConstantEvaluation &state, uint32_t a,
                                 uint32_t b, bool relational, int &order);
-    constness evaluate_condition(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_condition(ConstantEvaluation &state, uint32_t node,
                                  ConstantValue &v);
     /* the object of type t at place initialized by init (0: none, its
        value indeterminate), arrays and class objects with their elements
@@ -6323,7 +6323,7 @@ class SemanticAnalysis
        pointer); a class object is kind class_object, designator its
        class, its non-static data members' values in elements[first ..
        first + count) */
-    constness evaluate_initialization(ConstantEvaluation &state,
+    Constness evaluate_initialization(ConstantEvaluation &state,
                                       QualifiedType t, uint32_t init,
                                       bool read_only, uint32_t place);
     /* the class of t when the evaluator models its objects: complete, no
@@ -6334,14 +6334,14 @@ class SemanticAnalysis
                              bool read_only);
     /* [class.ctor]: the constructor call node initializes the object at
        place */
-    constness evaluate_construct(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_construct(ConstantEvaluation &state, uint32_t node,
                                  uint32_t place);
     /* the invocation of function f (a pointer to the object for a
        non-static member function's this, or kind none), the arguments
        list[first .. first + count) */
     void analyse_postponed_body(EntityIndex f);
     void require_destructor_definition(QualifiedType type);
-    constness evaluate_invocation(ConstantEvaluation &state, EntityIndex f,
+    Constness evaluate_invocation(ConstantEvaluation &state, EntityIndex f,
                                   const ConstantValue &self, uint32_t first,
                                   uint32_t count, bool &returned,
                                   ConstantValue &result);
@@ -6353,11 +6353,11 @@ class SemanticAnalysis
     const OrderingCategory &ordering_values(EntityIndex category);
     bool ordering_values_evaluated(EntityIndex category, int8_t (&values)[4]);
     /* [expr.spaceship]/4-7: the category object of a built-in p <=> q */
-    constness evaluate_spaceship(ConstantEvaluation &state,
+    Constness evaluate_spaceship(ConstantEvaluation &state,
                                  const SemanticNode &x, FundamentalType t,
                                  const ConstantValue &p, const ConstantValue &q,
                                  ConstantValue &v);
-    constness evaluate_variable(QualifiedType t, uint32_t init, TokenIndex at,
+    Constness evaluate_variable(QualifiedType t, uint32_t init, TokenIndex at,
                                 uint32_t &value, EntityIndex variable = 0);
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
@@ -6379,7 +6379,7 @@ class SemanticAnalysis
        constexpr function whose body is body can be a constant expression,
        whatever its arguments: the body evaluated with the parameters'
        values unknown fails before it depends on them */
-    constness potential_constant(uint32_t body);
+    Constness potential_constant(uint32_t body);
     /* an object's place: objects[place], or elements[place & ~element_place]
        when element_place is set */
     static constexpr uint32_t element_place = 0x80000000u;
@@ -6396,13 +6396,13 @@ class SemanticAnalysis
     /* the arithmetic type the evaluator computes in for t (none: one it has
        no rules for); a conversion and a binary operator on values */
     FundamentalType evaluated_type(QualifiedType t) const;
-    constness evaluate_conversion(ConstantValue &v, FundamentalType from,
+    Constness evaluate_conversion(ConstantValue &v, FundamentalType from,
                                   FundamentalType to);
-    constness evaluate_binary(uint8_t op, FundamentalType t,
+    Constness evaluate_binary(uint8_t op, FundamentalType t,
                               FundamentalType right, FundamentalType result,
                               const ConstantValue &x, const ConstantValue &y,
                               ConstantValue &out);
-    constness evaluate_wide_binary(uint8_t op, FundamentalType t,
+    Constness evaluate_wide_binary(uint8_t op, FundamentalType t,
                                    FundamentalType right,
                                    FundamentalType result,
                                    const ConstantValue &x,
@@ -6433,7 +6433,7 @@ class SemanticAnalysis
 
     /* ---- initialization ([dcl.init]) ---- */
     struct InitializedValue {
-        constness evaluation = constness::Unknown;
+        Constness evaluation = Constness::Unknown;
         uint64_t value = 0;
         /* the initialization in the semantic tree */
         uint32_t node = 0;
@@ -6557,7 +6557,7 @@ class SemanticAnalysis
        last (an array range); through: the name is a member of the anonymous
        union or structure that is the element */
     AnalysisResult designator_elements(SyntaxRef list, SyntaxElement designator,
-                                       const struct type &target,
+                                       const struct Type &target,
                                        const OwnedArray<EntityIndex> &members,
                                        uint64_t bound, bool bound_known,
                                        uint64_t &first, uint64_t &last,
@@ -6581,7 +6581,7 @@ class SemanticAnalysis
                                          SyntaxRef default_initializer,
                                          EntityIndex owner,
                                          InitializedValue &one);
-    void aggregate_value(SyntaxRef list, QualifiedType type, constness all,
+    void aggregate_value(SyntaxRef list, QualifiedType type, Constness all,
                          const OwnedArray<uint32_t> &elements,
                          InitializedValue &result);
     AnalysisResult too_many_clauses(SyntaxRef list,
@@ -7723,7 +7723,7 @@ class SemanticAnalysis
     OwnedArray<UsingHiddenType> using_hidden_types;
     EntityIndex using_hidden_type_of(EntityIndex scope, uint32_t name) const;
     AnalysisResult using_function_conflict(TokenIndex id, EntityIndex prior,
-                                           EntityIndex scope, entity::Kind kind,
+                                           EntityIndex scope, Entity::Kind kind,
                                            QualifiedType type);
     /* [basic.lookup.argdep]/3.2: the blocks (scope) that declare a function
        of a name (name, hidden unused) by a block-scope function declaration:
@@ -8433,7 +8433,7 @@ class SemanticAnalysis
     uint32_t own_type_parameter_position(QualifiedType t, EntityIndex scope,
                                          uint32_t first) const;
     bool address_parameter_type(QualifiedType t) const;
-    entity::Kind value_argument_entity_kind(QualifiedType t) const;
+    Entity::Kind value_argument_entity_kind(QualifiedType t) const;
     AnalysisResult member_pointer_argument(SyntaxRef at, QualifiedType to,
                                            SyntaxElement written,
                                            TemplateArgument &out);
@@ -9302,7 +9302,7 @@ class SemanticAnalysis
     /* the variables binding_variable makes: entity::Linkage::None automatic,
        else of static storage duration with this linkage (at namespace
        scope) */
-    entity::Linkage binding_storage = entity::Linkage::None;
+    Entity::Linkage binding_storage = Entity::Linkage::None;
     AnalysisResult jump_statement(JumpStatement n, uint32_t &built);
     AnalysisResult labeled_statement(LabeledStatement n, uint32_t &built);
     AnalysisResult case_value(SyntaxRef n, SyntaxElement value,
@@ -9451,7 +9451,7 @@ class SemanticAnalysis
         for (const UsingDirectiveRecord &u : using_directives)
             if (u.scope == ns && u.nominated != ns &&
                 entity_table[u.nominated].kind ==
-                    entity::Kind::NamespaceEntity &&
+                    Entity::Kind::NamespaceEntity &&
                 (!entity_table[u.nominated].name ||
                  entity_table[u.nominated].inline_))
                 if (EntityIndex e = namespace_member(u.nominated, name))
@@ -9542,7 +9542,7 @@ class SemanticAnalysis
                                          QualifiedType &type) const;
     void constraint_rebind(EntityIndex t, SyntaxElement written, unsigned depth,
                            OwnedArray<EntityIndex> &rebound,
-                           OwnedArray<entity> &saved);
+                           OwnedArray<Entity> &saved);
     bool constraint_type_in(EntityIndex t, SyntaxElement written,
                             QualifiedType &type);
     bool constraint_requirement_parameters_in(
@@ -10600,7 +10600,7 @@ class SemanticAnalysis
                                                QualifiedType type,
                                                InitForm form);
     AnalysisResult same_type_copy(SyntaxRef at, ExpressionMeaning &m,
-                                  QualifiedType type, constness evaluation,
+                                  QualifiedType type, Constness evaluation,
                                   InitializedValue &result);
     AnalysisResult vector_initialization(SyntaxRef at, ExpressionMeaning &m,
                                          QualifiedType type,

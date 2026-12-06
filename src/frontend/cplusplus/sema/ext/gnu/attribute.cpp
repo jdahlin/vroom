@@ -478,7 +478,7 @@ static bool spelling_is_ext_vector_type(const OwnedBuffer &spelling)
    __attribute__((ext_vector_type(N))).  is: c is exactly that attribute,
    whose count is then in g. */
 AnalysisResult SemanticAnalysis::clang_ext_vector_attribute(SyntaxElement c,
-                                                            gnu_attributes &g,
+                                                            GnuAttributeSet &g,
                                                             bool &is)
 {
     is = false;
@@ -505,7 +505,7 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_attribute(SyntaxElement c,
    characters, the same as an earlier one */
 AnalysisResult SemanticAnalysis::add_gnu_abi_tag(SyntaxRef at,
                                                  TokenIndex literal,
-                                                 gnu_attributes &g)
+                                                 GnuAttributeSet &g)
 {
     if (tokens[literal].literal != LiteralKind::StringLiteral)
         return not_supported_because(
@@ -551,7 +551,7 @@ AnalysisResult SemanticAnalysis::add_gnu_abi_tag(SyntaxRef at,
  * unsupported with ext.gnu.
  */
 AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
-                                                         gnu_attributes &g)
+                                                         GnuAttributeSet &g)
 {
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
@@ -966,7 +966,7 @@ AnalysisResult SemanticAnalysis::gnu_integer_argument(SyntaxRef at,
 AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
                                                       SyntaxElement a,
                                                       uint32_t count,
-                                                      gnu_attributes &g)
+                                                      GnuAttributeSet &g)
 {
     if (count != 4 || !a[2].is_token() ||
         tokens[a[2].token()].kind != TokenKind::Identifier || g.cleanup)
@@ -976,10 +976,10 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
     LookupResult found =
         lookup_unqualified(tokens.identifier(a[2].token()), LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous ||
-        entity_table[found.entity].kind != entity::Kind::Function ||
+        entity_table[found.entity].kind != Entity::Kind::Function ||
         (entity_table[found.entity].enclosing &&
          entity_table[entity_table[found.entity].enclosing].kind ==
-             entity::Kind::ClassType))
+             Entity::Kind::ClassType))
         /* (a member function needs an object: not GCC's cleanup) */
         return not_supported_because(
             at, "ext.gnu",
@@ -1000,10 +1000,10 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
 bool SemanticAnalysis::gnu_cleanup_takes_pointer(EntityIndex function) const
 {
     TypeIndex f = entity_table[function].type.unqualified();
-    return type_table[f].kind == type::Kind::Function &&
+    return type_table[f].kind == Type::Kind::Function &&
            type_table[f].parameter_count == 1 &&
            type_table[type_table.parameters(f)[0].unqualified()].kind ==
-               type::Kind::Pointer;
+               Type::Kind::Pointer;
 }
 
 /*
@@ -1047,7 +1047,7 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
     }
     name = spelled;
     FundamentalType integer = fundamental_of(type);
-    if (type_table[type.unqualified()].kind == type::Kind::Fundamental &&
+    if (type_table[type.unqualified()].kind == Type::Kind::Fundamental &&
         fundamental_type_is_integral(integer) &&
         integer != FundamentalType::bool_ && name[1] == 'I') {
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
@@ -1094,9 +1094,9 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
         type = QualifiedType::make(type_table.fundamental(t), type.cv());
         return AnalysisResult::WellFormed;
     }
-    const type::Kind kind = type_table[type.unqualified()].kind;
+    const Type::Kind kind = type_table[type.unqualified()].kind;
     QualifiedType base = type;
-    if (kind == type::Kind::Complex)
+    if (kind == Type::Kind::Complex)
         base = type_table[type.unqualified()].operand;
     if (!fundamental_type_is_floating(fundamental_of(base)) &&
         fundamental_of(base) != FundamentalType::float128)
@@ -1109,7 +1109,7 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute whose mode is neither float nor complex float");
-    if (complex != (kind == type::Kind::Complex))
+    if (complex != (kind == Type::Kind::Complex))
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute that changes between real and complex");
@@ -1213,10 +1213,10 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
         unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
-        const struct type record = type_table[m.type.unqualified()];
-        bool integral = record.kind == type::Kind::Fundamental &&
+        const struct Type record = type_table[m.type.unqualified()];
+        bool integral = record.kind == Type::Kind::Fundamental &&
                         fundamental_type_is_integral(record.fundamental);
-        bool enumeration = record.kind == type::Kind::Enumeration;
+        bool enumeration = record.kind == Type::Kind::Enumeration;
         uint32_t position = 0;
         for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
             if (diagnose_if_parameters[condition_first_parameter + i] ==
@@ -1226,12 +1226,12 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             term.kind = EnableIfTerm::Kind::Parameter;
             term.value = position;
         } else if (m.entity &&
-                   (entity_table[m.entity].kind == entity::Kind::Variable ||
-                    entity_table[m.entity].kind == entity::Kind::Function)) {
+                   (entity_table[m.entity].kind == Entity::Kind::Variable ||
+                    entity_table[m.entity].kind == Entity::Kind::Function)) {
             term.kind = EnableIfTerm::Kind::External;
             term.entity = m.entity;
         } else if (m.category == ValueCategory::Prvalue &&
-                   m.evaluation == constness::Constant &&
+                   m.evaluation == Constness::Constant &&
                    (integral || enumeration)) {
             term.kind = EnableIfTerm::Kind::Literal;
             term.type = QualifiedType::make(m.type.unqualified(), cv_none);
@@ -1274,7 +1274,7 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         uint32_t named = semantics[m.node].a;
         if (named && semantics[named].kind == SemanticNode::Kind::entity &&
             entity_table[semantics[named].entity_a()].kind ==
-                entity::Kind::Function &&
+                Entity::Kind::Function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
             term.kind = EnableIfTerm::Kind::Call;
             callee.kind = EnableIfTerm::Kind::External;
@@ -1331,7 +1331,7 @@ uint32_t SemanticAnalysis::enable_if_joined(uint32_t first, uint32_t second)
 AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                                                          DeclaratorMeaning &m)
 {
-    gnu_attributes g;
+    GnuAttributeSet g;
     g.aligned = m.aligned;
     g.flags = m.gnu_flags;
     g.section = m.section;
@@ -1362,7 +1362,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
 AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                                                          Specified &s)
 {
-    gnu_attributes g;
+    GnuAttributeSet g;
     g.aligned = s.aligned;
     g.flags = s.gnu_flags;
     g.section = s.section;
@@ -1415,7 +1415,7 @@ AnalysisResult SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
 AnalysisResult
 SemanticAnalysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
 {
-    gnu_attributes g;
+    GnuAttributeSet g;
     for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
         VTRY(r, gnu_attribute_specifier(declaration[i], g));
     }

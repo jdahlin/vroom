@@ -20,11 +20,11 @@ ItaniumMangler::written_object_binding(SyntaxElement name) const
         const auto &b = analysis.written_bindings[written_first + i];
         if (b.identifier == id && b.specialization &&
             analysis.entity_table[b.specialization].kind !=
-                entity::Kind::Enumerator &&
+                Entity::Kind::Enumerator &&
             analysis.entity_table[b.specialization].kind !=
-                entity::Kind::Pack &&
+                Entity::Kind::Pack &&
             analysis.entity_table[b.specialization].kind !=
-                entity::Kind::DependentValue)
+                Entity::Kind::DependentValue)
             return &b;
     }
     return nullptr;
@@ -42,7 +42,7 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
         if (b.identifier == id && b.specialization &&
             b.element == pack_element &&
             analysis.entity_table[b.specialization].kind ==
-                entity::Kind::Enumerator)
+                Entity::Kind::Enumerator)
             return &b;
     }
     return nullptr;
@@ -89,10 +89,10 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
             const auto &b = analysis.written_bindings[written_first + i];
             if (b.identifier != id || !b.specialization)
                 continue;
-            entity::Kind kind = analysis.entity_table[b.specialization].kind;
-            if (kind == entity::Kind::Pack) {
+            Entity::Kind kind = analysis.entity_table[b.specialization].kind;
+            if (kind == Entity::Kind::Pack) {
                 found = true;
-            } else if (kind == entity::Kind::Enumerator) {
+            } else if (kind == Entity::Kind::Enumerator) {
                 found = true;
                 if (b.element + 1 > count)
                     count = b.element + 1;
@@ -168,23 +168,23 @@ bool ItaniumMangler::type_of_written_operand(
             for (EntityIndex sc =
                      analysis.entity_table[encoding_template].enclosing;
                  sc; sc = analysis.entity_table[sc].enclosing) {
-                const entity &k = analysis.entity_table[sc];
-                if (k.kind != entity::Kind::ClassType || !k.instantiation)
+                const Entity &k = analysis.entity_table[sc];
+                if (k.kind != Entity::Kind::ClassType || !k.instantiation)
                     continue;
                 EntityIndex held = analysis.entity_table.find(
                     sc, analysis.token_identifier(inner.token()));
                 if (held &&
                     analysis.entity_table[held].kind ==
-                        entity::Kind::TypedefName &&
+                        Entity::Kind::TypedefName &&
                     analysis.entity_table[held].argument_bound) {
                     t = analysis.entity_table[held].type;
                     return true;
                 }
                 break;
             }
-        if (pe && analysis.entity_table[pe].kind == entity::Kind::TypedefName &&
+        if (pe && analysis.entity_table[pe].kind == Entity::Kind::TypedefName &&
             record(analysis.entity_table[pe].type).kind ==
-                type::Kind::TemplateParameter) {
+                Type::Kind::TemplateParameter) {
             t = analysis.entity_table[pe].type;
             return true;
         }
@@ -258,9 +258,9 @@ bool ItaniumMangler::type_operand_of_written(SyntaxElement a)
    type names the referenced type */
 bool ItaniumMangler::type_of_cast(QualifiedType t)
 {
-    const struct type &r = record(t);
-    if (r.kind == type::Kind::LvalueReference ||
-        r.kind == type::Kind::RvalueReference)
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference)
         return type(r.operand);
     return type(t);
 }
@@ -375,9 +375,9 @@ bool ItaniumMangler::written_argument_is_primary(SyntaxElement a) const
         analysis.entity_table[encoding_template].enclosing, a.token());
     if (!named)
         return false;
-    const entity &x = analysis.entity_table[named];
-    return x.kind == entity::Kind::Enumerator ||
-           (x.kind == entity::Kind::Variable && !x.nonstatic_member);
+    const Entity &x = analysis.entity_table[named];
+    return x.kind == Entity::Kind::Enumerator ||
+           (x.kind == Entity::Kind::Variable && !x.nonstatic_member);
 }
 
 /* the <template-args> of template-id id written in a dependent expression:
@@ -467,15 +467,15 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
                !type_of_written_operand(q, t, keyword_type)) {
         return QualifierLevel::None;
     }
-    const struct type &r = record(t);
+    const struct Type &r = record(t);
     /* (an alias template's template-id naming a parameter is mangled as
        written, below, as clang does) */
-    if (r.kind == type::Kind::TemplateParameter && !t.cv() &&
+    if (r.kind == Type::Kind::TemplateParameter && !t.cv() &&
         !q.is(SyntaxKind::simple_template_id))
         return QualifierLevel::TemplateParam;
-    if (r.kind == type::Kind::Dependent && !t.cv() &&
+    if (r.kind == Type::Kind::Dependent && !t.cv() &&
         analysis.entity_table[r.entity].kind ==
-            entity::Kind::TemplateSpecialization &&
+            Entity::Kind::TemplateSpecialization &&
         analysis.entity_table[r.entity].instantiation)
         return QualifierLevel::Specialization;
     if (template_id_written(q) && template_id_written(q).name().is_identifier())
@@ -932,16 +932,16 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
    than a literal or a negated one is refused */
 bool ItaniumMangler::default_constructor_arguments(QualifiedType t)
 {
-    const struct type r = record(t);
-    if (r.kind != type::Kind::ClassType || !r.entity)
+    const struct Type r = record(t);
+    if (r.kind != Type::Kind::ClassType || !r.entity)
         return true;
-    const entity &c = analysis.entity_table[r.entity];
-    if (c.kind != entity::Kind::ClassType)
+    const Entity &c = analysis.entity_table[r.entity];
+    if (c.kind != Entity::Kind::ClassType)
         return true;
     for (EntityIndex k : analysis.constructors_of(c)) {
-        const entity &f = analysis.entity_table[k];
-        const struct type &ft = analysis.type_table[f.type.unqualified()];
-        if (ft.kind != type::Kind::Function || !ft.parameter_count ||
+        const Entity &f = analysis.entity_table[k];
+        const struct Type &ft = analysis.type_table[f.type.unqualified()];
+        if (ft.kind != Type::Kind::Function || !ft.parameter_count ||
             ft.variadic || f.details().default_arguments != ft.parameter_count)
             continue;
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
@@ -1115,10 +1115,10 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
             EntityIndex pe = analysis.constraint_parameter(encoding_template,
                                                            names[0].token());
             if (pe &&
-                analysis.entity_table[pe].kind == entity::Kind::TypedefName &&
+                analysis.entity_table[pe].kind == Entity::Kind::TypedefName &&
                 analysis.type_table[analysis.entity_table[pe]
                                         .type.unqualified()]
-                        .kind == type::Kind::TemplateParameter) {
+                        .kind == Type::Kind::TemplateParameter) {
                 enc.write(Terminal::sr_unresolved_scope);
                 return written_form(
                     type(analysis.entity_table[pe].type) &&
@@ -1138,10 +1138,10 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
             EntityIndex pe = analysis.constraint_parameter(encoding_template,
                                                            names[0].token());
             if (identifiers && pe &&
-                analysis.entity_table[pe].kind == entity::Kind::TypedefName &&
+                analysis.entity_table[pe].kind == Entity::Kind::TypedefName &&
                 analysis.type_table[analysis.entity_table[pe]
                                         .type.unqualified()]
-                        .kind == type::Kind::TemplateParameter) {
+                        .kind == Type::Kind::TemplateParameter) {
                 enc.write(Terminal::sr_unresolved_scope);
                 enc.write(Terminal::N_nested_name);
                 if (!type(analysis.entity_table[pe].type))
@@ -1213,9 +1213,9 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                 all_namespaces =
                     all_namespaces &&
                     (analysis.entity_table[scope].kind ==
-                         entity::Kind::NamespaceEntity ||
+                         Entity::Kind::NamespaceEntity ||
                      (analysis.entity_table[scope].kind ==
-                          entity::Kind::ClassType &&
+                          Entity::Kind::ClassType &&
                       !analysis.entity_table[scope].instantiation));
             }
             EntityIndex target = analysis.entity_table.find(
@@ -1224,14 +1224,14 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                namespace is found as the namespace's, json's
                ::nlohmann::to_json) */
             if (!target && analysis.entity_table[scope].kind ==
-                               entity::Kind::NamespaceEntity)
+                               Entity::Kind::NamespaceEntity)
                 target = analysis.namespace_member(
                     scope, analysis.token_identifier(member.token()));
             if (target &&
-                analysis.entity_table[target].kind == entity::Kind::Enumerator)
+                analysis.entity_table[target].kind == Entity::Kind::Enumerator)
                 return written_form(expr_primary_of_enumerator(target));
             if (target &&
-                analysis.entity_table[target].kind == entity::Kind::Variable) {
+                analysis.entity_table[target].kind == Entity::Kind::Variable) {
                 if (!expr_primary_external(target))
                     return written_form(false);
                 return written_form(true);
@@ -1240,7 +1240,7 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                lookup resolves it where the template is defined, and clang
                names it, L _Z <encoding> E */
             if (target && all_namespaces &&
-                analysis.entity_table[target].kind == entity::Kind::Function &&
+                analysis.entity_table[target].kind == Entity::Kind::Function &&
                 !analysis.entity_table[target].details().next_overload &&
                 !analysis.names_function_template(target))
                 return written_form(expr_primary_external(target));
@@ -1249,7 +1249,7 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                name an inline namespace of ns holds); ::ns::f with gs */
             if (scope && all_namespaces &&
                 (!target || analysis.entity_table[target].kind !=
-                                entity::Kind::Variable)) {
+                                Entity::Kind::Variable)) {
                 if (global)
                     enc.write(Terminal::gs_global_scope);
                 enc.write(Terminal::sr_unresolved_scope);
@@ -1372,7 +1372,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
                 analysis.entity_table[encoding_template].enclosing,
                 unresolved_name);
             if (member &&
-                analysis.entity_table[member].kind == entity::Kind::Function &&
+                analysis.entity_table[member].kind == Entity::Kind::Function &&
                 analysis.entity_table[member].nonstatic_member) {
                 enc.write(Terminal::dt_member_access);
                 enc.write(ItaniumOperator::de_dereference);
@@ -1476,7 +1476,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     /* an instantiation's pointer or reference parameter: the argument,
        [abi:expressions] [ad] L _Z <encoding> E */
     if (const auto *b = written_object_binding(expression)) {
-        if (record(b->type).kind != type::Kind::LvalueReference)
+        if (record(b->type).kind != Type::Kind::LvalueReference)
             enc.write(ItaniumOperator::ad_address_of);
         if (!expr_primary_external(b->specialization))
             return written_form(false);
@@ -1489,7 +1489,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             const auto &b = analysis.written_bindings[written_first + i];
             if (b.identifier == id && b.specialization &&
                 analysis.entity_table[b.specialization].kind ==
-                    entity::Kind::DependentValue)
+                    Entity::Kind::DependentValue)
                 return written_form(
                     expression_of_bound_value(b.specialization));
         }
@@ -1504,7 +1504,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             analysis.entity_table[encoding_template].enclosing,
             analysis.token_identifier(expression.token()));
         if (member && analysis.entity_table[member].nonstatic_member &&
-            analysis.entity_table[member].kind == entity::Kind::Variable) {
+            analysis.entity_table[member].kind == Entity::Kind::Variable) {
             enc.write(Terminal::dt_member_access);
             enc.write(ItaniumOperator::de_dereference);
             enc.write(Terminal::fpT_this_parameter);
@@ -1523,13 +1523,13 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             analysis.entity_table[encoding_template].enclosing,
             expression.token());
         if (named &&
-            analysis.entity_table[named].kind == entity::Kind::Enumerator)
+            analysis.entity_table[named].kind == Entity::Kind::Enumerator)
             return written_form(expr_primary_of_enumerator(named));
         /* [abi:expressions] a variable of a namespace or a static member of
            the template's scope, named in a dependent expression: its
            <expr-primary>, L _Z <encoding> E (a constant k: L_ZL1kE) */
         if (named &&
-            analysis.entity_table[named].kind == entity::Kind::Variable &&
+            analysis.entity_table[named].kind == Entity::Kind::Variable &&
             !analysis.entity_table[named].nonstatic_member)
             return written_form(expr_primary_external(named));
     }

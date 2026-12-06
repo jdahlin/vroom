@@ -25,7 +25,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         if (EntityIndex named = analysis.constraint_name(
                 analysis.entity_table[t].enclosing, c.token());
             named &&
-            analysis.entity_table[named].kind == entity::Kind::Enumerator)
+            analysis.entity_table[named].kind == Entity::Kind::Enumerator)
             return expr_primary_of_enumerator(named);
         /* a decimal integer-literal of type int: Li <value> E */
         OwnedBuffer spelling;
@@ -87,10 +87,10 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                 analysis.entity_table[t].enclosing, a.token());
             if (named &&
                 (analysis.entity_table[named].kind ==
-                     entity::Kind::TypedefName ||
-                 analysis.entity_table[named].kind == entity::Kind::ClassType ||
+                     Entity::Kind::TypedefName ||
+                 analysis.entity_table[named].kind == Entity::Kind::ClassType ||
                  analysis.entity_table[named].kind ==
-                     entity::Kind::Enumeration)) {
+                     Entity::Kind::Enumeration)) {
                 uint64_t sz =
                     analysis.size_of_type(analysis.entity_table[named].type);
                 if (sz)
@@ -318,9 +318,9 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             EntityIndex e = 0;
             if (named && analysis.type_table[analysis.entity_table[named]
                                                  .type.unqualified()]
-                                 .kind == type::Kind::Enumeration)
+                                 .kind == Type::Kind::Enumeration)
                 e = analysis.constraint_member(named, name.token());
-            if (e && analysis.entity_table[e].kind == entity::Kind::Enumerator)
+            if (e && analysis.entity_table[e].kind == Entity::Kind::Enumerator)
                 return expr_primary_of_enumerator(e);
         }
         /* A::name, A a member typedef of the class template t is a member
@@ -330,10 +330,10 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                 analysis.entity_table[t].enclosing, sole.token());
             EntityIndex of = 0;
             if (alias &&
-                analysis.entity_table[alias].kind == entity::Kind::TypedefName)
+                analysis.entity_table[alias].kind == Entity::Kind::TypedefName)
                 of = analysis.entity_table[alias].enclosing;
             if (of &&
-                analysis.entity_table[of].kind == entity::Kind::ClassType &&
+                analysis.entity_table[of].kind == Entity::Kind::ClassType &&
                 analysis.entity_table[of].instantiation) {
                 enc.write(Terminal::sr_unresolved_scope);
                 if (!source_name(analysis.token_identifier(sole.token())))
@@ -446,15 +446,15 @@ bool ItaniumMangler::call_of_constraint(EntityIndex t, SyntaxElement c)
             analysis.entity_table[t].enclosing, call.callee().token());
         if (!called)
             return false;
-        const entity &x = analysis.entity_table[called];
+        const Entity &x = analysis.entity_table[called];
         /* (a function of a namespace, or a static member of a class) */
-        if (x.kind != entity::Kind::Function || x.details().next_overload ||
+        if (x.kind != Entity::Kind::Function || x.details().next_overload ||
             x.instantiation || x.nonstatic_member ||
             (x.enclosing &&
              analysis.entity_table[x.enclosing].kind !=
-                 entity::Kind::NamespaceEntity &&
+                 Entity::Kind::NamespaceEntity &&
              analysis.entity_table[x.enclosing].kind !=
-                 entity::Kind::ClassType))
+                 Entity::Kind::ClassType))
             return false;
         enc.write(ItaniumOperator::cl_call);
         if (!expr_primary_external(called))
@@ -542,7 +542,7 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
         else
             next = analysis.constraint_member(scope, name.token());
         if (!next ||
-            analysis.entity_table[next].kind != entity::Kind::NamespaceEntity)
+            analysis.entity_table[next].kind != Entity::Kind::NamespaceEntity)
             return false;
         scope = next;
     }
@@ -609,7 +609,7 @@ bool ItaniumMangler::unresolved_name_of_namespace_template_member(
         else
             scope = analysis.constraint_member(outer, namespace_name.token());
         if (!scope ||
-            analysis.entity_table[scope].kind != entity::Kind::NamespaceEntity)
+            analysis.entity_table[scope].kind != Entity::Kind::NamespaceEntity)
             return false;
     }
     if (!analysis.constraint_class_template(scope, template_id.name().token()))
@@ -731,7 +731,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
        expression: X <template-param> E */
     if (pe && !analysis.template_template_parameter(pe) &&
         record(analysis.entity_table[pe].type).kind !=
-            type::Kind::TemplateParameter) {
+            Type::Kind::TemplateParameter) {
         enc.write(Terminal::X_template_arg_expression);
         if (!template_param_of_constraint(t, pe))
             return false;
@@ -760,12 +760,12 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         enumerator = analysis.constraint_name(
             analysis.entity_table[t].enclosing, a.token());
     if (enumerator &&
-        analysis.entity_table[enumerator].kind == entity::Kind::Enumerator) {
+        analysis.entity_table[enumerator].kind == Entity::Kind::Enumerator) {
         return expr_primary_of_enumerator(enumerator);
     }
     /* a static data member: its external name */
     if (enumerator &&
-        analysis.entity_table[enumerator].kind == entity::Kind::Variable)
+        analysis.entity_table[enumerator].kind == Entity::Kind::Variable)
         return expr_primary_of_variable(t, a);
     /* [abi:mangle.template-arg] an unqualified class template name as a
        template-template argument (e.g. FunctionRef): its <name> */
@@ -826,10 +826,10 @@ uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
     uint64_t level = 0;
     bool lambda = static_cast<bool>(table[table[t].enclosing].details().lambda);
     for (EntityIndex s = table[t].enclosing; s; s = table[s].enclosing) {
-        if (table[s].instantiation && table[s].kind == entity::Kind::ClassType)
+        if (table[s].instantiation && table[s].kind == Entity::Kind::ClassType)
             level++;
         /* (the specialization of the function template holding the lambda) */
-        if (lambda && table[s].kind == entity::Kind::Function &&
+        if (lambda && table[s].kind == Entity::Kind::Function &&
             table[s].instantiation)
             level++;
     }
@@ -921,7 +921,7 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
         /* a non-type parameter (its type is the value's, not the
            parameter's): T_ or T <n> _ alone */
         if (record(table[parameter].type).kind !=
-            type::Kind::TemplateParameter) {
+            Type::Kind::TemplateParameter) {
             template_param(table[parameter].value);
             return true;
         }
@@ -939,7 +939,7 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
     /* (a type parameter is a type, a candidate; a non-type one an
        expression operand, never) */
     bool is_type =
-        record(table[parameter].type).kind == type::Kind::TemplateParameter;
+        record(table[parameter].type).kind == Type::Kind::TemplateParameter;
     if (is_type && substitution(parameter))
         return true;
     uint64_t position = table[parameter].value;

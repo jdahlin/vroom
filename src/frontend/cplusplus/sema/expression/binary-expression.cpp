@@ -94,7 +94,7 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
             return fundamental_of(x.type) != FundamentalType::none ||
                    is_pointer(x.type) || class_operand(x) ||
                    type_table[x.type.unqualified()].kind ==
-                       type::Kind::Enumeration;
+                       Type::Kind::Enumeration;
         };
         if (!known(left) || !known(right))
             return not_supported_because(
@@ -165,7 +165,7 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
     m.beyond_integral_constant =
         left.beyond_integral_constant || right.beyond_integral_constant;
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
-    if (m.evaluation != constness::Constant)
+    if (m.evaluation != Constness::Constant)
         return AnalysisResult::WellFormed;
     m.evaluation = fold_binary(b, floating_pragma_here(), op, t,
                                fundamental_of(right.type), left.value,
@@ -201,7 +201,7 @@ bool SemanticAnalysis::composite_multilevel(QualifiedType x, QualifiedType y,
         py = type_table[py.unqualified()].operand;
     }
     if (px.unqualified() != py.unqualified() ||
-        type_table[px.unqualified()].kind == type::Kind::Array)
+        type_table[px.unqualified()].kind == Type::Kind::Array)
         return false;
     for (size_t k = 0; k < depth; k++)
         cu[k] = cx[k] | cy[k];
@@ -256,15 +256,15 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
            the cv-combined type of T1 and T2, respectively": the same U
            here, of one level: the derived class's type, U with the union
            of cv1 and cv2 */
-        const struct type x = type_table[a.type.unqualified()];
-        const struct type y = type_table[b.type.unqualified()];
-        type::Kind u = type_table[x.operand.unqualified()].kind;
+        const struct Type x = type_table[a.type.unqualified()];
+        const struct Type y = type_table[b.type.unqualified()];
+        Type::Kind u = type_table[x.operand.unqualified()].kind;
         if (a.type.unqualified() == b.type.unqualified())
             composite = a.type;
         /* (a function type U too [impl.clang]: the example's pb == pl,
            [expr.eq]/4 Example 2; a function type has no cv) */
         else if (x.operand.unqualified() != y.operand.unqualified() ||
-                 u == type::Kind::Array)
+                 u == Type::Kind::Array)
             return not_supported_because(
                 at, "expr.type",
                 "member pointers to different or array member types");
@@ -276,7 +276,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
             return not_supported_because(
                 at, "expr.type", "member pointers to unrelated classes");
         if (a.type.unqualified() != b.type.unqualified()) {
-            const struct type c = type_table[composite.unqualified()];
+            const struct Type c = type_table[composite.unqualified()];
             composite = QualifiedType::make(
                 type_table.pointer_to_member(
                     c.entity,
@@ -298,7 +298,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                 x.cv() | y.cv());
             composite = QualifiedType::make(type_table.pointer_to(v), cv_none);
         } else if (x.unqualified() == y.unqualified() &&
-                   type_table[x.unqualified()].kind != type::Kind::Array) {
+                   type_table[x.unqualified()].kind != Type::Kind::Array) {
             QualifiedType c =
                 QualifiedType::make(x.unqualified(), x.cv() | y.cv());
             composite = QualifiedType::make(type_table.pointer_to(c), cv_none);
@@ -310,8 +310,8 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                 "pointer type");
         } else if (is_pointer(x) && is_pointer(y)) {
             /* (the cv-combined type, composite_multilevel) */
-        } else if (type_table[x.unqualified()].kind == type::Kind::ClassType &&
-                   type_table[y.unqualified()].kind == type::Kind::ClassType) {
+        } else if (type_table[x.unqualified()].kind == Type::Kind::ClassType &&
+                   type_table[y.unqualified()].kind == Type::Kind::ClassType) {
             /* "if T1 is "pointer to cv1 C1" and T2 is "pointer to cv2 C2",
                where C1 is reference-related to C2 or C2 is
                reference-related to C1, the cv-combined type of T2 and T1 or
@@ -375,15 +375,15 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
    enumeration */
 bool SemanticAnalysis::arithmetic_or_enumeration(QualifiedType t) const
 {
-    if (type_table[t.unqualified()].kind == type::Kind::Fundamental)
+    if (type_table[t.unqualified()].kind == Type::Kind::Fundamental)
         return fundamental_of(t) != FundamentalType::void_;
-    return type_table[t.unqualified()].kind == type::Kind::Enumeration;
+    return type_table[t.unqualified()].kind == Type::Kind::Enumeration;
 }
 
 /* whether operand m has class type */
 bool SemanticAnalysis::class_operand(const ExpressionMeaning &m) const
 {
-    return type_table[m.type.unqualified()].kind == type::Kind::ClassType;
+    return type_table[m.type.unqualified()].kind == Type::Kind::ClassType;
 }
 
 /*
@@ -411,7 +411,7 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
            if the specified relationship is true and false if it is false" */
         FundamentalType t = usual_arithmetic_conversions(left, right);
         m.evaluation = combined_constness(left.evaluation, right.evaluation);
-        if (m.evaluation != constness::Constant)
+        if (m.evaluation != Constness::Constant)
             return AnalysisResult::WellFormed;
         m.evaluation =
             fold_binary(b, false, op, t, t, left.value, right.value, m.value);
@@ -454,7 +454,7 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
     VTRY(r, composite_pointer_type(n, left, right));
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
     if (fundamental_of(left.type) == FundamentalType::std_nullptr_t &&
-        m.evaluation == constness::Constant) {
+        m.evaluation == Constness::Constant) {
         /* [expr.eq]/5: "Two operands of type std::nullptr_t or one operand
            of type std::nullptr_t and the other a null pointer constant
            compare equal." */
@@ -462,8 +462,8 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     /* addresses are not modelled */
-    if (m.evaluation == constness::Constant)
-        m.evaluation = constness::Unknown;
+    if (m.evaluation == Constness::Constant)
+        m.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
 }
 
@@ -504,8 +504,8 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
         /* ([basic.compound]/3: an object pointer type includes cv void *) */
         QualifiedType x = type_table[left.type.unqualified()].operand;
         QualifiedType y = type_table[right.type.unqualified()].operand;
-        if (type_table[x.unqualified()].kind == type::Kind::Function ||
-            type_table[y.unqualified()].kind == type::Kind::Function)
+        if (type_table[x.unqualified()].kind == Type::Kind::Function ||
+            type_table[y.unqualified()].kind == Type::Kind::Function)
             return not_supported_because(
                 n, "expr.spaceship",
                 "a three-way comparison of function pointers");
@@ -537,7 +537,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
         category = found.entity;
     }
     require_complete(category);
-    if (!category || entity_table[category].kind != entity::Kind::ClassType ||
+    if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
         !entity_table[category].details().size)
         return ill_formed(n,
                           "the header <compare> shall be included before a "
@@ -550,7 +550,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
     m.type =
         QualifiedType::make(entity_table[category].type.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::Unknown;
+    m.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
 }
 
@@ -587,7 +587,7 @@ AnalysisResult SemanticAnalysis::binary(SyntaxRef n, ExpressionMeaning &m)
     TokenIndex at = n[1].token();
     ExpressionMeaning left, right;
     VTRY(r, expression(n[0], left));
-    if (type_table[left.type.unqualified()].kind == type::Kind::ClassType &&
+    if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType &&
         overload_set_operand(n[2], right)) {
         /* [over.over]/1: the name of an overload set as the right operand
            of an operator function (a manipulator: os << endl) is resolved
@@ -657,9 +657,9 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
         m.category = ValueCategory::Prvalue;
         m.beyond_integral_constant =
             left.beyond_integral_constant || right.beyond_integral_constant;
-        if (left.evaluation == constness::Constant &&
+        if (left.evaluation == Constness::Constant &&
             (left.value != 0) != is_and) {
-            m.evaluation = constness::Constant;
+            m.evaluation = Constness::Constant;
             m.value = left.value;
         } else {
             m.evaluation =
@@ -721,22 +721,22 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             return false;
         QualifiedType pointee = type_table[x.type.unqualified()].operand;
         QualifiedType element = pointee;
-        while (type_table[element.unqualified()].kind == type::Kind::Array)
+        while (type_table[element.unqualified()].kind == Type::Kind::Array)
             element = type_table[element.unqualified()].operand;
-        const struct type &last = type_table[element.unqualified()];
+        const struct Type &last = type_table[element.unqualified()];
         /* [temp.inst]/2: a specialization is completed where its size is
            needed */
-        if (last.kind == type::Kind::ClassType)
+        if (last.kind == Type::Kind::ClassType)
             require_complete(last.entity);
         return size_of_type(pointee) != 0;
     };
     auto incomplete_class_pointer = [&](const ExpressionMeaning &x) {
         if (!is_object_pointer(x.type))
             return false;
-        const struct type &p =
+        const struct Type &p =
             type_table[type_table[x.type.unqualified()].operand.unqualified()];
-        return p.kind == type::Kind::ClassType &&
-               entity_table[p.entity].kind == entity::Kind::ClassType &&
+        return p.kind == Type::Kind::ClassType &&
+               entity_table[p.entity].kind == Entity::Kind::ClassType &&
                !entity_table[p.entity].details().size;
     };
     const char *rule = "one operand shall be a pointer to a "
@@ -745,8 +745,8 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
     m = ExpressionMeaning();
     m.category = ValueCategory::Prvalue;
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
-    if (m.evaluation == constness::Constant)
-        m.evaluation = constness::Unknown;
+    if (m.evaluation == Constness::Constant)
+        m.evaluation = Constness::Unknown;
     if (lp && rp) {
         /* [expr.add]/2: "For subtraction, one of the following shall hold:
            both operands have arithmetic or unscoped enumeration type; or
@@ -818,15 +818,15 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
    only the operand the condition chooses is evaluated, so the other's not
    being constant does not decide (std::is_constant_evaluated() ? 4 :
    dummy, evaluated where it is manifestly constant-evaluated) */
-static constness unchosen_constness(const ExpressionMeaning &c,
+static Constness unchosen_constness(const ExpressionMeaning &c,
                                     const ExpressionMeaning &e2,
                                     const ExpressionMeaning &e3)
 {
-    if (c.evaluation == constness::NotConstant ||
-        (e2.evaluation == constness::NotConstant &&
-         e3.evaluation == constness::NotConstant))
-        return constness::NotConstant;
-    return constness::Unknown;
+    if (c.evaluation == Constness::NotConstant ||
+        (e2.evaluation == Constness::NotConstant &&
+         e3.evaluation == Constness::NotConstant))
+        return Constness::NotConstant;
+    return Constness::Unknown;
 }
 
 AnalysisResult SemanticAnalysis::conditional(SyntaxRef n, ExpressionMeaning &m)
@@ -883,7 +883,7 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
         kept_operand = &e3;
     const ExpressionMeaning &kept = *kept_operand;
     bool thrown_chosen = false;
-    if (c.evaluation == constness::Constant) {
+    if (c.evaluation == Constness::Constant) {
         thrown_chosen = throw3;
         if (c.value)
             thrown_chosen = throw2;
@@ -898,15 +898,15 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
     /* a throw-expression is never constant: only the other operand chosen
        by a constant condition keeps the result's constness */
     if (void2 && void3) {
-        m.evaluation = constness::NotConstant;
-    } else if (c.evaluation == constness::Constant && !thrown_chosen) {
+        m.evaluation = Constness::NotConstant;
+    } else if (c.evaluation == Constness::Constant && !thrown_chosen) {
         m.evaluation = kept.evaluation;
         m.entity = kept.entity;
         m.value = kept.value;
     } else if (thrown_chosen) {
-        m.evaluation = constness::NotConstant;
+        m.evaluation = Constness::NotConstant;
     } else {
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
     }
     m.node = expression_node(SemanticNode::Kind::conditional, m,
                              n.first_token(), c.node, e2.node);
@@ -940,10 +940,10 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
 {
     possible = false;
     /* (copies: analysis below can move the type table) */
-    const struct type source = type_table[from.type.unqualified()];
-    const struct type target = type_table[to.type.unqualified()];
-    bool source_class = source.kind == type::Kind::ClassType;
-    bool target_class = target.kind == type::Kind::ClassType;
+    const struct Type source = type_table[from.type.unqualified()];
+    const struct Type target = type_table[to.type.unqualified()];
+    bool source_class = source.kind == Type::Kind::ClassType;
+    bool target_class = target.kind == Type::Kind::ClassType;
     bool ambiguous = false;
     bool to_is_base = source_class && target_class &&
                       base_step(source.entity, target.entity, ambiguous) != 0;
@@ -996,8 +996,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
            function type: it does not apply /4.3.3's array-to-pointer and
            function-to-pointer conversions to the target (conditional-expr.cpp:
            String and "" convert only one way) */
-        if (target.kind == type::Kind::Array ||
-            target.kind == type::Kind::Function)
+        if (target.kind == Type::Kind::Array ||
+            target.kind == Type::Kind::Function)
             return AnalysisResult::WellFormed;
         ExpressionMeaning decayed = to;
         VTRY(r, operand_value(n, decayed));
@@ -1027,7 +1027,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     converted.category = ValueCategory::Prvalue;
     if (target_class) {
         converted.type = wanted;
-        converted.evaluation = constness::NotConstant;
+        converted.evaluation = Constness::NotConstant;
         converted.value = 0;
         converted.entity = 0;
         converted.zero_literal = false;
@@ -1043,8 +1043,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
 bool SemanticAnalysis::arithmetic_conversion_of(const ExpressionMeaning &e,
                                                 QualifiedType &to)
 {
-    const struct type &t = type_table[e.type.unqualified()];
-    if (t.kind != type::Kind::ClassType) {
+    const struct Type &t = type_table[e.type.unqualified()];
+    if (t.kind != Type::Kind::ClassType) {
         to = e.type;
         return arithmetic_or_enumeration(e.type);
     }
@@ -1093,11 +1093,11 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
                           "expr.cond");
     if (!second && !third) {
         bool conversions = false;
-        const struct type t2 = type_table[e2.type.unqualified()];
-        const struct type t3 = type_table[e3.type.unqualified()];
-        if (t2.kind == type::Kind::ClassType)
+        const struct Type t2 = type_table[e2.type.unqualified()];
+        const struct Type t3 = type_table[e3.type.unqualified()];
+        if (t2.kind == Type::Kind::ClassType)
             conversions = has_conversion_functions(t2.entity);
-        if (t3.kind == type::Kind::ClassType)
+        if (t3.kind == Type::Kind::ClassType)
             conversions = conversions || has_conversion_functions(t3.entity);
         /* [expr.cond]/5, [over.match.oper]/3.3: the built-in candidate
            T operator?:(bool, T, T) for a pointer type T, where one operand
@@ -1105,19 +1105,19 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
            is a pointer (or an array, which decays) of type T: that
            candidate is the one viable (a flag's operator const char *() and
            "gc") */
-        bool class_second = t2.kind == type::Kind::ClassType &&
-                            t3.kind != type::Kind::ClassType;
-        bool class_third = t3.kind == type::Kind::ClassType &&
-                           t2.kind != type::Kind::ClassType;
+        bool class_second = t2.kind == Type::Kind::ClassType &&
+                            t3.kind != Type::Kind::ClassType;
+        bool class_third = t3.kind == Type::Kind::ClassType &&
+                           t2.kind != Type::Kind::ClassType;
         if (conversions && (class_second || class_third)) {
             QualifiedType other_type = e3.type;
             if (class_third)
                 other_type = e2.type;
-            const struct type pt = type_table[other_type.unqualified()];
+            const struct Type pt = type_table[other_type.unqualified()];
             QualifiedType to;
-            if (pt.kind == type::Kind::Pointer)
+            if (pt.kind == Type::Kind::Pointer)
                 to = QualifiedType::make(other_type.unqualified(), cv_none);
-            else if (pt.kind == type::Kind::Array)
+            else if (pt.kind == Type::Kind::Array)
                 to = QualifiedType::make(type_table.pointer_to(pt.operand),
                                          cv_none);
             if (to.unqualified()) {
@@ -1149,12 +1149,12 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
             bool one3 = arithmetic_conversion_of(e3, to3);
             if (one2 && one3) {
                 bool converted = true;
-                if (t2.kind == type::Kind::ClassType) {
+                if (t2.kind == Type::Kind::ClassType) {
                     VTRY_VALUE(made_e2,
                                conversion_function_call(n, e2, to2, false));
                     converted = made_e2;
                 }
-                if (converted && t3.kind == type::Kind::ClassType) {
+                if (converted && t3.kind == Type::Kind::ClassType) {
                     VTRY_VALUE(made_e3,
                                conversion_function_call(n, e3, to3, false));
                     converted = made_e3;
@@ -1201,7 +1201,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         require_complete(e3.type);
         VTRY_SET(r, conditional_class_operands(n, e2, e3));
     }
-    bool chosen_known = c.evaluation == constness::Constant;
+    bool chosen_known = c.evaluation == Constness::Constant;
     ExpressionMeaning *chosen_operand = &e3;
     if (c.value)
         chosen_operand = &e2;
@@ -1289,7 +1289,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             operand->node = copy.node;
             operand->type = common;
             operand->category = ValueCategory::Prvalue;
-            operand->evaluation = constness::NotConstant;
+            operand->evaluation = Constness::NotConstant;
             operand->value = 0;
             operand->entity = 0;
             operand->bit_field_width = 0;
@@ -1384,8 +1384,8 @@ AnalysisResult SemanticAnalysis::conditional_operands(
     }
     /* clang folds the arm a __builtin_constant_p condition chooses (the
        evaluator's conditional): not decided here */
-    if (m.evaluation == constness::NotConstant && constant_p_call(c.node))
-        m.evaluation = constness::Unknown;
+    if (m.evaluation == Constness::NotConstant && constant_p_call(c.node))
+        m.evaluation = Constness::Unknown;
     m.node = expression_node(SemanticNode::Kind::conditional, m,
                              n.first_token(), c.node, e2.node);
     semantics[m.node].c = e3.node;
@@ -1400,7 +1400,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
  */
 AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
 {
-    constness so_far = constness::Constant;
+    Constness so_far = Constness::Constant;
     bool any = false;
     for (uint32_t i = 0; i < n.size(); i++) {
         if (n[i].is(PreprocessingOpOrPunc::COMMA))
@@ -1429,12 +1429,12 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
             /* a discarded class prvalue is not "constant" as a value
                (class_prvalue), though it may be evaluated in a constant
                expression: the evaluator's */
-            constness left = m.evaluation;
+            Constness left = m.evaluation;
             if (m.category == ValueCategory::Prvalue && m.node &&
                 type_table[m.type.unqualified()].kind ==
-                    type::Kind::ClassType &&
-                left == constness::NotConstant)
-                left = constness::Unknown;
+                    Type::Kind::ClassType &&
+                left == Constness::NotConstant)
+                left = Constness::Unknown;
             so_far = combined_constness(so_far, left);
         }
         m = e;
@@ -1449,9 +1449,9 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
                                      "a comma expression with no operands");
     /* the left operands are evaluated: one that is no constant expression
        makes the whole none */
-    if (so_far != constness::Constant) {
-        if (so_far == constness::NotConstant ||
-            m.evaluation != constness::NotConstant)
+    if (so_far != Constness::Constant) {
+        if (so_far == Constness::NotConstant ||
+            m.evaluation != Constness::NotConstant)
             m.evaluation = so_far;
         m.entity = 0;
     }

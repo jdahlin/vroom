@@ -46,7 +46,7 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.node =
         expression_node(SemanticNode::Kind::label_address, m, n[0].token());
     semantics[m.node].value = g.name;

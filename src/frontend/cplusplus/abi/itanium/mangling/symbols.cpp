@@ -20,21 +20,21 @@ namespace cplusplus
  */
 bool ItaniumMangler::anonymous_union_variable(EntityIndex e) const
 {
-    const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::Variable || x.name == 0)
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || x.name == 0)
         return false;
-    const struct type &t = analysis.type_table[x.type.unqualified()];
-    return t.kind == type::Kind::ClassType &&
+    const struct Type &t = analysis.type_table[x.type.unqualified()];
+    return t.kind == Type::Kind::ClassType &&
            analysis.entity_table[t.entity].details().anonymous_object == e;
 }
 
 bool ItaniumMangler::mangled_name(EntityIndex e)
 {
-    const entity &x = analysis.entity_table[e];
-    if (x.kind == entity::Kind::None)
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind == Entity::Kind::None)
         return refuse("an entity the analysis no longer knows (its name "
                       "held by a declaration it did not analyse)");
-    if (x.kind != entity::Kind::Variable && x.kind != entity::Kind::Function)
+    if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)
         return typeinfo_name(x.details().typeinfo_of);
@@ -45,8 +45,8 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
     /* (a structured binding declaration's variable e: its bindings'
        names, unqualified_name_without_tags) */
     bool binding =
-        x.kind == entity::Kind::Variable && x.details().binding_count;
-    if (!x.name && x.special == entity::SpecialMember::None && !binding)
+        x.kind == Entity::Kind::Variable && x.details().binding_count;
+    if (!x.name && x.special == Entity::SpecialMember::None && !binding)
         return false;
     size_t length = 0;
     const char *identifier = "";
@@ -55,13 +55,13 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
     /* an entity of the global namespace: a variable of another namespace
        is mangled, as is a function named main there */
     bool global = x.enclosing == 0;
-    bool is_main = x.kind == entity::Kind::Function && length == 4 &&
+    bool is_main = x.kind == Entity::Kind::Function && length == 4 &&
                    !memcmp(identifier, "main", 4);
     /* [impl.clang]: a variable of the global namespace with internal
        linkage is mangled all the same (_ZL1x), so that it cannot collide
        with an extern "C" name of the translation unit; GCC writes x */
-    bool internal_variable = x.kind == entity::Kind::Variable &&
-                             x.linkage_of_name == entity::Linkage::Internal;
+    bool internal_variable = x.kind == Entity::Kind::Variable &&
+                             x.linkage_of_name == Entity::Linkage::Internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
     /* [impl.clang] a static anonymous union variable: _Z1i, the name of its
@@ -73,11 +73,11 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
        namespace scopes refer to the same function": its symbol is its
        name in any namespace, and so a variable's */
     /* (a variable template's specialization is mangled, _Z2piIdE) */
-    bool specialization = x.kind == entity::Kind::Variable && x.instantiation;
+    bool specialization = x.kind == Entity::Kind::Variable && x.instantiation;
     if (x.c_language_linkage ||
         (global && !internal_variable && !anonymous_union && !specialization &&
          !binding &&
-         ((x.kind == entity::Kind::Variable && !has_abi_tag(e)) || is_main))) {
+         ((x.kind == Entity::Kind::Variable && !has_abi_tag(e)) || is_main))) {
         enc.unmangled(identifier, length);
         return true;
     }
@@ -95,16 +95,16 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
  */
 bool ItaniumMangler::encoding(EntityIndex e)
 {
-    const entity &x = analysis.entity_table[e];
-    if ((x.kind == entity::Kind::Function ||
-         x.kind == entity::Kind::Variable) &&
+    const Entity &x = analysis.entity_table[e];
+    if ((x.kind == Entity::Kind::Function ||
+         x.kind == Entity::Kind::Variable) &&
         x.instantiation)
         return encoding_of_specialization(e);
     /* [impl.clang] a function whose symbol is not mangled (C language
        linkage, main; mangled_name), named in an <expr-primary>'s L _Z
        <encoding> E: its unqualified name alone, no function type, in any
        namespace ([dcl.link]/7) */
-    if (x.kind == entity::Kind::Function && x.name && !x.instantiation) {
+    if (x.kind == Entity::Kind::Function && x.name && !x.instantiation) {
         size_t length = 0;
         const char *identifier = spelling(x.name, &length);
         bool is_main =
@@ -114,7 +114,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
     }
     if (!name(e))
         return false;
-    if (x.kind == entity::Kind::Variable)
+    if (x.kind == Entity::Kind::Variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;
@@ -122,7 +122,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
         return false;
     /* ([impl.clang] an explicit specialization of the member,
        template<> R C<A>::f(), declares no requires-clause: none) */
-    if (x.kind == entity::Kind::Function && x.first_declaration &&
+    if (x.kind == Entity::Kind::Function && x.first_declaration &&
         x.enclosing && analysis.entity_table[x.enclosing].instantiation &&
         x.details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::Specialization) {
@@ -180,11 +180,11 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     if (nested) {
         /* (a member function template's specialization, [temp.mem]: the
            nested-name's CV-qualifiers its own, as nested_name's) */
-        const entity &x = table[e];
-        bool member = table[scope].kind == entity::Kind::ClassType &&
-                      (x.kind == entity::Kind::Function ||
-                       x.kind == entity::Kind::Variable);
-        if (table[scope].kind != entity::Kind::NamespaceEntity && !member)
+        const Entity &x = table[e];
+        bool member = table[scope].kind == Entity::Kind::ClassType &&
+                      (x.kind == Entity::Kind::Function ||
+                       x.kind == Entity::Kind::Variable);
+        if (table[scope].kind != Entity::Kind::NamespaceEntity && !member)
             return false;
         /* (a member of a local class: its function scope first, as
            name()'s) */
@@ -194,7 +194,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         enc.write(Terminal::N_nested_name);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
-        else if (member && x.kind == entity::Kind::Function &&
+        else if (member && x.kind == Entity::Kind::Function &&
                  x.explicit_object)
             enc.write(Terminal::H_explicit_object);
     }
@@ -217,7 +217,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     /* [impl.clang]: only a function template's specialization has the
        parameters' types ("Tn") before its arguments; a variable's has not */
     EntityIndex typed_parameters = pattern_of;
-    if (table[e].kind != entity::Kind::Function)
+    if (table[e].kind != Entity::Kind::Function)
         typed_parameters = 0;
     /* (the parameters' types name the template's parameters, which
        their expressions resolve through it) */
@@ -250,7 +250,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     if (local)
         local_class_discriminator(local_class, local);
     /* a variable template's specialization: <data name> */
-    if (table[e].kind == entity::Kind::Variable)
+    if (table[e].kind == Entity::Kind::Variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;
@@ -261,7 +261,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
        operators) */
     {
         ScopedValue<bool> in_signature(in_specialization_signature, true);
-        if (table[e].special == entity::SpecialMember::None &&
+        if (table[e].special == Entity::SpecialMember::None &&
             !table[e].conversion_function) {
             ScopedValue<const char *> in_return(mangling_part,
                                                 "the return type");

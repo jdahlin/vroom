@@ -67,7 +67,7 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
        so a use of it is unsupported too ([expr.prim.id.qual]'s "shall be
        followed by the name of an enumerator" would be a false error) */
     if (r != AnalysisResult::WellFormed && type &&
-        type_table[type].kind == type::Kind::Enumeration) {
+        type_table[type].kind == Type::Kind::Enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
         if (!enumeration.defined())
             enumeration.abandon();
@@ -205,17 +205,17 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         /* [ext:clang_atomic] _Atomic(T): clang ignores the qualifier with a
            warning that is an error by default
            (-Wunderlying-atomic-qualifier-ignored) */
-        if (type_table[named.unqualified()].kind == type::Kind::Atomic)
+        if (type_table[named.unqualified()].kind == Type::Kind::Atomic)
             return ill_formed(base,
                               "an _Atomic qualifier on an enum-base is "
                               "ignored, so the enumeration is not atomic",
                               "ext.clang");
         if (!is_integral(named)) {
-            type::Kind kind = type_table[named.unqualified()].kind;
-            if (kind == type::Kind::Dependent ||
-                kind == type::Kind::TemplateParameter ||
-                kind == type::Kind::Placeholder ||
-                kind == type::Kind::PackExpansion)
+            Type::Kind kind = type_table[named.unqualified()].kind;
+            if (kind == Type::Kind::Dependent ||
+                kind == Type::Kind::TemplateParameter ||
+                kind == Type::Kind::Placeholder ||
+                kind == Type::Kind::PackExpansion)
                 return not_supported_because(
                     n, "dcl.enum", "an enum-base of a dependent type");
             /* a class, an enumeration, _BitInt ([ext:clang_bit_int]: clang's
@@ -294,10 +294,10 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                enumerators or functions (which hide it); a class, namespace,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            entity::Kind other = entity_table[prior.other_entity].kind;
-            if (other != entity::Kind::ClassType &&
-                other != entity::Kind::NamespaceEntity &&
-                other != entity::Kind::TemplateEntity)
+            Entity::Kind other = entity_table[prior.other_entity].kind;
+            if (other != Entity::Kind::ClassType &&
+                other != Entity::Kind::NamespaceEntity &&
+                other != Entity::Kind::TemplateEntity)
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "an enum definition whose name is a typedef-name or "
@@ -464,7 +464,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                    conversion) */
                 if (r == AnalysisResult::WellFormed &&
                     type_table[m.type.unqualified()].kind ==
-                        type::Kind::ClassType) {
+                        Type::Kind::ClassType) {
                     VTRY_SET(r, switch_class_condition(n, m));
                 }
                 if (r != AnalysisResult::WellFormed)
@@ -482,13 +482,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                 if (enumeration_of(m.type) && unscoped_enumeration(m.type))
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
-                    type::Kind kind = type_table[m.type.unqualified()].kind;
-                    if (kind == type::Kind::Dependent ||
-                        kind == type::Kind::TemplateParameter ||
-                        kind == type::Kind::Placeholder ||
-                        kind == type::Kind::PackExpansion ||
-                        kind == type::Kind::None ||
-                        (kind == type::Kind::Enumeration &&
+                    Type::Kind kind = type_table[m.type.unqualified()].kind;
+                    if (kind == Type::Kind::Dependent ||
+                        kind == Type::Kind::TemplateParameter ||
+                        kind == Type::Kind::Placeholder ||
+                        kind == Type::Kind::PackExpansion ||
+                        kind == Type::Kind::None ||
+                        (kind == Type::Kind::Enumeration &&
                          !scoped_enumeration(m.type)))
                         return not_supported_because(
                             n, "dcl.enum",

@@ -224,7 +224,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (!m.has_id || m.qualifier ||
         (m.allocation != AllocationFunction::None && outer) ||
         function_qualified() ||
-        type_table[type.unqualified()].kind != type::Kind::Function)
+        type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, "temp.fct",
             "a function template declarator of an unhandled form");
@@ -236,15 +236,15 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             tp = template_parameter_entities[first];
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity::Kind::None &&
+            entity_table[tp].kind == Entity::Kind::None &&
             fundamental_of(entity_table[tp].type) == FundamentalType::char_;
         bool class_nttp =
             tp && !template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity::Kind::None &&
+            entity_table[tp].kind == Entity::Kind::None &&
             (type_table[entity_table[tp].type.unqualified()].kind ==
-                 type::Kind::ClassType ||
+                 Type::Kind::ClassType ||
              type_table[entity_table[tp].type.unqualified()].kind ==
-                 type::Kind::Placeholder);
+                 Type::Kind::Placeholder);
         if (parameters.size() != 1 || (!char_pack && !class_nttp) ||
             type_table[type.unqualified()].parameter_count != 0)
             return ill_formed(n,
@@ -271,7 +271,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     for (const ParameterMeaning &p : function_parameters) {
         /* [temp.arg.explicit]/4: a function parameter pack takes no
            argument; it does not end the defaults before it */
-        if (type_table[p.type.unqualified()].kind == type::Kind::PackExpansion)
+        if (type_table[p.type.unqualified()].kind == Type::Kind::PackExpansion)
             continue;
         if (!p.default_argument)
             defaults = 0;
@@ -292,7 +292,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 last = i;
                 packs++;
             }
-        const struct type ft = type_table[type.unqualified()];
+        const struct Type ft = type_table[type.unqualified()];
         CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         /* [temp.param]/14: "A template parameter pack of a function
@@ -303,8 +303,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
            seq<N...>), no function parameter pack */
         if (packs > 1) {
             for (uint32_t i = 0; i < ft.parameter_count; i++) {
-                const struct type pt = type_table[list[i].unqualified()];
-                if (pt.kind != type::Kind::PackExpansion)
+                const struct Type pt = type_table[list[i].unqualified()];
+                if (pt.kind != Type::Kind::PackExpansion)
                     continue;
                 /* a function parameter pack among them (index_sequence<I...>,
                    const Args &...): its pattern made of one of the packs */
@@ -348,8 +348,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 n, "temp.variadic",
                 "a pack in the return type not only used in pack expansions");
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
-            const struct type pt = type_table[list[i].unqualified()];
-            if (pt.kind != type::Kind::PackExpansion) {
+            const struct Type pt = type_table[list[i].unqualified()];
+            if (pt.kind != Type::Kind::PackExpansion) {
                 if (pack &&
                     made_of_template_parameter(type_table, list[i],
                                                entity_table, last) &&
@@ -427,7 +427,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             "a qualified definition of no function template declared before");
     if (prior && earlier) {
         const FunctionTemplate f = function_templates[earlier];
-        const entity old = entity_table[f.entity];
+        const Entity old = entity_table[f.entity];
         if (f.definition && defines)
             /* [basic.def.odr]/1: a second definition */
             return not_supported_because(
@@ -452,7 +452,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         /* (equivalent_template: the same template-head and function
            type) */
         if (old.enclosing != outer || old.constexpr_ != s.constexpr_ ||
-            (s.static_ && old.linkage_of_name != entity::Linkage::Internal))
+            (s.static_ && old.linkage_of_name != Entity::Linkage::Internal))
             return not_supported_because(
                 n, "temp.over.link",
                 "a redeclaration with a different scope, constexpr or linkage");
@@ -552,7 +552,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [basic.link]/3.1: a function template declared static has internal
        linkage */
     if (s.static_)
-        entity_table[t].linkage_of_name = entity::Linkage::Internal;
+        entity_table[t].linkage_of_name = Entity::Linkage::Internal;
     if (defines)
         record.definition = definition;
     record.declarator = definition;
@@ -594,7 +594,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                         seen = true;
                 if (seen)
                     continue;
-                const entity &nominated = entity_table[u.nominated];
+                const Entity &nominated = entity_table[u.nominated];
                 bool member = inline_set[i] && nominated.inline_ &&
                               nominated.enclosing == reached[i];
                 reached.append(u.nominated);
@@ -630,7 +630,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     bool used_here =
         is_namespace(outer) && entity_table.bound_by_using(outer, name);
     if (prior && local.empty() && own &&
-        entity_table[prior].kind == entity::Kind::Function &&
+        entity_table[prior].kind == Entity::Kind::Function &&
         (used_here || (entity_table[prior].enclosing == outer &&
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
@@ -651,7 +651,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     record.name = held;
     bool overload = (!local.empty() || !functions.empty()) && own &&
                     held == prior &&
-                    entity_table[held].kind == entity::Kind::None;
+                    entity_table[held].kind == Entity::Kind::None;
     if (overload)
         for (EntityIndex f : functions) {
             TemplateNameFunction x;
@@ -662,7 +662,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     for (TemplateRef g : local)
         function_templates[g].unusable = !overload;
     if (!overload && (!held || held.index() < before ||
-                      entity_table[held].kind != entity::Kind::None)) {
+                      entity_table[held].kind != Entity::Kind::None)) {
         record.unusable = true;
         for (FunctionTemplate &other : function_templates)
             if (other.name == held)

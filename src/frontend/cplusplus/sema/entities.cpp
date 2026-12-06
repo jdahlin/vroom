@@ -17,7 +17,7 @@ namespace cplusplus
 
 Entities::Entities()
 {
-    records.append(entity());
+    records.append(Entity());
     declarations.append(EntityDeclaration());
     slots.resize(64);
     for (Binding &slot : slots)
@@ -50,9 +50,9 @@ EntityIndex Entities::find(EntityIndex scope, uint32_t name) const
 }
 
 /* [dcl.link]/7: the first namespace-scope declaration of this C name. */
-EntityIndex Entities::find_c_linkage(uint32_t name, entity::Kind kind) const
+EntityIndex Entities::find_c_linkage(uint32_t name, Entity::Kind kind) const
 {
-    const StableArray<entity, EntityIndex> &entries = records;
+    const StableArray<Entity, EntityIndex> &entries = records;
     size_t count = records.size();
     c_linkage_by_name.update(c_linkage,
                              [&](EntityIndex e) { return entries[e].name; });
@@ -61,10 +61,10 @@ EntityIndex Entities::find_c_linkage(uint32_t name, entity::Kind kind) const
     for (uint32_t i = c_linkage_by_name.first(name); i;
          i = c_linkage_by_name.after(i)) {
         EntityIndex at = c_linkage[i - 1];
-        const entity &e = entries[at];
+        const Entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
             (!e.enclosing ||
-             entries[e.enclosing].kind == entity::Kind::NamespaceEntity) &&
+             entries[e.enclosing].kind == Entity::Kind::NamespaceEntity) &&
             (!found || at < found))
             found = at;
     }
@@ -154,10 +154,10 @@ void Entities::bind(EntityIndex scope, uint32_t name, EntityIndex e,
         grow();
 }
 
-EntityIndex Entities::make(entity::Kind kind, uint32_t name,
+EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
                            EntityIndex enclosing)
 {
-    entity e;
+    Entity e;
     e.kind = kind;
     e.name = name;
     e.enclosing = enclosing;
@@ -171,7 +171,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     d.node = node;
     auto index = static_cast<uint32_t>(declarations.size());
     declarations.append(d);
-    entity &record = records[e];
+    Entity &record = records[e];
     if (record.last_declaration)
         declarations[record.last_declaration].next = index;
     else

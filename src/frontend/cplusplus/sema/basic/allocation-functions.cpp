@@ -82,8 +82,8 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    EntityIndex e = entity_table.make(entity::Kind::Function, name, 0);
-    entity &x = entity_table[e];
+    EntityIndex e = entity_table.make(Entity::Kind::Function, name, 0);
+    Entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
     bool non_throwing =
@@ -92,7 +92,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     x.type = QualifiedType::make(
         type_table.function(result, {parameters, count}, false, non_throwing),
         cv_none);
-    x.linkage_of_name = entity::Linkage::External;
+    x.linkage_of_name = Entity::Linkage::External;
     x.operator_function = true;
     entity_table.set(x, &EntityDetails::allocation, kind);
     x.implicit = true;
@@ -134,7 +134,7 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     LookupResult found = lookup_in_namespace(
         std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
-        entity_table[found.entity].kind != entity::Kind::Enumeration)
+        entity_table[found.entity].kind != Entity::Kind::Enumeration)
         return;
     aligned_allocation_declared = true;
     QualifiedType align = QualifiedType::make(
@@ -200,7 +200,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
-    if (found && entity_table[found].kind == entity::Kind::None &&
+    if (found && entity_table[found].kind == Entity::Kind::None &&
         entity_table[found].held_by_template) {
         OwnedArray<EntityIndex> functions;
         inline_set_functions(found, functions);
@@ -256,14 +256,14 @@ uint32_t SemanticAnalysis::allocation_names_spelled()
 AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                                                                  EntityIndex f)
 {
-    entity &x = entity_table[f];
+    Entity &x = entity_table[f];
     bool allocation = x.details().allocation == AllocationFunction::New ||
                       x.details().allocation == AllocationFunction::NewArray;
     const char *subclause = "basic.stc.dynamic.deallocation";
     if (allocation)
         subclause = "basic.stc.dynamic.allocation";
     bool member = x.enclosing &&
-                  entity_table[x.enclosing].kind == entity::Kind::ClassType;
+                  entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     if (member) {
         x.nonstatic_member = false;
         x.member_cv = cv_none;
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                           "an allocation or deallocation function shall be a "
                           "class member function or a global function",
                           subclause);
-    } else if (x.linkage_of_name == entity::Linkage::Internal &&
+    } else if (x.linkage_of_name == Entity::Linkage::Internal &&
                !x.unnamed_type_linkage) {
         /* (internal linkage by the static specifier: one by a parameter
            of a type of an unnamed namespace is [impl.clang]'s, no
@@ -286,13 +286,13 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     /* (interned before the references into type_table below are taken) */
     QualifiedType size = QualifiedType::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
-    const struct type &result = type_table[function.operand.unqualified()];
+    const struct Type &result = type_table[function.operand.unqualified()];
     if (allocation) {
         bool returns_pointer =
-            result.kind == type::Kind::Pointer && !function.operand.cv() &&
+            result.kind == Type::Kind::Pointer && !function.operand.cv() &&
             fundamental_of(result.operand) == FundamentalType::void_ &&
             !result.operand.cv();
         if (!returns_pointer)
@@ -305,9 +305,9 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
            rules for */
         if (function.parameter_count &&
             (type_table[parameters[0].unqualified()].kind ==
-                 type::Kind::ClassType ||
+                 Type::Kind::ClassType ||
              type_table[parameters[0].unqualified()].kind ==
-                 type::Kind::Dependent))
+                 Type::Kind::Dependent))
             return not_supported_because(n, subclause,
                                          "an allocation function whose first "
                                          "parameter is class or dependent");
@@ -332,15 +332,15 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         allocation_declarations_analysed++;
         return AnalysisResult::WellFormed;
     }
-    if (result.kind != type::Kind::Fundamental ||
+    if (result.kind != Type::Kind::Fundamental ||
         result.fundamental != FundamentalType::void_ || function.operand.cv())
         return ill_formed(n, "each deallocation function shall return void",
                           subclause);
     bool void_pointer = false;
     if (function.parameter_count) {
-        const struct type &first = type_table[parameters[0].unqualified()];
+        const struct Type &first = type_table[parameters[0].unqualified()];
         void_pointer =
-            first.kind == type::Kind::Pointer && !parameters[0].cv() &&
+            first.kind == Type::Kind::Pointer && !parameters[0].cv() &&
             fundamental_of(first.operand) == FundamentalType::void_ &&
             !first.operand.cv();
     }
@@ -352,11 +352,11 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
            delete."; /3: "If the function is a destroying operator delete
            declared in class type C, the type of its first parameter shall
            be C*" */
-        const struct type &first = type_table[parameters[0].unqualified()];
-        if (first.kind != type::Kind::Pointer || parameters[0].cv() ||
+        const struct Type &first = type_table[parameters[0].unqualified()];
+        if (first.kind != Type::Kind::Pointer || parameters[0].cv() ||
             first.operand.cv() ||
             type_table[first.operand.unqualified()].kind !=
-                type::Kind::ClassType ||
+                Type::Kind::ClassType ||
             type_table[first.operand.unqualified()].entity != x.enclosing)
             return ill_formed(n,
                               "the first parameter of a destroying "
@@ -384,8 +384,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
 /* whether t is std::destroying_delete_t ([support.types.byteops] <new>) */
 bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
 {
-    const struct type &c = type_table[t.unqualified()];
-    if (c.kind != type::Kind::ClassType)
+    const struct Type &c = type_table[t.unqualified()];
+    if (c.kind != Type::Kind::ClassType)
         return false;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
@@ -403,15 +403,15 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
  */
 bool SemanticAnalysis::reserved_placement(EntityIndex f) const
 {
-    const entity &x = entity_table[f];
-    if (x.enclosing || x.kind != entity::Kind::Function)
+    const Entity &x = entity_table[f];
+    if (x.enclosing || x.kind != Entity::Kind::Function)
         return false;
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     if (function.parameter_count != 2)
         return false;
     QualifiedType second = type_table.parameters(x.type.unqualified())[1];
-    const struct type &pointer = type_table[second.unqualified()];
-    return pointer.kind == type::Kind::Pointer && !second.cv() &&
+    const struct Type &pointer = type_table[second.unqualified()];
+    return pointer.kind == Type::Kind::Pointer && !second.cv() &&
            fundamental_of(pointer.operand) == FundamentalType::void_ &&
            !pointer.operand.cv();
 }

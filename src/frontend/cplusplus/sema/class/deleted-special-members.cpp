@@ -21,12 +21,12 @@ namespace cplusplus
    brace-or-equal-initializer" ([class.base.init]/9.1) */
 bool SemanticAnalysis::default_constructed(EntityIndex c, EntityIndex k) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x))
         if (type_table[entity_table[base_index].type.unqualified()].entity == k)
             return true;
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
+        const Entity &m = entity_table[member_index];
         if (m.base_subobject || m.details().default_initializer)
             continue;
         if (element_class(m.type) == k)
@@ -46,7 +46,7 @@ bool SemanticAnalysis::default_constructed(EntityIndex c, EntityIndex k) const
  */
 bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
     if (x.details().anonymous_object && x.union_)
@@ -60,22 +60,22 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
        anonymous union) that has a variant member with a non-trivial
        destructor */
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
-        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
+        const Entity &m = entity_table[member_index];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         EntityIndex owner = c;
-        const struct type &t = type_table[m.type.unqualified()];
-        if (t.kind == type::Kind::ClassType &&
+        const struct Type &t = type_table[m.type.unqualified()];
+        if (t.kind == Type::Kind::ClassType &&
             entity_table[t.entity].details().anonymous_object &&
             entity_table[t.entity].union_)
             owner = t.entity;
         if (owner == c && !x.union_)
             continue;
-        const entity &u = entity_table[owner];
+        const Entity &u = entity_table[owner];
         for (EntityIndex member_index_index : members_of(u)) {
-            const entity &v = entity_table[member_index_index];
-            if (v.kind != entity::Kind::Variable || !v.nonstatic_member ||
+            const Entity &v = entity_table[member_index_index];
+            if (v.kind != Entity::Kind::Variable || !v.nonstatic_member ||
                 v.base_subobject)
                 continue;
             EntityIndex vk = element_class(v.type);
@@ -88,7 +88,7 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             (destructor_deleted(k) || subobject_destructor_inaccessible(c, k)))
             return true;
     return false;
@@ -116,7 +116,7 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
  */
 bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.implicit_default_deleted)
         return true;
     if (x.union_) {
@@ -136,8 +136,8 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
         bool has_default_init = false;
         bool has_nontrivial = false;
         for (EntityIndex member_index : members_of(x)) {
-            const entity &m = entity_table[member_index];
-            if (m.kind != entity::Kind::Variable || !m.nonstatic_member)
+            const Entity &m = entity_table[member_index];
+            if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
                 continue;
             if (m.details().default_initializer)
                 has_default_init = true;
@@ -157,30 +157,30 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
                 return false;
     }
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
-        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
+        const Entity &m = entity_table[member_index];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.details().default_initializer || (m.bit_field && !m.name))
             continue;
         QualifiedType t = m.type;
-        type::Kind k = type_table[t.unqualified()].kind;
-        if (k == type::Kind::LvalueReference ||
-            k == type::Kind::RvalueReference)
+        Type::Kind k = type_table[t.unqualified()].kind;
+        if (k == Type::Kind::LvalueReference ||
+            k == Type::Kind::RvalueReference)
             return true;
-        while (type_table[t.unqualified()].kind == type::Kind::Array)
+        while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (cv_of(type_table, m.type).has(cv_const) &&
-            type_table[t.unqualified()].kind != type::Kind::ClassType)
+            type_table[t.unqualified()].kind != Type::Kind::ClassType)
             return true;
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     /* the last bullet: a subobject whose destructor is deleted */
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             destructor_deleted(k))
             return true;
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             default_constructed(c, k) && default_constructor_deleted(k))
             /* a member with a default member initializer is not
                default-initialized by the constructor ([class.base.init]/9.1),
@@ -195,13 +195,13 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
 bool SemanticAnalysis::lacks_default_constructor(EntityIndex c)
 {
     require_complete(c);
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.defaulted_default_constructor || x.details().constructor_templates ||
         x.inherits_constructors)
         return false;
     bool user_declared = false;
     for (EntityIndex k : constructors_of(x)) {
-        const entity &f = entity_table[k];
+        const Entity &f = entity_table[k];
         if (type_table[f.type.unqualified()].parameter_count <=
             f.details().default_arguments)
             return f.deleted && !f.implicit;
@@ -234,25 +234,25 @@ bool SemanticAnalysis::inheriting_constructor_deleted(EntityIndex c,
                 type_table[entity_table[b].type.unqualified()].entity);
     }
     for (uint32_t i = 0; i < member_count; i++) {
-        const entity &m = entity_table[class_members[first_member + i]];
-        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
+        const Entity &m = entity_table[class_members[first_member + i]];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject || m.details().default_initializer ||
             (m.bit_field && !m.name) || entity_table[c].union_)
             continue;
         QualifiedType t = m.type;
-        type::Kind k = type_table[t.unqualified()].kind;
-        if (k == type::Kind::LvalueReference ||
-            k == type::Kind::RvalueReference)
+        Type::Kind k = type_table[t.unqualified()].kind;
+        if (k == Type::Kind::LvalueReference ||
+            k == Type::Kind::RvalueReference)
             return true;
-        while (type_table[t.unqualified()].kind == type::Kind::Array)
+        while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
-        if (type_table[t.unqualified()].kind == type::Kind::ClassType)
+        if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
             classes.append(type_table[t.unqualified()].entity);
         else if (cv_of(type_table, m.type).has(cv_const))
             return true;
     }
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             (default_constructor_deleted(k) || lacks_default_constructor(k)))
             return true;
     return false;
@@ -270,7 +270,7 @@ bool SemanticAnalysis::inheriting_constructor_deleted(EntityIndex c,
  */
 bool SemanticAnalysis::copy_constructor_deleted_by_move(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if ((x.defaulted_move_constructor || x.defaulted_move_assignment) &&
         !x.defaulted_copy_constructor)
         return true;
@@ -331,7 +331,7 @@ bool SemanticAnalysis::declares_move_assignment(EntityIndex c,
         return false;
     }
     for (EntityIndex overload : overloads_of(found.entity)) {
-        if (entity_table[overload].kind != entity::Kind::Function)
+        if (entity_table[overload].kind != Entity::Kind::Function)
             return true;
         if (!entity_table[overload].implicit &&
             move_assignment_operator(overload, c))
@@ -366,7 +366,7 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
          f = entity_table[f].details().next_overload) {
         /* (a trivial one that is an entity is deleted for what only its
            declaration knows: an inaccessible subobject's operator) */
-        const entity &declared = entity_table[f];
+        const Entity &declared = entity_table[f];
         if ((!declared.implicit ||
              (declared.trivial_assignment && declared.deleted)) &&
             copy_assignment_operator(f, c))
@@ -380,27 +380,27 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
          !entity_table[c].defaulted_copy_assignment) ||
         entity_table[c].closure_assignment_deleted)
         return true;
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex member_index : members_of(x)) {
-        type::Kind k =
+        Type::Kind k =
             type_table[entity_table[member_index].type.unqualified()].kind;
-        if (k == type::Kind::LvalueReference ||
-            k == type::Kind::RvalueReference)
+        if (k == Type::Kind::LvalueReference ||
+            k == Type::Kind::RvalueReference)
             return true;
     }
     for (EntityIndex base : bases_of(x)) {
         EntityIndex k =
             type_table[entity_table[base].type.unqualified()].entity;
-        if (k && entity_table[k].kind == entity::Kind::ClassType &&
+        if (k && entity_table[k].kind == Entity::Kind::ClassType &&
             copy_assignment_deleted(k))
             return true;
     }
     for (EntityIndex member : members_of(x)) {
-        const entity &m = entity_table[member];
+        const Entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
         EntityIndex k = element_class(m.type);
-        if (k && entity_table[k].kind == entity::Kind::ClassType &&
+        if (k && entity_table[k].kind == Entity::Kind::ClassType &&
             copy_assignment_deleted(k))
             return true;
     }
@@ -412,9 +412,9 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
    subobject's class (a const member of class type is not analysed: true) */
 bool SemanticAnalysis::bytewise_const_member(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
+        const Entity &m = entity_table[member_index];
         /* an unnamed bit-field is no member that is assigned */
         if (!m.name && m.bit_field)
             continue;
@@ -424,7 +424,7 @@ bool SemanticAnalysis::bytewise_const_member(EntityIndex c) const
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == entity::Kind::ClassType &&
+        if (entity_table[k].kind == Entity::Kind::ClassType &&
             bytewise_const_member(k))
             return true;
     return false;

@@ -14,11 +14,11 @@ namespace cplusplus
 bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
                                           size_t n) const
 {
-    const struct type &r = record(t);
-    if (t.cv() || r.kind != type::Kind::ClassType)
+    const struct Type &r = record(t);
+    if (t.cv() || r.kind != Type::Kind::ClassType)
         return false;
     EntityIndex c = r.entity;
-    const entity &x = analysis.entity_table[c];
+    const Entity &x = analysis.entity_table[c];
     if (!x.instantiation || !x.name || !is_std(x.enclosing) ||
         in_inline_namespace(c))
         return false;
@@ -29,8 +29,8 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
         analysis.specialization_pack(c, 0))
         return false;
     QualifiedType a = analysis.specialization_argument(c, 0);
-    const struct type &ar = record(a);
-    return !a.cv() && ar.kind == type::Kind::Fundamental &&
+    const struct Type &ar = record(a);
+    return !a.cv() && ar.kind == Type::Kind::Fundamental &&
            ar.fundamental == FundamentalType::char_;
 }
 
@@ -39,7 +39,7 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
    another */
 Terminal ItaniumMangler::std_substitution(EntityIndex c) const
 {
-    const entity &x = analysis.entity_table[c];
+    const Entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
         !is_std(x.enclosing) || in_inline_namespace(c))
         return Terminal::E_end;
@@ -71,8 +71,8 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
             if (analysis.specialization_pack(c, i))
                 return Terminal::E_end;
         QualifiedType first = analysis.specialization_argument(c, 0);
-        const struct type &fr = record(first);
-        if (first.cv() || fr.kind != type::Kind::Fundamental ||
+        const struct Type &fr = record(first);
+        if (first.cv() || fr.kind != Type::Kind::Fundamental ||
             fr.fundamental != FundamentalType::char_ ||
             !is_std_class_of_char(analysis.specialization_argument(c, 1),
                                   "char_traits", 11) ||
@@ -104,7 +104,7 @@ bool ItaniumMangler::substitution(QualifiedType t, EntityIndex member_class)
             ((!enc.candidate_at(i).expansion &&
               same_candidate(enc.candidate_at(i).type, t)) ||
              (enc.candidate_at(i).expansion && !t.cv() &&
-              record(t).kind == type::Kind::PackExpansion &&
+              record(t).kind == Type::Kind::PackExpansion &&
               same_candidate(enc.candidate_at(i).type, record(t).operand)))) {
             enc.substitution(i);
             return true;
@@ -122,12 +122,12 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
     for (;;) {
         if (a == b)
             return true;
-        const struct type &x = record(a);
-        const struct type &y = record(b);
+        const struct Type &x = record(a);
+        const struct Type &y = record(b);
         if (a.cv() != b.cv() || x.kind != y.kind)
             return false;
         switch (x.kind) {
-        case type::Kind::TemplateParameter:
+        case Type::Kind::TemplateParameter:
             /* (the stand-in for a substituted pack is at no position) */
             if (a.unqualified() == analysis.substituted_pack_type ||
                 b.unqualified() == analysis.substituted_pack_type)
@@ -139,10 +139,10 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
                        analysis.entity_table[y.entity].value &&
                    analysis.template_parameter_pack(x.entity) ==
                        analysis.template_parameter_pack(y.entity);
-        case type::Kind::Pointer:
-        case type::Kind::LvalueReference:
-        case type::Kind::RvalueReference:
-        case type::Kind::PackExpansion:
+        case Type::Kind::Pointer:
+        case Type::Kind::LvalueReference:
+        case Type::Kind::RvalueReference:
+        case Type::Kind::PackExpansion:
             a = x.operand;
             b = y.operand;
             continue;

@@ -14,14 +14,14 @@ namespace cplusplus::lowering
  * pointer to data member without an initializer gets it; one inside a
  * class or array that is not constant-initialized is not lowered.
  */
-bool CLowering::static_zero_initialization(const entity &x, uint32_t s,
+bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
                                            TokenIndex at)
 {
     if (!holds_data_member_pointer(x.type))
         return true;
     if (x.definition && constant_initializer(x.definition))
         return true;
-    if (!x.definition && record(x.type).kind == type::Kind::PointerToMember) {
+    if (!x.definition && record(x.type).kind == Type::Kind::PointerToMember) {
         cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
         return true;
     }
@@ -74,7 +74,7 @@ uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
     if (node(init).kind == SemanticNode::Kind::initializer_list &&
-        record(t).kind == type::Kind::Array)
+        record(t).kind == Type::Kind::Array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
     return initialize_into(s, t, u, init);
@@ -162,7 +162,7 @@ uint32_t CLowering::runtime_call(uint32_t &slot, const char *name,
 void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
                                    TokenIndex at)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
     if (!destructor)
@@ -255,7 +255,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
     }
     bool weak_guard = analysis.entity_table[function].inline_ &&
                       analysis.entity_table[function].linkage_of_name !=
-                          entity::Linkage::Internal &&
+                          Entity::Linkage::Internal &&
                       !analysis.unit_local(function);
     bool constant = !n.b || constant_initializer(n.b);
     uint32_t s = symbol(e, n.at);
@@ -394,7 +394,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
    registering its destruction), its call appended to initializers */
 bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     const SemanticNode &init = node(x.definition);
     uint32_t f = generated_function("__cxx_global_var_init");
     in_function = true;
@@ -416,7 +416,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     in_function = false;
     if (failure.what || statements.empty())
         return false;
-    if (x.inline_ && x.linkage_of_name != entity::Linkage::Internal &&
+    if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
         !analysis.unit_local(e)) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
@@ -486,8 +486,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
-    const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::Variable || !x.cxx_thread_local ||
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
         x.automatic || enclosing_function(e))
         return false;
     QualifiedType object;
@@ -522,7 +522,7 @@ uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
     symbol_linkage(e, storage, flags);
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     if (!x.defined) {
         storage = cc::AstStorageExtern;
         flags = cc::AstSymbolFlagGlobal;
@@ -562,7 +562,7 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
     for (size_t i = 0; i < thread_variables.size(); i++)
         if (thread_variables[i].variable == e)
             return i;
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at);
     cc::AstQualifiedType t = type(x.type, at);
     cc::AstQualifiedType result = pointer_to(t);
@@ -645,7 +645,7 @@ uint32_t CLowering::guarded_by_thread(uint32_t guard,
    destroys: its function, and what _ZTH does */
 bool CLowering::thread_initializer(EntityIndex e)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     TokenIndex at = 0;
     if (x.definition)
         at = node(x.definition).at;

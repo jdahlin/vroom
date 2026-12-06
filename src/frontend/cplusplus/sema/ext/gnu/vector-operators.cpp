@@ -35,7 +35,7 @@ namespace cplusplus
 
 /* the signed integer vector of a comparison: elements of the element's
    size, as many ([impl.clang]: long for 8 bytes where long is 64 bits) */
-TypeIndex Types::vector_mask_of(const struct type &vector, uint64_t element,
+TypeIndex Types::vector_mask_of(const struct Type &vector, uint64_t element,
                                 bool long_is_64)
 {
     FundamentalType t = FundamentalType::int_;
@@ -87,7 +87,7 @@ bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
     FundamentalType e = fundamental_of(element),
                     s = fundamental_of(scalar.type);
     if (is_integral(element) && is_integral(scalar.type)) {
-        if (scalar.evaluation != constness::Constant)
+        if (scalar.evaluation != Constness::Constant)
             return false;
         unsigned bits = static_cast<unsigned>(size_of_type(element)) * 8;
         if (bits >= 127)
@@ -100,9 +100,9 @@ bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
     }
     if (!fundamental_type_is_floating(e))
         return false;
-    if (scalar.evaluation == constness::Constant)
+    if (scalar.evaluation == Constness::Constant)
         return constant_representable(scalar, e, fits);
-    if (scalar.evaluation != constness::NotConstant)
+    if (scalar.evaluation != Constness::NotConstant)
         return false;
     static const auto order = std::to_array<const FundamentalType>(
         {FundamentalType::float16, FundamentalType::float_,
@@ -135,7 +135,7 @@ bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
 bool SemanticAnalysis::vectors_compatible(QualifiedType a,
                                           QualifiedType b) const
 {
-    const struct type x = type_table[a.unqualified()],
+    const struct Type x = type_table[a.unqualified()],
                       y = type_table[b.unqualified()];
     return is_vector_kind(x.kind) && is_vector_kind(y.kind) &&
            x.kind != y.kind && x.bound == y.bound &&
@@ -152,7 +152,7 @@ AnalysisResult SemanticAnalysis::vector_against_zero(SyntaxRef n, TokenIndex at,
     zero.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::int_), cv_none);
     zero.category = ValueCategory::Prvalue;
-    zero.evaluation = constness::Constant;
+    zero.evaluation = Constness::Constant;
     zero.node = expression_node(SemanticNode::Kind::constant, zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }
@@ -195,7 +195,7 @@ AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
     /* not for the evaluator: clang's gives a true lane 1 where the code
        gives -1 */
     if (r == AnalysisResult::WellFormed && m.node)
-        semantics[m.node].evaluation = constness::NotConstant;
+        semantics[m.node].evaluation = Constness::NotConstant;
     return r;
 }
 
@@ -232,10 +232,10 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
             return not_supported_because(
                 n, "ext.gnu",
                 "a binary operator on vectors of different types");
-        if (type_table[right.type.unqualified()].kind == type::Kind::ExtVector)
+        if (type_table[right.type.unqualified()].kind == Type::Kind::ExtVector)
             vector = QualifiedType::make(right.type.unqualified(), cv_none);
     }
-    const struct type record = type_table[vector.unqualified()];
+    const struct Type record = type_table[vector.unqualified()];
     QualifiedType element = record.operand;
     if (integer_only && !is_integral(element))
         return ill_formed(n,
@@ -253,8 +253,8 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
         bool fits = true;
         /* [ext:clang_ext_vector_type] clang converts any integer that is
            no constant to an extended vector's integer element, truncated */
-        bool truncated = record.kind == type::Kind::ExtVector &&
-                         scalar->evaluation == constness::NotConstant &&
+        bool truncated = record.kind == Type::Kind::ExtVector &&
+                         scalar->evaluation == Constness::NotConstant &&
                          is_integral(element) && is_integral(scalar->type);
         if (!shift && !truncated && !vector_scalar_fits(*scalar, element, fits))
             return not_supported_because(
@@ -272,8 +272,8 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
     m = ExpressionMeaning();
     m.type = vector;
     /* ([impl.clang] a comparison of vectors of bool is a vector of bool) */
-    const struct type &lane = type_table[element.unqualified()];
-    bool bits = lane.kind == type::Kind::Fundamental &&
+    const struct Type &lane = type_table[element.unqualified()];
+    bool bits = lane.kind == Type::Kind::Fundamental &&
                 lane.fundamental == FundamentalType::bool_;
     if (compare && !bits)
         m.type = QualifiedType::make(
@@ -281,7 +281,7 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
                                       tokens.files.behavior.long_width == 64),
             cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::Unknown;
+    m.evaluation = Constness::Unknown;
     m.beyond_integral_constant = true;
     return binary_built(AnalysisResult::WellFormed, at, op, left, right, m);
 }

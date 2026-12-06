@@ -35,19 +35,19 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
         ExpressionMeaning operand;
         VTRY(r, expression(n[1], operand));
         object = decayed(operand.type);
-        const struct type &k = type_table[object.unqualified()];
-        if (k.kind == type::Kind::Fundamental &&
+        const struct Type &k = type_table[object.unqualified()];
+        if (k.kind == Type::Kind::Fundamental &&
             k.fundamental == FundamentalType::void_)
             return ill_formed(n, "cannot throw an object of type void",
                               "expr.throw");
-        if (k.kind == type::Kind::Pointer &&
-            type_table[k.operand.unqualified()].kind == type::Kind::ClassType &&
+        if (k.kind == Type::Kind::Pointer &&
+            type_table[k.operand.unqualified()].kind == Type::Kind::ClassType &&
             !require_complete(k.operand))
             return ill_formed(n,
                               "cannot throw a pointer to an object of "
                               "incomplete type",
                               "except.throw");
-        if (k.kind == type::Kind::ClassType) {
+        if (k.kind == Type::Kind::ClassType) {
             if (!require_complete(object))
                 return ill_formed(n,
                                   "cannot throw an object of incomplete type",
@@ -69,13 +69,13 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
         pointer.type =
             QualifiedType::make(type_table.pointer_to(object), cv_none);
         pointer.category = ValueCategory::Prvalue;
-        pointer.evaluation = constness::NotConstant;
+        pointer.evaluation = Constness::NotConstant;
         pointer.node = expression_node(SemanticNode::Kind::allocated, pointer,
                                        n.first_token());
         ExpressionMeaning place;
         place.type = object;
         place.category = ValueCategory::Lvalue;
-        place.evaluation = constness::NotConstant;
+        place.evaluation = Constness::NotConstant;
         place.node = expression_node(SemanticNode::Kind::indirection, place,
                                      n.first_token(), pointer.node);
         VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::Copy));
@@ -83,7 +83,7 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             SemanticNode &v = semantics[value.node];
             if (v.kind == SemanticNode::Kind::construct)
                 v.a = place.node;
-            else if (k.kind == type::Kind::ClassType &&
+            else if (k.kind == Type::Kind::ClassType &&
                      v.kind != SemanticNode::Kind::initializer_list &&
                      v.kind != SemanticNode::Kind::call &&
                      !(v.kind == SemanticNode::Kind::conversion &&
@@ -102,7 +102,7 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
     m.type = QualifiedType::make(type_table.fundamental(FundamentalType::void_),
                                  cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::throw_exception, m,
                              n.first_token(), initialization);
     semantics[m.node].computation = object;

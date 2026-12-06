@@ -64,7 +64,7 @@ uint32_t CLowering::address_of(uint32_t lvalue, cc::AstQualifiedType pointer)
    left operand evaluated once */
 uint32_t CLowering::member_access(const SemanticNode &n, uint32_t object)
 {
-    const entity &x = analysis.entity_table[n.entity_b()];
+    const Entity &x = analysis.entity_table[n.entity_b()];
     if (!is_reference(x.type) || is_reference(n.type))
         /* a reference member being initialized ([class.base.init]) is the
            pointer itself */
@@ -92,14 +92,14 @@ uint32_t CLowering::object(uint32_t n)
          node(n).kind == SemanticNode::Kind::comma ||
          node(n).kind == SemanticNode::Kind::initializer_list) &&
         !is_glvalue(node(n)) &&
-        record(node(n).type).kind == type::Kind::ClassType)
+        record(node(n).type).kind == Type::Kind::ClassType)
         return temporary_object(n);
     uint32_t made = expression(n);
     if (!made)
         return 0;
     const struct cc::Node &x = cc::ast_builder_ast(c)->nodes[made];
     if ((x.flags & cc::AstNodeFlagLvalue) ||
-        record(node(n).type).kind == type::Kind::Function)
+        record(node(n).type).kind == Type::Kind::Function)
         return made;
     bool assigns = x.op == cc::AstNodeAssign ||
                    x.op == cc::AstNodePreIncrement ||
@@ -135,11 +135,11 @@ bool CLowering::folded_read(const SemanticNode &x) const
        constant expression, its read is [expr.const]/5.8) */
     return x.kind == SemanticNode::Kind::entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
-           analysis.entity_table[x.entity_a()].kind == entity::Kind::Variable &&
-           analysis.entity_table[x.entity_a()].usable == constness::Constant &&
+           analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
+           analysis.entity_table[x.entity_a()].usable == Constness::Constant &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
-           record(x.type).kind != type::Kind::ClassType &&
+           record(x.type).kind != Type::Kind::ClassType &&
            !is_vector_kind(record(x.type).kind);
 }
 
@@ -160,20 +160,20 @@ uint32_t CLowering::read(uint32_t n)
        fold keeps, "(approximate)" of a static constexpr const char *const
        read through a class member access) */
     if (x.kind == SemanticNode::Kind::entity) {
-        const entity &e = analysis.entity_table[x.entity_a()];
-        if (e.kind == entity::Kind::Variable && e.constexpr_ && e.definition &&
+        const Entity &e = analysis.entity_table[x.entity_a()];
+        if (e.kind == Entity::Kind::Variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
             return expression(e.definition);
     }
     if (folded_read(x)) {
         SemanticNode value = x;
         value.value = analysis.entity_table[x.entity_a()].value;
-        value.evaluation = constness::Constant;
+        value.evaluation = Constness::Constant;
         return constant(value);
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
     if (x.kind == SemanticNode::Kind::entity &&
-        analysis.entity_table[x.entity_a()].kind == entity::Kind::Variable &&
+        analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
         analysis.entity_table[x.entity_a()].wide_value)
         return wide_integer(x.type, analysis.wide_variable_value(x.entity_a()));
     return expression(n);
@@ -208,7 +208,7 @@ uint32_t CLowering::discard(uint32_t n)
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
     if (materialize && !is_glvalue(x) && x.kind != SemanticNode::Kind::call &&
-        record(x.type).kind == type::Kind::ClassType &&
+        record(x.type).kind == Type::Kind::ClassType &&
         analysis.entity_table[record(x.type).entity].details().destructor)
         return temporary_object(n);
     return expression(n);
@@ -216,28 +216,28 @@ uint32_t CLowering::discard(uint32_t n)
 
 uint32_t CLowering::constant(const SemanticNode &n)
 {
-    const struct type &r = record(n.type);
+    const struct Type &r = record(n.type);
     /* [expr.type.conv]/2: T() of a pointer to member is its null value */
-    if (r.kind == type::Kind::PointerToMember && !n.value)
+    if (r.kind == Type::Kind::PointerToMember && !n.value)
         return null_member_pointer(n.type, n.at);
     cc::AstQualifiedType t = type(n.type, n.at);
-    if (r.kind == type::Kind::Pointer ||
-        (r.kind == type::Kind::Fundamental &&
+    if (r.kind == Type::Kind::Pointer ||
+        (r.kind == Type::Kind::Fundamental &&
          r.fundamental == FundamentalType::std_nullptr_t))
         return cast(cc::ast_builder_integer(
                         c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                     ast_unqualified_type(t), cc::AstCastNullPointer);
     FundamentalType f = r.fundamental;
-    if (r.kind == type::Kind::Enumeration)
+    if (r.kind == Type::Kind::Enumeration)
         f = analysis.as_enumeration(n.type)->underlying();
-    else if (r.kind != type::Kind::Fundamental)
+    else if (r.kind != Type::Kind::Fundamental)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,
        bit_cast's, holds a double's value) */
-    if (f == FundamentalType::float128 && n.evaluation == constness::Constant)
+    if (f == FundamentalType::float128 && n.evaluation == Constness::Constant)
         return cc::ast_builder_floating(c, t, floating_value(n.value));
     if (f == FundamentalType::long_double) {
-        if (n.evaluation == constness::Constant)
+        if (n.evaluation == Constness::Constant)
             return cc::ast_builder_floating(c, t, floating_value(n.value));
         OwnedBuffer sp;
         analysis.token_spelling(n.at, sp.get());
@@ -251,7 +251,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
         }
         return fail("a floating constant of this type", n.at);
     }
-    if (n.evaluation != constness::Constant)
+    if (n.evaluation != Constness::Constant)
         return fail("a constant whose value analysis does not know", n.at);
     switch (f) {
     case FundamentalType::float_:
@@ -294,7 +294,7 @@ uint32_t CLowering::string_literal(const SemanticNode &n)
 {
     const Token &t = tokens[n.at];
     QualifiedType element = record(n.type).operand;
-    const struct type &e = record(element);
+    const struct Type &e = record(element);
     uint8_t size = 1;
     uint8_t kind = lex::LexTokenString;
     switch (e.fundamental) {
@@ -492,7 +492,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
            code generation, which must keep the frame while it is held (no
            sibling call) */
         if (node(n.a).kind == SemanticNode::Kind::compound_literal &&
-            record(node(n.a).type).kind == type::Kind::Array) {
+            record(node(n.a).type).kind == Type::Kind::Array) {
             uint32_t array = object(n.a);
             address_taken(array);
             return cast(array, t, cc::AstCastArrayDecay);
@@ -500,7 +500,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         /* [ext:clang_atomic] an atomic object's value: C's atomic load, a
            conversion of the atomic lvalue to its value type */
         if (analysis.type_table[node(n.a).type.unqualified()].kind ==
-            type::Kind::Atomic) {
+            Type::Kind::Atomic) {
             /* (a constant's value, of the value type: clang folds a
                constexpr atomic's read) */
             const SemanticNode &object = node(n.a);
@@ -508,7 +508,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 SemanticNode value = object;
                 value.value = analysis.entity_table[object.entity_a()].value;
                 value.type = n.type;
-                value.evaluation = constness::Constant;
+                value.evaluation = Constness::Constant;
                 return constant(value);
             }
             return cast(read(n.a), t, cc::AstCastNop);
@@ -520,13 +520,13 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                for a read) */
             const SemanticNode &object = node(n.a);
             if (object.kind == SemanticNode::Kind::entity) {
-                const entity &x = analysis.entity_table[object.entity_a()];
-                if (x.kind == entity::Kind::Variable && x.constexpr_ &&
+                const Entity &x = analysis.entity_table[object.entity_a()];
+                if (x.kind == Entity::Kind::Variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
                     analysis.type_table[x.type.unqualified()].kind ==
-                        type::Kind::Pointer &&
+                        Type::Kind::Pointer &&
                     analysis.type_table[node(x.definition).type.unqualified()]
-                            .kind == type::Kind::Pointer)
+                            .kind == Type::Kind::Pointer)
                     return expression(x.definition);
             }
         }
@@ -543,7 +543,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
     case ConversionKind::Floating:
         return cast(expression(n.a), t, cc::AstCastFloatToFloat);
     case ConversionKind::FloatingIntegral: {
-        const struct type &to = record(n.type);
+        const struct Type &to = record(n.type);
         bool to_floating = to.fundamental == FundamentalType::float_ ||
                            to.fundamental == FundamentalType::double_ ||
                            to.fundamental == FundamentalType::long_double ||
@@ -553,7 +553,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         return cast(expression(n.a), t, cc::AstCastFloatToInteger);
     }
     case ConversionKind::Boolean:
-        if (record(node(n.a).type).kind == type::Kind::PointerToMember)
+        if (record(node(n.a).type).kind == Type::Kind::PointerToMember)
             return member_pointer_test(n.a, n.at);
         return cast(expression(n.a), t, cc::AstCastBool);
     case ConversionKind::NullMemberPointer:
@@ -569,7 +569,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         uint32_t zero = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
         uint32_t null = cast(zero, t, cc::AstCastNullPointer);
-        if (node(n.a).evaluation == constness::Constant)
+        if (node(n.a).evaluation == Constness::Constant)
             return null;
         /* a prvalue of type std::nullptr_t that is no constant (a call's
            result) is evaluated, its value the null pointer ([conv.ptr]/1;
@@ -636,9 +636,9 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         cc::AstQualifiedType vp = pointer_to(void_type);
         cc::AstQualifiedType ptrdiff =
             cc::ast_builder_type_basic(cc::AstTypeLong);
-        const struct type &pointee =
+        const struct Type &pointee =
             record(analysis.type_table[n.type.unqualified()].operand);
-        if (pointee.kind == type::Kind::Fundamental &&
+        if (pointee.kind == Type::Kind::Fundamental &&
             pointee.fundamental == FundamentalType::void_) {
             /* [expr.dynamic.cast]/7: the most derived object, the offset to
                top ([abi:vtable-components]) from the object */
@@ -749,7 +749,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         return cast(expression(n.a), t, cc::AstCastPointerToInteger);
     case ConversionKind::BitCast:
         /* an array operand, an lvalue: its bytes read as the type */
-        if (record(node(n.a).type).kind == type::Kind::Array)
+        if (record(node(n.a).type).kind == Type::Kind::Array)
             return dereference(
                 cast(address_of(expression(n.a),
                                 pointer_to(type(node(n.a).type, n.at))),

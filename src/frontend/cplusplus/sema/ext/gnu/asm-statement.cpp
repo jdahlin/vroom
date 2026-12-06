@@ -119,7 +119,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
            const-qualified or is a function type; clang: "invalid lvalue in
            asm output" */
         if (m.category != ValueCategory::Lvalue || m.type.cv().has(cv_const) ||
-            type_table[m.type.unqualified()].kind == type::Kind::Function)
+            type_table[m.type.unqualified()].kind == Type::Kind::Function)
             return ill_formed(n, "an asm output shall be a modifiable lvalue",
                               "ext.gnu");
         /* the write back into a bit-field is not generated */
@@ -127,8 +127,8 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
             return not_supported_because(
                 n, "ext.gnu", "a bit-field as an asm output operand");
     } else {
-        type::Kind k = type_table[m.type.unqualified()].kind;
-        if (k == type::Kind::Array || k == type::Kind::Function)
+        Type::Kind k = type_table[m.type.unqualified()].kind;
+        if (k == Type::Kind::Array || k == Type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
     built = expression_node(SemanticNode::Kind::gnu_asm_operand, m, constraint,

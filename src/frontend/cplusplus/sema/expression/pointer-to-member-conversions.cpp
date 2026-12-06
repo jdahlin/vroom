@@ -12,14 +12,14 @@ namespace cplusplus
 
 bool SemanticAnalysis::is_member_pointer(QualifiedType t) const
 {
-    return type_table[t.unqualified()].kind == type::Kind::PointerToMember;
+    return type_table[t.unqualified()].kind == Type::Kind::PointerToMember;
 }
 
 bool SemanticAnalysis::is_member_function_pointer(QualifiedType t) const
 {
-    const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::PointerToMember &&
-           type_table[r.operand.unqualified()].kind == type::Kind::Function;
+    const struct Type &r = type_table[t.unqualified()];
+    return r.kind == Type::Kind::PointerToMember &&
+           type_table[r.operand.unqualified()].kind == Type::Kind::Function;
 }
 
 /*
@@ -39,8 +39,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
 {
     handled = false;
     to = QualifiedType::make(to.unqualified(), cv_none);
-    const struct type target = type_table[to.unqualified()];
-    if (target.kind != type::Kind::PointerToMember)
+    const struct Type target = type_table[to.unqualified()];
+    if (target.kind != Type::Kind::PointerToMember)
         return AnalysisResult::WellFormed;
     handled = true;
     const char *rule = "a standard conversion sequence converts the "
@@ -52,12 +52,12 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         null_pointer_constant_to(m, to, ConversionKind::NullMemberPointer);
         return AnalysisResult::WellFormed;
     }
-    const struct type source = type_table[m.type.unqualified()];
-    if (source.kind != type::Kind::PointerToMember) {
-        if (source.kind == type::Kind::ClassType ||
-            source.kind == type::Kind::Pointer ||
-            (source.kind == type::Kind::Fundamental &&
-             !(is_integral(m.type) && m.evaluation != constness::NotConstant)))
+    const struct Type source = type_table[m.type.unqualified()];
+    if (source.kind != Type::Kind::PointerToMember) {
+        if (source.kind == Type::Kind::ClassType ||
+            source.kind == Type::Kind::Pointer ||
+            (source.kind == Type::Kind::Fundamental &&
+             !(is_integral(m.type) && m.evaluation != Constness::NotConstant)))
             return ill_formed(at, rule, "dcl.init");
         return not_supported_because(
             at, "conv.mem",
@@ -84,8 +84,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     require_complete(d);
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
-        entity_table[d].kind != entity::Kind::ClassType ||
-        entity_table[b].kind != entity::Kind::ClassType ||
+        entity_table[d].kind != Entity::Kind::ClassType ||
+        entity_table[b].kind != Entity::Kind::ClassType ||
         !entity_table[d].details().size)
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
@@ -151,8 +151,8 @@ AnalysisResult SemanticAnalysis::member_pointer_along_path(
     for (EntityIndex step : steps)
         offset += entity_table[step].details().offset;
     m.type = QualifiedType::make(type.unqualified(), cv_none);
-    if (m.evaluation == constness::Constant)
-        m.evaluation = constness::Unknown;
+    if (m.evaluation == Constness::Constant)
+        m.evaluation = Constness::Unknown;
     ConversionKind kind = ConversionKind::MemberPointerToDerived;
     if (to_base)
         kind = ConversionKind::MemberPointerToBase;

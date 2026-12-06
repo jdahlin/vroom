@@ -22,8 +22,8 @@ bool SemanticAnalysis::is_va_list(QualifiedType t, Qualifiers &cv) const
     cv = t.cv();
     if (fundamental_of(t) == FundamentalType::builtin_va_list)
         return true;
-    const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type::Kind::Array && r.kind != type::Kind::Pointer)
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind != Type::Kind::Array && r.kind != Type::Kind::Pointer)
         return false;
     if (fundamental_of(r.operand) != FundamentalType::builtin_va_list_tag)
         return false;
@@ -38,9 +38,9 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
                                                        bool &kept)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    const struct type &record = type_table[t.unqualified()];
+    const struct Type &record = type_table[t.unqualified()];
     FundamentalType f = fundamental_of(t);
-    if (record.kind == type::Kind::ClassType) {
+    if (record.kind == Type::Kind::ClassType) {
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
@@ -51,7 +51,7 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
     }
     if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
-    kept = is_pointer(t) || record.kind == type::Kind::PointerToMember ||
+    kept = is_pointer(t) || record.kind == Type::Kind::PointerToMember ||
            f == FundamentalType::double_ || f == FundamentalType::long_double ||
            (fundamental_type_is_integral(f) && f != FundamentalType::bool_ &&
             fundamental_type_width(b, f) >= b.int_width);
@@ -100,7 +100,7 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
     m = ExpressionMeaning();
     m.type = t;
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::va_arg_, m, n.first_token(),
                              list.node);
     return AnalysisResult::WellFormed;

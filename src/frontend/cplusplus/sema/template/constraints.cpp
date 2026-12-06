@@ -91,7 +91,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
         any = any || f;
     if (any) {
         const FunctionTemplate c = function_templates[ct];
-        EntityIndex scope = entity_table.make(entity::Kind::BlockScope, 0,
+        EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                               entity_table[c.entity].enclosing);
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
@@ -378,7 +378,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     ClassMatchingScope in_progress(concepts_in_progress, ct, arguments.begin(),
                                    static_cast<uint32_t>(arguments.size()));
     const FunctionTemplate c = function_templates[ct];
-    EntityIndex scope = entity_table.make(entity::Kind::BlockScope, 0,
+    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[c.entity].enclosing);
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(
@@ -511,8 +511,8 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
         return AnalysisResult::WellFormed;
     bool boolean = false;
     if (r == AnalysisResult::WellFormed) {
-        const struct type &t = type_table[value.type.unqualified()];
-        boolean = t.kind == type::Kind::Fundamental &&
+        const struct Type &t = type_table[value.type.unqualified()];
+        boolean = t.kind == Type::Kind::Fundamental &&
                   t.fundamental == FundamentalType::bool_;
     }
     /* [temp.constr.atomic]/3: "E shall be a constant expression of type
@@ -706,7 +706,7 @@ EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
                                                        TokenIndex i) const
 {
     EntityIndex e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != entity::Kind::TypedefName ||
+    if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return 0;
     SyntaxRef declaration =
@@ -721,7 +721,7 @@ EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
         if (!named || named == e)
             continue;
         EntityIndex scope = entity_table[named].enclosing;
-        if (scope && entity_table[scope].kind != entity::Kind::NamespaceEntity)
+        if (scope && entity_table[scope].kind != Entity::Kind::NamespaceEntity)
             return 0;
     }
     return e;
@@ -741,7 +741,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
         e = entity_table.find(members, tokens.identifier(i));
     if (!e)
         e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != entity::Kind::TypedefName ||
+    if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return 0;
     SyntaxRef declaration =
@@ -769,7 +769,7 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         EntityIndex pe = template_parameter_entities[f.first_parameter + k];
         if (type_table[entity_table[pe].type.unqualified()].kind ==
-                type::Kind::TemplateParameter &&
+                Type::Kind::TemplateParameter &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -787,7 +787,7 @@ SemanticAnalysis::constraint_own_value_parameter(EntityIndex t,
     const struct FunctionTemplate &f = function_templates[ft];
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         EntityIndex pe = template_parameter_entities[f.first_parameter + k];
-        if (entity_table[pe].kind == entity::Kind::None &&
+        if (entity_table[pe].kind == Entity::Kind::None &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -801,7 +801,7 @@ SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
     if (!members)
         return {};
     EntityIndex e = entity_table.find(members, tokens.identifier(i));
-    if (!e || entity_table[e].kind != entity::Kind::TypedefName ||
+    if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return {};
     SyntaxRef declaration =
@@ -861,7 +861,7 @@ bool SemanticAnalysis::constraint_type(EntityIndex t, SyntaxElement written,
 void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                                          unsigned depth,
                                          OwnedArray<EntityIndex> &rebound,
-                                         OwnedArray<entity> &saved)
+                                         OwnedArray<Entity> &saved)
 {
     for (TokenIndex k = written.first_token(); k < written.end_token(); k++) {
         /* (a name after :: is looked up in its qualifier's) */
@@ -872,11 +872,11 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
         EntityIndex pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
-                       type::Kind::TemplateParameter))
+                       Type::Kind::TemplateParameter))
             continue;
         EntityIndex bound =
             lookup_unqualified(tokens.identifier(k), LookupFilter::Any).entity;
-        if (!bound || entity_table[bound].kind != entity::Kind::TypedefName)
+        if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
             continue;
         bool done = false;
         for (EntityIndex already : rebound)
@@ -892,17 +892,17 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             if (!stand.parameter) {
                 stand.parameter = pe;
                 stand.stand_in =
-                    entity_table.make(entity::Kind::TypedefName, 0, 0);
+                    entity_table.make(Entity::Kind::TypedefName, 0, 0);
                 entity_table[stand.stand_in].value = entity_table[pe].value;
-                stand.type = type_table.of_entity(type::Kind::TemplateParameter,
+                stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
                                                   stand.stand_in);
                 outer_parameters.append(stand);
             }
             type = QualifiedType::make(stand.type, cv_none);
         } else {
-            const entity &x = entity_table[bound];
+            const Entity &x = entity_table[bound];
             if (depth > 8 || !x.first_declaration || !x.enclosing ||
-                entity_table[x.enclosing].kind != entity::Kind::ClassType ||
+                entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
                 !entity_table[x.enclosing].instantiation)
                 continue;
             SyntaxRef declaration =
@@ -951,7 +951,7 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     /* an enclosing template's parameter, bound in the specialization to
        its argument: back to a parameter, which is what is mangled */
     OwnedArray<EntityIndex> rebound;
-    OwnedArray<entity> saved;
+    OwnedArray<Entity> saved;
     constraint_rebind(t, written, 0, rebound, saved);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
@@ -1034,7 +1034,7 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     const auto &made = instantiations[entity_table[member_class].instantiation];
     EntityIndex alias = entity_table.find(member_class, name);
     if (!made.pattern || !alias ||
-        entity_table[alias].kind != entity::Kind::TypedefName ||
+        entity_table[alias].kind != Entity::Kind::TypedefName ||
         !entity_table[alias].first_declaration)
         return false;
     const FunctionTemplate &partial =
@@ -1135,7 +1135,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
         /* the class template whose member t is (its specialization is
            the enclosing entity of the pattern) */
         for (s = entity_table[s].enclosing; s; s = entity_table[s].enclosing)
-            if (entity_table[s].kind == entity::Kind::ClassType &&
+            if (entity_table[s].kind == Entity::Kind::ClassType &&
                 entity_table[s].instantiation)
                 break;
         if (!s)
@@ -1219,7 +1219,7 @@ EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
 {
     for (EntityIndex s = scope;; s = entity_table[s].enclosing) {
         EntityIndex e{};
-        if (!s || entity_table[s].kind == entity::Kind::NamespaceEntity)
+        if (!s || entity_table[s].kind == Entity::Kind::NamespaceEntity)
             e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;
         else
             e = entity_table.find(s, name);
@@ -1233,7 +1233,7 @@ EntityIndex SemanticAnalysis::constraint_concept(EntityIndex scope,
 {
     EntityIndex e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity::Kind::NamespaceEntity)
+        entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
@@ -1245,7 +1245,7 @@ EntityIndex SemanticAnalysis::constraint_template(EntityIndex scope,
 {
     EntityIndex e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity::Kind::NamespaceEntity)
+        entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && (concept_of(e) || variable_template_of(e)))
         return e;
@@ -1301,14 +1301,14 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
 {
     EntityIndex e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity::Kind::NamespaceEntity)
+        entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && class_template_of(e))
         return e;
     /* a member alias template of the class: an <unresolved-qualifier-level>
        the same way (sr 1AIT_E ...) */
     if (e && alias_template_of(e) &&
-        entity_table[entity_table[e].enclosing].kind == entity::Kind::ClassType)
+        entity_table[entity_table[e].enclosing].kind == Entity::Kind::ClassType)
         return e;
     return 0;
 }
@@ -1318,9 +1318,9 @@ EntityIndex SemanticAnalysis::constraint_class(EntityIndex scope,
 {
     EntityIndex e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity::Kind::NamespaceEntity)
+        entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
-    if (e && entity_table[e].kind == entity::Kind::ClassType)
+    if (e && entity_table[e].kind == Entity::Kind::ClassType)
         return e;
     return 0;
 }
@@ -1560,25 +1560,25 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
 {
     satisfied = true;
     const struct FunctionTemplate ft = function_templates[function_template];
-    EntityIndex scope = entity_table.make(entity::Kind::BlockScope, 0,
+    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[ft.entity].enclosing);
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         bind_template_argument(
             scope, template_parameter_entities[ft.first_parameter + i],
             values[i]);
-    const struct type function =
+    const struct Type function =
         type_table[entity_table[ft.entity].type.unqualified()];
-    if (function.kind != type::Kind::Function)
+    if (function.kind != Type::Kind::Function)
         return AnalysisResult::WellFormed;
     for (uint32_t i = 0; i < function.parameter_count && satisfied; i++) {
         QualifiedType p = type_table.parameters(
             entity_table[ft.entity].type.unqualified())[i];
-        type::Kind kind = type_table[p.unqualified()].kind;
-        if (kind == type::Kind::LvalueReference ||
-            kind == type::Kind::RvalueReference)
+        Type::Kind kind = type_table[p.unqualified()].kind;
+        if (kind == Type::Kind::LvalueReference ||
+            kind == Type::Kind::RvalueReference)
             p = type_table[p.unqualified()].operand;
-        const struct type &r = type_table[p.unqualified()];
-        if (r.kind != type::Kind::Dependent ||
+        const struct Type &r = type_table[p.unqualified()];
+        if (r.kind != Type::Kind::Dependent ||
             !entity_table[r.entity].instantiation)
             continue;
         EntityIndex tt = specialized_template(r.entity);
@@ -1598,8 +1598,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 specialization_template_argument(r.entity, j);
             if (written.kind != TemplateArgument::KindT::Type)
                 continue;
-            const struct type &w = type_table[written.type.unqualified()];
-            if (w.kind != type::Kind::TemplateParameter)
+            const struct Type &w = type_table[written.type.unqualified()];
+            if (w.kind != Type::Kind::TemplateParameter)
                 continue;
             uint64_t k = entity_table[w.entity].value;
             if (k >= specified ||

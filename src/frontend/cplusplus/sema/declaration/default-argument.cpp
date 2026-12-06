@@ -59,16 +59,16 @@ void SemanticAnalysis::block_defaults_restore(EntityIndex scope)
 }
 
 AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
-                                                   entity::Kind kind,
+                                                   Entity::Kind kind,
                                                    bool specialization)
 {
-    bool in_block = kind == entity::Kind::Function && f && !specialization &&
+    bool in_block = kind == Entity::Kind::Function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
         block_defaults_open(f);
-    else if (kind == entity::Kind::Function && f && !specialization &&
+    else if (kind == Entity::Kind::Function && f && !specialization &&
              entity_table[f].enclosing != current_scope)
         /* /4: a declaration in another scope has its own set */
         entity_table[f].unknown_defaults = true;
@@ -81,7 +81,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     /* a default argument added after a using-declaration named the
        function (so by a redeclaration): the standard's using-declaration
        sees it, clang's does not [impl.clang] */
-    if (kind == entity::Kind::Function && f && !specialization &&
+    if (kind == Entity::Kind::Function && f && !specialization &&
         entity_table[f].named_by_using)
         return not_supported_because(
             n, "namespace.udecl",
@@ -103,7 +103,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     /* /3: "A default argument shall be specified only in the
        parameter-declaration-clause of a function declaration or
        lambda-declarator or in a template-parameter" */
-    if (kind != entity::Kind::Function || !f)
+    if (kind != Entity::Kind::Function || !f)
         return ill_formed(n,
                           "a default argument shall be specified only in the "
                           "parameter-declaration-clause of a function "
@@ -111,9 +111,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                           "dcl.fct.default");
     /* (a copy of the entity: analysing an argument, a lambda-expression's
        for one, makes entities, which moves the table) */
-    const entity x = entity_table[f];
+    const Entity x = entity_table[f];
     bool member = analysing_member_defaults &&
-                  entity_table[x.enclosing].kind == entity::Kind::ClassType;
+                  entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
     if (x.unknown_defaults ||
@@ -123,7 +123,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         return not_supported_because(
             n, "dcl.fct.default",
             "a default argument on this kind of function declaration");
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     size_t count = function.parameter_count;
     if (function_parameters.size() != count)
         return not_supported_because(
@@ -439,13 +439,13 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == entity::Kind::ClassType &&
+        entity_table[defining_class].kind == Entity::Kind::ClassType &&
         entity_table[c].enclosing == defining_class)
         return AnalysisResult::WellFormed;
     for (const PendingDefaultArguments &p : pending_defaults) {
         EntityIndex owner = entity_table[p.function].enclosing;
         while (owner != c && owner &&
-               entity_table[owner].kind == entity::Kind::ClassType &&
+               entity_table[owner].kind == Entity::Kind::ClassType &&
                entity_table[owner].enclosing)
             owner = entity_table[owner].enclosing;
         if (owner != c) {
@@ -469,7 +469,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
             {
                 DiagnosticsSuppressed hush(diagnostics);
                 r = default_arguments(p.declaration, p.function,
-                                      entity::Kind::Function);
+                                      Entity::Kind::Function);
             }
             if (r != AnalysisResult::WellFormed) {
                 unsupported.resize(unsupported_before);
@@ -502,7 +502,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
                     {
                         DiagnosticsSuppressed hush(diagnostics);
                         again = default_arguments(p.declaration, p.function,
-                                                  entity::Kind::Function);
+                                                  Entity::Kind::Function);
                     }
                     unsupported.resize(retry_before);
                     if (again == AnalysisResult::WellFormed) {
@@ -516,7 +516,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
             }
         } else {
             r = default_arguments(p.declaration, p.function,
-                                  entity::Kind::Function);
+                                  Entity::Kind::Function);
             if (r != AnalysisResult::WellFormed)
                 entity_table[p.function].unknown_defaults = true;
         }

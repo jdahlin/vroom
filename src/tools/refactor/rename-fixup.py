@@ -5,8 +5,8 @@ def camel(s): return ''.join(w[:1].upper()+w[1:].lower() for w in s.split('_') i
 out=subprocess.run(['bench/vccbuild.py','-k','-j','16']+sys.argv[1:]+['vcc'],capture_output=True,text=True)
 text=out.stdout+out.stderr
 fix=set()
-for m in re.finditer(r"^(/\S+?):(\d+):(\d+): error: (?:no member named '(\w+)'|use of undeclared identifier '(\w+)'|missing return type for function '(\w+)')",text,re.M):
-    f,l,c=m.group(1),int(m.group(2)),int(m.group(3)); n=m.group(4) or m.group(5) or m.group(6)
+for m in re.finditer(r"^(/\S+?):(\d+):(\d+): error: (?:no member named '(\w+)'|use of undeclared identifier '(\w+)'|missing return type for function '(\w+)'|unknown type name '(entity|type|constness)'|no type named '(entity|type|constness)')",text,re.M):
+    f,l,c=m.group(1),int(m.group(2)),int(m.group(3)); n=next(g for g in m.groups()[3:] if g)
     fix.add((f,l,c,n))
 done=0
 for f,l,c,n in sorted(fix,key=lambda x:(x[0],x[1],-x[2])):

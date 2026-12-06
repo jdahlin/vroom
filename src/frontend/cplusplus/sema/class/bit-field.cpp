@@ -66,20 +66,20 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
             "a bit-field with no type or with a specifier such as static, "
             "constexpr, alignment or a GNU attribute");
     QualifiedType type = s.type;
-    const struct type record = type_table[type.unqualified()];
+    const struct Type record = type_table[type.unqualified()];
     /* [class.bit]/1: "A bit-field shall have integral or enumeration
        type"; an enumeration whose underlying type is not fixed yet (an
        incomplete one) has no size */
-    bool enumeration = record.kind == type::Kind::Enumeration;
+    bool enumeration = record.kind == Type::Kind::Enumeration;
     if (enumeration && !size_of_type(type))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field of an enumeration type with no known size");
     /* [ext:clang_bit_int] a _BitInt bit-field: its layout is not written */
-    if (record.kind == type::Kind::BitInt)
+    if (record.kind == Type::Kind::BitInt)
         return not_supported_because(declaration, "ext.clang",
                                      "a bit-field of _BitInt type");
-    if (!enumeration && (record.kind != type::Kind::Fundamental ||
+    if (!enumeration && (record.kind != Type::Kind::Fundamental ||
                          !fundamental_type_is_integral(record.fundamental)))
         return ill_formed(declaration,
                           "a bit-field shall have integral or enumeration "
@@ -88,7 +88,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     ExpressionMeaning w;
     VTRY(r, expression(width_expression, w));
     /* [expr.const]/10: a class object is implicitly converted */
-    if (type_table[w.type.unqualified()].kind == type::Kind::ClassType) {
+    if (type_table[w.type.unqualified()].kind == Type::Kind::ClassType) {
         VTRY_SET(r, switch_class_condition(declaration, w));
     }
     VTRY_SET(r, operand_value(declaration, w));
@@ -135,8 +135,8 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
         if (prior && entity_table[prior].enclosing == c &&
-            (entity_table[prior].kind == entity::Kind::ClassType ||
-             entity_table[prior].kind == entity::Kind::Enumeration))
+            (entity_table[prior].kind == Entity::Kind::ClassType ||
+             entity_table[prior].kind == Entity::Kind::Enumeration))
             hides = prior;
         else if (prior)
             return not_supported_because(

@@ -162,7 +162,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         bool ambiguous = false;
         EntityIndex c = type_table[range.type.unqualified()].entity;
         EntityIndex e = class_member_lookup(c, name, ambiguous);
-        if (ambiguous || entity_table[e].kind != entity::Kind::Function)
+        if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
             return not_supported_because(
                 n, "stmt.ranged",
@@ -354,11 +354,11 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             if (r != AnalysisResult::WellFormed)
                 return r;
             QualifiedType t = item.type;
-            const struct type &tr = type_table[t.unqualified()];
-            if (tr.kind == type::Kind::Array)
+            const struct Type &tr = type_table[t.unqualified()];
+            if (tr.kind == Type::Kind::Array)
                 t = QualifiedType::make(type_table.pointer_to(tr.operand),
                                         cv_none);
-            else if (tr.kind == type::Kind::Function)
+            else if (tr.kind == Type::Kind::Function)
                 t = QualifiedType::make(type_table.pointer_to(t), cv_none);
             else
                 t = QualifiedType::make(t.unqualified(), cv_none);
@@ -425,8 +425,8 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     items.append(declared);
     /* begin-expr and end-expr */
     ExpressionMeaning first = range, last = range;
-    const struct type record = type_table[range.type.unqualified()];
-    if (record.kind == type::Kind::Array) {
+    const struct Type record = type_table[range.type.unqualified()];
+    if (record.kind == Type::Kind::Array) {
         /* "if the for-range-initializer is an expression of array type R,
            begin-expr and end-expr are range and range + N, respectively,
            where N is the array bound.  If R is an array of unknown bound
@@ -446,7 +446,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         uint32_t begin_name = tokens.pp.identifier("begin", 5) + 1;
         uint32_t end_name = tokens.pp.identifier("end", 3) + 1;
         bool member = false;
-        if (record.kind == type::Kind::ClassType) {
+        if (record.kind == Type::Kind::ClassType) {
             /* /1.2: "if the for-range-initializer is an expression of class
                type C, the unqualified-ids begin and end are looked up in
                the scope of C as if by class member access lookup
@@ -455,7 +455,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                range.end(), respectively;" */
             EntityIndex c = record.entity;
             require_complete(c);
-            if (entity_table[c].kind != entity::Kind::ClassType ||
+            if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
                 return not_supported_because(
                     n, "stmt.ranged",

@@ -98,7 +98,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             /* GNU attributes that change nothing a namespace's members
                get (abi_tag: clang writes no tag of a namespace's for its members) */
             /* (visibility: its members' [impl.clang]) */
-            gnu_attributes g;
+            GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
             if (g.flags.without(gnu_visibility_flags | GnuFlag::AbiTag) ||
                 g.aligned || g.section)
@@ -162,7 +162,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             e = entity_table.find(scope, x.name);
             if (!e && found.entity &&
                 entity_table[found.entity].kind ==
-                    entity::Kind::NamespaceEntity &&
+                    Entity::Kind::NamespaceEntity &&
                 entity_table[found.entity].name == x.name) {
                 /* introduced in a member of the inline namespace set: its
                    namespace is reached from scope through inline
@@ -180,8 +180,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                     e = u.nominated;
         }
         if (e) {
-            const entity &prior = entity_table[e];
-            if (prior.kind == entity::Kind::None)
+            const Entity &prior = entity_table[e];
+            if (prior.kind == Entity::Kind::None)
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "a namespace name held by an unanalysed declaration");
@@ -191,7 +191,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                all refer to functions and function templates": the name is
                something else's, or a namespace-alias ([namespace.def]/2:
                "but not a namespace-alias") */
-            if (prior.kind != entity::Kind::NamespaceEntity ||
+            if (prior.kind != Entity::Kind::NamespaceEntity ||
                 prior.name != x.name)
                 return ill_formed_at_token(
                     x.at,
@@ -208,17 +208,17 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                     "that initially declared the namespace-name",
                     "namespace.def");
         } else {
-            e = entity_table.make(entity::Kind::NamespaceEntity, x.name, scope);
-            entity &made = entity_table[e];
+            e = entity_table.make(Entity::Kind::NamespaceEntity, x.name, scope);
+            Entity &made = entity_table[e];
             made.inline_ = x.inline_;
             made.defined = true;
             /* [basic.link]/4: "An unnamed namespace or a namespace declared
                directly or indirectly within an unnamed namespace has
                internal linkage.  All other namespaces have external
                linkage." */
-            made.linkage_of_name = entity::Linkage::External;
+            made.linkage_of_name = Entity::Linkage::External;
             if (within_unnamed_namespace(e))
-                made.linkage_of_name = entity::Linkage::Internal;
+                made.linkage_of_name = Entity::Linkage::Internal;
             if (x.name)
                 entity_table.bind(scope, x.name, e);
             if (!x.name || x.inline_) {
@@ -279,7 +279,7 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
     /* one not found may be a namespace a declaration analysis has no
        rules for declares */
     if (!found.entity ||
-        entity_table[found.entity].kind != entity::Kind::NamespaceEntity)
+        entity_table[found.entity].kind != Entity::Kind::NamespaceEntity)
         return not_supported_because(at, "basic.lookup.udir",
                                      "a name that finds no namespace");
     used(name, found.entity);
@@ -388,7 +388,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     uint32_t alias_name = tokens.identifier(alias);
     EntityIndex prior = entity_table.find(scope, alias_name);
     if (prior) {
-        if (entity_table[prior].kind == entity::Kind::None)
+        if (entity_table[prior].kind == Entity::Kind::None)
             return not_supported_because(
                 n, "basic.scope.declarative",
                 "an alias name held by an unanalysed declaration");
@@ -420,8 +420,8 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 /* [namespace.std]/1: "the namespace std" of the global namespace */
 bool SemanticAnalysis::std_namespace(EntityIndex scope) const
 {
-    const entity &n = entity_table[scope];
-    return scope && n.kind == entity::Kind::NamespaceEntity && !n.enclosing &&
+    const Entity &n = entity_table[scope];
+    return scope && n.kind == Entity::Kind::NamespaceEntity && !n.enclosing &&
            named(scope, "std");
 }
 

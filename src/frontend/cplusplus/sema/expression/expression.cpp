@@ -36,9 +36,9 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
 /* [ext:gnu_float128], [ext:gnu_complex] */
 bool SemanticAnalysis::binary128_or_complex(QualifiedType t) const
 {
-    const struct type record = type_table[t.unqualified()];
-    return record.kind == type::Kind::Complex ||
-           (record.kind == type::Kind::Fundamental &&
+    const struct Type record = type_table[t.unqualified()];
+    return record.kind == Type::Kind::Complex ||
+           (record.kind == Type::Kind::Fundamental &&
             record.fundamental == FundamentalType::float128);
 }
 
@@ -52,7 +52,7 @@ bool SemanticAnalysis::binary128_conversion(QualifiedType from,
     if (from.unqualified() == to.unqualified())
         return false;
     auto complex = [&](QualifiedType t) {
-        return type_table[t.unqualified()].kind == type::Kind::Complex;
+        return type_table[t.unqualified()].kind == Type::Kind::Complex;
     };
     if (complex(from) || complex(to))
         return true;
@@ -66,8 +66,8 @@ bool SemanticAnalysis::binary128_conversion(QualifiedType from,
     /* (an arithmetic type, an enumeration or bool: the standard
        conversions; a class, a pointer: not analysed) */
     if (float128 && (!is_arithmetic(from) || !is_arithmetic(to)))
-        return type_table[from.unqualified()].kind != type::Kind::Enumeration &&
-               type_table[to.unqualified()].kind != type::Kind::Enumeration;
+        return type_table[from.unqualified()].kind != Type::Kind::Enumeration &&
+               type_table[to.unqualified()].kind != Type::Kind::Enumeration;
     return false;
 }
 
@@ -121,21 +121,21 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     atomic_object_operand = false;
     /* [ext:clang_atomic], [ext:clang_bit_int] the operations on an atomic
        object or a _BitInt are not analysed yet */
-    type::Kind k = type_table[m.type.unqualified()].kind;
+    Type::Kind k = type_table[m.type.unqualified()].kind;
     (void)passes;
     /* [ext:gnu_float128] binary128 arithmetic is analysed, its values are
        not kept (a double does not hold them): no __float128 constant */
-    if (k == type::Kind::Fundamental &&
+    if (k == Type::Kind::Fundamental &&
         type_table[m.type.unqualified()].fundamental ==
             FundamentalType::float128 &&
-        m.evaluation == constness::Constant)
-        m.evaluation = constness::Unknown;
-    if ((k == type::Kind::Atomic &&
+        m.evaluation == Constness::Constant)
+        m.evaluation = Constness::Unknown;
+    if ((k == Type::Kind::Atomic &&
          (m.category == ValueCategory::Prvalue ||
           (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||
-        (k == type::Kind::BitInt &&
+        (k == Type::Kind::BitInt &&
          type_table[m.type.unqualified()].bound > 64) ||
-        (k == type::Kind::ExtVector &&
+        (k == Type::Kind::ExtVector &&
          (type_table[m.type.unqualified()].bound &
           (type_table[m.type.unqualified()].bound - 1)))) {
         if (e.is_token())
@@ -149,10 +149,10 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     /* [expr.type]/2: "If a prvalue initially has the type "cv T", where T
        is a cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T prior to any further analysis." */
-    const struct type record = type_table[m.type.unqualified()];
+    const struct Type record = type_table[m.type.unqualified()];
     if (m.category == ValueCategory::Prvalue &&
-        record.kind != type::Kind::ClassType &&
-        record.kind != type::Kind::Array)
+        record.kind != Type::Kind::ClassType &&
+        record.kind != Type::Kind::Array)
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
     if (m.node)
         semantics[m.node].type = m.type;
@@ -173,8 +173,8 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        any)", but the initializer can complete the type (an array's bound),
        so after the declaration the name may have another type */
     if (e.is_identifier()) {
-        const struct type &named = type_table[m.type.unqualified()];
-        if (named.kind == type::Kind::Array && !named.bound_known)
+        const struct Type &named = type_table[m.type.unqualified()];
+        if (named.kind == Type::Kind::Array && !named.bound_known)
             x.placeable = false;
     }
     note_expression_of(x.meaning.node);
@@ -186,7 +186,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        version), with one atomic load; the lvalue an assignment or a prefix
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
-    if (k == type::Kind::Atomic && !atomic_object && m.node &&
+    if (k == Type::Kind::Atomic && !atomic_object && m.node &&
         semantics[m.node].kind != SemanticNode::Kind::assignment &&
         semantics[m.node].kind != SemanticNode::Kind::increment) {
         SyntaxRef at = current_declaration;
@@ -334,7 +334,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
     QualifiedType target;
     VTRY(r, conversion_type(e, target));
     VTRY(t, this_object(e.first_token(), m));
-    if (type_table[m.type.unqualified()].kind != type::Kind::ClassType)
+    if (type_table[m.type.unqualified()].kind != Type::Kind::ClassType)
         return not_supported_because(
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");

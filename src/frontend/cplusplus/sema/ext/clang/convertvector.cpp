@@ -32,18 +32,18 @@ AnalysisResult SemanticAnalysis::clang_convertvector(SyntaxRef n,
             "__builtin_convertvector with a dependent type or operand");
     to = QualifiedType::make(to.unqualified(), cv_none);
     VTRY_SET(r, operand_value(n, m));
-    const struct type &from_type = type_table[m.type.unqualified()];
-    const struct type &to_type = type_table[to.unqualified()];
-    bool vectors = (from_type.kind == type::Kind::ExtVector ||
-                    from_type.kind == type::Kind::Vector) &&
-                   (to_type.kind == type::Kind::ExtVector ||
-                    to_type.kind == type::Kind::Vector);
+    const struct Type &from_type = type_table[m.type.unqualified()];
+    const struct Type &to_type = type_table[to.unqualified()];
+    bool vectors = (from_type.kind == Type::Kind::ExtVector ||
+                    from_type.kind == Type::Kind::Vector) &&
+                   (to_type.kind == Type::Kind::ExtVector ||
+                    to_type.kind == Type::Kind::Vector);
     if (!vectors || from_type.bound != to_type.bound)
         return ill_formed(n,
                           "first two arguments to __builtin_convertvector "
                           "must have the same number of elements",
                           "ext.clang");
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.type = to;
     m.zero_literal = false;
     converted(m, ConversionKind::VectorConvert);

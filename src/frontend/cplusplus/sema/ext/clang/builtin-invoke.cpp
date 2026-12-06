@@ -50,9 +50,9 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                               "ext.clang");
         skip = 2;
         ExpressionMeaning object = ops[1];
-        const struct type pointer = type_table[t.unqualified()];
+        const struct Type pointer = type_table[t.unqualified()];
         bool function = type_table[pointer.operand.unqualified()].kind ==
-                        type::Kind::Function;
+                        Type::Kind::Function;
         if (!function && ops.size() != 2)
             return ill_formed(n,
                               "__builtin_invoke of a pointer to data member "
@@ -65,7 +65,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         /* (1.2, 1.5): a std::reference_wrapper stands for t1.get(), here
            its conversion to that reference */
         if (type_table[object.type.unqualified()].kind ==
-            type::Kind::ClassType) {
+            Type::Kind::ClassType) {
             EntityIndex c = type_table[object.type.unqualified()].entity;
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
@@ -79,8 +79,8 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                 VTRY(bound, reference_binding(n, object, to));
             }
         }
-        const struct type &own = type_table[object.type.unqualified()];
-        if (own.kind == type::Kind::ClassType) {
+        const struct Type &own = type_table[object.type.unqualified()];
+        if (own.kind == Type::Kind::ClassType) {
             arrow = false;
             if (own.entity != pointer.entity &&
                 !base_subobjects(own.entity, pointer.entity)) {
@@ -117,7 +117,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         }
         return call_with(n, access, access.type, 0, 0, rest_syntax, rest, m);
     }
-    if (type_table[t.unqualified()].kind == type::Kind::ClassType) {
+    if (type_table[t.unqualified()].kind == Type::Kind::ClassType) {
         OwnedArray<SyntaxElement> operand_syntax;
         for (SyntaxElement a : written)
             operand_syntax.append(a);
@@ -136,20 +136,20 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                           "ext.clang");
     }
     QualifiedType function_type = f.type;
-    if (type_table[f.type.unqualified()].kind != type::Kind::Function ||
+    if (type_table[f.type.unqualified()].kind != Type::Kind::Function ||
         f.category != ValueCategory::Lvalue) {
         VTRY(r, operand_value(n, f));
-        const struct type pointer = type_table[f.type.unqualified()];
-        if (pointer.kind != type::Kind::Pointer ||
+        const struct Type pointer = type_table[f.type.unqualified()];
+        if (pointer.kind != Type::Kind::Pointer ||
             type_table[pointer.operand.unqualified()].kind !=
-                type::Kind::Function) {
+                Type::Kind::Function) {
             /* (an enumeration is no callable: its call is ill-formed,
                a substitution failure in __invoke_of's SFINAE context, as
                std::async(std::launch, F) tries async(F&&, Args&&...)) */
             if (fundamental_of(f.type) == FundamentalType::none &&
                 !is_pointer(f.type) &&
                 type_table[f.type.unqualified()].kind !=
-                    type::Kind::Enumeration)
+                    Type::Kind::Enumeration)
                 return not_supported_builtin(n, "ext.clang", called,
                                              "of a callable of this type");
             return ill_formed(n,

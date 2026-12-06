@@ -49,12 +49,12 @@ enum { CxxPrefixOk = 'o', CxxPrefixFailed = 'f', CxxPrefixStale = 's' };
 enum {
     CxxPrefixRetrySeconds = 2, /* a prefix that did not work */
     CxxPrefixWorkers = 8,      /* LLVM: 15 keys over 5 PCHs, ~150 MB each */
-    CXX_PREFIX_MESSAGE = 1 << 17,
+    CxxPrefixMessageBytes = 1 << 17,
 };
 
 /* strings, NUL after each */
 struct CxxPrefixMessage {
-    char data[vccd::CXX_PREFIX_MESSAGE];
+    char data[vccd::CxxPrefixMessageBytes];
     size_t length;
     bool full;
 };

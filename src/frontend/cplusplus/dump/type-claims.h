@@ -43,9 +43,9 @@ static bool write_type_claim(const Types &table, QualifiedType t,
 static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
                                          common::Buffer *out)
 {
-    const type &record = table[t];
+    const Type &record = table[t];
     switch (record.kind) {
-    case type::Kind::Fundamental:
+    case Type::Kind::Fundamental:
         if (record.fundamental == FundamentalType::bit_precise_int ||
             record.fundamental == FundamentalType::unsigned_bit_precise_int ||
             record.fundamental == FundamentalType::none)
@@ -53,16 +53,16 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
         common::buffer_string_append(out,
                                      fundamental_type_name(record.fundamental));
         return true;
-    case type::Kind::Pointer:
+    case Type::Kind::Pointer:
         common::buffer_string_append(out, "::vcc_claim::pointer_to<");
         break;
-    case type::Kind::LvalueReference:
+    case Type::Kind::LvalueReference:
         common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
         break;
-    case type::Kind::RvalueReference:
+    case Type::Kind::RvalueReference:
         common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
         break;
-    case type::Kind::Array:
+    case Type::Kind::Array:
         /* [ext:clang_vla] a run-time bound is no claim clang can check */
         if (record.variable_bound)
             return false;
@@ -72,31 +72,31 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
             common::buffer_string_append(
                 out, "::vcc_claim::array_of_unknown_bound<");
         break;
-    case type::Kind::Function:
+    case Type::Kind::Function:
         common::buffer_string_append(out, "::vcc_claim::function<");
         break;
-    case type::Kind::None:
-    case type::Kind::ClassType:
-    case type::Kind::Enumeration:
-    case type::Kind::PointerToMember:
-    case type::Kind::TemplateParameter:
-    case type::Kind::Dependent:
-    case type::Kind::Placeholder:
-    case type::Kind::PackExpansion:
-    case type::Kind::Atomic:
-    case type::Kind::Complex:
-    case type::Kind::BlockPointer:
-    case type::Kind::BitInt:
-    case type::Kind::ExtVector:
-    case type::Kind::Vector:
+    case Type::Kind::None:
+    case Type::Kind::ClassType:
+    case Type::Kind::Enumeration:
+    case Type::Kind::PointerToMember:
+    case Type::Kind::TemplateParameter:
+    case Type::Kind::Dependent:
+    case Type::Kind::Placeholder:
+    case Type::Kind::PackExpansion:
+    case Type::Kind::Atomic:
+    case Type::Kind::Complex:
+    case Type::Kind::BlockPointer:
+    case Type::Kind::BitInt:
+    case Type::Kind::ExtVector:
+    case Type::Kind::Vector:
         return false;
     }
     if (!write_type_claim(table, record.operand, out))
         return false;
-    if (record.kind == type::Kind::Array && record.bound_known)
+    if (record.kind == Type::Kind::Array && record.bound_known)
         common::buffer_format_append(
             out, ", (%llu)", static_cast<unsigned long long>(record.bound));
-    if (record.kind == type::Kind::Function) {
+    if (record.kind == Type::Kind::Function) {
         common::buffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {
             if (i)

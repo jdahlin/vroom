@@ -94,10 +94,10 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "namespace.udir");
     EntityIndex e = found.entity;
     if (!e && found.unknown_entity) {
-        const entity &ue = entity_table[found.unknown_entity];
-        if (ue.kind == entity::Kind::None && ue.argument_bound &&
+        const Entity &ue = entity_table[found.unknown_entity];
+        if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             type_table[ue.type.unqualified()].kind ==
-                type::Kind::PointerToMember) {
+                Type::Kind::PointerToMember) {
             m.type = ue.type;
             m.category = ValueCategory::Prvalue;
             if (ue.value)
@@ -109,16 +109,16 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         }
         /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
            of the null pointer value ([basic.fundamental]) */
-        if (ue.kind == entity::Kind::None && ue.argument_bound &&
+        if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             fundamental_of(ue.type) == FundamentalType::std_nullptr_t) {
             m.type = QualifiedType::make(ue.type.unqualified(), cv_none);
             m.category = ValueCategory::Prvalue;
-            m.evaluation = constness::Constant;
+            m.evaluation = Constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
-        if (ue.kind == entity::Kind::None && ue.argument_bound &&
+        if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             address_parameter_type(ue.type))
             return address_parameter(t, found.unknown_entity, m);
     }
@@ -220,35 +220,35 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
                                                    ExpressionMeaning &m)
 {
     QualifiedType to = entity_table[parameter].type;
-    const struct type record = type_table[to.unqualified()];
-    bool reference = record.kind == type::Kind::LvalueReference;
+    const struct Type record = type_table[to.unqualified()];
+    bool reference = record.kind == Type::Kind::LvalueReference;
     EntityIndex e = entity_index_in(entity_table[parameter].value);
     if (!e) {
         m.type = to;
         m.category = ValueCategory::Prvalue;
-        m.evaluation = constness::Constant;
+        m.evaluation = Constness::Constant;
         m.value = 0;
         m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
         return AnalysisResult::WellFormed;
     }
     used(t, e);
     QualifiedType object = entity_table[e].type;
-    const struct type declared = type_table[object.unqualified()];
+    const struct Type declared = type_table[object.unqualified()];
     m.type = object;
     if (reference)
         m.type = record.operand;
     m.category = ValueCategory::Lvalue;
     m.entity = e;
-    m.evaluation = constness::Constant;
+    m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
     if (reference) {
         m.entity = 0;
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
         return AnalysisResult::WellFormed;
     }
     /* (an array argument's pointer is to its first element, unless the
        parameter points to the array) */
-    if (declared.kind == type::Kind::Array &&
+    if (declared.kind == Type::Kind::Array &&
         !similar(record.operand, object)) {
         VTRY(r, operand_value(current_declaration, m));
     } else {
@@ -267,7 +267,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                               ExpressionMeaning &m,
                                               bool record_use)
 {
-    if (entity_table[e].kind == entity::Kind::None)
+    if (entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(
             current_declaration,
             unknown_name_subclause(e, "basic.lookup.unqual"),
@@ -285,21 +285,21 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     if (chosen)
         e = overload_target_choice;
     /* [over.over]/1 (below): an overload set's name names no one function */
-    if ((entity_table[e].kind != entity::Kind::Function ||
+    if ((entity_table[e].kind != Entity::Kind::Function ||
          !entity_table[e].details().next_overload || t == overloaded_callee ||
          chosen) &&
         record_use)
         used(t, e);
-    if (entity_table[e].kind == entity::Kind::Enumerator)
+    if (entity_table[e].kind == Entity::Kind::Enumerator)
         return enumerator_value(t, e, m);
     if (contains_placeholder(entity_table[e].type)) {
         VTRY(r, undeduced_use(t, e));
     }
-    if (entity_table[e].kind == entity::Kind::StructuredBinding)
+    if (entity_table[e].kind == Entity::Kind::StructuredBinding)
         return structured_binding_use(t, e, m);
     complete_static_member_array(e);
-    const entity &x = entity_table[e];
-    if (x.kind != entity::Kind::Variable && x.kind != entity::Kind::Function)
+    const Entity &x = entity_table[e];
+    if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.prim.id",
             "a name that is not a variable or function used as an expression");
@@ -309,18 +309,18 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        a specific function that is chosen from a set of functions selected
        from S determined based on the target type required in the context":
        not analysed; the name of a function called is [over.call.func]'s */
-    if (x.kind == entity::Kind::Function && x.details().next_overload &&
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
             current_declaration, "over.over",
             "an overloaded function named without a call or a chosen target");
     /* [dcl.fct.def.delete]/2 (of an overload set or unqualified call subject
        to ADL: the function chosen, resolve_call / call_function) */
-    if (x.kind == entity::Kind::Function &&
+    if (x.kind == Entity::Kind::Function &&
         ((!x.details().next_overload && t != overloaded_callee) || chosen)) {
         VTRY(r, deleted_use(t, e));
     }
-    if (x.kind == entity::Kind::Variable) {
+    if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, e));
     }
     if (x.nonstatic_member)
@@ -328,7 +328,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     /* [class.access]/4: of an overload set called, the function selected
        is checked (call_function) */
     if (x.enclosing &&
-        entity_table[x.enclosing].kind == entity::Kind::ClassType &&
+        entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         !overload_set_called(t, e) && !accessible(e))
         return ill_formed_at_token(t,
                                    "a private or protected member's name can "
@@ -348,14 +348,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     m.entity = e;
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */
-    m.evaluation = constness::Constant;
+    m.evaluation = Constness::Constant;
     /* a variable with automatic storage duration has no constant address;
        reading one usable in constant expressions is still a constant
        ([expr.const]/3) */
     /* [basic.stc.thread]: nor has an object of thread storage duration:
        each thread has its own */
     if (x.automatic || x.c11_thread_local)
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
     /* [dcl.fct.default]/7: "A local variable shall not appear as a
        potentially-evaluated expression in a default argument" (a const
        object or a reference may be no odr-use: not decided here) */
@@ -366,8 +366,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     if (x.automatic && default_argument_function &&
         default_argument_unevaluated && evaluated_in_default &&
         e < default_argument_entities_from && !x.type.cv() &&
-        type_table[x.type.unqualified()].kind != type::Kind::LvalueReference &&
-        type_table[x.type.unqualified()].kind != type::Kind::RvalueReference)
+        type_table[x.type.unqualified()].kind != Type::Kind::LvalueReference &&
+        type_table[x.type.unqualified()].kind != Type::Kind::RvalueReference)
         return ill_formed_at_token(t,
                                    "a local variable shall not appear as a "
                                    "potentially-evaluated expression in a "
@@ -382,19 +382,19 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
            analysed.  In a lambda's compound-statement it is captured
            (captured_entity) */
         EntityIndex s = x.enclosing;
-        while (s && entity_table[s].kind == entity::Kind::BlockScope)
+        while (s && entity_table[s].kind == Entity::Kind::BlockScope)
             s = entity_table[s].enclosing;
-        if (s && entity_table[s].kind == entity::Kind::Function &&
+        if (s && entity_table[s].kind == Entity::Kind::Function &&
             s != function_state.function) {
             if (!current_lambda()) {
                 /* a non-const object of a non-reference type, named in an
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
                    constant read, no unevaluated operand) */
-                const type::Kind kind = type_table[x.type.unqualified()].kind;
+                const Type::Kind kind = type_table[x.type.unqualified()].kind;
                 if (!unevaluated && !x.type.cv() &&
-                    kind != type::Kind::LvalueReference &&
-                    kind != type::Kind::RvalueReference &&
-                    kind != type::Kind::Dependent)
+                    kind != Type::Kind::LvalueReference &&
+                    kind != Type::Kind::RvalueReference &&
+                    kind != Type::Kind::Dependent)
                     return ill_formed_at_token(
                         t,
                         "if a local entity is odr-used in a declarative "
@@ -405,9 +405,9 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    expressions of a fundamental or enumeration type whose
                    value is read is not odr-used: decided when the body
                    is analysed (resolve_not_odr_usable_uses) */
-                const bool known_constant = x.usable == constness::Constant &&
-                                            (kind == type::Kind::Fundamental ||
-                                             kind == type::Kind::Enumeration);
+                const bool known_constant = x.usable == Constness::Constant &&
+                                            (kind == Type::Kind::Fundamental ||
+                                             kind == Type::Kind::Enumeration);
                 if (!unevaluated && !forced_odr_use && known_constant) {
                     deferred_use = true;
                     not_odr_usable_in = function_state.function;
@@ -445,9 +445,9 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                        not mutable) */
                     QualifiedType seen = enclosing_capture_type(
                         e, lambdas.size(), lambda_captures.size());
-                    const struct type declared = type_table[seen.unqualified()];
-                    if (declared.kind == type::Kind::LvalueReference ||
-                        declared.kind == type::Kind::RvalueReference)
+                    const struct Type declared = type_table[seen.unqualified()];
+                    if (declared.kind == Type::Kind::LvalueReference ||
+                        declared.kind == Type::Kind::RvalueReference)
                         seen = declared.operand;
                     captured_view = seen;
                 }
@@ -464,17 +464,17 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
             QualifiedType seen = enclosing_capture_type(e, lambdas.size(),
                                                         lambda_captures.size());
             lambdas.resize(lambdas.size() - 1);
-            const struct type declared = type_table[seen.unqualified()];
-            if (declared.kind == type::Kind::LvalueReference ||
-                declared.kind == type::Kind::RvalueReference)
+            const struct Type declared = type_table[seen.unqualified()];
+            if (declared.kind == Type::Kind::LvalueReference ||
+                declared.kind == Type::Kind::RvalueReference)
                 seen = declared.operand;
             captured_view = seen;
             declared_view_used = true;
         }
     }
-    const struct type record = type_table[x.type.unqualified()];
-    if (record.kind == type::Kind::LvalueReference ||
-        record.kind == type::Kind::RvalueReference) {
+    const struct Type record = type_table[x.type.unqualified()];
+    if (record.kind == Type::Kind::LvalueReference ||
+        record.kind == Type::Kind::RvalueReference) {
         /* [expr.type]/1: "If an expression initially has the type
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
@@ -482,7 +482,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         m.entity = 0;
         /* [expr.const]/5.12: a reference is usable only with "a preceding
            initialization": not modelled */
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
     }
     if (captured_view.unqualified())
         m.type = captured_view;
@@ -561,7 +561,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
         EntityIndex e = entity_table.find(c, name);
-        if (!e || entity_table[e].kind != entity::Kind::Enumerator) {
+        if (!e || entity_table[e].kind != Entity::Kind::Enumerator) {
             /* (incomplete without a fixed underlying type: in its own
                enumerator-list, where the enumerators declared so far are
                all bound, [basic.scope.pdecl]/7) */
@@ -592,7 +592,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     }
     LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
     Access introduced = Access::Public;
-    if (!is_namespace(c) && entity_table[c].kind == entity::Kind::ClassType &&
+    if (!is_namespace(c) && entity_table[c].kind == Entity::Kind::ClassType &&
         entity_table.bound_by_using_access(c, name, introduced)) {
         UsingNamed x;
         x.at = t;
@@ -670,10 +670,10 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                                    "the class its nested-name-specifier "
                                    "nominates",
                                    "basic.lookup.qual");
-    if (entity_table[e].kind != entity::Kind::Function ||
+    if (entity_table[e].kind != Entity::Kind::Function ||
         !entity_table[e].details().next_overload || t == overloaded_callee)
         used(t, e);
-    if (entity_table[e].kind == entity::Kind::Enumerator) {
+    if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
         EntityIndex through = 0;
@@ -689,14 +689,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         m = ExpressionMeaning();
         return enumerator_value(t, e, m);
     }
-    const entity &x = entity_table[e];
+    const Entity &x = entity_table[e];
     if (x.details().member_templates)
         /* [over.over]/1 (named_entity) */
         return not_supported_because(
             n, "over.over",
             "a qualified name of a member function template without a call");
     /* [over.over]/1, [dcl.fct.def.delete]/2 (named_entity) */
-    if (x.kind == entity::Kind::Function && x.details().next_overload &&
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee)
         return not_supported_because(
             n, "over.over",
@@ -748,7 +748,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             n, "expr.prim.id.qual",
             "a template-id in a scope where no template is found for it");
     }
-    if (entity_table[scope.entity].kind != entity::Kind::ClassType)
+    if (entity_table[scope.entity].kind != Entity::Kind::ClassType)
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified template-id in a scope that is not a class");
@@ -933,7 +933,7 @@ EntityIndex SemanticAnalysis::qualified_naming_class(SyntaxRef n)
     if (nested_name_specifier(n[0], false).into(q) ==
             AnalysisResult::WellFormed &&
         !q.dependent && q.entity &&
-        entity_table[q.entity].kind == entity::Kind::ClassType)
+        entity_table[q.entity].kind == Entity::Kind::ClassType)
         naming = q.entity;
     name_uses.resize(uses_before);
     return naming;
@@ -946,8 +946,8 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     ExpressionMeaning &m)
 {
     complete_static_member_array(e);
-    const entity &x = entity_table[e];
-    if (x.kind == entity::Kind::Function && !x.details().next_overload) {
+    const Entity &x = entity_table[e];
+    if (x.kind == Entity::Kind::Function && !x.details().next_overload) {
         VTRY(r, deleted_use(t, e));
     }
     if (contains_placeholder(x.type)) {
@@ -960,15 +960,15 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
        typename */
     if (instantiation_depth && !tokens.files.behavior.microsoft_compatibility &&
-        (x.kind == entity::Kind::ClassType ||
-         x.kind == entity::Kind::Enumeration ||
-         x.kind == entity::Kind::TypedefName))
+        (x.kind == Entity::Kind::ClassType ||
+         x.kind == Entity::Kind::Enumeration ||
+         x.kind == Entity::Kind::TypedefName))
         return ill_formed_at_token(t,
                                    "a qualified-id naming a type is not an "
                                    "id-expression (a dependent type name "
                                    "needs typename)",
                                    "temp.res");
-    if (x.kind != entity::Kind::Function && x.kind != entity::Kind::Variable)
+    if (x.kind != Entity::Kind::Function && x.kind != Entity::Kind::Variable)
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
@@ -986,7 +986,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     EntityIndex naming = {};
     if (x.access == Access::Protected && !using_naming_class(t) &&
         !overload_set_called(t, e) && x.enclosing &&
-        entity_table[x.enclosing].kind == entity::Kind::ClassType)
+        entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         naming = qualified_naming_class(n);
     if (naming && !accessible_named_in(naming, x.enclosing, x.access))
         return ill_formed_at_token(t,
@@ -1006,16 +1006,16 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
     m.entity = e;
-    m.evaluation = constness::Constant;
-    const struct type record = type_table[x.type.unqualified()];
-    if (record.kind == type::Kind::LvalueReference ||
-        record.kind == type::Kind::RvalueReference) {
+    m.evaluation = Constness::Constant;
+    const struct Type record = type_table[x.type.unqualified()];
+    if (record.kind == Type::Kind::LvalueReference ||
+        record.kind == Type::Kind::RvalueReference) {
         /* [expr.type]/1: "If an expression initially has the type
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
         m.type = record.operand;
         m.entity = 0;
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
     }
     m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
     return AnalysisResult::WellFormed;
@@ -1037,7 +1037,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     QualifiedId n, SyntaxElement conversion, EntityIndex c,
     ExpressionMeaning &m)
 {
-    if (is_namespace(c) || entity_table[c].kind != entity::Kind::ClassType)
+    if (is_namespace(c) || entity_table[c].kind != Entity::Kind::ClassType)
         return ill_formed(n,
                           "a conversion-function-id shall name a member of "
                           "a class",

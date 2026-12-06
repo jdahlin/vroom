@@ -80,15 +80,15 @@ cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
 
 int CLowering::reference_debug_kind(QualifiedType t) const
 {
-    if (record(t).kind == type::Kind::RvalueReference)
+    if (record(t).kind == Type::Kind::RvalueReference)
         return cc::AstDebugRvalueReference;
     return cc::AstDebugReference;
 }
 
 bool CLowering::is_reference(QualifiedType t) const
 {
-    type::Kind k = record(t).kind;
-    return k == type::Kind::LvalueReference || k == type::Kind::RvalueReference;
+    Type::Kind k = record(t).kind;
+    return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
 /* whether t is made from a class with no linkage (an unnamed class no
@@ -96,23 +96,23 @@ bool CLowering::is_reference(QualifiedType t) const
 bool CLowering::without_linkage(QualifiedType t) const
 {
     for (;;) {
-        const struct type &r = record(t);
+        const struct Type &r = record(t);
         switch (r.kind) {
-        case type::Kind::ClassType: {
-            const entity &x = analysis.entity_table[r.entity];
+        case Type::Kind::ClassType: {
+            const Entity &x = analysis.entity_table[r.entity];
             /* (an unnamed member class of a class with linkage has its
                class's, class_specifier) */
             return !x.name && !x.details().linkage_name &&
-                   x.linkage_of_name != entity::Linkage::External &&
+                   x.linkage_of_name != Entity::Linkage::External &&
                    !visible_local_class(analysis.entity_table, r.entity);
         }
-        case type::Kind::Pointer:
-        case type::Kind::LvalueReference:
-        case type::Kind::RvalueReference:
-        case type::Kind::Array:
+        case Type::Kind::Pointer:
+        case Type::Kind::LvalueReference:
+        case Type::Kind::RvalueReference:
+        case Type::Kind::Array:
             t = r.operand;
             continue;
-        case type::Kind::Function: {
+        case Type::Kind::Function: {
             CheckedSpan<const QualifiedType> p =
                 analysis.type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
@@ -131,13 +131,13 @@ bool CLowering::without_linkage(QualifiedType t) const
 cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
 {
     cover_tables();
-    const struct type &r = record(t);
+    const struct Type &r = record(t);
     cc::AstQualifiedType made = 0;
     switch (r.kind) {
-    case type::Kind::Fundamental:
+    case Type::Kind::Fundamental:
         made = fundamental(r.fundamental, at);
         break;
-    case type::Kind::BitInt: {
+    case Type::Kind::BitInt: {
         bool is_unsigned = r.fundamental == FundamentalType::unsigned_int;
         if (r.bound <= 8) {
             if (is_unsigned)
@@ -165,13 +165,13 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
         }
         break;
     }
-    case type::Kind::Pointer:
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
-    case type::Kind::BlockPointer: /* the block's address, as C's ^ */
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::BlockPointer: /* the block's address, as C's ^ */
         made = pointer_to(pointee_type(r.operand, at));
         break;
-    case type::Kind::Array:
+    case Type::Kind::Array:
         if (r.variable_bound) {
             /* [ext:clang_vla] the bound is evaluated where the array is
                declared: its first mention */
@@ -189,19 +189,19 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
         made = cc::ast_builder_type_array(c, type(r.operand, at), r.bound,
                                           r.bound_known);
         break;
-    case type::Kind::Atomic:
+    case Type::Kind::Atomic:
         made = cc::ast_builder_type_atomic(c, type(r.operand, at));
         break;
-    case type::Kind::Complex:
+    case Type::Kind::Complex:
         made = cc::ast_builder_type_complex(c, type(r.operand, at));
         break;
-    case type::Kind::Vector:
+    case Type::Kind::Vector:
         made = cc::ast_builder_type_vector(c, type(r.operand, at), r.bound);
         break;
-    case type::Kind::ExtVector:
+    case Type::Kind::ExtVector:
         made = cc::ast_builder_type_ext_vector(c, type(r.operand, at), r.bound);
         break;
-    case type::Kind::Function: {
+    case Type::Kind::Function: {
         OwnedArray<cc::AstQualifiedType> parameters;
         CheckedSpan<const QualifiedType> p =
             analysis.type_table.parameters(t.unqualified());
@@ -222,10 +222,10 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
                                              r.parameter_count, r.variadic);
         break;
     }
-    case type::Kind::ClassType:
+    case Type::Kind::ClassType:
         made = class_type(r.entity, at);
         break;
-    case type::Kind::Enumeration: {
+    case Type::Kind::Enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
         FundamentalType u = analysis.as_enumeration(t)->underlying();
@@ -236,15 +236,15 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
         made = fundamental(u, at);
         break;
     }
-    case type::Kind::PointerToMember:
+    case Type::Kind::PointerToMember:
         /* [abi:data-member-pointers]: "The basic ABI properties of data
            member pointer types are those of ptrdiff_t." */
-        if (record(r.operand).kind == type::Kind::Function)
+        if (record(r.operand).kind == Type::Kind::Function)
             made = member_function_pointer_type();
         else
             made = cc::ast_builder_type_ptrdiff(c);
         break;
-    case type::Kind::Placeholder:
+    case Type::Kind::Placeholder:
         /* [dcl.spec.auto]/11: a name of an entity whose type has an
            undeduced placeholder is in no expression, so the analysis
            leaves none for code */
@@ -265,7 +265,7 @@ cc::AstQualifiedType CLowering::class_tag(EntityIndex e)
 {
     if (records[e])
         return records[e];
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     OwnedBuffer name;
     spelling(e, name);
     if (!x.name && x.details().linkage_name) {
@@ -312,8 +312,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
 {
     if (!data_only && records[e] && !deferred_class[e])
         return records[e];
-    const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::ClassType) {
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::ClassType) {
         fail("a class whose definition was not analysed", at);
         return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
@@ -379,7 +379,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     }
     for (uint32_t i = 0; i < member_order.size(); i++) {
         EntityIndex member = member_order[i];
-        const entity &m = analysis.entity_table[member];
+        const Entity &m = analysis.entity_table[member];
         cc::AstQualifiedType t = type(m.type, at);
         uint64_t size = analysis.size_of_type(m.type);
         uint64_t align = analysis.alignment_of_type(m.type);
@@ -403,7 +403,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
             if (i + 1 < member_order.size())
                 next =
                     analysis.entity_table[member_order[i + 1]].details().offset;
-            const entity &of = analysis.entity_table[record(m.type).entity];
+            const Entity &of = analysis.entity_table[record(m.type).entity];
             if (m.base_subobject && of.details().virtual_base_count) {
                 /* a base with virtual bases: its non-virtual part
                    ([abi:class-types] nvsize), its virtual bases the
@@ -477,10 +477,10 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         placed[at_index] = i;
     }
     for (uint32_t i : placed) {
-        const entity &v =
+        const Entity &v =
             analysis.entity_table[analysis.class_virtual_bases
                                       [x.details().first_virtual_base + i]];
-        const entity &of = analysis.entity_table[record(v.type).entity];
+        const Entity &of = analysis.entity_table[record(v.type).entity];
         if (analysis.empty_class(record(v.type).entity))
             continue;
         if (v.details().offset > end)
@@ -534,7 +534,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_debug_kind(c, made, f, cc::AstDebugHidden,
                                                0);
     for (uint32_t i = 0; i < member_order.size(); i++) {
-        const entity &m = analysis.entity_table[member_order[i]];
+        const Entity &m = analysis.entity_table[member_order[i]];
         int kind = cc::AstDebugPlain;
         cc::AstQualifiedType base = 0;
         if (m.base_subobject) {
@@ -550,7 +550,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     }
     debug_virtual_bases(e, made, at);
     for (EntityIndex member : analysis.members_of(x)) {
-        const entity &m = analysis.entity_table[member];
+        const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
         if (m.bit_field)
@@ -591,10 +591,10 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
    value of it is needed */
 cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
 {
-    const struct type &r = record(t);
-    if (!classes_in_progress || r.kind != type::Kind::ClassType ||
+    const struct Type &r = record(t);
+    if (!classes_in_progress || r.kind != Type::Kind::ClassType ||
         records[r.entity] ||
-        analysis.entity_table[r.entity].kind != entity::Kind::ClassType ||
+        analysis.entity_table[r.entity].kind != Entity::Kind::ClassType ||
         !analysis.entity_table[r.entity].details().size)
         return type(t, at);
     cc::AstQualifiedType made = class_tag(r.entity);
@@ -612,9 +612,9 @@ cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
    and returned by address, which C's calling convention does not do */
 bool CLowering::passed_indirectly(QualifiedType t) const
 {
-    const struct type &r = record(t);
-    return r.kind == type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
+    const struct Type &r = record(t);
+    return r.kind == Type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
            !analysis.passes_in_registers(r.entity);
 }
 
@@ -626,9 +626,9 @@ bool CLowering::nontrivial_object(QualifiedType t) const
 {
     if (passed_indirectly(t))
         return true;
-    const struct type &r = record(t);
-    return r.kind == type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
+    const struct Type &r = record(t);
+    return r.kind == Type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
            !analysis.trivial_class(r.entity);
 }
 
@@ -639,9 +639,9 @@ bool CLowering::result_in_memory(QualifiedType t) const
 {
     if (passed_indirectly(t))
         return true;
-    const struct type &r = record(t);
-    return r.kind == type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
+    const struct Type &r = record(t);
+    return r.kind == Type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
            analysis.entity_table[r.entity].details().size > 16 &&
            holds_address(r.entity);
 }
@@ -655,19 +655,19 @@ bool CLowering::built_in_place(QualifiedType t) const
 
 bool CLowering::holds_address(EntityIndex c_) const
 {
-    const entity &x = analysis.entity_table[c_];
+    const Entity &x = analysis.entity_table[c_];
     for (EntityIndex member : analysis.members_of(x)) {
-        const entity &m = analysis.entity_table[member];
+        const Entity &m = analysis.entity_table[member];
         QualifiedType t = m.type;
-        while (record(t).kind == type::Kind::Array)
+        while (record(t).kind == Type::Kind::Array)
             t = record(t).operand;
-        const struct type &r = record(t);
-        if (r.kind == type::Kind::Pointer ||
-            r.kind == type::Kind::LvalueReference ||
-            r.kind == type::Kind::RvalueReference)
+        const struct Type &r = record(t);
+        if (r.kind == Type::Kind::Pointer ||
+            r.kind == Type::Kind::LvalueReference ||
+            r.kind == Type::Kind::RvalueReference)
             return true;
-        if (r.kind == type::Kind::ClassType &&
-            analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
+        if (r.kind == Type::Kind::ClassType &&
+            analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
             holds_address(r.entity))
             return true;
     }
@@ -678,9 +678,9 @@ bool CLowering::holds_address(EntityIndex c_) const
    (passes_by_dropped_trivial_abi) is refused */
 void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 {
-    const struct type &r = record(t);
-    if (r.kind == type::Kind::ClassType &&
-        analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::ClassType &&
+        analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
         analysis.passes_by_dropped_trivial_abi(r.entity))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
@@ -700,20 +700,20 @@ cc::AstQualifiedType CLowering::parameter_type(QualifiedType t, TokenIndex at)
 
 bool CLowering::indirect_parameter(EntityIndex e) const
 {
-    const entity &x = analysis.entity_table[e];
-    return x.kind == entity::Kind::Variable && x.enclosing &&
+    const Entity &x = analysis.entity_table[e];
+    return x.kind == Entity::Kind::Variable && x.enclosing &&
            analysis.entity_table[x.enclosing].kind ==
-               entity::Kind::BlockScope &&
+               Entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&
            passed_indirectly(x.type);
 }
 
 cc::AstQualifiedType CLowering::entity_type(EntityIndex e, TokenIndex at)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     if (indirect_parameter(e))
         return parameter_type(x.type, at);
-    if (x.kind != entity::Kind::Function || !x.nonstatic_member)
+    if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
     QualifiedType object = QualifiedType::make(
         analysis.entity_table[x.enclosing].type.unqualified(),
@@ -725,7 +725,7 @@ cc::AstQualifiedType CLowering::member_function_type(QualifiedType object,
                                                      QualifiedType function,
                                                      TokenIndex at)
 {
-    const struct type &f = record(function);
+    const struct Type &f = record(function);
     OwnedArray<cc::AstQualifiedType> parameters;
     parameters.append(pointer_to(type(object, at)));
     CheckedSpan<const QualifiedType> p =

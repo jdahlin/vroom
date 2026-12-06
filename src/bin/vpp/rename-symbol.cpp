@@ -72,7 +72,7 @@ namespace
 }
 
 /* a growable array of trivially copyable T (realloc, never shrunk) */
-template <typename T> struct array {
+template <typename T> struct Array {
     T *items = nullptr;
     size_t count = 0, capacity = 0;
 
@@ -127,7 +127,7 @@ char *file_read(const char *path, size_t *length)
 
 struct Command {
     const char *directory = nullptr, *file = nullptr;
-    array<const char *> arguments;
+    Array<const char *> arguments;
 };
 
 struct JsonReader {
@@ -218,7 +218,7 @@ struct JsonReader {
 };
 
 /* a "command" string as the shell's words (quotes and backslashes) */
-void command_split(const char *s, array<const char *> &words)
+void command_split(const char *s, Array<const char *> &words)
 {
     for (;;) {
         while (*s == ' ' || *s == '\t' || *s == '\n')
@@ -253,19 +253,19 @@ void command_split(const char *s, array<const char *> &words)
     }
 }
 
-array<Command> commands_read(const char *path)
+Array<Command> commands_read(const char *path)
 {
     size_t n;
     char *text = file_read(path, &n);
     JsonReader r{.at = text, .end = text + n};
-    array<Command> commands;
+    Array<Command> commands;
     r.expect('[');
     if (r.take(']'))
         return commands;
     do {
         Command c;
         /* (`arguments` is preferred when an entry has both) */
-        array<const char *> from_command;
+        Array<const char *> from_command;
         r.expect('{');
         if (!r.take('}')) {
             do {
@@ -339,11 +339,11 @@ struct Record {
 
 struct Job {
     const Command *c;
-    array<const char *> argv;
+    Array<const char *> argv;
     int status = 0;
     char *output = nullptr, *errors = nullptr;
     size_t output_length = 0, errors_length = 0;
-    array<Record> first, second;
+    Array<Record> first, second;
     bool again = false; /* reads an edited file: run in the second pass */
     /* the build's dependency file (-MF), or NULL; skipped: none of the
        files it lists holds the old name, so neither pass runs the job */
@@ -353,7 +353,7 @@ struct Job {
 
 /* the real paths of the files the records name, interned */
 struct Paths {
-    array<char *> names;
+    Array<char *> names;
     /* the paths as a job wrote them (with the job's directory) and their
        ids: a job writes the same few paths again and again, and realpath is
        a system call per component */
@@ -363,8 +363,8 @@ struct Paths {
         size_t length;
         uint32_t id;
     };
-    array<MemoEntry> memo;
-    array<uint32_t> table; /* memo's index plus one, open addressing */
+    Array<MemoEntry> memo;
+    Array<uint32_t> table; /* memo's index plus one, open addressing */
 
     uint32_t of(const char *directory, const char *path, size_t n)
     {
@@ -432,8 +432,8 @@ struct Paths {
 };
 
 struct RenameState {
-    array<Command> commands;
-    array<Job> jobs;
+    Array<Command> commands;
+    Array<Job> jobs;
     const char *old_name, *new_name;
     size_t old_length, new_length;
     Paths files;
@@ -442,13 +442,13 @@ struct RenameState {
     struct Edited {
         uint32_t file;
         const char *real;
-        array<uint32_t> offsets;
-        array<uint32_t> entities; /* types mode: each offset's entity */
-        array<int64_t> shifts;    /* ... and the growth up to and with it */
+        Array<uint32_t> offsets;
+        Array<uint32_t> entities; /* types mode: each offset's entity */
+        Array<int64_t> shifts;    /* ... and the growth up to and with it */
         char *text, *updated;
         size_t length, updated_length;
     };
-    array<Edited> edits;
+    Array<Edited> edits;
     /* the chunks of the unity translation units: a path that is no file,
        and its text (#define lines, then a run of the #include lines) */
     struct Chunk {
@@ -456,15 +456,15 @@ struct RenameState {
         char *text;
         size_t length;
     };
-    array<Chunk> chunks;
+    Array<Chunk> chunks;
     /* types mode: the spellings the records carry, each once; one rename
        per entity, and each edited file's slot by path id */
     bool types = false;
     bool enumerators = false; /* types mode: the enumerators too */
-    array<char *> spellings;
-    array<size_t> spelling_lengths;
-    array<uint32_t> spelling_table; /* spellings' index plus one */
-    array<int32_t> edit_slot;       /* path id -> state.edits, -1 */
+    Array<char *> spellings;
+    Array<size_t> spelling_lengths;
+    Array<uint32_t> spelling_table; /* spellings' index plus one */
+    Array<int32_t> edit_slot;       /* path id -> state.edits, -1 */
 };
 
 RenameState state;
@@ -566,7 +566,7 @@ void pass_run(int width)
 }
 
 /* a job's output as records (FILE OFFSET SPELLING ROLE KIND KEY) */
-void records_read(Job &j, array<Record> &into)
+void records_read(Job &j, Array<Record> &into)
 {
     into.count = 0;
     char *p = j.output, *end = j.output + j.output_length;
@@ -686,7 +686,7 @@ int record_order(const void *a, const void *b)
 }
 
 /* sorted, each record once */
-void records_sort(array<Record> &r)
+void records_sort(Array<Record> &r)
 {
     if (!r.count)
         return;
@@ -803,7 +803,7 @@ bool identifier(const char *s)
 
 /* the lines of a text: where each starts, and the end */
 struct Lines {
-    array<const char *> starts;
+    Array<const char *> starts;
     const char *end;
 
     Lines(const char *text, size_t n) : end(text + n)
@@ -892,8 +892,8 @@ void diff_print(const char *label, const char *a, size_t an, const char *b,
 
 /* whether a file holds the name's bytes, each file read once */
 struct HoldsCache {
-    array<char *> paths;
-    array<bool> holds;
+    Array<char *> paths;
+    Array<bool> holds;
 };
 HoldsCache holds_seen;
 
@@ -989,8 +989,8 @@ size_t unity_split(const Command &c, size_t target)
         snprintf(source, sizeof source, "%s/%s", c.directory, c.file);
     char *text = file_read(source, &length);
     common::Buffer head = {};
-    array<char *> includes;
-    array<size_t> sizes;
+    Array<char *> includes;
+    Array<size_t> sizes;
     for (char *p = text; p < text + length;) {
         char *nl = static_cast<char *>(
             memchr(p, '\n', static_cast<size_t>(text + length - p)));
@@ -1078,10 +1078,10 @@ struct Options {
                                         rejects) */
     /* -isystem DIR: given to every job (the project's compiler knows
        its own library's directories, vpp does not) */
-    array<const char *> system_includes;
+    Array<const char *> system_includes;
     /* --under DIR: --types renames only the types declared under it (a
        directory; the default is the current one) */
-    array<const char *> under;
+    Array<const char *> under;
 };
 
 Options options_read(int argc, char **argv)
@@ -1167,7 +1167,7 @@ void selection_read(const Options &o, const char *cwd, uint32_t *file,
 
 /* a job per compile command: its flags, its output the bindings of the
    two names */
-array<const char *> extra_options;
+Array<const char *> extra_options;
 void jobs_make()
 {
     std::array<char, 512> names;
@@ -1226,7 +1226,7 @@ void jobs_make()
    gain) */
 void jobs_split(size_t part_bytes)
 {
-    array<Job> split;
+    Array<Job> split;
     for (size_t k = 0; k < state.jobs.count; k++) {
         Job &j = state.jobs[k];
         size_t first = state.chunks.count, parts = 0;
@@ -1238,7 +1238,7 @@ void jobs_split(size_t part_bytes)
         }
         for (size_t p = 0; p < parts; p++) {
             Job part = j;
-            part.argv = array<const char *>();
+            part.argv = Array<const char *>();
             for (size_t a = 0; a + 1 < j.argv.count; a++)
                 part.argv.append(j.argv[a]);
             part.argv.append(state.chunks[first + p].path);
@@ -1251,9 +1251,9 @@ void jobs_split(size_t part_bytes)
 }
 
 /* every job's records of the first pass, together, sorted */
-array<Record> first_pass_records()
+Array<Record> first_pass_records()
 {
-    array<Record> all;
+    Array<Record> all;
     for (size_t k = 0; k < state.jobs.count; k++) {
         Job &j = state.jobs[k];
         if (j.skipped)
@@ -1285,11 +1285,11 @@ int key_order(const void *a, const void *b)
     return x > y;
 }
 
-size_t stop_of(const array<Record> &all, size_t i);
+size_t stop_of(const Array<Record> &all, size_t i);
 
 /* the merged keys and each one's parent in the merge */
-array<uint64_t> merged_keys;
-array<uint32_t> merged_parent;
+Array<uint64_t> merged_keys;
+Array<uint32_t> merged_parent;
 
 /* the key an entity's key is merged into (its own when it is not) */
 uint64_t key_canonical(uint64_t key)
@@ -1310,9 +1310,9 @@ uint64_t key_canonical(uint64_t key)
     return merged_keys[x];
 }
 
-void keys_merge(array<Record> &all)
+void keys_merge(Array<Record> &all)
 {
-    array<uint64_t> keys;
+    Array<uint64_t> keys;
     for (size_t i = 0; i < all.count; i++)
         if (all[i].key_file != UINT32_MAX)
             keys.append(key_of(all[i]));
@@ -1322,7 +1322,7 @@ void keys_merge(array<Record> &all)
         if (!unique || keys[i] != keys[unique - 1])
             keys[unique++] = keys[i];
     keys.count = unique;
-    array<uint32_t> parent;
+    Array<uint32_t> parent;
     for (size_t i = 0; i < unique; i++)
         parent.append(static_cast<uint32_t>(i));
     auto id_of = [&](const Record &r) {
@@ -1382,7 +1382,7 @@ void keys_merge(array<Record> &all)
 }
 
 /* the key of the entity the selected token names */
-void entity_of(const array<Record> &all, uint32_t file, uint32_t offset,
+void entity_of(const Array<Record> &all, uint32_t file, uint32_t offset,
                uint32_t *key_file, uint32_t *key_offset)
 {
     *key_file = UINT32_MAX;
@@ -1403,7 +1403,7 @@ void entity_of(const array<Record> &all, uint32_t file, uint32_t offset,
 }
 
 /* the places to edit (state.edits), every refusal checked; the count */
-size_t edits_plan(const array<Record> &all, uint32_t key_file,
+size_t edits_plan(const Array<Record> &all, uint32_t key_file,
                   uint32_t key_offset)
 {
     size_t unbound = 0, occurrences = 0;
@@ -1497,7 +1497,7 @@ size_t jobs_again()
 /* the second pass's records of a job against its first pass's, moved */
 void second_pass_check(Job &j)
 {
-    array<Record> expected;
+    Array<Record> expected;
     for (size_t i = 0; i < j.first.count; i++) {
         Record r = j.first[i];
         if (state.types) {
@@ -1545,8 +1545,8 @@ struct TypeEntity {
     const char *why = nullptr; /* left as it is, and why */
 };
 
-array<TypeEntity> type_entities;
-array<const char *> under_prefixes; /* real paths, each with its '/' */
+Array<TypeEntity> type_entities;
+Array<const char *> under_prefixes; /* real paths, each with its '/' */
 
 bool under_a_prefix(const char *path)
 {
@@ -1641,7 +1641,7 @@ TypeEntity *entity_at(uint32_t file, uint32_t offset)
 
 /* the types the first pass found: a declaration of a type that is its own
    key, spelled snake_case */
-void entities_find(const array<Record> &all, bool every_name)
+void entities_find(const Array<Record> &all, bool every_name)
 {
     for (size_t i = 0; i < all.count; i++) {
         const Record &r = all[i];
@@ -1701,7 +1701,7 @@ const char *kind_word(char kind)
 
 /* the types the first pass found, one per line: FILE:LINE:COLUMN, kind and
    name, tab separated; a script renames each with FILE LINE:COLUMN NEW */
-void types_list(const array<Record> &all, const char *cwd)
+void types_list(const Array<Record> &all, const char *cwd)
 {
     size_t n = strlen(cwd);
     uint32_t file = UINT32_MAX;
@@ -1741,7 +1741,7 @@ void types_list(const array<Record> &all, const char *cwd)
 }
 
 /* the end of the records of the token at all[i] */
-size_t stop_of(const array<Record> &all, size_t i)
+size_t stop_of(const Array<Record> &all, size_t i)
 {
     size_t stop = i;
     while (stop < all.count && all[stop].file == all[i].file &&
@@ -1752,13 +1752,13 @@ size_t stop_of(const array<Record> &all, size_t i)
 
 /* which entities stay as they are; the spellings the unbound tokens and the
    macros use */
-void entities_block(const array<Record> &all)
+void entities_block(const Array<Record> &all)
 {
     /* spelling -> a token of it is bound to nothing: its place plus one */
-    array<uint64_t> loose;
+    Array<uint64_t> loose;
     loose.items = static_cast<uint64_t *>(calloc(state.spellings.count + 1, 8));
     loose.count = state.spellings.count;
-    array<uint8_t> present;
+    Array<uint8_t> present;
     present.items =
         static_cast<uint8_t *>(calloc(state.spellings.count + 1, 1));
     present.count = state.spellings.count;
@@ -1863,7 +1863,7 @@ void entities_block(const array<Record> &all)
    of that spelling in a macro's body, which no translation unit sees as the
    type's name: the entity stays.  The files the records name are read for
    their #define lines */
-void entities_block_macros(const array<Record> &all)
+void entities_block_macros(const Array<Record> &all)
 {
     uint32_t last_file = UINT32_MAX;
     for (size_t i = 0; i < all.count; i++) {
@@ -1907,7 +1907,7 @@ void entities_block_macros(const array<Record> &all)
 
 /* the places to edit: every token bound to an entity that stays unblocked;
    the count */
-size_t type_edits_plan(const array<Record> &all)
+size_t type_edits_plan(const Array<Record> &all)
 {
     size_t occurrences = 0;
     for (size_t i = 0; i < all.count;) {
@@ -1997,8 +1997,8 @@ void type_edited_texts()
    (a variable, a member or a function of the new name, which the first pass
    could not see): that entity stays as it is, and the plan is made again.
    False when one did.  Any other difference is fatal as in the first mode. */
-bool types_second_check(Job &j, const array<uint8_t> &old_of_renamed,
-                        const array<int32_t> &entity_of_new)
+bool types_second_check(Job &j, const Array<uint8_t> &old_of_renamed,
+                        const Array<int32_t> &entity_of_new)
 {
     /* (the front end lists an unbound token by the hash of its spelling, so
        a token another spelling collides with comes and goes with the set
@@ -2013,8 +2013,8 @@ bool types_second_check(Job &j, const array<uint8_t> &old_of_renamed,
             return false;
         return entity_of_new[r.spelling] < 0;
     };
-    array<Record> expected;
-    array<uint64_t> skipped_others;
+    Array<Record> expected;
+    Array<uint64_t> skipped_others;
     for (size_t i = 0; i < j.first.count; i++) {
         Record r = j.first[i];
         if (collision(r)) {
@@ -2111,7 +2111,7 @@ int types_main(const Options &o)
     state.enumerators = o.enumerators;
     {
         std::array<char, PATH_MAX> cwd_real;
-        array<const char *> under = o.under;
+        Array<const char *> under = o.under;
         if (!under.count)
             under.append(".");
         for (size_t i = 0; i < under.count; i++) {
@@ -2140,7 +2140,7 @@ int types_main(const Options &o)
 
     /* 1: every translation unit's types */
     pass_run(o.width);
-    array<Record> all = first_pass_records();
+    Array<Record> all = first_pass_records();
     if (o.list_types) {
         types_list(all, cwd.data());
         return 0;
@@ -2169,11 +2169,11 @@ int types_main(const Options &o)
             break;
         state.second_pass = true;
         pass_run(o.width);
-        array<uint8_t> old_of_renamed;
+        Array<uint8_t> old_of_renamed;
         old_of_renamed.items =
             static_cast<uint8_t *>(calloc(state.spellings.count + 1, 1));
         old_of_renamed.count = state.spellings.count;
-        array<int32_t> entity_of_new;
+        Array<int32_t> entity_of_new;
         entity_of_new.items =
             static_cast<int32_t *>(calloc(state.spellings.count + 1, 4));
         entity_of_new.count = state.spellings.count;
@@ -2267,7 +2267,7 @@ int rename_symbol_main(int argc, char **argv)
 
     /* 1: the first pass, every translation unit that may name it */
     pass_run(o.width);
-    array<Record> all = first_pass_records();
+    Array<Record> all = first_pass_records();
 
     /* 2: the entity, its tokens, the edits */
     uint32_t key_file, key_offset;

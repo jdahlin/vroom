@@ -933,7 +933,7 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
         skip_rest_of_directive();
         return;
     }
-    conditional &c = conditionals[conditionals.size() - 1];
+    Conditional &c = conditionals[conditionals.size() - 1];
     /* OPTIMIZATION: an #else or #elif of the guard: not a guard */
     Inclusion &in = inclusions.back();
     if (in.guard_state == 2 && conditionals.size() - 1 == in.guard_conditional)
@@ -1008,7 +1008,7 @@ void Preprocessor::skip_group()
             files.spelling(name, s.get());
             kind = find_directive(behavior, s.data(), s.size());
         }
-        conditional &c = conditionals[conditionals.size() - 1];
+        Conditional &c = conditionals[conditionals.size() - 1];
         int which = elif_select(kind);
         switch (kind) {
         case DirectiveKind::If:

@@ -161,7 +161,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             parts.condition.is(SyntaxKind::condition)) {
             value.node = semantics[m.node].b;
             value.entity = 0;
-            value.evaluation = constness::Unknown;
+            value.evaluation = Constness::Unknown;
         }
         if (c == AnalysisResult::WellFormed)
             result = worse(result, constant_expression(node_of(parts.condition),
@@ -190,7 +190,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
-            semantics[folded].evaluation = constness::Constant;
+            semantics[folded].evaluation = Constness::Constant;
             semantics[m.node].b = folded;
         }
         /* "During the instantiation of an enclosing templated entity, if
@@ -253,7 +253,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (c == AnalysisResult::WellFormed &&
             result == AnalysisResult::WellFormed &&
             !parts.condition.is(SyntaxKind::condition) &&
-            evaluate_value(m.node, v, false) == constness::Constant &&
+            evaluate_value(m.node, v, false) == Constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
             semantics[built].op = 1;
             semantics[built].value = v.integer != 0;
@@ -288,7 +288,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (parts.condition.is(SyntaxKind::condition))
             condition_value = semantics[m.node].b;
         ConstantValue v;
-        if (evaluate_value(condition_value, v, false) == constness::Constant &&
+        if (evaluate_value(condition_value, v, false) == Constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
             ExpressionMeaning value = m;
             value.node = condition_value;
@@ -297,7 +297,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
-            semantics[folded].evaluation = constness::Constant;
+            semantics[folded].evaluation = Constness::Constant;
             semantics[built].c = folded;
         }
     }

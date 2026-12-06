@@ -340,7 +340,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity::Kind::ClassType ||
+    if (!member || entity_table[member].kind != Entity::Kind::ClassType ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
     /* [temp.explicit]/10: not a member an explicit instantiation of the
@@ -426,7 +426,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity::Kind::Enumeration)
+    if (!member || entity_table[member].kind != Entity::Kind::Enumeration)
         return false;
     if (entity_table[member].defined) {
         result = ill_formed_at_token(
@@ -516,7 +516,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); [temp.expl.spec]'s are not analysed
        there ([temp.expl.spec]/2) */
-    bool member = entity_table[outer].kind == entity::Kind::ClassType;
+    bool member = entity_table[outer].kind == Entity::Kind::ClassType;
     if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
         defining_class)
         return not_supported_because(
@@ -691,12 +691,12 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     bool specialized_by_type = false;
     if (identity)
         for (size_t i = 0; i < parameters.size() && identity; i++) {
-            const entity &mine =
+            const Entity &mine =
                 entity_table[template_parameter_entities[first + i]];
-            const entity &theirs = entity_table
+            const Entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
-            if (mine.kind == entity::Kind::None &&
-                theirs.kind == entity::Kind::None &&
+            if (mine.kind == Entity::Kind::None &&
+                theirs.kind == Entity::Kind::None &&
                 contains_placeholder(mine.type) &&
                 contains_placeholder(theirs.type) &&
                 !(mine.type == theirs.type)) {
@@ -738,7 +738,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         if (const InstantiationRecord &r2 =
                 instantiations[InstantiationRef::from_number(i2)];
             r2.template_entity == primary.entity && r2.specialization &&
-            entity_table[r2.specialization].kind == entity::Kind::ClassType &&
+            entity_table[r2.specialization].kind == Entity::Kind::ClassType &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
               !function_templates[TemplateRef::from_number(r2.pattern)]
@@ -930,7 +930,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             written[1].is(SyntaxKind::simple_template_id))
             id = written[1];
     }
-    EntityIndex scope = entity_table.make(entity::Kind::BlockScope, 0,
+    EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(
@@ -966,13 +966,13 @@ bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
 {
     if (depth > 8)
         return false;
-    const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type::Kind::Function) {
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind == Type::Kind::Function) {
         CheckedSpan<const QualifiedType> list =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++) {
             if (type_table[list[i].unqualified()].kind ==
-                    type::Kind::PackExpansion &&
+                    Type::Kind::PackExpansion &&
                 i + 1 != r.parameter_count)
                 return true;
             if (pack_expansion_not_last(list[i], depth + 1))
@@ -980,9 +980,9 @@ bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
         }
         return pack_expansion_not_last(r.operand, depth + 1);
     }
-    if (r.kind == type::Kind::PackExpansion)
+    if (r.kind == Type::Kind::PackExpansion)
         return pack_expansion_not_last(r.operand, depth + 1);
-    if (r.kind == type::Kind::Dependent &&
+    if (r.kind == Type::Kind::Dependent &&
         entity_table[r.entity].instantiation) {
         uint32_t count = specialization_argument_count(r.entity);
         for (uint32_t i = 0; i < count; i++) {
@@ -1022,7 +1022,7 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
        parameter's name (is_integral<T>::value) is a non-deduced context:
        the match is the one of the substituted arguments
        (substitute_specialization) */
-    if (entity_table[x.template_entity].kind == entity::Kind::DependentValue)
+    if (entity_table[x.template_entity].kind == Entity::Kind::DependentValue)
         return true;
     /* [temp.deduct.type]/13 (the type of a non-type parameter declared
        with a dependent type, R (*F)(A...)): the parameters of that type
@@ -1051,7 +1051,7 @@ bool SemanticAnalysis::placeholder_type_deduces(QualifiedType x,
         return true;
     auto depth = [&](QualifiedType t) {
         uint32_t levels = 0;
-        while (type_table[t.unqualified()].kind == type::Kind::Pointer) {
+        while (type_table[t.unqualified()].kind == Type::Kind::Pointer) {
             t = type_table[t.unqualified()].operand;
             levels++;
         }

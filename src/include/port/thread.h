@@ -26,18 +26,18 @@ template <class T> struct decay {
     using type = __decay(T);
 };
 /* our own placement new: <new> is the C++ library's */
-struct place {
+struct Place {
     void *at;
 };
 } // namespace detail
 
 } // namespace port
 
-inline void *operator new(size_t, port::detail::place p) noexcept
+inline void *operator new(size_t, port::detail::Place p) noexcept
 {
     return p.at;
 }
-inline void operator delete(void *, port::detail::place) noexcept
+inline void operator delete(void *, port::detail::Place) noexcept
 {
 }
 
@@ -126,7 +126,7 @@ class thread
         void *p = malloc(sizeof(C));
         if (!p)
             common::out_of_memory();
-        new (detail::place{p}) C(static_cast<C &&>(c));
+        new (detail::Place{p}) C(static_cast<C &&>(c));
         if (pthread_create(&handle, nullptr, run<C>, p))
             common::job_fail("cannot create a thread");
         running = true;

@@ -12,9 +12,9 @@ namespace cplusplus
 EntityIndex enclosing_function(const Entities &table, EntityIndex e)
 {
     EntityIndex s = table[e].enclosing;
-    while (s && table[s].kind == entity::Kind::BlockScope)
+    while (s && table[s].kind == Entity::Kind::BlockScope)
         s = table[s].enclosing;
-    if (s && table[s].kind == entity::Kind::Function)
+    if (s && table[s].kind == Entity::Kind::Function)
         return s;
     return 0;
 }
@@ -22,10 +22,10 @@ EntityIndex enclosing_function(const Entities &table, EntityIndex e)
 EntityIndex next_enclosing_function(const Entities &table, EntityIndex f)
 {
     EntityIndex k = table[f].enclosing;
-    if (!k || table[k].kind != entity::Kind::ClassType)
+    if (!k || table[k].kind != Entity::Kind::ClassType)
         return 0;
     while (table[k].enclosing &&
-           table[table[k].enclosing].kind == entity::Kind::ClassType)
+           table[table[k].enclosing].kind == Entity::Kind::ClassType)
         k = table[k].enclosing;
     return enclosing_function(table, k);
 }
@@ -48,7 +48,7 @@ bool visible_local_class(const Entities &table, EntityIndex c)
         f = g;
     /* (a static inline function, or one of an unnamed namespace, is no
        other unit's) */
-    if (table[f].linkage_of_name == entity::Linkage::Internal &&
+    if (table[f].linkage_of_name == Entity::Linkage::Internal &&
         !table[f].instantiation)
         return false;
     return table[f].inline_ || table[f].instantiation;
@@ -94,12 +94,12 @@ uint64_t ItaniumMangler::local_class_ordinal(EntityIndex c,
     /* what is local to the function was made after it: a scan from the
        first entity made mangling quadratic in a large translation unit */
     for (EntityIndex other{function.index() + 1}; other < c; other++) {
-        const entity &x = table[other];
+        const Entity &x = table[other];
         uint32_t other_name = x.name;
         if (!other_name)
             other_name = x.details().linkage_name;
-        if ((x.kind == entity::Kind::ClassType ||
-             x.kind == entity::Kind::Enumeration) &&
+        if ((x.kind == Entity::Kind::ClassType ||
+             x.kind == Entity::Kind::Enumeration) &&
             !x.details().lambda && other_name == name &&
             enclosing_function(table, other) == function)
             ordinal++;
@@ -123,7 +123,7 @@ void ItaniumMangler::keep_local_entity_ordinal(EntityIndex e,
 void ItaniumMangler::local_class_discriminator(EntityIndex c,
                                                EntityIndex function)
 {
-    const entity &x = analysis.entity_table[c];
+    const Entity &x = analysis.entity_table[c];
     if (x.details().lambda || (!x.name && !x.details().linkage_name))
         return;
     if (uint64_t ordinal = local_class_ordinal(c, function))
@@ -134,7 +134,7 @@ void ItaniumMangler::local_class_discriminator(EntityIndex c,
    <local-name>; main's encoding is its name alone (local_name) */
 bool ItaniumMangler::local_name_scope(EntityIndex function)
 {
-    const entity &f = analysis.entity_table[function];
+    const Entity &f = analysis.entity_table[function];
     size_t length = 0;
     const char *identifier = spelling(f.name, &length);
     bool is_main =
@@ -169,8 +169,8 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
 bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
 {
     const Entities &table = analysis.entity_table;
-    const entity &x = table[e];
-    if (x.kind != entity::Kind::Variable || x.automatic)
+    const Entity &x = table[e];
+    if (x.kind != Entity::Kind::Variable || x.automatic)
         return false;
     if (!local_name_scope(function))
         return false;
@@ -182,11 +182,11 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
         earlier = analysis.local_entity_ordinals[e.index()] - 1;
     } else {
         for (EntityIndex other{function.index() + 1}; other < e; other++)
-            if (table[other].kind == entity::Kind::Variable &&
+            if (table[other].kind == Entity::Kind::Variable &&
                 !table[other].automatic && table[other].name == x.name &&
                 table[other].enclosing &&
                 table[table[other].enclosing].kind ==
-                    entity::Kind::BlockScope &&
+                    Entity::Kind::BlockScope &&
                 enclosing_function(table, other) == function)
                 earlier++;
         keep_local_entity_ordinal(e, earlier);
@@ -260,7 +260,7 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
             (!context && (!table[c].details().lambda ||
                           (table[k].details().lambda &&
                            table[table[k].details().call_operator].kind ==
-                               entity::Kind::TemplateEntity))))
+                               Entity::Kind::TemplateEntity))))
             n++;
     }
     if (!seen)
@@ -295,17 +295,17 @@ static bool same_lambda_parameter(const SemanticAnalysis &analysis,
         return true;
     if (a.cv() != b.cv())
         return false;
-    const struct type &x = analysis.type_table[a.unqualified()];
-    const struct type &y = analysis.type_table[b.unqualified()];
+    const struct Type &x = analysis.type_table[a.unqualified()];
+    const struct Type &y = analysis.type_table[b.unqualified()];
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case type::Kind::TemplateParameter:
+    case Type::Kind::TemplateParameter:
         return analysis.entity_table[x.entity].value ==
                analysis.entity_table[y.entity].value;
-    case type::Kind::Pointer:
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
         return same_lambda_parameter(analysis, x.operand, y.operand);
     default:
         return false;
@@ -316,8 +316,8 @@ static bool same_lambda_parameter(const SemanticAnalysis &analysis,
 static bool same_lambda_signature(const SemanticAnalysis &analysis, TypeIndex a,
                                   TypeIndex b)
 {
-    const struct type &x = analysis.type_table[a];
-    const struct type &y = analysis.type_table[b];
+    const struct Type &x = analysis.type_table[a];
+    const struct Type &y = analysis.type_table[b];
     if (x.variadic != y.variadic || x.parameter_count != y.parameter_count)
         return false;
     for (uint32_t i = 0; i < x.parameter_count; i++)
@@ -334,7 +334,7 @@ bool ItaniumMangler::explicit_head(EntityIndex c) const
 {
     const Entities &table = analysis.entity_table;
     EntityIndex call = table[c].details().call_operator;
-    if (table[call].kind != entity::Kind::TemplateEntity)
+    if (table[call].kind != Entity::Kind::TemplateEntity)
         return false;
     if (analysis.template_parameter_count(call) !=
         analysis.invented_parameter_count(table[c].details().lambda))
@@ -369,7 +369,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
        parameter types, one per template-parameter of a lambda's
        template-parameter-list: Ty for a type-parameter (the only ones
        analysed) */
-    if (table[call].kind == entity::Kind::TemplateEntity) {
+    if (table[call].kind == Entity::Kind::TemplateEntity) {
         /* ([impl.clang] the invented ones of an auto parameter have none) */
         uint32_t explicit_count =
             analysis.template_parameter_count(call) -
@@ -418,8 +418,8 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     for (EntityIndex other : analysis.closure_entities) {
         if (other >= c)
             break;
-        const entity &k = table[other];
-        if (k.kind != entity::Kind::ClassType || !k.details().lambda ||
+        const Entity &k = table[other];
+        if (k.kind != Entity::Kind::ClassType || !k.details().lambda ||
             !k.details().call_operator ||
             enclosing_function(table, other) != context ||
             k.details().closure_variable != variable ||
@@ -431,8 +431,8 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         if (variable && !table[variable].inline_ &&
             k.details().lambda == table[c].details().lambda)
             continue;
-        const struct type &a = record(table[k.details().call_operator].type);
-        const struct type &b = record(signature);
+        const struct Type &a = record(table[k.details().call_operator].type);
+        const struct Type &b = record(signature);
         /* (a template-head of its own, template-param-decls or a
            requires-clause, is part of the <lambda-sig>: only lambdas
            without one are alike by their parameters' positions) */

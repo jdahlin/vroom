@@ -47,10 +47,10 @@ bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
         if (!s)
             break;
     }
-    if (!target || analysis.entity_table[target].kind != entity::Kind::Variable)
+    if (!target || analysis.entity_table[target].kind != Entity::Kind::Variable)
         return false;
     EntityIndex of = analysis.entity_table[target].enclosing;
-    if (of && analysis.entity_table[of].kind == entity::Kind::ClassType &&
+    if (of && analysis.entity_table[of].kind == Entity::Kind::ClassType &&
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
     return expr_primary_external(target);
@@ -99,7 +99,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     EntityIndex of = table[member].enclosing;
     EntityIndex written = analysis.specialized_template(of);
     EntityIndex space = table[of].enclosing;
-    if (space && table[space].kind != entity::Kind::NamespaceEntity)
+    if (space && table[space].kind != Entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
                       "requires-clause");
     enc.write(Terminal::L_Z_external_name);

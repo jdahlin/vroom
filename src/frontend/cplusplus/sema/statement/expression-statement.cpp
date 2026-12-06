@@ -37,7 +37,7 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
         operand = operand[1];
     if (r == AnalysisResult::WellFormed &&
         operand.is(SyntaxKind::pm_expression) &&
-        type_table[m.type.unqualified()].kind == type::Kind::Function)
+        type_table[m.type.unqualified()].kind == Type::Kind::Function)
         return ill_formed(n,
                           "a bound member function can be used only as the "
                           "operand of a call",

@@ -74,8 +74,8 @@ int SemanticAnalysis::compare_conversions(const ConversionSequence &a,
        other rules in this paragraph would otherwise apply" */
     if (a.to_array && b.to_array && a.list_array.unqualified() &&
         b.list_array.unqualified()) {
-        const struct type &x = type_table[a.list_array.unqualified()];
-        const struct type &y = type_table[b.list_array.unqualified()];
+        const struct Type &x = type_table[a.list_array.unqualified()];
+        const struct Type &y = type_table[b.list_array.unqualified()];
         if (x.operand == y.operand) {
             uint64_t n1 = a.list_elements, n2 = b.list_elements;
             if (x.bound_known)
@@ -191,9 +191,9 @@ int SemanticAnalysis::compare_standard_conversions(
            elements') */
         QualifiedType x = a.target, y = b.target;
         for (;;) {
-            const struct type &xt = type_table[x.unqualified()];
-            const struct type &yt = type_table[y.unqualified()];
-            if (xt.kind != type::Kind::Array || yt.kind != type::Kind::Array ||
+            const struct Type &xt = type_table[x.unqualified()];
+            const struct Type &yt = type_table[y.unqualified()];
+            if (xt.kind != Type::Kind::Array || yt.kind != Type::Kind::Array ||
                 xt.bound_known != yt.bound_known || xt.bound != yt.bound)
                 break;
             x = xt.operand;

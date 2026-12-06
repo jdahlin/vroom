@@ -194,10 +194,10 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                               "protected",
                               "stmt.return");
     }
-    type::Kind result_kind = type_table[returns.unqualified()].kind;
+    Type::Kind result_kind = type_table[returns.unqualified()].kind;
     EntityIndex movable = implicitly_movable(operand);
-    bool reference_result = result_kind == type::Kind::LvalueReference ||
-                            result_kind == type::Kind::RvalueReference;
+    bool reference_result = result_kind == Type::Kind::LvalueReference ||
+                            result_kind == Type::Kind::RvalueReference;
     /* a dependent reference type is bound when instantiated, and clang
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
@@ -212,12 +212,12 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (!function_state.deducing)
         VTRY_SET(r, target_expression(operand, returns, m));
-    const struct type &object = type_table[m.type.unqualified()];
+    const struct Type &object = type_table[m.type.unqualified()];
     /* [ext.clang] before C++11, where an rvalue reference is an extension,
        clang's rvalue treatment of a returned name follows neither C++03
        nor C++11 exactly: not analysed where a class involved takes an
        rvalue (a move constructor, or a constructor template) */
-    if (movable && object.kind == type::Kind::ClassType &&
+    if (movable && object.kind == Type::Kind::ClassType &&
         !tokens.files.behavior.has(LanguageFeature::rvalue_references)) {
         auto takes_rvalue = [&](EntityIndex c) {
             OwnedArray<EntityIndex> classes;
@@ -233,14 +233,14 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                     auto p = type_table.parameters(
                         entity_table[f].type.unqualified());
                     if (p.size() && type_table[p[0].unqualified()].kind ==
-                                        type::Kind::RvalueReference)
+                                        Type::Kind::RvalueReference)
                         return true;
                 }
             }
             return false;
         };
         if (takes_rvalue(object.entity) ||
-            (result_kind == type::Kind::ClassType &&
+            (result_kind == Type::Kind::ClassType &&
              takes_rvalue(type_table[returns.unqualified()].entity)))
             return not_supported_because(
                 n, "ext.clang",
@@ -259,13 +259,13 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             m.category == ValueCategory::Lvalue)
             m.category = ValueCategory::Xvalue;
     } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == type::Kind::ClassType &&
-               result_kind == type::Kind::ClassType &&
+               object.kind == Type::Kind::ClassType &&
+               result_kind == Type::Kind::ClassType &&
                tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == type::Kind::ClassType &&
+               object.kind == Type::Kind::ClassType &&
                (declares_move_constructor(object.entity) ||
                 /* (X(X&&) = default: no entity when trivial) */
                 entity_table[object.entity].defaulted_move_constructor ||
@@ -286,7 +286,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
     } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == type::Kind::ClassType &&
+               object.kind == Type::Kind::ClassType &&
                tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
                !copies_bytes(object.entity) &&
                !declares_copy_constructor(object.entity) &&
@@ -330,7 +330,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
 
 bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (!x.details().constructor_template && !x.details().constructor_templates)
         return false;
     return std::ranges::any_of(constructors_of(x), [&](EntityIndex k) {
@@ -392,15 +392,15 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
     EntityIndex owner = entity_table[e].enclosing;
-    while (owner && entity_table[owner].kind != entity::Kind::Function)
+    while (owner && entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
     if (owner != function_state.function)
         return 0;
     QualifiedType t = entity_table[e].type;
-    const struct type &k = type_table[t.unqualified()];
-    if (k.kind == type::Kind::LvalueReference)
+    const struct Type &k = type_table[t.unqualified()];
+    if (k.kind == Type::Kind::LvalueReference)
         return 0;
-    if (k.kind == type::Kind::RvalueReference)
+    if (k.kind == Type::Kind::RvalueReference)
         t = k.operand;
     if (t.cv().has(cv_volatile))
         return 0;

@@ -200,7 +200,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                 ExpressionMeaning m;
                 m.type = QualifiedType::make(caught.unqualified(), cv_none);
                 m.category = ValueCategory::Lvalue;
-                m.evaluation = constness::NotConstant;
+                m.evaluation = Constness::NotConstant;
                 m.node = expression_node(SemanticNode::Kind::exception_object,
                                          m, n.first_token());
                 result = declare_with_initializer(
@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
         if (result == AnalysisResult::WellFormed && !variable &&
-            type_table[caught.unqualified()].kind == type::Kind::ClassType)
+            type_table[caught.unqualified()].kind == Type::Kind::ClassType)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
@@ -233,7 +233,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                                 "except.handle");
         if (result == AnalysisResult::WellFormed &&
             type_table[caught.unqualified()].kind ==
-                type::Kind::RvalueReference)
+                Type::Kind::RvalueReference)
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an rvalue reference type",

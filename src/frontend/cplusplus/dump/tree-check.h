@@ -81,17 +81,17 @@ struct TreeChecker {
         const SemanticNode &node = analysis.semantics[c];
         if (node.kind != SemanticNode::Kind::initializer_list)
             return false;
-        const struct type &record =
+        const struct Type &record =
             analysis.type_table[node.type.unqualified()];
         /* (an array's list temporary too) */
-        return record.kind == type::Kind::ClassType ||
-               record.kind == type::Kind::Array;
+        return record.kind == Type::Kind::ClassType ||
+               record.kind == Type::Kind::Array;
     }
 
     bool is_bool(QualifiedType t) const
     {
-        const struct type &record = analysis.type_table[t.unqualified()];
-        return record.kind == type::Kind::Fundamental &&
+        const struct Type &record = analysis.type_table[t.unqualified()];
+        return record.kind == Type::Kind::Fundamental &&
                record.fundamental == FundamentalType::bool_;
     }
 
@@ -214,7 +214,7 @@ struct TreeChecker {
                 node.a && node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
-                        .kind == type::Kind::Array;
+                        .kind == Type::Kind::Array;
             if (!array_bit_cast &&
                 node.op !=
                     static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
@@ -343,7 +343,7 @@ struct TreeChecker {
         case SemanticNode::Kind::construct:
             child(n, node.a, TreeSort::Expression, true, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               entity::SpecialMember::Constructor)
+                               Entity::SpecialMember::Constructor)
                 problem(n, "no constructor");
             list(n, TreeSort::Initializer, "argument");
             break;
@@ -374,7 +374,7 @@ struct TreeChecker {
         case SemanticNode::Kind::destroy:
             child(n, node.a, TreeSort::Expression, false, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               entity::SpecialMember::Destructor)
+                               Entity::SpecialMember::Destructor)
                 problem(n, "no destructor");
             break;
         case SemanticNode::Kind::new_object:

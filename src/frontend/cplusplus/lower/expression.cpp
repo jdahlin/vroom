@@ -41,8 +41,8 @@ uint32_t CLowering::expression(uint32_t index)
         OwnedArray<uint32_t> items;
         const SemanticNode &blk = node(n.a);
         block_items(blk.first, blk.count, items);
-        const struct type &rt = record(n.type);
-        bool is_void = rt.kind == type::Kind::Fundamental &&
+        const struct Type &rt = record(n.type);
+        bool is_void = rt.kind == Type::Kind::Fundamental &&
                        rt.fundamental == FundamentalType::void_;
         if (n.b && !is_void) {
             cc::AstQualifiedType t = type(n.type, n.at);
@@ -76,7 +76,7 @@ uint32_t CLowering::expression(uint32_t index)
     }
     case SemanticNode::Kind::entity: {
         EntityIndex e = n.entity_a();
-        const entity &x = analysis.entity_table[e];
+        const Entity &x = analysis.entity_table[e];
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
            of static storage duration (clang emits no definition) */
@@ -92,7 +92,7 @@ uint32_t CLowering::expression(uint32_t index)
         if (!s)
             return 0;
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-        if (x.kind == entity::Kind::Function)
+        if (x.kind == Entity::Kind::Function)
             return make(cc::AstNodeVariable, type(x.type, n.at), s, 0, 0, 0, 0);
         if (e == named_return && named_return)
             return result_node(type(x.type, n.at));
@@ -114,7 +114,7 @@ uint32_t CLowering::expression(uint32_t index)
             return var;
         /* [dcl.ref]: a name of a reference is the object it refers to */
         uint8_t flags = cc::AstNodeFlagLvalue;
-        if (record(n.type).kind == type::Kind::Function)
+        if (record(n.type).kind == Type::Kind::Function)
             flags = 0;
         return make(cc::AstNodeDereference, type(n.type, n.at), var, 0, 0, 0,
                     flags);
@@ -158,7 +158,7 @@ uint32_t CLowering::expression(uint32_t index)
         if (!a)
             return 0;
         uint8_t flags = cc::AstNodeFlagLvalue;
-        if (record(n.type).kind == type::Kind::Function)
+        if (record(n.type).kind == Type::Kind::Function)
             flags = 0;
         return make(cc::AstNodeDereference, type(n.type, n.at), a, 0, 0, 0,
                     flags);
@@ -229,13 +229,13 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::call:
         /* [expr.const]/13: an immediate invocation is its value (one of
            type void has none: nothing is left of it) */
-        if (n.evaluation == constness::Constant &&
-            record(n.type).kind == type::Kind::Fundamental &&
+        if (n.evaluation == Constness::Constant &&
+            record(n.type).kind == Type::Kind::Fundamental &&
             record(n.type).fundamental == FundamentalType::void_)
             return cast(cc::ast_builder_integer(
                             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                         void_type, cc::AstCastVoid);
-        if (n.evaluation == constness::Constant)
+        if (n.evaluation == Constness::Constant)
             return constant(n);
         if (calls_immediate_function(n))
             return fail("an immediate invocation whose value is not kept "
@@ -275,7 +275,7 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::member_pointer_access:
         return member_pointer_object(n);
     case SemanticNode::Kind::zero:
-        if (record(n.type).kind == type::Kind::PointerToMember)
+        if (record(n.type).kind == Type::Kind::PointerToMember)
             return null_member_pointer(n.type, n.at);
         if (holds_data_member_pointer(n.type))
             return fail("a zero-initialized object with a pointer to data "
@@ -294,7 +294,7 @@ uint32_t CLowering::expression(uint32_t index)
             return static_array(n.a);
         if (collecting && !static_glvalue &&
             node(n.a).kind == SemanticNode::Kind::initializer_list &&
-            record(node(n.a).type).kind == type::Kind::Array &&
+            record(node(n.a).type).kind == Type::Kind::Array &&
             element_destructor(node(n.a).type, element))
             return array_temporary(n.a);
         return compound_literal(n.a);

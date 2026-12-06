@@ -142,22 +142,22 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
            elements is trivially copyable (std::bit_cast of a char array:
            V8's heap snapshot generator) */
         while (side == 1 &&
-               type_table[t.unqualified()].kind == type::Kind::Array &&
+               type_table[t.unqualified()].kind == Type::Kind::Array &&
                type_table[t.unqualified()].bound_known)
             t = type_table[t.unqualified()].operand;
-        const struct type &x = type_table[t.unqualified()];
+        const struct Type &x = type_table[t.unqualified()];
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors,
            trivially copyable: libc++'s __find_first_set casts a vector of
            bool to an integer) */
         /* ([basic.types]/9: an enumeration is a scalar type,
            trivially copyable: std::bit_cast of a V8 enum class) */
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
-            x.kind == type::Kind::Enumeration ||
-            (x.kind == type::Kind::Fundamental &&
+            x.kind == Type::Kind::Enumeration ||
+            (x.kind == Type::Kind::Fundamental &&
              x.fundamental == FundamentalType::bfloat16))
             continue;
-        if (x.kind != type::Kind::ClassType ||
-            entity_table[x.entity].kind != entity::Kind::ClassType)
+        if (x.kind != Type::Kind::ClassType ||
+            entity_table[x.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
         require_complete(x.entity);
@@ -180,17 +180,17 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
                           "bit.cast");
     /* (an array operand is its object, not a pointer to its first
        element: [bit.cast]/2 its object representation) */
-    if (type_table[m.type.unqualified()].kind != type::Kind::Array)
+    if (type_table[m.type.unqualified()].kind != Type::Kind::Array)
         VTRY_SET(r, operand_value(n, m));
     uint64_t value = 0;
     if (pointer)
-        m.evaluation = constness::NotConstant;
-    else if (m.evaluation == constness::Constant &&
+        m.evaluation = Constness::NotConstant;
+    else if (m.evaluation == Constness::Constant &&
              bit_cast_kept(tokens.files.behavior, fundamental_of(m.type),
                            fundamental_of(to), m.value, value))
         m.value = value;
-    else if (m.evaluation == constness::Constant)
-        m.evaluation = constness::Unknown;
+    else if (m.evaluation == Constness::Constant)
+        m.evaluation = Constness::Unknown;
     m.type = to;
     m.zero_literal = false;
     /* ([expr.prim]: the result is a prvalue, of an array operand too) */

@@ -106,20 +106,6 @@ src/arch/wasm/codegen/wimpl.h wmem
 src/arch/wasm/codegen/wimpl.h wst
 src/arch/wasm/codegen/wimpl.h wswc
 src/arch/wasm/codegen/wimpl.h wvb
-src/bin/vpp/rename-symbol.cpp array
-src/include/frontend/cplusplus/cplusplus.h conditional
-src/include/frontend/cplusplus/sema.h constness
-src/include/frontend/cplusplus/sema.h difference_type
-src/include/frontend/cplusplus/sema.h entity
-src/include/frontend/cplusplus/sema.h gnu_attributes
-src/include/frontend/cplusplus/sema.h iterator_concept
-src/include/frontend/cplusplus/sema.h type
-src/include/frontend/cplusplus/sema.h value_type
-src/include/port/thread.h decay
-src/include/port/thread.h native_handle_type
-src/include/port/thread.h place
-src/include/port/thread.h thread
-src/include/port/thread.h type
 src/ld/wasmld.cpp F_ABSOLUTE
 src/ld/wasmld.cpp F_EXPLICIT
 src/ld/wasmld.cpp F_EXPORTED
@@ -195,4 +181,3 @@ src/platform/wasm/wasm.cpp SEC_FUNCTION
 src/platform/wasm/wasm.cpp SEC_IMPORT
 src/platform/wasm/wasm.cpp SEC_TYPE
 src/platform/wasm/wasm.cpp lay
-src/server/cxx-prefix-worker.cpp CXX_PREFIX_MESSAGE

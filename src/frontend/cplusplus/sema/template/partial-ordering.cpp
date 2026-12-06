@@ -28,8 +28,8 @@ namespace
 
 bool is_reference(const Types &table, QualifiedType t)
 {
-    type::Kind k = table[t.unqualified()].kind;
-    return k == type::Kind::LvalueReference || k == type::Kind::RvalueReference;
+    Type::Kind k = table[t.unqualified()].kind;
+    return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
 /* [temp.deduct.partial]/5: "If P is a reference type, P is replaced by the
@@ -59,22 +59,22 @@ bool SemanticAnalysis::member_of_unknown_specialization(QualifiedType t) const
 {
     if (is_reference(type_table, t))
         t = type_table[t.unqualified()].operand;
-    const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::Dependent &&
-           entity_table[r.entity].kind == entity::Kind::DependentMember;
+    const struct Type &r = type_table[t.unqualified()];
+    return r.kind == Type::Kind::Dependent &&
+           entity_table[r.entity].kind == Entity::Kind::DependentMember;
 }
 
 /* [temp.deduct.type]/5.1 and /5.2: Q::name and decltype(expression),
    dependent: nothing is deduced from them */
 bool SemanticAnalysis::non_deduced(QualifiedType t) const
 {
-    const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type::Kind::Dependent)
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind != Type::Kind::Dependent)
         return false;
-    const entity &x = entity_table[r.entity];
-    if (x.kind == entity::Kind::DependentMember)
+    const Entity &x = entity_table[r.entity];
+    if (x.kind == Entity::Kind::DependentMember)
         return true;
-    return x.kind == entity::Kind::DependentWritten &&
+    return x.kind == Entity::Kind::DependentWritten &&
            SyntaxRef(NodeIndex(static_cast<uint32_t>(x.value)))
                .is(SyntaxKind::decltype_specifier);
 }
@@ -82,8 +82,8 @@ bool SemanticAnalysis::non_deduced(QualifiedType t) const
 /* [temp.deduct.type]/5: a pointer whose pointee is a non-deduced context */
 bool SemanticAnalysis::pointer_to_non_deduced(QualifiedType t) const
 {
-    const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::Pointer && non_deduced(r.operand);
+    const struct Type &r = type_table[t.unqualified()];
+    return r.kind == Type::Kind::Pointer && non_deduced(r.operand);
 }
 
 /* [temp.deduct.partial]/12: whether type t may name template tt (a
@@ -91,24 +91,24 @@ bool SemanticAnalysis::pointer_to_non_deduced(QualifiedType t) const
    template argument; true where this does not look inside */
 bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
 {
-    const struct type &r = type_table[t.unqualified()];
+    const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
-    case type::Kind::Fundamental:
-    case type::Kind::ClassType:
-    case type::Kind::Enumeration:
-    case type::Kind::TemplateParameter:
+    case Type::Kind::Fundamental:
+    case Type::Kind::ClassType:
+    case Type::Kind::Enumeration:
+    case Type::Kind::TemplateParameter:
         return false;
-    case type::Kind::Pointer:
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
-    case type::Kind::PackExpansion:
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::PackExpansion:
         return may_name_template(r.operand, tt);
-    case type::Kind::Dependent:
+    case Type::Kind::Dependent:
         break;
     default:
         return true;
     }
-    if (entity_table[r.entity].kind == entity::Kind::DependentMember ||
+    if (entity_table[r.entity].kind == Entity::Kind::DependentMember ||
         !entity_table[r.entity].instantiation ||
         specialized_template(r.entity) == tt)
         return true;
@@ -127,14 +127,14 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                                  Optional<bool &> pack_argument,
                                  Optional<unsigned &> value_kinds) const
 {
-    const struct type &r = type_table[t.unqualified()];
+    const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
-    case type::Kind::Dependent:
+    case Type::Kind::Dependent:
         /* [temp.deduct.type]/8's TT<T>: a class template's specialization
            in the template's own parameters, which deduce_type compares
            argument by argument against the other's (type arguments only: a
            non-type or pack argument is not compared by deduce_type here) */
-        if (entity_table[r.entity].kind == entity::Kind::DependentMember)
+        if (entity_table[r.entity].kind == Entity::Kind::DependentMember)
             return false;
         if (!entity_table[r.entity].instantiation)
             return false;
@@ -153,12 +153,12 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                     return false;
                 if (!y.template_entity)
                     return true;
-                const entity &parameter = entity_table[y.template_entity];
+                const Entity &parameter = entity_table[y.template_entity];
                 /* [temp.deduct.type]/5.3: an expression naming parameters
                    is a non-deduced context, which deduce_type skips
                    (libc++'s swap(__bit_reference<_Cp>, ...) of
                    __bit_reference<_Cp, _Cp::__is_const>) */
-                if (parameter.kind == entity::Kind::DependentValue)
+                if (parameter.kind == Entity::Kind::DependentValue)
                     return true;
                 /* (a parameter of placeholder type is ordered by that type
                    too ([temp.deduct.partial]): nothing separates two plain
@@ -203,27 +203,27 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
             }
         }
         return true;
-    case type::Kind::TemplateParameter:
-    case type::Kind::Fundamental:
-    case type::Kind::Enumeration:
-    case type::Kind::ClassType:
+    case Type::Kind::TemplateParameter:
+    case Type::Kind::Fundamental:
+    case Type::Kind::Enumeration:
+    case Type::Kind::ClassType:
         return true;
-    case type::Kind::PackExpansion:
+    case Type::Kind::PackExpansion:
         return packs && orderable(r.operand, packs, pack_argument, value_kinds);
-    case type::Kind::PointerToMember:
+    case Type::Kind::PointerToMember:
         if (!r.entity &&
             !orderable(QualifiedType::make(type_index_in(r.bound), cv_none),
                        packs, pack_argument, value_kinds))
             return false;
         return orderable(r.operand, packs, pack_argument, value_kinds);
-    case type::Kind::Pointer:
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
         return orderable(r.operand, packs, pack_argument, value_kinds);
-    case type::Kind::Array:
+    case Type::Kind::Array:
         return (r.bound_known || r.entity) &&
                orderable(r.operand, packs, pack_argument, value_kinds);
-    case type::Kind::Function: {
+    case Type::Kind::Function: {
         if (!orderable(r.operand, packs, pack_argument, value_kinds))
             return false;
         CheckedSpan<const QualifiedType> list =
@@ -263,8 +263,8 @@ bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
     const FunctionTemplate gg = function_templates[g];
     QualifiedType ftype = entity_table[ff.entity].type;
     QualifiedType gtype = entity_table[gg.entity].type;
-    struct type fr = type_table[ftype.unqualified()];
-    struct type gr = type_table[gtype.unqualified()];
+    struct Type fr = type_table[ftype.unqualified()];
+    struct Type gr = type_table[gtype.unqualified()];
     CheckedSpan<const QualifiedType> fp =
         type_table.parameters(ftype.unqualified());
     CheckedSpan<const QualifiedType> gp =
@@ -302,10 +302,10 @@ bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
     };
     uint32_t ffixed = fr.parameter_count, gfixed = gr.parameter_count;
     if (ffixed && type_table[fp[ffixed - 1].unqualified()].kind ==
-                      type::Kind::PackExpansion)
+                      Type::Kind::PackExpansion)
         ffixed--;
     if (gfixed && type_table[gp[gfixed - 1].unqualified()].kind ==
-                      type::Kind::PackExpansion)
+                      Type::Kind::PackExpansion)
         gfixed--;
     /* [temp.deduct.partial]/3.1: only the parameter types "for which the
        function call has arguments" are used: the parameters after them,
@@ -321,12 +321,12 @@ bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
     }
     /* a function parameter pack before the last parameter: not analysed */
     for (uint32_t i = 0; i + 1 < ffixed; i++)
-        if (type_table[fp[i].unqualified()].kind == type::Kind::PackExpansion) {
+        if (type_table[fp[i].unqualified()].kind == Type::Kind::PackExpansion) {
             unknown = true;
             return false;
         }
     for (uint32_t i = 0; i + 1 < gfixed; i++)
-        if (type_table[gp[i].unqualified()].kind == type::Kind::PackExpansion) {
+        if (type_table[gp[i].unqualified()].kind == Type::Kind::PackExpansion) {
             unknown = true;
             return false;
         }
@@ -371,9 +371,9 @@ bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
         bool references =
             is_reference(type_table, a) && is_reference(type_table, p);
         bool a_lvalue =
-            type_table[a.unqualified()].kind == type::Kind::LvalueReference;
+            type_table[a.unqualified()].kind == Type::Kind::LvalueReference;
         bool p_lvalue =
-            type_table[p.unqualified()].kind == type::Kind::LvalueReference;
+            type_table[p.unqualified()].kind == Type::Kind::LvalueReference;
         Qualifiers acv = cv_none, pcv = cv_none;
         QualifiedType at = transformed(type_table, a, acv);
         QualifiedType pt = transformed(type_table, p, pcv);
@@ -421,7 +421,7 @@ bool SemanticAnalysis::at_least_as_specialized(TemplateRef f, TemplateRef g,
         /* (a pointer to one: the pointer is all there is to match,
            abseil's type_identity<T>::type *) */
         if (pointer_to_non_deduced(pt)) {
-            if (type_table[at.unqualified()].kind != type::Kind::Pointer)
+            if (type_table[at.unqualified()].kind != Type::Kind::Pointer)
                 deduced = false;
             continue;
         }
@@ -530,9 +530,9 @@ int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
            template ..., the parameter type is not considered to be at least
            as specialized as the argument type" */
         bool l1 =
-            type_table[o1.unqualified()].kind == type::Kind::LvalueReference;
+            type_table[o1.unqualified()].kind == Type::Kind::LvalueReference;
         bool l2 =
-            type_table[o2.unqualified()].kind == type::Kind::LvalueReference;
+            type_table[o2.unqualified()].kind == Type::Kind::LvalueReference;
         if (l1 != l2) {
             /* the lvalue reference is the more specialized */
             two_from_one = l1;
@@ -555,13 +555,13 @@ int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
 bool SemanticAnalysis::template_parameter_alone(TemplateRef t, uint32_t i) const
 {
     QualifiedType type = entity_table[function_templates[t].entity].type;
-    const struct type &r = type_table[type.unqualified()];
-    if (r.kind != type::Kind::Function || i >= r.parameter_count)
+    const struct Type &r = type_table[type.unqualified()];
+    if (r.kind != Type::Kind::Function || i >= r.parameter_count)
         return false;
     Qualifiers cv = cv_none;
     QualifiedType p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
-    return type_table[p.unqualified()].kind == type::Kind::TemplateParameter;
+    return type_table[p.unqualified()].kind == Type::Kind::TemplateParameter;
 }
 
 /* whether t's function parameter i is, after
@@ -571,17 +571,17 @@ bool SemanticAnalysis::template_specialization_parameter(TemplateRef t,
                                                          uint32_t i) const
 {
     QualifiedType type = entity_table[function_templates[t].entity].type;
-    const struct type &r = type_table[type.unqualified()];
-    if (r.kind != type::Kind::Function || i >= r.parameter_count)
+    const struct Type &r = type_table[type.unqualified()];
+    if (r.kind != Type::Kind::Function || i >= r.parameter_count)
         return false;
     Qualifiers cv = cv_none;
     QualifiedType p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
-    const struct type &q = type_table[p.unqualified()];
-    if (q.kind != type::Kind::Dependent)
+    const struct Type &q = type_table[p.unqualified()];
+    if (q.kind != Type::Kind::Dependent)
         return false;
-    const entity &e = entity_table[q.entity];
-    return e.kind != entity::Kind::DependentMember &&
+    const Entity &e = entity_table[q.entity];
+    return e.kind != Entity::Kind::DependentMember &&
            static_cast<bool>(e.instantiation);
 }
 
@@ -598,12 +598,12 @@ void SemanticAnalysis::with_object_parameter(
     TemplateRef t, CheckedSpan<const QualifiedType> own,
     CheckedSpan<const QualifiedType> other, OwnedArray<QualifiedType> &out)
 {
-    const entity &m = entity_table[function_templates[t].entity];
+    const Entity &m = entity_table[function_templates[t].entity];
     QualifiedType x = QualifiedType::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
     bool rvalue = m.member_ref == RefQualifier::Rvalue;
     if (m.member_ref == RefQualifier::None && other.size() &&
-        type_table[other[0].unqualified()].kind == type::Kind::RvalueReference)
+        type_table[other[0].unqualified()].kind == Type::Kind::RvalueReference)
         rvalue = true;
     TypeIndex object = type_table.lvalue_reference_to(x);
     if (rvalue)
@@ -636,7 +636,7 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
            template parameter or a non-type pack is no obstacle */
         bool dependent_types = false;
         QualifiedType declared = entity_table[t.entity].type;
-        const struct type d = type_table[declared.unqualified()];
+        const struct Type d = type_table[declared.unqualified()];
         CheckedSpan<const QualifiedType> types_of =
             type_table.parameters(declared.unqualified());
         for (uint32_t i = 0; i < d.parameter_count; i++)
@@ -684,13 +684,13 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 packs_taken = true;
         }
         QualifiedType type = entity_table[t.entity].type;
-        const struct type r = type_table[type.unqualified()];
+        const struct Type r = type_table[type.unqualified()];
         CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         /* [temp.deduct.partial]/3.1: the types used are those of
            parameters the call has arguments for, so a C ellipsis no
            argument reaches takes no part */
-        if (r.kind != type::Kind::Function ||
+        if (r.kind != Type::Kind::Function ||
             (r.variadic && (whole_type || arguments > r.parameter_count)))
             unknown = true;
         if (whole_type && !unknown && !non_deduced(r.operand) &&
@@ -759,13 +759,13 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
        G." */
     auto trailing_pack = [&](TemplateRef x, uint32_t &position) {
         QualifiedType type = entity_table[function_templates[x].entity].type;
-        const struct type r = type_table[type.unqualified()];
+        const struct Type r = type_table[type.unqualified()];
         CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());
         position = r.parameter_count;
         if (!r.parameter_count ||
             type_table[list[r.parameter_count - 1].unqualified()].kind !=
-                type::Kind::PackExpansion)
+                Type::Kind::PackExpansion)
             return false;
         position = r.parameter_count - 1;
         return true;
@@ -1261,7 +1261,7 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     if (e.kind == TemplateArgument::KindT::Value) {
                         if (e.template_entity &&
                             entity_table[e.template_entity].kind ==
-                                entity::Kind::DependentValue)
+                                Entity::Kind::DependentValue)
                             unknown = true;
                         continue;
                     }
@@ -1347,9 +1347,9 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
 /* a typename-specifier's type: T::type, enable_if_t<C>'s */
 bool SemanticAnalysis::dependent_member_type(QualifiedType t) const
 {
-    const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::Dependent &&
-           entity_table[r.entity].kind == entity::Kind::DependentMember;
+    const struct Type &r = type_table[t.unqualified()];
+    return r.kind == Type::Kind::Dependent &&
+           entity_table[r.entity].kind == Entity::Kind::DependentMember;
 }
 
 } // namespace cplusplus

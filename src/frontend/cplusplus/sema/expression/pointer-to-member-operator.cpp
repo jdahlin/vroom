@@ -36,11 +36,11 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
                           "member of T",
                           "expr.mptr.oper");
     }
-    const struct type pointer = type_table[right.type.unqualified()];
+    const struct Type pointer = type_table[right.type.unqualified()];
     EntityIndex t = pointer.entity;
     QualifiedType member = pointer.operand;
     bool function =
-        type_table[member.unqualified()].kind == type::Kind::Function;
+        type_table[member.unqualified()].kind == Type::Kind::Function;
     ExpressionMeaning object = left;
     ValueCategory category = ValueCategory::Lvalue;
     if (arrow) {
@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         if (!is_pointer(object.type) ||
             type_table[type_table[object.type.unqualified()]
                            .operand.unqualified()]
-                    .kind != type::Kind::ClassType) {
+                    .kind != Type::Kind::ClassType) {
             if (fundamental_of(object.type) == FundamentalType::none &&
                 !is_pointer(object.type))
                 return not_supported_because(
@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         }
     } else {
         if (type_table[object.type.unqualified()].kind !=
-            type::Kind::ClassType) {
+            Type::Kind::ClassType) {
             if (fundamental_of(object.type) == FundamentalType::none &&
                 !is_pointer(object.type))
                 return not_supported_because(
@@ -130,7 +130,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
            for &, has no such call); /6: "The result of a .* expression
            whose second operand is a pointer to a member function is a
            prvalue." */
-        const struct type &f = type_table[member.unqualified()];
+        const struct Type &f = type_table[member.unqualified()];
         if (pointee.cv().without(f.function_cv).any(cv_const | cv_volatile))
             return ill_formed(n,
                               "a member function with fewer cv-qualifiers "
@@ -155,7 +155,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
                                      member.cv() | pointee.cv());
         m.category = category;
     }
-    m.evaluation = constness::Unknown;
+    m.evaluation = Constness::Unknown;
     m.node = expression_node(SemanticNode::Kind::member_pointer_access, m, at,
                              object.node, right.node);
     return AnalysisResult::WellFormed;

@@ -93,11 +93,11 @@ AnalysisResult SemanticAnalysis::literal_operator_id(LiteralOperatorId id,
 AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
                                                               EntityIndex f)
 {
-    const entity &x = entity_table[f];
+    const Entity &x = entity_table[f];
     /* [over.literal]/2: "A declaration whose declarator-id is a
        literal-operator-id shall be a declaration of a namespace-scope
        function or function template" */
-    if (x.kind != entity::Kind::Function || !is_namespace(x.enclosing))
+    if (x.kind != Entity::Kind::Function || !is_namespace(x.enclosing))
         return ill_formed(n,
                           "a declaration whose declarator-id is a "
                           "literal-operator-id shall be a declaration of a "
@@ -123,7 +123,7 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
        char8_t, char16_t, char32_t, const char*, std::size_t, const
        wchar_t*, std::size_t, const char8_t*, std::size_t, const
        char16_t*, std::size_t, const char32_t*, std::size_t" */
-    const struct type &function = type_table[x.type.unqualified()];
+    const struct Type &function = type_table[x.type.unqualified()];
     /* [over.literal]/5: a literal operator template specialization has an
        empty parameter-declaration-clause */
     if (x.instantiation && !function.parameter_count)
@@ -137,8 +137,8 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
                t == FundamentalType::char32_t_;
     };
     auto const_character_pointer = [&](QualifiedType t) -> FundamentalType {
-        const struct type &p = type_table[t.unqualified()];
-        if (p.kind != type::Kind::Pointer || p.operand.cv() != cv_const)
+        const struct Type &p = type_table[t.unqualified()];
+        if (p.kind != Type::Kind::Pointer || p.operand.cv() != cv_const)
             return FundamentalType::none;
         FundamentalType c = fundamental_of(p.operand);
         if (!character(c))
@@ -255,7 +255,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                    "literal operator shall not be empty",
                                    "lex.ext");
     if (found.entity && !several) {
-        if (entity_table[found.entity].kind != entity::Kind::Function ||
+        if (entity_table[found.entity].kind != Entity::Kind::Function ||
             !is_namespace(entity_table[found.entity].enclosing))
             return not_supported_because(
                 current_declaration, "lex.ext",
@@ -266,7 +266,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     EntityIndex chosen = 0;
     auto with_parameter = [&](FundamentalType p) {
         for (EntityIndex f : set) {
-            const struct type &ft =
+            const struct Type &ft =
                 type_table[entity_table[f].type.unqualified()];
             if (ft.parameter_count == 1 &&
                 fundamental_of(type_table.parameters(
@@ -310,14 +310,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            form operator "" X("n")" */
         EntityIndex raw = {};
         for (EntityIndex f : set) {
-            const struct type &ft =
+            const struct Type &ft =
                 type_table[entity_table[f].type.unqualified()];
             if (ft.parameter_count != 1)
                 continue;
             const QualifiedType p0 =
                 type_table.parameters(entity_table[f].type.unqualified())[0];
-            const struct type &pr = type_table[p0.unqualified()];
-            if (pr.kind == type::Kind::Pointer && pr.operand.cv() == cv_const &&
+            const struct Type &pr = type_table[p0.unqualified()];
+            if (pr.kind == Type::Kind::Pointer && pr.operand.cv() == cv_const &&
                 fundamental_of(pr.operand) == FundamentalType::char_)
                 raw = f;
         }
@@ -329,7 +329,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 type_table.array_of(element, static_cast<uint64_t>(length) + 1),
                 cv_none);
             str.category = ValueCategory::Lvalue;
-            str.evaluation = constness::Constant;
+            str.evaluation = Constness::Constant;
             str.node = expression_node(
                 SemanticNode::Kind::predefined_name, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
@@ -481,7 +481,7 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
     argument.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::long_double), cv_none);
     argument.category = ValueCategory::Prvalue;
-    argument.evaluation = constness::Constant;
+    argument.evaluation = Constness::Constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
     argument.node = expression_node(SemanticNode::Kind::constant, argument, t);

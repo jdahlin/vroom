@@ -83,7 +83,7 @@ EntityIndex CLowering::base_subobject_of(uint32_t n) const
    object one an element of the class's own VTT */
 uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
 {
-    const entity &base = analysis.entity_table[b];
+    const Entity &base = analysis.entity_table[b];
     EntityIndex of = record(base.type).entity;
     if (!structor_variant ||
         !analysis.entity_table[of].details().virtual_base_count)
@@ -121,8 +121,8 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
 
 cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
 {
-    const entity &x = analysis.entity_table[e];
-    const struct type &f = record(x.type);
+    const Entity &x = analysis.entity_table[e];
+    const struct Type &f = record(x.type);
     OwnedArray<cc::AstQualifiedType> parameters;
     parameters.append(
         pointer_to(type(analysis.entity_table[x.enclosing].type, at)));
@@ -310,7 +310,7 @@ uint32_t CLowering::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
    two, D1's and D0's) */
 bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
 {
-    const entity &x = analysis.entity_table[f];
+    const Entity &x = analysis.entity_table[f];
     const DynamicClass *d = analysis.dynamic_of(x.enclosing);
     if (!d)
         return true;
@@ -325,7 +325,7 @@ bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
             if (analysis.vtable_slots[slot] != f || (!adjustment && !vcall))
                 continue;
             int variant = 2;
-            if (x.special == entity::SpecialMember::Destructor) {
+            if (x.special == Entity::SpecialMember::Destructor) {
                 variant = 1;
                 if (i && analysis.vtable_slots[slot - 1] == f)
                     variant = 0;
@@ -356,8 +356,8 @@ bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
 bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
 {
     EntityIndex f = r.f;
-    const entity &x = analysis.entity_table[f];
-    const struct type &ft = record(x.type);
+    const Entity &x = analysis.entity_table[f];
+    const struct Type &ft = record(x.type);
     if (ft.variadic)
         return fail("a thunk of a variadic function", at);
     cc::AstQualifiedType function = entity_type(f, at);
@@ -390,7 +390,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
         arguments.append(value);
     }
     uint32_t target = 0;
-    if (x.special == entity::SpecialMember::Destructor && r.variant == 1)
+    if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
         /* the complete object destructor its calls use: D2 where no D1
            is made (special_callee) */
         target = special_callee(f, at);
@@ -424,7 +424,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
                                               value, 0, 0, 0, 0);
         cc::ast_builder_symbol_flags_add(c, r.symbol,
                                          cc::AstSymbolFlagNoinline);
-    } else if (record(ft.operand).kind == type::Kind::Fundamental &&
+    } else if (record(ft.operand).kind == Type::Kind::Fundamental &&
                ast_unqualified_type(result) == void_type)
         statement_node = c_statement(c, call);
     else
@@ -448,7 +448,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
  */
 bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at, 0);
     if (!s)
         return false;
@@ -554,12 +554,12 @@ bool CLowering::side_effect_free(uint32_t lowered) const
  */
 bool CLowering::complete_variant(EntityIndex e)
 {
-    const entity &x = analysis.entity_table[e];
+    const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
     uint32_t complete = symbol(e, body.at, 1);
     if (!complete)
         return false;
-    if (x.special != entity::SpecialMember::Destructor)
+    if (x.special != Entity::SpecialMember::Destructor)
         return definition_body(e, complete, 1);
     CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
@@ -623,8 +623,8 @@ bool CLowering::complete_variants()
 
 bool CLowering::with_virtual_bases(EntityIndex e) const
 {
-    const entity &x = analysis.entity_table[e];
-    return x.special != entity::SpecialMember::None &&
+    const Entity &x = analysis.entity_table[e];
+    return x.special != Entity::SpecialMember::None &&
            analysis.entity_table[x.enclosing].details().virtual_base_count;
 }
 

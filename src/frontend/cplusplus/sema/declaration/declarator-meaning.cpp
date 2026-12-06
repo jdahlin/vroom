@@ -30,13 +30,13 @@ QualifiedType SemanticAnalysis::add_cv(QualifiedType t, Qualifiers cv)
 {
     if (!cv)
         return t;
-    const struct type record = type_table[t.unqualified()];
+    const struct Type record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
-    case type::Kind::Function:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Function:
         return t;
-    case type::Kind::Array:
+    case Type::Kind::Array:
         return QualifiedType::make(
             array_with_element(record, add_cv(record.operand, cv)), cv_none);
     default:
@@ -59,10 +59,10 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
     case ExtensionKeyword::Restrict:
         /* (GCC's restricted reference: nothing of the type changes) */
         if (type_table[type.unqualified()].kind ==
-                type::Kind::LvalueReference ||
-            type_table[type.unqualified()].kind == type::Kind::RvalueReference)
+                Type::Kind::LvalueReference ||
+            type_table[type.unqualified()].kind == Type::Kind::RvalueReference)
             return AnalysisResult::WellFormed;
-        if (type_table[type.unqualified()].kind != type::Kind::Pointer)
+        if (type_table[type.unqualified()].kind != Type::Kind::Pointer)
             return not_supported_because(
                 op, "ext.gnu", "restrict on a type that is no pointer");
         type = add_cv(type, cv_restrict);
@@ -71,10 +71,10 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
         /* [ext:clang_atomic] T *_Atomic: the pointer made atomic, as
            _Atomic(T *) (C23 6.7.4.1/3); other cv-qualifiers stay on the
            atomic type.  A repeated qualifier is C's 6.7.3/5 (no effect). */
-        type::Kind k = type_table[type.unqualified()].kind;
-        if (k == type::Kind::Atomic)
+        Type::Kind k = type_table[type.unqualified()].kind;
+        if (k == Type::Kind::Atomic)
             return AnalysisResult::WellFormed;
-        if (k != type::Kind::Pointer)
+        if (k != Type::Kind::Pointer)
             return not_supported_because(
                 op, "ext.clang",
                 "a nullability or _Atomic qualifier on a non-pointer");
@@ -98,7 +98,7 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
     return AnalysisResult::WellFormed;
 }
 
-TypeIndex SemanticAnalysis::array_with_element(const struct type &array,
+TypeIndex SemanticAnalysis::array_with_element(const struct Type &array,
                                                QualifiedType element)
 {
     /* [ext:clang_vla] (a variable bound keeps its expression) */
@@ -116,9 +116,9 @@ TypeIndex SemanticAnalysis::array_with_element(const struct type &array,
    the type rvalue reference to cv TR creates the type TR." */
 QualifiedType SemanticAnalysis::reference_to(QualifiedType type, bool rvalue)
 {
-    const struct type referred = type_table[type.unqualified()];
-    if (referred.kind == type::Kind::LvalueReference ||
-        referred.kind == type::Kind::RvalueReference) {
+    const struct Type referred = type_table[type.unqualified()];
+    if (referred.kind == Type::Kind::LvalueReference ||
+        referred.kind == Type::Kind::RvalueReference) {
         if (!rvalue)
             return QualifiedType::make(
                 type_table.lvalue_reference_to(referred.operand), cv_none);
@@ -141,9 +141,9 @@ AnalysisResult SemanticAnalysis::reference(SyntaxRef at, bool rvalue,
                                            QualifiedType &type,
                                            DeclaratorMeaning &m)
 {
-    const struct type referred = type_table[type.unqualified()];
-    if (referred.kind == type::Kind::LvalueReference ||
-        referred.kind == type::Kind::RvalueReference) {
+    const struct Type referred = type_table[type.unqualified()];
+    if (referred.kind == Type::Kind::LvalueReference ||
+        referred.kind == Type::Kind::RvalueReference) {
         /* [dcl.ref]/5: "There shall be no references to references" */
         if (m.reference_made)
             return ill_formed(at, "there shall be no references to references",
@@ -152,7 +152,7 @@ AnalysisResult SemanticAnalysis::reference(SyntaxRef at, bool rvalue,
     /* [dcl.ref]/1: "A declarator that specifies the type "reference to cv
        void" is ill-formed." (in a substitution, a deduction failure:
        [temp.deduct]/11.4) */
-    if (referred.kind == type::Kind::Fundamental &&
+    if (referred.kind == Type::Kind::Fundamental &&
         referred.fundamental == FundamentalType::void_)
         return ill_formed(at,
                           "a declarator that specifies the type \"reference "
@@ -205,7 +205,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             VTRY_VALUE(scope, nested_name_specifier(c, true, true));
             if (!scope.global && !scope.dependent &&
                 (is_namespace(scope.entity) ||
-                 entity_table[scope.entity].kind == entity::Kind::Enumeration))
+                 entity_table[scope.entity].kind == Entity::Kind::Enumeration))
                 return ill_formed(op,
                                   "the nested-name-specifier of a pointer to "
                                   "member declarator shall denote a class",
@@ -217,7 +217,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                 continue;
             }
             if (scope.global ||
-                entity_table[scope.entity].kind != entity::Kind::ClassType)
+                entity_table[scope.entity].kind != Entity::Kind::ClassType)
                 return not_supported_because(op, "dcl.mptr",
                                              "a pointer to member of the "
                                              "global namespace or a non-class");
@@ -226,9 +226,9 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
         }
         if (c.is(Punct::STAR)) {
             /* [dcl.ref]/5: "There shall be ... no pointers to references." */
-            type::Kind k = type_table[type.unqualified()].kind;
-            if (k == type::Kind::LvalueReference ||
-                k == type::Kind::RvalueReference) {
+            Type::Kind k = type_table[type.unqualified()].kind;
+            if (k == Type::Kind::LvalueReference ||
+                k == Type::Kind::RvalueReference) {
                 if (member_class || member_dependent)
                     /* [dcl.mptr]/3: "A pointer to member shall not point
                        to ... a member with reference type" */
@@ -262,7 +262,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
         } else if (c.is(Punct::CARET)) {
             /* [ext:clang_blocks] "a block pointer to function type"; clang
                rejects one to any other type */
-            if (type_table[type.unqualified()].kind != type::Kind::Function)
+            if (type_table[type.unqualified()].kind != Type::Kind::Function)
                 return ill_formed(op,
                                   "a block pointer shall point to a function "
                                   "type",
@@ -313,7 +313,7 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (named && entity_table[named].kind == entity::Kind::None &&
+    if (named && entity_table[named].kind == Entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
         return named;
@@ -450,8 +450,8 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
-    const struct type &of = type_table[entity_table[named].type.unqualified()];
-    if (of.kind != type::Kind::TemplateParameter)
+    const struct Type &of = type_table[entity_table[named].type.unqualified()];
+    if (of.kind != Type::Kind::TemplateParameter)
         return 0;
     return expression_node_make(tag, entity_table[of.entity].value, 0, 0);
 }
@@ -506,9 +506,9 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
            non-type parameter's, [temp.over.link]/6) */
         if (x.entity && entity_table[x.entity].template_record &&
             !entity_table[x.entity].held_by_template) {
-            const struct type &of =
+            const struct Type &of =
                 type_table[entity_table[x.entity].type.unqualified()];
-            if (of.kind == type::Kind::TemplateParameter)
+            if (of.kind == Type::Kind::TemplateParameter)
                 return expression_node_make(
                     TagTypeParameter, entity_table[of.entity].value, 0, 0);
         }
@@ -550,15 +550,15 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     /* [dcl.array]/4: "U is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
        array of unknown bound, or cv void." */
-    const struct type element = type_table[type.unqualified()];
+    const struct Type element = type_table[type.unqualified()];
     const char *rule = "the array element type shall not be a reference "
                        "type, a function type, an array of unknown bound, or "
                        "cv void";
-    if (element.kind == type::Kind::LvalueReference ||
-        element.kind == type::Kind::RvalueReference ||
-        element.kind == type::Kind::Function ||
-        (element.kind == type::Kind::Array && !element.bound_known) ||
-        (element.kind == type::Kind::Fundamental &&
+    if (element.kind == Type::Kind::LvalueReference ||
+        element.kind == Type::Kind::RvalueReference ||
+        element.kind == Type::Kind::Function ||
+        (element.kind == Type::Kind::Array && !element.bound_known) ||
+        (element.kind == Type::Kind::Fundamental &&
          element.fundamental == FundamentalType::void_))
         return ill_formed(at, rule, "dcl.array");
     /* an array of an abstract class: ill-formed before C++20 (C++17's
@@ -592,7 +592,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            gives T std::size_t, [temp.deduct.type]/20) */
         if (!is_integral(entity_table[named].type) &&
             type_table[entity_table[named].type.unqualified()].kind !=
-                type::Kind::TemplateParameter)
+                Type::Kind::TemplateParameter)
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
@@ -633,14 +633,14 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     promote_enumeration(m);
     /* [expr.const]/8: a class object is contextually implicitly converted
        to an integral or unscoped enumeration type */
-    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
+    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
         VTRY_SET(r, switch_class_condition(at, m, false));
         promote_enumeration(m);
     }
-    const struct type of_bound = type_table[m.type.unqualified()];
-    if (of_bound.kind == type::Kind::Enumeration ||
-        of_bound.kind == type::Kind::ClassType ||
-        of_bound.kind == type::Kind::None)
+    const struct Type of_bound = type_table[m.type.unqualified()];
+    if (of_bound.kind == Type::Kind::Enumeration ||
+        of_bound.kind == Type::Kind::ClassType ||
+        of_bound.kind == Type::Kind::None)
         return not_supported_because(
             at, "expr.const", "an array bound of enumeration or class type");
     if (!is_integral(m.type))
@@ -652,7 +652,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        (C99's, clang's extension), or one clang folds */
     bool constant = false;
     VTRY_SET(r, integral_constant_expression(at, m, constant));
-    constness fold = constness::Unknown;
+    Constness fold = Constness::Unknown;
     /* [ext:clang_vla] one that reads nothing clang folds where no array may
        be variable, "variable length array folded to constant array as an
        extension"; an automatic variable's stays variable unless an
@@ -660,7 +660,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     if (!constant && m.node && !depends_on_run_time_state(m.node)) {
         ConstantValue folded;
         fold = fold_constant(m.node, folded);
-        if (fold == constness::Constant &&
+        if (fold == Constness::Constant &&
             (!run_time_allowed || initialized_array)) {
             evaluated_meaning(m, folded);
             constant = true;
@@ -686,19 +686,19 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
             read && semantics[read].kind == SemanticNode::Kind::entity &&
             semantics[read].a &&
             entity_table[semantics[read].entity_a()].kind ==
-                entity::Kind::Variable &&
+                Entity::Kind::Variable &&
             entity_table[semantics[read].entity_a()].automatic &&
             !entity_table[semantics[read].entity_a()].constexpr_;
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||
-             automatic_read || fold == constness::NotConstant))
+             automatic_read || fold == Constness::NotConstant))
             return ill_formed(at,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
                               "dcl.array");
         if (!run_time_allowed || !m.node ||
-            (!depends_on_run_time_state(m.node) && fold != constness::Constant))
+            (!depends_on_run_time_state(m.node) && fold != Constness::Constant))
             return not_supported_because(
                 at, "expr.const",
                 "a non-constant array bound where none may be variable");
@@ -766,8 +766,8 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
             const SemanticNode &read = semantics[x.a];
             if (read.kind != SemanticNode::Kind::entity || !read.a)
                 return true;
-            const entity &v = entity_table[read.entity_a()];
-            return v.kind != entity::Kind::Variable || v.automatic ||
+            const Entity &v = entity_table[read.entity_a()];
+            return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
@@ -804,7 +804,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     SyntaxRef declaration, QualifiedType type, bool permitted, bool initialized,
     bool typedef_)
 {
-    type::Kind outer = type_table[type.unqualified()].kind;
+    Type::Kind outer = type_table[type.unqualified()].kind;
     /* [impl.clang] "variably-modified type cannot be used in a constexpr
        function", for a typedef */
     if (typedef_ && function_state.active && function_state.function &&
@@ -813,7 +813,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
                           "a variably modified type is not used in a "
                           "constexpr function",
                           "ext.clang");
-    if (permitted && (typedef_ || outer == type::Kind::Pointer))
+    if (permitted && (typedef_ || outer == Type::Kind::Pointer))
         return AnalysisResult::WellFormed;
     if (!permitted || !variable_length_array(type))
         return not_supported_because(
@@ -966,7 +966,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                 uint32_t name = tokens.identifier(c.token());
                 EntityIndex found = entity_table.find(current_scope, name);
                 if (!found) {
-                    EntityIndex e = entity_table.make(entity::Kind::None, name,
+                    EntityIndex e = entity_table.make(Entity::Kind::None, name,
                                                       current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
@@ -1433,7 +1433,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                            SyntaxKind::unnamed_namespace_definition,
                            SyntaxKind::nested_namespace_definition);
         if (found && defines_namespace &&
-            entity_table[found].kind == entity::Kind::NamespaceEntity &&
+            entity_table[found].kind == Entity::Kind::NamespaceEntity &&
             entity_table[found].name == name &&
             entity_table[found].enclosing == current_scope) {
             /* a namespace-definition that was not analysed: the
@@ -1444,17 +1444,17 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         }
         if (found &&
             (entity_table.bound_by_using(current_scope, name) ||
-             entity_table[found].kind == entity::Kind::NamespaceEntity)) {
+             entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
             EntityIndex e =
-                entity_table.make(entity::Kind::None, name, current_scope);
+                entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table.bind(current_scope, name, e);
             continue;
         }
         if (found &&
-            (entity_table[found].kind == entity::Kind::ClassType ||
-             entity_table[found].kind == entity::Kind::Enumeration) &&
+            (entity_table[found].kind == Entity::Kind::ClassType ||
+             entity_table[found].kind == Entity::Kind::Enumeration) &&
             declared_by(found, declaration)) {
             /* a declarator-id never names the class or enumeration its
                declaration's specifier defines (typedef struct S {...} S
@@ -1463,7 +1463,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                elaborated-type-specifier would find, behind it
                ([basic.scope.hiding]/2) */
             EntityIndex e =
-                entity_table.make(entity::Kind::None, name, current_scope);
+                entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table[e].held_by_template = by_template;
             note_held(e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
@@ -1477,8 +1477,8 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                what the name denotes is not known from here on */
             if (!declared_by(found, declaration) &&
                 !(hold_ill_formed &&
-                  entity_table[found].kind == entity::Kind::Function)) {
-                entity_table[found].kind = entity::Kind::None;
+                  entity_table[found].kind == Entity::Kind::Function)) {
+                entity_table[found].kind = Entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
                 note_held(found);
@@ -1492,7 +1492,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             continue;
         }
         EntityIndex e =
-            entity_table.make(entity::Kind::None, name, current_scope);
+            entity_table.make(Entity::Kind::None, name, current_scope);
         entity_table[e].held_by_template = by_template;
         note_held(e);
         entity_table.bind(current_scope, name, e);
@@ -1558,8 +1558,8 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
         return AnalysisResult::WellFormed;
     }
     require_complete(scope.entity);
-    const entity &c = entity_table[scope.entity];
-    if (c.kind != entity::Kind::ClassType || !c.details().size)
+    const Entity &c = entity_table[scope.entity];
+    if (c.kind != Entity::Kind::ClassType || !c.details().size)
         return not_supported_because(
             nested, "basic.lookup.qual",
             "a declarator qualified by an incomplete or non-class type");
@@ -1868,7 +1868,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             current_scope = scope_before;
         else if (m.qualifier)
             current_scope = m.qualifier;
-        else if (entity_table[scope_before].kind == entity::Kind::BlockScope &&
+        else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
             current_scope = scope_before;
@@ -2022,14 +2022,14 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
 void SemanticAnalysis::implicitly_non_throwing(DeclaratorMeaning &m,
                                                QualifiedType &type)
 {
-    const struct type &f = type_table[type.unqualified()];
+    const struct Type &f = type_table[type.unqualified()];
     bool deallocation = m.allocation == AllocationFunction::Delete ||
                         m.allocation == AllocationFunction::DeleteArray;
-    if (f.kind == type::Kind::Function &&
+    if (f.kind == Type::Kind::Function &&
         m.exceptions.allows == ExceptionSpecification::Allowance::Implicit &&
         (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::Nothrow)))
         m.exceptions.allows = ExceptionSpecification::Allowance::None;
-    if (f.kind == type::Kind::Function && !f.non_throwing &&
+    if (f.kind == Type::Kind::Function && !f.non_throwing &&
         !m.exceptions.written && (deallocation || m.destructor) &&
         tokens.files.behavior.has(
             LanguageFeature::exception_specification_in_type)) {

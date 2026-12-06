@@ -709,7 +709,7 @@ class CLowering
         }
         return 0;
     }
-    const struct type &record(QualifiedType t) const
+    const struct Type &record(QualifiedType t) const
     {
         return analysis.type_table[t.unqualified()];
     }
@@ -1188,7 +1188,7 @@ class CLowering
     /* whether an object of type t has a pointer to data member in it,
        whose null value is not all zero bits */
     bool holds_data_member_pointer(QualifiedType t) const;
-    bool static_zero_initialization(const entity &x, uint32_t s, TokenIndex at);
+    bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
     void address_taken(uint32_t lvalue);
 
     /* statements */

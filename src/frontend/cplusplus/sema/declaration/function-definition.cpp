@@ -279,7 +279,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        reported as ill-formed uses (a mem-initializer-id, a private member)
        for what is only the class not analysed */
     if (entity_table[f].nonstatic_member &&
-        entity_table[entity_table[f].enclosing].kind == entity::Kind::None)
+        entity_table[entity_table[f].enclosing].kind == Entity::Kind::None)
         return not_supported_because(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
@@ -341,7 +341,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             parameters, 0,
             QualifiedType::make(type_table.pointer_to(object), cv_none));
         entity_table[t].argument_bound =
-            entity_table[c].kind == entity::Kind::ClassType &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[c].instantiation;
         parameter_entities.append(t.index());
         function_state.this_entity = t;
@@ -404,9 +404,9 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
     if (ctor_init ||
-        entity_table[f].special == entity::SpecialMember::Constructor)
+        entity_table[f].special == Entity::SpecialMember::Constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (entity_table[f].special == entity::SpecialMember::Destructor &&
+    else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::compound_statement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
@@ -438,7 +438,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
-                                         entity::SpecialMember::Constructor);
+                                         Entity::SpecialMember::Constructor);
         result = worse(result, function_handlers(handlers, handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
@@ -451,7 +451,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     result = finish_return_deduction(definition, result, returns);
     uint32_t destructions = 0;
-    if (entity_table[f].special == entity::SpecialMember::Destructor) {
+    if (entity_table[f].special == Entity::SpecialMember::Destructor) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
            inaccessible or deleted destructor makes the definition
@@ -462,7 +462,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         if (!entity_table[owner].union_)
             subobject_classes(owner, subobjects);
         for (EntityIndex sub : subobjects)
-            if (entity_table[sub].kind == entity::Kind::ClassType &&
+            if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(owner, sub))) {
                 result = worse(
@@ -502,12 +502,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
             by_value.append(declared[i]);
         for (QualifiedType t : by_value)
-            if (type_table[t.unqualified()].kind == type::Kind::ClassType)
+            if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
                 require_complete(t);
     }
     /* a body analysed in part has a tree the evaluator cannot run */
     if (result != AnalysisResult::WellFormed)
-        semantics[body].evaluation = constness::NotConstant;
+        semantics[body].evaluation = Constness::NotConstant;
     /* [dcl.constexpr]/7: "If the instantiated template specialization of
        a constexpr function template ... would fail to satisfy the
        requirements for a constexpr function, that specialization is still
@@ -521,7 +521,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        "no argument values" on it either */
     bool instantiated_member = false;
     for (EntityIndex c = entity_table[f].enclosing;
-         c && entity_table[c].kind == entity::Kind::ClassType;
+         c && entity_table[c].kind == Entity::Kind::ClassType;
          c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
             instantiated_member = true;
@@ -532,21 +532,21 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         bool literal = true;
         if (!b.has(LanguageFeature::constexpr_without_constant_result)) {
-            if (literal_type(returns) == constness::NotConstant)
+            if (literal_type(returns) == Constness::NotConstant)
                 literal = false;
             TypeIndex ft = entity_table[f].type.unqualified();
             CheckedSpan<const QualifiedType> parameters3 =
                 type_table.parameters(ft);
             for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
-                if (literal_type(parameters3[i]) == constness::NotConstant)
+                if (literal_type(parameters3[i]) == Constness::NotConstant)
                     literal = false;
         }
         if (!literal)
-            semantics[body].evaluation = constness::NotConstant;
+            semantics[body].evaluation = Constness::NotConstant;
     }
     if (result == AnalysisResult::WellFormed && entity_table[f].constexpr_ &&
         !specialization &&
-        entity_table[f].special == entity::SpecialMember::None) {
+        entity_table[f].special == Entity::SpecialMember::None) {
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         ConstexprBody found;
         walk_constexpr_body(semantics, block, found);
@@ -590,7 +590,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            definition of a variable of non-literal type" (P2448R2,
            P2242R3) */
         if (!b.has(LanguageFeature::constexpr_without_constant_result)) {
-            if (literal_type(returns) == constness::NotConstant)
+            if (literal_type(returns) == Constness::NotConstant)
                 result = worse(result, ill_formed_at_token(
                                            first_token(compound),
                                            "until C++23 the return type of a "
@@ -601,7 +601,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             CheckedSpan<const QualifiedType> parameters2 =
                 type_table.parameters(ft);
             for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
-                if (literal_type(parameters2[i]) == constness::NotConstant)
+                if (literal_type(parameters2[i]) == Constness::NotConstant)
                     result = worse(
                         result,
                         ill_formed_at_token(first_token(compound),
@@ -643,7 +643,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         else if (!b.has(LanguageFeature::constexpr_without_constant_result) &&
                  !in_system_header(first_token(compound)) &&
                  !defaulted_comparison && !instantiated_member &&
-                 potential_constant(body) == constness::NotConstant)
+                 potential_constant(body) == Constness::NotConstant)
             result = worse(
                 result,
                 extension_used(DiagnosticId::sema_constexpr_never_constant,
@@ -716,8 +716,8 @@ TokenIndex SemanticAnalysis::non_literal_variable(uint32_t block)
     ConstexprBody found;
     walk_constexpr_body(semantics, block, found);
     for (uint32_t v : found.variables) {
-        const entity &e = entity_table[semantics[v].entity_a()];
-        if (e.automatic && literal_type(e.type) == constness::NotConstant)
+        const Entity &e = entity_table[semantics[v].entity_a()];
+        if (e.automatic && literal_type(e.type) == Constness::NotConstant)
             return semantics[v].at;
     }
     return {};
@@ -760,7 +760,7 @@ EntityIndex SemanticAnalysis::make_automatic_variable(EntityIndex scope,
                                                       uint32_t name,
                                                       QualifiedType type)
 {
-    EntityIndex v = entity_table.make(entity::Kind::Variable, name, scope);
+    EntityIndex v = entity_table.make(Entity::Kind::Variable, name, scope);
     entity_table[v].type = type;
     entity_table[v].defined = true;
     entity_table[v].automatic = true;

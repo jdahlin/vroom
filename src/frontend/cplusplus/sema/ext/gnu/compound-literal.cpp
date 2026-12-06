@@ -42,7 +42,7 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     m = ExpressionMeaning();
     m.type = to;
     m.category = ValueCategory::Lvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
     m.node = expression_node(SemanticNode::Kind::compound_literal, m,
                              n.first_token(), result.node);

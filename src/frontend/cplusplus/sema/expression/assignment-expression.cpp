@@ -48,9 +48,9 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
         if (op != PreprocessingOpOrPunc::EQUAL &&
-            type_table[left.type.unqualified()].kind == type::Kind::ClassType)
+            type_table[left.type.unqualified()].kind == Type::Kind::ClassType)
             return braced_assignment(n, op, left, m);
-        if (type_table[left.type.unqualified()].kind == type::Kind::ClassType) {
+        if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType) {
             /* [expr.ass]/8: x = {...} means x.operator=({...}) of a class:
                its operator= functions take the list, the left operand's
                own type only when they are its copy or move assignment
@@ -161,15 +161,15 @@ AnalysisResult SemanticAnalysis::assignment_of(
     QualifiedType assigned_type = left.type;
     if (TypeIndex value = atomic_value_type(left.type))
         assigned_type = QualifiedType::make(value, left.type.cv());
-    const struct type record = type_table[assigned_type.unqualified()];
-    if (record.kind == type::Kind::ClassType)
+    const struct Type record = type_table[assigned_type.unqualified()];
+    if (record.kind == Type::Kind::ClassType)
         return class_assignment(n, op, left, right, m);
-    if (record.kind != type::Kind::Fundamental &&
-        record.kind != type::Kind::Pointer &&
-        !(record.kind == type::Kind::PointerToMember &&
+    if (record.kind != Type::Kind::Fundamental &&
+        record.kind != Type::Kind::Pointer &&
+        !(record.kind == Type::Kind::PointerToMember &&
           op == PreprocessingOpOrPunc::EQUAL) &&
         !is_vector_kind(record.kind) &&
-        !(record.kind == type::Kind::Enumeration &&
+        !(record.kind == Type::Kind::Enumeration &&
           enumeration_of(assigned_type)))
         return not_supported_because(
             n, "expr.ass",
@@ -184,7 +184,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     QualifiedType target =
         QualifiedType::make(assigned_type.unqualified(), cv_none);
     if (op == PreprocessingOpOrPunc::EQUAL &&
-        type_table[right.type.unqualified()].kind == type::Kind::ClassType) {
+        type_table[right.type.unqualified()].kind == Type::Kind::ClassType) {
         VTRY(conversion,
              conversion_function_call(n, right, target, false).result());
     }
@@ -210,7 +210,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
                         arithmetic_op == PreprocessingOpOrPunc::MINUS;
         /* [expr.ass]/6: "E1 shall have arithmetic type": an enumeration
            has none */
-        if (record.kind == type::Kind::Enumeration)
+        if (record.kind == Type::Kind::Enumeration)
             return ill_formed(n,
                               "in all cases other than += and -=, E1 shall "
                               "have arithmetic type",
@@ -260,7 +260,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     }
     uint32_t assigned = left.node;
     m = left;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
     m.node = expression_node(SemanticNode::Kind::assignment, m, at, assigned,
@@ -295,7 +295,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "a class",
                           "over.match.oper");
     EntityIndex c = type_table[left.type.unqualified()].entity;
-    if (entity_table[c].kind != entity::Kind::ClassType)
+    if (entity_table[c].kind != Entity::Kind::ClassType)
         return not_supported_because(
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
@@ -425,7 +425,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
             for (EntityIndex o : overloads_of(declared.entity))
-                if (entity_table[o].kind == entity::Kind::Function &&
+                if (entity_table[o].kind == Entity::Kind::Function &&
                     !entity_table[o].constraint_unsatisfied &&
                     !entity_table[o].trivial_assignment &&
                     !entity_table[o].deleted && copy_assignment_operator(o, c))
@@ -468,11 +468,11 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
         address.type =
             QualifiedType::make(type_table.pointer_to(left.type), cv_none);
         address.category = ValueCategory::Prvalue;
-        address.evaluation = constness::NotConstant;
+        address.evaluation = Constness::NotConstant;
         address.node = expression_node(SemanticNode::Kind::address, address,
                                        n.first_token(), left.node);
         left.category = ValueCategory::Lvalue;
-        left.evaluation = constness::NotConstant;
+        left.evaluation = Constness::NotConstant;
         left.node = expression_node(SemanticNode::Kind::indirection, left,
                                     n.first_token(), address.node);
     }
@@ -485,7 +485,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     VTRY(r, operand_value(n, right));
     uint32_t assigned = left.node;
     m = left;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
     m.node = expression_node(SemanticNode::Kind::assignment, m, n.first_token(),

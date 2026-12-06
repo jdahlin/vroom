@@ -25,7 +25,7 @@ namespace cplusplus
 bool SemanticAnalysis::trivial_defaulted_default_constructor(
     EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
     for (EntityIndex k : constructors_of(x))
@@ -42,7 +42,7 @@ bool SemanticAnalysis::trivial_defaulted_default_constructor(
 bool SemanticAnalysis::defaulted_default_constructor_is_the_one(
     EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
     for (EntityIndex k : constructors_of(x)) {
@@ -73,7 +73,7 @@ bool SemanticAnalysis::defaulted_default_constructor_is_the_one(
 bool SemanticAnalysis::trivial_default_constructor(EntityIndex c,
                                                    bool &known) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     /* (3.1) */
     if (x.details().dynamic || x.details().virtual_base_count)
         return false;
@@ -87,7 +87,7 @@ bool SemanticAnalysis::trivial_default_constructor(EntityIndex c,
             (entity_table[k].constraint_unsatisfied &&
              x.defaulted_default_constructor))
             continue;
-        const struct type &f = type_table[entity_table[k].type.unqualified()];
+        const struct Type &f = type_table[entity_table[k].type.unqualified()];
         /* [ext:clang_type_traits] X() = delete is not user-provided
            ([dcl.fct.def.default]/5): clang counts it trivial, and the
            class has a default constructor beside other constructors */
@@ -155,7 +155,7 @@ bool SemanticAnalysis::trivial_default_constructor(EntityIndex c,
  */
 bool SemanticAnalysis::trivial_copy_constructor(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     /* (11.1): a virtual base makes the class dynamic too */
     if (x.details().dynamic)
         return false;
@@ -179,7 +179,7 @@ SemanticAnalysis::select_copy_constructor(EntityIndex c, bool rvalue,
                                           bool source_const) const
 {
     CopySelection selected;
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     /* X(X&) = default, trivial, is no entity: not told apart here */
     if (x.details().constructor_template || x.details().constructor_templates ||
         x.defaulted_nonconst_copy_constructor) {
@@ -189,11 +189,11 @@ SemanticAnalysis::select_copy_constructor(EntityIndex c, bool rvalue,
     for (EntityIndex k : constructors_of(x)) {
         if (!copy_or_move_constructor(c, k))
             continue;
-        const struct type &p =
+        const struct Type &p =
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        bool is_rvalue = p.kind == type::Kind::RvalueReference;
+        bool is_rvalue = p.kind == Type::Kind::RvalueReference;
         Qualifiers cv = p.operand.cv() & (cv_const | cv_volatile);
         /* [dcl.init.ref]/5: the reference is at least as cv-qualified */
         if (source_const && !cv.has(cv_const))
@@ -237,7 +237,7 @@ bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
                                              bool source_const,
                                              bool &known) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.details().dynamic)
         return false;
     /* [over.ics.rank]/3.2.6: from a non-const lvalue a constructor
@@ -283,7 +283,7 @@ bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
     for (EntityIndex member : members_of(x)) {
-        if (entity_table[member].kind == entity::Kind::Function &&
+        if (entity_table[member].kind == Entity::Kind::Function &&
             !entity_table[member].implicit &&
             move_assignment_operator(member, c))
             user_move_assignment = true;
@@ -321,7 +321,7 @@ bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
             return false;
     }
     for (EntityIndex base_index : bases_of(x)) {
-        const entity &b = entity_table[base_index];
+        const Entity &b = entity_table[base_index];
         if (b.virtual_base)
             continue;
         EntityIndex k = type_table[b.type.unqualified()].entity;
@@ -329,7 +329,7 @@ bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
             return false;
     }
     for (EntityIndex member_index : members_of(x)) {
-        const entity &m = entity_table[member_index];
+        const Entity &m = entity_table[member_index];
         if (m.base_subobject)
             continue;
         EntityIndex k = element_class(m.type);
@@ -359,7 +359,7 @@ bool SemanticAnalysis::copies_bytes(EntityIndex c) const
  */
 bool SemanticAnalysis::copy_copies_bytes(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.details().dynamic || copy_constructor_deleted_by_move(c))
         return false;
     for (EntityIndex k : constructors_of(x)) {
@@ -371,7 +371,7 @@ bool SemanticAnalysis::copy_copies_bytes(EntityIndex c) const
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()]
-                .kind == type::Kind::RvalueReference;
+                .kind == Type::Kind::RvalueReference;
         if (!move || !x.defaulted_copy_constructor)
             return false;
     }
@@ -424,11 +424,11 @@ bool SemanticAnalysis::trivial_class(EntityIndex c) const
  */
 bool SemanticAnalysis::trivial_special_members(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     for (EntityIndex k : constructors_of(x)) {
         if (entity_table[k].implicit)
             continue;
-        const struct type &f = type_table[entity_table[k].type.unqualified()];
+        const struct Type &f = type_table[entity_table[k].type.unqualified()];
         /* [ext:clang_type_traits] X() = delete is trivial for clang */
         if (entity_table[k].deleted && !f.parameter_count)
             continue;

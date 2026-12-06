@@ -113,7 +113,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity::Kind::TemplateEntity)
+            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
@@ -217,7 +217,7 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
     for (uint32_t i = 0; i < c.parameter_count; i++)
         if (template_parameter_is_pack(c.first_parameter + i) ||
             entity_table[template_parameter_entities[c.first_parameter + i]]
-                    .kind == entity::Kind::TemplateEntity)
+                    .kind == Entity::Kind::TemplateEntity)
             return;
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
@@ -272,7 +272,7 @@ void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
                     AnalysisResult::WellFormed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
-                EntityIndex td = entity_table.make(entity::Kind::TypedefName,
+                EntityIndex td = entity_table.make(Entity::Kind::TypedefName,
                                                    td_name, scope);
                 entity_table[td].type = ds.type;
                 entity_table[td].defined = true;
@@ -348,7 +348,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     for (uint32_t i = 0; i < c.parameter_count; i++) {
         EntityIndex pe = template_parameter_entities[first + i];
         TemplateArgument a;
-        if (entity_table[pe].kind == entity::Kind::TypedefName) {
+        if (entity_table[pe].kind == Entity::Kind::TypedefName) {
             a.kind = TemplateArgument::KindT::Type;
             a.type = entity_table[pe].type;
         } else {
@@ -372,7 +372,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity::Kind::TemplateEntity)
+            if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
@@ -477,11 +477,11 @@ bool SemanticAnalysis::guide_parameter_names_no_member(
             if (entity_table[p].name != tokens.identifier(t + 1) ||
                 arguments[i].kind != TemplateArgument::KindT::Type)
                 continue;
-            const struct type &a = type_table[arguments[i].type.unqualified()];
-            if (a.kind == type::Kind::Fundamental ||
-                a.kind == type::Kind::Pointer)
+            const struct Type &a = type_table[arguments[i].type.unqualified()];
+            if (a.kind == Type::Kind::Fundamental ||
+                a.kind == Type::Kind::Pointer)
                 return true;
-            if (a.kind != type::Kind::ClassType ||
+            if (a.kind != Type::Kind::ClassType ||
                 !entity_table[a.entity].defined)
                 continue;
             LookupResult found = lookup_qualified(

@@ -205,7 +205,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                              d.parameter_count, true));
         for (uint32_t i = 0; i < d.parameter_count; i++)
             if (entity_table[template_parameter_entities[first + i]].kind !=
-                entity::Kind::TemplateEntity)
+                Entity::Kind::TemplateEntity)
                 entity_table[template_parameter_entities[first + i]]
                     .template_record = declared;
         FunctionTemplate &record = function_templates[declared];
@@ -248,7 +248,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     EntityIndex held = entity_table.find(outer, name);
     if (held) {
         record.unusable = true;
-        entity_table[held].kind = entity::Kind::None;
+        entity_table[held].kind = Entity::Kind::None;
         note_held(held);
         entity_table[held].held_by_template = true;
         for (FunctionTemplate &other : function_templates)
@@ -389,7 +389,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                names no member yet, and the partial specializations and the
                definition carry their own attributes ([temp.class.spec]/1),
                which class_specifier reads; nothing is generated here */
-            gnu_attributes gnu;
+            GnuAttributeSet gnu;
             bool only_gnu = true;
             if (seq.is(SyntaxKind::gnu_attribute_specifier)) {
                 VTRY(g, gnu_attribute_specifier(seq, gnu));
@@ -438,7 +438,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         TemplateRef ct = class_template_of(held);
         /* a name a declaration not analysed holds (a class template whose
            definition was refused): nothing is known to differ */
-        if (!ct && entity_table[held].kind == entity::Kind::None) {
+        if (!ct && entity_table[held].kind == Entity::Kind::None) {
             AnalysisResult refused = not_supported_because(
                 n, "temp.class",
                 "a class template declaration of a name a declaration not "

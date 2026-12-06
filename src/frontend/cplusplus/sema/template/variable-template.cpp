@@ -102,8 +102,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         s.extern_ || s.declares_enumeration ||
         (s.gnu_flags.without(GnuFlag::DefaultVisibility)) || s.aligned ||
         m.operator_function || m.literal_operator ||
-        type_table[type.unqualified()].kind == type::Kind::Function ||
-        type_table[type.unqualified()].kind == type::Kind::None)
+        type_table[type.unqualified()].kind == Type::Kind::Function ||
+        type_table[type.unqualified()].kind == Type::Kind::None)
         return not_supported_because(n, "temp.pre",
                                      "a variable template declaration with "
                                      "specifiers or a type not handled");
@@ -119,7 +119,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     /* [temp.mem]/1: out-of-class definition of a static data member template */
     if (m.qualifier) {
         if (!has_init ||
-            entity_table[m.qualifier].kind != entity::Kind::ClassType)
+            entity_table[m.qualifier].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
                                          "than a static member definition");
@@ -206,7 +206,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         EntityIndex of = 0;
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
-        if (of && entity_table[of].kind == entity::Kind::ClassType) {
+        if (of && entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
@@ -295,7 +295,7 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
     if (pattern) {
         definition = function_templates[TemplateRef::from_number(pattern)];
         EntityIndex bound = entity_table.make(
-            entity::Kind::BlockScope, 0, entity_table[ft.entity].enclosing);
+            Entity::Kind::BlockScope, 0, entity_table[ft.entity].enclosing);
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(
                 bound,

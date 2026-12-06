@@ -860,13 +860,13 @@ void SemanticAnalysis::value_parameter_names(
         if (template_parameter_is_pack(first_parameter + i))
             continue;
         EntityIndex p = template_parameter_entities[first_parameter + i];
-        if (!p || entity_table[p].kind != entity::Kind::None)
+        if (!p || entity_table[p].kind != Entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
-        case type::Kind::Fundamental:
-        case type::Kind::Pointer:
-        case type::Kind::Enumeration:
-        case type::Kind::PointerToMember:
+        case Type::Kind::Fundamental:
+        case Type::Kind::Pointer:
+        case Type::Kind::Enumeration:
+        case Type::Kind::PointerToMember:
             value_parameters.append(entity_table[p].name);
             break;
         default:

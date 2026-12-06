@@ -13,14 +13,14 @@ void CLowering::debug_scope(EntityIndex e, common::Buffer *out) const
 {
     EntityIndex around = analysis.entity_table[e].enclosing;
     while (around &&
-           analysis.entity_table[around].kind != entity::Kind::NamespaceEntity)
+           analysis.entity_table[around].kind != Entity::Kind::NamespaceEntity)
         around = analysis.entity_table[around].enclosing;
     if (!around)
         return;
     debug_scope(around, out);
     if (out->n)
         common::buffer_string_append(out, "::");
-    const entity &x = analysis.entity_table[around];
+    const Entity &x = analysis.entity_table[around];
     if (!x.name) {
         common::buffer_string_append(out, "?");
         return;
@@ -34,9 +34,9 @@ void CLowering::debug_scope(EntityIndex e, common::Buffer *out) const
    it, its identifier and, a specialization's, its template arguments */
 void CLowering::debug_class_name(EntityIndex e, common::Buffer *out)
 {
-    const entity x = analysis.entity_table[e];
+    const Entity x = analysis.entity_table[e];
     if (x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity::Kind::ClassType) {
+        analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
     }
@@ -82,8 +82,8 @@ void CLowering::debug_value_name(QualifiedType t, uint64_t value,
                                  common::Buffer *out) const
 {
     std::array<char, 24> text;
-    const struct type &r = record(t);
-    if (r.kind == type::Kind::Fundamental &&
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::Fundamental &&
         r.fundamental == FundamentalType::bool_) {
         const char *word = "false";
         if (value)
@@ -99,17 +99,17 @@ void CLowering::debug_value_name(QualifiedType t, uint64_t value,
 void CLowering::debug_type_name(QualifiedType t, common::Buffer *out)
 {
     /* (a copy: naming an argument may make types, which moves the table) */
-    const struct type r = record(t);
+    const struct Type r = record(t);
     if (t.cv().has(cv_const))
         common::buffer_string_append(out, "const ");
     if (t.cv().has(cv_volatile))
         common::buffer_string_append(out, "volatile ");
     switch (r.kind) {
-    case type::Kind::Fundamental:
+    case Type::Kind::Fundamental:
         common::buffer_string_append(out, fundamental_type_name(r.fundamental));
         break;
-    case type::Kind::ClassType:
-    case type::Kind::Enumeration: {
+    case Type::Kind::ClassType:
+    case Type::Kind::Enumeration: {
         OwnedBuffer scope;
         debug_scope(r.entity, scope.get());
         if (scope.size()) {
@@ -119,15 +119,15 @@ void CLowering::debug_type_name(QualifiedType t, common::Buffer *out)
         debug_class_name(r.entity, out);
         break;
     }
-    case type::Kind::Pointer:
+    case Type::Kind::Pointer:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " *");
         break;
-    case type::Kind::LvalueReference:
+    case Type::Kind::LvalueReference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &");
         break;
-    case type::Kind::RvalueReference:
+    case Type::Kind::RvalueReference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &&");
         break;
@@ -147,9 +147,9 @@ void CLowering::gather_enumerators()
     /* (backwards, so that each chain is in order) */
     for (auto i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
-        const entity &y = analysis.entity_table[EntityIndex(i)];
-        if (y.kind != entity::Kind::Enumerator ||
-            record(y.type).kind != type::Kind::Enumeration)
+        const Entity &y = analysis.entity_table[EntityIndex(i)];
+        if (y.kind != Entity::Kind::Enumerator ||
+            record(y.type).kind != Type::Kind::Enumeration)
             continue;
         EntityIndex of = record(y.type).entity;
         next_enumerator[EntityIndex(i)] = first_enumerator[of];
@@ -169,7 +169,7 @@ cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
     gather_enumerators();
     OwnedArray<uint32_t> enumerators;
     for (EntityIndex i = first_enumerator[e]; i; i = next_enumerator[i]) {
-        const entity &y = analysis.entity_table[i];
+        const Entity &y = analysis.entity_table[i];
         size_t length = 0;
         const char *text = analysis.identifier_text(y.name, &length);
         enumerators.append(cc::ast_builder_debug_enumerator(
@@ -192,24 +192,24 @@ cc::AstQualifiedType CLowering::debug_type(QualifiedType t, TokenIndex at)
 {
     if (!cc::ast_builder_debugging(c))
         return 0;
-    const struct type r = record(t);
+    const struct Type r = record(t);
     cc::AstQualifiedType made = 0;
     switch (r.kind) {
-    case type::Kind::Enumeration: {
+    case Type::Kind::Enumeration: {
         auto enumeration = analysis.enumeration_of(t);
         if (!enumeration)
             return 0;
         made = debug_enum_type(enumeration.value(), at);
         break;
     }
-    case type::Kind::Pointer:
-    case type::Kind::LvalueReference:
-    case type::Kind::RvalueReference:
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_pointer(c, made);
         break;
-    case type::Kind::Array:
+    case Type::Kind::Array:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_array(c, made, r.bound, r.bound_known);
@@ -230,10 +230,10 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
 {
     if (!cc::ast_builder_debugging(c))
         return;
-    const entity x = analysis.entity_table[e];
+    const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
     for (EntityIndex base_index : analysis.bases_of(x)) {
-        const entity b = analysis.entity_table[base_index];
+        const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
         const DynamicClass *d = analysis.dynamic_of(e);

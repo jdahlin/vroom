@@ -61,7 +61,7 @@ EntityIndex SemanticAnalysis::make_data_member(EntityIndex c, uint32_t name,
 {
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(c);
-    EntityIndex e = entity_table.make(entity::Kind::Variable, name, c);
+    EntityIndex e = entity_table.make(Entity::Kind::Variable, name, c);
     entity_table[e].type = type;
     entity_table[e].nonstatic_member = true;
     entity_table[e].defined = true;
@@ -82,20 +82,20 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
                                               bool by_reference,
                                               QualifiedType &type)
 {
-    const struct type r = type_table[t.unqualified()];
+    const struct Type r = type_table[t.unqualified()];
     QualifiedType object = t;
-    if (r.kind == type::Kind::LvalueReference ||
-        r.kind == type::Kind::RvalueReference)
+    if (r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference)
         object = r.operand;
-    const struct type o = type_table[object.unqualified()];
-    if (o.kind == type::Kind::Function) {
+    const struct Type o = type_table[object.unqualified()];
+    if (o.kind == Type::Kind::Function) {
         /* /10: by copy or by reference, an lvalue reference to the
            function */
         type = reference_to(object, false);
         return AnalysisResult::WellFormed;
     }
     /* an array captured by copy is copied element by element (/15) */
-    if (o.kind == type::Kind::Array && !by_reference &&
+    if (o.kind == Type::Kind::Array && !by_reference &&
         (!o.bound_known || !size_of_type(object)))
         return not_supported_because(
             at, "expr.prim.lambda.capture",
@@ -180,9 +180,9 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(EntityIndex e,
             if (found)
                 t = entity_table[found.value().member].type;
             else {
-                type::Kind kind = type_table[t.unqualified()].kind;
-                if (kind == type::Kind::LvalueReference ||
-                    kind == type::Kind::RvalueReference)
+                Type::Kind kind = type_table[t.unqualified()].kind;
+                if (kind == Type::Kind::LvalueReference ||
+                    kind == Type::Kind::RvalueReference)
                     t = type_table[t.unqualified()].operand;
             }
             Qualifiers cv = t.cv();
@@ -335,7 +335,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         EntityIndex e = found.entity;
         if (found.ambiguous || found.unknown || !e ||
-            entity_table[e].kind == entity::Kind::None)
+            entity_table[e].kind == Entity::Kind::None)
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
@@ -365,13 +365,13 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
                                    "expr.prim.lambda.capture");
     CaptureRecord record;
     record.by_reference = by_reference;
-    const entity x = entity_table[e];
+    const Entity x = entity_table[e];
     /* a structured binding is a local entity too (C++20,
        [basic.pre]/7) */
-    bool binding = x.kind == entity::Kind::StructuredBinding &&
+    bool binding = x.kind == Entity::Kind::StructuredBinding &&
                    x.details().binding_object &&
                    entity_table[x.details().binding_object].automatic;
-    if (!binding && (x.kind != entity::Kind::Variable || !x.automatic))
+    if (!binding && (x.kind != Entity::Kind::Variable || !x.automatic))
         return ill_formed_at_token(name,
                                    "the identifier in a simple-capture "
                                    "shall find a local entity",
@@ -544,9 +544,9 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
         if (r != AnalysisResult::WellFormed)
             return r;
         QualifiedType member = type;
-        const struct type t = type_table[type.unqualified()];
-        if (t.kind == type::Kind::Function ||
-            (t.kind == type::Kind::Array && !by_reference) ||
+        const struct Type t = type_table[type.unqualified()];
+        if (t.kind == Type::Kind::Function ||
+            (t.kind == Type::Kind::Array && !by_reference) ||
             (!by_reference && !size_of_type(type) && !no_bytes_type(type)))
             return not_supported_because(n, "expr.prim.lambda.capture",
                                          "an init-capture of a function, array "
@@ -618,8 +618,8 @@ AnalysisResult SemanticAnalysis::bind_init_captures(EntityIndex scope)
 /* whether entity e is a variable of reference type */
 bool SemanticAnalysis::reference_entity(EntityIndex e) const
 {
-    type::Kind k = type_table[entity_table[e].type.unqualified()].kind;
-    return k == type::Kind::LvalueReference || k == type::Kind::RvalueReference;
+    Type::Kind k = type_table[entity_table[e].type.unqualified()].kind;
+    return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
 /*
@@ -638,11 +638,11 @@ AnalysisResult SemanticAnalysis::closure_member(TokenIndex t,
     VTRY(r, this_object(t, object, true));
     VTRY_SET(r, member_access(t, member, object));
     m = object;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     /* (a capture by reference designates the entity it captured, whose
        address the evaluator may compare against a null pointer) */
     if (entity_table[member].captures_object)
-        m.evaluation = constness::Unknown;
+        m.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
 }
 
@@ -693,12 +693,12 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
     /* a variable usable in constant expressions is odr-used unless its
        value is read (/4): decided when the body is analysed
        (resolve_pending_uses) */
-    const struct type &variable_type =
+    const struct Type &variable_type =
         type_table[entity_table[e].type.unqualified()];
-    if (entity_table[e].usable != constness::NotConstant && !forced_odr_use) {
-        if (entity_table[e].usable != constness::Constant ||
-            (variable_type.kind != type::Kind::Fundamental &&
-             variable_type.kind != type::Kind::Enumeration)) {
+    if (entity_table[e].usable != Constness::NotConstant && !forced_odr_use) {
+        if (entity_table[e].usable != Constness::Constant ||
+            (variable_type.kind != Type::Kind::Fundamental &&
+             variable_type.kind != Type::Kind::Enumeration)) {
             if (l.default_capture != CaptureDefault::None)
                 return capture_variable(l, t, e, m);
             /* (a pointer's or class object's reads, and a variable whose
@@ -732,7 +732,7 @@ bool SemanticAnalysis::local_reachable(EntityIndex owner) const
             if (lambdas[k].enclosing_function == owner)
                 return true;
         EntityIndex c = entity_table[f].enclosing;
-        while (c && entity_table[c].kind != entity::Kind::ClassType)
+        while (c && entity_table[c].kind != Entity::Kind::ClassType)
             c = entity_table[c].enclosing;
         EntityIndex outer = 0;
         for (const GenericClosure &g : generic_closures)
@@ -817,7 +817,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = constness::Constant;
+            semantics[u.node].evaluation = Constness::Constant;
             continue;
         }
         if (result != AnalysisResult::WellFormed)
@@ -865,7 +865,7 @@ AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(EntityIndex f)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = constness::Constant;
+            semantics[u.node].evaluation = Constness::Constant;
             continue;
         }
         if (result == AnalysisResult::WellFormed)
@@ -1020,8 +1020,8 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                     for (uint32_t i = 0; i < entity_table[pack].member_count;
                          i++) {
                         EntityIndex element = pack_elements[pack_first + i];
-                        const entity &y = entity_table[element];
-                        if (y.kind != entity::Kind::Variable || !y.automatic)
+                        const Entity &y = entity_table[element];
+                        if (y.kind != Entity::Kind::Variable || !y.automatic)
                             continue;
                         bool held = false;
                         for (size_t k = l.first_capture;
@@ -1046,13 +1046,13 @@ AnalysisResult SemanticAnalysis::implicit_captures(
             } else if (entity_table[e].nonstatic_member) {
                 names_this = true;
             } else {
-                const entity &x = entity_table[e];
+                const Entity &x = entity_table[e];
                 bool binding =
-                    x.kind == entity::Kind::StructuredBinding &&
+                    x.kind == Entity::Kind::StructuredBinding &&
                     x.details().binding_object &&
                     entity_table[x.details().binding_object].automatic;
                 if (!binding &&
-                    (x.kind != entity::Kind::Variable || !x.automatic))
+                    (x.kind != Entity::Kind::Variable || !x.automatic))
                     continue;
                 /* a variable whose type is not deduced yet is the one
                    this lambda initializes ([dcl.spec.auto]/10 makes any use
@@ -1061,7 +1061,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                    merge in the lambda auto merge = ...), which the body's
                    analysis sees */
                 if (type_table[x.type.unqualified()].kind ==
-                    type::Kind::Placeholder)
+                    Type::Kind::Placeholder)
                     continue;
                 bool captured = false;
                 for (size_t k = l.first_capture; k < lambda_captures.size();
@@ -1074,10 +1074,10 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 bool reachable = local_reachable(owner);
                 if (!reachable)
                     continue;
-                const struct type kind = type_table[x.type.unqualified()];
-                if (x.usable == constness::Constant &&
-                    (kind.kind == type::Kind::Fundamental ||
-                     kind.kind == type::Kind::Enumeration) &&
+                const struct Type kind = type_table[x.type.unqualified()];
+                if (x.usable == Constness::Constant &&
+                    (kind.kind == Type::Kind::Fundamental ||
+                     kind.kind == Type::Kind::Enumeration) &&
                     !odr_use_in_statement(t, first, end, parameters))
                     continue;
                 record.variable = e;
@@ -1147,7 +1147,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
             m = ExpressionMeaning();
             m.category = ValueCategory::Prvalue;
             m.type = l.enclosing_this;
-            m.evaluation = constness::NotConstant;
+            m.evaluation = Constness::NotConstant;
             m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
@@ -1182,7 +1182,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
                                             ExpressionMeaning array,
                                             QualifiedType type, uint32_t &node)
 {
-    const struct type a = type_table[type.unqualified()];
+    const struct Type a = type_table[type.unqualified()];
     QualifiedType element = a.operand;
     VTRY(r, operand_value(at, array));
     OwnedArray<uint32_t> items;
@@ -1193,7 +1193,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
         object.category = ValueCategory::Lvalue;
         object.node = expression_node(SemanticNode::Kind::subscript, object, t,
                                       array.node, index.node);
-        if (type_table[element.unqualified()].kind == type::Kind::Array) {
+        if (type_table[element.unqualified()].kind == Type::Kind::Array) {
             uint32_t inner = 0;
             VTRY_SET(r, copy_array(at, t, object, element, inner));
             items.append(inner);
@@ -1206,7 +1206,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
     ExpressionMeaning list;
     list.type = type;
     list.category = ValueCategory::Prvalue;
-    list.evaluation = constness::NotConstant;
+    list.evaluation = Constness::NotConstant;
     list.node = expression_node(SemanticNode::Kind::initializer_list, list, t);
     semantics.set_list(list.node, {items.data(), items.size()});
     node = list.node;
@@ -1255,7 +1255,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
         InitializedValue value;
         QualifiedType member_type = entity_table[c.member].type;
         if (r == AnalysisResult::WellFormed &&
-            type_table[member_type.unqualified()].kind == type::Kind::Array) {
+            type_table[member_type.unqualified()].kind == Type::Kind::Array) {
             VTRY_SET(r, copy_array(l.at, c.at, e, member_type, value.node));
         } else if (r == AnalysisResult::WellFormed) {
             VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::Direct)
@@ -1266,7 +1266,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
     m = ExpressionMeaning();
     m.type = entity_table[l.closure].type;
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::NotConstant;
+    m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::initializer_list, m, at);
     semantics.set_list(m.node, {elements.data(), elements.size()});
     if (l.capture_ill_formed)

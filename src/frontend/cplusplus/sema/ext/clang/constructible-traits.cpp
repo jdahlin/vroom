@@ -24,7 +24,7 @@ namespace cplusplus
 
 bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
 {
-    const entity &x = entity_table[f];
+    const Entity &x = entity_table[f];
     if (tokens.files.behavior.has(
             LanguageFeature::exception_specification_in_type))
         return type_table[x.type.unqualified()].non_throwing;
@@ -40,9 +40,9 @@ bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
 bool SemanticAnalysis::class_destructible(EntityIndex c, bool &throws,
                                           bool subobject)
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     if (x.details().destructor) {
-        const entity &d = entity_table[x.details().destructor];
+        const Entity &d = entity_table[x.details().destructor];
         if (d.deleted || (!subobject && !accessible(x.details().destructor)))
             return false;
         if (!d.implicit) {
@@ -85,7 +85,7 @@ bool SemanticAnalysis::default_through_other_form(EntityIndex k) const
     if (entity_table[k].details().constructor_templates)
         return true;
     for (EntityIndex e : constructors_of(k)) {
-        const struct type &f = type_table[entity_table[e].type.unqualified()];
+        const struct Type &f = type_table[entity_table[e].type.unqualified()];
         if (f.parameter_count &&
             f.parameter_count == entity_table[e].details().default_arguments)
             return true;
@@ -119,13 +119,13 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         }
         copy = false;
     } else if (copy) {
-        const struct type &p =
+        const struct Type &p =
             type_table[type_table.parameters(ft)[0].unqualified()];
-        move = p.kind == type::Kind::RvalueReference;
+        move = p.kind == Type::Kind::RvalueReference;
     }
     if (!copy && !entity_table[f].definition)
         analyse_postponed_body(f);
-    const entity x = entity_table[c];
+    const Entity x = entity_table[c];
     for (uint32_t i = 0; !copy && i < x.member_count; i++) {
         EntityIndex e = class_members[x.first_member + i];
         if (!entity_table[e].details().default_initializer)
@@ -163,17 +163,17 @@ bool SemanticAnalysis::subobject_constructor_throws(EntityIndex k, bool copy,
     EntityIndex found = 0;
     EntityIndex found_move = 0;
     for (EntityIndex e : constructors_of(k)) {
-        const struct type &f = type_table[entity_table[e].type.unqualified()];
+        const struct Type &f = type_table[entity_table[e].type.unqualified()];
         if (!copy && f.parameter_count == 0)
             found = e;
         if (copy && copy_or_move_constructor(k, e)) {
-            const struct type &p = type_table
+            const struct Type &p = type_table
                 [type_table.parameters(entity_table[e].type.unqualified())[0]
                      .unqualified()];
-            if (move && p.kind == type::Kind::RvalueReference &&
+            if (move && p.kind == Type::Kind::RvalueReference &&
                 p.operand.unqualified() == entity_table[k].type.unqualified())
                 found_move = e;
-            if (p.kind == type::Kind::LvalueReference &&
+            if (p.kind == Type::Kind::LvalueReference &&
                 p.operand.unqualified() == entity_table[k].type.unqualified() &&
                 (!found || p.operand.cv() == cv_const))
                 found = e;
@@ -196,17 +196,17 @@ bool SemanticAnalysis::subobject_constructor_throws(EntityIndex k, bool copy,
    class whose definition is not complete */
 bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 {
-    const entity &x = entity_table[c];
+    const Entity &x = entity_table[c];
     bool has = false;
     for (uint32_t i = 0; i < x.member_count && !has; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+        const Entity &m = entity_table[class_members[x.first_member + i]];
         if (m.details().default_initializer)
             has = true;
     }
     if (!has)
         return false;
     for (EntityIndex e = x.enclosing;
-         e && entity_table[e].kind == entity::Kind::ClassType;
+         e && entity_table[e].kind == Entity::Kind::ClassType;
          e = entity_table[e].enclosing)
         if (!entity_table[e].details().size)
             return true;
@@ -217,8 +217,8 @@ bool SemanticAnalysis::default_initializer_pending(EntityIndex c) const
 bool SemanticAnalysis::same_or_derived_class(const ExpressionMeaning &a,
                                              EntityIndex c)
 {
-    const struct type &k = type_table[a.type.unqualified()];
-    if (k.kind != type::Kind::ClassType)
+    const struct Type &k = type_table[a.type.unqualified()];
+    if (k.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
     return k.entity == c || base_step(k.entity, c, ambiguous);
@@ -255,7 +255,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
     bool nothrow, bool &value)
 {
     value = false;
-    const entity x = entity_table[c];
+    const Entity x = entity_table[c];
     if (x.details().virtual_base_count)
         /* [dcl.init.aggr]/1: no aggregate */
         return AnalysisResult::WellFormed;
@@ -264,8 +264,8 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
     for (EntityIndex base_index : bases_of(x))
         elements.append(base_index);
     for (EntityIndex e : members_of(x)) {
-        const entity &m = entity_table[e];
-        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
+        const Entity &m = entity_table[e];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.bit_field || !m.name)
@@ -283,15 +283,15 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
     /* an element left to value-initialization that cannot be, or throws */
     bool rest = true;
     for (size_t i = 0; i < elements.size(); i++) {
-        const entity &m = entity_table[elements[i]];
+        const Entity &m = entity_table[elements[i]];
         if (i >= arguments.size()) {
             if (x.union_)
                 break;
-            type::Kind kind = type_table[m.type.unqualified()].kind;
-            if (kind == type::Kind::LvalueReference ||
-                kind == type::Kind::RvalueReference)
+            Type::Kind kind = type_table[m.type.unqualified()].kind;
+            if (kind == Type::Kind::LvalueReference ||
+                kind == Type::Kind::RvalueReference)
                 return AnalysisResult::WellFormed;
-            if ((kind == type::Kind::ClassType || kind == type::Kind::Array) &&
+            if ((kind == Type::Kind::ClassType || kind == Type::Kind::Array) &&
                 !m.details().default_initializer) {
                 bool one = false;
                 VTRY(r, constructible_types(n, m.type, {}, nothrow, one));
@@ -299,7 +299,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
                     rest = false;
                 continue;
             }
-            if (kind == type::Kind::ClassType || kind == type::Kind::Array ||
+            if (kind == Type::Kind::ClassType || kind == Type::Kind::Array ||
                 (m.details().default_initializer && nothrow))
                 return not_supported_because(
                     n, "dcl.init.aggr",
@@ -310,10 +310,10 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
         /* [dcl.init]/17.5: an array is not initialized by an expression
            (a declval is no string literal), and a parenthesized list
            elides no braces ([dcl.init]/17.6.2.2) */
-        if (type_table[m.type.unqualified()].kind == type::Kind::Array) {
-            const struct type &from =
+        if (type_table[m.type.unqualified()].kind == Type::Kind::Array) {
+            const struct Type &from =
                 type_table[arguments[i].type.unqualified()];
-            if (from.kind != type::Kind::ClassType ||
+            if (from.kind != Type::Kind::ClassType ||
                 !has_conversion_functions(from.entity))
                 return AnalysisResult::WellFormed;
             /* the argument's class has conversion functions: an object is
@@ -390,12 +390,12 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
 {
     auto count = static_cast<uint32_t>(types.size());
     value = false;
-    const struct type k = type_table[t.unqualified()];
+    const struct Type k = type_table[t.unqualified()];
     /* [dcl.init]: no object of these types is made */
-    if (k.kind == type::Kind::Function ||
+    if (k.kind == Type::Kind::Function ||
         fundamental_of(t) == FundamentalType::void_)
         return AnalysisResult::WellFormed;
-    if (k.kind == type::Kind::Array) {
+    if (k.kind == Type::Kind::Array) {
         /* an array of unknown bound has no object to make */
         if (!k.bound_known)
             return AnalysisResult::WellFormed;
@@ -409,11 +409,11 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
                 return AnalysisResult::WellFormed;
             if (count == 1) {
                 QualifiedType arg = types[0];
-                const struct type &ak = type_table[arg.unqualified()];
-                if (ak.kind == type::Kind::LvalueReference ||
-                    ak.kind == type::Kind::RvalueReference)
+                const struct Type &ak = type_table[arg.unqualified()];
+                if (ak.kind == Type::Kind::LvalueReference ||
+                    ak.kind == Type::Kind::RvalueReference)
                     arg = ak.operand;
-                if (type_table[arg.unqualified()].kind == type::Kind::Array)
+                if (type_table[arg.unqualified()].kind == Type::Kind::Array)
                     return AnalysisResult::WellFormed;
             }
             return not_supported_because(n, "dcl.init.aggr",
@@ -422,8 +422,8 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         }
         return constructible_types(n, k.operand, {}, nothrow, value);
     }
-    bool reference = k.kind == type::Kind::LvalueReference ||
-                     k.kind == type::Kind::RvalueReference;
+    bool reference = k.kind == Type::Kind::LvalueReference ||
+                     k.kind == Type::Kind::RvalueReference;
     if (reference && count != 1)
         return AnalysisResult::WellFormed;
     if (abstract_class(t))
@@ -431,7 +431,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     OwnedArray<ExpressionMeaning> arguments;
     for (QualifiedType type : types)
         arguments.append(declval_meaning(type));
-    bool is_class = k.kind == type::Kind::ClassType;
+    bool is_class = k.kind == Type::Kind::ClassType;
     EntityIndex c = 0;
     if (is_class) {
         c = k.entity;
@@ -490,7 +490,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             bool converting =
                 count == 1 &&
                 type_table[arguments[0].type.unqualified()].kind ==
-                    type::Kind::ClassType &&
+                    Type::Kind::ClassType &&
                 has_conversion_functions(
                     type_table[arguments[0].type.unqualified()].entity);
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
@@ -509,7 +509,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             !one_of_its_own) {
             if (count == 1 &&
                 type_table[arguments[0].type.unqualified()].kind ==
-                    type::Kind::ClassType &&
+                    Type::Kind::ClassType &&
                 has_conversion_functions(
                     type_table[arguments[0].type.unqualified()].entity))
                 return not_supported_because(
@@ -572,40 +572,40 @@ bool SemanticAnalysis::trivially_constructed(QualifiedType t,
                                              const QualifiedType *types,
                                              uint32_t count, bool &known) const
 {
-    const struct type k = type_table[t.unqualified()];
-    if (k.kind == type::Kind::Array)
+    const struct Type k = type_table[t.unqualified()];
+    if (k.kind == Type::Kind::Array)
         return trivially_constructed(k.operand, types, count, known);
     /* [dcl.init.ref]/5: a reference to a class object bound directly to
        an object of that class calls nothing (Z & from Z &, Z && from Z &&) */
-    if ((k.kind == type::Kind::LvalueReference ||
-         k.kind == type::Kind::RvalueReference) &&
+    if ((k.kind == Type::Kind::LvalueReference ||
+         k.kind == Type::Kind::RvalueReference) &&
         count == 1) {
         QualifiedType referent = k.operand;
         QualifiedType object = types[0];
-        type::Kind object_kind = type_table[object.unqualified()].kind;
-        if (object_kind == type::Kind::LvalueReference ||
-            object_kind == type::Kind::RvalueReference)
+        Type::Kind object_kind = type_table[object.unqualified()].kind;
+        if (object_kind == Type::Kind::LvalueReference ||
+            object_kind == Type::Kind::RvalueReference)
             object = type_table[object.unqualified()].operand;
-        const struct type &r = type_table[referent.unqualified()];
-        const struct type &a = type_table[object.unqualified()];
-        if (r.kind == type::Kind::ClassType &&
-            a.kind == type::Kind::ClassType && a.entity == r.entity)
+        const struct Type &r = type_table[referent.unqualified()];
+        const struct Type &a = type_table[object.unqualified()];
+        if (r.kind == Type::Kind::ClassType &&
+            a.kind == Type::Kind::ClassType && a.entity == r.entity)
             return true;
     }
-    if (k.kind == type::Kind::ClassType) {
+    if (k.kind == Type::Kind::ClassType) {
         if (count == 0)
             return trivial_default_constructor(k.entity, known);
         /* (the argument's type: a reference to the object) */
         QualifiedType object = types[0];
-        type::Kind object_kind = type_table[object.unqualified()].kind;
-        if (object_kind == type::Kind::LvalueReference ||
-            object_kind == type::Kind::RvalueReference)
+        Type::Kind object_kind = type_table[object.unqualified()].kind;
+        if (object_kind == Type::Kind::LvalueReference ||
+            object_kind == Type::Kind::RvalueReference)
             object = type_table[object.unqualified()].operand;
-        const struct type a = type_table[object.unqualified()];
-        if (count == 1 && a.kind == type::Kind::ClassType &&
+        const struct Type a = type_table[object.unqualified()];
+        if (count == 1 && a.kind == Type::Kind::ClassType &&
             a.entity == k.entity) {
             /* the argument: an lvalue for T&, an rvalue otherwise */
-            bool rvalue = object_kind != type::Kind::LvalueReference;
+            bool rvalue = object_kind != Type::Kind::LvalueReference;
             /* [dcl.fct.def.default]/2: X(X&) = default, trivial, is no
                entity: only a non-const lvalue binds to its parameter */
             if (entity_table[k.entity].defaulted_nonconst_copy_constructor &&
@@ -623,11 +623,11 @@ bool SemanticAnalysis::trivially_constructed(QualifiedType t,
     }
     for (auto &entry : common::vspan(types, count)) {
         QualifiedType argument = entry;
-        type::Kind argument_kind = type_table[argument.unqualified()].kind;
-        if (argument_kind == type::Kind::LvalueReference ||
-            argument_kind == type::Kind::RvalueReference)
+        Type::Kind argument_kind = type_table[argument.unqualified()].kind;
+        if (argument_kind == Type::Kind::LvalueReference ||
+            argument_kind == Type::Kind::RvalueReference)
             argument = type_table[argument.unqualified()].operand;
-        if (type_table[argument.unqualified()].kind == type::Kind::ClassType)
+        if (type_table[argument.unqualified()].kind == Type::Kind::ClassType)
             return false;
     }
     return true;

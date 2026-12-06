@@ -47,8 +47,8 @@ static bool uses_decltype(SyntaxRef n)
 
 bool SemanticAnalysis::list_initializer_list(QualifiedType t) const
 {
-    const struct type &x = type_table[t.unqualified()];
-    return x.kind == type::Kind::ClassType &&
+    const struct Type &x = type_table[t.unqualified()];
+    return x.kind == Type::Kind::ClassType &&
            named(x.entity, "initializer_list") &&
            std_namespace(entity_table[x.entity].enclosing);
 }
@@ -85,12 +85,12 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
 bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                                               QualifiedType target)
 {
-    const struct type &t = type_table[target.unqualified()];
+    const struct Type &t = type_table[target.unqualified()];
     QualifiedType element = target;
-    if (t.kind == type::Kind::ClassType) {
+    if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
             return true;
-    } else if (t.kind == type::Kind::Array) {
+    } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {
         return true;
@@ -98,14 +98,14 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     /* /5: each element of an initializer_list of a class converts to it
        by itself, where the initialization of the backing array could elide
        braces (set::insert({point, upper}) of a set of aggregates) */
-    if (t.kind == type::Kind::ClassType &&
-        type_table[element.unqualified()].kind == type::Kind::ClassType)
+    if (t.kind == Type::Kind::ClassType &&
+        type_table[element.unqualified()].kind == Type::Kind::ClassType)
         return list_elements_convert(list, element);
     /* /5: nor does a string-literal convert to an arithmetic element of
        an initializer_list ({""} is not the backing array's initializer:
        std::string{""} calls the const char* constructor) */
-    if (t.kind == type::Kind::ClassType &&
-        type_table[element.unqualified()].kind == type::Kind::Fundamental) {
+    if (t.kind == Type::Kind::ClassType &&
+        type_table[element.unqualified()].kind == Type::Kind::Fundamental) {
         OwnedArray<SyntaxElement> elements;
         OwnedArray<uint32_t> expansions;
         if (list_clauses(list, elements, expansions) !=
@@ -119,7 +119,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                 return false;
         return true;
     }
-    if (type_table[element.unqualified()].kind != type::Kind::Array)
+    if (type_table[element.unqualified()].kind != Type::Kind::Array)
         return true;
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
@@ -219,8 +219,8 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
     undo_substitution(mark);
     if (r != AnalysisResult::WellFormed || !e.node)
         return false;
-    const struct type &t = type_table[e.type.unqualified()];
-    if (t.kind != type::Kind::ClassType)
+    const struct Type &t = type_table[e.type.unqualified()];
+    if (t.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
     return t.entity == x || base_step(t.entity, x, ambiguous);
@@ -238,12 +238,12 @@ SemanticAnalysis::ConversionSequence
 SemanticAnalysis::list_scalar_sequence(SyntaxElement list, QualifiedType to)
 {
     ConversionSequence s;
-    type::Kind kind = type_table[to.unqualified()].kind;
+    Type::Kind kind = type_table[to.unqualified()].kind;
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
     s.kind = ConversionSequence::Form::Unknown;
-    if (kind == type::Kind::LvalueReference ||
-        kind == type::Kind::RvalueReference)
+    if (kind == Type::Kind::LvalueReference ||
+        kind == Type::Kind::RvalueReference)
         return s;
     if (designated_list(list)) {
         s.kind = ConversionSequence::Form::Bad;
@@ -325,11 +325,11 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::list_elements_sequence(
     ConversionSequence unknown;
     unknown.kind = ConversionSequence::Form::Unknown;
     ConversionSequence bad;
-    type::Kind of = type_table[element.unqualified()].kind;
-    bool of_class = of == type::Kind::ClassType;
-    bool scalar = of_class || of == type::Kind::Pointer ||
-                  of == type::Kind::Enumeration ||
-                  (of == type::Kind::Fundamental &&
+    Type::Kind of = type_table[element.unqualified()].kind;
+    bool of_class = of == Type::Kind::ClassType;
+    bool scalar = of_class || of == Type::Kind::Pointer ||
+                  of == Type::Kind::Enumeration ||
+                  (of == Type::Kind::Fundamental &&
                    fundamental_of(element) != FundamentalType::void_);
     if (!scalar)
         return unknown;
@@ -414,7 +414,7 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
 {
     ConversionSequence unknown;
     unknown.kind = ConversionSequence::Form::Unknown;
-    const struct type t = type_table[array.unqualified()];
+    const struct Type t = type_table[array.unqualified()];
     if (t.variable_bound)
         return unknown;
     OwnedArray<SyntaxElement> clauses;
@@ -433,7 +433,7 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
         return bad;
     /* ([dcl.init.aggr]/9: a class element is not followed for {} past the
        list's elements, when N exceeds their number) */
-    if (type_table[t.operand.unqualified()].kind == type::Kind::ClassType &&
+    if (type_table[t.operand.unqualified()].kind == Type::Kind::ClassType &&
         t.bound_known && clauses.size() < t.bound)
         return unknown;
     ConversionSequence worst =
@@ -482,13 +482,13 @@ void SemanticAnalysis::overload_set(EntityIndex e,
            ends with the base's functions its using-declaration introduced,
            after the class's own, and one of them with the signature of a
            function before it in the chain is hidden */
-        const entity &x = entity_table[e];
-        if (x.kind == entity::Kind::Function &&
-            entity_table[x.enclosing].kind == entity::Kind::ClassType)
+        const Entity &x = entity_table[e];
+        if (x.kind == Entity::Kind::Function &&
+            entity_table[x.enclosing].kind == Entity::Kind::ClassType)
             for (size_t i = first; i < out.size() && !seen; i++) {
-                const entity &y = entity_table[out[i]];
+                const Entity &y = entity_table[out[i]];
                 if (y.enclosing != x.enclosing &&
-                    y.kind == entity::Kind::Function && y.same_qualifiers(x) &&
+                    y.kind == Entity::Kind::Function && y.same_qualifiers(x) &&
                     y.conversion_function == x.conversion_function &&
                     same_parameters(type_table, y.type.unqualified(),
                                     x.type.unqualified()))
@@ -525,7 +525,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
     OwnedArray<Viability> state;
     OwnedArray<bool> relies_on_unknown;
     for (const OverloadCandidate &c : candidates) {
-        const struct type f = type_table[c.type.unqualified()];
+        const struct Type f = type_table[c.type.unqualified()];
         size_t count = f.parameter_count;
         /* a member candidate's first argument is for its implicit object
            parameter ([over.match.oper]/3): its parameters are for the
@@ -592,21 +592,21 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                 if (written_arguments && written_arguments.value()[k].is(
                                              SyntaxKind::braced_init_list)) {
                     QualifiedType list_target = target;
-                    const struct type tr = type_table[target.unqualified()];
+                    const struct Type tr = type_table[target.unqualified()];
                     /* (an array's cv-qualifiers are its elements',
                        [basic.type.qualifier]/3) */
                     QualifiedType referred = tr.operand;
                     if (type_table[referred.unqualified()].kind ==
-                        type::Kind::Array)
+                        Type::Kind::Array)
                         referred = type_table[referred.unqualified()].operand;
-                    if (tr.kind == type::Kind::RvalueReference ||
-                        (tr.kind == type::Kind::LvalueReference &&
+                    if (tr.kind == Type::Kind::RvalueReference ||
+                        (tr.kind == Type::Kind::LvalueReference &&
                          referred.cv().has(cv_const)))
                         list_target = QualifiedType::make(
                             tr.operand.unqualified(), cv_none);
                     if (designated_list(written_arguments.value()[k]) &&
                         type_table[list_target.unqualified()].kind ==
-                            type::Kind::ClassType &&
+                            Type::Kind::ClassType &&
                         entity_table[type_table[list_target.unqualified()]
                                          .entity]
                             .details()
@@ -620,7 +620,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                         a.kind = Sequence::Form::Bad;
                     } else if (list_class && i == first &&
                                type_table[list_target.unqualified()].kind ==
-                                   type::Kind::ClassType &&
+                                   Type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
                                    list_class &&
                                !list_is_identity(written_arguments.value()[k],
@@ -630,7 +630,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                            parameter, of a copy or move constructor */
                         a.kind = Sequence::Form::Bad;
                     } else if (type_table[list_target.unqualified()].kind ==
-                               type::Kind::ClassType) {
+                               Type::Kind::ClassType) {
                         /* [over.ics.list]: probe class list initialization.
                            The selected parameter is copy-list-initialized
                            in call_with or construct. */
@@ -677,8 +677,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                             a.kind = Sequence::Form::Bad;
                         } else if (r == AnalysisResult::WellFormed) {
                             bool to_reference =
-                                tr.kind == type::Kind::LvalueReference ||
-                                tr.kind == type::Kind::RvalueReference;
+                                tr.kind == Type::Kind::LvalueReference ||
+                                tr.kind == Type::Kind::RvalueReference;
                             bool bound_to_element = false;
                             EntityIndex to_class =
                                 type_table[list_target.unqualified()].entity;
@@ -724,7 +724,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                 a.reference = true;
                                 a.binds_rvalue = true;
                                 a.rvalue_reference =
-                                    tr.kind == type::Kind::RvalueReference;
+                                    tr.kind == Type::Kind::RvalueReference;
                             }
                         } else if (r != AnalysisResult::IllFormed ||
                                    !rolled_back) {
@@ -732,7 +732,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                             a.user_defined_if_viable = true;
                         }
                     } else if (type_table[list_target.unqualified()].kind ==
-                               type::Kind::Array) {
+                               Type::Kind::Array) {
                         a = list_array_sequence(written_arguments.value()[k],
                                                 list_target, user_defined,
                                                 argument);
@@ -746,11 +746,11 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                         a = list_scalar_sequence(written_arguments.value()[k],
                                                  list_target);
                         bool to_reference =
-                            tr.kind == type::Kind::LvalueReference ||
-                            tr.kind == type::Kind::RvalueReference;
+                            tr.kind == Type::Kind::LvalueReference ||
+                            tr.kind == Type::Kind::RvalueReference;
                         bool element_lvalue = list_element_is_lvalue_of(
                             written_arguments.value()[k], list_target);
-                        if (tr.kind == type::Kind::RvalueReference &&
+                        if (tr.kind == Type::Kind::RvalueReference &&
                             a.kind != Sequence::Form::Bad && element_lvalue)
                             a.kind = Sequence::Form::Bad;
                         /* [over.ics.rank]/3.2.3: a reference binding an
@@ -761,7 +761,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                             a.reference = true;
                             a.binds_rvalue = true;
                             a.rvalue_reference =
-                                tr.kind == type::Kind::RvalueReference;
+                                tr.kind == Type::Kind::RvalueReference;
                         }
                     }
                 } else if (argument.overload_name) {
@@ -951,25 +951,25 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            calls it (the copy or move constructor of its result), over a
            constructor reached by a conversion to something else */
         auto takes_result = [&](size_t f) {
-            const struct type &t = type_table[candidates[f].type.unqualified()];
+            const struct Type &t = type_table[candidates[f].type.unqualified()];
             if (width != 2 || t.parameter_count != 1)
                 return false;
             const ConversionSequence &q = ics[f * width + 1];
             if (q.kind != ConversionSequence::Form::UserDefined || !q.function)
                 return false;
-            const struct type &p =
+            const struct Type &p =
                 type_table[type_table
                                .parameters(candidates[f].type.unqualified())[0]
                                .unqualified()];
-            if (p.kind != type::Kind::LvalueReference &&
-                p.kind != type::Kind::RvalueReference)
+            if (p.kind != Type::Kind::LvalueReference &&
+                p.kind != Type::Kind::RvalueReference)
                 return false;
-            const struct type &returned = type_table
+            const struct Type &returned = type_table
                 [type_table[entity_table[q.function].type.unqualified()]
                      .operand.unqualified()];
-            const struct type &referred = type_table[p.operand.unqualified()];
-            return returned.kind == type::Kind::ClassType &&
-                   referred.kind == type::Kind::ClassType &&
+            const struct Type &referred = type_table[p.operand.unqualified()];
+            return returned.kind == Type::Kind::ClassType &&
+                   referred.kind == Type::Kind::ClassType &&
                    returned.entity == referred.entity;
         };
         if (takes_result(f1) && !takes_result(f2))
@@ -981,7 +981,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index &&
             entity_table[x.function].special ==
-                entity::SpecialMember::Constructor &&
+                Entity::SpecialMember::Constructor &&
             !entity_table[x.function].details().inherited_constructor &&
             entity_table[y.function].details().inherited_constructor &&
             entity_table[x.function].enclosing ==
@@ -1102,9 +1102,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         /* the specializations take the same parameter types, so every
            argument's conversion sequence is the same: nothing else in
            [over.match.best]/2 can separate them */
-        const type &tx =
+        const Type &tx =
             type_table[entity_table[x.function].type.unqualified()];
-        const type &ty =
+        const Type &ty =
             type_table[entity_table[y.function].type.unqualified()];
         /* ([temp.func.order]/3.1: a parameter the call has no argument for
            takes no part, its default argument or pack element aside) */
@@ -1133,7 +1133,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
            Likewise a constructor a derived class inherits
            ([over.match.best]/2.6). */
         if (entity_table[x.function].special ==
-                entity::SpecialMember::Constructor &&
+                Entity::SpecialMember::Constructor &&
             entity_table[x.function].enclosing !=
                 entity_table[y.function].enclosing)
             return false;
@@ -1169,7 +1169,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
         if (candidates[w].function && candidates[i].function) {
             auto member = [&](size_t k) {
                 EntityIndex in = entity_table[candidates[k].function].enclosing;
-                return entity_table[in].kind == entity::Kind::ClassType;
+                return entity_table[in].kind == Entity::Kind::ClassType;
             };
             member_against_free =
                 member(w) != member(i) &&
