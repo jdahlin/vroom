@@ -56,14 +56,14 @@ def table_rows(vpp):
     rows = {}
     text = (FRONT / 'builtins-registry.cpp').read_text()
     start = text.index('builtin_table[] = {')
-    end = text.index('{nullptr, 0, 0, nullptr}')
+    end = text.index('{.name = nullptr')
     body = text[start:end]
     body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
     for name in SYNC_SIZES.findall(body):
         for size in (1, 2, 4, 8, 16):
             rows[f'{name}_{size}'] = ('0', 's.', 'v')
-    for match in re.finditer(r'\{\s*"([A-Za-z_0-9]+)"\s*,\s*(?:cc::)?[A-Z_0-9]+\s*,'
-                             r'\s*([^"]*?)\s*,\s*"([^"]*)"\s*\}', body):
+    for match in re.finditer(r'\{\s*(?:\.name\s*=\s*)?"([A-Za-z_0-9]+)"\s*,\s*(?:\.id\s*=\s*)?(?:cc::)?[A-Z_0-9]+\s*,'
+                             r'\s*(?:\.flags\s*=\s*)?([^"]*?)\s*,\s*(?:\.sig\s*=\s*)?"([^"]*)"\s*\}', body):
         rows[match.group(1)] = (match.group(2), match.group(3), 'v')
     generated = vpp.resolve().parent / 'generated/include/frontend'
     for path in (generated / 'c/target-builtins.inc', generated / 'integer-builtins.inc'):
