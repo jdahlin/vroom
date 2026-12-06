@@ -1965,7 +1965,12 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 for (entity_index space : associated_spaces)
                     if (space == x.found_in)
                         associated = true;
-                if (!held.empty() || several)
+                /* (function templates found by argument-dependent lookup
+                   beside them: only when the namespace is an associated
+                   one, whose later functions are late candidates; for
+                   another namespace they would be hidden, which the
+                   held-results path does not do) */
+                if (several || (!held.empty() && !associated))
                     return not_supported_because(
                         n, "temp.dep.candidate",
                         "functions declared after the template beside "
@@ -2001,6 +2006,8 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                     if (several)
                         for (entity_index d : declared)
                             using_directive_functions.append(d);
+                    scoped_value<entity_index> late(late_candidates_in,
+                                                    late_associated);
                     VTRY_SET(r, template_call(n, t, found_template, specified,
                                               false, arguments, early, f));
                 }
