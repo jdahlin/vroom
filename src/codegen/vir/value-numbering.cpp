@@ -34,9 +34,8 @@ virbuild_value_table_lookup(virbuild_simplify_state *S,
         }
         virbuild_value_entry *t = &S->value_entries[k - 1];
         if ((t->opcode == x->opcode && t->far_load == x->far_load &&
-             t->type == x->type &&
-             t->flags == x->flags && t->a == x->a && t->b == x->b &&
-             t->c == x->c && t->generation == x->generation))
+             t->type == x->type && t->flags == x->flags && t->a == x->a &&
+             t->b == x->b && t->c == x->c && t->generation == x->generation))
             return t;
     }
 }
