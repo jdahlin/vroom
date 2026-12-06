@@ -604,14 +604,16 @@ static bool binding_named(const char *names, const char *s, size_t n)
     }
 }
 
-/* whether a binding's entity is a type: a class, enumeration, typedef or
-   alias, or a class or alias template (-fcxx-dump-names=@types) */
+/* whether a binding's entity is one a rename of every type reads: a class,
+   enumeration, typedef or alias, a class or alias template, or an
+   enumerator (-fcxx-dump-names=@types) */
 static bool binding_is_type(const semantic_analysis &analysis, entity_index e)
 {
     switch (analysis.entity_table[e].kind) {
     case entity::Kind::class_type:
     case entity::Kind::enumeration:
     case entity::Kind::typedef_name:
+    case entity::Kind::enumerator:
         return true;
     case entity::Kind::template_entity:
         return analysis.is_type_template(e);

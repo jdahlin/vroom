@@ -20,7 +20,7 @@
  *   4. a unified diff of the edited files, paths relative to the current
  *      directory, for git apply.
  *
- * vpp --rename-symbol --types [--commands F] [-j N] [--part-bytes N]
+ * vpp --rename-symbol --types [--enumerators] [--commands F] [-j N] [--part-bytes N]
  *
  * The same pass for every type of the sources at once (types_main): each
  * struct, class, union, enum, alias and class or alias template whose name is
@@ -456,6 +456,7 @@ struct rename_state {
     /* types mode: the spellings the records carry, each once; one rename
        per entity, and each edited file's slot by path id */
     bool types = false;
+    bool enumerators = false; /* types mode: the enumerators too */
     array<char *> spellings;
     array<size_t> spelling_lengths;
     array<uint32_t> spelling_table; /* spellings' index plus one */
@@ -604,6 +605,8 @@ void records_read(job &j, array<record> &into)
                 r.kind = 't';
             else if (length[4] == 8 && !memcmp(field[4], "template", 8))
                 r.kind = 'T';
+            else if (length[4] == 10 && !memcmp(field[4], "enumerator", 10))
+                r.kind = 'k';
         }
         r.role = 'n';
         if (!strncmp(field[3], "use", length[3]) && length[3] == 3)
@@ -1059,6 +1062,7 @@ struct options {
     size_t part_bytes = 1024 * 1024; /* --part-bytes: 0 no parts */
     bool types = false;              /* --types: every type to CamelCase */
     bool list_types = false;         /* --list-types: the types, no rename */
+    bool enumerators = false;        /* --enumerators: with --types */
     bool verify = true;              /* --no-verify: no second pass (to see the
                                         patch of a rename the front end then
                                         rejects) */
@@ -1087,6 +1091,8 @@ options options_read(int argc, char **argv)
             o.verify = false;
         else if (!strcmp(argv[i], "--types"))
             o.types = true;
+        else if (!strcmp(argv[i], "--enumerators"))
+            o.enumerators = true;
         else if (!strcmp(argv[i], "--list-types"))
             o.types = o.list_types = true;
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
@@ -1105,7 +1111,8 @@ options options_read(int argc, char **argv)
     if (!o.types && (!o.file || !o.location || !o.name))
         refuse("usage: vpp --rename-symbol FILE LINE:BYTE_COLUMN NEW "
                "[--commands compile_commands.json] [-j N] [--part-bytes N]\n"
-               "       vpp --rename-symbol --types [--commands F] [-j N] "
+               "       vpp --rename-symbol --types [--enumerators] "
+               "[--commands F] [-j N] "
                "[--part-bytes N]");
     if (o.types && o.file)
         refuse("--types and --list-types take no file");
@@ -1554,8 +1561,21 @@ bool snake_case(const char *s, size_t n)
     return true;
 }
 
-/* the CamelCase spelling: each word's first letter upper case, the
-   underscores gone; a word of digits only (x86_64) keeps its place */
+/* an enumerator to rename: words of one case, upper or lower, with
+   underscores (FOO_BAR, foo_bar, default_) */
+bool one_case(const char *s, size_t n)
+{
+    bool lower = false, upper = false;
+    for (size_t i = 0; i < n; i++) {
+        lower |= s[i] >= 'a' && s[i] <= 'z';
+        upper |= s[i] >= 'A' && s[i] <= 'Z';
+    }
+    return lower != upper;
+}
+
+/* the CamelCase spelling: each word's first letter upper case, the rest
+   lower, the underscores gone; a word of digits only (x86_64) keeps its
+   place */
 uint32_t camel_of(uint32_t spelling)
 {
     const char *s = state.spellings[spelling];
@@ -1573,6 +1593,8 @@ uint32_t camel_of(uint32_t spelling)
         char c = s[i];
         if (word && c >= 'a' && c <= 'z')
             c = static_cast<char>(c - 'a' + 'A');
+        else if (!word && c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
         t[m++] = c;
         word = false;
     }
@@ -1618,8 +1640,14 @@ void entities_find(const array<record> &all, bool every_name)
             continue;
         if (!under_a_prefix(state.files.names[r.file]))
             continue;
-        if (!every_name && !snake_case(state.spellings[r.spelling],
-                                       state.spelling_lengths[r.spelling]))
+        if (r.kind == 'k' && !state.enumerators)
+            continue;
+        const char *spelled = state.spellings[r.spelling];
+        size_t length = state.spelling_lengths[r.spelling];
+        bool wanted = snake_case(spelled, length);
+        if (r.kind == 'k')
+            wanted = one_case(spelled, length);
+        if (!every_name && !wanted)
             continue;
         TypeEntity e = {};
         e.key_file = r.file;
@@ -1654,6 +1682,8 @@ const char *kind_word(char kind)
         return "enum";
     case 't':
         return "typedef";
+    case 'k':
+        return "enumerator";
     default:
         return "template";
     }
@@ -2056,6 +2086,7 @@ bool types_second_check(job &j, const array<uint8_t> &old_of_renamed,
 int types_main(const options &o)
 {
     state.types = true;
+    state.enumerators = o.enumerators;
     {
         std::array<char, PATH_MAX> cwd_real;
         array<const char *> under = o.under;

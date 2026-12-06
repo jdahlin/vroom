@@ -600,6 +600,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         EnumeratorIndex enumerator;
         VTRY(added, enumeration.add_enumerator(n, at, value_type, value,
                                                value_unknown, enumerator));
+        bind_declared(at, enumerator.index());
         enumerators_declared.append(enumerator);
     }
     if (deferred != analysis_result::well_formed) {
