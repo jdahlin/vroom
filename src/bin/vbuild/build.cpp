@@ -43,17 +43,17 @@ namespace vbuild
 const char *edge_kind_name(EdgeKind k)
 {
     switch (k) {
-    case EdgeKind::phony:
+    case EdgeKind::Phony:
         return "phony";
-    case EdgeKind::compile:
+    case EdgeKind::Compile:
         return "compile";
-    case EdgeKind::link:
+    case EdgeKind::Link:
         return "link";
-    case EdgeKind::archive:
+    case EdgeKind::Archive:
         return "archive";
-    case EdgeKind::tool:
+    case EdgeKind::Tool:
         return "tool";
-    case EdgeKind::shell:
+    case EdgeKind::Shell:
         return "shell";
     }
     return "?";
@@ -229,20 +229,20 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
         break;
     }
     if (first >= w.size())
-        return EdgeKind::shell;
+        return EdgeKind::Shell;
     std::string t = tool_name(w[first]);
     if (is_driver(t)) {
         for (size_t i = first + 1; i < w.size(); i++) {
             if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E")
-                return EdgeKind::compile;
+                return EdgeKind::Compile;
         }
-        return EdgeKind::link;
+        return EdgeKind::Link;
     }
     if (t == "ld" || t == "ld.lld" || t == "lld" || t == "vlink" ||
         t == "vld" || t == "mold" || t == "ld.gold")
-        return EdgeKind::link;
+        return EdgeKind::Link;
     if (t == "ar" || t == "llvm-ar" || t == "var")
-        return EdgeKind::archive;
+        return EdgeKind::Archive;
     if ((t == "python3" || t == "python") && first + 1 < w.size()) {
         // GN's toolchain wrappers: the real command follows "--"
         std::string script = tool_name(w[first + 1]);
@@ -262,20 +262,20 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
         "python",     "cmake"};
     for (const char *n : tools) {
         if (t == n)
-            return EdgeKind::tool;
+            return EdgeKind::Tool;
     }
-    return EdgeKind::shell;
+    return EdgeKind::Shell;
 }
 
 EdgeKind Edge::kind() const
 {
     if (is_phony())
-        return EdgeKind::phony;
+        return EdgeKind::Phony;
     bool simple = false;
     std::vector<std::vector<std::string>> cmds =
         split_commands(command(), &simple);
     if (!simple)
-        return EdgeKind::shell;
+        return EdgeKind::Shell;
     // CMake's "cd DIR && CMD" and ": && CMD && :" are CMD in another directory
     std::vector<const std::vector<std::string> *> real;
     for (const auto &c : cmds) {
@@ -286,7 +286,7 @@ EdgeKind Edge::kind() const
         real.push_back(&c);
     }
     if (real.size() != 1)
-        return EdgeKind::shell;
+        return EdgeKind::Shell;
     return classify_words(*real[0]);
 }
 
@@ -869,7 +869,7 @@ struct Builder {
     {
         std::vector<std::string> argv, options;
         std::string cwd, source, object;
-        if (f.prefixed || f.edge->kind() != EdgeKind::compile ||
+        if (f.prefixed || f.edge->kind() != EdgeKind::Compile ||
             !compile_argv(f.edge, &argv, &cwd) || !cwd.empty())
             return;
         for (size_t i = 0; i < argv.size(); i++) {
@@ -929,7 +929,7 @@ struct Builder {
         for (Edge *e : waiting) {
             PrefixCompile c;
             c.edge = e;
-            if (!e->pool && e->kind() == EdgeKind::compile &&
+            if (!e->pool && e->kind() == EdgeKind::Compile &&
                 e->get("rspfile").empty() && compile_argv(e, &c.argv, &c.cwd) &&
                 c.cwd.empty())
                 compiles.push_back(std::move(c));

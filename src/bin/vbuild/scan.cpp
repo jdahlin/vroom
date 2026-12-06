@@ -202,13 +202,13 @@ const Scanner::File &Scanner::read(const std::string &path)
         if (d == "ifndef" && directives == 1) {
             tested = word_at(line, &at);
         } else if (d == "define" || d == "undef") {
-            Line l{d == "define" ? Line::define : Line::undefine,
+            Line l{d == "define" ? Line::Define : Line::Undefine,
                    word_at(line, &at)};
-            if (l.kind == Line::undefine)
+            if (l.kind == Line::Undefine)
                 for (Line &earlier : f.lines)
-                    if (earlier.kind == Line::define && earlier.name == l.name)
+                    if (earlier.kind == Line::Define && earlier.name == l.name)
                         earlier.undone = true;
-            if (l.kind == Line::define) {
+            if (l.kind == Line::Define) {
                 l.function_like = at < line.size() && line[at] == '(';
                 l.value = line.substr(at);
                 define(l.name, l.value);
@@ -217,7 +217,7 @@ const Scanner::File &Scanner::read(const std::string &path)
                 f.guard = tested;
             f.lines.push_back(l);
         } else if (d == "include" || d == "include_next" || d == "import") {
-            Line l{Line::include, ""};
+            Line l{Line::Include, ""};
             l.next = d == "include_next";
             while (at < line.size() && (line[at] == ' ' || line[at] == '\t'))
                 at++;
@@ -361,7 +361,7 @@ bool Scanner::closure(const std::string &file, std::set<std::string> *reached)
             std::string path = work.back();
             work.pop_back();
             for (const Line &l : read(path).lines) {
-                if (l.kind != Line::include)
+                if (l.kind != Line::Include)
                     continue;
                 if (l.computed)
                     macros.emplace_back(path, l.name);
@@ -377,7 +377,7 @@ bool Scanner::closure(const std::string &file, std::set<std::string> *reached)
             if (d->second.second)
                 followed = false;
             for (const std::string &v : d->second.first) {
-                Line l{Line::include, v.substr(1, v.size() - 2)};
+                Line l{Line::Include, v.substr(1, v.size() - 2)};
                 l.angled = v[0] == '<';
                 reach(l, m.first);
             }
@@ -405,7 +405,7 @@ std::vector<std::string> Scanner::in_order(const std::string &source)
             continue;
         }
         const Line &l = f.lines[i];
-        if (l.kind != Line::include || l.computed)
+        if (l.kind != Line::Include || l.computed)
             continue;
         std::string to = resolve(l, path);
         if (to.empty() || !seen.insert(to).second)
@@ -454,7 +454,7 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
 {
     const File &f = read(file);
     for (const Line &l : f.lines) {
-        if (l.kind != Line::include) {
+        if (l.kind != Line::Include) {
             // (a name with a leading underscore configures the system's
             // headers, which are not read here)
             if (l.name == f.guard)
@@ -464,7 +464,7 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
             if (file == source_) {
                 if (names.count(l.name) || system_.words.count(l.name))
                     *defined = true;
-            } else if (l.kind == Line::define && !l.undone) {
+            } else if (l.kind == Line::Define && !l.undone) {
                 from_headers_.emplace(l.name, l.function_like);
             }
             continue;
