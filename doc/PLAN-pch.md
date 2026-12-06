@@ -21,9 +21,9 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 | P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
 | P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers, `-g`, `-S` not done |
 | P4 `-g` across boundary | **done** (2026-12-06): E4's answer below |
-| P3 image | not started |
-| P5 | not started |
-| P6 | not started |
+| P3 image | **not started**: P2 already meets P3's CPU gates for vccd/vbuild users (E7 below); the image would only help a direct `vpp -c` without a server |
+| P5 | not needed so far: an empty TU in a worker's child costs 0.16 G (E7) |
+| P6 | partly done in P1 (chained, content hash, flags accepted); `-fpch-instantiate-templates` exactness not done |
 | P7 | not started |
 
 ## P1: what exists
@@ -147,3 +147,36 @@ code generator's options captured the main file's name before the stop
 and fixed: a `-fcxx-prefix=` job through a worker would have crashed in the
 delta hook (a null search path) once delta existed; vccd's log now says why a
 worker's job failed (`VCC_LOG=1`).
+
+## E6, E7: what is left per unit, and how many workers
+
+- **E7**, a child of the recipe's worker (`perf stat -p WORKER`, 10 units one
+  after another): an empty TU `-c -O3` 0.159 G instructions, 49 ms task-clock
+  (clang on its PCH: 0.125 G / 28 ms; P1 here: 3.43 G / 350 ms); APInt.cpp
+  `-c -O3` 0.654 G, 101 ms (P1 3.93 G / 394 ms; clang on its PCH 6.58 G).  So
+  P5 (work that scales with the prefix) has little left to win; the 28 ms
+  floor is the fork, the depfile and the object.
+- **E6/keys**: over LLVM's 4804 PCH users, with -I, -W, -D/-U and a repeated
+  `-include` as deltas, the worker keys are 15 (5 PCHs; the options left in
+  the key are `-fno-common`, `-fvisibility=hidden`, `-w`), not the 196 of an
+  exact-arguments key.  `CXX_PREFIX_WORKERS` is 8 now (was 4, ~150 MB each).
+  Clang-benign options that vcc bakes into prefix state were not audited
+  one by one (a `-fvisibility` unit keeps its own worker, which is correct
+  and costs one more prefix analysis).
+- Not eligible for a worker, so they run the in-process prefix path (or the
+  textual recipe re-run): `-S`, `-fsyntax-only`, `-E`, an `-include` of a file
+  the recipe does not have, a C PCH.
+
+## What is not done and why
+
+P3 (the memory image) and P7 (C image) are not started.  The measured gates
+they were to meet (empty TU <= 0.15 G / 30 ms; 40-TU set >= 2x less CPU than
+P1 and >= 3x less than clang on its PCH; objects equal to P2's) are already
+met by P2 for builds that go through vccd or `vbuild --prefix-server` (the
+`vcc` shim): 3.7x less CPU than P1 and 0.16 G per empty unit.  The image
+would help only a bare `vpp -c` process per unit (no server), where E1-E3 say
+it is viable (fixed address free, restore 20-35 ms) but costs the days the
+plan estimates (a heap behind owned.h, the root objects in the zone, ~34 k
+literal pointers to rebind or a non-PIE vpp).  Decision for the user: build
+LLVM through the `vcc` shim (or `vbuild`) to get P2, or fund P3 for the
+server-less case.

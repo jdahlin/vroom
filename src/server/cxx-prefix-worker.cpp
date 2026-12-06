@@ -48,7 +48,7 @@ namespace vccd
 enum { CXX_PREFIX_OK = 'o', CXX_PREFIX_FAILED = 'f', CXX_PREFIX_STALE = 's' };
 enum {
     CXX_PREFIX_RETRY_SECONDS = 2, /* a prefix that did not work */
-    CXX_PREFIX_WORKERS = 4,
+    CXX_PREFIX_WORKERS = 8,       /* LLVM: 15 keys over 5 PCHs, ~150 MB each */
     CXX_PREFIX_MESSAGE = 1 << 17,
 };
 
