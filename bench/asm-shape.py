@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """src/test/asm-shape: C in, assembly checked.  Each file's header comment says why the code
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
-mnemonic that must appear); WITHOUT: function: regex (must not).  Compiled at -O2.
+mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
+regex (no instruction's operands may contain it).  Compiled at -O2.
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -9,16 +10,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def functions(asm):
-    """{name: [mnemonic]} from vpp -S"""
+    """{name: [(mnemonic, operands)]} from vpp -S"""
     found, name = {}, None
     for line in asm.splitlines():
         label = re.match(r'(\w+):', line)
-        insn = re.match(r'\t([a-z][\w.]*)', line)
+        insn = re.match(r'\t([a-z][\w.]*)\s*(.*)', line)
         if label:
             name = label[1]
             found[name] = []
         elif name and insn:
-            found[name].append(insn[1])
+            found[name].append((insn[1], insn[2]))
     return found
 
 
@@ -34,10 +35,14 @@ def main():
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)
-        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT): (\w+): (.+)$', text, re.M):
+        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND): (\w+): (.+)$', text, re.M):
             checks += 1
             insns = found.get(name)
-            if insns and any(re.match(f'(?:{pattern})[bwlq]?$', i) for i in insns) == (kind == 'WITH'):
+            if kind == 'NO-OPERAND':
+                hit = any(re.search(pattern, operands) for _, operands in insns or [])
+            else:
+                hit = any(re.match(f'(?:{pattern})[bwlq]?$', i) for i, _ in insns or [])
+            if insns and hit == (kind == 'WITH'):
                 continue
             bad += 1
             print(f'{os.path.relpath(path, ROOT)}: {kind}: {name}: {pattern}: got {insns}')
