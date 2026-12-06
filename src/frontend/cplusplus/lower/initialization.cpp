@@ -694,6 +694,18 @@ const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
             through_base = true;
             continue;
         }
+        /* [class.temporary]/6.6: a cast to a reference, *&prvalue
+           ([expr.static.cast]/4), designates the prvalue's temporary; a
+           cast of such a cast, what the inner one designates */
+        if (operand.kind == semantic_node::Kind::address && operand.a) {
+            const semantic_node &designated = node(operand.a);
+            if (!is_glvalue(designated))
+                return &designated;
+            if (designated.kind == semantic_node::Kind::indirection) {
+                root = &designated;
+                continue;
+            }
+        }
         /* the temporary a class prvalue is materialized into */
         if (through_base && !is_glvalue(operand) &&
             record(operand.type).kind == type::Kind::class_type)
