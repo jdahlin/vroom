@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""src/test/asm-shape: C in, assembly checked.  Each file's header comment says why the code
+should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
+mnemonic that must appear); WITHOUT: function: regex (must not).  Compiled at -O2.
+[--bin-dir DIR]"""
+import argparse, glob, os, re, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def functions(asm):
+    """{name: [mnemonic]} from vpp -S"""
+    found, name = {}, None
+    for line in asm.splitlines():
+        label = re.match(r'(\w+):', line)
+        insn = re.match(r'\t([a-z][\w.]*)', line)
+        if label:
+            name = label[1]
+            found[name] = []
+        elif name and insn:
+            found[name].append(insn[1])
+    return found
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN') or os.path.join(ROOT, 'build', 'linux', 'src'))
+    vpp = os.path.join(ap.parse_args().bin_dir, 'vpp')
+    checks, bad = 0, 0
+    for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'test', 'asm-shape', '*.c'))):
+        text = open(path).read()
+        target = re.search(r'^ \* TARGET: (\S+)$', text, re.M)[1]
+        p = subprocess.run([vpp, '--target=' + target, '-O2', '-S', path, '-o', '-'], capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f'{path}:\n{p.stderr}')
+        found = functions(p.stdout)
+        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT): (\w+): (.+)$', text, re.M):
+            checks += 1
+            insns = found.get(name)
+            if insns and any(re.match(f'(?:{pattern})[bwlq]?$', i) for i in insns) == (kind == 'WITH'):
+                continue
+            bad += 1
+            print(f'{os.path.relpath(path, ROOT)}: {kind}: {name}: {pattern}: got {insns}')
+    print(f'asm-shape: {checks - bad}/{checks} as expected')
+    return 1 if bad or not checks else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
