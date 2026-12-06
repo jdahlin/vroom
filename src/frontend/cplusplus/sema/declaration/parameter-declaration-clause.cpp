@@ -679,8 +679,22 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         bool tentative = substituting && substituting_function_declarator;
         substitution_mark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
+        /* (the expression may name a function type, whose declarator
+           takes function_parameters for its own: libc++'s equal_to<void>
+           over optionals, through a nested instantiation) */
+        owned_array<parameter_meaning> own_parameters;
+        for (const parameter_meaning &p : function_parameters)
+            own_parameters.append(p);
+        Qualifiers own_cv = function_cv;
+        RefQualifier own_ref = function_ref;
+        uint32_t own_empty_pack = function_empty_pack;
         analysis_result specified =
             parameter_scope_noexcept(exceptions, may_qualify, non_throwing);
+        function_parameters =
+            static_cast<owned_array<parameter_meaning> &&>(own_parameters);
+        function_cv = own_cv;
+        function_ref = own_ref;
+        function_empty_pack = own_empty_pack;
         bool failed = false;
         if (specified != analysis_result::well_formed) {
             if (!tentative)
