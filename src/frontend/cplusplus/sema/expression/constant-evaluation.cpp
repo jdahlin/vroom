@@ -5439,6 +5439,13 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
             if (p.count != q.count && !state.potential)
                 return CONST_NOT_CONSTANT_NOTE(
                     rule_note::compare_unrelated_pointers);
+            /* [expr.rel]/4: two null pointers compare equal */
+            if (!p.count && !q.count) {
+                bool truth = op == preprocessing_op_or_punc::LESS_EQUAL ||
+                             op == preprocessing_op_or_punc::GREATER_EQUAL;
+                v = value_of(result, truth);
+                return constness::constant;
+            }
             return CONST_UNKNOWN;
         }
         order = 0;
