@@ -474,7 +474,7 @@ class record_chains
         for (size_t i = next.size(); i < records.size(); i++) {
             size_t k = table_slot(key(records.begin()[i]));
             chain &ends = ends_of(k);
-            uint32_t at = static_cast<uint32_t>(i + 1);
+            auto at = static_cast<uint32_t>(i + 1);
             if (ends.last)
                 next[ends.last - 1] = at;
             else
@@ -518,7 +518,7 @@ class record_chains
         if (!page_of[k / PAGE]) {
             chain *made = chains.extend(PAGE);
             for (size_t i = 0; i < PAGE; i++)
-                made[i] = chain{0, 0};
+                made[i] = chain{.first = 0, .last = 0};
             page_of[k / PAGE] = static_cast<uint32_t>(chains.size() / PAGE);
         }
         return chains[(page_of[k / PAGE] - 1) * PAGE + k % PAGE];

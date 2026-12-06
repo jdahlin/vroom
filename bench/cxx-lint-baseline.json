@@ -1537,9 +1537,7 @@
   "src/server/worker.cpp": 1
  },
  "modernize-return-braced-init-list": {
-  "src/include/frontend/cplusplus/sema.h": 5,
-  "src/include/frontend/cplusplus/syntax-views.inc": 11,
-  "src/include/frontend/cplusplus/syntax.h": 14
+  "src/include/frontend/cplusplus/syntax-views.inc": 11
  },
  "modernize-use-auto": {
   "src/arch/a64/as/enc.cpp": 7,
@@ -1658,8 +1656,6 @@
   "src/include/common/string-index.h": 1,
   "src/include/common/string-table.h": 1,
   "src/include/frontend/builtin-fold.h": 2,
-  "src/include/frontend/cplusplus/owned.h": 1,
-  "src/include/frontend/cplusplus/syntax.h": 1,
   "src/include/frontend/itanium/writer.h": 2,
   "src/include/port/performance-counters.h": 1,
   "src/ld/compact-relocations.cpp": 2,
@@ -1852,11 +1848,7 @@
   "src/frontend/pp/source-query.cpp": 1,
   "src/frontend/pp/translation-unit.cpp": 31,
   "src/include/arch/x64/x86features-data.inc": 79,
-  "src/include/frontend/cplusplus/owned.h": 1,
-  "src/include/frontend/cplusplus/parse.h": 1,
-  "src/include/frontend/cplusplus/sema.h": 12,
   "src/include/frontend/cplusplus/syntax-views.inc": 291,
-  "src/include/frontend/cplusplus/syntax.h": 1,
   "src/include/port/performance-counters.h": 1,
   "src/include/port/x86native.h": 1,
   "src/ld/dynamic-executable.cpp": 4,

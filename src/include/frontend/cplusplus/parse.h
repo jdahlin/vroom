@@ -597,7 +597,7 @@ class declared_names
     };
     mark journal_mark() const
     {
-        return {journal.size(), current_scope};
+        return {.journal = journal.size(), .current = current_scope};
     }
     void rollback(mark m);
 

@@ -92,7 +92,7 @@ template <class From, class To> inline constexpr bool syntax_converts = false;
 /* whether kind k is in the set of kinds bits (one bit per syntax_kind) */
 inline bool syntax_kind_in(syntax_kind k, const uint64_t *bits)
 {
-    uint32_t i = static_cast<uint32_t>(k);
+    auto i = static_cast<uint32_t>(k);
     return (bits[i / 64] >> (i % 64)) & 1;
 }
 
@@ -289,7 +289,7 @@ class SyntaxElement : public SyntaxRef
     /* a token as a child, to ask it what an element is asked */
     static SyntaxElement from_token(token_index t)
     {
-        return SyntaxElement(syntax_child::token(t));
+        return {syntax_child::token(t)};
     }
     /* false for no child at all (a token is one) */
     explicit operator bool() const
@@ -402,7 +402,7 @@ class SyntaxElements
         }
         SyntaxElement operator*() const
         {
-            return SyntaxElement(*at);
+            return {*at};
         }
         iterator &operator++()
         {
@@ -451,7 +451,7 @@ class SyntaxItems
         }
         SyntaxElement operator*() const
         {
-            return SyntaxElement(*at);
+            return {*at};
         }
         iterator &operator++()
         {
@@ -485,12 +485,12 @@ class SyntaxItems
     iterator begin() const
     {
         const syntax_child *at = start();
-        return iterator(at, at + count);
+        return {at, at + count};
     }
     iterator end() const
     {
         const syntax_child *at = start();
-        return iterator(at + count, at + count);
+        return {at + count, at + count};
     }
 
   private:
@@ -538,7 +538,7 @@ inline SyntaxItems SyntaxElement::items(syntax_kind list) const
     if (!c)
         return {};
     if (is(list))
-        return SyntaxItems(children(), size());
+        return {children(), size()};
     return SyntaxItems(c);
 }
 
@@ -546,7 +546,7 @@ inline SyntaxElement SyntaxRef::operator[](uint32_t i) const
 {
     if (i >= size())
         return {};
-    return SyntaxElement(children()[i]);
+    return {children()[i]};
 }
 
 inline SyntaxElement SyntaxRef::back() const
@@ -562,7 +562,7 @@ inline SyntaxElement SyntaxRef::token_of_kind(token_kind k) const
         syntax_child c = children()[i];
         if (c.is_token() &&
             syntax_ambient->tokens[token_index{c.index()}].kind == k)
-            return SyntaxElement(c);
+            return {c};
     }
     return {};
 }
@@ -571,14 +571,14 @@ inline SyntaxElements SyntaxRef::elements() const
 {
     if (!n)
         return {};
-    return SyntaxElements(children(), size());
+    return {children(), size()};
 }
 
 inline SyntaxElements SyntaxRef::elements(uint32_t first) const
 {
     if (!n || first >= size())
         return {};
-    return SyntaxElements(children() + first, size() - first);
+    return {children() + first, size() - first};
 }
 
 /* the node children of a node, each as a view of type T (tokens are
@@ -1463,8 +1463,10 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
                 bool has_template = template_before();
                 if (has_template)
                     i++;
-                return {node[i], has_template,
-                        node[i + 1].is(preprocessing_op_or_punc::COLON_COLON)};
+                return {.name = node[i],
+                        .has_template = has_template,
+                        .scoped = node[i + 1].is(
+                            preprocessing_op_or_punc::COLON_COLON)};
             }
             iterator &operator++()
             {
@@ -1493,11 +1495,11 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
         }
         iterator begin() const
         {
-            return iterator(node, first);
+            return {node, first};
         }
         iterator end() const
         {
-            return iterator(node, node.size());
+            return {node, node.size()};
         }
 
       private:
@@ -1513,8 +1515,8 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
     Parts parts() const
     {
         if (global())
-            return Parts(*this, 1);
-        return Parts(*this, 0);
+            return {*this, 1};
+        return {*this, 0};
     }
 };
 

@@ -386,17 +386,21 @@ inline constexpr struct {
     dependent_value_form form;
     preprocessing_op_or_punc op;
 } dependent_value_operators[] = {
-    {dependent_value_form::logical_and,
-     preprocessing_op_or_punc::AMPERSAND_AMPERSAND},
-    {dependent_value_form::logical_or, preprocessing_op_or_punc::BAR_BAR},
-    {dependent_value_form::greater, preprocessing_op_or_punc::GREATER},
-    {dependent_value_form::less, preprocessing_op_or_punc::LESS},
-    {dependent_value_form::less_equal, preprocessing_op_or_punc::LESS_EQUAL},
-    {dependent_value_form::greater_equal,
-     preprocessing_op_or_punc::GREATER_EQUAL},
-    {dependent_value_form::equal, preprocessing_op_or_punc::EQUAL_EQUAL},
-    {dependent_value_form::not_equal,
-     preprocessing_op_or_punc::EXCLAMATION_EQUAL},
+    {.form = dependent_value_form::logical_and,
+     .op = preprocessing_op_or_punc::AMPERSAND_AMPERSAND},
+    {.form = dependent_value_form::logical_or,
+     .op = preprocessing_op_or_punc::BAR_BAR},
+    {.form = dependent_value_form::greater,
+     .op = preprocessing_op_or_punc::GREATER},
+    {.form = dependent_value_form::less, .op = preprocessing_op_or_punc::LESS},
+    {.form = dependent_value_form::less_equal,
+     .op = preprocessing_op_or_punc::LESS_EQUAL},
+    {.form = dependent_value_form::greater_equal,
+     .op = preprocessing_op_or_punc::GREATER_EQUAL},
+    {.form = dependent_value_form::equal,
+     .op = preprocessing_op_or_punc::EQUAL_EQUAL},
+    {.form = dependent_value_form::not_equal,
+     .op = preprocessing_op_or_punc::EXCLAMATION_EQUAL},
 };
 
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
@@ -2679,8 +2683,7 @@ class semantic_analysis
        (entity::first_member) */
     MemberRun members_of(const entity &x) const
     {
-        return MemberRun(class_members, x.first_member,
-                         x.first_member + x.member_count);
+        return {class_members, x.first_member, x.first_member + x.member_count};
     }
     MemberRun members_of(entity_index c) const
     {
@@ -2691,7 +2694,7 @@ class semantic_analysis
     BaseRun bases_of(const entity &x) const
     {
         const entity_details &d = x.details();
-        return BaseRun(class_bases, d.first_base, d.first_base + d.base_count);
+        return {class_bases, d.first_base, d.first_base + d.base_count};
     }
     BaseRun bases_of(entity_index c) const
     {
@@ -2700,8 +2703,7 @@ class semantic_analysis
     /* class x's user-declared constructors, in the order of the chain */
     ConstructorChain constructors_of(const entity &x) const
     {
-        return ConstructorChain(entity_table, x.details().first_constructor,
-                                entity_index{});
+        return {entity_table, x.details().first_constructor, entity_index{}};
     }
     ConstructorChain constructors_of(entity_index c) const
     {
@@ -2710,7 +2712,7 @@ class semantic_analysis
     /* the function first and the later ones of its name in its scope */
     OverloadChain overloads_of(entity_index first) const
     {
-        return OverloadChain(entity_table, first, entity_index{});
+        return {entity_table, first, entity_index{}};
     }
     bool is_class_entity(entity_index k) const
     {
@@ -7511,7 +7513,7 @@ class semantic_analysis
     void set_instantiation_specialization(uint32_t index, entity_index e)
     {
         instantiations.at_index(index).specialization = e;
-        late_specializations.append({e, index});
+        late_specializations.append({.specialization = e, .index = index});
     }
     /* the indexes of the instantiation records whose specialization is f,
        in order, each once */
@@ -8217,11 +8219,11 @@ class semantic_analysis
         };
         iterator begin() const
         {
-            return {*this, head};
+            return {.range = *this, .at = head};
         }
         iterator end() const
         {
-            return {*this, 0};
+            return {.range = *this, .at = 0};
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
@@ -9226,7 +9228,7 @@ class semantic_analysis
     entity_index specialized_template(entity_index e) const
     {
         if (!e || !entity_table[e].instantiation)
-            return entity_index();
+            return {};
         return instantiations[entity_table[e].instantiation].template_entity;
     }
     /* the function-definition of function template t (0: not defined) */
@@ -9875,7 +9877,8 @@ class semantic_analysis
                              const template_argument *a, uint32_t n)
             : list(l)
         {
-            list.append(class_matching{t, a, n});
+            list.append(class_matching{
+                .class_template = t, .arguments = a, .count = n});
         }
         ~class_matching_scope()
         {
