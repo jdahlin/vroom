@@ -53,7 +53,8 @@ class token_stream
     bool at_end(token_index i);
     /* the preprocessing tokens token i was made of: more than one for
        concatenated string literals ([lex.phases]/1.6) */
-    const preprocessing_token *pieces(token_index i, size_t *count);
+    const preprocessing_token *pieces(token_index i, size_t *count,
+                                      bool with_expansion = true);
     /* where the token is: its invocation's place when a macro made it */
     source_location location(token_index i);
     source_position position(token_index i);
@@ -65,6 +66,11 @@ class token_stream
     /* the token is the first of a name that is no identifier (operator +,
        [over.oper]/1): identifier() is id for it from now on */
     void name_token(token_index i, uint32_t id);
+    /* the preprocessing token the token came from (a concatenated string
+       literal's first piece, with the concatenation's prefix and kind) */
+    preprocessing_token preprocessing(token_index i);
+    /* the token's preprocessing_token::expansion */
+    source_location expansion(token_index i);
 
     preprocessor &pp;
     source_files &files;
@@ -111,6 +117,22 @@ class token_stream
         uint32_t name;
     };
     owned_array<NamedToken> named;
+    /* OPTIMIZATION: preprocessing_token::expansion by runs of tokens, from
+       each run's first token on (tokens of one macro invocation share it) */
+    struct ExpansionRun {
+        token_index first;
+        source_location expansion;
+    };
+    owned_array<ExpansionRun> expansion_runs;
+    source_location last_expansion = 0;
+    /* the preprocessing token rebuilt from a token: pieces()'s answer for
+       one whose own was not kept (a few, so that two answers can be held) */
+    preprocessing_token rebuilt[4];
+    uint32_t next_rebuilt = 0;
+    preprocessing_token rebuild(token_index i, bool with_expansion = true);
+    bool rebuilds_as(const preprocessing_token &first, const token &t) const;
+    /* the run expansion() found last: lookups go mostly in token order */
+    size_t last_run = 0;
     /* the preprocessing token read ahead to see whether a string literal is
        followed by another */
     preprocessing_token lookahead;

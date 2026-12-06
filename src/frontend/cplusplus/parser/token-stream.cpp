@@ -63,24 +63,31 @@ void token_stream::resume()
         kept.resize(kept.size() - 1);
     }
     tokens.truncate(tokens.size() - 1);
+    if (!expansion_runs.empty() &&
+        expansion_runs.back().first.index() == tokens.size())
+        expansion_runs.resize(expansion_runs.size() - 1);
+    last_expansion = 0;
+    if (!expansion_runs.empty())
+        last_expansion = expansion_runs.back().expansion;
     complete = false;
 }
 
-namespace
+/* the token's own fields are first's (token::take), its expansion the
+   run's: rebuild() gives first back unless one of the others differs */
+bool token_stream::rebuilds_as(const preprocessing_token &first,
+                               const token &t) const
 {
-
-bool same_piece(const preprocessing_token &a, const preprocessing_token &b)
-{
-    return a.kind == b.kind && a.at_start_of_line == b.at_start_of_line &&
-           a.after_white_space == b.after_white_space &&
-           a.spelling_differs == b.spelling_differs && a.raw == b.raw &&
-           a.not_replaceable == b.not_replaceable && a.prefix == b.prefix &&
-           a.op_or_punc == b.op_or_punc && a.location == b.location &&
-           a.extent == b.extent && a.expansion == b.expansion &&
-           a.ud_suffix_offset == b.ud_suffix_offset;
+    if (first.not_replaceable)
+        return false;
+    if (first.kind == preprocessing_token_kind::preprocessing_op_or_punc)
+        return first.op_or_punc == t.op_or_punc;
+    if (first.kind == preprocessing_token_kind::identifier)
+        return true;
+    uint32_t ud = 0;
+    if (t.literal == literal_kind::user_defined_literal)
+        ud = files.value_of(t).ud_suffix_offset;
+    return first.ud_suffix_offset == ud && first.op_or_punc == t.op_or_punc;
 }
-
-} // namespace
 
 void token_stream::make_more(token_index i)
 {
@@ -142,13 +149,21 @@ void token_stream::make_more(token_index i)
                     made.kind = token_kind::identifier;
             }
         }
+        if (first.expansion != last_expansion) {
+            expansion_runs.append(
+                {token_index{static_cast<uint32_t>(tokens.size() - 1)},
+                 first.expansion});
+            last_expansion = first.expansion;
+        }
         size_t count = preprocessing_tokens.size() - begin;
-        if (count == 1 && same_piece(first, tokens.back().preprocessing))
+        if (count == 1 && rebuilds_as(first, tokens.back()))
             preprocessing_tokens.resize(begin);
-        else
+        else {
+            tokens.back().kept = true;
             kept.append({token_index{static_cast<uint32_t>(tokens.size() - 1)},
                          static_cast<uint32_t>(begin),
                          static_cast<uint32_t>(count)});
+        }
         if (first.kind == preprocessing_token_kind::end_of_file)
             complete = true;
     }
@@ -168,12 +183,15 @@ bool token_stream::at_end(token_index i)
     return i.index() + 1 >= tokens.size() && complete;
 }
 
-const preprocessing_token *token_stream::pieces(token_index i, size_t *count)
+const preprocessing_token *token_stream::pieces(token_index i, size_t *count,
+                                                bool with_expansion)
 {
     make_through(i);
     if (i.index() >= tokens.size())
         i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
     size_t low = 0, high = kept.size();
+    if (!tokens[i].kept)
+        low = high;
     while (low < high) {
         size_t middle = low + (high - low) / 2;
         if (kept[middle].at < i)
@@ -186,15 +204,72 @@ const preprocessing_token *token_stream::pieces(token_index i, size_t *count)
         return preprocessing_tokens.data() + kept[low].first;
     }
     *count = 1;
-    return &tokens[i].preprocessing;
+    preprocessing_token &own = rebuilt[next_rebuilt++ % 4];
+    own = rebuild(i, with_expansion);
+    return &own;
+}
+
+preprocessing_token token_stream::rebuild(token_index i, bool with_expansion)
+{
+    const token &t = tokens[i];
+    preprocessing_token p;
+    p.kind = t.preprocessing_kind;
+    p.at_start_of_line = t.at_start_of_line;
+    p.after_white_space = t.after_white_space;
+    p.spelling_differs = t.spelling_differs;
+    p.raw = t.raw;
+    p.prefix = t.prefix;
+    if (p.kind == preprocessing_token_kind::preprocessing_op_or_punc)
+        p.op_or_punc = t.op_or_punc;
+    p.location = t.location;
+    p.extent = t.extent;
+    if (with_expansion)
+        p.expansion = expansion(i);
+    if (p.kind == preprocessing_token_kind::identifier) {
+        if (t.kind == token_kind::identifier)
+            p.identifier = t.identifier;
+    } else if (t.literal == literal_kind::user_defined_literal)
+        p.ud_suffix_offset = files.value_of(t).ud_suffix_offset;
+    return p;
+}
+
+preprocessing_token token_stream::preprocessing(token_index i)
+{
+    make_through(i);
+    if (i.index() >= tokens.size())
+        i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
+    return rebuild(i);
+}
+
+source_location token_stream::expansion(token_index i)
+{
+    make_through(i);
+    if (i.index() >= tokens.size())
+        i = token_index{static_cast<uint32_t>(tokens.size() - 1)};
+    size_t runs = expansion_runs.size();
+    if (!runs || i < expansion_runs[0].first)
+        return 0;
+    size_t k = last_run;
+    if (k < runs && expansion_runs[k].first <= i &&
+        (k + 1 == runs || i < expansion_runs[k + 1].first))
+        return expansion_runs[k].expansion;
+    size_t low = 0, high = runs;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (expansion_runs[middle].first <= i)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    last_run = low - 1;
+    return expansion_runs[low - 1].expansion;
 }
 
 source_location token_stream::location(token_index i)
 {
-    const preprocessing_token &p = (*this)[i].preprocessing;
-    if (p.expansion)
-        return p.expansion;
-    return p.location;
+    if (source_location e = expansion(i))
+        return e;
+    return (*this)[i].location;
 }
 
 source_position token_stream::position(token_index i)
@@ -205,7 +280,7 @@ source_position token_stream::position(token_index i)
 size_t token_stream::spelling(token_index i, common::Buffer *out)
 {
     size_t count, written = 0;
-    const preprocessing_token *piece = pieces(i, &count);
+    const preprocessing_token *piece = pieces(i, &count, false);
     for (size_t k = 0; k < count; k++) {
         if (piece[k].kind == preprocessing_token_kind::end_of_file)
             break;
@@ -231,9 +306,9 @@ uint32_t token_stream::identifier(token_index i)
         return 0;
     /* (an identifier has no ud-suffix: the union holds its number) */
     token &own = tokens[i];
-    if (!own.preprocessing.identifier)
-        own.preprocessing.identifier = pp.identifier(t.preprocessing) + 1;
-    return own.preprocessing.identifier;
+    if (!own.identifier)
+        own.identifier = pp.identifier(rebuild(i, false)) + 1;
+    return own.identifier;
 }
 
 void token_stream::name_token(token_index i, uint32_t id)

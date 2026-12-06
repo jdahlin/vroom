@@ -116,7 +116,7 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
        builtin on another line than the macro's name is not analysed (one
        in the macro's replacement list, or on its line, has the
        invocation's place) */
-    const preprocessing_token &written = tokens[first].preprocessing;
+    const preprocessing_token written = tokens.preprocessing(first);
     if (written.expansion && written.location > written.expansion) {
         source_position in_argument = tokens.files.position(written.location);
         source_position of_macro = tokens.files.position(written.expansion);

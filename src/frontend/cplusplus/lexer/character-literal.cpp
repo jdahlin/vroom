@@ -381,8 +381,8 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
 void lexer::convert_character_literal(const char *spelling, size_t length,
                                       token &out)
 {
-    encoding_prefix prefix = out.preprocessing.prefix;
-    source_location at = out.preprocessing.location;
+    encoding_prefix prefix = out.prefix;
+    source_location at = out.location;
     size_t i = 0;
     while (i < length && spelling[i] != '\'')
         i++;

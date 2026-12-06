@@ -189,11 +189,10 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                                      "declaration was not analysed");
     owned_buffer spelling, suffix, number;
     tokens.spelling(t, spelling.get());
-    bool numeric = k.preprocessing.kind == preprocessing_token_kind::pp_number;
+    bool numeric = k.preprocessing_kind == preprocessing_token_kind::pp_number;
     if (numeric) {
-        uint32_t at = k.preprocessing.ud_suffix_offset;
-        if (!at || at >= spelling.size() ||
-            spelling.size() != k.preprocessing.extent)
+        uint32_t at = tokens.files.value_of(k).ud_suffix_offset;
+        if (!at || at >= spelling.size() || spelling.size() != k.extent)
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined numeric literal whose "
                                          "suffix cannot be separated");
@@ -405,7 +404,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                 current_declaration, "lex.ext",
                 "a numeric literal with no usable literal operator form");
         }
-    } else if (k.preprocessing.kind ==
+    } else if (k.preprocessing_kind ==
                preprocessing_token_kind::user_defined_character_literal) {
         /* /6: "S shall contain a literal operator ([over.literal]) whose
            only parameter has the type of ch and the literal L is treated as

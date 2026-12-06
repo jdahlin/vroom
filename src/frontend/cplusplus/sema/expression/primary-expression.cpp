@@ -37,7 +37,7 @@ namespace cplusplus
 bool semantic_analysis::imaginary_literal(token_index t) const
 {
     owned_buffer spelling;
-    tokens.files.spelling(tokens[t].preprocessing, spelling.get());
+    tokens.files.spelling(tokens.preprocessing(t), spelling.get());
     for (size_t i = spelling.size(); i-- > 0;) {
         char c = spelling.data()[i];
         if (c == 'i' || c == 'I' || c == 'j' || c == 'J')

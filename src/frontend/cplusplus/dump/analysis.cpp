@@ -200,7 +200,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
         const syntax_node &node = tree[d.declaration];
         bool from_macro = false;
         for (token_index t = node.first_token; t < node.end_token; t++)
-            if (tokens[t].preprocessing.expansion)
+            if (tokens.expansion(t))
                 from_macro = true;
         claim.clear();
         if (from_macro ||
@@ -211,7 +211,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
         source_position end = tokens.position(node.end_token - 1);
-        uint32_t extent = tokens[node.end_token - 1].preprocessing.extent;
+        uint32_t extent = tokens[node.end_token - 1].extent;
         common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
                                      tokens.position(node.first_token).line,
                                      tokens.position(last).line, end.line,
@@ -308,7 +308,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
         bool from_macro = false;
         spelling.clear();
         for (token_index t = first; t < end; t++) {
-            if (tokens[t].preprocessing.expansion)
+            if (tokens.expansion(t))
                 from_macro = true;
             if (t > first)
                 common::buffer_string_append(spelling.get(), " ");
@@ -340,10 +340,10 @@ static void dump_type_claims(const semantic_analysis &analysis,
         token_index after = tree[x.declaration].end_token - 1;
         if (x.place)
             after = x.place;
-        if (tokens[after].preprocessing.expansion)
+        if (tokens.expansion(after))
             continue;
         source_position at = tokens.position(after);
-        uint32_t extent = tokens[after].preprocessing.extent;
+        uint32_t extent = tokens[after].extent;
         common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
                                      at.column + extent);
         common::buffer_append(out, spelling.data(), spelling.size());
@@ -473,8 +473,8 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
             u.declares)
             continue;
         token_index declared_at = first[u.entity];
-        if (!declared_at || tokens[u.at].preprocessing.expansion ||
-            tokens[declared_at].preprocessing.expansion)
+        if (!declared_at || tokens.expansion(u.at) ||
+            tokens.expansion(declared_at))
             continue;
         const char *kind = "other";
         switch (analysis.entity_table[u.entity].kind) {
@@ -662,9 +662,9 @@ static void dump_bindings(const semantic_analysis &analysis,
             continue;
         const char *file;
         uint32_t offset;
-        source_location place = t.preprocessing.location;
-        if (t.preprocessing.expansion)
-            place = t.preprocessing.expansion;
+        source_location place = t.location;
+        if (tokens.expansion(at))
+            place = tokens.expansion(at);
         if (!binding_place(tokens, place, &file, &offset))
             continue;
         spelling.clear();
@@ -675,7 +675,7 @@ static void dump_bindings(const semantic_analysis &analysis,
             common::buffer_format_append(out, "%s\t%u\t", file, offset);
             common::buffer_append(out, spelling.data(), spelling.size());
             const char *how = "unbound";
-            if (t.preprocessing.expansion)
+            if (tokens.expansion(at))
                 how = "expanded";
             common::buffer_format_append(out, "\t%s\t-\t-\n", how);
             continue;
@@ -688,7 +688,7 @@ static void dump_bindings(const semantic_analysis &analysis,
             const char *how = "use";
             if (b.declares)
                 how = "declaration";
-            if (t.preprocessing.expansion)
+            if (tokens.expansion(at))
                 how = "expanded";
             line.clear();
             common::buffer_format_append(line.get(), "%s\t%u\t", file, offset);
@@ -699,9 +699,8 @@ static void dump_bindings(const semantic_analysis &analysis,
             const char *declared_file;
             uint32_t declared_offset;
             token_index declared_at = first[e];
-            if (declared_at && !tokens[declared_at].preprocessing.expansion &&
-                binding_place(tokens,
-                              tokens[declared_at].preprocessing.location,
+            if (declared_at && !tokens.expansion(declared_at) &&
+                binding_place(tokens, tokens[declared_at].location,
                               &declared_file, &declared_offset))
                 common::buffer_format_append(line.get(), "\t%s:%u\n",
                                              declared_file, declared_offset);
@@ -816,8 +815,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
     for (entity_index c{1}; c.index() < analysis.entity_table.size(); c++) {
         const entity &x = analysis.entity_table[c];
         if (x.kind != entity::Kind::class_type || !x.defined ||
-            !x.details().size ||
-            tokens[x.details().class_key].preprocessing.expansion)
+            !x.details().size || tokens.expansion(x.details().class_key))
             continue;
         name.clear();
         if (!layout_class_name(analysis, tokens, c, false, false, name.get()))

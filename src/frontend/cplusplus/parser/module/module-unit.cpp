@@ -19,7 +19,7 @@ bool parser::at_phase4_keyword(preprocessing_token_kind kind, unsigned ahead)
 {
     if (tokens.at_end(position + ahead))
         return false;
-    return peek(ahead).preprocessing.kind == kind;
+    return peek(ahead).preprocessing_kind == kind;
 }
 
 bool parser::at_module_declaration()

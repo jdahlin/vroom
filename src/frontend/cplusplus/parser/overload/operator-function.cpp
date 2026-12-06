@@ -95,7 +95,7 @@ node_index parser::operator_unqualified_id()
     const token &t = peek();
     if (t.literal == literal_kind::string_literal ||
         (t.literal == literal_kind::user_defined_literal &&
-         t.preprocessing.kind ==
+         t.preprocessing_kind ==
              preprocessing_token_kind::user_defined_string_literal)) {
         if (!tokens.files.behavior.has(language_feature::user_defined_literals))
             return beyond_this_step();

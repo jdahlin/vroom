@@ -75,7 +75,7 @@ fundamental_type first_type_in_list(const implementation_defined_behavior &b,
 
 void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
 {
-    source_location at = out.preprocessing.location;
+    source_location at = out.location;
 
     /* [lex.icon]/1: "the sequence of binary-digits, octal-digits, digits,
        or hexadecimal-digits is interpreted as a base N integer as shown in
@@ -126,7 +126,6 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
             out.value_known = false;
             return;
         }
-        out.bit_precise_width = static_cast<uint16_t>(width);
         out.value_known = value_bits <= 64;
         return;
     }

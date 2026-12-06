@@ -116,8 +116,7 @@ extension_keyword parser::extension_keyword_of(const token &t) const
     /* __fp16 is a type of its own that promotes to float, which is not
        analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
        the same value, so only a system header has it */
-    if (t.keyword == fp16_keyword &&
-        !tokens.files.in_system_header(t.preprocessing.location))
+    if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
         return extension_keyword::none;
     return extension_kinds[static_cast<size_t>(t.keyword)];
 }

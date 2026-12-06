@@ -196,15 +196,11 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
     int type_length = snprintf(type_name, sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
     if (bits == infinity)
-        diagnostics
-                .issue(diagnostic_id::warn_float_overflow,
-                       out.preprocessing.location)
+        diagnostics.issue(diagnostic_id::warn_float_overflow, out.location)
                 .text(type_name, static_cast<size_t>(type_length))
             << f.maximum;
     else if (bits == 0 && nonzero)
-        diagnostics
-                .issue(diagnostic_id::warn_float_underflow,
-                       out.preprocessing.location)
+        diagnostics.issue(diagnostic_id::warn_float_underflow, out.location)
                 .text(type_name, static_cast<size_t>(type_length))
             << f.minimum;
     literal_value &v = add_value(out);

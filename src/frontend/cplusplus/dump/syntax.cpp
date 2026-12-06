@@ -270,14 +270,14 @@ static void dump_expression_claims(const syntax_tree &tree,
     if (in_sequence) {
         declaration = n;
         for (token_index t = s.first_token; t < s.end_token; t++)
-            if (tokens[t].preprocessing.expansion)
+            if (tokens.expansion(t))
                 return;
     }
     if (declaration && syntax_kind_is_expression(s.kind) &&
         s.kind != syntax_kind::qualified_id) {
         const syntax_node &d = tree[declaration];
         source_position end = tokens.position(d.end_token - 1);
-        uint32_t extent = tokens[d.end_token - 1].preprocessing.extent;
+        uint32_t extent = tokens[d.end_token - 1].extent;
         owned_buffer written, parenthesized;
         dump_spelled_tokens(tokens, s.first_token, s.end_token, written.get());
         dump_parenthesized(tree, tokens, n, parenthesized.get());
@@ -392,8 +392,7 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
                            its last token ends */
                         source_position a = tokens.position(x.first_token);
                         source_position b = tokens.position(x.end_token - 1);
-                        uint32_t extent =
-                            tokens[x.end_token - 1].preprocessing.extent;
+                        uint32_t extent = tokens[x.end_token - 1].extent;
                         if (opaque.size())
                             common::buffer_string_append(opaque.get(), ",");
                         common::buffer_format_append(

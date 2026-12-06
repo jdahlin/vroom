@@ -279,7 +279,7 @@ void dump_parser_tokens(const dump_request &r, source_files &files,
         const preprocessing_token *piece = tokens.pieces(i, &count);
         /* #embed's bytes: one line, as clang's annot_embed */
         if (dump_embedded(files, piece[0])) {
-            while (dump_embedded(files, tokens[i + 1].preprocessing))
+            while (dump_embedded(files, tokens.preprocessing(i + 1)))
                 i++;
             common::buffer_string_append(out, "annot_embed ''\tLoc=<embed>\n");
             continue;

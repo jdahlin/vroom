@@ -723,7 +723,7 @@ class declarator_claims
         }
         auto a = anchor;
         source_position end = tokens.position(a.end_token() - 1);
-        uint32_t extent = tokens[a.end_token() - 1].preprocessing.extent;
+        uint32_t extent = tokens[a.end_token() - 1].extent;
         common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
                                      tokens.position(d.first_token()).line,
                                      tokens.position(last).line, end.line,
@@ -890,7 +890,7 @@ class declarator_claims
         if (in_sequence) {
             anchor = n;
             for (token_index t = s.first_token(); t < s.end_token(); t++)
-                if (tokens[t].preprocessing.expansion)
+                if (tokens.expansion(t))
                     return;
         }
         if (anchor) {

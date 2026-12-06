@@ -1089,7 +1089,7 @@ bool semantic_analysis::predefined_name_text(entity_index f,
         const token &k = tokens[at];
         owned_buffer spelling;
         tokens.spelling(at, spelling.get());
-        uint32_t end = k.preprocessing.ud_suffix_offset;
+        uint32_t end = tokens.files.value_of(k).ud_suffix_offset;
         if (!end || end >= spelling.size())
             return false;
         common::buffer_append(out.get(), spelling.data(), end);

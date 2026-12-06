@@ -507,6 +507,8 @@ struct literal_value {
     /* a string literal: its code units in lexer::string_code_units(),
        without the terminating '\0' of [lex.string]/12 */
     uint32_t string_offset = 0, string_length = 0;
+    /* a user-defined literal's preprocessing_token::ud_suffix_offset */
+    uint32_t ud_suffix_offset = 0;
 };
 inline constexpr literal_value no_literal_value = {};
 
@@ -516,21 +518,47 @@ struct token {
     fundamental_type type = fundamental_type::none; /* of a literal */
     preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::count;
     int16_t keyword = -1; /* index in the keyword table ([lex.key]) */
-    /* N of _BitInt(N) */
-    uint16_t bit_precise_width = 0;
     /* the literal's value is the one lexer::value_of() gives */
-    bool value_known = false;
+    bool value_known : 1 = false;
     /* token_stream::name_token gave it a name (token_stream::named) */
-    bool named = false;
-    preprocessing_token
-        preprocessing; /* the preprocessing token it came from */
-    /* which literal_value of the lexer that converted the token is its
-       value, counted from 1 (0: none) */
-    uint32_t value_index = 0;
+    bool named : 1 = false;
+    /* its preprocessing tokens are kept apart (token_stream::kept) */
+    bool kept : 1 = false;
+    /* of the preprocessing token it came from (preprocessing_token) */
+    bool at_start_of_line : 1 = false;
+    bool after_white_space : 1 = false;
+    bool spelling_differs : 1 = false;
+    bool raw : 1 = false;
+    encoding_prefix prefix : 3 = encoding_prefix::none;
+    preprocessing_token_kind preprocessing_kind : 5 =
+        preprocessing_token_kind::end_of_file;
+    source_location location = 0; /* the first physical character */
+    uint32_t extent = 0;          /* the number of physical characters */
+    union {
+        /* which literal_value of the lexer that converted the token is its
+           value, counted from 1 (0: none) */
+        uint32_t value_index = 0;
+        /* an identifier's number in the preprocessor's table plus one, 0
+           when not known yet (preprocessing_token::identifier) */
+        uint32_t identifier;
+    };
+    /* the preprocessing token's own fields */
+    void take(const preprocessing_token &pp)
+    {
+        at_start_of_line = pp.at_start_of_line;
+        after_white_space = pp.after_white_space;
+        spelling_differs = pp.spelling_differs;
+        raw = pp.raw;
+        prefix = pp.prefix;
+        preprocessing_kind = pp.kind;
+        location = pp.location;
+        extent = pp.extent;
+    }
 };
 /* one per token of the translation unit (it was 80 bytes with the literal's
-   value in it) */
-static_assert(sizeof(token) == 40, "token changed size");
+   value in it, 40 with its whole preprocessing token; the expansion is the
+   token stream's, a ud-suffix's offset the literal value's) */
+static_assert(sizeof(token) == 20, "token changed size");
 
 /* [lex.phases]/1.3: decomposes a source file into preprocessing tokens */
 class lexer
@@ -613,6 +641,8 @@ class lexer
                            source_location at, encoding_prefix prefix);
     void convert_character_literal(const char *spelling, size_t length,
                                    token &out);
+    /* the token's literal value, added if it has none */
+    literal_value &own_value(token &out);
     bool append_string_literal_piece(const char *spelling, size_t length,
                                      const preprocessing_token &piece,
                                      encoding_prefix prefix);

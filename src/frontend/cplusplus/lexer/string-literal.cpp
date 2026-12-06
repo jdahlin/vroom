@@ -342,7 +342,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
     token out;
     out.kind = token_kind::literal;
     out.literal = literal_kind::string_literal;
-    out.preprocessing = pieces[0];
+    out.take(pieces[0]);
 
     encoding_prefix prefix = encoding_prefix::none;
     bool error = false;
@@ -358,7 +358,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
             error = true;
         }
     }
-    out.preprocessing.prefix = prefix;
+    out.prefix = prefix;
     out.type = element_type(behavior, prefix);
 
     owned_buffer spelling_buffer, suffix;
@@ -397,12 +397,13 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
     }
     if (suffix_piece != count) {
         out.literal = literal_kind::user_defined_literal;
-        out.preprocessing.kind =
+        out.preprocessing_kind =
             preprocessing_token_kind::user_defined_string_literal;
     }
     literal_value &v = add_value(out);
     v.string_offset = offset;
     v.string_length = static_cast<uint32_t>(code_units.size() - offset);
+    v.ud_suffix_offset = pieces[0].ud_suffix_offset;
     out.value_known = !error;
     return out;
 }

@@ -423,7 +423,7 @@ node_index parser::clang_availability_arguments()
         add_token();
         if (!accept(preprocessing_op_or_punc::EQUAL))
             continue;
-        if (peek().preprocessing.kind != preprocessing_token_kind::pp_number &&
+        if (peek().preprocessing_kind != preprocessing_token_kind::pp_number &&
             peek().literal != literal_kind::string_literal)
             return expected("a version or a string-literal", "ext.clang");
         add_token();

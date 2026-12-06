@@ -28,10 +28,17 @@ literal_value &lexer::add_value(token &out)
     return v;
 }
 
+literal_value &lexer::own_value(token &out)
+{
+    if (out.value_index)
+        return values[out.value_index - 1];
+    return add_value(out);
+}
+
 token lexer::convert(const preprocessing_token &pp)
 {
     token out;
-    out.preprocessing = pp;
+    out.take(pp);
     owned_buffer spelling_buffer;
     switch (pp.kind) {
     case preprocessing_token_kind::identifier: {
@@ -82,8 +89,10 @@ token lexer::convert(const preprocessing_token &pp)
                 out.literal = literal_kind::integer_literal,
                 out.type = fundamental_type::long_int, add_value(out).value = 0,
                 out.value_known = true;
-        } else
+        } else {
             out.kind = token_kind::identifier;
+            out.identifier = pp.identifier;
+        }
         break;
     }
     case preprocessing_token_kind::pp_number:
@@ -97,7 +106,7 @@ token lexer::convert(const preprocessing_token &pp)
             out.kind = token_kind::invalid;
         else if (a.ud_suffix) {
             out.literal = literal_kind::user_defined_literal;
-            out.preprocessing.ud_suffix_offset =
+            own_value(out).ud_suffix_offset =
                 static_cast<uint32_t>(a.suffix_begin);
         } else if (a.floating)
             convert_floating_point_literal(a, out);
@@ -128,6 +137,7 @@ token lexer::convert(const preprocessing_token &pp)
             convert_character_literal(spelling_buffer.data(), close, out);
         }
         out.literal = literal_kind::user_defined_literal;
+        own_value(out).ud_suffix_offset = pp.ud_suffix_offset;
         break;
     case preprocessing_token_kind::preprocessing_op_or_punc:
         /* [lex.operators]/1: "Each operator-or-punctuator is converted to a
@@ -162,8 +172,14 @@ const char *clang_token_name(const lexer &l, const token &t)
         return preprocessing_op_or_punc_clang_name(t.op_or_punc);
     case token_kind::end_of_file:
         return "eof";
-    default:
-        return clang_token_name(l, t.preprocessing);
+    default: {
+        /* (what the preprocessing token's name depends on) */
+        preprocessing_token pp;
+        pp.kind = t.preprocessing_kind;
+        pp.prefix = t.prefix;
+        pp.op_or_punc = t.op_or_punc;
+        return clang_token_name(l, pp);
+    }
     }
 }
 
