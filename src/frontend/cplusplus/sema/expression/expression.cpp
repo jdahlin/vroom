@@ -99,6 +99,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
                                               expression_meaning &m)
 {
     m = expression_meaning();
+    scoped_value<token_index> operation_at(floating_at, e.first_token());
     bool passes = binary128_value_passes;
     binary128_value_passes = false;
     bool atomic_object = atomic_object_operand;

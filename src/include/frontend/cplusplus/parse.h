@@ -81,6 +81,9 @@ class token_stream
     uint8_t layout_pragma_at(token_index i);
     /* source_files::target_pragma at token i (found as layout_pragma_at) */
     uint32_t target_pragma_at(token_index i);
+    /* whether a pragma that changes the floating-point environment ran
+       before token i (source_files::floating_point_pragma) */
+    bool floating_pragma_at(token_index i);
     /* the tokens made so far */
     size_t made() const
     {
@@ -101,6 +104,7 @@ class token_stream
     owned_array<token_index> target_change_at;
     owned_array<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;
+    token_index floating_pragma_from{UINT32_MAX};
     /* A token is made from one preprocessing token, its own `preprocessing`,
        except a string literal concatenated from several ([lex.phases]/1.6)
        or one the conversion changed: those have their preprocessing tokens

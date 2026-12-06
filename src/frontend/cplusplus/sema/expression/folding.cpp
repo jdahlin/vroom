@@ -106,6 +106,17 @@ bool comparison_value(preprocessing_op_or_punc op, bool less, bool equal)
 
 } // namespace
 
+/* the rounding mode a pragma sets ([cfenv.syn], C's 7.6.1) applies to the
+   operations after it: those before the first such pragma are folded */
+bool semantic_analysis::floating_pragma_here()
+{
+    if (!tokens.files.floating_point_pragma)
+        return false;
+    if (!floating_at.index())
+        return true;
+    return tokens.floating_pragma_at(floating_at);
+}
+
 /*
  * [expr.mul], [expr.add] (on arithmetic operands), [expr.shift],
  * [expr.bit.and], [expr.xor], [expr.or], [expr.rel] and [expr.eq] on

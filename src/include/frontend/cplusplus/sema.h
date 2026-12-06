@@ -10232,6 +10232,10 @@ class semantic_analysis
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */
     bool definition_refused_seen = false;
+    /* the token of the expression analysed or evaluated now: whether a
+       floating-point pragma is in effect there (floating_pragma_here) */
+    token_index floating_at{};
+    bool floating_pragma_here();
     /* implicit_member_access is converting `this` for a member: a qualified
        name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),
        which that path does not follow, so a base reached ambiguously from

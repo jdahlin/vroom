@@ -441,8 +441,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
         return;
     }
     if ((fundamental_type_is_floating(from) &&
-         fundamental_type_is_floating(to) &&
-         tokens.files.floating_point_pragma)) {
+         fundamental_type_is_floating(to) && floating_pragma_here())) {
         /* not evaluated here: a conversion whose rounding a
            pragma may change (to an integer it truncates whatever the mode;
            from an integer: below) */
@@ -483,8 +482,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
         }
         /* an inexact value depends on the rounding mode; a long double is
            evaluated only when a double holds it */
-        if ((tokens.files.floating_point_pragma ||
-             to == fundamental_type::long_double) &&
+        if ((floating_pragma_here() || to == fundamental_type::long_double) &&
             (!isfinite(d) || static_cast<__int128>(d) != v)) {
             m.evaluation = constness::unknown;
             return;

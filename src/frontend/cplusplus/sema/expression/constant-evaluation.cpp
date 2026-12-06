@@ -744,10 +744,9 @@ constness semantic_analysis::evaluate_binary(uint8_t op, fundamental_type t,
     if (wide_integer(t))
         return evaluate_wide_binary(op, t, right, result, x, y, out);
     uint64_t value = 0;
-    constness c =
-        fold_binary(tokens.files.behavior, tokens.files.floating_point_pragma,
-                    static_cast<preprocessing_op_or_punc>(op), t, right,
-                    kept_of(t, x), kept_of(right, y), value);
+    constness c = fold_binary(tokens.files.behavior, floating_pragma_here(),
+                              static_cast<preprocessing_op_or_punc>(op), t,
+                              right, kept_of(t, x), kept_of(right, y), value);
     if (c == constness::constant)
         out = value_of(result, value);
     /* [expr.const]/5.7: an integer operation whose result is undefined
@@ -2019,6 +2018,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const semantic_node x = semantics[node];
+    scoped_value<token_index> operation_at(floating_at, x.at);
     constness c;
     if (node == state.evaluated_node && node) {
         state.evaluated_node = 0;

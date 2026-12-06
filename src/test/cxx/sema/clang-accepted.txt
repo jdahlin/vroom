@@ -3480,7 +3480,6 @@ SemaCXX/return.cpp:118 -std=c++11 -Wignored-qualifiers
 SemaCXX/return.cpp:118 -std=c++14 -Wignored-qualifiers
 SemaCXX/return.cpp:125 -std=c++11 -Wignored-qualifiers
 SemaCXX/return.cpp:125 -std=c++14 -Wignored-qualifiers
-SemaCXX/rounding-math.cpp:40 -std=gnu++17 -Wno-unknown-pragmas
 SemaCXX/scope-check.cpp:238 -fms-extensions -std=gnu++11 -Wno-unreachable-code
 SemaCXX/scope-check.cpp:238 -std=gnu++17 -fms-extensions -Wno-unreachable-code
 SemaCXX/scope-check.cpp:254 -fms-extensions -std=gnu++11 -Wno-unreachable-code

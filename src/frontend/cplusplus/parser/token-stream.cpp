@@ -54,6 +54,12 @@ uint32_t token_stream::target_pragma_at(token_index i)
     return in_effect;
 }
 
+bool token_stream::floating_pragma_at(token_index i)
+{
+    make_through(i);
+    return i.index() >= floating_pragma_from.index();
+}
+
 void token_stream::resume()
 {
     make_through(token_index{UINT32_MAX - 1});
@@ -100,6 +106,10 @@ void token_stream::make_more(token_index i)
                 token_index{static_cast<uint32_t>(tokens.size())});
             layout_change_to.append(layout_pragma_before);
         }
+        if (files.floating_point_pragma &&
+            floating_pragma_from.index() == UINT32_MAX)
+            floating_pragma_from =
+                token_index{static_cast<uint32_t>(tokens.size())};
         if (files.target_pragma != target_pragma_before) {
             target_pragma_before = files.target_pragma;
             target_change_at.append(

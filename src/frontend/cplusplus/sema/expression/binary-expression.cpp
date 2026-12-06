@@ -167,7 +167,7 @@ analysis_result semantic_analysis::arithmetic(SyntaxRef n,
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
     if (m.evaluation != constness::constant)
         return analysis_result::well_formed;
-    m.evaluation = fold_binary(b, tokens.files.floating_point_pragma, op, t,
+    m.evaluation = fold_binary(b, floating_pragma_here(), op, t,
                                fundamental_of(right.type), left.value,
                                right.value, m.value);
     return analysis_result::well_formed;
