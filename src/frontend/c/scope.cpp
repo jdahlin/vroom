@@ -76,8 +76,8 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
         } else {
             cap = 16;
         }
-        uint32_t *p = static_cast<uint32_t *>(
-            cc::heap_allocate(c, static_cast<size_t>(cap) * sizeof(*p)));
+        auto *p = static_cast<uint32_t *>(
+            cc::heap_allocate(c, static_cast<size_t>(cap) * sizeof(uint32_t)));
 
         if (c->nptag)
             memcpy(p, c->ptag, static_cast<size_t>(c->nptag) * sizeof(*p));

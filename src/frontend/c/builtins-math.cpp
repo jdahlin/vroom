@@ -161,9 +161,9 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
     static const struct {
         const char *name;
         int kind;
-    } functions[] = {{"abs", cc::AST_TYPE_INT},
-                     {"labs", cc::AST_TYPE_LONG},
-                     {"llabs", cc::AST_TYPE_LONG_LONG}};
+    } functions[] = {{.name = "abs", .kind = cc::AST_TYPE_INT},
+                     {.name = "labs", .kind = cc::AST_TYPE_LONG},
+                     {.name = "llabs", .kind = cc::AST_TYPE_LONG_LONG}};
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||

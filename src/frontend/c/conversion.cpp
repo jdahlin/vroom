@@ -387,7 +387,8 @@ CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
         r = cc::node_range(c, n);
         if (AST_NODE(n)->op == cc::AST_NODE_VARIABLE) {
             const cc::sym *v = &c->syms[AST_NODE(n)->a];
-            pp::diag_span vr = {v->plb, pp::token_end_find(c->p, v->ple)};
+            pp::diag_span vr = {.b = v->plb,
+                                .e = pp::token_end_find(c->p, v->ple)};
 
             if (!v->ple)
                 vr = VCC_LITERAL(pp::diag_span, v->loc, v->loc);

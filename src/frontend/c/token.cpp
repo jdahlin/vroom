@@ -10,7 +10,7 @@ uint16_t keyword_map_gnu[cc::KW_END], keyword_map_c23[cc::KW_END],
     keyword_map_iso[cc::KW_END];
 _Thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
-CC_PRIVATE void keyword_table_init(void)
+CC_PRIVATE void keyword_table_init()
 {
     static const uint16_t types[] = {
         cc::KW_void,         cc::KW_char,          cc::KW_short,
@@ -199,7 +199,8 @@ token_expect_fail(cc::Context *c, const char *what)
         c->prevloc && !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO)) {
         uint32_t e = pp::token_end_find(c->p, c->prevloc);
         char *s = static_cast<char *>(cc::heap_allocate(c, n - 1));
-        pp::diag_fixit fx = {e, e, s, pp::DIAG_APPLICABILITY_MAYBE};
+        pp::diag_fixit fx = {
+            .b = e, .e = e, .s = s, .app = pp::DIAG_APPLICABILITY_MAYBE};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
         cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
@@ -255,8 +256,10 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
         cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_SEMICOLON) {
         /* clang: "f);": the stray ')' (or ']') and the ';' are consumed */
         pp::diag_fixit fx2 = {
-            c->tk[0].loc, c->tk[0].loc + 1, "",
-            pp::DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
+            .b = c->tk[0].loc,
+            .e = c->tk[0].loc + 1,
+            .s = "",
+            .app = pp::DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
 
         const char *selected;
         if (c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN) {

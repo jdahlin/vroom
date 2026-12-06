@@ -107,7 +107,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
 
     if (s) {
         cc::sym *y = &c->syms[s];
-        uint32_t ti = static_cast<uint32_t>(y->val);
+        auto ti = static_cast<uint32_t>(y->val);
         int k = c->ty[c->tags[ti].ty].kind;
 
         if ((define || bare_decl) && y->depth != c->depth)
@@ -524,8 +524,11 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
         e = pp::token_end_find(c->p, c->prevloc);
     }
     pp::diag_fixit fx = {
-        e, e, ";",
-        pp::DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
+        .b = e,
+        .e = e,
+        .s = ";",
+        .app = pp::
+            DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
     pp::ptok *t = c->tk;
 
     const char *selected;
@@ -589,7 +592,7 @@ static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
                 : "struct");
     cc::next(c);
     if (kw == cc::KW_struct || kw == cc::KW_union || kw == cc::KW_enum) {
-        attrs a = {0};
+        attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
@@ -997,7 +1000,8 @@ again:
                 kind = cc::AST_TYPE_ENUM;
             }
             uint32_t loc = t->loc, name = 0, ti;
-            attrs pre = {0}, post = {0};
+            attrs pre = {.x86_features.bits[0] = 0},
+                  post = {.x86_features.bits[0] = 0};
             bool body;
 
             if (base && !have_named) [[unlikely]] {

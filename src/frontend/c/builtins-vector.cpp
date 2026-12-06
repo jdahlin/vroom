@@ -376,7 +376,7 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
     AST_NODE(out)->a = sym;
     AST_NODE(out)->flags = cc::AST_NODE_FLAG_LVALUE;
     uint32_t result = cc::node_rvalue(c, out);
-    for (unsigned i =
+    for (auto i =
              static_cast<unsigned>(cc::type_size(c, t) / cc::type_size(c, et));
          i--;) {
         uint32_t lane =
@@ -647,7 +647,7 @@ static uint32_t vector_widen_half_build(cc::Context *c,
         return 0;
     cc::ast_qualified_type narrow = AST_TYPE(c, from)->base;
     cc::ast_qualified_type wide = AST_TYPE(c, rt)->base;
-    uint32_t width = static_cast<uint32_t>(cc::type_size(c, narrow));
+    auto width = static_cast<uint32_t>(cc::type_size(c, narrow));
 
     if (!cc::type_is_integer(c, narrow) || !cc::type_is_integer(c, wide) ||
         cc::type_size(c, wide) != 2 * width || lanes * width != 8 || width > 4)

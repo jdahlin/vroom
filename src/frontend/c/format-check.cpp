@@ -514,10 +514,16 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
         const char *n;
         uint8_t fi, first;
     } lib[] = {
-        {"printf", 1, 2},   {"sprintf", 2, 3},   {"snprintf", 3, 4},
-        {"asprintf", 2, 3}, {"fprintf", 2, 3},   {"vprintf", 1, 0},
-        {"vsprintf", 2, 0}, {"vsnprintf", 3, 0}, {"vasprintf", 2, 0},
-        {"vfprintf", 2, 0},
+        {.n = "printf", .fi = 1, .first = 2},
+        {.n = "sprintf", .fi = 2, .first = 3},
+        {.n = "snprintf", .fi = 3, .first = 4},
+        {.n = "asprintf", .fi = 2, .first = 3},
+        {.n = "fprintf", .fi = 2, .first = 3},
+        {.n = "vprintf", .fi = 1, .first = 0},
+        {.n = "vsprintf", .fi = 2, .first = 0},
+        {.n = "vsnprintf", .fi = 3, .first = 0},
+        {.n = "vasprintf", .fi = 2, .first = 0},
+        {.n = "vfprintf", .fi = 2, .first = 0},
     };
     const cc::sym *y = &c->syms[fs];
     const cc::ctype *f;
@@ -650,7 +656,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             return; /* the format parameter of a format function */
         if (!cst && (cc::type_is_pointer(c, t) || cc::type_is_array(c, t))) {
             pp::diag_span r = cc::node_range(c, args[fi]);
-            pp::diag_fixit fx = {r.b, r.b, "\"%s\", ", 0};
+            pp::diag_fixit fx = {.b = r.b, .e = r.b, .s = "\"%s\", ", .app = 0};
 
             if (cc::report_warning(c, "format-security", true, nullptr, r.b, &r,
                                    1, nullptr, 0,
@@ -1061,7 +1067,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                         lm, conv) &&
                     (lm[0] == 'L' || lm[0] == 'q') &&
                     strchr("diouxXbBnDOU", conv)) {
-                    pp::diag_fixit fx = {l, l + 1, "ll", 0};
+                    pp::diag_fixit fx = {
+                        .b = l, .e = l + 1, .s = "ll", .app = 0};
 
                     cc::report(c, "note", l, nullptr, 0, &fx, 1,
                                "did you mean to use 'll'?");
@@ -1128,7 +1135,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                     char nc = fl[strlen(fl) - 1], lm = 0;
 
                     for (uint32_t q = td; q && !lm; q = c->syms[q].tdef) {
-                        size_t l = static_cast<size_t>(
+                        auto l = static_cast<size_t>(
                             cc::identifier_length(c->syms[q].name));
                         const char *nm = cc::identifier_string(c->syms[q].name);
 

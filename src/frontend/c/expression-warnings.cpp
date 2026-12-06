@@ -564,8 +564,10 @@ CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
     }
     {
         pp::diag_span rr[2] = {
-            {AST_NODE(l)->loc, pp::token_end_find(c->p, AST_NODE(l)->loc)},
-            {AST_NODE(r)->loc, pp::token_end_find(c->p, AST_NODE(r)->loc)}};
+            {.b = AST_NODE(l)->loc,
+             .e = pp::token_end_find(c->p, AST_NODE(l)->loc)},
+            {.b = AST_NODE(r)->loc,
+             .e = pp::token_end_find(c->p, AST_NODE(r)->loc)}};
 
         cc::report_warning(
             c, "self-assign", false, cc::warning_group_self_assign, loc, rr, 2,

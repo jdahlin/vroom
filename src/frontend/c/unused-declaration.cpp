@@ -45,15 +45,15 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
         if (y->flags &
             cc::AST_SYMBOL_FLAG_REFERENCED) { /* -Wunused-but-set-variable: only assigned */
             if (!y->nref) {
-                pp::diag_info d = {
-                    "warning",
-                    y->loc,
-                    nullptr,
-                    0,
-                    nullptr,
-                    0,
-                    cc::identifier_string(y->name),
-                    static_cast<uint32_t>(cc::identifier_length(y->name))};
+                pp::diag_info d = {.what = "warning",
+                                   .loc = y->loc,
+                                   .r = nullptr,
+                                   .nr = 0,
+                                   .fx = nullptr,
+                                   .nfx = 0,
+                                   .ms = cc::identifier_string(y->name),
+                                   .mlen = static_cast<uint32_t>(
+                                       cc::identifier_length(y->name))};
                 static const char *const gb[] = {"unused-but-set", "unused",
                                                  "all", "most", nullptr};
 
@@ -67,14 +67,14 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
                         pp::token_end_find(c->p, y->loc));
         {
             pp::diag_info d = {
-                "warning",
-                y->loc,
-                &r,
-                1,
-                nullptr,
-                0,
-                cc::identifier_string(y->name),
-                static_cast<uint32_t>(cc::identifier_length(y->name))};
+                .what = "warning",
+                .loc = y->loc,
+                .r = &r,
+                .nr = 1,
+                .fx = nullptr,
+                .nfx = 0,
+                .ms = cc::identifier_string(y->name),
+                .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             pp::diag_warning_report(c->p, "unused-variable", false, g, &d,
                                     "unused variable '%.*s'",
@@ -141,16 +141,16 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
         {
             cc::ast_qualified_type t = y->ty;
             bool k = false;
-            pp::diag_span r = {at, pp::token_end_find(c->p, at)};
+            pp::diag_span r = {.b = at, .e = pp::token_end_find(c->p, at)};
             pp::diag_info d = {
-                "warning",
-                at,
-                &r,
-                1,
-                nullptr,
-                0,
-                cc::identifier_string(y->name),
-                static_cast<uint32_t>(cc::identifier_length(y->name))};
+                .what = "warning",
+                .loc = at,
+                .r = &r,
+                .nr = 1,
+                .fx = nullptr,
+                .nfx = 0,
+                .ms = cc::identifier_string(y->name),
+                .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             if (!fn) {
                 while (AST_TYPE_KIND(c, t) == cc::AST_TYPE_ARRAY)
@@ -205,14 +205,14 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
             continue;
         {
             pp::diag_info d = {
-                "warning",
-                y->loc,
-                nullptr,
-                0,
-                nullptr,
-                0,
-                cc::identifier_string(y->name),
-                static_cast<uint32_t>(cc::identifier_length(y->name))};
+                .what = "warning",
+                .loc = y->loc,
+                .r = nullptr,
+                .nr = 0,
+                .fx = nullptr,
+                .nfx = 0,
+                .ms = cc::identifier_string(y->name),
+                .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             pp::diag_warning_report(c->p, "unused-local-typedef", false, g, &d,
                                     "unused typedef '%.*s'",

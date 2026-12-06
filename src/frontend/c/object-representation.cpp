@@ -370,8 +370,8 @@ static bool bit_cast_memo_add(cc::BitCastState *state, uint32_t n)
         } else {
             capacity = 32;
         }
-        uint32_t *valid =
-            static_cast<uint32_t *>(calloc(capacity, sizeof(*valid)));
+        auto *valid =
+            static_cast<uint32_t *>(calloc(capacity, sizeof(uint32_t)));
         if (!valid)
             return false;
         for (auto entry : common::vspan(state->valid, state->capacity)) {
@@ -420,7 +420,7 @@ static bool bit_cast_part_copy(cc::BitCastState *state, cc::Context *c,
     if (!cc::bit_cast_read(state, c, n, t, lo - pos,
                            static_cast<unsigned>(hi - lo), &a, &b, depth + 1))
         return false;
-    unsigned shift = static_cast<unsigned>(lo - off);
+    auto shift = static_cast<unsigned>(lo - off);
     *v |= a << shift;
     *known |= b << shift;
     return true;
@@ -466,7 +466,7 @@ static bool bit_cast_encode(cc::Context *c, cc::ast_qualified_type t,
     else if (AST_TYPE_KIND(c, t) == cc::AST_TYPE_BFLOAT16)
         *v = common::softfloat_to_bfloat16(q);
     else if (*valid == 32) {
-        float f = static_cast<float>(cv.f);
+        auto f = static_cast<float>(cv.f);
         uint32_t bits;
         memcpy(&bits, &f, 4);
         *v = bits;
@@ -491,7 +491,7 @@ static bool bit_cast_scalar_read(cc::BitCastState *state, cc::Context *c,
                                  uint32_t n, cc::ast_qualified_type t, u128 *v,
                                  unsigned *valid)
 {
-    cc::Value cv = {0};
+    cc::Value cv = {.kind = 0};
     if (n && !cc::constant_eval(c, n, &cv) &&
         !cc::bit_cast_lane_read(state, c, n, 0, &cv, 0))
         return false;
@@ -690,9 +690,9 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
                 uint64_t lo = i * es > off ? i * es : off,
                          hi = (i + 1) * es < off + count ? (i + 1) * es
                                                          : off + count;
-                unsigned shift = static_cast<unsigned>(lo - off),
-                         skip = static_cast<unsigned>(lo - i * es),
-                         take = static_cast<unsigned>(hi - lo);
+                auto shift = static_cast<unsigned>(lo - off),
+                     skip = static_cast<unsigned>(lo - i * es),
+                     take = static_cast<unsigned>(hi - lo);
                 *v |= ((raw >> skip) & cc::bit_cast_mask(take)) << shift;
                 *known |= ((cc::bit_cast_mask(valid) >> skip) &
                            cc::bit_cast_mask(take))
@@ -814,18 +814,18 @@ static bool bit_cast_decode(cc::Context *c, cc::ast_qualified_type t, u128 raw,
     else if (AST_TYPE_KIND(c, t) == cc::AST_TYPE_BFLOAT16)
         v->f = common::bf_to_d(static_cast<uint16_t>(raw));
     else if (bits == 32) {
-        uint32_t b = static_cast<uint32_t>(raw);
+        auto b = static_cast<uint32_t>(raw);
         float f;
         memcpy(&f, &b, 4);
         v->f = f;
     } else if (bits == 64) {
-        uint64_t b = static_cast<uint64_t>(raw);
+        auto b = static_cast<uint64_t>(raw);
         memcpy(&v->f, &b, 8);
     } else {
         v->ld = true;
         if (valid == 80) {
             unsigned exp = static_cast<unsigned>(raw >> 64) & 0x7fff;
-            uint64_t sig = static_cast<uint64_t>(raw);
+            auto sig = static_cast<uint64_t>(raw);
             if ((exp != 0) != ((sig >> 63) != 0))
                 return false; /* unsupported x87 encoding */
             v->q = ((raw >> 79) & 1) << 127 | static_cast<u128>(exp) << 112 |
@@ -1333,21 +1333,21 @@ static bool bit_cast_vector_constant_read(cc::BitCastState *state,
 
 CC_PRIVATE bool bit_cast_value(cc::Context *c, uint32_t n, cc::Value *v)
 {
-    cc::BitCastState state = {nullptr};
+    cc::BitCastState state = {.valid = nullptr};
     bool ok = cc::bit_cast_value_read(&state, c, n, v);
     free(state.valid);
     return ok;
 }
 CC_PRIVATE bool bit_cast_is_constant(cc::Context *c, uint32_t n)
 {
-    cc::BitCastState state = {nullptr};
+    cc::BitCastState state = {.valid = nullptr};
     bool ok = cc::bit_cast_constant_read(&state, c, n);
     free(state.valid);
     return ok;
 }
 CC_PRIVATE bool bit_cast_vector_is_constant(cc::Context *c, uint32_t n)
 {
-    cc::BitCastState state = {nullptr};
+    cc::BitCastState state = {.valid = nullptr};
     bool ok = cc::bit_cast_vector_constant_read(&state, c, n);
     free(state.valid);
     return ok;
@@ -1356,7 +1356,7 @@ bool bit_cast_object_read(cc::Context *c, uint32_t n, uint64_t off,
                           unsigned len, unsigned char *data,
                           unsigned char *known)
 {
-    cc::BitCastState state = {nullptr};
+    cc::BitCastState state = {.valid = nullptr};
     bool ok = cc::bit_cast_bytes_read(&state, c, n, off, len, data, known);
     free(state.valid);
     return ok;

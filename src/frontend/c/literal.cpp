@@ -394,7 +394,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
                                         const char *e, const pp::ptok *t,
                                         int kind, bool *wide_ok)
 {
-    const unsigned char *s = reinterpret_cast<const unsigned char *>(*ps);
+    const auto *s = reinterpret_cast<const unsigned char *>(*ps);
     uint32_t v;
 
     *wide_ok = true;
@@ -480,7 +480,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
             } else {
                 selected = static_cast<uint32_t>((*s | 32) - 'a' + 10);
             }
-            uint32_t digit = static_cast<uint32_t>(selected);
+            auto digit = static_cast<uint32_t>(selected);
 
             overflow |= v > (limit - digit) / 16;
             v = v * 16 + digit;
@@ -609,8 +609,8 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
         pp::ptok *t = cc::tok(c);
         if (count == cap) {
             cap *= 2;
-            pp::ptok *more =
-                static_cast<pp::ptok *>(malloc(cap * sizeof(*more)));
+            auto *more =
+                static_cast<pp::ptok *>(malloc(cap * sizeof(pp::ptok)));
             if (!more)
                 cc::report_fatal(c, loc, "out of memory");
             memcpy(more, tokens, count * sizeof(*more));
@@ -713,15 +713,15 @@ CC_PRIVATE uint32_t literal_string_build(
                 if (esz == 1)
                     buf[n++] = static_cast<char>(v);
                 else if (esz == 2 && v >= 0x10000) {
-                    uint16_t hi = static_cast<uint16_t>(0xD800 +
-                                                        ((v - 0x10000) >> 10)),
-                             lo = static_cast<uint16_t>(
-                                 0xDC00 + ((v - 0x10000) & 0x3ff));
+                    auto hi = static_cast<uint16_t>(0xD800 +
+                                                    ((v - 0x10000) >> 10)),
+                         lo = static_cast<uint16_t>(0xDC00 +
+                                                    ((v - 0x10000) & 0x3ff));
 
                     memcpy(buf + n, &hi, 2), n += 2;
                     memcpy(buf + n, &lo, 2), n += 2;
                 } else if (esz == 2) {
-                    uint16_t w = static_cast<uint16_t>(v);
+                    auto w = static_cast<uint16_t>(v);
 
                     memcpy(buf + n, &w, 2), n += 2;
                 } else
@@ -786,15 +786,15 @@ CC_PRIVATE uint32_t literal_string_build(
                 if (!ok)
                     v &= 0x7fffffffu;
                 if (esz == 2 && v >= 0x10000) {
-                    uint16_t hi = static_cast<uint16_t>(0xD800 +
-                                                        ((v - 0x10000) >> 10)),
-                             lo = static_cast<uint16_t>(
-                                 0xDC00 + ((v - 0x10000) & 0x3ff));
+                    auto hi = static_cast<uint16_t>(0xD800 +
+                                                    ((v - 0x10000) >> 10)),
+                         lo = static_cast<uint16_t>(0xDC00 +
+                                                    ((v - 0x10000) & 0x3ff));
 
                     memcpy(buf + n, &hi, 2), n += 2;
                     memcpy(buf + n, &lo, 2), n += 2;
                 } else if (esz == 2) {
-                    uint16_t w = static_cast<uint16_t>(v);
+                    auto w = static_cast<uint16_t>(v);
 
                     memcpy(buf + n, &w, 2), n += 2;
                 } else {

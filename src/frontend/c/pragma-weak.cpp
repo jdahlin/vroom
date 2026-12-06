@@ -48,7 +48,7 @@ static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
 static void pragma_weak_alias(cc::Context *c, uint32_t t, uint32_t alias,
                               uint32_t loc)
 {
-    attrs at = {0};
+    attrs at = {.x86_features.bits[0] = 0};
     uint32_t a = cc::symbol_file_scope_find(c, alias);
 
     at.weak = 1;

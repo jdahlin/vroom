@@ -46,10 +46,10 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
                             {u ? "\xe2\x94\x94" : "+", u ? "\xe2\x94\xb4" : "+",
                              u ? "\xe2\x94\x98" : "+"}};
     long long cell[8];
-    bool dots[8] = {0};
+    bool dots[8] = {false};
     int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0, ll;
     char buf[2048], t[160];
-    cc::ArrayBoundsArt a = {buf, 0, sizeof buf};
+    cc::ArrayBoundsArt a = {.s = buf, .n = 0, .cap = sizeof buf};
 
     if (i < 0)
         gap = i < -1, oob = nc, cell[nc++] = i;

@@ -121,7 +121,7 @@ struct ObjectBound {
     cc::ast_qualified_type storage;
 };
 
-CC_PRIVATE const cc::Builtin *builtin_table_get(void);
+CC_PRIVATE const cc::Builtin *builtin_table_get();
 CC_PRIVATE uint32_t builtin_atomic_lock_free_build(cc::Context *c,
                                                    const cc::Builtin *b,
                                                    uint32_t loc);
@@ -292,8 +292,8 @@ CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
                                 uint32_t loc);
 CC_PRIVATE void replay_coverage_boundary(cc::Context *c);
 CC_PRIVATE void replay_coverage_finish(cc::Context *c);
-CC_PRIVATE void replay_coverage_init(void);
-CC_PRIVATE bool replay_coverage_is_active(void);
+CC_PRIVATE void replay_coverage_init();
+CC_PRIVATE bool replay_coverage_is_active();
 /* replay.c */
 CC_PRIVATE void replay_symbol_read(cc::Context *c, int ns, uint32_t id,
                                    uint32_t s);
@@ -518,7 +518,7 @@ extern uint8_t keyword_class[cc::KW_END];
 extern _Thread_local const uint16_t *keyword_map;
 extern uint16_t keyword_map_gnu[cc::KW_END], keyword_map_c23[cc::KW_END],
     keyword_map_iso[cc::KW_END];
-CC_PRIVATE void keyword_table_init(void);
+CC_PRIVATE void keyword_table_init();
 static inline int token_keyword(const pp::ptok *t);
 CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
                                                                 pp::ptok *t);
@@ -774,7 +774,7 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
 CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc);
 CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc);
 /* builtin.c */
-CC_PRIVATE void builtin_table_init(void);
+CC_PRIVATE void builtin_table_init();
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id);
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id);
 bool eval(cc::Context *c, uint32_t n, cc::Value *v);
@@ -902,7 +902,7 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
 CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
                                             uint32_t r, uint32_t loc);
 /* attr.c */
-CC_PRIVATE void attribute_table_init(void);
+CC_PRIVATE void attribute_table_init();
 CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c);
 CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr);
 CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn);
@@ -1410,7 +1410,7 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 
 static inline bool attribute_is_empty(const attrs *a)
 {
-    const unsigned char *p = reinterpret_cast<const unsigned char *>(a);
+    const auto *p = reinterpret_cast<const unsigned char *>(a);
     unsigned o = a->prio | a->tlsmodel | a->fmtarg;
 
     for (size_t i = 0; i <= offsetof(attrs, unavail); i++)

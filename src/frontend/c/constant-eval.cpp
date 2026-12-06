@@ -205,7 +205,8 @@ static bool constexpr_unwrap(cc::Context *c, uint32_t n, uint32_t *out,
         for (cc::ConstantEvalGuard *p = cc::constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        cc::ConstantEvalGuard frame = {cc::constant_eval_path, x->a, c};
+        cc::ConstantEvalGuard frame = {
+            .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
 
         cc::constant_eval_path = &frame;
         bool ok = cc::constexpr_unwrap(c, s->body, out, ice);
@@ -409,7 +410,8 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
          p = p->prev)
         if (p->owner == c && p->sym == sym)
             return false;
-    cc::ConstantEvalGuard frame = {cc::constant_eval_path, sym, c};
+    cc::ConstantEvalGuard frame = {
+        .prev = cc::constant_eval_path, .sym = sym, .owner = c};
 
     cc::constant_eval_path = &frame;
     bool ok = cc::constexpr_subobject(c, n, &obj, &ice, true) && obj.init != n;
@@ -479,7 +481,8 @@ CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
         for (cc::ConstantEvalGuard *p = cc::constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        cc::ConstantEvalGuard frame = {cc::constant_eval_path, x->a, c};
+        cc::ConstantEvalGuard frame = {
+            .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
 
         cc::constant_eval_path = &frame;
         bool ok = cc::constexpr_subobject(c, n, &obj, &ice, false) &&
@@ -875,7 +878,8 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                  p = p->prev)
                 if (p->owner == c && p->sym == x->a)
                     return false;
-            cc::ConstantEvalGuard frame = {cc::constant_eval_path, x->a, c};
+            cc::ConstantEvalGuard frame = {
+                .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
 
             cc::constant_eval_path = &frame;
             bool ok = cc::constant_eval(c, s->body, v) &&

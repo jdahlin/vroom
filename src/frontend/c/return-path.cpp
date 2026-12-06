@@ -731,7 +731,7 @@ return_type_check(cc::Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
 {
     const cc::sym *y = &c->syms[s];
     uint8_t small[64];
-    cc::ReturnPathReachState f = {0};
+    cc::ReturnPathReachState f = {.brk = false};
     bool end = false;
     pp::diag_record *d;
 

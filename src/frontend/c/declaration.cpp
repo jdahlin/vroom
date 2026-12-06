@@ -278,7 +278,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             c->syms[s].tdef = 0;
         }
         if (at.depr) [[unlikely]] { /* only what a typedef's use needs */
-            attrs da = {0};
+            attrs da = {.x86_features.bits[0] = 0};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
             cc::attribute_apply_symbol(c, &c->syms[s], &da);
@@ -591,8 +591,8 @@ static void declaration_semicolon_expect(cc::Context *c, bool file)
 CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
                                 uint32_t loc)
 {
-    cc::PsabiSite *r =
-        static_cast<cc::PsabiSite *>(cc::heap_allocate(c, sizeof *r));
+    auto *r = static_cast<cc::PsabiSite *>(
+        cc::heap_allocate(c, sizeof(cc::PsabiSite)));
 
     r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
     r->next = c->psabi_sites;

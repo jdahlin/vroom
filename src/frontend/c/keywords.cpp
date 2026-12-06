@@ -19,7 +19,7 @@ static const char *const vkeyword_names[] = {
     "__VA_OPT__",
 };
 
-__attribute__((constructor)) static void vkeyword_register(void)
+__attribute__((constructor)) static void vkeyword_register()
 {
     common::intern_preset(vkeyword_names,
                           sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));

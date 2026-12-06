@@ -75,14 +75,34 @@ static const cc::BodyBinding body_bindings[] = {
     SUBC("__builtin_subc"),
     SUBC("__builtin_subcl"),
     SUBC("__builtin_subcll"),
-    {"__builtin_iszero", "F", "__x", BODY_ISZERO, cc::BODY_T_ARGUMENT, false,
-     false},
-    {"__builtin_stdc_count_ones", "U", "__x", BODY_COUNT_ONES,
-     cc::BODY_T_ARGUMENT, false, false},
-    {"__builtin_stdc_trailing_zeros", "U", "__x", BODY_TRAILING_ZEROS,
-     cc::BODY_T_ARGUMENT, false, false},
-    {"__builtin_issubnormal", "F", "__x", BODY_ISSUBNORMAL, cc::BODY_T_ARGUMENT,
-     false, false},
+    {.spelling = "__builtin_iszero",
+     .params = "F",
+     .names = "__x",
+     .text = BODY_ISZERO,
+     .type = cc::BODY_T_ARGUMENT,
+     .stores = false,
+     .a64_native = false},
+    {.spelling = "__builtin_stdc_count_ones",
+     .params = "U",
+     .names = "__x",
+     .text = BODY_COUNT_ONES,
+     .type = cc::BODY_T_ARGUMENT,
+     .stores = false,
+     .a64_native = false},
+    {.spelling = "__builtin_stdc_trailing_zeros",
+     .params = "U",
+     .names = "__x",
+     .text = BODY_TRAILING_ZEROS,
+     .type = cc::BODY_T_ARGUMENT,
+     .stores = false,
+     .a64_native = false},
+    {.spelling = "__builtin_issubnormal",
+     .params = "F",
+     .names = "__x",
+     .text = BODY_ISSUBNORMAL,
+     .type = cc::BODY_T_ARGUMENT,
+     .stores = false,
+     .a64_native = false},
 };
 
 CC_PRIVATE const cc::BodyBinding *builtin_body_find(const cc::Context *c,
@@ -381,31 +401,54 @@ struct X86HeaderBody {
 #define X86_ASM(text) "({ __asm__ __volatile__(\"" text "\" ::: \"memory\"); })"
 
 static const cc::X86HeaderBody x86_header_bodies[] = {
-    {"__rdtsc",
-     "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__l), "
-     "\"=d\"(__h)); (unsigned long long)__h << 32 | __l; })",
-     'W', 0},
-    {"__builtin_ia32_rdtscp",
-     "({ unsigned __l, __h, __a; __asm__ __volatile__(\"rdtscp\" : "
-     "\"=a\"(__l), \"=d\"(__h), \"=c\"(__a)); *__x = __a; "
-     "(unsigned long long)__h << 32 | __l; })",
-     'W', 1},
-    {"_m_prefetch", "__builtin_prefetch(__x, 0, 3)", 'v', 1},
-    {"_m_prefetchw", "__builtin_prefetch((const void *)__x, 1, 3)", 'v', 1},
-    {"_mm_clflush",
-     "({ __asm__ __volatile__(\"clflush %0\" :: "
-     "\"m\"(*(const volatile char *)__x) : \"memory\"); })",
-     'v', 1},
-    {"_mm_getcsr",
-     "({ unsigned __r; __asm__ __volatile__(\"stmxcsr %0\" : \"=m\"(__r)); "
-     "__r; })",
-     'u', 0},
-    {"_mm_lfence", X86_ASM("lfence"), 'v', 0},
-    {"_mm_mfence", X86_ASM("mfence"), 'v', 0},
-    {"_mm_pause", X86_ASM("pause"), 'v', 0},
-    {"_mm_setcsr", "({ __asm__ __volatile__(\"ldmxcsr %0\" :: \"m\"(__x)); })",
-     'v', 1},
-    {"_mm_sfence", X86_ASM("sfence"), 'v', 0},
+    {.name = "__rdtsc",
+     .text =
+         "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__l), "
+         "\"=d\"(__h)); (unsigned long long)__h << 32 | __l; })",
+     .result = 'W',
+     .params = 0},
+    {.name = "__builtin_ia32_rdtscp",
+     .text = "({ unsigned __l, __h, __a; __asm__ __volatile__(\"rdtscp\" : "
+             "\"=a\"(__l), \"=d\"(__h), \"=c\"(__a)); *__x = __a; "
+             "(unsigned long long)__h << 32 | __l; })",
+     .result = 'W',
+     .params = 1},
+    {.name = "_m_prefetch",
+     .text = "__builtin_prefetch(__x, 0, 3)",
+     .result = 'v',
+     .params = 1},
+    {.name = "_m_prefetchw",
+     .text = "__builtin_prefetch((const void *)__x, 1, 3)",
+     .result = 'v',
+     .params = 1},
+    {.name = "_mm_clflush",
+     .text = "({ __asm__ __volatile__(\"clflush %0\" :: "
+             "\"m\"(*(const volatile char *)__x) : \"memory\"); })",
+     .result = 'v',
+     .params = 1},
+    {.name = "_mm_getcsr",
+     .text =
+         "({ unsigned __r; __asm__ __volatile__(\"stmxcsr %0\" : \"=m\"(__r)); "
+         "__r; })",
+     .result = 'u',
+     .params = 0},
+    {.name = "_mm_lfence",
+     .text = X86_ASM("lfence"),
+     .result = 'v',
+     .params = 0},
+    {.name = "_mm_mfence",
+     .text = X86_ASM("mfence"),
+     .result = 'v',
+     .params = 0},
+    {.name = "_mm_pause", .text = X86_ASM("pause"), .result = 'v', .params = 0},
+    {.name = "_mm_setcsr",
+     .text = R"(({ __asm__ __volatile__("ldmxcsr %0" :: "m"(__x)); }))",
+     .result = 'v',
+     .params = 1},
+    {.name = "_mm_sfence",
+     .text = X86_ASM("sfence"),
+     .result = 'v',
+     .params = 0},
 };
 
 #undef X86_ASM
@@ -479,7 +522,7 @@ uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
 
     if (kind & 8) {
         letter = "e";
-        lengths = ", \"a\"(__la), \"d\"(__lb)";
+        lengths = R"(, "a"(__la), "d"(__lb))";
         for (unsigned i = 0; i < 4; i++)
             bound[i] = args[i];
     }

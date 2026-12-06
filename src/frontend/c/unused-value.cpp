@@ -206,8 +206,8 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
     {
         int k = AST_NODE(e)->aux;
         uint32_t op = AST_NODE(e)->loc;
-        pp::diag_span r = {cc::node_range_bare(c, AST_NODE(e)->a).b,
-                           cc::node_range_bare(c, AST_NODE(e)->b).e};
+        pp::diag_span r = {.b = cc::node_range_bare(c, AST_NODE(e)->a).b,
+                           .e = cc::node_range_bare(c, AST_NODE(e)->b).e};
         bool eq = k == lex::LEX_TOKEN_EQUAL_EQUAL ||
                   k == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
 
@@ -216,9 +216,16 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
                                "%s comparison result unused",
                                eq ? "equality" : "relational") &&
             k == lex::LEX_TOKEN_EQUAL_EQUAL) {
-            pp::diag_span orr = {op, op + 2};
-            pp::diag_fixit fx = {op, op + 2, "=", 0};
-            pp::diag_info d = {"note", op, &orr, 1, &fx, 1, nullptr, 0};
+            pp::diag_span orr = {.b = op, .e = op + 2};
+            pp::diag_fixit fx = {.b = op, .e = op + 2, .s = "=", .app = 0};
+            pp::diag_info d = {.what = "note",
+                               .loc = op,
+                               .r = &orr,
+                               .nr = 1,
+                               .fx = &fx,
+                               .nfx = 1,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             pp::diag_report_extended(
                 c->p, &d,

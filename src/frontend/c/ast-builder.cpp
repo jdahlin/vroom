@@ -683,7 +683,7 @@ static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
     return name;
 }
 
-static void ast_builder_builtin_names_init(void)
+static void ast_builder_builtin_names_init()
 {
     const cc::Builtin *table = cc::builtin_table_get();
     for (uint32_t i = 0; table[i].name; i++)

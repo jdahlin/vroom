@@ -122,8 +122,8 @@ static void swizzle_range_error(cc::Context *c, uint32_t loc,
                                 cc::ast_qualified_type vt)
 {
     pp::diag_span r = {
-        loc,
-        pp::token_end_find(
+        .b = loc,
+        .e = pp::token_end_find(
             c->p, c->prevloc)}; /* (loc: the '.', the name just consumed) */
 
     cc::report(c, "error", loc, &r, 1, nullptr, 0,
@@ -636,8 +636,9 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
     int d;
 
     if (!cc::type_is_record(c, bt)) {
-        pp::diag_span r[2] = {cc::node_range(c, base),
-                              {loc, pp::token_end_find(c->p, c->prevloc)}};
+        pp::diag_span r[2] = {
+            cc::node_range(c, base),
+            {.b = loc, .e = pp::token_end_find(c->p, c->prevloc)}};
 
         cc::report(
             c, "error", loc, r, 2, nullptr, 0,
@@ -763,7 +764,7 @@ CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
 static void symbol_mark_address_taken(cc::Context *c, uint32_t n)
 {
     while (AST_NODE(n)->op == cc::AST_NODE_MEMBER ||
-           (AST_NODE(n)->op == cc::AST_NODE_INDEX && 0))
+           (AST_NODE(n)->op == cc::AST_NODE_INDEX && false))
         n = AST_NODE(n)->a;
     if (AST_NODE(n)->op == cc::AST_NODE_VARIABLE)
         c->syms[AST_NODE(n)->a].flags |= cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN;
@@ -980,8 +981,10 @@ static __attribute__((noinline)) uint32_t primary_keyword_parse(cc::Context *c,
         return cc::generic_selection_parse(c, loc);
     }
     if (kw == cc::KW___builtin_va_arg) {
-        static const cc::Builtin va = {"__builtin_va_arg",
-                                       cc::CC_BUILTIN_VA_ARG, 0, "v"};
+        static const cc::Builtin va = {.name = "__builtin_va_arg",
+                                       .id = cc::CC_BUILTIN_VA_ARG,
+                                       .flags = 0,
+                                       .sig = "v"};
 
         cc::next(c);
         return cc::builtin_call_build(c, &va, loc);
@@ -991,8 +994,10 @@ static __attribute__((noinline)) uint32_t primary_keyword_parse(cc::Context *c,
         return cc::builtin_offsetof_build(c, loc);
     }
     if (kw == cc::KW___builtin_types_compatible_p) {
-        static const cc::Builtin tc = {"", cc::CC_BUILTIN_TYPES_COMPATIBLE, 1,
-                                       "i"};
+        static const cc::Builtin tc = {.name = "",
+                                       .id = cc::CC_BUILTIN_TYPES_COMPATIBLE,
+                                       .flags = 1,
+                                       .sig = "i"};
 
         cc::next(c);
         return cc::builtin_call_build(c, &tc, loc);
@@ -1019,7 +1024,10 @@ static __attribute__((noinline)) uint32_t primary_keyword_parse(cc::Context *c,
                                         loc);
     }
     if (kw == cc::KW___builtin_choose_expr) {
-        static const cc::Builtin ch = {"", cc::CC_BUILTIN_CHOOSE_EXPR, 1, "i"};
+        static const cc::Builtin ch = {.name = "",
+                                       .id = cc::CC_BUILTIN_CHOOSE_EXPR,
+                                       .flags = 1,
+                                       .sig = "i"};
 
         cc::next(c);
         return cc::builtin_call_build(c, &ch, loc);
@@ -1599,8 +1607,10 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                     cc::type_is_record(c, AST_TYPE(c, AST_NODE(n)->ty)->base)) {
                     /* clang: fix-it '->', then go on as if it were there */
                     pp::diag_span r = cc::node_range(c, n);
-                    pp::diag_fixit fx = {loc, loc + 1, "->",
-                                         pp::DIAG_APPLICABILITY_MACHINE};
+                    pp::diag_fixit fx = {.b = loc,
+                                         .e = loc + 1,
+                                         .s = "->",
+                                         .app = pp::DIAG_APPLICABILITY_MACHINE};
                     pp::diag_span b = c->span[n];
 
                     c->dms = ".";
@@ -1630,9 +1640,12 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                 cc::next(c);
                 if (cc::type_is_record(c, AST_NODE(n)->ty)) {
                     /* clang: fix-it '.', then go on as if it were there */
-                    pp::diag_span r[2] = {cc::node_range(c, n), {loc, loc + 2}};
-                    pp::diag_fixit fx = {loc, loc + 2, ".",
-                                         pp::DIAG_APPLICABILITY_MACHINE};
+                    pp::diag_span r[2] = {cc::node_range(c, n),
+                                          {.b = loc, .e = loc + 2}};
+                    pp::diag_fixit fx = {.b = loc,
+                                         .e = loc + 2,
+                                         .s = ".",
+                                         .app = pp::DIAG_APPLICABILITY_MACHINE};
 
                     c->dms = "->";
                     cc::report(

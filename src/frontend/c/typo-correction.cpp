@@ -159,27 +159,37 @@ static const char *typo_c23_word(cc::Context *c, uint32_t id)
     static const struct {
         const char *w, *h;
     } t[] = {
-        {"alignas", "'alignas' is a keyword in C23: before it, use '_Alignas' "
-                    "or include <stdalign.h>"},
-        {"alignof", "'alignof' is a keyword in C23: before it, use '_Alignof' "
-                    "or include <stdalign.h>"},
-        {"bool", "'bool' is a keyword in C23: before it, use '_Bool' or "
-                 "include <stdbool.h>"},
-        {"constexpr", "'constexpr' is a keyword in C23 (-std=c23): before it, "
-                      "use 'static const' or an enum constant"},
-        {"false",
-         "'false' is a keyword in C23: before it, include <stdbool.h>"},
-        {"nullptr", "'nullptr' is a keyword in C23 (-std=c23): before it, use "
-                    "NULL from <stddef.h>"},
-        {"static_assert", "'static_assert' is a keyword in C23: before it, use "
-                          "'_Static_assert' or include <assert.h>"},
-        {"thread_local", "'thread_local' is a keyword in C23: before it, use "
-                         "'_Thread_local' or include <threads.h>"},
-        {"true", "'true' is a keyword in C23: before it, include <stdbool.h>"},
-        {"typeof", "'typeof' is a keyword in C23 and the GNU modes "
-                   "(-std=gnu17): in ISO C17, use '__typeof__'"},
-        {"typeof_unqual", "'typeof_unqual' is a keyword in C23: before it, use "
-                          "'__typeof_unqual__'"},
+        {.w = "alignas",
+         .h = "'alignas' is a keyword in C23: before it, use '_Alignas' "
+              "or include <stdalign.h>"},
+        {.w = "alignof",
+         .h = "'alignof' is a keyword in C23: before it, use '_Alignof' "
+              "or include <stdalign.h>"},
+        {.w = "bool",
+         .h = "'bool' is a keyword in C23: before it, use '_Bool' or "
+              "include <stdbool.h>"},
+        {.w = "constexpr",
+         .h = "'constexpr' is a keyword in C23 (-std=c23): before it, "
+              "use 'static const' or an enum constant"},
+        {.w = "false",
+         .h = "'false' is a keyword in C23: before it, include <stdbool.h>"},
+        {.w = "nullptr",
+         .h = "'nullptr' is a keyword in C23 (-std=c23): before it, use "
+              "NULL from <stddef.h>"},
+        {.w = "static_assert",
+         .h = "'static_assert' is a keyword in C23: before it, use "
+              "'_Static_assert' or include <assert.h>"},
+        {.w = "thread_local",
+         .h = "'thread_local' is a keyword in C23: before it, use "
+              "'_Thread_local' or include <threads.h>"},
+        {.w = "true",
+         .h = "'true' is a keyword in C23: before it, include <stdbool.h>"},
+        {.w = "typeof",
+         .h = "'typeof' is a keyword in C23 and the GNU modes "
+              "(-std=gnu17): in ISO C17, use '__typeof__'"},
+        {.w = "typeof_unqual",
+         .h = "'typeof_unqual' is a keyword in C23: before it, use "
+              "'__typeof_unqual__'"},
     };
     int m;
     const char *n;
@@ -215,7 +225,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
                pp::PP_TOKEN_FLAG_FROM_MACRO;
     uint32_t k = 0,
              s = mac ? 0 : cc::typo_symbol_find(c, id, types, kw ? kws : 0, &k);
-    pp::diag_span r = {loc, pp::token_end_find(c->p, loc)};
+    pp::diag_span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     bool tn =
         msg[1] ==
         'n'; /* "unknown type name", else "use of undeclared identifier" */
@@ -225,8 +235,14 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
     if (mac) {
         int m;
         const char *t = cc::identifier_name(id, &m);
-        pp::diag_info d = {"error", loc, &r, 1,
-                           nullptr, 0,   t,  static_cast<uint32_t>(m)};
+        pp::diag_info d = {.what = "error",
+                           .loc = loc,
+                           .r = &r,
+                           .nr = 1,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = t,
+                           .mlen = static_cast<uint32_t>(m)};
 
         cc::report_error_limit(c), c->errors++, c->ndiag++;
         pp::diag_report_extended(c->p, &d,

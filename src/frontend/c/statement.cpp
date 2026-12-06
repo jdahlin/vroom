@@ -42,18 +42,40 @@ static void statement_assignment_condition_warn(cc::Context *c, uint32_t e)
         uint32_t op = AST_NODE(e)->loc;
         pp::diag_span r[2] = {cc::node_range(c, AST_NODE(e)->a),
                               cc::node_range(c, AST_NODE(e)->b)};
-        pp::diag_span all = {r[0].b, r[1].e};
-        pp::diag_fixit p2[2] = {
-            {all.b, all.b, "(", pp::DIAG_APPLICABILITY_MAYBE},
-            {all.e, all.e, ")", pp::DIAG_APPLICABILITY_MAYBE}};
-        pp::diag_fixit eq = {op, op + 1, "==", pp::DIAG_APPLICABILITY_MAYBE};
+        pp::diag_span all = {.b = r[0].b, .e = r[1].e};
+        pp::diag_fixit p2[2] = {{.b = all.b,
+                                 .e = all.b,
+                                 .s = "(",
+                                 .app = pp::DIAG_APPLICABILITY_MAYBE},
+                                {.b = all.e,
+                                 .e = all.e,
+                                 .s = ")",
+                                 .app = pp::DIAG_APPLICABILITY_MAYBE}};
+        pp::diag_fixit eq = {.b = op,
+                             .e = op + 1,
+                             .s = "==",
+                             .app = pp::DIAG_APPLICABILITY_MAYBE};
 
         if (cc::report_warning(c, "parentheses", true, cc::warning_group_all,
                                op, &all, 1, nullptr, 0,
                                "using the result of an assignment as a "
                                "condition without parentheses")) {
-            pp::diag_info d1 = {"note", op, nullptr, 0, p2, 2, nullptr, 0},
-                          d2 = {"note", op, nullptr, 0, &eq, 1, nullptr, 0};
+            pp::diag_info d1 = {.what = "note",
+                                .loc = op,
+                                .r = nullptr,
+                                .nr = 0,
+                                .fx = p2,
+                                .nfx = 2,
+                                .ms = nullptr,
+                                .mlen = 0},
+                          d2 = {.what = "note",
+                                .loc = op,
+                                .r = nullptr,
+                                .nr = 0,
+                                .fx = &eq,
+                                .nfx = 1,
+                                .ms = nullptr,
+                                .mlen = 0};
 
             pp::diag_report_extended(
                 c->p, &d1,
@@ -75,8 +97,8 @@ struct SwitchCaseOrder {
 
 static int statement_case_compare(const void *ap, const void *bp)
 {
-    const cc::SwitchCaseOrder *a = static_cast<const cc::SwitchCaseOrder *>(ap),
-                              *b = static_cast<const cc::SwitchCaseOrder *>(bp);
+    const auto *a = static_cast<const cc::SwitchCaseOrder *>(ap),
+               *b = static_cast<const cc::SwitchCaseOrder *>(bp);
 
     if (a->v.lo != b->v.lo) {
         if (a->v.lo < b->v.lo) {
@@ -257,8 +279,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
         static const struct {
             const char *prefix;
             int limit;
-        } numbered[] = {{"x", 31}, {"w", 31}, {"r", 30},  {"v", 31}, {"d", 31},
-                        {"s", 31}, {"z", 31}, {"pn", 15}, {"p", 15}};
+        } numbered[] = {
+            {.prefix = "x", .limit = 31}, {.prefix = "w", .limit = 31},
+            {.prefix = "r", .limit = 30}, {.prefix = "v", .limit = 31},
+            {.prefix = "d", .limit = 31}, {.prefix = "s", .limit = 31},
+            {.prefix = "z", .limit = 31}, {.prefix = "pn", .limit = 15},
+            {.prefix = "p", .limit = 15}};
 
         for (const char *n : names)
             if (!strcmp(s, n))
@@ -277,8 +303,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
     static const struct {
         const char *prefix;
         int limit;
-    } numbered[] = {{"xmm", 31}, {"ymm", 31}, {"zmm", 31}, {"mm", 7}, {"k", 7},
-                    {"cr", 8},   {"dr", 7},   {"tmm", 7},  {"bnd", 3}};
+    } numbered[] = {
+        {.prefix = "xmm", .limit = 31}, {.prefix = "ymm", .limit = 31},
+        {.prefix = "zmm", .limit = 31}, {.prefix = "mm", .limit = 7},
+        {.prefix = "k", .limit = 7},    {.prefix = "cr", .limit = 8},
+        {.prefix = "dr", .limit = 7},   {.prefix = "tmm", .limit = 7},
+        {.prefix = "bnd", .limit = 3}};
 
     for (const char *n : names)
         if (!strcmp(s, n))
@@ -625,7 +655,7 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute) ||
         cc::token_at_standard_attribute(c)) {
-        attrs a = {0};
+        attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
@@ -771,7 +801,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
 
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute)) {
-        attrs a = {0};
+        attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
@@ -838,7 +868,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
     case lex::LEX_TOKEN_IDENTIFIER:
         if (!kw && cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON) {
             uint32_t l = cc::label_reference(c, t->id, loc), n, s;
-            attrs la = {0};
+            attrs la = {.x86_features.bits[0] = 0};
 
             cc::next(c), cc::next(c);
             cc::attribute_list_parse(c, &la);
@@ -1001,7 +1031,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     case lex::LEX_TOKEN_LEFT_SQUARE:
         if (cc::token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
-            attrs a = {0};
+            attrs a = {.x86_features.bits[0] = 0};
 
             cc::attribute_list_parse(c, &a);
             cc::musttail_attribute_note(c, &a);
@@ -1360,7 +1390,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         return cc::asm_statement_parse(c, false);
     case cc::KW___attribute__:
     case cc::KW___attribute: {
-        attrs a = {0};
+        attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON))

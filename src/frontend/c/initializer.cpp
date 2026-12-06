@@ -54,7 +54,7 @@ struct InitializerList {
 static cc::InitializerList *initializer_list_new(cc::Context *c,
                                                  cc::ast_qualified_type ty)
 {
-    cc::InitializerList *l = static_cast<cc::InitializerList *>(
+    auto *l = static_cast<cc::InitializerList *>(
         cc::heap_allocate(c, sizeof(cc::InitializerList)));
 
     memset(l, 0, sizeof(*l));
@@ -91,8 +91,8 @@ static cc::InitializerList *initializer_list_new(cc::Context *c,
 static cc::InitializerList *
 initializer_list_copy(cc::Context *c, const cc::InitializerList *from)
 {
-    cc::InitializerList *s =
-        static_cast<cc::InitializerList *>(cc::heap_allocate(c, sizeof(*s)));
+    auto *s = static_cast<cc::InitializerList *>(
+        cc::heap_allocate(c, sizeof(cc::InitializerList)));
     *s = *from;
     s->shared = false;
     if (s->array) {
@@ -137,7 +137,7 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
         } else {
             ncap = 8;
         }
-        cc::InitializerRun *nr = static_cast<cc::InitializerRun *>(
+        auto *nr = static_cast<cc::InitializerRun *>(
             cc::heap_allocate(c, ncap * sizeof(cc::InitializerRun)));
 
         if (l->nrun)
@@ -383,7 +383,7 @@ static uint32_t initializer_braced_scalar_parse(cc::Context *c,
 static pp::diag_span initializer_braces_skip(cc::Context *c)
 {
     int depth = 0;
-    pp::diag_span r = {cc::tok(c)->loc, 0};
+    pp::diag_span r = {.b = cc::tok(c)->loc, .e = 0};
 
     do {
         r.e = cc::tok(c)->loc;
@@ -806,7 +806,8 @@ static uint64_t initializer_list_designation(cc::Context *c,
             **parents = static_cast<cc::InitializerList **>(
                 cursor.n <= 16
                     ? small
-                    : cc::heap_allocate(c, cursor.n * sizeof(*parents)));
+                    : cc::heap_allocate(c, cursor.n *
+                                               sizeof(cc::InitializerList *)));
         parents[0] = l;
         for (uint32_t i = 1; i < cursor.n; i++)
             parents[i] =

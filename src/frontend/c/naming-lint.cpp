@@ -25,27 +25,27 @@ struct lint_module {
 
 /* longest directory first within one parent (codegen/walk/ before codegen/) */
 static const lint_module lint_modules[] = {
-    {"common/", {"v"}},
-    {"port/", {"v"}},
-    {"frontend/lex/", {"lex_"}},
-    {"frontend/pp/", {"pp_"}},
-    {"frontend/c/", {"cc_", "ast_"}},
-    {"diag/", {"diag_"}},
-    {"codegen/walk/", {"walk_"}},
-    {"codegen/rec/", {"record_"}},
-    {"codegen/vir/", {"virbuild_"}},
-    {"codegen/", {"codegen_"}},
-    {"vir/", {"vir_"}},
-    {"as/", {"as_"}},
-    {"obj/", {"obj_"}},
-    {"ld/", {"ld_"}},
-    {"driver/", {"driver_"}},
-    {"server/", {"vccd_"}},
-    {"utils/", {"ar_", "shell_", "fixdep_"}},
-    {"arch/a64/", {"a64_"}},
-    {"arch/x64/", {"x64_"}},
-    {"platform/linux/", {"elf_"}},
-    {"platform/darwin/", {"macho_"}},
+    {.dir = "common/", .prefix = {"v"}},
+    {.dir = "port/", .prefix = {"v"}},
+    {.dir = "frontend/lex/", .prefix = {"lex_"}},
+    {.dir = "frontend/pp/", .prefix = {"pp_"}},
+    {.dir = "frontend/c/", .prefix = {"cc_", "ast_"}},
+    {.dir = "diag/", .prefix = {"diag_"}},
+    {.dir = "codegen/walk/", .prefix = {"walk_"}},
+    {.dir = "codegen/rec/", .prefix = {"record_"}},
+    {.dir = "codegen/vir/", .prefix = {"virbuild_"}},
+    {.dir = "codegen/", .prefix = {"codegen_"}},
+    {.dir = "vir/", .prefix = {"vir_"}},
+    {.dir = "as/", .prefix = {"as_"}},
+    {.dir = "obj/", .prefix = {"obj_"}},
+    {.dir = "ld/", .prefix = {"ld_"}},
+    {.dir = "driver/", .prefix = {"driver_"}},
+    {.dir = "server/", .prefix = {"vccd_"}},
+    {.dir = "utils/", .prefix = {"ar_", "shell_", "fixdep_"}},
+    {.dir = "arch/a64/", .prefix = {"a64_"}},
+    {.dir = "arch/x64/", .prefix = {"x64_"}},
+    {.dir = "platform/linux/", .prefix = {"elf_"}},
+    {.dir = "platform/darwin/", .prefix = {"macho_"}},
 };
 
 /* the module of a path (name, len), NULL for a file the table does not cover */
@@ -127,8 +127,15 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
-            pp::diag_span r = {at, pp::token_end_find(c->p, at)};
-            pp::diag_info d = {"warning", at, &r, 1, nullptr, 0, name, nlen};
+            pp::diag_span r = {.b = at, .e = pp::token_end_find(c->p, at)};
+            pp::diag_info d = {.what = "warning",
+                               .loc = at,
+                               .r = &r,
+                               .nr = 1,
+                               .fx = nullptr,
+                               .nfx = 0,
+                               .ms = name,
+                               .mlen = nlen};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)

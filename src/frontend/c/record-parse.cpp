@@ -36,7 +36,10 @@ record_member_semicolon_expect(cc::Context *c)
 {
     uint32_t e = pp::token_end_find(c->p, c->prevloc);
     pp::diag_fixit fx = {
-        e, e, ";", static_cast<uint8_t>(cc::token_semicolon_approximate(c))};
+        .b = e,
+        .e = e,
+        .s = ";",
+        .app = static_cast<uint8_t>(cc::token_semicolon_approximate(c))};
     bool end = cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE);
 
     const char *what;
@@ -58,7 +61,7 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
     uint32_t base = x->n, nf = 0;
     cc::field *fs;
     cc::tag *r;
-    attrs post = {0};
+    attrs post = {.x86_features.bits[0] = 0};
 
     /* A member's declaration specifiers can recursively define another record
 	 * before reaching the declarator's own stack guard. Do not recover within
@@ -151,7 +154,7 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
             cc::Declarator d;
             uint32_t first = 0, nops = 0;
             cc::ast_qualified_type t = ds.ty;
-            cc::field f = {0};
+            cc::field f = {.name = 0};
 
             if (!cc::token_is(c, lex::LEX_TOKEN_COLON)) {
                 cc::declarator_parse(c, &d, false, &first, &nops);
@@ -408,7 +411,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
     c->tags[ti].flags |= cc::AST_RECORD_FLAG_BEING_DEFINED;
     while (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE)) {
         uint32_t name, loc2, s;
-        attrs ea = {0};
+        attrs ea = {.x86_features.bits[0] = 0};
 
         if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
             cc::token_keyword(cc::tok(c)))

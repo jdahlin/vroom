@@ -306,12 +306,18 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
     static const struct {
         const char *name, *kinds;
         bool literal;
-    } functions[] = {{"alloca", "z", false},  {"creal", "x", false},
-                     {"crealf", "x", false},  {"cimag", "x", false},
-                     {"cimagf", "x", false},  {"conj", "x", false},
-                     {"conjf", "x", false},   {"strlen", "p", true},
-                     {"strcmp", "pp", true},  {"bzero", "pz", false},
-                     {"bcopy", "ppz", false}, {"mempcpy", "ppz", false}};
+    } functions[] = {{.name = "alloca", .kinds = "z", .literal = false},
+                     {.name = "creal", .kinds = "x", .literal = false},
+                     {.name = "crealf", .kinds = "x", .literal = false},
+                     {.name = "cimag", .kinds = "x", .literal = false},
+                     {.name = "cimagf", .kinds = "x", .literal = false},
+                     {.name = "conj", .kinds = "x", .literal = false},
+                     {.name = "conjf", .kinds = "x", .literal = false},
+                     {.name = "strlen", .kinds = "p", .literal = true},
+                     {.name = "strcmp", .kinds = "pp", .literal = true},
+                     {.name = "bzero", .kinds = "pz", .literal = false},
+                     {.name = "bcopy", .kinds = "ppz", .literal = false},
+                     {.name = "mempcpy", .kinds = "ppz", .literal = false}};
 
     for (const auto &f : functions) {
         /* (alloca is no library function: computed at -O0 too, as clang) */

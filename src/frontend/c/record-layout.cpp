@@ -250,7 +250,8 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::tag *r, const uint32_t *fa,
     if (c->npack && c->pack[c->npack - 1])
         l.max_field_align = static_cast<uint64_t>(c->pack[c->npack - 1]) * 8;
     for (uint32_t i = 0; i < r->nfield; i++)
-        cc::layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0, fp ? fp[i] : 0);
+        cc::layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0,
+                               fp ? fp[i] : false);
     r->ualign = static_cast<uint32_t>(l.align / 8);
     if (r->maxalign)
         cc::layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,

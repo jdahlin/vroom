@@ -75,7 +75,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
     case cc::AST_NODE_CAST:
     case cc::AST_NODE_UNARY:
     case cc::AST_NODE_BINARY: {
-        cc::Value a = {0}, b = {0};
+        cc::Value a = {.kind = 0}, b = {.kind = 0};
         if (!cc::function_local_is_constant(c, x.a, stable, nsym, depth + 1,
                                             budget, &a))
             return false;
@@ -115,7 +115,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         bool power = !strcmp(name, "__builtin_pow") && x.c == 2;
         if (!logarithm && !power)
             return false;
-        cc::Value a = {0}, b = {0};
+        cc::Value a = {.kind = 0}, b = {.kind = 0};
         if (!cc::function_local_is_constant(c, c->lists[x.b], stable, nsym,
                                             depth + 1, budget, &a) ||
             a.kind != cc::CC_VALUE_FLOAT)
@@ -129,7 +129,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         v->ice = false;
         if (logarithm) {
             /* Exact normal powers of two: no rounding, errno, or host libm. */
-            unsigned exponent = static_cast<unsigned>(bits.u >> 52);
+            auto exponent = static_cast<unsigned>(bits.u >> 52);
             if ((bits.u & ((UINT64_C(1) << 52) - 1)) || exponent == 0 ||
                 exponent >= 2047)
                 return false;
@@ -172,7 +172,7 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
     }
     if (!query)
         return;
-    uint8_t *stable = static_cast<uint8_t *>(calloc(nsym, 1));
+    auto *stable = static_cast<uint8_t *>(calloc(nsym, 1));
     if (!stable)
         return;
     for (uint32_t i = sym0; i < nsym; i++) {
@@ -210,7 +210,7 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
                           x.aux == cc::CC_BUILTIN_CONSTANT_P && x.c == 1;
         if (!constant_p && x.op != cc::AST_NODE_CALL)
             continue;
-        cc::Value v = {0};
+        cc::Value v = {.kind = 0};
         unsigned budget = 512;
         uint32_t nn = c->nnode, ni = c->nipool, nf = c->nfpool;
         uint32_t selected;

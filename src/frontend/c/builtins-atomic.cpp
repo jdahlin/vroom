@@ -101,7 +101,8 @@ CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
     if (b->sig[0] == 's' && (b->id == cc::CC_BUILTIN_ATOMIC_FETCH_NAND ||
                              b->id == cc::CC_BUILTIN_ATOMIC_NAND_FETCH)) {
         pp::diag_span r = {
-            loc, pp::token_end_find(c->p, loc)}; /* the builtin's name */
+            .b = loc,
+            .e = pp::token_end_find(c->p, loc)}; /* the builtin's name */
 
         cc::report_warning(
             c, "sync-fetch-and-nand-semantics-changed", true, nullptr,

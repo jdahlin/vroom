@@ -163,8 +163,8 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
             } else {
                 pp::diag_span r[2] = {
                     cr,
-                    {cc::node_range(c, args.v[f->n]).b,
-                     cc::node_range(c, args.v[args.n - 1]).e}};
+                    {.b = cc::node_range(c, args.v[f->n]).b,
+                     .e = cc::node_range(c, args.v[args.n - 1]).e}};
 
                 if (p1)
                     cc::report(c, "error", r[1].b, r, 2, nullptr, 0,
@@ -180,7 +180,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
             }
             if (fs) {
                 const cc::sym *y = &c->syms[fs];
-                pp::diag_span pr = {y->plb, y->ple};
+                pp::diag_span pr = {.b = y->plb, .e = y->ple};
                 size_t len = 0;
                 const char *t;
                 if (y->ple > y->plb) {
@@ -358,9 +358,12 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
             const char *s;
             double (*f)(double);
         } mf[] = {
-            {"sin", sin},   {"cos", cos},     {"tan", tan},   {"exp", exp},
-            {"log", log},   {"sqrt", sqrt},   {"fabs", fabs}, {"floor", floor},
-            {"ceil", ceil}, {"log10", log10}, {"atan", atan},
+            {.s = "sin", .f = sin},   {.s = "cos", .f = cos},
+            {.s = "tan", .f = tan},   {.s = "exp", .f = exp},
+            {.s = "log", .f = log},   {.s = "sqrt", .f = sqrt},
+            {.s = "fabs", .f = fabs}, {.s = "floor", .f = floor},
+            {.s = "ceil", .f = ceil}, {.s = "log10", .f = log10},
+            {.s = "atan", .f = atan},
         };
         cc::Value cv;
 

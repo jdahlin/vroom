@@ -63,7 +63,7 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
                     s++;
                 while (t > s && (t[-1] == ' ' || t[-1] == '\t'))
                     t--;
-                size_t l = static_cast<size_t>(t - s);
+                auto l = static_cast<size_t>(t - s);
                 if (l == 6 && !memcmp(s, "public", 6))
                     pub = 1;
                 else if (l == 7 && !memcmp(s, "private", 7))

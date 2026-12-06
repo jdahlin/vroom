@@ -405,12 +405,12 @@ static inline void wrz(char *p, unsigned size, uint64_t v)
         *reinterpret_cast<uint8_t *>(p) = static_cast<uint8_t>(v);
         break;
     case 2: {
-        uint16_t x = static_cast<uint16_t>(v);
+        auto x = static_cast<uint16_t>(v);
         memcpy(p, &x, 2);
         break;
     }
     case 4: {
-        uint32_t x = static_cast<uint32_t>(v);
+        auto x = static_cast<uint32_t>(v);
         memcpy(p, &x, 4);
         break;
     }
@@ -833,7 +833,7 @@ static std::atomic<uint64_t> st_n[cc::S_N], st_tok[cc::S_N], st_fail[cc::F_N],
     std::atomic_fetch_add_explicit(&(x), (v), std::memory_order_relaxed)
 
 static std::atomic<uint64_t> tk_val, tk_apply, tk_close, tk_w;
-static inline uint64_t ticks(void)
+static inline uint64_t ticks()
 {
     uint64_t v;
 
@@ -944,7 +944,7 @@ static bool rs_add(drrec *r, uint64_t k)
         } else {
             ncap = 1024;
         }
-        uint64_t *nh = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
+        auto *nh = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
 
         for (auto entry : common::vspan(r->hs, r->hcap))
             if (entry) {
@@ -982,8 +982,8 @@ static uint32_t wm_get(wmap *w, uint64_t k, uint32_t v)
         } else {
             ncap = 1024;
         }
-        uint64_t *nk = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
-        uint32_t *nv = static_cast<uint32_t *>(malloc(ncap * sizeof(uint32_t)));
+        auto *nk = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
+        auto *nv = static_cast<uint32_t *>(malloc(ncap * sizeof(uint32_t)));
 
         for (uint32_t i = 0; i < w->cap; i++)
             if (w->k[i]) {
@@ -1207,7 +1207,7 @@ static void w_drain(cc::Context *c)
 
     while (r->work.n) {
         uint64_t x = r->work.v[--r->work.n];
-        uint32_t p = static_cast<uint32_t>(x);
+        auto p = static_cast<uint32_t>(x);
 
         switch (static_cast<int>(x >> 32)) {
         case cc::W_SYM: {
@@ -1407,7 +1407,7 @@ replay_type_function(cc::Context *c, cc::ast_qualified_type ret,
     drrec *r = c->dr;
     uint32_t nfn = c->nfn;
     cc::ast_qualified_type q;
-    drop o = {cc::OP_FUNC, 0, r->opar.n, {0}};
+    drop o = {.op = cc::OP_FUNC, .a = 0, .po = r->opar.n, .t = {.kind = 0}};
 
     c->fnhash = r->freal, c->fnhcap = r->frealcap, c->nfn = r->fnreal,
     c->dr_on = 0;
@@ -1840,8 +1840,8 @@ static uint64_t opt_sig(const cc::Options *o)
         sig = (sig ^ static_cast<uint64_t>(o->x86_features_set)) *
               UINT64_C(1099511628211);
         for (auto &set : sets)
-            for (unsigned i = 0; i < X86_FEATURE_WORDS; i++)
-                sig = (sig ^ set->bits[i]) * UINT64_C(1099511628211);
+            for (unsigned long bit : set->bits)
+                sig = (sig ^ bit) * UINT64_C(1099511628211);
     }
     return sig;
 }
@@ -1879,7 +1879,12 @@ rel_one(const drent *e, relset *rl, uint32_t off, fd f, uint64_t v64)
 {
     uint32_t v = static_cast<uint32_t>(v64), ix;
     int64_t p;
-    drrel x = {off + f.off, 0, static_cast<uint8_t>(f.size), 0, 0, 0};
+    drrel x = {.off = off + f.off,
+               .op = 0,
+               .size = static_cast<uint8_t>(f.size),
+               .wk = 0,
+               ._pad = 0,
+               .arg = 0};
     int k = f.kind;
 
     switch (k) {
@@ -2084,7 +2089,7 @@ static bool rel_build(drent *e)
         for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++) {
             uint32_t off =
                 e->fpc[i] + k * static_cast<uint32_t>(sizeof(cc::field));
-            const cc::field *y = reinterpret_cast<const cc::field *>(h + off);
+            const auto *y = reinterpret_cast<const cc::field *>(h + off);
             relset *rs = &rl[cc::RA_HEAP];
 
 #define X(fl, kk) R1(cc::field, y, fl, kk);
@@ -2151,7 +2156,7 @@ static void rel_apply(const trx *x, char *base, int a)
     const uint32_t *dof = x->e->dof[a], *dn = x->e->dn[a];
 
     for (int k = 0; k <= cc::RO_DA; k++) {
-        uint32_t dk = static_cast<uint32_t>(d[k]);
+        auto dk = static_cast<uint32_t>(d[k]);
 
         if (!dk)
             continue;
@@ -2325,10 +2330,12 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     trx x;
     fd f[24];
     int n;
-    cvec hp = {nullptr};
+    cvec hp = {.v = nullptr};
     size_t heap0 = r->heap0;
-    VEC(uint32_t) fpc = {nullptr};
-    VEC(xrec) xs = {nullptr}, xt = {nullptr}, xa = {nullptr}, xy = {nullptr};
+    VEC(uint32_t) fpc = {.v = nullptr};
+    VEC(xrec)
+    xs = {.v = nullptr}, xt = {.v = nullptr}, xa = {.v = nullptr},
+    xy = {.v = nullptr};
     uint32_t ownty = 0;
 
     {
@@ -2361,7 +2368,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     /* writes to W (and, with VCC_DRCHECK, to anything else older) */
     for (uint32_t i = 0; i < r->ws.n; i++) {
         const cc::sym *a = &r->ws.v[i].s, *b = &c->syms[r->ws.v[i].a];
-        xrec w = {i, 0, {.s = *b}};
+        xrec w = {.w = i, .mask = 0, .u = {.s = *b}};
 
         if (!memcmp(a, b, sizeof(cc::sym)))
             continue;
@@ -2375,7 +2382,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     for (uint32_t i = 0; i < r->wt.n; i++) {
         const wtag *a = &r->wt.v[i];
         const cc::tag *b = &c->tags[a->a];
-        xrec w = {i, 0, {.t = *b}};
+        xrec w = {.w = i, .mask = 0, .u = {.t = *b}};
 
         n = tag_fd(&a->t, f);
         for (int k = 0; k < n; k++)
@@ -2391,7 +2398,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     for (uint32_t i = 0; i < r->wy.n; i++) {
         const cc::ctype *a = &r->wy.v[i].t, *b = &c->ty[r->wy.v[i].a];
-        xrec w = {i, 0, {.y = *b}};
+        xrec w = {.w = i, .mask = 0, .u = {.y = *b}};
 
         if (!memcmp(a, b, sizeof(cc::ctype)))
             continue;
@@ -2411,7 +2418,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     for (uint32_t i = 0; i < r->wa.n; i++) {
         const attrs *a = &r->wa.v[i].r, *b = &c->attr[r->wa.v[i].a];
-        xrec w = {i, 0, {.r = *b}};
+        xrec w = {.w = i, .mask = 0, .u = {.r = *b}};
 
         n = attr_fd(f);
         for (int k = 0; k < n; k++)
@@ -2493,7 +2500,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     /* the W tags' values (tag_known): the tag, its fields, its enumerators, as A had them before the region */
     {
-        cvec cb = {nullptr};
+        cvec cb = {.v = nullptr};
 
         for (uint32_t i = 0; i < r->wt.n; i++) {
             wtag *w = &r->wt.v[i];
@@ -2876,7 +2883,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     }
     /* file-scope bindings: own syms only */
     {
-        VEC(uint32_t) bind = {nullptr};
+        VEC(uint32_t) bind = {.v = nullptr};
 
         for (uint32_t i = c->nsstack; i-- > 0 && c->sstack[i] >= e->s0;)
             VPUSH(bind, c->sstack[i]);
@@ -3158,7 +3165,7 @@ static bool tag_known(un *u, const wtag *w, uint32_t b, bool *ok)
 static bool pair(un *u, int k, uint64_t a64, uint64_t b64)
 {
     const drent *e = u->e;
-    uint32_t a = static_cast<uint32_t>(a64), b = static_cast<uint32_t>(b64);
+    auto a = static_cast<uint32_t>(a64), b = static_cast<uint32_t>(b64);
     bool found;
 
     switch (k) {
@@ -3249,11 +3256,11 @@ static void vm_build(common::vspan_range<const fd> f, uint64_t *m)
             memset(reinterpret_cast<char *>(m) + entry.off, 0xff, entry.size);
 }
 
-static void vm_init(void)
+static void vm_init()
 {
     fd f[24];
     int n;
-    cc::sym s = {0};
+    cc::sym s = {.name = 0};
 
     for (int t = 0; t < 2; t++) {
         if (t) {
@@ -3267,7 +3274,7 @@ static void vm_init(void)
     n = field_fd(f);
     vm_build(common::vspan(f, n), vm_field);
     for (int v = 0; v < 32; v++) {
-        cc::ctype y = {0};
+        cc::ctype y = {.kind = 0};
 
         if (v & 4) {
             y.kind = cc::AST_TYPE_STRUCT;
@@ -3439,7 +3446,7 @@ static bool unify_one(un *u, int k, uint32_t p)
 static bool validate(cc::Context *c, const drent *e)
 {
     drrec *r = c->dr;
-    un u = {c, e, r};
+    un u = {.c = c, .e = e, .r = r};
 
     if (e->nsym_bi != r->nsym_bi || e->nty_bi != r->nty_bi ||
         e->ntag_bi != r->ntag_bi)
@@ -3508,21 +3515,21 @@ static bool validate(cc::Context *c, const drent *e)
 static void apply(cc::Context *c, const drent *e, uint32_t baseB)
 {
     drrec *r = c->dr;
-    trx x = {c,
-             e,
-             r,
-             false,
-             false,
-             static_cast<int64_t>(c->nsym) - e->s0,
-             static_cast<int64_t>(c->ntag) - e->t0,
-             static_cast<int64_t>(c->nnode) - e->n0,
-             static_cast<int64_t>(c->nlist) - e->l0,
-             static_cast<int64_t>(c->nipool) - e->i0,
-             static_cast<int64_t>(c->nfpool) - e->f0,
-             static_cast<int64_t>(c->nstr) - e->r0,
-             static_cast<int64_t>(c->nattr) - e->a0,
-             baseB,
-             nullptr};
+    trx x = {.c = c,
+             .e = e,
+             .r = r,
+             .check = false,
+             .bad = false,
+             .ds = static_cast<int64_t>(c->nsym) - e->s0,
+             .dt = static_cast<int64_t>(c->ntag) - e->t0,
+             .dn = static_cast<int64_t>(c->nnode) - e->n0,
+             .dl = static_cast<int64_t>(c->nlist) - e->l0,
+             .di = static_cast<int64_t>(c->nipool) - e->i0,
+             .df = static_cast<int64_t>(c->nfpool) - e->f0,
+             .dr = static_cast<int64_t>(c->nstr) - e->r0,
+             .da = static_cast<int64_t>(c->nattr) - e->a0,
+             .baseB = baseB,
+             .heapB = nullptr};
     uint32_t ty0 = c->nty, lb = baseB - e->base;
     fd f[24];
     int n;
@@ -3597,8 +3604,7 @@ static void apply(cc::Context *c, const drent *e, uint32_t baseB)
             memcpy(x.heapB, e->heap, e->nheap);
             rel_apply(&x, x.heapB, cc::RA_HEAP);
             for (uint32_t i = 0; i < e->nfpc; i += 2) {
-                cc::field *ff =
-                    reinterpret_cast<cc::field *>(x.heapB + e->fpc[i]);
+                auto *ff = reinterpret_cast<cc::field *>(x.heapB + e->fpc[i]);
 
                 for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++)
                     REL_LOC(ff[k].loc, lb);
@@ -3783,21 +3789,21 @@ static void drcheck(cc::Context *c)
 {
     drrec *r = c->dr;
     const drent *e = r->chk;
-    trx x = {c,
-             e,
-             r,
-             false,
-             false,
-             static_cast<int64_t>(r->s0) - e->s0,
-             static_cast<int64_t>(r->t0) - e->t0,
-             static_cast<int64_t>(r->n0) - e->n0,
-             static_cast<int64_t>(r->l0) - e->l0,
-             static_cast<int64_t>(r->i0) - e->i0,
-             static_cast<int64_t>(r->f0) - e->f0,
-             static_cast<int64_t>(r->st0) - e->r0,
-             static_cast<int64_t>(r->a0) - e->a0,
-             r->chk_base,
-             nullptr};
+    trx x = {.c = c,
+             .e = e,
+             .r = r,
+             .check = false,
+             .bad = false,
+             .ds = static_cast<int64_t>(r->s0) - e->s0,
+             .dt = static_cast<int64_t>(r->t0) - e->t0,
+             .dn = static_cast<int64_t>(r->n0) - e->n0,
+             .dl = static_cast<int64_t>(r->l0) - e->l0,
+             .di = static_cast<int64_t>(r->i0) - e->i0,
+             .df = static_cast<int64_t>(r->f0) - e->f0,
+             .dr = static_cast<int64_t>(r->st0) - e->r0,
+             .da = static_cast<int64_t>(r->a0) - e->a0,
+             .baseB = r->chk_base,
+             .heapB = nullptr};
     fd f[24];
     int n;
     bool ok = true;
@@ -3864,7 +3870,7 @@ static void drcheck(cc::Context *c)
             ok = false;
         }
         if (ok && a->f) {
-            const cc::field *af = reinterpret_cast<const cc::field *>(
+            const auto *af = reinterpret_cast<const cc::field *>(
                 e->heap + (reinterpret_cast<uintptr_t>(a->f) - 1));
 
             n = field_fd(f);
@@ -4160,14 +4166,14 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
 /* ---------------- per TU ---------------- */
 
 /* every schema field fits rd/wr: at most 8 bytes */
-static void schema_check(void)
+static void schema_check()
 {
     fd f[24];
     int n, bad = 0;
-    cc::sym s = {0};
+    cc::sym s = {.name = 0};
     cc::tag t = {.nenum = 1};
-    cc::ctype y = {0};
-    cc::node x = {0};
+    cc::ctype y = {.kind = 0};
+    cc::node x = {.op = 0};
 
     for (int pass = 0; pass < 5; pass++) {
         if (pass == 0) {
@@ -4233,7 +4239,7 @@ static void schema_check(void)
     }
 }
 
-static void dr_env(void)
+static void dr_env()
 {
     const char *m = getenv("VCC_DR_MAX_MB");
 
@@ -4333,15 +4339,16 @@ void replay_statistics(char *buf, size_t n)
         dr_mode == 1 ? "decl replay" : "decl replay (record only)",
         K(st_n[cc::S_OPEN]), K(st_n[cc::S_PUB]), M(st_tok[cc::S_PUB]),
         K(st_n[cc::S_NOPUB]), M(st_tok[cc::S_NOPUB]), K(st_n[cc::S_ABANDON]),
-        K(st_ents), (double)K(st_bytes) / (1 << 20), K(st_n[cc::S_NOENT]),
-        K(st_n[cc::S_TRY]), dr_mode == 1 ? "replayed" : "valid",
-        K(st_n[cc::S_HIT]), M(st_tok[cc::S_HIT]), K(st_n[cc::S_MISS]),
-        K(st_n[cc::S_NOSKIP]), K(st_n[cc::S_NEVER]), K(st_n[cc::S_FIRST]),
-        K(st_n[cc::S_FULL]));
+        K(st_ents), static_cast<double> K(st_bytes) / (1 << 20),
+        K(st_n[cc::S_NOENT]), K(st_n[cc::S_TRY]),
+        dr_mode == 1 ? "replayed" : "valid", K(st_n[cc::S_HIT]),
+        M(st_tok[cc::S_HIT]), K(st_n[cc::S_MISS]), K(st_n[cc::S_NOSKIP]),
+        K(st_n[cc::S_NEVER]), K(st_n[cc::S_FIRST]), K(st_n[cc::S_FULL]));
     if (k > 0 && static_cast<size_t>(k) + 96 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  tags known equal %llu; %llu tag contents, %.1f MB",
-                      K(st_known), K(tc_n), (double)K(tc_bytes) / (1 << 20));
+                      K(st_known), K(tc_n),
+                      static_cast<double> K(tc_bytes) / (1 << 20));
     if (k > 0 && static_cast<size_t>(k) + 96 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  ms (24 MHz ticks, all threads): validate %.0f, "

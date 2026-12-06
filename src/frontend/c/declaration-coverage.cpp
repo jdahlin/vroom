@@ -11,12 +11,12 @@ namespace cc
 
 static int replay_coverage_on;
 
-CC_PRIVATE void replay_coverage_init(void)
+CC_PRIVATE void replay_coverage_init()
 {
     cc::replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
 }
 
-CC_PRIVATE bool replay_coverage_is_active(void)
+CC_PRIVATE bool replay_coverage_is_active()
 {
     return cc::replay_coverage_on;
 }

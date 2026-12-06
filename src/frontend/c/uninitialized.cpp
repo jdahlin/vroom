@@ -572,7 +572,8 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
                                cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
-    cc::UninitializedState in = *st, head = in, out = {0, 0, false};
+    cc::UninitializedState in = *st, head = in,
+                           out = {.u = 0, .i = 0, .live = false};
     bool rep = w->report;
     cc::UninitializedState *sb = w->brk, *sc = w->cont;
     uint32_t cond;
@@ -605,8 +606,8 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
 
     /* the first pass reports; kept if it is already the fixpoint */
     for (int it = 0;; it++) {
-        cc::UninitializedState s = head, brk = {0, 0, false},
-                               cont = {0, 0, false}, back, nh;
+        cc::UninitializedState s = head, brk = {.u = 0, .i = 0, .live = false},
+                               cont = {.u = 0, .i = 0, .live = false}, back, nh;
         uint32_t b0 = w->blk;
         bool last = (w->report && it) || it >= 8;
 
@@ -736,7 +737,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         cc::uninitialized_expression(w, x->a, st, false);
         t = *st, e = *st;
         t.live &= k != 0, e.live &= k != 1;
-        cc::UninitializedState b4 = *st, tb = {0, 0, false}, eb = {0, 0, false},
+        cc::UninitializedState b4 = *st, tb = {.u = 0, .i = 0, .live = false},
+                               eb = {.u = 0, .i = 0, .live = false},
                                *ob = w->brk, *oc = w->cont;
         bool db =
             ob &&
@@ -819,8 +821,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
     case cc::AST_NODE_DO:
         if (cc::uninitialized_condition_constant(w, x->a) ==
             0) { /* do-while(0): no back edge, a block whose breaks go to its end */
-            cc::UninitializedState brk = {0, 0, false}, *sb = w->brk,
-                                   *sc = w->cont, *sd = w->dobrk;
+            cc::UninitializedState brk = {.u = 0, .i = 0, .live = false},
+                                   *sb = w->brk, *sc = w->cont, *sd = w->dobrk;
             uint64_t sm = w->dcm;
 
             w->brk = w->cont = w->dobrk = &brk, w->dcm = 0;
@@ -887,8 +889,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->blk++;
         return;
     case cc::AST_NODE_SWITCH: {
-        cc::UninitializedState *sb = w->brk, *si = w->swin, brk = {0, 0, false},
-                               in;
+        cc::UninitializedState *sb = w->brk, *si = w->swin,
+                               brk = {.u = 0, .i = 0, .live = false}, in;
         bool sk = w->sw_const, sh = w->sw_hit, def;
         i128 sv = w->sw_val;
         cc::Value cv;
@@ -1063,8 +1065,14 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     pp::diag_span cr = cc::node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
-    pp::diag_info d = {"note",  w->uloc[k], &w->ur[k], 1,
-                       nullptr, 0,          nullptr,   0};
+    pp::diag_info d = {.what = "note",
+                       .loc = w->uloc[k],
+                       .r = &w->ur[k],
+                       .nr = 1,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = nullptr,
+                       .mlen = 0};
 
     static const char *const op[] = {"if", "&&", "||", "?:"};
     int kd = w->skind[k];
@@ -1132,8 +1140,11 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
         {
             pp::diag_fixit fx = {
-                cr.b, cr.e, "1",
-                0}; /* (while: the condition becomes 1; for: it is removed) */
+                .b = cr.b,
+                .e = cr.e,
+                .s = "1",
+                .app =
+                    0}; /* (while: the condition becomes 1; for: it is removed) */
 
             d = VCC_LITERAL(pp::diag_info, "note", cr.b, &cr, 1, &fx,
                             x->op == cc::AST_NODE_WHILE, NULL, 0);
@@ -1237,7 +1248,7 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                                     uint32_t first_label)
 {
     cc::UninitializedWalk ww, *w = &ww;
-    cc::UninitializedState st = {0, 0, true}, small[16];
+    cc::UninitializedState st = {.u = 0, .i = 0, .live = true}, small[16];
     uint8_t seen[64];
     uint32_t nl = c->nlabel - first_label;
 
@@ -1282,8 +1293,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
     }
     for (uint32_t j = 0; j < w->nself; j++) {
         const cc::sym *y = &c->syms[w->sself[j]];
-        pp::diag_span r[2] = {{y->loc, pp::token_end_find(c->p, y->loc)},
-                              w->sr[j]};
+        pp::diag_span r[2] = {
+            {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->sr[j]};
 
         cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
                            w->sloc[j], r, 2, nullptr, 0,
@@ -1305,8 +1316,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
         const char *z = cc::uninitialized_zero_initializer_text(c, y->ty);
 
         if (w->kind[k] == 1 && (w->selfv >> k & 1) && w->xsym[k] == w->var[k]) {
-            pp::diag_span r[2] = {{y->loc, pp::token_end_find(c->p, y->loc)},
-                                  w->xr[k]};
+            pp::diag_span r[2] = {
+                {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->xr[k]};
 
             cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
                                w->xloc[k], r, 2, nullptr, 0,
@@ -1338,8 +1349,15 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                 selected = y->loc;
             }
             uint32_t e = pp::token_end_find(c->p, selected);
-            pp::diag_fixit fx = {e, e, z, 0};
-            pp::diag_info d = {"note", e, nullptr, 0, &fx, 1, nullptr, 0};
+            pp::diag_fixit fx = {.b = e, .e = e, .s = z, .app = 0};
+            pp::diag_info d = {.what = "note",
+                               .loc = e,
+                               .r = nullptr,
+                               .nr = 0,
+                               .fx = &fx,
+                               .nfx = 1,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             pp::diag_report_extended(
                 c->p, &d,

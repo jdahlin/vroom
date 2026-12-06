@@ -126,12 +126,14 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
               !(AST_NODE(n)->flags & cc::AST_NODE_FLAG_BITFIELD) &&
               !(op == cc::AST_NODE_VARIABLE &&
                 c->syms[AST_NODE(n)->a].sc == cc::AST_STORAGE_REGISTER);
-    pp::diag_fixit fx[2] = {{r.b, r.b,
-                             wrap ? "*("
-                             : dr ? "*"
-                                  : "&",
-                             pp::DIAG_APPLICABILITY_MAYBE},
-                            {r.e, r.e, ")", pp::DIAG_APPLICABILITY_MAYBE}};
+    pp::diag_fixit fx[2] = {
+        {.b = r.b,
+         .e = r.b,
+         .s = wrap ? "*("
+              : dr ? "*"
+                   : "&",
+         .app = pp::DIAG_APPLICABILITY_MAYBE},
+        {.b = r.e, .e = r.e, .s = ")", .app = pp::DIAG_APPLICABILITY_MAYBE}};
     const char *h;
     if (dr) {
         h = "; dereference with *";
@@ -532,10 +534,12 @@ static void conversion_literal_check(cc::Context *c, uint32_t n,
     }
     {
         pp::diag_span r[2] = {
-            {c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT ? c->cv_callee
-                                                              : c->cv_loc,
-             0},
-            {AST_NODE(e)->loc, pp::token_end_find(c->p, AST_NODE(lit)->loc)}};
+            {.b = c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT
+                      ? c->cv_callee
+                      : c->cv_loc,
+             .e = 0},
+            {.b = AST_NODE(e)->loc,
+             .e = pp::token_end_find(c->p, AST_NODE(lit)->loc)}};
 
         r[0].e = pp::token_end_find(c->p, r[0].b);
         if (what) {
@@ -704,7 +708,7 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
         } else {
             cl = c->cv_loc;
         }
-        pp::diag_span r[2] = {{cl, pp::token_end_find(c->p, cl)},
+        pp::diag_span r[2] = {{.b = cl, .e = pp::token_end_find(c->p, cl)},
                               cc::node_range_bare(c, n)};
         uint32_t at = r[1].b;
         char msg[112];
@@ -801,9 +805,14 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
         } else {
             selected = 0;
         }
-        pp::diag_info d = {
-            "warning", at, op ? r : nullptr,   op ? 1 : 0,
-            nullptr,   0,  op ? "=" : nullptr, static_cast<uint32_t>(selected)};
+        pp::diag_info d = {.what = "warning",
+                           .loc = at,
+                           .r = op ? r : nullptr,
+                           .nr = op ? 1 : 0,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = op ? "=" : nullptr,
+                           .mlen = static_cast<uint32_t>(selected)};
 
         pp::diag_warning_report(
             c->p,

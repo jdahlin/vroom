@@ -146,7 +146,7 @@ static const char *const attribute_names[cc::CC_ATTRIBUTE_COUNT] = {
 
 static uint32_t *attribute_directory[CC_DIRECTORY_COUNT];
 
-CC_PRIVATE void attribute_table_init(void)
+CC_PRIVATE void attribute_table_init()
 {
     static bool done;
 
@@ -513,14 +513,23 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON &&
                 srcbr && pp::location_spells(c->p, loc, "__clang__", 9)) {
                 /* [[__clang__::x]] as written (not through a macro): clang warns and takes it as clang:: */
-                pp::diag_span r = {loc, pp::token_end_find(c->p, loc)};
+                pp::diag_span r = {.b = loc,
+                                   .e = pp::token_end_find(c->p, loc)};
                 pp::diag_fixit fx = {
-                    loc, pp::token_end_find(c->p, loc), "_Clang",
-                    DIAG_APPLICABILITY_NAME}; /* (__clang__ itself) */
+                    .b = loc,
+                    .e = pp::token_end_find(c->p, loc),
+                    .s = "_Clang",
+                    .app = DIAG_APPLICABILITY_NAME}; /* (__clang__ itself) */
 
-                pp::diag_info d = {
-                    "warning", loc, &r,  1,
-                    &fx,       1,   "1", 1}; /* the note at the macro's body */
+                pp::diag_info d = {.what = "warning",
+                                   .loc = loc,
+                                   .r = &r,
+                                   .nr = 1,
+                                   .fx = &fx,
+                                   .nfx = 1,
+                                   .ms = "1",
+                                   .mlen =
+                                       1}; /* the note at the macro's body */
 
                 pp::diag_warning_report(
                     c->p, "ignored-attributes", true, nullptr, &d,
@@ -566,7 +575,8 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
                         end = cc::token_skip_balanced(c);
                     {
-                        pp::diag_span r = {sloc, pp::token_end_find(c->p, end)};
+                        pp::diag_span r = {.b = sloc,
+                                           .e = pp::token_end_find(c->p, end)};
 
                         cc::report_warning(
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
@@ -667,7 +677,7 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                             cc::next(c);
                     }
                 } else if (si) {
-                    uint8_t model = static_cast<uint8_t>(
+                    auto model = static_cast<uint8_t>(
                         cc::tls_model_parse(c->strs[si - 1].s));
 
                     if (!model)
@@ -846,7 +856,7 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
 
                 cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
-                    size_t l = static_cast<size_t>(
+                    auto l = static_cast<size_t>(
                         cc::identifier_length(cc::tok(c)->id));
                     const char *n = cc::identifier_string(cc::tok(c)->id);
 
@@ -928,7 +938,8 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
                 if (an == cc::CC_ATTRIBUTE_PASCAL || !CC_WIN64(c)) {
                     const common::vident *nm = &common::intern_ents[tid];
-                    pp::diag_span r = {loc, pp::token_end_find(c->p, loc)};
+                    pp::diag_span r = {.b = loc,
+                                       .e = pp::token_end_find(c->p, loc)};
 
                     cc::report_warning(c, "ignored-attributes", true, nullptr,
                                        loc, &r, 1, nullptr, 0,
@@ -1066,7 +1077,8 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     } else {
                         sp = "";
                     }
-                    pp::diag_span r = {sloc, pp::token_end_find(c->p, end)};
+                    pp::diag_span r = {.b = sloc,
+                                       .e = pp::token_end_find(c->p, end)};
                     const char *fix =
                         cc::attribute_name_correction(c, scope, nm->s, nm->len);
                     const char *ns = nm->s;
@@ -1078,8 +1090,10 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
 
                     if (fix) {
                         char fb[160];
-                        pp::diag_fixit fx = {
-                            sloc, pp::token_end_find(c->p, loc), fb, 0};
+                        pp::diag_fixit fx = {.b = sloc,
+                                             .e = pp::token_end_find(c->p, loc),
+                                             .s = fb,
+                                             .app = 0};
 
                         snprintf(fb, sizeof(fb), "%s%s", sp, fix);
                         cc::report_warning(

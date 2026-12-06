@@ -270,7 +270,7 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     /* (an integer operation x86-64 has no lane instruction for: lane by
        lane) */
     if (width && kind == 'i') {
-        unsigned bytes = static_cast<unsigned>(cc::type_size(c, element));
+        auto bytes = static_cast<unsigned>(cc::type_size(c, element));
         cc::ast_qualified_type lanes_result = t;
         if (strstr(name, "reduce"))
             lanes_result = element;

@@ -17,8 +17,14 @@ CC_PRIVATE void report_error_limit(cc::Context *c)
     if (!lim)
         lim = 19;
     if (lim > 0 && pp::error_count(c->p) >= lim) {
-        pp::diag_info d = {"fatal error", UINT32_MAX, nullptr, 0,
-                           nullptr,       0,          nullptr, 0};
+        pp::diag_info d = {.what = "fatal error",
+                           .loc = UINT32_MAX,
+                           .r = nullptr,
+                           .nr = 0,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = nullptr,
+                           .mlen = 0};
 
         pp::diag_report_extended(
             c->p, &d, "too many errors emitted, stopping now [-ferror-limit=]");

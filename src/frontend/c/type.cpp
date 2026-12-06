@@ -7,27 +7,27 @@ namespace cc
 {
 
 const cc::BasicTypeLayout basic_types[cc::AST_TYPE_POINTER] = {
-    [cc::AST_TYPE_VOID] = {1, 1},
-    [cc::AST_TYPE_BOOL] = {1, 1},
-    [cc::AST_TYPE_CHAR] = {1, 1},
-    [cc::AST_TYPE_SIGNED_CHAR] = {1, 1},
-    [cc::AST_TYPE_UNSIGNED_CHAR] = {1, 1},
-    [cc::AST_TYPE_SHORT] = {2, 2},
-    [cc::AST_TYPE_UNSIGNED_SHORT] = {2, 2},
-    [cc::AST_TYPE_INT] = {4, 4},
-    [cc::AST_TYPE_UNSIGNED_INT] = {4, 4},
-    [cc::AST_TYPE_LONG] = {8, 8},
-    [cc::AST_TYPE_UNSIGNED_LONG] = {8, 8},
-    [cc::AST_TYPE_LONG_LONG] = {8, 8},
-    [cc::AST_TYPE_UNSIGNED_LONG_LONG] = {8, 8},
-    [cc::AST_TYPE_INT128] = {16, 16},
-    [cc::AST_TYPE_UINT128] = {16, 16},
-    [cc::AST_TYPE_BFLOAT16] = {2, 2},
-    [cc::AST_TYPE_FLOAT16] = {2, 2},
-    [cc::AST_TYPE_FLOAT] = {4, 4},
-    [cc::AST_TYPE_DOUBLE] = {8, 8},
-    [cc::AST_TYPE_LONG_DOUBLE] = {16, 16},
-    [cc::AST_TYPE_FLOAT128] = {16, 16},
+    [cc::AST_TYPE_VOID] = {.size = 1, .align = 1},
+    [cc::AST_TYPE_BOOL] = {.size = 1, .align = 1},
+    [cc::AST_TYPE_CHAR] = {.size = 1, .align = 1},
+    [cc::AST_TYPE_SIGNED_CHAR] = {.size = 1, .align = 1},
+    [cc::AST_TYPE_UNSIGNED_CHAR] = {.size = 1, .align = 1},
+    [cc::AST_TYPE_SHORT] = {.size = 2, .align = 2},
+    [cc::AST_TYPE_UNSIGNED_SHORT] = {.size = 2, .align = 2},
+    [cc::AST_TYPE_INT] = {.size = 4, .align = 4},
+    [cc::AST_TYPE_UNSIGNED_INT] = {.size = 4, .align = 4},
+    [cc::AST_TYPE_LONG] = {.size = 8, .align = 8},
+    [cc::AST_TYPE_UNSIGNED_LONG] = {.size = 8, .align = 8},
+    [cc::AST_TYPE_LONG_LONG] = {.size = 8, .align = 8},
+    [cc::AST_TYPE_UNSIGNED_LONG_LONG] = {.size = 8, .align = 8},
+    [cc::AST_TYPE_INT128] = {.size = 16, .align = 16},
+    [cc::AST_TYPE_UINT128] = {.size = 16, .align = 16},
+    [cc::AST_TYPE_BFLOAT16] = {.size = 2, .align = 2},
+    [cc::AST_TYPE_FLOAT16] = {.size = 2, .align = 2},
+    [cc::AST_TYPE_FLOAT] = {.size = 4, .align = 4},
+    [cc::AST_TYPE_DOUBLE] = {.size = 8, .align = 8},
+    [cc::AST_TYPE_LONG_DOUBLE] = {.size = 16, .align = 16},
+    [cc::AST_TYPE_FLOAT128] = {.size = 16, .align = 16},
 };
 CC_PRIVATE bool type_is_bitint(cc::Context *c, cc::ast_qualified_type t)
 {
@@ -661,8 +661,7 @@ CC_PRIVATE cc::ast_qualified_type type_vector_mask(cc::Context *c,
 {
     if (cc::type_is_bool_vector(c, v))
         return AST_QUALIFIED_TYPE_UNQUALIFIED(v);
-    uint32_t es =
-        static_cast<uint32_t>(AST_TYPE(c, AST_TYPE(c, v)->base)->size);
+    auto es = static_cast<uint32_t>(AST_TYPE(c, AST_TYPE(c, v)->base)->size);
     int k = es == 1   ? cc::AST_TYPE_SIGNED_CHAR
             : es == 2 ? cc::AST_TYPE_SHORT
             : es == 4 ? cc::AST_TYPE_INT

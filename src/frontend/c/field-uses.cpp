@@ -224,7 +224,7 @@ CC_PRIVATE void field_uses_decl(cc::Context *c, uint32_t tag, uint32_t idx,
 
     if (!fu_wanted(u, name))
         return;
-    for (uint32_t i = static_cast<uint32_t>(u->nnames); i-- > 0;)
+    for (auto i = static_cast<uint32_t>(u->nnames); i-- > 0;)
         if (u->names[i].loc == loc && u->names[i].id == name) {
             fu_add(c, cc::FU_DECL, tag, idx, &u->names[i]);
             return;

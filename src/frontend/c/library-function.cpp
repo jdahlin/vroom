@@ -233,7 +233,7 @@ void builtin_disable(uint64_t *bits, const char *name)
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_disabled_find(name, strlen(name));
     if (b) {
-        size_t i = static_cast<size_t>(b - cc::library_builtins);
+        auto i = static_cast<size_t>(b - cc::library_builtins);
         bits[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
@@ -250,7 +250,7 @@ CC_PRIVATE bool library_builtin_is_disabled(const cc::Options *o,
         cc::library_disabled_find(name, len);
     if (!b)
         return false;
-    size_t i = static_cast<size_t>(b - cc::library_builtins);
+    auto i = static_cast<size_t>(b - cc::library_builtins);
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
