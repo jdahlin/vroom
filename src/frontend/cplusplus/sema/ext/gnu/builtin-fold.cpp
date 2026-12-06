@@ -471,11 +471,43 @@ semantic_analysis::evaluate_classify_type_builtin(const semantic_node &call,
     return constness::constant;
 }
 
+/* whether evaluating the expression n changes nothing: names, constants
+   and the operators that only compute (no assignment, increment or call) */
+bool semantic_analysis::effect_free(uint32_t n) const
+{
+    const semantic_node &x = semantics[n];
+    switch (x.kind) {
+    case semantic_node::Kind::constant:
+    case semantic_node::Kind::string_literal:
+    case semantic_node::Kind::entity:
+    case semantic_node::Kind::zero:
+        return true;
+    case semantic_node::Kind::conversion:
+    case semantic_node::Kind::unary:
+    case semantic_node::Kind::address:
+    case semantic_node::Kind::indirection:
+    case semantic_node::Kind::member:
+        return effect_free(x.a);
+    case semantic_node::Kind::binary:
+    case semantic_node::Kind::subscript:
+    case semantic_node::Kind::logical_and:
+    case semantic_node::Kind::logical_or:
+    case semantic_node::Kind::comma:
+        return effect_free(x.a) && effect_free(x.b);
+    case semantic_node::Kind::conditional:
+        return effect_free(x.a) && effect_free(x.b) && effect_free(x.c);
+    default:
+        return false;
+    }
+}
+
 /*
- * __builtin_object_size (p, type) for the types 1 and 3 of a pointer into an
- * array of constant objects of an integer type (a string literal): the bytes
- * from the pointer to the end of the array, as clang's ExprConstant.cpp
- * answers; any other call is not a constant here.
+ * __builtin_object_size (p, type) as clang's ExprConstant.cpp answers it:
+ * the bytes from the pointer to the end of the variable it points into
+ * (types 0 and 2) or of the array whose element it points to (types 1 and
+ * 3; the variable for a pointer to it), 0 past it; a string literal has
+ * the closest-subobject types only.  Any other call is not a constant
+ * here.
  */
 constness semantic_analysis::evaluate_object_size_builtin(
     constant_evaluation &state, const semantic_node &call, constant_value &v)
@@ -491,6 +523,14 @@ constness semantic_analysis::evaluate_object_size_builtin(
             static_cast<conversion_kind>(semantics[node].op) ==
                 conversion_kind::qualification_cast))
         node = semantics[node].a;
+    /* [impl.clang] the operand is not evaluated for its effects: clang
+       finds the object while ignoring them (here: the right operand of a
+       comma; another operand with an effect has no answer) */
+    while (!effect_free(node) &&
+           semantics[node].kind == semantic_node::Kind::comma)
+        node = semantics[node].b;
+    if (!effect_free(node))
+        return constness::unknown;
     constant_value pointer, type;
     constness c = evaluate_node(state, node, pointer);
     /* (the pointer is not evaluated for its value, as clang's: a pointer
@@ -504,23 +544,34 @@ constness semantic_analysis::evaluate_object_size_builtin(
     if (c != constness::constant)
         return c;
     qualified_type from = semantics[node].type;
-    /* (clang folds the closest-subobject types 1 and 3 of a literal; the
-       whole-object types 0 and 2 it leaves to run time, and so do we) */
     if (pointer.kind != constant_value::Kind::pointer ||
         type.kind != constant_value::Kind::integer || !pointer.count ||
-        !pointer.extent || !is_pointer(from) ||
-        (type.integer != 1 && type.integer != 3))
+        !is_pointer(from))
         return constness::unknown;
-    fundamental_type f = fundamental_of(type_table[from.unqualified()].operand);
-    if (f == fundamental_type::none)
+    bool closest = type.integer & 1;
+    uint64_t offset = 0, step = 0, end = 0;
+    if (entity_index e = pointed_variable(state, pointer, offset, step)) {
+        end = size_of_type(entity_table[e].type);
+        if (closest && pointer.extent && pointer.offset <= pointer.extent &&
+            step < end)
+            end = offset + (pointer.extent - pointer.offset) * step;
+    } else if (pointer.literal && pointer.extent && closest) {
+        /* (clang folds the closest-subobject types 1 and 3 of a literal;
+           the whole-object types 0 and 2 it leaves to run time) */
+        fundamental_type f =
+            fundamental_of(type_table[from.unqualified()].operand);
+        if (f == fundamental_type::none)
+            return constness::unknown;
+        step = integer_bits(tokens.files.behavior, f) / 8;
+        offset = pointer.offset * step;
+        end = pointer.extent * step;
+    } else {
         return constness::unknown;
-    unsigned bytes = integer_bits(tokens.files.behavior, f) / 8;
-    uint64_t left = 0;
-    if (pointer.offset < pointer.extent)
-        left = pointer.extent - pointer.offset;
+    }
     v = constant_value();
     v.kind = constant_value::Kind::integer;
-    v.integer = left * bytes;
+    if (end > offset)
+        v.integer = end - offset;
     return constness::constant;
 }
 

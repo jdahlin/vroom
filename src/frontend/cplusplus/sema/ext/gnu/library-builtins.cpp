@@ -1433,8 +1433,22 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
         a > (static_cast<unsigned __int128>(1) << (width - 1)))
         return constness::not_constant;
     if (pointer && x[0].kind == constant_value::Kind::pointer && x[0].count) {
-        uint64_t base = 0, offset = 0, step = 0;
-        if (!pointer_alignment(state, x[0], base, offset, step))
+        uint64_t offset = 0, step = 0;
+        entity_index e = pointed_variable(state, x[0], offset, step);
+        if (!e)
+            return constness::unknown;
+        /* the variable's alignment: its alignment-specifier's or its
+           type's; [impl.clang] x86-64 aligns an array of 16 bytes or more
+           to 16 (the target's large array alignment, which clang's
+           declaration alignment takes) */
+        qualified_type whole = entity_table[e].type;
+        uint64_t base = alignment_of_type(whole);
+        if (entity_table[e].details().alignment > base)
+            base = entity_table[e].details().alignment;
+        if (type_table[whole.unqualified()].kind == type::Kind::array &&
+            x86_64_target() && size_of_type(whole) >= 16 && base < 16)
+            base = 16;
+        if (!base)
             return constness::unknown;
         /* the alignment the pointer has at its offset */
         uint64_t known = base;

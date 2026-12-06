@@ -4421,18 +4421,18 @@ bool semantic_analysis::weak_address(const constant_evaluation &state,
     return named && entity_table[named].gnu_flags.has(GnuFlag::weak);
 }
 
-/* [ext:clang_builtin_functions] the pointer p as clang's alignment
-   builtins see it: the alignment of the variable it points into (its
-   alignment-specifier's or its type's), the byte offset in that variable
-   and the size of the elements p steps over.  False for any other object
-   (a temporary, a literal, an array that is a member) */
-bool semantic_analysis::pointer_alignment(const constant_evaluation &state,
-                                          const constant_value &p,
-                                          uint64_t &alignment, uint64_t &offset,
-                                          uint64_t &step) const
+/* [ext:clang_builtin_functions] the variable the pointer p points into,
+   as clang's alignment and object size builtins see it: the byte offset
+   in it and the size of the elements p steps over (the variable's own
+   size for a pointer to it).  0 for any other object (a temporary, a
+   literal, an array that is a member) */
+entity_index
+semantic_analysis::pointed_variable(const constant_evaluation &state,
+                                    const constant_value &p, uint64_t &offset,
+                                    uint64_t &step) const
 {
     if (p.kind != constant_value::Kind::pointer || !p.count || p.literal)
-        return false;
+        return {};
     uint32_t root = p.first;
     bool element = p.extent && p.base != single_object_base;
     if (element && p.base >= opaque_array_base && p.base < unknown_bound_base) {
@@ -4446,28 +4446,21 @@ bool semantic_analysis::pointer_alignment(const constant_evaluation &state,
         }
     }
     if (root >= state.objects.size())
-        return false;
+        return {};
     entity_index e = state.objects[root].entity;
     if (!e || entity_table[e].kind != entity::Kind::variable)
-        return false;
-    qualified_type t = entity_table[e].type;
-    qualified_type stepped = t;
+        return {};
+    qualified_type stepped = entity_table[e].type;
     if (element) {
-        if (type_table[t.unqualified()].kind != type::Kind::array)
-            return false;
-        stepped = type_table[t.unqualified()].operand;
+        if (type_table[stepped.unqualified()].kind != type::Kind::array)
+            return {};
+        stepped = type_table[stepped.unqualified()].operand;
     }
     step = size_of_type(stepped);
-    alignment = alignment_of_type(t);
-    if (entity_table[e].details().alignment > alignment)
-        alignment = entity_table[e].details().alignment;
-    /* [impl.clang] x86-64 aligns an array of 16 bytes or more to 16 (its
-       target's large array alignment, which clang's declaration alignment
-       takes) */
-    if (element && x86_64_target() && size_of_type(t) >= 16 && alignment < 16)
-        alignment = 16;
     offset = p.offset * step;
-    return step && alignment;
+    if (!step)
+        return {};
+    return e;
 }
 
 /*

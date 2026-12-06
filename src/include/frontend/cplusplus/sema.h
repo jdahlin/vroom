@@ -6178,6 +6178,7 @@ class semantic_analysis
                                       constant_value &v);
     constness evaluate_classify_type_builtin(const semantic_node &call,
                                              constant_value &v);
+    bool effect_free(uint32_t n) const;
     constness evaluate_object_size_builtin(constant_evaluation &state,
                                            const semantic_node &call,
                                            constant_value &v);
@@ -6241,9 +6242,9 @@ class semantic_analysis
                          uint32_t &root, uint64_t &offset) const;
     bool weak_address(const constant_evaluation &state,
                       const constant_value &pointer) const;
-    bool pointer_alignment(const constant_evaluation &state,
-                           const constant_value &p, uint64_t &alignment,
-                           uint64_t &offset, uint64_t &step) const;
+    entity_index pointed_variable(const constant_evaluation &state,
+                                  const constant_value &p, uint64_t &offset,
+                                  uint64_t &step) const;
     constness evaluate_pointer_binary(constant_evaluation &state, uint32_t node,
                                       constant_value &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of
