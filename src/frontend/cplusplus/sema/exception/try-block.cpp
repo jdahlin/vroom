@@ -183,7 +183,17 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             scoped_value claimable(declarations_claimable, false);
             declarator_meaning probe;
             qualified_type t = s.type;
-            result = declarator(declaration, declaration[name - 1], t, probe);
+            {
+                /* ([impl.clang] a run-time bound is analysed, then refused) */
+                scoped_value<bool> run_time(variable_length_declarator, true);
+                result =
+                    declarator(declaration, declaration[name - 1], t, probe);
+            }
+            if (result == analysis_result::well_formed && has_variable_bound(t))
+                return ill_formed(declaration,
+                                  "a handler cannot catch a variably modified "
+                                  "type",
+                                  "ext.clang");
             if (result == analysis_result::well_formed && probe.has_id) {
                 /* [except.handle]/10: initialized from an lvalue of the exception object's type */
                 caught = decayed(t);

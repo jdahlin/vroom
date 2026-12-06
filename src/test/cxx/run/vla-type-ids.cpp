@@ -36,7 +36,17 @@ constexpr int pointer_in_constexpr(int n) {
     return p == 0;
 }
 static_assert(pointer_in_constexpr(3), "");
+// a bound clang folds but is no constant expression: an initialized
+// array's is folded, another's stays variable
+int folded_bound() {
+    char a1[(unsigned long)(int *)0 + 1]{};
+    char a2[(unsigned long)(int *)0 + 2] = {};
+    char a3[(unsigned long)(int *)0 + 3];
+    a3[0] = 0;
+    return sizeof(a1) + sizeof(a2) + sizeof(a3) + a3[0];
+}
 int main() {
+    if (folded_bound() != 6) return 5;
     if (loop(4) != 30) return 4;
     if (f(3) != 3 + 12 + 12 + 12 + 12) return 1;
     int rows[2][4] = {{1, 2, 3, 4}, {5, 6, 7, 8}};

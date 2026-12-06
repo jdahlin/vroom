@@ -4208,6 +4208,9 @@ class semantic_analysis
        variable's, whose array bounds may be run-time values (cleared
        while its function parameters and bound expressions are analysed) */
     bool variable_length_declarator = false;
+    /* ... and has an initializer, which needs a bound clang folds to be
+       constant */
+    bool initialized_declarator = false;
     /* a simple-declaration's declarator whose array bounds clang requires
        to be constant (an error, not an extension, when one is not) */
     bool constant_bound_declarator = false;

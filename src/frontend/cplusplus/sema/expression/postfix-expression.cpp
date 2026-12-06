@@ -220,7 +220,12 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     qualified_type operand;
     if (written.is(syntax_kind::type_id)) {
         placeholder_forbidden = "as the operand of typeid";
+        variable_type_id = true;
         VTRY(r, type_id(written).into(operand));
+        /* [ext:clang_vla] */
+        if (has_variable_bound(operand))
+            return ill_formed(n, "typeid of a variably modified type",
+                              "ext.clang");
     } else {
         expression_meaning e;
         unevaluated++;

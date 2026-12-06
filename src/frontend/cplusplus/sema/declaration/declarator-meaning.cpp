@@ -621,7 +621,9 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        bound's own declarators (a lambda's, a cast's) may not */
     bool run_time_allowed = variable_length_declarator;
     bool constant_required = constant_bound_declarator;
+    bool initialized_array = initialized_declarator;
     scoped_value<bool> inner(variable_length_declarator, false);
+    scoped_value<bool> inner_initialized(initialized_declarator, false);
     scoped_value<bool> inner_constant(constant_bound_declarator, false);
     VTRY(r, expression(bound, m));
     VTRY_SET(r, operand_value(at, m));
@@ -646,13 +648,13 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     constness fold = constness::unknown;
     /* [ext:clang_vla] one that reads nothing clang folds where no array may
        be variable, "variable length array folded to constant array as an
-       extension" (an automatic variable's stays variable unless an
-       initializer needs it constant: not modelled) */
-    if (!constant && !run_time_allowed && m.node &&
-        !depends_on_run_time_state(m.node)) {
+       extension"; an automatic variable's stays variable unless an
+       initializer needs it constant */
+    if (!constant && m.node && !depends_on_run_time_state(m.node)) {
         constant_value folded;
         fold = fold_constant(m.node, folded);
-        if (fold == constness::constant) {
+        if (fold == constness::constant &&
+            (!run_time_allowed || initialized_array)) {
             evaluated_meaning(m, folded);
             constant = true;
             VTRY_SET(r, extension_used(diagnostic_id::sema_folded_array_bound,
@@ -688,7 +690,8 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
                               "dcl.array");
-        if (!run_time_allowed || !m.node || !depends_on_run_time_state(m.node))
+        if (!run_time_allowed || !m.node ||
+            (!depends_on_run_time_state(m.node) && fold != constness::constant))
             return not_supported_because(
                 at, "expr.const",
                 "a non-constant array bound where none may be variable");

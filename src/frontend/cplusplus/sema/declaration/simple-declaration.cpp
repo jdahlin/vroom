@@ -1327,6 +1327,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     {
         scoped_value<bool> run_time(variable_length_declarator,
                                     variable_length);
+        scoped_value<bool> with_initializer(initialized_declarator,
+                                            initialized);
         /* (clang's error for a run-time bound: at namespace scope, or of a
            block-scope variable of static storage duration; a block-scope
            typedef's may be variable) */
