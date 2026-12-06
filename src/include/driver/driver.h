@@ -62,6 +62,20 @@ struct Environment {
     void *cxx_probe_context;
 };
 
+/* a C++ unit with -include-pch RECIPE as the prefix path runs it (pch.cpp,
+   doc/PLAN-pch.md P2): the command line the prefix is analysed with (the
+   recipe's options and includes, the unit's other options, -fcxx-prefix= the
+   recipe's header) and the recipe's hash.  false: not eligible (not a vcc
+   recipe, C, an -include the recipe does not have, ...) */
+struct PchPrefix {
+    char **argv;
+    int argc;
+    char hash[24];
+    char *text; /* (the recipe's, which argv points into) */
+};
+bool pch_prefix_open(const char *cwd, int argc, char **argv, PchPrefix *out);
+void pch_prefix_close(PchPrefix *p);
+
 /* the client's umask for files a job creates (-1: the process's own) */
 extern _Thread_local int client_umask;
 /* vccd: the client's connection; a job whose client has gone writes no output */

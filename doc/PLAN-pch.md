@@ -98,6 +98,8 @@ LLVMSupport's PCH (`cmake_pch.hxx`), flags of `lib/Support`.
 | 40 LLVMSupport TUs, P1 (6 vpp at a time) | ~160 G (est.) | 26.5 s CPU, 4.5-5.6 s wall | 6 x 160 MB = 1004 MB machine peak |
 | 40 TUs, P2 (one vccd, one worker, `-j 6`) | **32.5 G** | **7.1 s CPU, 1.6-2.5 s wall** | **336 MB** machine peak (worker + children) |
 
+P1 and P2 are now the same code: a unit of an eligible recipe (C++, `-c`, no `-g`/`-S`/`-fsyntax-only`) runs the prefix path in vpp too (`pch_prefix_open`, the recipe's options and includes, the unit's own as the delta at the boundary), so the 40 objects of the set are **byte-identical** between vpp alone and vccd's worker (and differ from a textual `-include`, as the snapshot plan's CS4 says: emission order).  Other units (`-g`, `-S`, ...) re-run the recipe textually.
+
 P2 against P1: 3.7x less CPU, 3x less memory at the machine level; objects,
 diagnostics and depfiles byte-identical to the standalone run on the small
 cases of `bench/vccd-pch.py` (7 units: other -I, extra -D, -Wall, -Werror, a

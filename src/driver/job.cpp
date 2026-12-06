@@ -776,9 +776,39 @@ static __attribute__((noinline)) int
 job_run_one(int argc, char **argv, const driver::Environment *env);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
+/* a unit of a precompiled header, here: the prefix path with the unit's
+   own command line as the delta (what a worker's child does) */
+static void pch_boundary(void *context, driver::Files *files)
+{
+    driver::Files *given = static_cast<driver::Files *>(context);
+
+    files->delta_argc = given->delta_argc;
+    files->delta_argv = given->delta_argv;
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
     int x = driver::explain_run(argc, argv, env);
+
+    if (x < 0 && !env->cxx_boundary) {
+        driver::PchPrefix prefix = {};
+        char here[4096];
+        const char *cwd = env->cwd;
+
+        if (!cwd && getcwd(here, sizeof here))
+            cwd = here;
+        if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
+            driver::Environment e = *env;
+            driver::Files unit = {nullptr, nullptr, nullptr,
+                                  nullptr, argc,    argv};
+
+            e.cxx_boundary = driver::pch_boundary;
+            e.cxx_boundary_context = &unit;
+            x = driver::job_run_one(prefix.argc, prefix.argv, &e);
+            driver::pch_prefix_close(&prefix);
+            return x;
+        }
+    }
 
     if (x >= 0) {
         return x;
