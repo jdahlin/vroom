@@ -2277,6 +2277,21 @@ semantic_analysis::member_class_place(const constant_evaluation &state,
         return complete_object_has_member(
             entity_table[state.objects[place].entity].type, target);
     }
+    /* (a base of such an object, &t converted: the class of the pointer
+       its tree makes) */
+    if (!(place & element_place) && state.objects[place].opaque &&
+        !state.objects[place].heap && state.objects[place].tree) {
+        const struct type &pointer =
+            type_table[semantics[state.objects[place].tree].type.unqualified()];
+        if (pointer.kind != type::Kind::pointer)
+            return CONST_UNKNOWN;
+        const struct type &k = type_table[pointer.operand.unqualified()];
+        if (k.kind != type::Kind::class_type ||
+            (k.entity != target && base_subobjects(k.entity, target) != 1))
+            return CONST_UNKNOWN;
+        out = place;
+        return constness::constant;
+    }
     /* (a class with more than one subobject of the member's class: which
        one is the conversions' path, not followed) */
     auto unique = [&](uint32_t at) {
