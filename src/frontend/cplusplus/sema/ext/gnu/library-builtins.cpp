@@ -242,18 +242,20 @@ static floating_builtin floating_builtin_kind(const char *spelling,
         const char *name;
         floating_builtin kind;
     } builtins[] = {
-        {"__builtin_huge_val", floating_builtin::infinity},
-        {"__builtin_huge_valf", floating_builtin::infinity},
-        {"__builtin_inf", floating_builtin::infinity},
-        {"__builtin_inff", floating_builtin::infinity},
-        {"__builtin_nan", floating_builtin::quiet_nan},
-        {"__builtin_nanf", floating_builtin::quiet_nan},
-        {"__builtin_nanl", floating_builtin::quiet_nan},
-        {"__builtin_nans", floating_builtin::signaling_nan},
-        {"__builtin_nansf", floating_builtin::signaling_nan},
-        {"__builtin_nansl", floating_builtin::signaling_nan},
-        {"__builtin_isinf_sign", floating_builtin::infinity_sign},
-        {"__builtin_issignaling", floating_builtin::is_signaling},
+        {.name = "__builtin_huge_val", .kind = floating_builtin::infinity},
+        {.name = "__builtin_huge_valf", .kind = floating_builtin::infinity},
+        {.name = "__builtin_inf", .kind = floating_builtin::infinity},
+        {.name = "__builtin_inff", .kind = floating_builtin::infinity},
+        {.name = "__builtin_nan", .kind = floating_builtin::quiet_nan},
+        {.name = "__builtin_nanf", .kind = floating_builtin::quiet_nan},
+        {.name = "__builtin_nanl", .kind = floating_builtin::quiet_nan},
+        {.name = "__builtin_nans", .kind = floating_builtin::signaling_nan},
+        {.name = "__builtin_nansf", .kind = floating_builtin::signaling_nan},
+        {.name = "__builtin_nansl", .kind = floating_builtin::signaling_nan},
+        {.name = "__builtin_isinf_sign",
+         .kind = floating_builtin::infinity_sign},
+        {.name = "__builtin_issignaling",
+         .kind = floating_builtin::is_signaling},
     };
     for (const auto &builtin : builtins)
         if (strlen(builtin.name) == length &&
@@ -1259,7 +1261,7 @@ semantic_analysis::stdc_bits_result(SyntaxRef n, entity_index called,
 {
     const gnu_builtin &row =
         gnu_builtin_at(entity_table[called].details().gnu_builtin_row);
-    builtin_stdc_op op = static_cast<builtin_stdc_op>(row.which);
+    auto op = static_cast<builtin_stdc_op>(row.which);
     bool rotation = op == builtin_stdc_op::rotate_left ||
                     op == builtin_stdc_op::rotate_right;
     bool reverse = op == builtin_stdc_op::bitreverse;

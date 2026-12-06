@@ -635,7 +635,8 @@ analysis_result semantic_analysis::declare(
                             break;
                         }
                     if (!present)
-                        template_name_functions.append({prior, e});
+                        template_name_functions.append(
+                            {.name = prior, .function = e});
                     entity_table.add_declaration(e, declaration);
                     declared_entity = e;
                     return analysis_result::well_formed;
@@ -702,7 +703,8 @@ analysis_result semantic_analysis::declare(
             for (size_t i = 0, k = template_name_functions.size(); i < k; i++)
                 if (template_name_functions[i].name == prior)
                     template_name_functions.append(
-                        {held, template_name_functions[i].function});
+                        {.name = held,
+                         .function = template_name_functions[i].function});
             entity_table.bind(scope, name, held);
             prior = held;
         }

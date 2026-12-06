@@ -440,7 +440,7 @@ analysis_result semantic_analysis::pack_capture(SyntaxRef n, lambda_context &l,
         return not_supported_because(
             n, "temp.variadic",
             "a capture pack expansion of a name that is not a pack");
-    uint32_t first = static_cast<uint32_t>(entity_table[pack].value);
+    auto first = static_cast<uint32_t>(entity_table[pack].value);
     uint32_t count = entity_table[pack].member_count;
     for (uint32_t i = 0; i < count; i++) {
         entity_index e = pack_elements[first + i];
@@ -1005,7 +1005,7 @@ analysis_result semantic_analysis::implicit_captures(
             if (!member_template && !e && !found.ambiguous) {
                 entity_index pack = find_pack(name);
                 if (pack && !entity_table[pack].nonstatic_member) {
-                    uint32_t pack_first =
+                    auto pack_first =
                         static_cast<uint32_t>(entity_table[pack].value);
                     for (uint32_t i = 0; i < entity_table[pack].member_count;
                          i++) {

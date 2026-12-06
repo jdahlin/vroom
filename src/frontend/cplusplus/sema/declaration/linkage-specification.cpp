@@ -46,7 +46,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
            semantics." */
         hold_names(n);
         return not_supported_because(
-            n, "dcl.link", "a language linkage other than \"C\" and \"C++\"");
+            n, "dcl.link", R"(a language linkage other than "C" and "C++")");
     }
     owned_array<SyntaxRef> inner;
     bool braces = false;

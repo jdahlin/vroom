@@ -388,13 +388,13 @@ SyntaxElement semantic_analysis::head_constraint(SyntaxRef n) const
     if (n.is(syntax_kind::lambda_expression))
         return lambda_constraint(n);
     if (!n.size() || !n[0].is(syntax_kind::template_head))
-        return SyntaxElement();
+        return {};
     auto head = n[0];
     for (SyntaxElement c : head.elements()) {
         if (c.is(syntax_kind::requires_clause) && c.size() == 2)
             return c[1];
     }
-    return SyntaxElement();
+    return {};
 }
 
 /* [dcl.decl]/4: a function template's trailing requires-clause, after the
@@ -403,16 +403,16 @@ SyntaxElement semantic_analysis::head_constraint(SyntaxRef n) const
 SyntaxElement semantic_analysis::trailing_constraint(SyntaxRef n) const
 {
     if (n.size() != 2 || n[1].is_token())
-        return SyntaxElement();
+        return {};
     auto d = n[1];
     if (!d.is(syntax_kind::function_definition, syntax_kind::simple_declaration,
               syntax_kind::member_declaration))
-        return SyntaxElement();
+        return {};
     for (SyntaxElement c : d.elements()) {
         if (c.is(syntax_kind::requires_clause) && c.size() == 2)
             return c[1];
     }
-    return SyntaxElement();
+    return {};
 }
 
 analysis_result semantic_analysis::template_head_parameters(
@@ -650,7 +650,7 @@ analysis_result semantic_analysis::template_template_record(SyntaxRef n,
     template_parameter_form(parameter, form);
     owned_array<SyntaxRef> inner;
     template_head_list(form.head, inner);
-    uint32_t own = static_cast<uint32_t>(function_templates.size());
+    auto own = static_cast<uint32_t>(function_templates.size());
     entity_index inner_scope =
         entity_table.make(entity::Kind::block_scope, 0, scope);
     function_template record;
@@ -693,7 +693,7 @@ analysis_result semantic_analysis::declare_template_parameters(
     uint32_t &index, uint32_t reserved)
 {
     owned_array<uint32_t> template_templates;
-    uint32_t first = static_cast<uint32_t>(template_parameter_entities.size());
+    auto first = static_cast<uint32_t>(template_parameter_entities.size());
     /* the template's own parameters stay contiguous: their slots are
        reserved first, a template template-parameter's inner parameters
        (declared as it is met, so that a later parameter's type can use
@@ -1155,7 +1155,7 @@ type_index semantic_analysis::dependent_specialization(
     record.argument_count = static_cast<uint32_t>(arguments.size());
     for (const template_argument &a : arguments)
         template_arguments.append(a);
-    uint32_t index = static_cast<uint32_t>(instantiations.size());
+    auto index = static_cast<uint32_t>(instantiations.size());
     entity_index e =
         entity_table.make(entity::Kind::template_specialization,
                           entity_table[t].name, entity_table[t].enclosing);
@@ -2010,7 +2010,7 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                 }
             }
             for (uint32_t k = 0; k < times; k++) {
-                uint32_t position = static_cast<uint32_t>(arguments.size());
+                auto position = static_cast<uint32_t>(arguments.size());
                 if (position > pack)
                     position = pack;
                 /* too many: clang's "too many template arguments" */

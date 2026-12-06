@@ -387,7 +387,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
             direct.append(b);
         }
     }
-    uint32_t first = static_cast<uint32_t>(class_virtual_bases.size());
+    auto first = static_cast<uint32_t>(class_virtual_bases.size());
     for (size_t k = 0; k < order.size(); k++) {
         entity_index v = direct[k];
         if (!v) {
@@ -660,7 +660,8 @@ void semantic_analysis::subobject_graph(entity_index c,
     owned_array<uint32_t> virtual_nodes, work;
     nodes.clear();
     edges.clear();
-    nodes.append(SubobjectNode{c, 0, 0, false});
+    nodes.append(SubobjectNode{
+        .of = c, .first_base = 0, .base_count = 0, .virtual_base = false});
     work.append(0);
     while (!work.empty()) {
         uint32_t i = work.back();
@@ -669,7 +670,7 @@ void semantic_analysis::subobject_graph(entity_index c,
         require_complete(of);
         const entity &x = entity_table[of];
         uint32_t count = x.details().base_count;
-        uint32_t first = static_cast<uint32_t>(edges.size());
+        auto first = static_cast<uint32_t>(edges.size());
         edges.extend(count);
         nodes[i].first_base = first;
         nodes[i].base_count = count;
@@ -684,8 +685,11 @@ void semantic_analysis::subobject_graph(entity_index c,
                         node = virtual_nodes[v];
             if (node == UINT32_MAX) {
                 node = static_cast<uint32_t>(nodes.size());
-                nodes.append(
-                    SubobjectNode{base_of, 0, 0, entity_table[b].virtual_base});
+                nodes.append(SubobjectNode{.of = base_of,
+                                           .first_base = 0,
+                                           .base_count = 0,
+                                           .virtual_base =
+                                               entity_table[b].virtual_base});
                 work.append(node);
                 if (entity_table[b].virtual_base) {
                     virtual_classes.append(base_of);

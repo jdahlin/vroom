@@ -613,7 +613,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
         if (!first_binding)
             first_binding = b;
     }
-    uint32_t count = static_cast<uint32_t>(names.size());
+    auto count = static_cast<uint32_t>(names.size());
     /* anything not analysed: the names are of what analysis did not
        follow */
     auto give_up = [&](analysis_result r) {

@@ -939,7 +939,7 @@ semantic_analysis::lambda_constraint(SyntaxRef n,
             trailing.value() = in_declarator;
         return c[1];
     }
-    return SyntaxElement();
+    return {};
 }
 
 /* the invented template-parameters ([expr.prim.lambda.closure]/3) of

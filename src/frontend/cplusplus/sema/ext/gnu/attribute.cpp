@@ -78,68 +78,74 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        callers, as if the body of the function is not available when
        optimizing callers and the callers are unavailable when optimizing
        the body" (no inlining, which is the one vcc does) */
-    {"noinline", GnuFlag::noinline},
-    {"noipa", GnuFlag::noinline},
+    {.name = "noinline", .flag = GnuFlag::noinline},
+    {.name = "noipa", .flag = GnuFlag::noinline},
     /* [ext:gnu_attributes] "preserve_most: On X86-64 and AArch64
        targets, this attribute changes the calling convention of a function"
        (the callee keeps more registers; preserve_all the vector ones too) */
-    {"preserve_most", GnuFlag::preserve_most},
-    {"preserve_all", GnuFlag::preserve_all},
+    {.name = "preserve_most", .flag = GnuFlag::preserve_most},
+    {.name = "preserve_all", .flag = GnuFlag::preserve_all},
     /* "always_inline: Generally, functions are not inlined unless
        optimization is specified.  For functions declared inline, this
        attribute inlines the function independent of any restrictions" */
-    {"always_inline", GnuFlag::always_inline},
+    {.name = "always_inline", .flag = GnuFlag::always_inline},
     /* "gnu_inline: ... the definition is used only for inlining" (in C++
        whether or not it is declared extern; sema.h) */
-    {"gnu_inline", GnuFlag::inline_definition},
+    {.name = "gnu_inline", .flag = GnuFlag::inline_definition},
     /* "noreturn: ... cannot return" */
-    {"noreturn", GnuFlag::noreturn},
+    {.name = "noreturn", .flag = GnuFlag::noreturn},
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
-    {"weak", GnuFlag::weak},
+    {.name = "weak", .flag = GnuFlag::weak},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
-    {"used", GnuFlag::used},
+    {.name = "used", .flag = GnuFlag::used},
     /* "retain: This attribute, attached to a function or variable, prevents
        the linker from garbage-collecting its section." */
-    {"retain", {}},
+    {.name = "retain", .flag = {}},
     /* "optnone: Clang's attribute disabling optimization for a function." */
-    {"optnone", {}},
+    {.name = "optnone", .flag = {}},
     /* "section ("section-name"): Normally, the compiler places the code it
        generates in the text section.  Sometimes, however, you need
        additional sections" (its argument is taken below) */
-    {"section", GnuFlag::section,
-     AttributeSubject::function | AttributeSubject::variable},
+    {.name = "section",
+     .flag = GnuFlag::section,
+     .subjects = AttributeSubject::function | AttributeSubject::variable},
     /* "packed: The packed attribute specifies that a structure member
        should have the smallest possible alignment—one bit for a bit-field
        and one byte otherwise, unless a larger value is specified with the
        aligned attribute." (ignored elsewhere, clang's warning) */
-    {"packed", GnuFlag::packed,
-     AttributeSubject::class_ | AttributeSubject::enumeration |
-         AttributeSubject::data_member},
+    {.name = "packed",
+     .flag = GnuFlag::packed,
+     .subjects = AttributeSubject::class_ | AttributeSubject::enumeration |
+                 AttributeSubject::data_member},
     /* clang: "enum_extensibility: ... whether an enum is open or closed",
        flag_enum: "the enumerators are flags": read for diagnostics only */
-    {"enum_extensibility", {}, AttributeSubject::enumeration},
-    {"flag_enum", {}, AttributeSubject::enumeration},
+    {.name = "enum_extensibility",
+     .flag = {},
+     .subjects = AttributeSubject::enumeration},
+    {.name = "flag_enum",
+     .flag = {},
+     .subjects = AttributeSubject::enumeration},
     /* "visibility (visibility_type)": "default" only, the visibility
        vcc's symbols have; clang's type_visibility the same for a type's
        vague linkage (libc++'s namespace std) */
-    {"visibility", GnuFlag::default_visibility},
-    {"type_visibility", GnuFlag::default_visibility},
+    {.name = "visibility", .flag = GnuFlag::default_visibility},
+    {.name = "type_visibility", .flag = GnuFlag::default_visibility},
     /* clang: "abi_tag ("tag", ...): The abi_tag attribute can be applied to
        a function, variable, class or inline namespace declaration to
        modify the mangled name of the entity" (one tag, on a function or
        variable, here) */
-    {"abi_tag", GnuFlag::abi_tag},
+    {.name = "abi_tag", .flag = GnuFlag::abi_tag},
     /* clang: "exclude_from_explicit_instantiation: ... a member of a class
        template is not part of an explicit instantiation of that class
        template" */
-    {"exclude_from_explicit_instantiation",
-     GnuFlag::exclude_from_explicit_instantiation},
+    {.name = "exclude_from_explicit_instantiation",
+     .flag = GnuFlag::exclude_from_explicit_instantiation},
     /* clang's using_if_exists: a using-declarator whose name is not
        found declares nothing */
-    {"using_if_exists", GnuFlag::using_if_exists},
+    {.name = "using_if_exists", .flag = GnuFlag::using_if_exists},
     /* "constructor", "constructor (priority)", "destructor",
        "destructor (priority)": "The constructor attribute causes the
        function to be called automatically before execution enters main ().
@@ -150,25 +156,25 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        with a smaller priority number runs before a constructor with a
        larger priority number; the opposite relationship holds for
        destructors." (below) */
-    {"constructor", GnuFlag::constructor},
-    {"destructor", GnuFlag::destructor},
+    {.name = "constructor", .flag = GnuFlag::constructor},
+    {.name = "destructor", .flag = GnuFlag::destructor},
     /* "cleanup (cleanup_function)": "The cleanup attribute runs a function
        when the variable goes out of scope.  This attribute can only be
        applied to auto function scope variables ... The function must take
        one parameter, a pointer to a type compatible with the variable."
        (below) */
-    {"cleanup", GnuFlag::cleanup},
+    {.name = "cleanup", .flag = GnuFlag::cleanup},
     /* "init_priority (priority)": the order of the dynamic initialization of
        namespace-scope objects (the priority is gnu_priority) */
-    {"init_priority", {}},
+    {.name = "init_priority", .flag = {}},
     /* "aligned (alignment)" (below) */
-    {"aligned", GnuFlag::aligned},
+    {.name = "aligned", .flag = GnuFlag::aligned},
     /* "mode (mode)": the size of the type of a typedef or variable by the
        name of a machine mode (below) */
-    {"mode", GnuFlag::mode},
+    {.name = "mode", .flag = GnuFlag::mode},
     /* "vector_size (bytes)": the type of a typedef or variable is a vector
        of its type's elements (gnu_vector_type) */
-    {"vector_size", GnuFlag::vector_size},
+    {.name = "vector_size", .flag = GnuFlag::vector_size},
     /* the attributes that change no code vcc generates: they say what a
        function or variable does (const, pure, nothrow, leaf, malloc,
        returns_nonnull, nonnull, format, format_arg, alloc_size,
@@ -197,131 +203,131 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        initializer is not a definition, gnu_dllimport); novtable (no vtable stores in an abstract
        class's constructors), restrict and noalias (results or accesses
        that do not alias) and allocator change no code vcc generates */
-    {"dllexport", {}},
-    {"dllimport", GnuFlag::dllimport},
-    {"novtable", {}},
-    {"restrict", {}},
-    {"noalias", {}},
-    {"allocator", {}},
-    {"nodebug", {}},
+    {.name = "dllexport", .flag = {}},
+    {.name = "dllimport", .flag = GnuFlag::dllimport},
+    {.name = "novtable", .flag = {}},
+    {.name = "restrict", .flag = {}},
+    {.name = "noalias", .flag = {}},
+    {.name = "allocator", .flag = {}},
+    {.name = "nodebug", .flag = {}},
     /* [ext.clang] "preferred_type (type): the type a bit-field's value is
        shown as by a debugger" (LLVM's bit-fields of enum or bool): debug
        information only, nothing for analysis */
-    {"preferred_type", {}},
+    {.name = "preferred_type", .flag = {}},
     /* [ext.clang] "uninitialized": a local variable left out of
        -ftrivial-auto-var-init, which vcc does not do: nothing to leave */
-    {"uninitialized", {}},
-    {"min_vector_width", {}},
-    {"target", {}},
-    {"may_alias", {}},
-    {"nonstring", {}},
-    {"unused", {}},
-    {"maybe_unused", {}},
-    {"noclone", {}},
-    {"const", {}},
-    {"pure", {}},
-    {"nothrow", GnuFlag::nothrow},
-    {"leaf", {}},
-    {"cold", {}},
-    {"hot", {}},
-    {"malloc", {}},
-    {"returns_nonnull", {}},
-    {"nonnull", GnuFlag::nonnull},
-    {"format", {}},
-    {"format_arg", {}},
-    {"alloc_size", {}},
-    {"alloc_align", {}},
+    {.name = "uninitialized", .flag = {}},
+    {.name = "min_vector_width", .flag = {}},
+    {.name = "target", .flag = {}},
+    {.name = "may_alias", .flag = {}},
+    {.name = "nonstring", .flag = {}},
+    {.name = "unused", .flag = {}},
+    {.name = "maybe_unused", .flag = {}},
+    {.name = "noclone", .flag = {}},
+    {.name = "const", .flag = {}},
+    {.name = "pure", .flag = {}},
+    {.name = "nothrow", .flag = GnuFlag::nothrow},
+    {.name = "leaf", .flag = {}},
+    {.name = "cold", .flag = {}},
+    {.name = "hot", .flag = {}},
+    {.name = "malloc", .flag = {}},
+    {.name = "returns_nonnull", .flag = {}},
+    {.name = "nonnull", .flag = GnuFlag::nonnull},
+    {.name = "format", .flag = {}},
+    {.name = "format_arg", .flag = {}},
+    {.name = "alloc_size", .flag = {}},
+    {.name = "alloc_align", .flag = {}},
     /* assume_aligned(alignment), a hint about a returned pointer vcc does
        not use (below); tls_model("..."), a choice among access sequences
        for a thread-local variable, of which vcc keeps its own (V8's
        cppgc allocation functions and g_current_isolate_) */
-    {"assume_aligned", {}},
-    {"tls_model", {}},
-    {"warn_unused_result", {}},
-    {"deprecated", {}},
+    {.name = "assume_aligned", .flag = {}},
+    {.name = "tls_model", .flag = {}},
+    {.name = "warn_unused_result", .flag = {}},
+    {.name = "deprecated", .flag = {}},
     /* clang's unavailable("message"): a use is an error (unavailable_use) */
-    {"unavailable", GnuFlag::unavailable},
-    {"sentinel", {}},
-    {"flatten", {}},
+    {.name = "unavailable", .flag = GnuFlag::unavailable},
+    {.name = "sentinel", .flag = {}},
+    {.name = "flatten", .flag = {}},
     /* clang's not_tail_called: calls of the function are not made as tail
        calls, which a backtrace sees and the program does not
        (partition_alloc's crash reporting functions) */
-    {"not_tail_called", {}},
-    {"no_icf", {}},
-    {"no_reorder", {}},
-    {"artificial", {}},
-    {"no_instrument_function", {}},
-    {"no_profile_instrument_function", {}},
-    {"no_sanitize", {}},
-    {"no_sanitize_address", {}},
-    {"no_sanitize_memory", {}},
-    {"no_sanitize_thread", {}},
+    {.name = "not_tail_called", .flag = {}},
+    {.name = "no_icf", .flag = {}},
+    {.name = "no_reorder", .flag = {}},
+    {.name = "artificial", .flag = {}},
+    {.name = "no_instrument_function", .flag = {}},
+    {.name = "no_profile_instrument_function", .flag = {}},
+    {.name = "no_sanitize", .flag = {}},
+    {.name = "no_sanitize_address", .flag = {}},
+    {.name = "no_sanitize_memory", .flag = {}},
+    {.name = "no_sanitize_thread", .flag = {}},
     /* (only a stack trace could tell a tail call from a call) */
-    {"disable_tail_calls", {}},
+    {.name = "disable_tail_calls", .flag = {}},
     /* clang's noescape: a pointer parameter does not escape the call
        (libc++'s _LIBCPP_NOESCAPE), a promise vcc does not use */
-    {"noescape", {}},
+    {.name = "noescape", .flag = {}},
     /* clang's availability(PLATFORM, introduced = V, ...): a diagnostic
        when the deployment target is older (libc++'s
        _LIBCPP_INTRODUCED_IN_LLVM_N_ATTRIBUTE) */
-    {"availability", {}},
+    {.name = "availability", .flag = {}},
     /* clang's swift_attr("..."): an annotation for Swift's importer (the
        SDK's __swift_nonisolated_unsafe) */
-    {"swift_attr", {}},
+    {.name = "swift_attr", .flag = {}},
     /* clang's overloadable, pass_object_size and pass_dynamic_object_size
        (glibc _FORTIFY_SOURCE=2): overloadable allows C overloading (no-op in
        C++); pass_[dynamic_]object_size passes hidden object-size info for
        __builtin_object_size (no-op without fortify lowering) */
-    {"overloadable", GnuFlag::overloadable},
-    {"pass_object_size", {}},
-    {"pass_dynamic_object_size", {}},
+    {.name = "overloadable", .flag = GnuFlag::overloadable},
+    {.name = "pass_object_size", .flag = {}},
+    {.name = "pass_dynamic_object_size", .flag = {}},
     /* clang's diagnose_if(condition, message, "warning" | "error"): a
        diagnostic at a call where the condition holds (libc++'s
        _LIBCPP_DIAGNOSE_WARNING and _LIBCPP_CHECK_*_MEMORY_ORDER), analysed
        and evaluated at the calls (diagnose-if.cpp) */
-    {"diagnose_if", GnuFlag::diagnose_if},
+    {.name = "diagnose_if", .flag = GnuFlag::diagnose_if},
     /* clang's thread-safety attributes (libc++'s _LIBCPP_CAPABILITY,
        _LIBCPP_ACQUIRE_CAPABILITY, ...): arguments are expressions naming
        members or this, or a string; checked only under -Wthread-safety,
        which vcc does not do */
-    {"capability", {}},
-    {"lockable", {}},
-    {"scoped_lockable", {}},
-    {"acquire_capability", {}},
-    {"acquire_shared_capability", {}},
-    {"release_capability", {}},
-    {"release_shared_capability", {}},
-    {"release_generic_capability", {}},
-    {"try_acquire_capability", {}},
-    {"try_acquire_shared_capability", {}},
-    {"requires_capability", {}},
-    {"requires_shared_capability", {}},
-    {"no_thread_safety_analysis", {}},
-    {"guarded_by", {}},
-    {"pt_guarded_by", {}},
-    {"guarded_var", {}},
-    {"pt_guarded_var", {}},
-    {"acquired_before", {}},
-    {"acquired_after", {}},
-    {"locks_excluded", {}},
-    {"assert_capability", {}},
-    {"assert_shared_capability", {}},
-    {"exclusive_lock_function", {}},
-    {"shared_lock_function", {}},
-    {"unlock_function", {}},
-    {"exclusive_trylock_function", {}},
-    {"shared_trylock_function", {}},
-    {"exclusive_locks_required", {}},
-    {"shared_locks_required", {}},
-    {"lock_returned", {}},
-    {"assert_exclusive_lock", {}},
-    {"assert_shared_lock", {}},
+    {.name = "capability", .flag = {}},
+    {.name = "lockable", .flag = {}},
+    {.name = "scoped_lockable", .flag = {}},
+    {.name = "acquire_capability", .flag = {}},
+    {.name = "acquire_shared_capability", .flag = {}},
+    {.name = "release_capability", .flag = {}},
+    {.name = "release_shared_capability", .flag = {}},
+    {.name = "release_generic_capability", .flag = {}},
+    {.name = "try_acquire_capability", .flag = {}},
+    {.name = "try_acquire_shared_capability", .flag = {}},
+    {.name = "requires_capability", .flag = {}},
+    {.name = "requires_shared_capability", .flag = {}},
+    {.name = "no_thread_safety_analysis", .flag = {}},
+    {.name = "guarded_by", .flag = {}},
+    {.name = "pt_guarded_by", .flag = {}},
+    {.name = "guarded_var", .flag = {}},
+    {.name = "pt_guarded_var", .flag = {}},
+    {.name = "acquired_before", .flag = {}},
+    {.name = "acquired_after", .flag = {}},
+    {.name = "locks_excluded", .flag = {}},
+    {.name = "assert_capability", .flag = {}},
+    {.name = "assert_shared_capability", .flag = {}},
+    {.name = "exclusive_lock_function", .flag = {}},
+    {.name = "shared_lock_function", .flag = {}},
+    {.name = "unlock_function", .flag = {}},
+    {.name = "exclusive_trylock_function", .flag = {}},
+    {.name = "shared_trylock_function", .flag = {}},
+    {.name = "exclusive_locks_required", .flag = {}},
+    {.name = "shared_locks_required", .flag = {}},
+    {.name = "lock_returned", .flag = {}},
+    {.name = "assert_exclusive_lock", .flag = {}},
+    {.name = "assert_shared_lock", .flag = {}},
     /* [ext:gnu_attributes] x86's interrupt and no_caller_saved_registers:
        on clang's target (-triple aarch64-unknown-linux-gnu) "unknown
        attribute 'interrupt' ignored" (-Wunknown-attributes), accepted with
        no effect */
-    {"interrupt", {}},
-    {"no_caller_saved_registers", {}},
+    {.name = "interrupt", .flag = {}},
+    {.name = "no_caller_saved_registers", .flag = {}},
     /* [ext:gnu_attributes] attributes clang accepts and that change no code
        vcc generates: optnone (no optimization), the consumed analysis
        (consumable, callable_when, param_typestate, test_typestate),
@@ -329,40 +335,40 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        debugger's hint for a bit-field).  Not yet: set_typestate and
        return_typestate (an argument count and kind to check),
        pass_object_size */
-    {"optnone", {}},
+    {.name = "optnone", .flag = {}},
     /* clang's minsize: optimize the function for size (LLVM's
        LLVM_ATTRIBUTE_MINSIZE), a hint with no effect on meaning */
-    {"minsize", {}},
-    {"consumable", {}},
-    {"callable_when", {}},
-    {"param_typestate", {}},
-    {"test_typestate", {}},
-    {"reentrant_capability", {}},
+    {.name = "minsize", .flag = {}},
+    {.name = "consumable", .flag = {}},
+    {.name = "callable_when", .flag = {}},
+    {.name = "param_typestate", .flag = {}},
+    {.name = "test_typestate", .flag = {}},
+    {.name = "reentrant_capability", .flag = {}},
     /* clang's hints and diagnostics-only attributes: accepted with no
        effect on what vcc analyses or generates (subject and arguments
        unchecked).  Those that change a type, linkage, layout or the
        calling convention (address_space, matrix_type, uuid, trivial_abi,
        stdcall, ...) stay refused: ignoring them would give wrong code */
-    {"consumable_auto_cast_state", {}},
-    {"set_typestate", {}},
-    {"callback", {}},
-    {"speculative_load_hardening", {}},
-    {"no_speculative_load_hardening", {}},
-    {"no_split_stack", {}},
-    {"cfi_canonical_jump_table", {}},
-    {"malloc_span", {}},
-    {"noderef", {}},
-    {"reinitializes", {}},
-    {"modular_format", {}},
-    {"cf_returns_retained", {}},
-    {"cf_consumed", {}},
+    {.name = "consumable_auto_cast_state", .flag = {}},
+    {.name = "set_typestate", .flag = {}},
+    {.name = "callback", .flag = {}},
+    {.name = "speculative_load_hardening", .flag = {}},
+    {.name = "no_speculative_load_hardening", .flag = {}},
+    {.name = "no_split_stack", .flag = {}},
+    {.name = "cfi_canonical_jump_table", .flag = {}},
+    {.name = "malloc_span", .flag = {}},
+    {.name = "noderef", .flag = {}},
+    {.name = "reinitializes", .flag = {}},
+    {.name = "modular_format", .flag = {}},
+    {.name = "cf_returns_retained", .flag = {}},
+    {.name = "cf_consumed", .flag = {}},
     /* clang's require_constant_initialization: "This attribute specifies
        that the variable to which it is attached is intended to have a
        constant initializer" (constinit's rule, as the declarator's) */
-    {"require_constant_initialization",
-     GnuFlag::require_constant_initialization},
+    {.name = "require_constant_initialization",
+     .flag = GnuFlag::require_constant_initialization},
     /* clang's enable_if(condition, message) (below) */
-    {"enable_if", GnuFlag::enable_if},
+    {.name = "enable_if", .flag = GnuFlag::enable_if},
 };
 
 /* the rule of an attribute's spelling, nullptr if analysis has none */
@@ -435,9 +441,9 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
    empty_bases and layout_version are accepted with no effect on what vcc
    generates (selectany and code_seg have rules of their own to check) */
 static const gnu_attribute_rule microsoft_declspec_rules[] = {
-    {"align", GnuFlag::aligned},
-    {"empty_bases", {}},
-    {"layout_version", {}},
+    {.name = "align", .flag = GnuFlag::aligned},
+    {.name = "empty_bases", .flag = {}},
+    {.name = "layout_version", .flag = {}},
 };
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
@@ -510,7 +516,7 @@ analysis_result semantic_analysis::add_gnu_abi_tag(SyntaxRef at,
             at, "ext.gnu",
             "an abi_tag argument that is empty or has a literal prefix");
     for (size_t i = 1; i + 1 < tag.size(); i++) {
-        unsigned char ch = static_cast<unsigned char>(tag.data()[i]);
+        auto ch = static_cast<unsigned char>(tag.data()[i]);
         if (!(ch == '_' || (ch >= '0' && ch <= '9') ||
               ((ch | 32) >= 'a' && (ch | 32) <= 'z')))
             return not_supported_because(at, "ext.gnu",
@@ -655,7 +661,8 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         /* clang's align_value(N), a hint about the alignment a pointer's
            value has: ignored in a system header, whose N is a constant it
            allows (<movdirintrin.h>) */
-        static constexpr gnu_attribute_rule system_hint = {"align_value", {}};
+        static constexpr gnu_attribute_rule system_hint = {
+            .name = "align_value", .flag = {}};
         if (!rule && spelling.size() == 11 &&
             !memcmp(spelling.data(), "align_value", 11) &&
             in_system_header(name_token))

@@ -31,7 +31,7 @@ namespace cplusplus
 
 uint32_t semantic_analysis::operator_name(preprocessing_op_or_punc op)
 {
-    size_t at = static_cast<size_t>(op);
+    auto at = static_cast<size_t>(op);
     while (operator_names.size() <= at)
         operator_names.append(0);
     if (operator_names[at])

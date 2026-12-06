@@ -782,8 +782,9 @@ uint32_t semantic_analysis::hold_template_defaults(uint32_t template_index)
     uint32_t i = 0;
     for (const parameter_meaning &p : function_parameters) {
         if (p.default_argument)
-            template_default_arguments.append(
-                {template_index, i, p.default_argument});
+            template_default_arguments.append({.template_index = template_index,
+                                               .parameter = i,
+                                               .argument = p.default_argument});
         i++;
     }
     uint32_t count = 0;

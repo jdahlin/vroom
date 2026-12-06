@@ -960,7 +960,8 @@ analysis_result semantic_analysis::befriend_function(
            is attached to the global module) */
         entity_table[f].inline_ = true;
         bodies.append(n);
-        friend_definitions.append({n, f, c});
+        friend_definitions.append(
+            {.definition = n, .function = f, .granting = c});
     }
     /* [dcl.inline]: a function is inline once a declaration says so;
        [dcl.constexpr]/1: constexpr implies inline, and every declaration
@@ -1489,7 +1490,8 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
     block_declared.append(eq);
     befriend(c, eq);
     /* (defined by the friend declaration, which lowering emits) */
-    friend_definitions.append({definition, eq, c});
+    friend_definitions.append(
+        {.definition = definition, .function = eq, .granting = c});
     return eq;
 }
 

@@ -48,12 +48,12 @@ void semantic_analysis::implicit_allocation_functions()
         bool sized;
     };
     const form forms[] = {
-        {allocation_function::new_, false},
-        {allocation_function::new_array, false},
-        {allocation_function::delete_, false},
-        {allocation_function::delete_, true},
-        {allocation_function::delete_array, false},
-        {allocation_function::delete_array, true},
+        {.kind = allocation_function::new_, .sized = false},
+        {.kind = allocation_function::new_array, .sized = false},
+        {.kind = allocation_function::delete_, .sized = false},
+        {.kind = allocation_function::delete_, .sized = true},
+        {.kind = allocation_function::delete_array, .sized = false},
+        {.kind = allocation_function::delete_array, .sized = true},
     };
     for (const form &f : forms) {
         if (f.sized && !sized)
@@ -206,7 +206,7 @@ entity_index semantic_analysis::allocation_builtin(uint32_t name)
         owned_array<entity_index> functions;
         inline_set_functions(found, functions);
         if (functions.empty())
-            return entity_index();
+            return {};
         return functions[0];
     }
     return found;

@@ -378,7 +378,8 @@ uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
                                                  uint32_t a, uint32_t b)
 {
     if (!expression_nodes.size()) {
-        expression_nodes.append(structure_node{0, 0, 0, 0, 0});
+        expression_nodes.append(structure_node{
+            .word = 0, .tag = 0, .a = 0, .b = 0, .dependent_value = 0});
         expression_node_slots.resize(64);
         for (size_t i = 0; i < 64; i++)
             expression_node_slots[i] = 0;
@@ -396,8 +397,9 @@ uint32_t semantic_analysis::expression_node_make(uint32_t tag, uint64_t word,
         if (n.tag == tag && n.word == word && n.a == a && n.b == b)
             return k;
     }
-    uint32_t made = static_cast<uint32_t>(expression_nodes.size());
-    expression_nodes.append(structure_node{word, tag, a, b, 0});
+    auto made = static_cast<uint32_t>(expression_nodes.size());
+    expression_nodes.append(structure_node{
+        .word = word, .tag = tag, .a = a, .b = b, .dependent_value = 0});
     expression_node_slots[i] = made;
     if (expression_nodes.size() * 2 > expression_node_slots.size()) {
         size_t grown = expression_node_slots.size() * 2;
@@ -1889,11 +1891,12 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                 if (a.is_node() && only_gnu_attributes(tree, a)) {
                     VTRY(r, gnu_attribute_specifier(a, m));
                 }
-            suffixes.append({true, i, false});
+            suffixes.append({.function = true, .child = i, .has_bound = false});
             i++;
         } else if (c.is(punct::LEFT_BRACKET)) {
             bool has_bound = d[i + 1] && !d[i + 1].is(punct::RIGHT_BRACKET);
-            suffixes.append({false, i + 1, has_bound});
+            suffixes.append(
+                {.function = false, .child = i + 1, .has_bound = has_bound});
             i += 2;
             if (has_bound)
                 i++;

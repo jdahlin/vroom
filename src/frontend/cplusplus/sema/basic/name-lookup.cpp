@@ -457,8 +457,9 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 c.directives == using_directives.size()) {
                 for (uint32_t k = 0; k < c.count; k++)
                     visible.append(
-                        {directive_closure_pool[c.first + 2 * k],
-                         directive_closure_pool[c.first + 2 * k + 1]});
+                        {.nominated = directive_closure_pool[c.first + 2 * k],
+                         .appears_in =
+                             directive_closure_pool[c.first + 2 * k + 1]});
                 closure_cached = true;
             } else {
                 store_closure = true;
@@ -483,7 +484,8 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                     is_namespace(s))
                     continue;
                 visible.append(
-                    {u.nominated, common_namespace(from, u.nominated)});
+                    {.nominated = u.nominated,
+                     .appears_in = common_namespace(from, u.nominated)});
             }
             for (; next < visible.size(); next++) {
                 entity_index n = visible[next].nominated;
@@ -494,8 +496,9 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                     const using_directive_record &u = using_directives[i - 1];
                     if (lookup_horizon && u.at && u.at > lookup_horizon)
                         continue;
-                    visible_namespace v = {u.nominated,
-                                           common_namespace(from, u.nominated)};
+                    visible_namespace v = {
+                        .nominated = u.nominated,
+                        .appears_in = common_namespace(from, u.nominated)};
                     bool seen = false;
                     for (const visible_namespace &other : visible)
                         if (other.nominated == v.nominated &&

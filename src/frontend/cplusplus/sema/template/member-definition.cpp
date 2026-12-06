@@ -682,7 +682,7 @@ analysis_result semantic_analysis::member_definition_of_template(
         after_declarator_id = name + 1;
     }
     const template_argument *mine = arguments.data();
-    uint32_t mine_count = static_cast<uint32_t>(arguments.size());
+    auto mine_count = static_cast<uint32_t>(arguments.size());
     function_template of = function_templates[ct];
     if (pattern) {
         of = function_templates[template_ref::from_number(pattern)];
@@ -1101,8 +1101,11 @@ void semantic_analysis::record_renamed_parameters(
         bind_template_argument(
             scope, template_parameter_entities[o.first_parameter + i],
             template_arguments[first + i]);
-    renamed_member_definitions.append({o.definition, x.specialization, scope,
-                                       of.first_parameter, of.parameter_count});
+    renamed_member_definitions.append({.definition = o.definition,
+                                       .member_of = x.specialization,
+                                       .names = scope,
+                                       .class_parameters = of.first_parameter,
+                                       .parameter_count = of.parameter_count});
 }
 
 /* [class.mfct]/1: the class whose member the definition o defines, for the
@@ -1530,7 +1533,7 @@ bool semantic_analysis::parameter_names_after_declarator(SyntaxRef definition,
 analysis_result
 semantic_analysis::record_template_member(const template_member_definition &m)
 {
-    uint32_t member = static_cast<uint32_t>(template_member_definitions.size());
+    auto member = static_cast<uint32_t>(template_member_definitions.size());
     template_member_definitions.append(m);
     analysis_result result = analysis_result::well_formed;
     /* (by the index of instantiations by template, brought up to date at
@@ -1881,7 +1884,7 @@ analysis_result semantic_analysis::define_member_template_of(
        template-parameters and function type ([temp.over.link]/7) */
     owned_array<template_ref> group;
     function_template_overloads(held, group);
-    uint32_t count = static_cast<uint32_t>(parameters.size());
+    auto count = static_cast<uint32_t>(parameters.size());
     /* [temp.over.link]: the declaration the template-head and type match;
        or, where a non-type parameter's type is spelled otherwise (libc++'s
        priority_queue names container_type in the class and _Container

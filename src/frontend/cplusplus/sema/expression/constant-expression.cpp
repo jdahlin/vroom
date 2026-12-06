@@ -76,7 +76,7 @@ uint64_t integer_wrap(const implementation_defined_behavior &behavior,
         return 0;
     }
     unsigned width = fundamental_type_width(behavior, t);
-    uint64_t bits = static_cast<uint64_t>(v);
+    auto bits = static_cast<uint64_t>(v);
     if (width < 64)
         bits &= (static_cast<uint64_t>(1) << width) - 1;
     if (fundamental_type_is_signed(behavior, t) && width < 64 &&
@@ -149,7 +149,7 @@ uint32_t float_storage_bits(uint64_t kept)
         return (static_cast<uint32_t>(kept >> 32) & UINT32_C(0x80000000)) |
                UINT32_C(0x7f800000) |
                static_cast<uint32_t>((kept & fraction) >> 29);
-    float f = static_cast<float>(floating_value(kept));
+    auto f = static_cast<float>(floating_value(kept));
     return std::bit_cast<uint32_t>(f);
 }
 

@@ -675,7 +675,7 @@ SyntaxElement semantic_analysis::template_constraint(entity_index t) const
 {
     template_ref ft = template_record(t);
     if (!ft)
-        return SyntaxElement();
+        return {};
     return head_constraint(function_templates[ft].declaration);
 }
 
@@ -684,7 +684,7 @@ semantic_analysis::template_trailing_constraint(entity_index t) const
 {
     template_ref ft = template_record(t);
     if (!ft)
-        return SyntaxElement();
+        return {};
     return trailing_constraint(function_templates[ft].declaration);
 }
 
@@ -801,17 +801,17 @@ semantic_analysis::constraint_member_alias_type_id(entity_index members,
                                                    token_index i) const
 {
     if (!members)
-        return SyntaxElement();
+        return {};
     entity_index e = entity_table.find(members, tokens.identifier(i));
     if (!e || entity_table[e].kind != entity::Kind::typedef_name ||
         !entity_table[e].first_declaration)
-        return SyntaxElement();
+        return {};
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
     for (uint32_t k = 0; k + 1 < declaration.size(); k++)
         if (declaration[k].is(preprocessing_op_or_punc::EQUAL))
             return declaration[k + 1];
-    return SyntaxElement();
+    return {};
 }
 
 /* whether an enclosing template's type parameter and t's own of the same

@@ -65,7 +65,8 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     /* [class.friend]/2: while its template-head and parameters are
        analysed, a friend class template of its name is the befriended
        entity (restored after: a head may hold another) */
-    scoped_value<class_head_context> head_context(friend_head, {outer, called});
+    scoped_value<class_head_context> head_context(
+        friend_head, {.scope = outer, .name = called});
     VTRY(r, template_head_parameters(n, parameters, true, true, specialization,
                                      true));
     /* a partial specialization's requires-clause is checked where it is
@@ -425,7 +426,8 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
     owned_array<SyntaxRef> parameters;
     /* [temp.pre]/9: a requires-clause in its template-head */
     uint32_t name = tokens.identifier(elaborated[at].token());
-    scoped_value<class_head_context> head_context(friend_head, {outer, name});
+    scoped_value<class_head_context> head_context(
+        friend_head, {.scope = outer, .name = name});
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t index = 0, first = 0;
     entity_index scope = 0;

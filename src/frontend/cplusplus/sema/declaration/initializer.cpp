@@ -188,7 +188,7 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
            significant bits (from the highest set bit to the lowest) fit
            long double's significand, the fraction bits and the leading one */
         __int128 v = integer_value(b, f, m.value);
-        unsigned __int128 magnitude = static_cast<unsigned __int128>(v);
+        auto magnitude = static_cast<unsigned __int128>(v);
         if (fundamental_type_is_signed(b, f) && v < 0)
             magnitude = -magnitude;
         unsigned significant = 0;
@@ -2975,7 +2975,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     function_state.this_class = owner;
     current_scope = owner;
     uint32_t locations_before = source_location_uses;
-    uint32_t nodes_before = static_cast<uint32_t>(semantics.size());
+    auto nodes_before = static_cast<uint32_t>(semantics.size());
     member_defaults_analysed.append(default_initializer);
     scoped_value<token_index> horizon(lookup_horizon,
                                       member_initializer_horizon(owner));

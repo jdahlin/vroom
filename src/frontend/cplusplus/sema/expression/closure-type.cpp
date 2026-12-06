@@ -388,11 +388,12 @@ analysis_result semantic_analysis::generic_closure_conversion(
         qualified_type::make(type_table.pointer_to(qualified_type::make(
                                  entity_table[c].type.unqualified(), cv_const)),
                              cv_none);
-    uint32_t this_node =
-        expression_node(semantic_node::Kind::address,
-                        expression_meaning{this_ptr, value_category::prvalue,
-                                           constness::not_constant},
-                        tok, obj.node);
+    uint32_t this_node = expression_node(
+        semantic_node::Kind::address,
+        expression_meaning{.type = this_ptr,
+                           .category = value_category::prvalue,
+                           .evaluation = constness::not_constant},
+        tok, obj.node);
     expression_meaning callee;
     callee.type = entity_table[conversion].type;
     callee.category = value_category::lvalue;

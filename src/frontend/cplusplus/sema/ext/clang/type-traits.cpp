@@ -73,22 +73,26 @@ static transformation transformation_named(const char *s, size_t n)
         const char *name;
         transformation which;
     } names[] = {
-        {"__remove_cv", transformation::remove_cv},
-        {"__remove_const", transformation::remove_const},
-        {"__remove_volatile", transformation::remove_volatile},
-        {"__remove_restrict", transformation::remove_restrict},
-        {"__remove_cvref", transformation::remove_cvref},
-        {"__remove_reference_t", transformation::remove_reference},
-        {"__remove_pointer", transformation::remove_pointer},
-        {"__remove_extent", transformation::remove_extent},
-        {"__remove_all_extents", transformation::remove_all_extents},
-        {"__add_pointer", transformation::add_pointer},
-        {"__add_lvalue_reference", transformation::add_lvalue_reference},
-        {"__add_rvalue_reference", transformation::add_rvalue_reference},
-        {"__decay", transformation::decay},
-        {"__make_signed", transformation::make_signed},
-        {"__make_unsigned", transformation::make_unsigned},
-        {"__underlying_type", transformation::underlying_type},
+        {.name = "__remove_cv", .which = transformation::remove_cv},
+        {.name = "__remove_const", .which = transformation::remove_const},
+        {.name = "__remove_volatile", .which = transformation::remove_volatile},
+        {.name = "__remove_restrict", .which = transformation::remove_restrict},
+        {.name = "__remove_cvref", .which = transformation::remove_cvref},
+        {.name = "__remove_reference_t",
+         .which = transformation::remove_reference},
+        {.name = "__remove_pointer", .which = transformation::remove_pointer},
+        {.name = "__remove_extent", .which = transformation::remove_extent},
+        {.name = "__remove_all_extents",
+         .which = transformation::remove_all_extents},
+        {.name = "__add_pointer", .which = transformation::add_pointer},
+        {.name = "__add_lvalue_reference",
+         .which = transformation::add_lvalue_reference},
+        {.name = "__add_rvalue_reference",
+         .which = transformation::add_rvalue_reference},
+        {.name = "__decay", .which = transformation::decay},
+        {.name = "__make_signed", .which = transformation::make_signed},
+        {.name = "__make_unsigned", .which = transformation::make_unsigned},
+        {.name = "__underlying_type", .which = transformation::underlying_type},
     };
     for (const auto &k : names)
         if (spelled(s, n, k.name))
@@ -895,14 +899,14 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         preprocessing_op_or_punc op;
     };
     static constexpr SpaceshipTrait spaceship_traits[] = {
-        {"__builtin_lt_synthesizes_from_spaceship",
-         preprocessing_op_or_punc::LESS},
-        {"__builtin_le_synthesizes_from_spaceship",
-         preprocessing_op_or_punc::LESS_EQUAL},
-        {"__builtin_gt_synthesizes_from_spaceship",
-         preprocessing_op_or_punc::GREATER},
-        {"__builtin_ge_synthesizes_from_spaceship",
-         preprocessing_op_or_punc::GREATER_EQUAL},
+        {.name = "__builtin_lt_synthesizes_from_spaceship",
+         .op = preprocessing_op_or_punc::LESS},
+        {.name = "__builtin_le_synthesizes_from_spaceship",
+         .op = preprocessing_op_or_punc::LESS_EQUAL},
+        {.name = "__builtin_gt_synthesizes_from_spaceship",
+         .op = preprocessing_op_or_punc::GREATER},
+        {.name = "__builtin_ge_synthesizes_from_spaceship",
+         .op = preprocessing_op_or_punc::GREATER_EQUAL},
     };
     for (const SpaceshipTrait &trait : spaceship_traits) {
         if (!spelled(name, written.size(), trait.name))

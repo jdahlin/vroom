@@ -613,8 +613,9 @@ void semantic_analysis::begin_translation_unit()
     static const struct {
         const char *name;
         fundamental_type type;
-    } int128_names[] = {{"__int128_t", fundamental_type::int128},
-                        {"__uint128_t", fundamental_type::unsigned_int128}};
+    } int128_names[] = {
+        {.name = "__int128_t", .type = fundamental_type::int128},
+        {.name = "__uint128_t", .type = fundamental_type::unsigned_int128}};
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
         make_typedef_name(

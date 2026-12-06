@@ -95,11 +95,14 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
         const char *name;
         source_location_builtin builtin;
     } builtins[] = {
-        {"__builtin_FILE", source_location_builtin::file},
-        {"__builtin_FILE_NAME", source_location_builtin::file_name},
-        {"__builtin_FUNCTION", source_location_builtin::function},
-        {"__builtin_LINE", source_location_builtin::line},
-        {"__builtin_COLUMN", source_location_builtin::column},
+        {.name = "__builtin_FILE", .builtin = source_location_builtin::file},
+        {.name = "__builtin_FILE_NAME",
+         .builtin = source_location_builtin::file_name},
+        {.name = "__builtin_FUNCTION",
+         .builtin = source_location_builtin::function},
+        {.name = "__builtin_LINE", .builtin = source_location_builtin::line},
+        {.name = "__builtin_COLUMN",
+         .builtin = source_location_builtin::column},
     };
     bool found = false;
     source_location_builtin which = source_location_builtin::file;

@@ -100,14 +100,14 @@ semantic_analysis::statement_attribute_at(token_index t) const
         StatementAttribute attribute;
     };
     static constexpr row rows[] = {
-        {"likely", StatementAttribute::likely},
-        {"unlikely", StatementAttribute::unlikely},
-        {"fallthrough", StatementAttribute::fallthrough},
-        {"code_align", StatementAttribute::code_align},
-        {"assume", StatementAttribute::assume},
-        {"musttail", StatementAttribute::musttail},
-        {"always_inline", StatementAttribute::inlining},
-        {"noinline", StatementAttribute::inlining},
+        {.name = "likely", .attribute = StatementAttribute::likely},
+        {.name = "unlikely", .attribute = StatementAttribute::unlikely},
+        {.name = "fallthrough", .attribute = StatementAttribute::fallthrough},
+        {.name = "code_align", .attribute = StatementAttribute::code_align},
+        {.name = "assume", .attribute = StatementAttribute::assume},
+        {.name = "musttail", .attribute = StatementAttribute::musttail},
+        {.name = "always_inline", .attribute = StatementAttribute::inlining},
+        {.name = "noinline", .attribute = StatementAttribute::inlining},
     };
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());
@@ -455,7 +455,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
         bool gnu;
     };
     owned_array<Pending> work;
-    work.append({c, c.is(syntax_kind::gnu_attribute_specifier)});
+    work.append({.e = c, .gnu = c.is(syntax_kind::gnu_attribute_specifier)});
     while (!work.empty()) {
         Pending p = work.back();
         work.resize(work.size() - 1);
@@ -480,7 +480,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
             bool gnu = p.gnu || e.is(syntax_kind::gnu_attribute_specifier);
             if (!e.is(syntax_kind::attribute_using_prefix))
                 for (auto child : e.elements())
-                    work.append({child, gnu});
+                    work.append({.e = child, .gnu = gnu});
             continue;
         }
         /* an attribute: its attribute-token, attribute-namespace :: name

@@ -304,7 +304,7 @@ bool wide_integer(fundamental_type t)
 bool long_double_encode(uint8_t fraction_bits, double d,
                         unsigned __int128 &bits, uint32_t &value_bytes)
 {
-    uint64_t b = std::bit_cast<uint64_t>(d);
+    auto b = std::bit_cast<uint64_t>(d);
     if (fraction_bits == 52) {
         bits = b;
         value_bytes = 8;
@@ -364,7 +364,7 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
         bits & ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
     double candidate = 0;
     if (e == 0x7fff) {
-        uint64_t top = static_cast<uint64_t>(f >> (fraction_bits - 52));
+        auto top = static_cast<uint64_t>(f >> (fraction_bits - 52));
         candidate = std::bit_cast<double>(UINT64_C(0x7ff0000000000000) | top);
     } else {
         /* the significand, the implicit bit of binary128's normal numbers
@@ -555,7 +555,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
                 return false;
             count = c.member_count;
         }
-        uint32_t first = static_cast<uint32_t>(state.elements.size());
+        auto first = static_cast<uint32_t>(state.elements.size());
         for (uint32_t i = 0; i < count; i++) {
             state.elements.append(constant_value());
             state.element_read_only.append(0);
@@ -742,10 +742,10 @@ constness semantic_analysis::evaluate_wide_binary(
     if (x.kind != constant_value::Kind::integer ||
         y.kind != constant_value::Kind::integer)
         return CONST_UNKNOWN;
-    preprocessing_op_or_punc o = static_cast<preprocessing_op_or_punc>(op);
+    auto o = static_cast<preprocessing_op_or_punc>(op);
     bool is_signed = t == fundamental_type::int128;
     unsigned __int128 a = x.integer, b = y.integer;
-    __int128 sa = static_cast<__int128>(a), sb = static_cast<__int128>(b);
+    auto sa = static_cast<__int128>(a), sb = static_cast<__int128>(b);
     unsigned __int128 r = 0;
     bool less = a < b;
     if (is_signed)
@@ -801,7 +801,7 @@ constness semantic_analysis::evaluate_wide_binary(
         if (b == 0)
             return CONST_NOT_CONSTANT;
         if (is_signed) {
-            __int128 least =
+            auto least =
                 static_cast<__int128>(static_cast<unsigned __int128>(1) << 127);
             if (sa == least && sb == -1)
                 return CONST_NOT_CONSTANT;
@@ -1600,7 +1600,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             if (literal.kind != constant_value::Kind::array ||
                 literal.first + literal.count > state.elements.size())
                 return CONST_UNKNOWN;
-            uint32_t first = static_cast<uint32_t>(state.elements.size());
+            auto first = static_cast<uint32_t>(state.elements.size());
             for (uint32_t i = 0; i < count; i++) {
                 constant_value element = value_of(unit, 0);
                 if (i < literal.count)
@@ -1667,7 +1667,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
        has: those made now would be above the invocation's and go with it
        ([basic.stc.auto]/1) while the object holds them */
     const constant_value held = place_value(state, place);
-    uint32_t first = static_cast<uint32_t>(state.elements.size());
+    auto first = static_cast<uint32_t>(state.elements.size());
     constant_value::Kind shape = constant_value::Kind::array;
     if (c_entity)
         shape = constant_value::Kind::class_object;
@@ -1785,7 +1785,7 @@ constness semantic_analysis::evaluate_union_initialization(
 {
     const entity &u = entity_table[c_entity];
     const constant_value held = place_value(state, place);
-    uint32_t first = static_cast<uint32_t>(state.elements.size());
+    auto first = static_cast<uint32_t>(state.elements.size());
     if (held.kind == constant_value::Kind::union_object &&
         held.designator == c_entity && held.first < state.elements.size()) {
         first = held.first;
@@ -2493,7 +2493,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     /* [conv.ptr]/3's and [expr.static.cast]/2's glvalue forms: the base
        class subobject of the object, or the object it is the base of */
     case semantic_node::Kind::conversion: {
-        conversion_kind k = static_cast<conversion_kind>(x.op);
+        auto k = static_cast<conversion_kind>(x.op);
         if (k != conversion_kind::derived_to_base &&
             k != conversion_kind::base_to_derived)
             break;
@@ -2645,8 +2645,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             type_table[assigned.unqualified()].kind == type::Kind::pointer) {
             /* [expr.ass]/2 on a pointer: the pointer assigned; [expr.add]/4
                for `p += n` and `p -= n` ("E1 = E1 op E2") */
-            preprocessing_op_or_punc op =
-                static_cast<preprocessing_op_or_punc>(x.op);
+            auto op = static_cast<preprocessing_op_or_punc>(x.op);
             if (y.kind == constant_value::Kind::pointer &&
                 op == preprocessing_op_or_punc::EQUAL) {
                 place_value(state, target) = y;
@@ -2701,8 +2700,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             object = target;
             return constness::constant;
         }
-        preprocessing_op_or_punc o =
-            static_cast<preprocessing_op_or_punc>(x.op);
+        auto o = static_cast<preprocessing_op_or_punc>(x.op);
         if (o != preprocessing_op_or_punc::EQUAL) {
             /* [expr.ass]/6: "The behavior of an expression of the form E1 op=
                E2 is equivalent to E1 = E1 op E2 except that E1 is evaluated
@@ -2746,7 +2744,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         return constness::constant;
     }
     case semantic_node::Kind::increment: {
-        increment_kind k = static_cast<increment_kind>(x.op);
+        auto k = static_cast<increment_kind>(x.op);
         if (k != increment_kind::pre_increment &&
             k != increment_kind::pre_decrement)
             return CONST_UNKNOWN;
@@ -2852,7 +2850,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return CONST_UNKNOWN;
         const uint32_t *units = tokens.files.phase7().string_code_units();
         const literal_value &lit = tokens.files.value_of(tokens[x.at]);
-        uint32_t count = static_cast<uint32_t>(array.bound);
+        auto count = static_cast<uint32_t>(array.bound);
         constant_value a;
         a.kind = constant_value::Kind::array;
         a.first = static_cast<uint32_t>(state.elements.size());
@@ -3907,7 +3905,7 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
                                                      constant_value &v)
 {
     const semantic_node x = semantics[node];
-    preprocessing_op_or_punc op = static_cast<preprocessing_op_or_punc>(x.op);
+    auto op = static_cast<preprocessing_op_or_punc>(x.op);
     bool left_pointer = type_table[semantics[x.a].type.unqualified()].kind ==
                         type::Kind::pointer;
     bool right_pointer = type_table[semantics[x.b].type.unqualified()].kind ==
@@ -4216,7 +4214,7 @@ constness semantic_analysis::evaluate_vector_assignment(
     if (!(target & element_place) && state.objects[target].opaque)
         return CONST_UNKNOWN;
     const struct type &to = type_table[assigned.unqualified()];
-    uint32_t count = static_cast<uint32_t>(to.bound);
+    auto count = static_cast<uint32_t>(to.bound);
     auto o = static_cast<preprocessing_op_or_punc>(x.op);
     constant_value result = y;
     if (o != preprocessing_op_or_punc::EQUAL) {
@@ -4260,7 +4258,7 @@ constness semantic_analysis::evaluate_vector_binary(constant_evaluation &state,
     if (!is_vector_kind(result.kind) || x.evaluation != constness::unknown ||
         result.bound > constant_full_expression_limit)
         return CONST_UNKNOWN;
-    uint32_t count = static_cast<uint32_t>(result.bound);
+    auto count = static_cast<uint32_t>(result.bound);
     uint32_t operand[2] = {x.a, x.b};
     constant_value whole[2];
     fundamental_type lane[2];
@@ -4402,7 +4400,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         v.designator = x.entity_a();
         return constness::constant;
     case semantic_node::Kind::conversion: {
-        conversion_kind k = static_cast<conversion_kind>(x.op);
+        auto k = static_cast<conversion_kind>(x.op);
         /* [ext:clang_ext_vector_type] the scalar in every lane */
         if (k == conversion_kind::vector_splat && state.splats) {
             c = evaluate_node(state, x.a, v);
@@ -4973,7 +4971,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (old.kind == constant_value::Kind::none)
             return undefined_value(evaluation_trace, state);
         state.incremented = object;
-        increment_kind k = static_cast<increment_kind>(x.op);
+        auto k = static_cast<increment_kind>(x.op);
         if (pointer) {
             /* [expr.pre.incr]/1: the pointer moved by one element
                ([expr.add]/4) */
@@ -5173,7 +5171,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         }
         constant_evaluation::object o;
         o.heap = true;
-        uint32_t place = static_cast<uint32_t>(state.objects.size());
+        auto place = static_cast<uint32_t>(state.objects.size());
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
@@ -5856,7 +5854,7 @@ constness semantic_analysis::evaluate_allocation_call(
         o.heap = true;
         o.raw = true;
         o.raw_bytes = static_cast<uint64_t>(argument.integer);
-        uint32_t place = static_cast<uint32_t>(state.objects.size());
+        auto place = static_cast<uint32_t>(state.objects.size());
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
@@ -5901,7 +5899,7 @@ constness semantic_analysis::cast_allocation(constant_evaluation &state,
     const uint64_t size = size_of_type(to);
     if (!size || o.raw_bytes % size)
         return CONST_NOT_CONSTANT_RULE;
-    const uint32_t n = static_cast<uint32_t>(o.raw_bytes / size);
+    const auto n = static_cast<uint32_t>(o.raw_bytes / size);
     constant_value array;
     array.kind = constant_value::Kind::array;
     array.first = static_cast<uint32_t>(state.elements.size());
@@ -5968,7 +5966,7 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
         bytes.kind != constant_value::Kind::integer ||
         bytes.integer % size != 0 || bytes.integer / size > 1u << 20)
         return CONST_UNKNOWN;
-    const uint32_t n = static_cast<uint32_t>(bytes.integer / size);
+    const auto n = static_cast<uint32_t>(bytes.integer / size);
     /* (copied through a buffer: the ranges may overlap, memmove) */
     owned_array<constant_value> held;
     for (uint32_t i = 0; i < n; i++) {
@@ -6439,7 +6437,7 @@ bool semantic_analysis::ordering_values_evaluated(entity_index category,
             v.kind != constant_value::Kind::class_object || v.count != 1 ||
             state.elements[v.first].kind != constant_value::Kind::integer)
             return false;
-        __int128 value = static_cast<__int128>(state.elements[v.first].integer);
+        auto value = static_cast<__int128>(state.elements[v.first].integer);
         if (value < -128 || value > 127)
             return false;
         values[i] = static_cast<int8_t>(value);
@@ -7443,7 +7441,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         constant_evaluation::object o;
         o.entity = x.entity_a();
         o.frame = state.frame;
-        uint32_t index = static_cast<uint32_t>(state.objects.size());
+        auto index = static_cast<uint32_t>(state.objects.size());
         append_object(state, o);
         uint32_t init = x.b;
         if (state.seek)

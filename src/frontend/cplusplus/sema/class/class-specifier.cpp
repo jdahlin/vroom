@@ -425,7 +425,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             "a class-head attribute other than the handled ones, such as "
             "section");
     const SyntaxElement *head_children = head_list.data();
-    uint32_t head_count = static_cast<uint32_t>(head_list.size());
+    auto head_count = static_cast<uint32_t>(head_list.size());
     if (!head_count || !head_children[0].is_token())
         return not_supported_because(
             n, "class.pre",
@@ -625,7 +625,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             entity_table[member].enclosing == outer &&
             !entity_table[member].defined) {
             deferred_member_classes.append(
-                deferred_member_class{member, n, current_declaration});
+                deferred_member_class{.member = member,
+                                      .specifier = n,
+                                      .declaration = current_declaration});
             type = entity_table[member].type.unqualified();
             return analysis_result::well_formed;
         }
@@ -955,8 +957,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             }
             if (entity_table[c].instantiation &&
                 nested_class_awaits(c, SyntaxRef(declaration), access)) {
-                awaiting.append(
-                    awaiting_member_class{SyntaxRef(declaration), access});
+                awaiting.append(awaiting_member_class{
+                    .declaration = SyntaxRef(declaration), .access = access});
                 continue;
             }
             entity_index before_member =
@@ -1159,8 +1161,12 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             /* [temp.inst]/3, /11: an unused member definition need
                not make a forward-declared template argument complete. */
             member.member_body_deferred = true;
-            postponed_bodies.append(postponed_body{owner, body, postponed_scope,
-                                                   postponed_declaration, f});
+            postponed_bodies.append(
+                postponed_body{.c = owner,
+                               .body = body,
+                               .scope = postponed_scope,
+                               .declaration = postponed_declaration,
+                               .function = f});
             return true;
         }
         return false;
@@ -1171,7 +1177,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
            at its closing } */
         for (SyntaxRef body : bodies)
             if (body)
-                nested_bodies.append(deferred_body{c, body});
+                nested_bodies.append(deferred_body{.c = c, .body = body});
     } else if (postpone) {
         /* [temp.inst]/4: a member function's definition is instantiated
            where it is used; the class that named this specialization
@@ -1234,12 +1240,18 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 (void)implicit_member_equality(c, body_fn);
                 body_fn = {};
             }
-            postponed_bodies.append(postponed_body{
-                c, body, postponed_scope, postponed_declaration, body_fn});
+            postponed_bodies.append(
+                postponed_body{.c = c,
+                               .body = body,
+                               .scope = postponed_scope,
+                               .declaration = postponed_declaration,
+                               .function = body_fn});
         }
         for (size_t i = nested_start; i < nested_bodies.size(); i++) {
-            postponed_body b{nested_bodies[i].c, nested_bodies[i].body,
-                             postponed_scope, postponed_declaration};
+            postponed_body b{.c = nested_bodies[i].c,
+                             .body = nested_bodies[i].body,
+                             .scope = postponed_scope,
+                             .declaration = postponed_declaration};
             b.implicit = nested_bodies[i].implicit;
             postponed_bodies.append(b);
         }
@@ -1334,7 +1346,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                other analyses ask for the constructors before (not an
                anonymous class, whose union members' names lookup does not
                see here, nor a specialization's) */
-            deferred_body d{c, n};
+            deferred_body d{.c = c, .body = n};
             d.implicit = true;
             nested_bodies.append(d);
         } else {
@@ -3756,7 +3768,7 @@ analysis_result semantic_analysis::member_declarator(
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");
-        uint32_t alignment = static_cast<uint32_t>(alignment_of_type(type));
+        auto alignment = static_cast<uint32_t>(alignment_of_type(type));
         if (is_reference)
             alignment = static_cast<uint32_t>(pointer_size());
         if (!alignment)
@@ -4166,7 +4178,7 @@ semantic_analysis::member_requires_clause(SyntaxElement declaration)
              part.items(syntax_kind::member_declarator_list))
             if (item.is(syntax_kind::requires_clause) && item.size() == 2)
                 return item[1];
-    return SyntaxElement();
+    return {};
 }
 
 /*
@@ -4689,7 +4701,7 @@ SyntaxElement semantic_analysis::class_head_name(SyntaxRef head) const
         if (!alignment_attribute_seq(c))
             return c;
     }
-    return SyntaxElement();
+    return {};
 }
 
 /*
@@ -4770,7 +4782,7 @@ void semantic_analysis::make_members_contiguous(entity_index c)
     const entity &x = entity_table[c];
     if (x.first_member + x.member_count == class_members.size())
         return;
-    uint32_t first = static_cast<uint32_t>(class_members.size());
+    auto first = static_cast<uint32_t>(class_members.size());
     uint32_t old_first = x.first_member, count = x.member_count;
     for (uint32_t i = 0; i < count; i++)
         class_members.append(class_members[old_first + i]);

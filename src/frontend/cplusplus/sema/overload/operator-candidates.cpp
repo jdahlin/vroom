@@ -61,7 +61,7 @@ qualified_type compared_pointer_type(types &table, qualified_type t)
         return qualified_type::make(t.unqualified(), cv_none);
     if (r.kind == type::Kind::array)
         return qualified_type::make(table.pointer_to(r.operand), cv_none);
-    return qualified_type();
+    return {};
 }
 
 } // namespace
@@ -147,7 +147,7 @@ qualified_type semantic_analysis::scoped_enumeration_among(
     const owned_array<entity_index> &fns, qualified_type other)
 {
     if (!scoped_enumeration(other))
-        return qualified_type();
+        return {};
     const qualified_type wanted =
         qualified_type::make(other.unqualified(), cv_none);
     for (entity_index f : fns) {
@@ -157,7 +157,7 @@ qualified_type semantic_analysis::scoped_enumeration_among(
         if (qualified_type::make(yields.unqualified(), cv_none) == wanted)
             return wanted;
     }
-    return qualified_type();
+    return {};
 }
 
 /* [over.built]: whether a class operand among arguments has a conversion
@@ -197,7 +197,7 @@ qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
 {
     owned_array<entity_index> fns, templates;
     if (!visible_conversion_functions(c, fns, templates) || !templates.empty())
-        return qualified_type();
+        return {};
     qualified_type found;
     for (entity_index f : fns) {
         if (entity_table[f].explicit_)
@@ -206,9 +206,9 @@ qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
         const struct type &t = type_table[result.type.unqualified()];
         if (t.kind != type::Kind::pointer ||
             type_table[t.operand.unqualified()].kind != type::Kind::function)
-            return qualified_type();
+            return {};
         if (found.unqualified())
-            return qualified_type();
+            return {};
         found = qualified_type::make(result.type.unqualified(), cv_none);
     }
     return found;

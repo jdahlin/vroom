@@ -320,7 +320,8 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
                 "namespace.udecl");
         /* recorded whatever the base's access: the base itself may be
            inaccessible */
-        using_accesses.append({f, c, declaration_access});
+        using_accesses.append(
+            {.member = f, .c = c, .access = declaration_access});
         named = true;
     }
     if (!named)
@@ -561,8 +562,9 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                 entity_table.bind(defining_class, name, held, true,
                                   declaration_access);
             if (entity_table[held].access != declaration_access)
-                using_accesses.append(
-                    {held, defining_class, declaration_access});
+                using_accesses.append({.member = held,
+                                       .c = defining_class,
+                                       .access = declaration_access});
             used(t, held);
             return analysis_result::well_formed;
         }
@@ -613,7 +615,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                 entity_table[prior].held_by_template = true;
                 entity_table.bind(scope, name, prior, true);
                 for (entity_index f : functions)
-                    template_name_functions.append({prior, f});
+                    template_name_functions.append(
+                        {.name = prior, .function = f});
             } else if (!entity_table[prior].held_by_template) {
                 return not_supported_because(
                     n, "over",
@@ -666,7 +669,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                         break;
                     }
                 if (!present)
-                    template_name_functions.append({prior, imported.function});
+                    template_name_functions.append(
+                        {.name = prior, .function = imported.function});
             }
         }
         used(t, held);
@@ -764,7 +768,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     t, "a using-declaration shall name an accessible member",
                     "namespace.udecl");
             if (entity_table[overload].access != declaration_access)
-                using_accesses.append({overload, c, declaration_access});
+                using_accesses.append(
+                    {.member = overload, .c = c, .access = declaration_access});
         }
         entity_index own = entity_table.find(c, name);
         if (own) {
@@ -919,7 +924,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                         break;
                     }
                 if (!present)
-                    template_name_functions.append({prior, f});
+                    template_name_functions.append(
+                        {.name = prior, .function = f});
             }
             used(t, e);
             return analysis_result::well_formed;

@@ -29,7 +29,7 @@ namespace
 unsigned active_bits(__int128 v)
 {
     unsigned n = 0;
-    for (unsigned __int128 u = static_cast<unsigned __int128>(v); u; u >>= 1)
+    for (auto u = static_cast<unsigned __int128>(v); u; u >>= 1)
         n++;
     return n;
 }
@@ -366,7 +366,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         {
             scope = saved;
         }
-    } no_claims = {claim_scope, claim_scope};
+    } no_claims = {.scope = claim_scope, .saved = claim_scope};
     claim_scope = entity_index{UINT32_MAX};
     __int128 previous = -1;
     fundamental_type previous_type = fundamental_type::int_;
@@ -387,7 +387,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         {
             current = saved;
         }
-    } restore_scope = {current_scope, current_scope};
+    } restore_scope = {.current = current_scope, .saved = current_scope};
     /* [basic.lookup.unqual]: after a qualified enum-head-name the names
        are looked up as in the nominated scope, with its access.  From the
        enumeration's own scope outward, so an enumeration declared in an

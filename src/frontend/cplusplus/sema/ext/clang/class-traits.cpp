@@ -863,7 +863,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case UnaryTraitKind::has_nothrow_assign:
     case UnaryTraitKind::has_nothrow_constructor:
     case UnaryTraitKind::has_nothrow_move_assign: {
-        UnaryTraitKind w = static_cast<UnaryTraitKind>(which);
+        auto w = static_cast<UnaryTraitKind>(which);
         /* (as above: __has_nothrow_copy of a reference is true) */
         if (kind == type::Kind::function ||
             fundamental_of(t) == fundamental_type::void_)
@@ -1622,7 +1622,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
            without */
         if (!sub)
             return true;
-        pieces.append(piece{8 * b.details().offset, covered});
+        pieces.append(piece{.offset = 8 * b.details().offset, .size = covered});
     }
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
@@ -1675,9 +1675,11 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
             continue;
         }
         if (m.bit_field)
-            pieces.append(piece{m.details().bit_offset, size});
+            pieces.append(
+                piece{.offset = m.details().bit_offset, .size = size});
         else
-            pieces.append(piece{8 * m.details().offset, size});
+            pieces.append(
+                piece{.offset = 8 * m.details().offset, .size = size});
     }
     if (x.union_) {
         unique = pieces_in_union;

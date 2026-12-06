@@ -568,7 +568,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         {
             place = before;
         }
-    } bound = {source_location_at, source_location_at};
+    } bound = {.place = source_location_at, .before = source_location_at};
     source_location_at = at;
     uint32_t locations_before = source_location_uses;
     /* [class.mem]/6: a default member initializer needed while it is
@@ -2232,7 +2232,8 @@ analysis_result semantic_analysis::ctor_initializer(
     entity_index designated_member = 0;
     auto set_slot = [&](size_t slot, token_index where, uint32_t statement) {
         if (designated_member && designated_member != subobjects[slot])
-            designated.append({designated_member, statement});
+            designated.append(
+                {.member = designated_member, .statement = statement});
         if (!initialized[slot]) {
             initialized[slot] = statement;
             return;
@@ -4072,7 +4073,8 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
     f.access = from.access;
     f.set(&entity_details::first_default, from.details().first_default);
     f.set(&entity_details::default_arguments, from.details().default_arguments);
-    inherited_specializations.append({c, inner, e});
+    inherited_specializations.append(
+        {.c = c, .inner = inner, .constructor = e});
     chosen = e;
     if (from.deleted)
         return analysis_result::well_formed;
@@ -4306,7 +4308,8 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         {
             flag = before;
         }
-    } defining = {defining_defaulted_member, defining_defaulted_member};
+    } defining = {.flag = defining_defaulted_member,
+                  .before = defining_defaulted_member};
     defining_defaulted_member = true;
     /* defaulted on its first declaration: defined only when odr-used */
     struct deferring_scope {
@@ -4316,7 +4319,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         {
             by = before;
         }
-    } deferring = {needs_deferred_by, needs_deferred_by};
+    } deferring = {.by = needs_deferred_by, .before = needs_deferred_by};
     if (!after_declaration)
         needs_deferred_by = f;
     synthesized_function sf;

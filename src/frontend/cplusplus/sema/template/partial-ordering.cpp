@@ -931,7 +931,8 @@ void semantic_analysis::function_template_atoms(template_ref f,
     owned_array<constraint_binding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         entity_index p = template_parameter_entities[ft.first_parameter + i];
-        env.append(constraint_binding{entity_table[p].name, i + 1});
+        env.append(
+            constraint_binding{.name = entity_table[p].name, .value = i + 1});
     }
     auto add = [&](SyntaxElement constraint) {
         if (constraint)
@@ -1070,7 +1071,8 @@ void semantic_analysis::concept_atoms(template_ref ct,
     owned_array<constraint_binding> env;
     for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
         entity_index p = template_parameter_entities[c.first_parameter + i];
-        env.append(constraint_binding{entity_table[p].name, arguments[i]});
+        env.append(constraint_binding{.name = entity_table[p].name,
+                                      .value = arguments[i]});
     }
     /* a reference argument for a parameter the definition forms a pointer
        to (T*): the substitution fails */
@@ -1131,7 +1133,7 @@ uint64_t semantic_analysis::constraint_mapping(
     }
     bool alone = end == first + 1;
     for (token_index t = first; t < end; t++) {
-        uint64_t x = static_cast<uint64_t>(tokens[t].kind);
+        auto x = static_cast<uint64_t>(tokens[t].kind);
         if (tokens[t].kind == token_kind::identifier) {
             uint32_t name = tokens.identifier(t);
             x = name;
@@ -1160,7 +1162,8 @@ void semantic_analysis::specialization_atoms(uint32_t s,
     owned_array<constraint_binding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         entity_index p = template_parameter_entities[ft.first_parameter + i];
-        env.append(constraint_binding{entity_table[p].name, i + 1});
+        env.append(
+            constraint_binding{.name = entity_table[p].name, .value = i + 1});
     }
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         template_parameter_parts parts;

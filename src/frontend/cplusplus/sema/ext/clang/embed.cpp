@@ -212,7 +212,7 @@ bool preprocessor::embedded_size(const char *path, const embed_parameters &p,
     struct stat st;
     if (stat_file(path, &st) != 0)
         return false;
-    uint64_t n = static_cast<uint64_t>(st.st_size);
+    auto n = static_cast<uint64_t>(st.st_size);
     if (p.offset < n)
         n -= p.offset;
     else

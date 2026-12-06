@@ -39,7 +39,7 @@ uint32_t half_storage_bits(uint64_t kept)
     frexp(v, &exponent);
     if (exponent < -13)
         return sign | static_cast<uint32_t>(ldexp(v, 24));
-    uint32_t significand = static_cast<uint32_t>(ldexp(v, 11 - exponent));
+    auto significand = static_cast<uint32_t>(ldexp(v, 11 - exponent));
     return sign | static_cast<uint32_t>(exponent + 14) << 10 |
            (significand & 0x3ff);
 }
@@ -52,7 +52,7 @@ uint64_t half_kept(uint32_t bits)
     uint64_t fraction = bits & 0x3ff;
     if (exponent == 31)
         return sign | UINT64_C(0x7ff0000000000000) | fraction << 42;
-    double significand = static_cast<double>(fraction);
+    auto significand = static_cast<double>(fraction);
     if (exponent)
         significand += 1024;
     else
@@ -84,7 +84,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
         return true;
     }
     if (to == fundamental_type::float_ || to == fundamental_type::bfloat16) {
-        uint32_t b32 = static_cast<uint32_t>(bits);
+        auto b32 = static_cast<uint32_t>(bits);
         if (to == fundamental_type::bfloat16)
             b32 <<= 16;
         uint32_t fraction = b32 & UINT32_C(0x007fffff);

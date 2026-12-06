@@ -103,7 +103,7 @@ bool preprocessor::gnu_pragma(const preprocessing_token *t, size_t count)
             return true;
         uint32_t id = identifier(name.data(), name.size());
         if (spelled_as(files, t[0], "push_macro")) {
-            pushed_macros.append({id, identifiers[id].macro});
+            pushed_macros.append({.name = id, .macro = identifiers[id].macro});
             return true;
         }
         for (size_t i = pushed_macros.size(); i-- > 0;)

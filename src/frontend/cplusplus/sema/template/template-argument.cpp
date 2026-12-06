@@ -224,7 +224,8 @@ void semantic_analysis::bind_template_argument(entity_index scope,
         if (entity_index named = template_name_of_argument(a)) {
             entity_table.bind(scope, name, named);
             if (is_template_template_parameter(parameter))
-                bound_template_templates.append({name, named, parameter});
+                bound_template_templates.append(
+                    {.name = name, .target = named, .parameter = parameter});
         }
         return;
     }
@@ -286,7 +287,7 @@ entity_index semantic_analysis::argument_scope(
     uint32_t first, uint32_t count, const template_argument *arguments,
     entity_index outer, checked_span<const entity_index> forwarded)
 {
-    uint32_t first_word = static_cast<uint32_t>(argument_scope_keys.size());
+    auto first_word = static_cast<uint32_t>(argument_scope_keys.size());
     argument_scope_keys.append(static_cast<uint64_t>(first) << 32 | count);
     argument_scope_keys.append(outer.index());
     /* a template template-argument's binding is recorded each time it is
@@ -334,7 +335,10 @@ entity_index semantic_analysis::argument_scope(
     if (shared) {
         /* (found again: binding the arguments may have grown the table) */
         size_t slot = argument_scope_slot(hash, first_word, words);
-        argument_scopes.append({first_word, words, hash, scope});
+        argument_scopes.append({.first_word = first_word,
+                                .words = words,
+                                .hash = hash,
+                                .scope = scope});
         argument_scope_slots[slot] =
             static_cast<uint32_t>(argument_scopes.size());
     } else {
@@ -382,8 +386,10 @@ semantic_analysis::dependent_values_like(uint64_t value, uint32_t name)
         return dependent_value_bucket(entity_table[e].value,
                                       entity_table[e].name);
     });
-    return {dependent_values_by_key, dependent_values,
-            dependent_values_by_key.first(dependent_value_bucket(value, name))};
+    return {.chains = dependent_values_by_key,
+            .values = dependent_values,
+            .head = dependent_values_by_key.first(
+                dependent_value_bucket(value, name))};
 }
 
 static size_t dependent_value_typed_bucket(uint64_t value, uint32_t name,
@@ -403,8 +409,9 @@ semantic_analysis::dependent_values_typed(uint64_t value, uint32_t name,
         return dependent_value_typed_bucket(
             entity_table[e].value, entity_table[e].name, entity_table[e].type);
     });
-    return {dependent_values_by_type, dependent_values,
-            dependent_values_by_type.first(
+    return {.chains = dependent_values_by_type,
+            .values = dependent_values,
+            .head = dependent_values_by_type.first(
                 dependent_value_typed_bucket(value, name, type))};
 }
 
@@ -582,7 +589,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
                 n = n * 10 + static_cast<uint64_t>(sp.data()[i] - '0');
         }
         if (ok) {
-            uint32_t v = static_cast<uint32_t>(n);
+            auto v = static_cast<uint32_t>(n);
             for (entity_index d : dependent_values_like(
                      dependent_value_code(
                          dependent_value_form::integer_literal),

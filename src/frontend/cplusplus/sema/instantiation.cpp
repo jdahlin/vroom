@@ -192,7 +192,9 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             if (r == analysis_result::well_formed && ft.friend_class &&
                 ft.definition) {
                 entity_table[e].inline_ = true;
-                friend_definitions.append({ft.definition, e, ft.friend_class});
+                friend_definitions.append({.definition = ft.definition,
+                                           .function = e,
+                                           .granting = ft.friend_class});
             }
         }
         /* [dcl.fct.def.delete]/2: a specialization of a deleted template
@@ -847,7 +849,10 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
                 deferred |= d.index == k;
             if (!deferred)
                 deferred_class_instantiations.append(
-                    deferred_class_instantiation{defining_class, at, k, c});
+                    deferred_class_instantiation{.owner = defining_class,
+                                                 .at = at,
+                                                 .index = k,
+                                                 .specialization = c});
         }
         /* named again where no complete type is needed: the use that needs
            it defines it (complete_instantiation) */
@@ -896,7 +901,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     record.first_deduced = static_cast<uint32_t>(template_arguments.size());
     for (const template_argument &a : deduced)
         template_arguments.append(a);
-    uint32_t index = static_cast<uint32_t>(instantiations.size());
+    auto index = static_cast<uint32_t>(instantiations.size());
     instantiations.append(record);
     SyntaxRef defined_by = ft.definition;
     if (pattern)
@@ -929,7 +934,10 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
         }
         if (defining_argument && defined_by && !declaring_specializations)
             deferred_class_instantiations.append(
-                deferred_class_instantiation{defining_class, at, index, c});
+                deferred_class_instantiation{.owner = defining_class,
+                                             .at = at,
+                                             .index = index,
+                                             .specialization = c});
         return analysis_result::well_formed;
     }
     return define_class_outside(at, index, c);
@@ -1346,7 +1354,7 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
         {
             flag = saved;
         }
-    } restore_expanding = {expanding, expanding};
+    } restore_expanding = {.flag = expanding, .saved = expanding};
     expanding = false;
     if (instantiations_too_deep())
         return not_supported_because(at, "temp.inst",

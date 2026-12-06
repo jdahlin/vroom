@@ -392,7 +392,7 @@ analysis_result semantic_analysis::dependent_member_friend(
             entity_table[specialized_template(c)].access_unchecked = true;
     }
     /* the specializations complete already */
-    uint32_t added = static_cast<uint32_t>(member_friends.size() - 1);
+    auto added = static_cast<uint32_t>(member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
         entity_index s = instantiations.at_index(i).specialization;
         if (instantiations.at_index(i).template_entity == f.template_entity &&

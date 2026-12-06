@@ -1125,8 +1125,7 @@ type_index semantic_analysis::dependent_written_type(
         auto same_node = [&](uint32_t x, uint32_t z) {
             if (!x || !z)
                 return x == z;
-            SyntaxRef a = SyntaxRef(node_index(x)),
-                      b = SyntaxRef(node_index(z));
+            auto a = SyntaxRef(node_index(x)), b = SyntaxRef(node_index(z));
             return a.first_token() - y.first_token() ==
                        b.first_token() - n.first_token() &&
                    a.end_token() - y.first_token() ==

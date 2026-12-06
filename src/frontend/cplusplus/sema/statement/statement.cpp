@@ -165,7 +165,7 @@ bool semantic_analysis::code_align_argument(token_index at) const
     tokens.spelling(at + 1, digits.get());
     uint64_t value = 0;
     for (size_t i = 0; i < digits.size(); i++) {
-        unsigned char ch = static_cast<unsigned char>(digits.data()[i]);
+        auto ch = static_cast<unsigned char>(digits.data()[i]);
         if (ch < '0' || ch > '9')
             return false;
         value = value * 10 + (ch - '0');
@@ -179,7 +179,7 @@ bool semantic_analysis::code_align_argument(token_index at) const
 static SyntaxElement argument_clause_at(SyntaxElement c, token_index at)
 {
     if (c.is_token())
-        return SyntaxElement();
+        return {};
     if (c.is(syntax_kind::attribute_argument_clause) && c.first_token() == at)
         return c;
     for (auto child : c.elements()) {
@@ -187,7 +187,7 @@ static SyntaxElement argument_clause_at(SyntaxElement c, token_index at)
         if (found)
             return found;
     }
-    return SyntaxElement();
+    return {};
 }
 
 /*

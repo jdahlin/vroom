@@ -16,10 +16,10 @@ qualified_type semantic_analysis::throwing_function_pointer(qualified_type a)
 {
     const struct type pointer = type_table[a.unqualified()];
     if (pointer.kind != type::Kind::pointer)
-        return qualified_type();
+        return {};
     const struct type f = type_table[pointer.operand.unqualified()];
     if (f.kind != type::Kind::function || !f.non_throwing)
-        return qualified_type();
+        return {};
     checked_span<const qualified_type> parameters =
         type_table.parameters(pointer.operand.unqualified());
     owned_array<qualified_type> copied;
@@ -78,7 +78,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
         Qualifiers acv = cv_of(type_table, a);
         if (exact && p.cv().without(acv))
             return false;
-        uint32_t i = static_cast<uint32_t>(entity_table[pr.entity].value);
+        auto i = static_cast<uint32_t>(entity_table[pr.entity].value);
         qualified_type value = remove_cv(a, p.cv());
         if (entity_table[pr.entity].value >= deduced.size())
             return false;
@@ -556,7 +556,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             /* [temp.deduct.partial]: a non-type template parameter in an
                array bound deduces from the other template's synthesized
                non-type parameter */
-            uint32_t i = static_cast<uint32_t>(entity_table[pr.entity].value);
+            auto i = static_cast<uint32_t>(entity_table[pr.entity].value);
             if (i >= deduced.size())
                 return false;
             if (entity_table[pr.entity].type.unqualified() !=
@@ -810,7 +810,7 @@ bool semantic_analysis::deduce_bound(entity_index parameter, uint64_t bound,
        bound's type, std::size_t ([dcl.array]/1) */
     const struct type declared = type_table[to.unqualified()];
     if (declared.kind == type::Kind::template_parameter) {
-        uint32_t t = static_cast<uint32_t>(entity_table[declared.entity].value);
+        auto t = static_cast<uint32_t>(entity_table[declared.entity].value);
         if (t >= deduced.size())
             return false;
         qualified_type size_type = qualified_type::make(
@@ -1005,7 +1005,7 @@ qualified_type semantic_analysis::qualified_argument(qualified_type p,
         Qualifiers cv = y.cv() | x.cv();
         if (cv != y.cv()) {
             if (!constant)
-                return qualified_type();
+                return {};
             added = true;
         }
         constant = constant && cv.has(cv_const);
@@ -1015,7 +1015,7 @@ qualified_type semantic_analysis::qualified_argument(qualified_type p,
        ordered after it yet: left refused) */
     if (!added || cvs.size() < 2 ||
         type_table[y.unqualified()].kind == type::Kind::function)
-        return qualified_type();
+        return {};
     qualified_type t = qualified_type::make(y.unqualified(), cvs.back());
     for (size_t i = cvs.size(); i-- > 0;) {
         Qualifiers cv = a.cv();
@@ -1344,7 +1344,7 @@ analysis_result semantic_analysis::deduce_from_call(
     checked_span<const expression_meaning> arguments,
     owned_array<template_argument> &deduced, optional<bool &> failed)
 {
-    uint32_t count = static_cast<uint32_t>(arguments.size());
+    auto count = static_cast<uint32_t>(arguments.size());
     if (failed)
         failed.value() = false;
     const struct function_template &ft = function_templates[function_template];
@@ -1384,7 +1384,7 @@ analysis_result semantic_analysis::deduce_from_call(
             parameters.append(declared[i]);
         }
     }
-    uint32_t parameter_count = static_cast<uint32_t>(parameters.size());
+    auto parameter_count = static_cast<uint32_t>(parameters.size());
     /* [temp.deduct.call]/1: "For a function parameter pack that occurs at
        the end of the parameter-declaration-list, deduction is performed
        for each remaining argument of the call, taking the type P of the
@@ -1425,7 +1425,7 @@ analysis_result semantic_analysis::deduce_from_call(
        "The template argument list shall not specify more
        template-arguments than there are corresponding
        template-parameters" (clang: no candidate) */
-    uint32_t specified = static_cast<uint32_t>(deduced.size());
+    auto specified = static_cast<uint32_t>(deduced.size());
     /* /9: those from a trailing pack's position on its elements (the
        parameters after the pack are not specified: [temp.param]/14 they
        are deduced or have defaults); when a function parameter pack
@@ -1991,7 +1991,7 @@ analysis_result semantic_analysis::arguments_without_deduction(
     owned_array<template_argument> &arguments, bool &failed)
 {
     const struct function_template ft = function_templates[function_template];
-    uint32_t written = static_cast<uint32_t>(arguments.size());
+    auto written = static_cast<uint32_t>(arguments.size());
     owned_array<template_argument> values;
     owned_array<bool> set;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {

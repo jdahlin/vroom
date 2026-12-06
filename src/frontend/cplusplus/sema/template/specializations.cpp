@@ -865,7 +865,7 @@ semantic_analysis::record_instantiation(const function_template &ft,
                 template_parameter_entities[ft.outer_first_parameter + i],
                 template_arguments[first + i]);
     }
-    uint32_t index = static_cast<uint32_t>(instantiations.size());
+    auto index = static_cast<uint32_t>(instantiations.size());
     instantiations.append(record);
     return index;
 }
@@ -1009,7 +1009,7 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
                 n, "temp.expl.spec",
                 "a variable specialization with pack or dependent arguments");
     const function_template ft = function_templates[vt];
-    uint32_t count = static_cast<uint32_t>(arguments.size());
+    auto count = static_cast<uint32_t>(arguments.size());
     /* [temp.expl.spec]: a declaration of a specialization already declared
        explicitly, without an initializer, redeclares it (no rules yet) */
     if (uint32_t prior = find_instantiation(ft.entity, arguments.data(), count))
@@ -1667,7 +1667,7 @@ analysis_result semantic_analysis::named_specialization(
             n, "the template is a member of another scope or primary", rule);
     /* [temp.deduct.decl]/1: the arguments from the function type */
     owned_array<bool> set;
-    uint32_t given = static_cast<uint32_t>(values.size());
+    auto given = static_cast<uint32_t>(values.size());
     for (uint32_t i = 0; i < f.parameter_count; i++) {
         if (i >= given)
             values.append(template_argument());

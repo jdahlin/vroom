@@ -257,7 +257,7 @@ semantic_analysis::typedef_declarator(SyntaxRef declaration, token_index id,
                                       qualified_type type, const specified &s,
                                       uint64_t aligned)
 {
-    TypedefMeaning t{id, type, 0};
+    TypedefMeaning t{.name = id, .type = type, .alignment = 0};
     VTRY(r, typedef_name_alignment(declaration, type, aligned,
                                    typedef_alignment_of(s, type), t.alignment));
     return t;
@@ -559,7 +559,11 @@ bool semantic_analysis::postpone_inline_definition(SyntaxRef n, entity_index f)
         return false;
     x.defined = false;
     x.member_body_deferred = true;
-    postponed_body b{f, n, current_scope, current_declaration, f};
+    postponed_body b{.c = f,
+                     .body = n,
+                     .scope = current_scope,
+                     .declaration = current_declaration,
+                     .function = f};
     b.free_function = true;
     b.first_parameter = static_cast<uint32_t>(postponed_parameters.size());
     b.parameter_count = static_cast<uint32_t>(function_parameters.size());
@@ -1513,7 +1517,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         {
             scope = saved;
         }
-    } restore = {current_scope, current_scope};
+    } restore = {.scope = current_scope, .saved = current_scope};
     entity_index declared_in_scope = current_scope;
     if (m.qualifier && instantiating &&
         type_table[type.unqualified()].kind == type::Kind::function) {

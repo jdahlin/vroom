@@ -237,7 +237,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
                               "shall have the same value after conversion",
                               "stmt.switch");
     }
-    function_state.case_values.append({lo, hi});
+    function_state.case_values.append({.lo = lo, .hi = hi});
     return analysis_result::well_formed;
 }
 

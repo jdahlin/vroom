@@ -123,14 +123,18 @@ bool diagnostic_options::parse(const char *argument)
     else if (!strcmp(argument, "-w"))
         no_warnings = true;
     else if (!strncmp(argument, "-Werror=", 8) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {argument + 8, true, 1};
+        group_settings[group_setting_count++] = {
+            .group = argument + 8, .enabled = true, .error = 1};
     else if (!strncmp(argument, "-Wno-error=", 11) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {argument + 11, true, -1};
+        group_settings[group_setting_count++] = {
+            .group = argument + 11, .enabled = true, .error = -1};
     else if (!strncmp(argument, "-Wno-", 5) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {argument + 5, false, 0};
+        group_settings[group_setting_count++] = {
+            .group = argument + 5, .enabled = false, .error = 0};
     else if (!strncmp(argument, "-W", 2) && argument[2] &&
              !strchr(argument, '=') && group_setting_count < 32)
-        group_settings[group_setting_count++] = {argument + 2, true, 0};
+        group_settings[group_setting_count++] = {
+            .group = argument + 2, .enabled = true, .error = 0};
     else
         return false;
     return true;
@@ -397,7 +401,7 @@ static void format_into(const diagnostic_message &message, const char *f,
         const char *name = f;
         while ((*f >= 'a' && *f <= 'z') || (*f >= 'A' && *f <= 'Z'))
             f++;
-        size_t name_length = static_cast<size_t>(f - name);
+        auto name_length = static_cast<size_t>(f - name);
         const char *body = nullptr;
         size_t body_length = 0;
         if (*f == '{') {

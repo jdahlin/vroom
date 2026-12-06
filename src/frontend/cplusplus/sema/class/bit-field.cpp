@@ -125,7 +125,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
         return not_supported_because(declaration, "class.bit",
                                      "a bit-field wider than its type (padding "
                                      "bits) or of unknown alignment");
-    uint64_t width = static_cast<uint64_t>(width_value);
+    auto width = static_cast<uint64_t>(width_value);
     uint32_t name = 0;
     entity_index hides;
     if (id) {

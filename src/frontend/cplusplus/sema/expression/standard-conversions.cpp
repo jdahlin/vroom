@@ -524,7 +524,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
            implementation-defined choice of either of those values.
            Otherwise, the behavior is undefined." (a value beyond float's
            range is the infinity, as clang folds it: no diagnostic) [impl.clang] */
-        float f = static_cast<float>(d);
+        auto f = static_cast<float>(d);
         m.value = floating_kept(f);
     } else if (to == fundamental_type::float16) {
         m.value = floating_kept(half_rounded(d));
@@ -608,7 +608,7 @@ bool semantic_analysis::constant_representable(const expression_meaning &m,
         return false;
     if (fundamental_type_is_integral(from)) {
         __int128 v = integer_value(b, from, m.value);
-        unsigned __int128 magnitude = static_cast<unsigned __int128>(v);
+        auto magnitude = static_cast<unsigned __int128>(v);
         if (fundamental_type_is_signed(b, from) && v < 0)
             magnitude = -magnitude;
         exact = true;

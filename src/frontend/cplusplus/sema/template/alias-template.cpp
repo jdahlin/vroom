@@ -230,9 +230,9 @@ static SyntaxRef alias_template_id(SyntaxRef alias)
                  n[0].is(syntax_kind::nested_name_specifier))
             e = n[1];
         else
-            return SyntaxRef();
+            return {};
     }
-    return SyntaxRef();
+    return {};
 }
 
 /* [impl.clang] whether a, an argument of k's template-id, is one clang
@@ -314,7 +314,7 @@ void semantic_analysis::set_alias_mangled_expansion(entity_index e,
             x.type = t;
             return;
         }
-    alias_mangled_expansions.append({e, t});
+    alias_mangled_expansions.append({.specialization = e, .type = t});
 }
 
 qualified_type
@@ -323,7 +323,7 @@ semantic_analysis::alias_mangled_expansion_of(entity_index e) const
     for (const AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e)
             return x.type;
-    return qualified_type();
+    return {};
 }
 
 /* the type alias template function_templates[at] denotes with
@@ -414,8 +414,9 @@ analysis_result semantic_analysis::alias_template_specialization(
         scoped_value horizon(lookup_horizon, ft.declaration.first_token());
         scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
-            substituted_alias, {scope, entity_table[ft.entity].enclosing,
-                                ft.declaration.first_token()});
+            substituted_alias, {.scope = scope,
+                                .owner = entity_table[ft.entity].enclosing,
+                                .first = ft.declaration.first_token()});
         scoped_value<KeptAliasArguments> keep(alias_arguments_kept, {});
         diagnostics_suppressed_if hush(diagnostics, opaque);
         return alias_type(AliasDeclaration(ft.definition));
@@ -443,8 +444,9 @@ analysis_result semantic_analysis::alias_template_specialization(
         scoped_value horizon(lookup_horizon, ft.declaration.first_token());
         scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
-            substituted_alias, {scope, entity_table[ft.entity].enclosing,
-                                ft.declaration.first_token()});
+            substituted_alias, {.scope = scope,
+                                .owner = entity_table[ft.entity].enclosing,
+                                .first = ft.declaration.first_token()});
         scoped_value<KeptAliasArguments> keep(alias_arguments_kept, kept);
         diagnostics_suppressed_if hush(diagnostics, true);
         Analysed<TypedefMeaning> again =

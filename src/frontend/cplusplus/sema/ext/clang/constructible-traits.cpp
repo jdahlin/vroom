@@ -387,7 +387,7 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
                                        checked_span<const qualified_type> types,
                                        bool nothrow, bool &value)
 {
-    uint32_t count = static_cast<uint32_t>(types.size());
+    auto count = static_cast<uint32_t>(types.size());
     value = false;
     const struct type k = type_table[t.unqualified()];
     /* [dcl.init]: no object of these types is made */
