@@ -1947,6 +1947,10 @@ bool fundamental_type_is_floating(fundamental_type t);
    keeps it, sign-extended for a signed type ([conv.bool] for bool) */
 uint64_t integer_wrap(const implementation_defined_behavior &behavior,
                       fundamental_type t, unsigned __int128 v);
+/* the same as the evaluator keeps it: all the bits of a 128-bit type */
+unsigned __int128
+evaluated_integer(const implementation_defined_behavior &behavior,
+                  fundamental_type t, unsigned __int128 v);
 /* whether the integer type t can represent v */
 bool integer_holds(const implementation_defined_behavior &behavior,
                    fundamental_type t, __int128 v);

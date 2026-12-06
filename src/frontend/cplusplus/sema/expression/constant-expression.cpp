@@ -86,6 +86,15 @@ uint64_t integer_wrap(const implementation_defined_behavior &behavior,
     return bits;
 }
 
+unsigned __int128
+evaluated_integer(const implementation_defined_behavior &behavior,
+                  fundamental_type t, unsigned __int128 v)
+{
+    if (fundamental_type_width(behavior, t) >= 128)
+        return v;
+    return integer_wrap(behavior, t, v);
+}
+
 bool integer_holds(const implementation_defined_behavior &behavior,
                    fundamental_type t, __int128 v)
 {

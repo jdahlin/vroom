@@ -432,7 +432,7 @@ enum vfold_align_kind {
  * The align operation kind of an integer: modulo its width-bit type,
  * (x + a - 1) & ~(a - 1), x & ~(a - 1), x & (a - 1) == 0.  False unless
  * the alignment is a power of two of at most 2^(width-1) (clang: other
- * alignments are errors) and the width at most 64.
+ * alignments are errors) and the width at most 128.
  */
 static inline int vfold_align_integer(int kind, unsigned __int128 value,
                                       unsigned __int128 alignment,
@@ -440,7 +440,7 @@ static inline int vfold_align_integer(int kind, unsigned __int128 value,
 {
     unsigned __int128 bits, mask;
 
-    if (!alignment || (alignment & (alignment - 1)) || width > 64 ||
+    if (!alignment || (alignment & (alignment - 1)) || width > 128 ||
         alignment > ((static_cast<unsigned __int128>(1)) << (width - 1)))
         return 0;
     bits = vfold_mask(value, width);

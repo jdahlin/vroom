@@ -1359,14 +1359,10 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
     unsigned __int128 r = 0;
     if (!vfold_stdc(which, x[0].integer, width, count, negative, &r))
         return constness::not_constant;
-    /* (a 128-bit result that does not fit in 64 bits has no value kept) */
-    if (!integer_kept_exactly(tokens.files.behavior, fundamental_of(call.type),
-                              r))
-        return constness::unknown;
     v = constant_value();
     v.kind = constant_value::Kind::integer;
     v.integer =
-        integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
+        evaluated_integer(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
 }
 
@@ -1403,22 +1399,18 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
     /* [impl.clang] clang's constant evaluation of the alignment: "requested
        alignment is not a positive power of two", or one above what the
        operand's type has room for, is not a constant expression */
-    if (width <= 64 &&
-        ((fundamental_type_is_signed(tokens.files.behavior, g) &&
-          static_cast<__int128>(x[1].integer) <= 0) ||
-         !x[1].integer || (x[1].integer & (x[1].integer - 1)) ||
-         x[1].integer > (static_cast<unsigned __int128>(1) << (width - 1))))
+    if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
+         static_cast<__int128>(x[1].integer) <= 0) ||
+        !x[1].integer || (x[1].integer & (x[1].integer - 1)) ||
+        x[1].integer > (static_cast<unsigned __int128>(1) << (width - 1)))
         return constness::not_constant;
     unsigned __int128 r = 0;
     if (!vfold_align_integer(which, x[0].integer, x[1].integer, width, &r))
         return constness::unknown;
-    if (!integer_kept_exactly(tokens.files.behavior, fundamental_of(call.type),
-                              r))
-        return constness::unknown;
     v = constant_value();
     v.kind = constant_value::Kind::integer;
     v.integer =
-        integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
+        evaluated_integer(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
 }
 
@@ -1770,7 +1762,7 @@ constness semantic_analysis::evaluate_bswap(constant_evaluation &state,
     }
     v = constant_value();
     v.kind = constant_value::Kind::integer;
-    v.integer = integer_wrap(tokens.files.behavior, f, swapped);
+    v.integer = evaluated_integer(tokens.files.behavior, f, swapped);
     return constness::constant;
 }
 
