@@ -33,6 +33,11 @@ namespace driver
 /* the files of a -c job; depfile NULL: no -MD */
 struct Files {
     const char *main_file, *output_file, *depfile, *depfile_target;
+    /* a precompiled header's job: the unit's whole command line (pch.cpp,
+       pch_delta): its include path, warnings and macros take the place of the
+       prefix's at the boundary */
+    int delta_argc;
+    char **delta_argv;
 };
 struct Environment {
     const char

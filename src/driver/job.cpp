@@ -272,12 +272,108 @@ static void job_pp_options_finish(driver::Job *job,
     }
 }
 
+static void job_init(driver::Job *job, port::JobRegion *br,
+                     const driver::Environment *env);
+
+static void job_defaults(driver::Job *job)
+{
+    /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
+	   unwind tables are SEH's, PLAN-win64.md WIN3) */
+    {
+        int hl = !job->darwin && !job->target_win64;
+
+        /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
+        job->no_seh =
+            job->target_win64 && job->cfi == 0 && job->unwind_tables != 1;
+        if (job->pie < 0) {
+            if (hl && !job->pic) {
+                job->pie = 2;
+            } else {
+                job->pie = 0;
+            }
+        }
+        if (job->cfi < 0)
+            job->cfi = hl && !job->freestanding;
+        /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
+        if (hl && driver::exceptions(job))
+            job->cfi = 1;
+    }
+}
+
 #ifdef __cplusplus
 struct CxxBoundary {
     driver::Job *job;
     const driver::Environment *env;
     pp::Context *p;
+    int delta_argc;
+    char **delta_argv;
 };
+
+/* the unit's own command line after a precompiled header's prefix: the job
+   it describes is parsed once more, checked against the PCH as at the start
+   of any use, and gives the include path, warnings and the macros the prefix
+   did not have (CplusplusDelta) */
+static int cxx_delta(void *context, CplusplusDelta *out)
+{
+    driver::CxxBoundary *b = static_cast<driver::CxxBoundary *>(context);
+    if (!b->delta_argc)
+        return 1;
+    static driver::Job job2; /* (a forked child's, once) */
+    port::JobRegion *br2 = port::job_region_pool_take(&driver::buffer_pool);
+    driver::Job *j = &job2;
+
+    driver::job_init(j, br2, b->env);
+    j->pch_cwd = b->env->cwd;
+    driver::searchpath_alloc(j, b->delta_argc, b->env);
+    if (driver::cmdline_parse(j, b->delta_argc, b->delta_argv) ||
+        driver::cmdline_check(j))
+        return 0;
+    driver::job_defaults(j);
+    driver::pch_implicit(j);
+    if (j->pch_path && driver::pch_use(j))
+        return 0;
+    driver::searchpath_build(j, b->env);
+    driver::job_pp_options_prepare(j, b->env);
+    out->search = &j->pp_options;
+    out->arguments = j->cxx_arguments;
+    out->argument_count = j->cxx_argument_count;
+    /* the macros of the unit's command line that the prefix's did not
+       have, whole lines in the order given */
+    static char defines[1 << 16];
+    size_t n = 0;
+    const char *t = j->command_line_defines.data;
+    const char *te = t;
+    if (t)
+        te = t + j->command_line_defines.length;
+    while (t < te) {
+        const char *e = static_cast<const char *>(
+            memchr(t, 0x0a, static_cast<size_t>(te - t)));
+        if (!e)
+            break;
+        size_t l = static_cast<size_t>(e + 1 - t);
+        const char *u = b->job->command_line_defines.data;
+        const char *ue = u;
+        bool known = false;
+        if (u)
+            ue = u + b->job->command_line_defines.length;
+        for (const char *x = u; x && x < ue && !known;) {
+            const char *y = static_cast<const char *>(
+                memchr(x, 0x0a, static_cast<size_t>(ue - x)));
+            if (!y)
+                break;
+            known = static_cast<size_t>(y + 1 - x) == l && !memcmp(x, t, l);
+            x = y + 1;
+        }
+        if (!known && n + l < sizeof defines) {
+            memcpy(defines + n, t, l);
+            n += l;
+        }
+        t = e + 1;
+    }
+    out->defines = defines;
+    out->defines_length = n;
+    return 1;
+}
 
 static void cxx_boundary_reached(void *context, const char **path)
 {
@@ -289,6 +385,8 @@ static void cxx_boundary_reached(void *context, const char **path)
                        .depfile_target = b->job->depfile_target};
 
     b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
+    b->delta_argc = f.delta_argc;
+    b->delta_argv = f.delta_argv;
     if (strcmp(f.main_file, b->job->main_file))
         pp::dependency_main_set(b->p, f.main_file);
     b->job->main_file = f.main_file;
@@ -339,6 +437,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     if (env->cxx_boundary && !job->debug) {
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
+        o.delta = driver::cxx_delta;
+        o.delta_context = &boundary;
     }
     if (cplusplus_compile(&o, p, co) || pp::error_count(p)) {
         return 1;
@@ -687,42 +787,48 @@ int job_run(int argc, char **argv, const driver::Environment *env)
     }
 }
 
+/* a job before its command line: the defaults the options start from */
+static void job_init(driver::Job *job, port::JobRegion *br,
+                     const driver::Environment *env)
+{
+    *job = driver::Job{
+        .errfd = env->errfd,
+        .predefines = {.region = &br[0]},
+        .command_line_defines = {.region = &br[1]},
+        .include_text = {.region = &br[2]},
+        .include_macros_text = {.region = &br[3]},
+#if defined(__x86_64__) && !defined(__APPLE__)
+        .target_x64 = 1,
+#endif
+        .ms_bitfields = -1,
+        .hosted = 1,
+        .raw_assembler = -1,
+        .march_has_lse = -1,
+        .mcpu_has_lse = -1,
+        .pie = -1,
+        .unwind_tables = -1,
+        .cfi = -1,
+        .x64_cpu = "x86-64",
+        .omit_frame_pointer = -1,
+        .unsigned_char = -1,
+        .trigraphs = -1,
+    /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
+#ifdef __APPLE__
+        .darwin = 1,
+#endif
+#if defined(__x86_64__) && !defined(__APPLE__)
+        .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
+#endif
+    };
+}
+
 static __attribute__((noinline)) int job_run_one(int argc, char **argv,
                                                  const driver::Environment *env)
 {
     port::JobRegion *br = driver::buffer_region =
         port::job_region_pool_take(&driver::buffer_pool);
-    driver::Job jobstore =
-                    {
-                        .errfd = env->errfd,
-                        .predefines = {.region = &br[0]},
-                        .command_line_defines = {.region = &br[1]},
-                        .include_text = {.region = &br[2]},
-                        .include_macros_text = {.region = &br[3]},
-#if defined(__x86_64__) && !defined(__APPLE__)
-                        .target_x64 = 1,
-#endif
-                        .ms_bitfields = -1,
-                        .hosted = 1,
-                        .raw_assembler = -1,
-                        .march_has_lse = -1,
-                        .mcpu_has_lse = -1,
-                        .pie = -1,
-                        .unwind_tables = -1,
-                        .cfi = -1,
-                        .x64_cpu = "x86-64",
-                        .omit_frame_pointer = -1,
-                        .unsigned_char = -1,
-                        .trigraphs = -1,
-    /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
-#ifdef __APPLE__
-                        .darwin = 1,
-#endif
-#if defined(__x86_64__) && !defined(__APPLE__)
-                        .gnu89_inline = -1, /* x86_64-linux-gnu (PLAN-x86.md) */
-#endif
-                    },
-                *job = &jobstore;
+    driver::Job jobstore, *job = &jobstore;
+    driver::job_init(job, br, env);
     jmp_buf jb;
     pp::Context *p;
     int r;
@@ -783,27 +889,8 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         }
     }
     driver::depfile_names(job);
-    /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
-	   unwind tables are SEH's, PLAN-win64.md WIN3) */
-    {
-        int hl = !job->darwin && !job->target_win64;
-
-        /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
-        job->no_seh =
-            job->target_win64 && job->cfi == 0 && job->unwind_tables != 1;
-        if (job->pie < 0) {
-            if (hl && !job->pic) {
-                job->pie = 2;
-            } else {
-                job->pie = 0;
-            }
-        }
-        if (job->cfi < 0)
-            job->cfi = hl && !job->freestanding;
-        /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
-        if (hl && driver::exceptions(job))
-            job->cfi = 1;
-    }
+    driver::job_defaults(job);
+    job->pch_cwd = env->cwd;
     driver::pch_implicit(job);
     if (job->pch_path && !job->pch_ignore && driver::pch_use(job)) {
         job->status = 1;
@@ -846,7 +933,8 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     if (job->syntax_only) {
         driver::job_compile(job, p, env);
         if (job->pch_build && !job->status)
-            job->status = driver::pch_write(job, p, env->cwd, job->output_file);
+            job->status = driver::pch_write(job, p, env->cwd, job->output_file,
+                                            argc, argv);
         if (job->pch_build && !job->status && job->depfile)
             job->status = driver::depfile_write(
                 p, env->cwd, job->depfile, job->depfile_target,

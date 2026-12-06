@@ -240,7 +240,8 @@ static int analyse_translation_unit(
     const cplusplus_compile_options *o, pp::Context *p, const cc::Options *co,
     const dump_request &request, token_stream &tokens,
     diagnostic_consumer &diagnostics, const char *prefix, bool prefix_lazy,
-    bool prefix_early, common::Buffer *out, cc::Context *&lowered)
+    bool prefix_early, common::Buffer *out, cc::Context *&lowered,
+    preprocessor_options &pp_options, diagnostic_options &settings)
 {
     syntax_tree tree;
     declared_names names;
@@ -273,6 +274,24 @@ static int analyse_translation_unit(
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
         if (o->boundary)
             o->boundary(o->boundary_context, &path);
+        if (o->delta) {
+            /* a precompiled header's use: the unit's include path and
+               warnings; the prefix's own messages stay with its build */
+            CplusplusDelta d = {};
+            if (!o->delta(o->delta_context, &d))
+                return 1;
+            pp_options.include_directories.clear();
+            compile_search_path(d.search, pp_options);
+            diagnostic_options changed;
+            for (auto argument : common::vspan(d.arguments, d.argument_count))
+                changed.parse(argument);
+            settings = changed;
+            diagnostics.messages.clear();
+            diagnostics.error_count = diagnostics.warning_count =
+                diagnostics.fatal_count = 0;
+            if (d.defines_length)
+                tokens.pp.define_after_prefix(d.defines, d.defines_length);
+        }
         if (!tokens.pp.enter_main(path)) {
             dprintf(o->errfd, "vcc: error: cannot read %s\n", path);
             return 1;
@@ -543,7 +562,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
             else
                 status = analyse_translation_unit(
                     o, p, co, request, tokens, diagnostics, prefix, prefix_lazy,
-                    prefix_early, out.get(), lowered);
+                    prefix_early, out.get(), lowered, options, settings);
         }
         if (lowered) {
             if (cc::ast_builder_emit(lowered))

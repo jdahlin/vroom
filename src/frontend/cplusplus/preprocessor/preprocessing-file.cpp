@@ -214,6 +214,15 @@ bool preprocessor::start(const char *path)
     return true;
 }
 
+void preprocessor::define_after_prefix(const char *text, size_t length)
+{
+    source_files::entry &file =
+        files.add_text("<command line>", text, length, false);
+    execute_definitions(file);
+    /* the main file's place on the stack, as start() leaves it */
+    inclusions.append({nullptr, -1, 0, 0, false, false, preprocessing_token()});
+}
+
 bool preprocessor::enter_main(const char *path)
 {
     main_file = files.open(path);

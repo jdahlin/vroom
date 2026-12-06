@@ -17,9 +17,9 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 
 | step | status |
 |---|---|
-| P0 experiments | not done |
+| P0 experiments | E1, E2, E3 done (below); E4-E10 not done |
 | P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
-| P2 worker by recipe | not started |
+| P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers, `-g`, `-S` not done |
 | P4 `-g` across boundary | not started |
 | P3 image | not started |
 | P5 | not started |
@@ -84,3 +84,50 @@ P2 needs the prefix worker (`src/server/cxx-prefix-worker.cpp`) keyed by the
 recipe hash with the TU's option deltas applied at the boundary; P3 depends on
 the P0 experiments E1-E3 first.  Memory numbers (peak RSS) are not measured
 yet; nothing so far changes them.
+
+## Numbers
+
+x86-64 Linux, 16 threads, shared and loaded; `perf stat -e instructions:u`.
+LLVMSupport's PCH (`cmake_pch.hxx`), flags of `lib/Support`.
+
+| what | instructions | CPU / wall | peak RSS |
+|---|---|---|---|
+| P1, empty TU, `-c -O3` standalone | 3.48 G | 0.35-0.51 s | 158 MB |
+| P1, APInt.cpp `-c -O3` | 3.97 G | 0.43-0.66 s | 167 MB |
+| P1, APInt.cpp `-fsyntax-only` | 3.54 G | 0.36-0.52 s | 156 MB |
+| 40 LLVMSupport TUs, P1 (6 vpp at a time) | ~160 G (est.) | 26.5 s CPU, 4.5-5.6 s wall | 6 x 160 MB = 1004 MB machine peak |
+| 40 TUs, P2 (one vccd, one worker, `-j 6`) | **32.5 G** | **7.1 s CPU, 1.6-2.5 s wall** | **336 MB** machine peak (worker + children) |
+
+P2 against P1: 3.7x less CPU, 3x less memory at the machine level; objects,
+diagnostics and depfiles byte-identical to the standalone run on the small
+cases of `bench/vccd-pch.py` (7 units: other -I, extra -D, -Wall, -Werror, a
+conflicting -D falling back to the standalone error).  All 40 units of the
+set went to the one worker (`compiled by a worker`).  The 40-TU run is not
+yet compared object by object with P1's (do: `bench/llvm/run.py --pch` vs
+vccd).
+
+## P0 results
+
+- **E1** (pointers that leave front-end memory, at the boundary of
+  LLVMSupport's prefix; a scan of the process's resident rw pages, 134 MB,
+  17.6 M words; patch not committed, `-fcxx-prefix=` and `VCC_E1=1`): from
+  `anon` (the stable arrays) into the binary's code/rodata 33 834 words
+  (string literals: `held_because`, `unknown_because`, ...), into the binary's
+  data 2, into libs 265, into the stack 1 064, into other anon memory 12 088
+  (different reservations, expected), into malloc's heap 86 666.  From the
+  malloc heap: into the binary 43, libs 6 041, stack 99 690 (the eight root
+  objects live on `compile()`'s stack; some are integers that look like
+  addresses), the heap itself 234 871.  Reading: the set that must be
+  rebound or relocated is small (about 34 k literal pointers, ~100 k stack
+  ones), **but** the front end's own data is spread over `malloc`, so the
+  image needs P3a (a heap of ours) as planned.  Linking vpp/vccd without PIE
+  (fixed binary address) would remove the 34 k literal pointers from the work.
+- **E2** (a fixed address free in every process): 0x200000000000 (1 GB,
+  `MAP_FIXED_NOREPLACE`) was free in 1000 of 1000 starts on this x86-64 host
+  (47-bit VA, ASLR on).  Not measured: ASan, arm64 39-bit.
+- **E3** (restoring ~120 MB: fork vs file mapping vs memcpy; C program, 60 %
+  of pages read, 10/30 % written): CPU per job, 1 at a time: fork 10/22 ms,
+  private file mapping 24/34 ms, memcpy 45/40 ms; 8 at a time: fork 10/23,
+  mapping 19/33, memcpy 49/52 ms.  A mapped image costs 20-35 ms against the
+  0.35-0.5 s the prefix costs now: viable.
+- E4-E10 not done.

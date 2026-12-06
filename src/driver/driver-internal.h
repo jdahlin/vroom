@@ -87,7 +87,8 @@ struct Job {
     int cxx_argument_count;
     char prefix_map_buffer[4096];
     /* precompiled headers (pch.cpp): -include-pch's file, the header it names, -emit-pch / -x HEADER */
-    const char *pch_path;
+    const char *pch_path,
+        *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     char pch_header
         [8192]; /* #include lines of the PCH's header and its parents */
     int pch_build, pch_no_validate, pch_ignore, pch_content, include_file_count;
@@ -235,7 +236,7 @@ VPRIV int cmdline_check(driver::Job *job);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
-                    const char *output);
+                    const char *output, int argc, char **argv);
 VPRIV int pch_use(Job *job);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);

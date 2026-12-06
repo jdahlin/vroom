@@ -67,8 +67,43 @@ static char *file_read(const char *path, size_t *length)
     return s;
 }
 
+/* the build's options a worker analyses the prefix with: not the files, the
+   output and dependency options, the PCH options (one `arg` line each) */
+static void pch_arguments(Buffer *b, int argc, char **argv)
+{
+    static const char *const with_value[] = {
+        "-o", "-MF",      "-MT",          "-MQ",
+        "-x", "-include", "-include-pch", "-imacros"};
+    char text[64];
+
+    snprintf(text, sizeof text, "arguments\n");
+    driver::buffer_append_string(b, text);
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        bool skip = false;
+
+        if (!strcmp(a, "-Xclang") && i + 1 < argc)
+            a = argv[++i];
+        for (const char *w : with_value)
+            if (!strcmp(a, w)) {
+                skip = true;
+                i++;
+                if (i < argc && !strcmp(argv[i], "-Xclang") && i + 1 < argc)
+                    i++;
+            }
+        if (skip || a[0] != '-' || !strcmp(a, "-c") || !strcmp(a, "-MD") ||
+            !strcmp(a, "-MMD") || !strcmp(a, "-emit-pch") ||
+            !strncmp(a, "-fpch-", 6) || !strcmp(a, "-fno-pch-timestamp") ||
+            !strcmp(a, "-Winvalid-pch") || strchr(a, 0x0a))
+            continue;
+        driver::buffer_append_string(b, "arg ");
+        driver::buffer_append_string(b, a);
+        driver::buffer_append_string(b, "\n");
+    }
+}
+
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
-                    const char *output)
+                    const char *output, int argc, char **argv)
 {
     static _Thread_local const char **names;
     static _Thread_local size_t cap;
@@ -89,11 +124,15 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, magic);
     pch_options_text(job, text, sizeof text);
     driver::buffer_append_string(&b, text);
-    if (job->pch_header
-            [0]) { /* chained: -include-pch of the parent while building */
-        snprintf(text, sizeof text, "parent %zu\n", strlen(job->pch_header));
+    /* the build's own -include files, after a chained parent's text: the
+       header the TU includes may be the main file's alone (CMake) */
+    size_t pre = strlen(job->pch_header) + job->include_text.length;
+    if (pre) {
+        snprintf(text, sizeof text, "parent %zu\n", pre);
         driver::buffer_append_string(&b, text);
         driver::buffer_append_string(&b, job->pch_header);
+        driver::buffer_append(&b, job->include_text.data,
+                              job->include_text.length);
     }
     driver::buffer_append_string(&b, "header ");
     driver::buffer_append_string(&b, real);
@@ -130,6 +169,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         driver::buffer_append_string(&b, path);
         driver::buffer_append_string(&b, "\n");
     }
+    pch_arguments(&b, argc, argv);
     driver::buffer_append_string(&b,
                                  "end\n"); /* a truncated file is not a PCH */
     return driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
@@ -140,16 +180,13 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
 VPRIV int pch_use(Job *job)
 {
     const char *path = job->pch_path;
-    char abs[4096];
+    char abs[4096], resolved[4096];
     if (!path)
         return 0;
-    if (!realpath(path, abs)) {
-        char cwd[2048];
-        if (path[0] != 0x2f && getcwd(cwd, sizeof cwd))
-            snprintf(abs, sizeof abs, "%s/%s", cwd, path);
-        else
-            snprintf(abs, sizeof abs, "%s", path);
-    }
+    /* relative to the job's directory (vccd's own is not the client's) */
+    path = driver::path_resolve(job->pch_cwd, path, resolved, sizeof resolved);
+    if (!realpath(path, abs))
+        snprintf(abs, sizeof abs, "%s", path);
     size_t length;
     char *s = file_read(path, &length);
     int fd = job->errfd;
@@ -357,6 +394,24 @@ VPRIV int pch_use(Job *job)
             status = 1;
         }
     }
+    if (!status && !strncmp(q, "arguments\n", 10)) {
+        q += 10;
+        while (!strncmp(q, "arg ", 4)) {
+            const char *e = strchr(q, 0x0a);
+            if (!e)
+                break;
+            q = e + 1;
+        }
+    }
+    if (!status && !strncmp(q, "arguments\n", 10)) {
+        q += 10;
+        while (!strncmp(q, "arg ", 4)) {
+            const char *e = strchr(q, 0x0a);
+            if (!e)
+                break;
+            q = e + 1;
+        }
+    }
     if (!status && strcmp(q, "end\n")) {
         dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
         free(s);
@@ -376,14 +431,20 @@ namespace driver
 {
 
 /* the file beside F (F.pch, then F.gch) that is a PCH, or nullptr */
-static bool pch_beside(const char *header, char *out, size_t cap)
+static bool pch_beside(const Job *job, const char *header, char *out,
+                       size_t cap)
 {
     static const char *const suffixes[] = {".pch", ".gch"};
     struct stat st;
 
     for (const char *suffix : suffixes) {
+        char full[4200], where[4200];
+
         snprintf(out, cap, "%s%s", header, suffix);
-        if (!stat(out, &st) && S_ISREG(st.st_mode))
+        snprintf(full, sizeof full, "%s", out);
+        if (!stat(driver::path_resolve(job->pch_cwd, full, where, sizeof where),
+                  &st) &&
+            S_ISREG(st.st_mode))
             return true;
     }
     return false;
@@ -398,13 +459,13 @@ VPRIV void pch_implicit(Job *job)
     if (job->pch_path || job->pch_ignore)
         return;
     for (int i = 1; i < job->include_file_count && i < 17; i++)
-        if (pch_beside(job->include_later[i - 1], file, sizeof file))
+        if (pch_beside(job, job->include_later[i - 1], file, sizeof file))
             dprintf(job->errfd,
                     "vcc: warning: precompiled header '%s' was ignored because "
                     "'-include %s' is not first '-include'\n",
                     file, job->include_later[i - 1]);
     if (!job->include_first ||
-        !pch_beside(job->include_first, file, sizeof file))
+        !pch_beside(job, job->include_first, file, sizeof file))
         return;
     int errfd = job->errfd;
     job->errfd = -1;

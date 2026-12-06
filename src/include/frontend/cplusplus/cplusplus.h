@@ -1121,6 +1121,8 @@ class preprocessor
     /* after start() with stop_before_main and the tokens' end: the main
        file; false if it cannot be read */
     bool enter_main(const char *path);
+    /* the definitions of text, run between the prefix and the main file */
+    void define_after_prefix(const char *text, size_t length);
     bool main_pending = false;
     /* __DATE__ and __TIME__ of now */
     void set_translation_time();

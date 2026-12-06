@@ -29,6 +29,7 @@
  */
 #include <array>
 #include "vccd-internal.h"
+#include "common/digest.h"
 #include "common/span.h"
 
 namespace vccd
@@ -232,6 +233,16 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             driver::client_umask = atoi(mask);
             if (!*files->depfile)
                 files->depfile = nullptr;
+            int delta = atoi(cxx_prefix_get(&s->message, &at));
+            static char *delta_argv[4096];
+
+            if (delta > 0 && delta < 4095) {
+                for (int i = 0; i < delta; i++)
+                    delta_argv[i] =
+                        const_cast<char *>(cxx_prefix_get(&s->message, &at));
+                files->delta_argc = delta;
+                files->delta_argv = delta_argv;
+            }
             return;
         }
         if (child < 0)
@@ -321,6 +332,11 @@ struct cxx_prefix_job {
     const char *main_file, *output_file, *dependency_file, *dependency_target;
     int main_index;
     char dependency_name[4096];
+    /* -include-pch (doc/PLAN-pch.md P2): the recipe, and whole command line
+       the child takes its include path, warnings and macros from */
+    const char *pch;
+    int argc;
+    char **argv;
 };
 
 static bool cxx_prefix_suffix(const char *s, const char *suffix)
@@ -342,7 +358,12 @@ static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
 
         if (!strncmp(a, "-fcxx-prefix=", 13))
             prefix = true;
-        else if (!strcmp(a, "-c"))
+        else if (!strcmp(a, "-include-pch") && i + 1 < argc) {
+            if (j->pch)
+                return false;
+            j->pch = argv[++i];
+            prefix = true;
+        } else if (!strcmp(a, "-c"))
             compile = true;
         else if (!strncmp(a, "-g", 2) || !strcmp(a, "-E") || !strcmp(a, "-S") ||
                  !strcmp(a, "-M") || !strcmp(a, "-MM") ||
@@ -393,6 +414,164 @@ static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
                  j->output_file);
         j->dependency_file = j->dependency_name;
     }
+    return true;
+}
+
+/* ---- a precompiled header's recipe (pch.cpp) -------------------------- */
+
+struct CxxPrefixRecipe {
+    char *text;
+    size_t length;
+    char hash[24];
+    char header[4096];
+    char *arguments[512];
+    int argument_count;
+    char *includes[16];
+    int include_count;
+};
+
+static bool cxx_prefix_recipe_read(const char *path, const char *cwd,
+                                   CxxPrefixRecipe *r)
+{
+    char full[4096];
+    struct stat st;
+
+    memset(r, 0, sizeof *r);
+    if (path[0] == '/')
+        snprintf(full, sizeof full, "%s", path);
+    else
+        snprintf(full, sizeof full, "%s/%s", cwd, path);
+    int fd = open(full, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0 || fstat(fd, &st) || st.st_size < 16 || st.st_size > (1 << 24)) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    r->length = static_cast<size_t>(st.st_size);
+    r->text = static_cast<char *>(malloc(r->length + 1));
+    if (!r->text || read(fd, r->text, r->length) != st.st_size) {
+        close(fd);
+        return false;
+    }
+    close(fd);
+    r->text[r->length] = 0;
+    snprintf(r->hash, sizeof r->hash, "%llx",
+             static_cast<unsigned long long>(
+                 common::digest_xxh3(r->text, r->length)));
+    char *q = r->text;
+    bool cplusplus = false, header = false;
+
+    if (strncmp(q, "VCCPCH 1\n", 9))
+        return false;
+    while (*q) {
+        char *e = strchr(q, 0x0a);
+
+        if (!e)
+            return false;
+        *e = 0;
+        if (!strncmp(q, "lang ", 5)) {
+            cplusplus = atoi(q + 5) != 0;
+        } else if (!strncmp(q, "header ", 7)) {
+            snprintf(r->header, sizeof r->header, "%s", q + 7);
+            header = true;
+        } else if (!strncmp(q, "arg ", 4)) {
+            if (r->argument_count >= 511)
+                return false;
+            r->arguments[r->argument_count++] = q + 4;
+        } else if (!strncmp(q, "parent ", 7) || !strncmp(q, "defines ", 8)) {
+            /* a block of N bytes after the line */
+            size_t n = strtoull(strchr(q, 0x20) + 1, nullptr, 10);
+            char *block = e + 1;
+
+            if (n > strlen(block))
+                return false;
+            if (q[0] == 'p') {
+                char *t = block;
+                char *end = block + n;
+
+                while (t < end) {
+                    char *f = static_cast<char *>(
+                        memchr(t, 0x0a, static_cast<size_t>(end - t)));
+
+                    if (!f)
+                        return false;
+                    *f = 0;
+                    if (strncmp(t, "#include \"", 10) || f[-1] != 0x22 ||
+                        r->include_count >= 16)
+                        return false;
+                    f[-1] = 0;
+                    r->includes[r->include_count++] = t + 10;
+                    t = f + 1;
+                }
+            }
+            q = block + n;
+            continue;
+        }
+        q = e + 1;
+    }
+    return cplusplus && header;
+}
+
+/* the line the worker analyses the prefix with: the recipe's options and
+   includes, the unit's own other than those a PCH's use changes (include
+   path, warnings, macros, -include of the recipe's own files, -include-pch)
+   and -fcxx-prefix= the recipe's header */
+static bool cxx_prefix_pch_line(int argc, char **argv, const CxxPrefixRecipe *r,
+                                int *argc2, char ***argv2)
+{
+    char **v = static_cast<char **>(calloc(
+        static_cast<size_t>(argc + r->argument_count + 2 * r->include_count) +
+            4,
+        sizeof *v));
+    int n = 0;
+
+    if (!v)
+        return false;
+    v[n++] = argv[0];
+    for (int i = 0; i < r->argument_count; i++)
+        v[n++] = r->arguments[i];
+    for (int i = 0; i < r->include_count; i++) {
+        v[n++] = const_cast<char *>("-include");
+        v[n++] = r->includes[i];
+    }
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        bool value = !strcmp(a, "-I") || !strcmp(a, "-isystem") ||
+                     !strcmp(a, "-iquote") || !strcmp(a, "-idirafter") ||
+                     !strcmp(a, "-D") || !strcmp(a, "-U") ||
+                     !strcmp(a, "-include-pch");
+
+        if (!strcmp(a, "-include") && i + 1 < argc) {
+            bool known = false;
+
+            for (int k = 0; k < r->include_count; k++)
+                known |= !strcmp(argv[i + 1], r->includes[k]);
+            if (!known) {
+                free(v);
+                return false; /* a file the prefix does not have: not ours */
+            }
+            i++;
+            continue;
+        }
+        if (value) {
+            i++;
+            continue;
+        }
+        if (!strncmp(a, "-I", 2) || !strncmp(a, "-isystem", 8) ||
+            !strncmp(a, "-iquote", 7) || !strncmp(a, "-idirafter", 10) ||
+            !strncmp(a, "-D", 2) || !strncmp(a, "-U", 2) ||
+            (a[0] == 0x2d && a[1] == 0x57) || !strcmp(a, "-pedantic") ||
+            !strcmp(a, "-pedantic-errors") || !strncmp(a, "-include-pch", 12))
+            continue;
+        v[n++] = argv[i];
+    }
+    static _Thread_local char prefix[4200];
+
+    snprintf(prefix, sizeof prefix, "-fcxx-prefix=%s", r->header);
+    v[n++] = prefix;
+    *argc2 = n;
+    *argv2 = v;
     return true;
 }
 
@@ -611,6 +790,14 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
     }
     cxx_prefix_put(m, selected_2);
     cxx_prefix_put(m, mask.data());
+    int delta_count = 0;
+    if (j->pch)
+        delta_count = j->argc;
+    snprintf(mask.data(), mask.size(), "%d", delta_count);
+    cxx_prefix_put(m, mask.data());
+    if (j->pch)
+        for (int i = 0; i < j->argc; i++)
+            cxx_prefix_put(m, j->argv[i]);
 
     int descriptors[3] = {outfd, errfd, reply[1]};
     char control[CMSG_SPACE(sizeof descriptors)] = {};
@@ -687,9 +874,22 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
                              const driver::Environment *env)
 {
     cxx_prefix_job j;
+    /* -Xclang X is X (CMake passes its PCH options so) */
+    char **unwrapped = static_cast<char **>(
+        calloc(static_cast<size_t>(argc) + 1, sizeof *unwrapped));
+    int kept = 0;
 
-    if (env->errfd < 0 || !cxx_prefix_job_read(argc, argv, &j))
+    if (!unwrapped)
         return -1;
+    for (int i = 0; i < argc; i++)
+        if (!i || strcmp(argv[i], "-Xclang") || i + 1 >= argc)
+            unwrapped[kept++] = argv[i];
+    argv = unwrapped;
+    argc = kept;
+    if (env->errfd < 0 || !cxx_prefix_job_read(argc, argv, &j)) {
+        free(unwrapped);
+        return -1;
+    }
     auto *key = static_cast<cxx_prefix_message *>(
         calloc(2, sizeof(cxx_prefix_message)));
 
@@ -697,8 +897,32 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
         return -1;
     cxx_prefix_message *start = key + 1;
     int result = -1;
+    CxxPrefixRecipe recipe = {};
+    char **line = argv;
+    int line_count = argc;
 
-    cxx_prefix_describe(argc, argv, env, &j, key, start);
+    if (j.pch) {
+        const char *cwd = env->cwd;
+        char here[4096];
+
+        if (!cwd && getcwd(here, sizeof here))
+            cwd = here;
+        if (!cwd || !cxx_prefix_recipe_read(j.pch, cwd, &recipe) ||
+            !cxx_prefix_pch_line(argc, argv, &recipe, &line_count, &line)) {
+            free(recipe.text);
+            free(key);
+            return -1;
+        }
+        j.argc = argc;
+        j.argv = argv;
+        j.main_index = 0;
+        for (int i = 1; i < line_count; i++)
+            if (line[i] == j.main_file)
+                j.main_index = i;
+    }
+    cxx_prefix_describe(line_count, line, env, &j, key, start);
+    if (j.pch)
+        cxx_prefix_put(key, recipe.hash);
     /* further tries with a new worker, after `stale` */
     for (int attempt = 0; attempt < 3 && !key->full && !start->full;
          attempt++) {
@@ -736,6 +960,11 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
     if (vccd::log_requests)
         fprintf(stderr, "vccd cxx-prefix: %s %s\n", j.main_file,
                 result ? "compiled without a worker" : "compiled by a worker");
+    if (j.pch) {
+        free(recipe.text);
+        free(line);
+    }
+    free(unwrapped);
     free(key);
     return result;
 }

@@ -13,6 +13,15 @@
 extern "C" {
 #endif
 
+struct CplusplusDelta {
+    const pp::Opts *search; /* the include path */
+    const char *defines;    /* #define / #undef lines to run */
+    size_t defines_length;
+    const char *const
+        *arguments; /* warning options (as cplusplus_compile_options) */
+    int argument_count;
+};
+
 struct cplusplus_compile_options {
     const char *path; /* the main file, as the command line names it */
     /* the directory relative paths are read from, or NULL: the process's */
@@ -41,6 +50,13 @@ struct cplusplus_compile_options {
        before the main file is opened; may change path.  Or NULL */
     void (*boundary)(void *context, const char **path);
     void *boundary_context;
+    /* with -fcxx-prefix= from a precompiled header (doc/PLAN-pch.md P2): called
+       after boundary, before the main file: what the translation unit's own
+       command line changes of the state the prefix was analysed in (clang's
+       rules for a PCH: the include path and warnings are the unit's, its
+       extra macros are defined after the PCH's).  Returns 0 on failure */
+    int (*delta)(void *context, struct CplusplusDelta *out);
+    void *delta_context;
     /* told of every path the preprocessor asks about (the process's view) */
     void (*probe)(void *context, const char *path);
     void *probe_context;
