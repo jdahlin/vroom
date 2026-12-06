@@ -6230,6 +6230,13 @@ class semantic_analysis
     bool function_pointer_type(qualified_type t) const;
     constness accessed_member(constant_evaluation &state, uint32_t node,
                               entity_index &member);
+    constness converted_member_class(entity_index target,
+                                     entity_index member_class) const;
+    constness complete_object_has_member(qualified_type t,
+                                         entity_index target) const;
+    constness member_class_place(const constant_evaluation &state,
+                                 uint32_t place, entity_index member,
+                                 uint32_t &out) const;
     constness evaluate_object(constant_evaluation &state, uint32_t node,
                               uint32_t &object);
     constness evaluate_read(constant_evaluation &state, uint32_t node,

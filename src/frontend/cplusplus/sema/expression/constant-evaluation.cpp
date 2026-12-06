@@ -2029,8 +2029,9 @@ bool semantic_analysis::function_pointer_type(qualified_type t) const
  */
 /* [expr.mptr.oper]/2, /3: the member E1.*E2 (E1->*E2) designates, of the
    class E1's object has: E2's value, a null one an undefined operation
-   ([expr.mptr.oper]/6); one of another class (a base's, [conv.mem]/2) is
-   not followed */
+   ([expr.mptr.oper]/6); one of a base or derived class ([conv.mem]/2,
+   [expr.static.cast]/12) is the member of that class's subobject
+   (member_class_place) */
 constness semantic_analysis::accessed_member(constant_evaluation &state,
                                              uint32_t node,
                                              entity_index &member)
@@ -2052,11 +2053,91 @@ constness semantic_analysis::accessed_member(constant_evaluation &state,
         return CONST_UNKNOWN;
     const struct type &object = type_table[pointer.operand.unqualified()];
     if (object.kind != type::Kind::class_type ||
-        entity_table[p.designator].enclosing != object.entity ||
         entity_table[p.designator].virtual_)
         return CONST_UNKNOWN;
     member = p.designator;
     return constness::constant;
+}
+
+/* [expr.static.cast]/12: a member pointer converted to one of class
+   target "points to the original member" when target is, or is a base or
+   derived class of, the member's class; otherwise the behavior is
+   undefined.  (A member of a base target has more than one subobject of
+   would need the conversion's path: not followed) */
+constness
+semantic_analysis::converted_member_class(entity_index target,
+                                          entity_index member_class) const
+{
+    if (!target || target == member_class)
+        return constness::constant;
+    uint32_t below = base_subobjects(target, member_class);
+    if (below > 1)
+        return CONST_UNKNOWN;
+    if (below || base_subobjects(member_class, target))
+        return constness::constant;
+    return CONST_NOT_CONSTANT_RULE;
+}
+
+/* [expr.mptr.oper]/4 of a complete object of type t (an element of an
+   array of t) whose value is not loaded: its class has the member of class
+   target, or a base that does */
+constness
+semantic_analysis::complete_object_has_member(qualified_type t,
+                                              entity_index target) const
+{
+    /* (an array's element: a complete object too) */
+    while (type_table[t.unqualified()].kind == type::Kind::array)
+        t = type_table[t.unqualified()].operand;
+    const struct type &whole = type_table[t.unqualified()];
+    if (whole.kind != type::Kind::class_type || !whole.entity)
+        return CONST_UNKNOWN;
+    if (whole.entity == target)
+        return constness::constant;
+    if (!base_subobjects(whole.entity, target))
+        return CONST_NOT_CONSTANT_RULE;
+    return CONST_UNKNOWN;
+}
+
+/* [expr.mptr.oper]/4: "If the dynamic type of E1 does not contain the
+   member to which E2 refers, the behavior is undefined": the subobject of
+   the member's class in the object at place, a base class subobject of it
+   or the most derived object it is part of */
+constness
+semantic_analysis::member_class_place(const constant_evaluation &state,
+                                      uint32_t place, entity_index member,
+                                      uint32_t &out) const
+{
+    entity_index target = entity_table[member].enclosing;
+    /* (a static object whose value is not loaded: its declared class) */
+    if (!(place & element_place) && state.objects[place].opaque &&
+        state.objects[place].entity) {
+        out = place;
+        return complete_object_has_member(
+            entity_table[state.objects[place].entity].type, target);
+    }
+    /* (a class with more than one subobject of the member's class: which
+       one is the conversions' path, not followed) */
+    auto unique = [&](uint32_t at) {
+        const constant_value &k = place_value(state, at);
+        return k.kind == constant_value::Kind::class_object &&
+               (k.designator == target ||
+                base_subobjects(k.designator, target) == 1);
+    };
+    if (unique(place) && subobject_of_class(state, place, target, out))
+        return constness::constant;
+    uint32_t whole = most_derived_place(state, place, true);
+    if (whole != place && unique(whole) &&
+        subobject_of_class(state, whole, target, out))
+        return constness::constant;
+    if (whole != place &&
+        place_value(state, whole).kind == constant_value::Kind::class_object &&
+        base_subobjects(place_value(state, whole).designator, target))
+        return CONST_UNKNOWN;
+    const constant_value &o = place_value(state, place);
+    if (o.kind == constant_value::Kind::class_object && o.designator &&
+        o.designator != target && !base_subobjects(o.designator, target))
+        return CONST_NOT_CONSTANT_RULE;
+    return CONST_UNKNOWN;
 }
 
 constness semantic_analysis::evaluate_object(constant_evaluation &state,
@@ -2093,6 +2174,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return c;
         if (entity_table[member].kind == entity::Kind::function)
             return CONST_UNKNOWN;
+        c = member_class_place(state, whole_object, member, whole_object);
+        if (c != constness::constant)
+            return c;
         state.evaluated_node = whole_tree;
         state.evaluated_object = whole_object;
         expression_meaning part;
@@ -5295,20 +5379,22 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v.kind = constant_value::Kind::member_pointer;
             return constness::constant;
         }
-        /* [conv.mem]/2, [expr.static.cast]/12: a pointer to a member
-           function of a base as one of the derived class (or back) points
-           to the same member; a null one stays null.  (A data member's
-           would need its subobject's path: not followed) */
+        /* [conv.mem]/2, [expr.static.cast]/12: a pointer to a member of a
+           base as one of the derived class (or back) points to the same
+           member; a null one stays null (member_class_place finds the
+           member's subobject when it is applied) */
         if (k == conversion_kind::member_pointer_to_derived ||
             k == conversion_kind::member_pointer_to_base) {
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value::Kind::member_pointer ||
-                (v.designator &&
-                 entity_table[v.designator].kind != entity::Kind::function))
+            if (v.kind != constant_value::Kind::member_pointer)
                 return CONST_UNKNOWN;
-            return constness::constant;
+            if (!v.designator)
+                return constness::constant;
+            return converted_member_class(
+                type_table[x.type.unqualified()].entity,
+                entity_table[v.designator].enclosing);
         }
         if (k == conversion_kind::member_pointer_qualification) {
             c = evaluate_node(state, x.a, v);
@@ -6501,6 +6587,35 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
            or one past the end designates no object */
         if (!self.count || (self.extent && self.offset >= self.extent))
             return CONST_NOT_CONSTANT;
+        if (semantics[callee].kind ==
+            semantic_node::Kind::member_pointer_access) {
+            /* (an element of a static array whose value is not loaded) */
+            if (self.base >= opaque_array_base &&
+                self.base < unknown_bound_base &&
+                self.base - opaque_array_base < state.objects.size()) {
+                const entity &array =
+                    entity_table[state.objects[self.base - opaque_array_base]
+                                     .entity];
+                c = complete_object_has_member(
+                    type_table[array.type.unqualified()].operand,
+                    entity_table[called].enclosing);
+                if (c != constness::constant)
+                    return c;
+            }
+            uint32_t place = 0;
+            c = pointed_place(state, self, place);
+            if (c != constness::constant)
+                return c;
+            c = member_class_place(state, place, called, place);
+            if (c != constness::constant)
+                return c;
+            self = constant_value();
+            self.kind = constant_value::Kind::pointer;
+            self.count = 1;
+            self.first = place;
+            if (!(place & element_place))
+                self.stamp = state.objects[place].serial;
+        }
     }
     entity_index function = called;
     /* [expr.const]/5.4 (C++20 allowed it): an invocation of a virtual
@@ -8277,7 +8392,11 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
     /* &C::m as written (the null member pointer value has no such tree:
        the initializer as written is lowered) */
     if (v.kind == constant_value::Kind::member_pointer) {
-        if (!v.designator)
+        /* (one converted to a base's or derived class's member pointer
+           holds the member's adjusted offset: the initializer as written
+           too) */
+        if (!v.designator || type_table[t.unqualified()].entity !=
+                                 entity_table[v.designator].enclosing)
             return 0;
         return expression_node(semantic_node::Kind::member_pointer, m, at,
                                v.designator.index());
