@@ -5905,6 +5905,10 @@ class semantic_analysis
                (its address is a constant), a read or a write is not a
                constant expression */
             bool outside = false;
+            /* ... the object a reference of unknown origin designates
+               ([expr.const]/5.12 after P2280R4), entity the reference: of
+               its referenced type, its dynamic type not known */
+            bool unknown_referent = false;
             /* ... a variable of static storage duration that is not
                usable in constant expressions ([expr.const]/4) */
             bool static_unusable = false;

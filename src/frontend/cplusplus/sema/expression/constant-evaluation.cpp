@@ -154,6 +154,11 @@ constexpr const char reinterpret_cast_[] =
     "allowed in a constant expression";
 constexpr const char pointer_to_temporary[] =
     "pointer to temporary is not a constant expression";
+constexpr const char *read_unknown_value =
+    "read of variable whose value is not known";
+constexpr const char *unknown_dynamic_type =
+    "virtual function called on object whose dynamic type is not "
+    "constant";
 constexpr const char read_inactive_union_member[] =
     "read of member of union with a different active member is not "
     "allowed in a constant expression";
@@ -2435,6 +2440,36 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             append_object(state, o);
             return constness::constant;
         }
+        /* [expr.const]/5.12 (P2280R4): a reference of a function parameter
+           (or an extern one with no definition) whose lifetime did not
+           begin within the evaluation designates an object of unknown
+           origin: named, its address taken, a member function called that
+           reads nothing; a read, a virtual call or typeid of it is not
+           constant (/5.8, [expr.const]/5.27) */
+        if (x.a && e.kind == entity::Kind::variable &&
+            tokens.files.behavior.has(
+                language_feature::unknown_references_in_constant_expressions) &&
+            (tk == type::Kind::lvalue_reference ||
+             tk == type::Kind::rvalue_reference) &&
+            ((e.automatic && entity_table[e.enclosing].parameter_scope) ||
+             (!e.automatic && !e.defined && !e.definition &&
+              !e.instantiation))) {
+            /* (one object per reference: named twice, the same) */
+            for (size_t i = 0; i < state.objects.size(); i++)
+                if (state.objects[i].unknown_referent &&
+                    state.objects[i].entity == x.entity_a()) {
+                    object = static_cast<uint32_t>(i);
+                    return constness::constant;
+                }
+            constant_evaluation::object o;
+            o.entity = x.entity_a();
+            o.opaque = true;
+            o.outside = true;
+            o.unknown_referent = true;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, o);
+            return constness::constant;
+        }
         return CONST_UNKNOWN;
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
@@ -2542,6 +2577,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                its address is no constant ([expr.const]/13) nor its value
                ([expr.const]/5.8) */
             const auto &w = state.objects[whole];
+            if (w.unknown_referent && state.reading)
+                return CONST_NOT_CONSTANT_NOTE(rule_note::read_unknown_value);
             if (w.outside && entity_table[w.entity].automatic)
                 return CONST_NOT_CONSTANT;
             /* [expr.const]/5.8: the read of a member of a static object
@@ -3767,6 +3804,9 @@ constness semantic_analysis::virtual_target(const constant_evaluation &state,
     if (c != constness::constant)
         return c;
     uint32_t top = most_derived_place(state, place, true);
+    if (!(top & element_place) && top < state.objects.size() &&
+        state.objects[top].unknown_referent)
+        return CONST_NOT_CONSTANT_NOTE(rule_note::unknown_dynamic_type);
     const constant_value &o = place_value(state, top);
     if (o.kind != constant_value::Kind::class_object || !o.designator)
         return CONST_UNKNOWN;
@@ -4657,6 +4697,16 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     if ((weak_address(state, p) || weak_address(state, q)) &&
         (pa != qa || !p.count || !q.count))
         return CONST_NOT_CONSTANT;
+    /* [expr.eq]/3 (P2280R4): the object a reference of unknown origin
+       designates may be any object: compared with another address, the
+       result is unspecified */
+    auto unknown_referent = [&](uint32_t place) {
+        return !(place & element_place) && place < state.objects.size() &&
+               state.objects[place].unknown_referent;
+    };
+    if (p.count && q.count && pa != qa &&
+        (unknown_referent(pa) || unknown_referent(qa)))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::compare_unrelated_pointers);
     if (p.count && q.count && pa != qa) {
         std::array<uint32_t, 2> places = {pa, qa};
         for (uint32_t place : places)
