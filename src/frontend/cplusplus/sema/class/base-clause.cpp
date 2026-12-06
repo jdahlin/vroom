@@ -182,7 +182,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         if (SyntaxElement dedup = dedup_pack_pattern(listed[i])) {
             owned_array<qualified_type> types;
             bool dependent = false;
-            VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+            VTRY(r, dedup_pack_types(dedup, types, dependent));
             if (dependent)
                 return not_supported_because(n, "temp.variadic",
                                              "a base-specifier pack expansion "
@@ -271,7 +271,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                 if (!b[k].is_token())
                     /* an attribute-specifier-seq */
                     return not_supported_because(
-                        specifier.index(), "class.derived",
+                        specifier, "class.derived",
                         "a base-specifier with a part before the name that is "
                         "no keyword (such as an attribute)");
                 switch (b[k].keyword()) {
@@ -289,7 +289,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                     break;
                 default:
                     return not_supported_because(
-                        specifier.index(), "class.derived",
+                        specifier, "class.derived",
                         "a base-specifier with a keyword other than an access "
                         "specifier or virtual");
                 }
@@ -302,7 +302,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
            known to be incomplete) */
         if (!bx.details().size && bx.kind != entity::Kind::class_type)
             return not_supported_because(
-                specifier.index(), "class.derived",
+                specifier, "class.derived",
                 "a base that names no class type and has no size");
         if (!bx.details().size)
             return ill_formed_at_token(id,

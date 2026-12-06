@@ -61,7 +61,7 @@ analysis_result semantic_analysis::statement(SyntaxElement s, uint32_t &built)
     if (!view)
         /* a node the grammar does not place in a statement */
         return not_supported_because(
-            s.index(), syntax_kind_subclause(SyntaxRef(s.index()).kind()),
+            s, syntax_kind_subclause(SyntaxRef(s.index()).kind()),
             "a node that is no statement");
     return view.visit(Overloaded{
         [&](GnuExtensionDeclaration x) {
@@ -575,7 +575,7 @@ SyntaxRef semantic_analysis::node_of(SyntaxElement c) const
 {
     if (c.is_token())
         return current_declaration;
-    return c.index();
+    return c;
 }
 
 /*

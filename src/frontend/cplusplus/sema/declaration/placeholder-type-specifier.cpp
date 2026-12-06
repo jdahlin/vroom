@@ -677,8 +677,7 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
         /* copy-list-initialization (std::initializer_list<U>), an
            expression-list or braced-init-list of other than one
            expression */
-        return ill_formed(init.index(),
-                          "auto from a list or several expressions",
+        return ill_formed(init, "auto from a list or several expressions",
                           "dcl.type.auto.deduct");
     }
     expression_meaning m;

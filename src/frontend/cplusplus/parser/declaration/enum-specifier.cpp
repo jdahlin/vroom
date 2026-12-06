@@ -43,7 +43,7 @@ void enum_key(parser &p, bool *scoped)
  * An identifier alone passes through.  *name is the identifier when there
  * is no nested-name-specifier.  Nothing when there is no identifier.
  */
-SyntaxRef enum_head_name(parser &p, uint32_t *name, bool *qualified)
+node_index enum_head_name(parser &p, uint32_t *name, bool *qualified)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
@@ -51,17 +51,17 @@ SyntaxRef enum_head_name(parser &p, uint32_t *name, bool *qualified)
     *qualified = false;
     scope_index scope = 0;
     bool known = false;
-    SyntaxRef qualifier = 0;
+    node_index qualifier;
     if (p.nested_name_specifier_follows(0)) {
         qualifier = p.nested_name_specifier(&scope, &known);
         if (p.failed())
-            return 0;
+            return {};
     }
     if (!p.at_identifier()) {
         if (qualifier)
             return p.expected("an identifier after the nested-name-specifier",
                               "dcl.enum");
-        return 0;
+        return {};
     }
     uint32_t identifier = p.tokens.identifier(p.position);
     p.add_token();
@@ -72,7 +72,7 @@ SyntaxRef enum_head_name(parser &p, uint32_t *name, bool *qualified)
                           "dcl.enum");
     if (!qualifier) {
         *name = identifier;
-        return 0;
+        return {};
     }
     *qualified = true;
     return p.finish_node(syntax_kind::enum_head_name, mark, first);
@@ -82,7 +82,7 @@ SyntaxRef enum_head_name(parser &p, uint32_t *name, bool *qualified)
  *     enum-base:
  *         : type-specifier-seq
  */
-SyntaxRef enum_base(parser &p)
+node_index enum_base(parser &p)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
@@ -91,7 +91,7 @@ SyntaxRef enum_base(parser &p)
     base.type_specifier_seq = true;
     p.decl_specifier_seq(base, true);
     if (p.failed())
-        return 0;
+        return {};
     if (!base.node &&
         (p.at_identifier() || p.at(preprocessing_op_or_punc::COLON_COLON)))
         /* a name the parser cannot classify (declared in a class, a
@@ -175,13 +175,13 @@ node_index parser::opaque_enum_declaration()
     enum_key(*this, &scoped);
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return {};
     token_index name_first = position;
     uint32_t name = 0;
     bool qualified = false;
     enum_head_name(*this, &name, &qualified);
     if (failed())
-        return 0;
+        return {};
     if (qualified && !explicit_declaration)
         return violates("an opaque-enum-declaration with a "
                         "nested-name-specifier only as an explicit "
@@ -191,7 +191,7 @@ node_index parser::opaque_enum_declaration()
     if (at(preprocessing_op_or_punc::COLON)) {
         enum_base(*this);
         if (failed())
-            return 0;
+            return {};
         base = true;
     }
     if (!scoped && !base)
@@ -234,19 +234,19 @@ node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
     enum_key(*this, &scoped);
     node_index attributes = attribute_specifier_seq();
     if (failed())
-        return 0;
+        return {};
     uint32_t name = 0;
     bool qualified = false;
     token_index name_first = position;
     enum_head_name(*this, &name, &qualified);
     if (failed())
-        return 0;
+        return {};
     bool has_name = position > name_first;
     bool base = false;
     if (at(preprocessing_op_or_punc::COLON)) {
         enum_base(*this);
         if (failed())
-            return 0;
+            return {};
         base = true;
     }
     /* [class.friend]/2 [impl.clang] as clang reads it: no type is defined in a
@@ -288,7 +288,7 @@ node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
     add_token(); /* { */
     enumerator_list(scoped, region);
     if (failed())
-        return 0;
+        return {};
     if (!accept(preprocessing_op_or_punc::RIGHT_BRACE))
         return expected("'}' to end the enumerator-list", "dcl.enum");
     return finish_node(syntax_kind::enum_specifier, mark, first);
@@ -325,14 +325,14 @@ node_index parser::enumerator_list(bool scoped, scope_index region)
         if (at_attribute_specifier()) {
             attribute_specifier_seq();
             if (failed())
-                return 0;
+                return {};
             finish_node(syntax_kind::enumerator, definition_mark,
                         definition_first);
         }
         if (accept(preprocessing_op_or_punc::EQUAL)) {
             constant_expression();
             if (failed())
-                return 0;
+                return {};
             finish_node(syntax_kind::enumerator_definition, definition_mark,
                         definition_first);
         }
@@ -381,7 +381,7 @@ node_index parser::using_enum_declaration()
     bool known = false;
     nested_name_specifier(&scope, &known);
     if (failed())
-        return 0;
+        return {};
     if (!at_identifier())
         return expected("an enum-name", "dcl.type.elab");
     add_token();

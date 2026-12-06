@@ -320,7 +320,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
     if (!nested)
         return false;
     nominated_scope ns;
-    analysis_result nr = nested_name_specifier(nested.index()).into(ns);
+    analysis_result nr = nested_name_specifier(nested).into(ns);
     if (nr != analysis_result::well_formed) {
         result = nr;
         return true;
@@ -405,7 +405,7 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!nested)
         return false;
     nominated_scope ns;
-    analysis_result nr = nested_name_specifier(nested.index()).into(ns);
+    analysis_result nr = nested_name_specifier(nested).into(ns);
     if (nr != analysis_result::well_formed) {
         result = nr;
         return true;
@@ -561,8 +561,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         if (member_partial_class)
             ns.entity = member_partial_class;
         else {
-            analysis_result nr =
-                nested_name_specifier(nested_part.index()).into(ns);
+            analysis_result nr = nested_name_specifier(nested_part).into(ns);
             if (nr != analysis_result::well_formed)
                 return nr;
         }
@@ -913,11 +912,11 @@ analysis_result semantic_analysis::substitute_specialization(
             s.declarator[1].is(syntax_kind::init_declarator) &&
             s.declarator[1][0].qualified_id() &&
             s.declarator[1][0].qualified_id().size() == 2)
-            id = s.declarator[1][0].qualified_id()[1].index();
+            id = s.declarator[1][0].qualified_id()[1];
     } else {
-        SyntaxRef head = s.definition[0].index();
+        SyntaxRef head = s.definition[0];
         auto written = class_head_name(head);
-        id = written.index();
+        id = written;
         /* a member class template's partial specialization defined outside
            its class (template<class T> template<class U> struct
            S<T>::X<U*>): the arguments are the last template-id's, S<T> being
@@ -925,7 +924,7 @@ analysis_result semantic_analysis::substitute_specialization(
         if (written.qualified_class_head_name() && written.size() == 2 &&
             written[0].is(syntax_kind::nested_name_specifier) &&
             written[1].is(syntax_kind::simple_template_id))
-            id = written[1].index();
+            id = written[1];
     }
     entity_index scope = entity_table.make(entity::Kind::block_scope, 0,
                                            entity_table[s.entity].enclosing);

@@ -499,7 +499,7 @@ analysis_result semantic_analysis::clang_ext_vector_attribute(SyntaxElement c,
         !tokens.files.behavior.has(extension::clang_ext_vector_type))
         return analysis_result::well_formed;
     is = true;
-    return clang_ext_vector_count(c.index(), c[2][1][1], g);
+    return clang_ext_vector_count(c, c[2][1][1], g);
 }
 
 /* abi_tag's argument: one ordinary string-literal of identifier
@@ -635,7 +635,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         if (!a.is_token()) {
             if (!count || !a[0].is_token())
                 return not_supported_because(
-                    a.index(), "ext.gnu",
+                    a, "ext.gnu",
                     "a GNU attribute that does not start with a name");
             name_token = a[0].token();
         }
@@ -645,7 +645,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             gnu_attribute_rule_of(spelling.data(), spelling.size());
         SyntaxRef at = n;
         if (!a.is_token())
-            at = a.index();
+            at = a;
         if (a.is_token() && ((spelling.size() == 13 &&
                               !memcmp(spelling.data(), "__attribute__", 13)) ||
                              (spelling.size() == 11 &&

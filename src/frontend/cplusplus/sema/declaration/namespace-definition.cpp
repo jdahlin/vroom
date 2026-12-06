@@ -314,7 +314,7 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
     token_index name = 0;
     for (auto c : n.elements()) {
         if (c.is(syntax_kind::nested_name_specifier)) {
-            qualifier = c.index();
+            qualifier = c;
             continue;
         }
         if (!c.is_token())
@@ -373,7 +373,7 @@ semantic_analysis::namespace_alias_definition(NamespaceAliasDefinition n)
             return not_supported_because(
                 n, "namespace.alias",
                 "a qualified namespace specifier of unexpected shape");
-        qualifier = named[0].index();
+        qualifier = named[0];
         name = named[1].token();
     } else if (named.is_token() && named.is_identifier()) {
         name = named.token();

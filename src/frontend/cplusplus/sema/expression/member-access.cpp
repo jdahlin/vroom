@@ -883,7 +883,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             SyntaxElement id = member_template_id(n);
             if (id.is(syntax_kind::simple_template_id,
                       syntax_kind::template_id))
-                return variable_template_id_of(id.index(), vt, m);
+                return variable_template_id_of(id, vt, m);
         }
         /* [temp.mem]/1: member function templates, called: the call
            deduces their arguments (member_template_call), with the
@@ -904,7 +904,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
                 owned_array<bool> expansion;
                 VTRY(w, written_arguments_of(id, member_template_written,
                                              expansion));
-                member_template_written_at = id.index();
+                member_template_written_at = id;
             }
             return analysis_result::well_formed;
         }

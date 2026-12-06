@@ -123,7 +123,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             continue;
         }
         if (c.is(syntax_kind::enum_base)) {
-            base = c.index();
+            base = c;
             continue;
         }
         if (c.is_token() && c.keyword() == standard_keyword::enum_)
@@ -144,7 +144,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             if (parts.size() == 2 &&
                 parts[0].is(syntax_kind::nested_name_specifier) &&
                 parts[1].is_identifier()) {
-                qualifier = parts[0].index();
+                qualifier = parts[0];
                 name = tokens.identifier(parts[1].token());
                 name_at = parts[1].token();
                 continue;

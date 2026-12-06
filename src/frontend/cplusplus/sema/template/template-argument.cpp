@@ -2254,7 +2254,7 @@ analysis_result semantic_analysis::template_template_argument(
                 return not_supported_because(
                     at, "temp.arg.template",
                     "a template template argument with this type specifier");
-            qualifier = c[0].index();
+            qualifier = c[0];
             name = c[1];
         }
     } else if (name.is(syntax_kind::qualified_id)) {
@@ -2263,7 +2263,7 @@ analysis_result semantic_analysis::template_template_argument(
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument with an unhandled qualified-id");
-        qualifier = c[0].index();
+        qualifier = c[0];
         if (name.size() == 2) {
             name = c[1];
         } else if (name.size() == 3 && c[1].is(standard_keyword::template_)) {

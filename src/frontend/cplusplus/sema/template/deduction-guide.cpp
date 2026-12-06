@@ -25,10 +25,10 @@ static guide_parts guide_parts_of(SyntaxRef guide)
     for (uint32_t i = 0; i < guide.size(); i++) {
         SyntaxElement c = guide[i];
         if (c.is(syntax_kind::parameters_and_qualifiers)) {
-            p.parameters = c.index();
+            p.parameters = c;
             p.name = guide[i - 1].token();
         } else if (c.is(syntax_kind::simple_template_id)) {
-            p.id = c.index();
+            p.id = c;
         }
     }
     return p;
@@ -268,7 +268,7 @@ void semantic_analysis::bind_guide_member_types(SyntaxRef definition,
                 continue;
             size_t u = unsupported.size();
             specified ds;
-            if (decl_specifier_seq(m[0].index(), ds, false) ==
+            if (decl_specifier_seq(m[0], ds, false) ==
                     analysis_result::well_formed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
@@ -312,7 +312,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     if (mem.is(syntax_kind::template_declaration) &&
         decl.is(syntax_kind::member_declaration) && head_constraint(mem))
         return analysis_result::unsupported;
-    uint32_t at = leading_gnu_attributes(decl.index());
+    uint32_t at = leading_gnu_attributes(decl);
     bool is_explicit = false, is_conditional = false;
     if (at < decl.size() && decl[at].is(syntax_kind::decl_specifier_seq)) {
         for (token_index t = decl[at].first_token(); t < decl[at].end_token();
@@ -367,7 +367,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     function_ref = RefQualifier::none;
     function_parameters.clear();
     bind_guide_member_types(c.definition, scope);
-    VTRY(typed, function(ctor.parameters().index(), type));
+    VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
@@ -379,12 +379,12 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     function_template record =
         new_template(class_name, outer, c.declaration, index, first,
                      static_cast<uint32_t>(parameters.size()));
-    record.declarator = ctor.parameters().index();
+    record.declarator = ctor.parameters();
     record.guide_of = ct;
     record.implicit_guide = true;
     record.explicit_guide = is_explicit;
     record.explicit_conditional = is_conditional;
-    record.guide_constructor = mem.index();
+    record.guide_constructor = mem;
     record.guide_of_template =
         mem.is(syntax_kind::template_declaration) || abbreviated;
     entity_table[record.entity].type = type;

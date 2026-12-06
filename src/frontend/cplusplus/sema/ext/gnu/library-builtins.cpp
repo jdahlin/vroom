@@ -2026,7 +2026,7 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     if (kind == 1)
         index_expansions = index_packs;
     if (n[2].is(syntax_kind::initializer_list)) {
-        VTRY_SET(r, list_clauses(n[2].index(), clauses, index_expansions));
+        VTRY_SET(r, list_clauses(n[2], clauses, index_expansions));
     } else {
         clauses.append(n[2]);
     }
@@ -2236,7 +2236,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
     int kind = complex_builtin_kind(s, len);
     owned_array<SyntaxElement> clauses;
     if (n[2].is(syntax_kind::initializer_list)) {
-        VTRY(r, list_clauses(n[2].index(), clauses));
+        VTRY(r, list_clauses(n[2], clauses));
     } else {
         clauses.append(n[2]);
     }

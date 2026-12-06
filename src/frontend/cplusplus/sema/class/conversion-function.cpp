@@ -64,7 +64,7 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
     auto t = id[1];
     SyntaxRef seq = t;
     if (t.is(syntax_kind::conversion_type_id))
-        seq = t[0].index();
+        seq = t[0];
     specified s;
     VTRY(r, decl_specifier_seq(seq, s, false));
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
@@ -215,7 +215,7 @@ analysis_result semantic_analysis::qualified_conversion_type(
     SyntaxElement q = DeclaratorParts::of_declaration(declaration).qualifier();
     if (r == analysis_result::well_formed || !q)
         return r;
-    VTRY_VALUE(ns, nested_name_specifier(q.index()));
+    VTRY_VALUE(ns, nested_name_specifier(q));
     if (!is_class_entity(ns.entity))
         return r;
     unsupported.resize(unsupported_before);
@@ -229,7 +229,7 @@ SyntaxRef semantic_analysis::conversion_function_id_of(SyntaxRef n) const
     SyntaxElement id = DeclaratorParts::of_declaration(n).unqualified();
     if (!id.is(syntax_kind::conversion_function_id))
         return 0;
-    return id.index();
+    return id;
 }
 
 entity_index semantic_analysis::own_conversion_functions(entity_index c) const

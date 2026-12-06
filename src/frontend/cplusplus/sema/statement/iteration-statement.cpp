@@ -328,7 +328,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
            range deduces an array of the common element type */
         owned_array<SyntaxElement> clauses;
         owned_array<uint32_t> packs;
-        VTRY_SET(r, list_clauses(initializer.index(), clauses, packs));
+        VTRY_SET(r, list_clauses(initializer, clauses, packs));
         if (r != analysis_result::well_formed)
             return r;
         /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
@@ -393,15 +393,15 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         targ.type = elem;
         entity_index ilist_class = 0;
         require_complete_class++;
-        r = instantiate_class(initializer.index(), ct, &targ, 1, ilist_class);
+        r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
         require_complete_class--;
         if (r != analysis_result::well_formed || !ilist_class)
             return r;
         qualified_type ilist_type = entity_table[ilist_class].type;
         initialized_value ilist_val;
         clause_packs = &packs;
-        r = class_list_initialization(initializer.index(), clauses, ilist_type,
-                                      false, ilist_val);
+        r = class_list_initialization(initializer, clauses, ilist_type, false,
+                                      ilist_val);
         clause_packs = saved_packs;
         if (r != analysis_result::well_formed)
             return r;

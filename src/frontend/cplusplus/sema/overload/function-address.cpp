@@ -573,7 +573,7 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
     /* [namespace.memdef]/3: a friend declaration is not found by an
        unqualified lookup, and an address names no argument for ADL */
     if (!qualified && function_templates[found].friend_declaration)
-        return not_supported_because(id.index(), "namespace.memdef",
+        return not_supported_because(id, "namespace.memdef",
                                      "the address of a friend function "
                                      "template by unqualified template-id");
     handled = true;
@@ -585,20 +585,20 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
     for (template_ref g : group)
         if (entity_table[function_templates[g].entity].nonstatic_member)
             return not_supported_because(
-                id.index(), "over.over",
+                id, "over.over",
                 "the address of a template-id whose overloads include a "
                 "non-static member");
     owned_array<overload_candidate> candidates;
     owned_array<uint32_t> first;
     owned_array<template_argument> all;
     if (written_at) {
-        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
-                                            first, all, written, written_at,
+        VTRY_SET(parts, template_candidates(id, group, {}, candidates, first,
+                                            all, written, written_at,
                                             none_value, expansion, ft));
     } else {
-        VTRY_SET(parts, template_candidates(id.index(), group, {}, candidates,
-                                            first, all, none_value, 0,
-                                            specified, none_value, ft));
+        VTRY_SET(parts,
+                 template_candidates(id, group, {}, candidates, first, all,
+                                     none_value, 0, specified, none_value, ft));
     }
     if (candidates.empty())
         return ill_formed_at_token(at,
@@ -608,13 +608,13 @@ analysis_result semantic_analysis::template_id_for_target(SyntaxElement e,
                                    "over.over");
     if (candidates.size() > 1)
         return not_supported_because(
-            id.index(), "temp.func.order",
+            id, "temp.func.order",
             "a template-id address matching several function templates");
     template_ref g = candidates[0].template_index;
     uint32_t begin = first[0];
     uint32_t count = static_cast<uint32_t>(all.size()) - begin;
     entity_index chosen = 0;
-    VTRY_SET(parts, instantiate(id.index(), function_templates[g].entity,
+    VTRY_SET(parts, instantiate(id, function_templates[g].entity,
                                 all.data() + begin, count, chosen));
     overload_target_token = at;
     overload_target_choice = chosen;
@@ -784,7 +784,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
        the initialization's rules, of the function chosen */
     SyntaxRef at = current_declaration;
     if (without_parentheses(e).is_node())
-        at = without_parentheses(e).index();
+        at = without_parentheses(e);
     set_selection how = set_selection::none;
     entity_index chosen = 0;
     template_ref template_index;

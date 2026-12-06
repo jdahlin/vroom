@@ -453,11 +453,11 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 n, "temp.spec",
                 "a qualified class-head-name without a nested-name-specifier");
         if (qualified.identifier()) {
-            head_qualifier = qualified.nested_name_specifier().index();
+            head_qualifier = qualified.nested_name_specifier();
             head_name = qualified.identifier().token();
         } else if (class_instantiating && name_syntax.size() == 2 &&
                    name_syntax[1].is(syntax_kind::simple_template_id)) {
-            head_qualifier = qualified.nested_name_specifier().index();
+            head_qualifier = qualified.nested_name_specifier();
             head_name = name_syntax[1][0].token();
         } else {
             return not_supported_because(
@@ -2608,7 +2608,7 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
         node[lead + 1].is(preprocessing_op_or_punc::SEMICOLON) &&
         first.size() == 1 &&
         first[0].is(syntax_kind::elaborated_type_specifier))
-        sole_elaborated = first[0].index();
+        sole_elaborated = first[0];
     analysis_result r = analysis_result::well_formed;
     {
         scoped_value virtual_(virtual_allowed, true);
@@ -3019,8 +3019,7 @@ analysis_result semantic_analysis::member_declarator(
             }
             if (i > 1)
                 return not_supported_because(
-                    d.index(), "class.mem",
-                    "a member-declarator with too many parts");
+                    d, "class.mem", "a member-declarator with too many parts");
         }
         /* declarator brace-or-equal-initializer: [class.mem]/10 "A
            brace-or-equal-initializer shall appear only in the declaration
@@ -3030,7 +3029,7 @@ analysis_result semantic_analysis::member_declarator(
         if (d.size() != 2 || !d[1].is(syntax_kind::brace_or_equal_initializer,
                                       syntax_kind::braced_init_list))
             return not_supported_because(
-                d.index(), "class.mem",
+                d, "class.mem",
                 "a member-declarator with an unhandled initializer or suffix");
         last_declared = 0;
         /* [class.mem]/8 Example 1: `virtual T f = 0;` with T a function
@@ -3057,7 +3056,7 @@ analysis_result semantic_analysis::member_declarator(
         if (!e || entity_table[e].kind != entity::Kind::variable)
             /* a pure-specifier ([class.abstract]) */
             return not_supported_because(
-                d.index(), "class.abstract",
+                d, "class.abstract",
                 "an initializer on a member declaration that declares no "
                 "variable");
         if (entity_table[c].union_) {
@@ -3073,7 +3072,7 @@ analysis_result semantic_analysis::member_declarator(
             }
         }
         entity_table.set(entity_table[e], &entity_details::default_initializer,
-                         d[1].index());
+                         SyntaxRef(d[1]));
         return analysis_result::well_formed;
     }
     if (!s.has_type && declares_special_member(c, d))
@@ -4269,8 +4268,7 @@ analysis_result semantic_analysis::member_redeclaration(
                     .node);
             owned_array<SyntaxRef> unnamed;
             if (its && !own.is_token() && !its.is_token() &&
-                same_constraint_tokens(own.index(), its.index(), unnamed,
-                                       unnamed)) {
+                same_constraint_tokens(own, its, unnamed, unnamed)) {
                 o = f;
                 matched = true;
                 break;
@@ -4339,7 +4337,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         template_ref ct = class_template_for_deduction(named);
         if (ct && !function_templates[ct].is_alias && !init.is_token()) {
             entity_index deduced_c = 0;
-            analysis_result cr = deduced_class(init.index(), ct, deduced_c);
+            analysis_result cr = deduced_class(init, ct, deduced_c);
             if (cr != analysis_result::well_formed)
                 return cr;
             if (deduced_c) {

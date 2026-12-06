@@ -1443,8 +1443,7 @@ semantic_analysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         if (c.is(syntax_kind::initializer_list,
                  syntax_kind::designated_initializer_list,
                  syntax_kind::gnu_initializer_list)) {
-            VTRY(r,
-                 gather_clauses(list, c.index(), clauses, packs, designated));
+            VTRY(r, gather_clauses(list, c, clauses, packs, designated));
             continue;
         }
         if (c.is(syntax_kind::designated_initializer_clause)) {
@@ -2495,7 +2494,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
             continue;
         SyntaxRef at = list;
         if (!clauses[i].is_token())
-            at = clauses[i].index();
+            at = clauses[i];
         expression_meaning value = before[i];
         VTRY_SET(r, operand_value(at, value));
         bool narrows = false;
@@ -3201,7 +3200,7 @@ analysis_result semantic_analysis::aggregate_element(
     SyntaxElement clause = clauses[next];
     SyntaxRef at = list;
     if (!clause.is_token())
-        at = clause.index();
+        at = clause;
     /* [temp.variadic]/7: the clause of a pack expansion is its pattern for
        one element */
     bool has_pack = clause_packs && next < clause_packs->size() &&

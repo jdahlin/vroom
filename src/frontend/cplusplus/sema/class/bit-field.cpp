@@ -47,11 +47,11 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
         d[k + 2].is(syntax_kind::brace_or_equal_initializer,
                     syntax_kind::braced_init_list) &&
         tokens.files.behavior.edition >= standard_edition::cplusplus_20) {
-        default_init = d[k + 2].index();
+        default_init = d[k + 2];
     } else if (k + 2 != d.size() || !d[k].is(preprocessing_op_or_punc::COLON)) {
         /* attributes, a brace-or-equal-initializer */
         return not_supported_because(
-            d.index(), "class.bit",
+            d, "class.bit",
             "a bit-field declarator with attributes, an initializer or another "
             "form than name : width");
     }

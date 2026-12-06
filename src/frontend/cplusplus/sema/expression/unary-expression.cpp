@@ -682,7 +682,7 @@ analysis_result semantic_analysis::unary(SyntaxRef n, expression_meaning &m)
         scoped_value operand(member_pointer_operand, {});
         if (o == preprocessing_op_or_punc::AMPERSAND &&
             n[1].is(syntax_kind::qualified_id))
-            member_pointer_operand = n[1].index();
+            member_pointer_operand = n[1];
         /* [ext:clang_atomic] &a of an atomic object a: its address */
         atomic_object_operand = o == preprocessing_op_or_punc::AMPERSAND;
         r = expression(n[1], m);

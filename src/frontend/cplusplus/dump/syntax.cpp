@@ -360,7 +360,7 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
     if (r.has(dump_output::expression_claims))
         dump_expression_claims(tree, tokens, tree.root, 0, false, out);
     if (r.has(dump_output::declarator_claims))
-        declarator_claims(tree, tokens, p, out).write(tree.root);
+        declarator_claims(tree, tokens, p, out).write(SyntaxRef(tree.root));
     if (r.has(dump_output::declarations)) {
         /* translation-unit: declaration-seq_opt; per declaration, whether
            it has an erroneous node, and whether a declaration in it was

@@ -21,7 +21,7 @@ static bool conversion_has_placeholder(SyntaxRef id)
         return false;
     SyntaxRef seq = id[1];
     if (seq.is(syntax_kind::conversion_type_id))
-        seq = seq[0].index();
+        seq = seq[0];
     for (auto child : seq.elements())
         if (child.is(standard_keyword::auto_) ||
             child.is(syntax_kind::placeholder_type_specifier))

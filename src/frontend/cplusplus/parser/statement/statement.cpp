@@ -36,13 +36,13 @@ namespace
 /* attribute-specifier-seq_opt and the alternative parse() parses: a
    statement node when there are attributes */
 template <class Alternative>
-SyntaxRef with_attributes(parser &p, Alternative parse)
+node_index with_attributes(parser &p, Alternative parse)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
-    SyntaxRef attributes = p.attribute_specifier_seq();
+    node_index attributes = p.attribute_specifier_seq();
     if (p.failed())
-        return 0;
+        return {};
     /* [ext.gnu] clang takes GCC's attributes before a declaration, a label,
        an expression statement, a null statement or a loop (code_align);
        before another statement with substatements the attribute does not
@@ -55,9 +55,9 @@ SyntaxRef with_attributes(parser &p, Alternative parse)
         return p.violates("GCC's attributes only before a declaration, a "
                           "label, a loop, or an expression or null statement",
                           "ext.gnu", first);
-    SyntaxRef n = parse();
+    node_index n = parse();
     if (p.failed())
-        return 0;
+        return {};
     if (!attributes)
         return n;
     return p.finish_node(syntax_kind::statement, mark, first);
@@ -147,7 +147,7 @@ node_index parser::statement_alternative()
     nesting_level level(*this);
     if (!nesting_within_limit("a statement nested no deeper than this "
                               "implementation's limit"))
-        return 0;
+        return {};
     unsigned after = attribute_specifier_seq_end(0);
     standard_keyword k = keyword_of(peek(after));
     if ((at_identifier(after) &&
@@ -233,7 +233,7 @@ node_index parser::statement()
     if (nesting_limit_exceeded) {
         /* [implimits]: the declaration's diagnostic (simple-declaration.cpp) */
         failure = failed_with;
-        return 0;
+        return {};
     }
     report_fallback(first, failed_with);
     bool ended = false;
@@ -414,12 +414,12 @@ node_index parser::condition(preprocessing_op_or_punc closing)
             token_index first = position;
             attribute_specifier_seq();
             if (failed())
-                return 0;
+                return {};
             decl_specifier_facts specifiers;
             token_index specifiers_first = position;
             decl_specifier_seq(specifiers, false);
             if (failed())
-                return 0;
+                return {};
             if (!specifiers.node)
                 return expected("a decl-specifier-seq", "stmt.pre");
             /* [stmt.pre]/8: "In the decl-specifier-seq of a condition,
@@ -434,7 +434,7 @@ node_index parser::condition(preprocessing_op_or_punc closing)
             declarator_facts facts;
             declarator(declarator_form::concrete, facts);
             if (failed())
-                return 0;
+                return {};
             if (facts.name && !facts.qualified_id)
                 names.declare(facts.name, name_kind::other);
             if (at(preprocessing_op_or_punc::EQUAL)) {
@@ -443,15 +443,15 @@ node_index parser::condition(preprocessing_op_or_punc closing)
                 add_token();
                 initializer_clause();
                 if (failed())
-                    return 0;
+                    return {};
                 finish_node(syntax_kind::brace_or_equal_initializer,
                             initializer_mark, initializer_first);
             } else if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
                 if (list_initialization_missing())
-                    return 0;
+                    return {};
                 braced_init_list();
                 if (failed())
-                    return 0;
+                    return {};
             } else {
                 return expected("a brace-or-equal-initializer", "stmt.pre");
             }
@@ -462,7 +462,7 @@ node_index parser::condition(preprocessing_op_or_punc closing)
         [&]() -> node_index {
             node_index n = expression();
             if (failed())
-                return 0;
+                return {};
             if (!at(closing))
                 return expected(what, "stmt.pre");
             return n;

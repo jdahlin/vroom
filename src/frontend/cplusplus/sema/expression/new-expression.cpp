@@ -48,7 +48,7 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
         if (d.is(syntax_kind::noptr_new_declarator)) {
             auto bounds = d;
             if (bounds.size() != 3)
-                return not_supported_because(d.index(), "expr.new",
+                return not_supported_because(d, "expr.new",
                                              "an array new-declarator without "
                                              "exactly one bracketed bound");
             bound = d[1];
@@ -62,7 +62,7 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
         if (!declarator.size() || declarator.size() > 2 ||
             !declarator[0].is(syntax_kind::ptr_operator))
             return not_supported_because(
-                d.index(), "expr.new",
+                d, "expr.new",
                 "a new-declarator that does not start with a ptr-operator");
         declarator_meaning ignored;
         r = pointer_operator(declarator[0], type, ignored);
@@ -368,7 +368,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
             entity_index deduced_c{};
-            VTRY(dr, deduced_class(init.index(), ct, deduced_c));
+            VTRY(dr, deduced_class(init, ct, deduced_c));
             if (deduced_c)
                 type = add_cv(entity_table[deduced_c].type, type.cv());
         }
@@ -627,7 +627,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     if (placement) {
         if (placement.size() != 3)
             return not_supported_because(
-                placement.index(), "expr.new",
+                placement, "expr.new",
                 "a new-placement without a parenthesized expression list");
         VTRY_SET(r,
                  expression_list_meanings(placement[1], placement_arguments));

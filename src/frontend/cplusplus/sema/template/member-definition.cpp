@@ -24,10 +24,10 @@ semantic_analysis::out_of_class_member(SyntaxRef definition,
     if (!nested)
         return 0;
     if (nested.size() == 2 && nested[0].is(syntax_kind::simple_template_id))
-        return nested[0].index();
+        return nested[0];
     if (nested.size() == 4 && nested[0].is_identifier() &&
         nested[2].is(syntax_kind::simple_template_id))
-        return nested[2].index();
+        return nested[2];
     return 0;
 }
 
@@ -43,7 +43,7 @@ SyntaxRef semantic_analysis::out_of_class_member_class_function(
         !(nested[2].is(syntax_kind::simple_template_id) ||
           nested[2].is_identifier()))
         return 0;
-    return nested[0].index();
+    return nested[0];
 }
 
 /* the simple-template-id of the declarator-id S<A...>::m of a
@@ -96,7 +96,7 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
         nested[2].is(syntax_kind::simple_template_id)) {
         if (name)
             name.value() = q[1].token();
-        return nested[2].index();
+        return nested[2];
     }
     /* ([temp.static]/1: a static data member of a member class of a class
        template, X<T>::Y::m: the class template's id) */
@@ -104,7 +104,7 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
         nested[2].is_identifier()) {
         if (name)
             name.value() = q[1].token();
-        return nested[0].index();
+        return nested[0];
     }
     /* ([temp.expl.spec]/1: an explicit specialization names the
        specialization by any class name, an alias's too: C::m) */
@@ -116,8 +116,8 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
         name.value() = q[1].token();
     /* (an identifier has no node of its own: the nested-name-specifier) */
     if (named)
-        return nested.index();
-    return nested[0].index();
+        return nested;
+    return nested[0];
 }
 
 /* a function-definition's declarator-id N::f (behind ptr-operators): the
@@ -164,7 +164,7 @@ semantic_analysis::out_of_class_nested(SyntaxRef definition,
         name.value() = member[0].token();
     else if (name)
         name.value() = member.token();
-    return nested.index();
+    return nested;
 }
 
 namespace
@@ -533,8 +533,7 @@ analysis_result semantic_analysis::member_definition_of_template(
     SyntaxRef id = 0;
     token_index class_member_name = 0;
     if (enum_nested) {
-        id = SyntaxElement(enum_nested)[SyntaxElement(enum_nested).size() - 2]
-                 .index();
+        id = SyntaxElement(enum_nested)[SyntaxElement(enum_nested).size() - 2];
     } else if (class_member) {
         id = out_of_class_class_member(class_member, class_member_name,
                                        static_cast<bool>(inner));
@@ -859,7 +858,7 @@ analysis_result semantic_analysis::member_definition_of_template(
                 if (member.is_token() ||
                     !member.is(syntax_kind::member_declaration))
                     continue;
-                SyntaxRef c = sole_decl_specifier(member.index());
+                SyntaxRef c = sole_decl_specifier(member);
                 if (!c || !c.is(syntax_kind::class_specifier))
                     continue;
                 auto ch = c.class_specifier().class_head();
@@ -930,7 +929,7 @@ analysis_result semantic_analysis::member_definition_of_template(
                     n, "temp.mem",
                     "a member class template not declared exactly once as a "
                     "template");
-            declared = member.index();
+            declared = member;
         }
         owned_array<SyntaxRef> mine_parameters, class_parameters;
         if (!declared || !template_head_list(inner[0], mine_parameters) ||

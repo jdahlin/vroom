@@ -1022,7 +1022,7 @@ bool semantic_analysis::pack_base_aggregate(const function_template &record,
     for (SyntaxElement member : specifier.member_specification().elements())
         if (member.is(syntax_kind::member_declaration,
                       syntax_kind::simple_declaration)) {
-            uint32_t at = leading_gnu_attributes(member.index());
+            uint32_t at = leading_gnu_attributes(member);
             if (at + 1 < member.size() &&
                 member[at].is(syntax_kind::decl_specifier_seq) &&
                 !DeclaratorParts(member[at + 1]).parameters())
@@ -1109,7 +1109,7 @@ bool semantic_analysis::aggregate_deduction(
         if (!member.is(syntax_kind::member_declaration,
                        syntax_kind::simple_declaration))
             continue;
-        uint32_t at = leading_gnu_attributes(member.index());
+        uint32_t at = leading_gnu_attributes(member);
         if (at + 1 >= member.size() ||
             !member[at].is(syntax_kind::decl_specifier_seq))
             continue;
@@ -1480,7 +1480,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 SyntaxElement inner = mem.template_declaration().declaration();
                 if (inner.is(syntax_kind::function_definition,
                              syntax_kind::member_declaration)) {
-                    uint32_t at = leading_gnu_attributes(inner.index());
+                    uint32_t at = leading_gnu_attributes(inner);
                     if (at < inner.size() &&
                         inner[at].is(syntax_kind::decl_specifier_seq))
                         at++;
@@ -1497,7 +1497,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             if (!mem.is(syntax_kind::function_definition,
                         syntax_kind::member_declaration))
                 continue;
-            uint32_t at = leading_gnu_attributes(mem.index());
+            uint32_t at = leading_gnu_attributes(mem);
             if (at < mem.size() && mem[at].is(syntax_kind::decl_specifier_seq))
                 at++;
             if (at >= mem.size())
@@ -1519,7 +1519,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             analysis_result fr = analysis_result::well_formed;
             {
                 diagnostics_suppressed_if hush(diagnostics, true);
-                fr = function(ctor.parameters().index(), ctor_type);
+                fr = function(ctor.parameters(), ctor_type);
             }
             unsupported.resize(unsup_before);
             current_scope = saved_scope;
@@ -2537,7 +2537,7 @@ analysis_result semantic_analysis::member_callee(
         id.is(syntax_kind::template_id)) {
         owned_array<bool> expansion;
         VTRY(r, written_arguments_of(id, written, expansion));
-        written_at = id.index();
+        written_at = id;
     }
     return analysis_result::well_formed;
 }
@@ -2559,12 +2559,12 @@ semantic_analysis::written_arguments_of(SyntaxElement id,
         if (id[i].is(preprocessing_op_or_punc::ELLIPSIS)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
-                    id.index(), "temp.variadic",
+                    id, "temp.variadic",
                     "a misplaced ellipsis in explicit template arguments");
             expansion.back() = true;
         } else if (id[i].is(syntax_kind::template_argument_list)) {
             if (!expansion_list(id[i], written, expansion))
-                return not_supported_because(id.index(), "temp.variadic",
+                return not_supported_because(id, "temp.variadic",
                                              "an unhandled pack expansion in "
                                              "explicit template arguments");
         } else {
@@ -2579,7 +2579,7 @@ semantic_analysis::written_arguments_of(SyntaxElement id,
             written[w][1].is(preprocessing_op_or_punc::ELLIPSIS)) {
             if (expansion[w])
                 return not_supported_because(
-                    id.index(), "temp.variadic",
+                    id, "temp.variadic",
                     "a doubly expanded explicit template argument");
             expansion[w] = true;
         }
@@ -2657,7 +2657,7 @@ analysis_result semantic_analysis::template_callee_parts(
         /* [class.mfct.non-static]/3: C::f(args) names a non-static member
            function, called on (*this) (or an error outside one) */
         return not_supported_because(
-            id.index(), "class.mfct.non-static",
+            id, "class.mfct.non-static",
             "a qualified call of a non-static member function template");
     if (!function_template) {
         /* [temp.names]/2 (P0846R0, C++20): an unqualified name that lookup
@@ -2674,7 +2674,7 @@ analysis_result semantic_analysis::template_callee_parts(
                 overloaded_written.append(a);
             for (bool x3 : expansion)
                 overloaded_written_expansion.append(x3);
-            overloaded_written_at = id.index();
+            overloaded_written_at = id;
             adl_template_found = true;
             return analysis_result::well_formed;
         }
@@ -2687,7 +2687,7 @@ analysis_result semantic_analysis::template_callee_parts(
         /* a template-id of no function template analysis knows: what it
            was before */
         if (!written.empty() || !qualified) {
-            analysis_result refused = not_supported(id.index(), "temp.names");
+            analysis_result refused = not_supported(id, "temp.names");
             template_name_detail(name, x, x.entity);
             return refused;
         }
@@ -2728,7 +2728,7 @@ analysis_result semantic_analysis::template_callee_parts(
                 overloaded_written.append(a);
             for (bool x3 : expansion)
                 overloaded_written_expansion.append(x3);
-            overloaded_written_at = id.index();
+            overloaded_written_at = id;
             return analysis_result::well_formed;
         }
         /* [basic.lookup.argdep]/4: argument-dependent lookup may add
@@ -2743,7 +2743,7 @@ analysis_result semantic_analysis::template_callee_parts(
                 overloaded_written.append(a);
             for (bool x3 : expansion)
                 overloaded_written_expansion.append(x3);
-            overloaded_written_at = id.index();
+            overloaded_written_at = id;
         }
     }
     return explicit_function_arguments(id, function_template, written,
@@ -2778,7 +2778,7 @@ analysis_result semantic_analysis::explicit_function_arguments(
                 end--;
             if (!expansion_count(first, end, times))
                 return not_supported_because(
-                    id.index(), "temp.variadic",
+                    id, "temp.variadic",
                     "an explicit argument pack expansion of undetermined "
                     "length");
         }
@@ -2787,14 +2787,14 @@ analysis_result semantic_analysis::explicit_function_arguments(
                 ft, static_cast<uint32_t>(specified.size()));
             if (position == UINT32_MAX)
                 return not_supported_because(
-                    id.index(), "temp.arg.explicit",
+                    id, "temp.arg.explicit",
                     "an explicit template argument with no matching parameter");
             template_argument x2;
             analysis_result r = analysis_result::well_formed;
             {
                 expansion_scope scope2(*this, expansion[w], k, true);
-                r = template_argument_for(id.index(), ft, position, a,
-                                          specified.data(), x2);
+                r = template_argument_for(id, ft, position, a, specified.data(),
+                                          x2);
             }
             if (r != analysis_result::well_formed)
                 return r;
@@ -3682,7 +3682,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                 /* an argument that is one token is reported at the call */
                 SyntaxRef at = n;
                 if (a.is_node())
-                    at = a.index();
+                    at = a;
                 if (r == analysis_result::well_formed)
                     r = initialize_with(at, e, parameter, InitForm::copy)
                             .into(value);

@@ -2134,7 +2134,7 @@ analysis_result semantic_analysis::ctor_initializer(
                     item_expands[item_expands.size() - 1] = true;
                 } else if (!one.is(preprocessing_op_or_punc::COMMA)) {
                     return not_supported_because(
-                        list.index(), "class.base.init",
+                        list, "class.base.init",
                         "a mem-initializer-list element that is no "
                         "mem-initializer, ellipsis or comma");
                 }
@@ -4745,7 +4745,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                                      "without a compound-statement body");
     if (init && entity_table[last_declared].special !=
                     entity::SpecialMember::constructor)
-        return ill_formed(init.index(),
+        return ill_formed(init,
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
                           "class.base.init");

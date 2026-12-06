@@ -633,7 +633,7 @@ void semantic_analysis::analyse_declarations(const node_index *first,
 {
     /* each declaration records its own result (analysed_declaration) */
     for (auto &entry : common::vspan(first, count))
-        (void)declaration(entry);
+        (void)declaration(SyntaxRef(entry));
 }
 
 void semantic_analysis::note_late_undeclared_call(

@@ -1520,8 +1520,7 @@ analysis_result semantic_analysis::friend_function_body(
     specified s;
     placeholder_allowed = true;
     analysis_result r = with_value(friend_allowed, true, [&] {
-        return decl_specifier_seq(definition.decl_specifier_seq().index(), s,
-                                  false);
+        return decl_specifier_seq(definition.decl_specifier_seq(), s, false);
     });
     qualified_type type = s.type;
     declarator_meaning m;

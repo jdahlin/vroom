@@ -110,7 +110,7 @@ class declarator_claims
         if (node.is(syntax_kind::lambda_expression))
             return true;
         for (auto c : node.elements()) {
-            if (!c.is_token() && has_lambda(c.index()))
+            if (!c.is_token() && has_lambda(c))
                 return true;
         }
         return false;
@@ -250,7 +250,7 @@ class declarator_claims
             auto child = c;
             switch (child.kind()) {
             case syntax_kind::decltype_specifier:
-                if (has_lambda(c.index()))
+                if (has_lambda(c))
                     return false;
                 verbatim(child.first_token(), child.end_token(), type.get());
                 named = true;
@@ -272,7 +272,7 @@ class declarator_claims
                 /* [class.name]/1, [dcl.enum]/1: the specifier defines a type
                    and its name, which is how the claim says the type; an
                    unnamed one has no way to be said again */
-                if (!name_of_defined_type(c.index(), type))
+                if (!name_of_defined_type(c, type))
                     return false;
                 named = true;
                 break;
@@ -324,7 +324,7 @@ class declarator_claims
         SyntaxRef head = specifier;
         auto s = specifier;
         if (s.size() && is_kind(s[0], syntax_kind::enum_head))
-            head = s[0].index();
+            head = s[0];
         auto h = head;
         for (uint32_t i = 0; i < h.size(); i++) {
             SyntaxElement c = head[i];
@@ -509,7 +509,7 @@ class declarator_claims
             i++;
         if (i == node.size() ||
             !is_kind(c[i], syntax_kind::decl_specifier_seq) ||
-            !specified_type(c[i].index(), type, s))
+            !specified_type(c[i], type, s))
             return false;
         i++;
         if (i < node.size() &&
@@ -578,7 +578,7 @@ class declarator_claims
             d.id_end = declarator.token() + 1;
             return true;
         }
-        SyntaxRef n = declarator.index();
+        SyntaxRef n = declarator;
         auto node = n;
         switch (node.kind()) {
         case syntax_kind::qualified_id:
@@ -590,7 +590,7 @@ class declarator_claims
         case syntax_kind::ptr_abstract_declarator:
             /* ptr-operator ptr-declarator */
             if (!node.size() || !is_kind(node[0], syntax_kind::ptr_operator) ||
-                !apply_ptr_operator(node[0].index(), type, d))
+                !apply_ptr_operator(node[0], type, d))
                 return false;
             if (node.size() == 1)
                 return true;
@@ -609,8 +609,7 @@ class declarator_claims
                 !s.placeholder)
                 return false;
             auto trailing = node[1];
-            if (trailing.size() != 2 ||
-                !type_of_type_id(node[1][1].index(), type))
+            if (trailing.size() != 2 || !type_of_type_id(node[1][1], type))
                 return false;
             s.placeholder = false;
             return declared_type(node[0], type, s, d);
@@ -680,7 +679,7 @@ class declarator_claims
         for (size_t k = suffixes.size(); k-- > 0;) {
             const suffix &x = suffixes[k];
             if (x.function) {
-                if (!apply_function(node[x.child].index(), type, d))
+                if (!apply_function(node[x.child], type, d))
                     return false;
             } else if (x.has_bound) {
                 apply_array(node[x.child], type, d);
@@ -705,7 +704,7 @@ class declarator_claims
             return false;
         specifiers s;
         declared d;
-        if (!specified_type(node[0].index(), type, s))
+        if (!specified_type(node[0], type, s))
             return false;
         if (node.size() > 1 && !declared_type(node[1], type, s, d))
             return false;
@@ -756,7 +755,7 @@ class declarator_claims
                 return true;
             for (uint32_t i = 0; i < s.size(); i++)
                 if (!n[i].is_token())
-                    work.append(n[i].index());
+                    work.append(n[i]);
         }
         return false;
     }
@@ -818,7 +817,7 @@ class declarator_claims
         if (i == node.size() ||
             !is_kind(node[i], syntax_kind::decl_specifier_seq))
             return;
-        SyntaxRef seq = node[i].index();
+        SyntaxRef seq = node[i];
         for (i++; i < node.size(); i++) {
             SyntaxElement c = node[i];
             if (is_kind(c, syntax_kind::function_body) ||
@@ -866,7 +865,7 @@ class declarator_claims
             specifiers s;
             declared d;
             if (!id.size() || child[0].is_token() ||
-                !specified_type(child[0].index(), type, s))
+                !specified_type(child[0], type, s))
                 return;
             if (id.size() > 1 && !declared_type(child[1], type, s, d))
                 return;
@@ -913,8 +912,7 @@ class declarator_claims
         }
         for (auto c : s.elements()) {
             if (!c.is_token())
-                declarations(c.index(), anchor,
-                             s.is(syntax_kind::declaration_seq));
+                declarations(c, anchor, s.is(syntax_kind::declaration_seq));
         }
     }
 };

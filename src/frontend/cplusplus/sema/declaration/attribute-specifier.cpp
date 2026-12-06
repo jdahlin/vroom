@@ -461,7 +461,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
         work.resize(work.size() - 1);
         SyntaxElement e = p.e;
         AttributeUse use;
-        use.at = e.index();
+        use.at = e;
         /* [dcl.align]/1: "An alignment-specifier may be applied to a
            variable or to a class data member" (and to a class, [dcl.align]/1
            of C++23 by CWG2354; not to an enumeration) */
@@ -568,8 +568,7 @@ analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c,
     /* aligned, visibility: the enumeration's layout or symbols */
     if (flags)
         return not_supported_because(
-            c.index(), "dcl.enum",
-            "a layout or symbol attribute of an enumeration");
+            c, "dcl.enum", "a layout or symbol attribute of an enumeration");
     return analysis_result::well_formed;
 }
 

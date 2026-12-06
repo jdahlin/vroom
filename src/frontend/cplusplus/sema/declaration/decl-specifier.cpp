@@ -202,10 +202,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     alignment = true;
         if (alignment)
             return not_supported_because(
-                c.index(), "dcl.align",
+                c, "dcl.align",
                 "an alignment specifier among these specifiers");
         return not_supported_because(
-            c.index(), syntax_kind_subclause(SyntaxRef(c.index()).kind()),
+            c, syntax_kind_subclause(SyntaxRef(c.index()).kind()),
             "a specifier that names no analysed type");
     }
     for (uint32_t i = 0; i < seq.size(); i++) {
@@ -334,7 +334,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                   tokens[t + 1].op_or_punc ==
                                       preprocessing_op_or_punc::ELLIPSIS))
                                 return not_supported_because(
-                                    c[0].index(), "temp.variadic",
+                                    c[0], "temp.variadic",
                                     "a template parameter pack named in a "
                                     "type-constraint and not expanded");
                         }
@@ -382,8 +382,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 continue;
             } else
                 return not_supported_because(
-                    c.index(),
-                    syntax_kind_subclause(SyntaxRef(c.index()).kind()),
+                    c, syntax_kind_subclause(SyntaxRef(c.index()).kind()),
                     "an unexpected node in a decl-specifier-seq");
             if (r != analysis_result::well_formed)
                 return r;

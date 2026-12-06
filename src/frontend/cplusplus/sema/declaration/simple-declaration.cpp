@@ -726,7 +726,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                 declarators = true;
         }
         if (!declarators)
-            sole_elaborated = specifiers[0].index();
+            sole_elaborated = specifiers[0];
     }
     placeholder_allowed = true;
     /* (a declaration nested in an initializer has its own) */
@@ -781,7 +781,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                    specifiers[0][0].is(syntax_kind::nested_name_specifier) &&
                    specifiers[0][1].is_identifier()) {
             nominated_scope ns;
-            if (nested_name_specifier(specifiers[0][0].index()).into(ns) ==
+            if (nested_name_specifier(specifiers[0][0]).into(ns) ==
                 analysis_result::well_formed) {
                 uint32_t nm = tokens.identifier(specifiers[0][1].token());
                 entity_index held = 0;
@@ -814,8 +814,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                    lambda-expression evaluated) */
                 closure_reuse = entity_index{
                     declaration[spec_at + 1].index().index() | 0x80000000u};
-                r = deduced_class(declaration[spec_at + 1][1].index(), ct,
-                                  deduced_c);
+                r = deduced_class(declaration[spec_at + 1][1], ct, deduced_c);
                 if (r == analysis_result::well_formed && deduced_c) {
                     s.type = entity_table[deduced_c].type;
                     s.has_type = true;
@@ -967,7 +966,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                        syntax_kind::brace_or_equal_initializer)) {
             entity_index deduced_c = 0;
             closure_reuse = entity_index{item.index().index() | 0x80000000u};
-            r = deduced_class(item[1].index(), deduced_template, deduced_c);
+            r = deduced_class(item[1], deduced_template, deduced_c);
             if (r == analysis_result::ill_formed)
                 return r;
             if (r == analysis_result::well_formed && deduced_c) {
@@ -1237,7 +1236,7 @@ analysis_result semantic_analysis::init_declarator(SyntaxRef declaration,
     if (item.is(syntax_kind::init_declarator, syntax_kind::member_declarator)) {
         if (item.size() != 2 || item[1].is(syntax_kind::requires_clause))
             return not_supported_because(
-                item.index(), "dcl.decl",
+                item, "dcl.decl",
                 "an init-declarator with a requires-clause or extra parts");
         d = item[0];
         init = item[1];

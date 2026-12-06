@@ -288,7 +288,7 @@ analysis_result semantic_analysis::lambda_introducer(LambdaIntroducer n,
                     !c[static_cast<uint32_t>(at + 1)].is(
                         preprocessing_op_or_punc::ELLIPSIS))
                     return not_supported_because(
-                        c.index(), "temp.variadic",
+                        c, "temp.variadic",
                         "a capture pack expansion that is not identifier...");
                 VTRY(packed,
                      pack_capture(n, l, c[static_cast<uint32_t>(at)].token(),

@@ -149,7 +149,7 @@ analysis_result semantic_analysis::type_constraint_satisfied(SyntaxElement q,
                                      "a type-constraint of an unhandled form");
     entity_index named = 0;
     if (name_at) {
-        VTRY_VALUE(ns, nested_name_specifier(q[0].index()));
+        VTRY_VALUE(ns, nested_name_specifier(q[0]));
         if (!ns.entity)
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");

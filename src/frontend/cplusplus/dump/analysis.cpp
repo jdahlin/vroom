@@ -101,9 +101,9 @@ bool dump_analysis_selftest(common::Buffer *out)
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
-        e.add_declaration(x, node_index(11));
-        e.add_declaration(n, node_index(5));
-        e.add_declaration(x, node_index(12));
+        e.add_declaration(x, SyntaxRef(node_index(11)));
+        e.add_declaration(n, SyntaxRef(node_index(5)));
+        e.add_declaration(x, SyntaxRef(node_index(12)));
         uint32_t first = e[x].first_declaration;
         ok &= analysis_check(
             out,

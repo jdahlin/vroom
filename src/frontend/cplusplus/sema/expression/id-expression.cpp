@@ -760,7 +760,7 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
     entity_index held = 0;
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (template_ref vt = variable_template_of(x.unknown_entity))
-            return variable_template_id_of(id.index(), vt, m);
+            return variable_template_id_of(id, vt, m);
         if (member_function_template_of(x.unknown_entity))
             held = x.unknown_entity;
     } else if (x.entity && !x.ambiguous &&
@@ -886,9 +886,8 @@ analysis_result semantic_analysis::member_template_specialization(
             template_argument a;
             {
                 expansion_scope each(*this, expansion[i], k, true);
-                VTRY_SET(r, template_argument_for(id.index(), ft, position,
-                                                  written[i], specified.data(),
-                                                  a));
+                VTRY_SET(r, template_argument_for(id, ft, position, written[i],
+                                                  specified.data(), a));
             }
             if (depends_on_template_parameter(a.type) || a.template_entity ||
                 a.kind == template_argument::kind_t::pack)
@@ -1048,7 +1047,7 @@ analysis_result semantic_analysis::qualified_conversion_function(
                           "a class",
                           "class.conv.fct");
     qualified_type target;
-    VTRY(r, conversion_type(conversion.index(), target));
+    VTRY(r, conversion_type(conversion, target));
     require_complete(c);
     owned_array<entity_index> functions, templates;
     if (!visible_conversion_functions(c, functions, templates) ||

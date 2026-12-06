@@ -242,13 +242,13 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     if (partial && head[1][1].is(syntax_kind::simple_template_id)) {
         if (name)
             name.value() = head[1][1].first_token();
-        return head[1][0][0].index();
+        return head[1][0][0];
     }
     if (!head[1][1].is_identifier())
         return 0;
     if (name)
         name.value() = head[1][1].token();
-    return head[1][0][0].index();
+    return head[1][0][0];
 }
 
 /* [dcl.enum]'s enum-head-name with a nested-name-specifier, the last of
@@ -272,7 +272,7 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
             return 0;
         if (name)
             name.value() = part[1].token();
-        return nested.index();
+        return nested;
     }
     return 0;
 }
@@ -1362,7 +1362,7 @@ SyntaxRef semantic_analysis::sole_decl_specifier(SyntaxRef declaration) const
     auto seq = declaration[0];
     if (seq.size() != 1 || seq[0].is_token())
         return 0;
-    return seq[0].index();
+    return seq[0];
 }
 
 bool semantic_analysis::depends_on_parameter_from(qualified_type t,
@@ -1966,7 +1966,7 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                 if (SyntaxElement dedup = dedup_pack_pattern(a)) {
                     owned_array<qualified_type> types;
                     bool dependent = false;
-                    VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+                    VTRY(r, dedup_pack_types(dedup, types, dependent));
                     if (dependent) {
                         if (pack >= count || arguments.size() < pack)
                             return not_supported_because(

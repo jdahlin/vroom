@@ -107,14 +107,14 @@ template_ref semantic_analysis::forwarded_class_template(template_ref alias)
     SyntaxRef id = 0;
     for (uint32_t i = 0; i < declaration.size(); i++)
         if (declaration[i].is(syntax_kind::defining_type_id))
-            id = declaration[i].index();
+            id = declaration[i];
     if (!id || id.size() != 1 || id[0].is_token())
         return 0;
-    SyntaxRef specifiers = id[0].index();
+    SyntaxRef specifiers = id[0];
     if (specifiers.size() != 1 ||
         !specifiers[0].is(syntax_kind::simple_template_id))
         return 0;
-    SyntaxRef target = specifiers[0].index();
+    SyntaxRef target = specifiers[0];
     if (target.size() < 3 || target[0].is(syntax_kind::nested_name_specifier))
         return 0;
     owned_array<SyntaxElement> written;

@@ -1035,7 +1035,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
             if (c.is_node() &&
                 !c.is(syntax_kind::function_body,
                       syntax_kind::function_try_block) &&
-                !parsed_completely(c.index()))
+                !parsed_completely(c))
                 return false;
         return true;
     };
@@ -1056,7 +1056,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
             last.size() && last.back().is_node()) {
             for (auto c : last.elements())
                 if (c.is_node() && c.index() != last.back().index() &&
-                    !parsed_completely(c.index()))
+                    !parsed_completely(c))
                     heads_parsed = false;
             last = last.back();
         }
@@ -1260,7 +1260,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
         for (SyntaxRef x = declaration;
              x.is(syntax_kind::template_declaration) && x.size() >= 2 &&
              x[0].is(syntax_kind::template_head) && !x[x.size() - 1].is_token();
-             x = x[x.size() - 1].index())
+             x = x[x.size() - 1])
             start = x[0].end_token();
         for (token_index t = start; t < declaration.end_token(); t++) {
             const token &tok = tokens[t];
@@ -1377,7 +1377,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
         auto t = inner2;
         if (!t.size() || inner2[t.size() - 1].is_token())
             break;
-        inner2 = inner2[t.size() - 1].index();
+        inner2 = inner2[t.size() - 1];
         if ((inner2.is(syntax_kind::simple_declaration,
                        syntax_kind::member_declaration,
                        syntax_kind::function_definition)) &&
@@ -1806,7 +1806,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                 q, "class.dtor", "a destructor qualified by a namespace");
         has_head = true;
         if (template_name || operator_template) {
-            m.template_id = name.index();
+            m.template_id = name;
             declarator_template_id = false;
             head = name[0];
         } else {

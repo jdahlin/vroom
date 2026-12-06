@@ -1241,7 +1241,7 @@ analysis_result semantic_analysis::builtin_template_types(
         if (expansion[w])
             dedup = dedup_pack_pattern(a);
         if (dedup) {
-            VTRY(r, dedup_pack_types(dedup.index(), types, dependent));
+            VTRY(r, dedup_pack_types(dedup, types, dependent));
             continue;
         }
         uint32_t times = 1;

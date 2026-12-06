@@ -306,7 +306,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         /* a generic lambda among a deduction's arguments is one closure for
            the deduction and the initialization too */
         member_closure k;
-        k.lambda = n.index();
+        k.lambda = n;
         k.closure = c;
         k.member = kept_key;
         k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
@@ -384,7 +384,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     }
     if (kept_key) {
         member_closure k;
-        k.lambda = n.index();
+        k.lambda = n;
         k.closure = c;
         k.member = kept_key;
         k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
@@ -968,7 +968,7 @@ analysis_result semantic_analysis::lambda_specialization(
     SyntaxRef declarator = 0;
     for (uint32_t i = 1; i + 1 < n.size(); i++)
         if (n[i].is(syntax_kind::lambda_declarator))
-            declarator = n[i].index();
+            declarator = n[i];
     lambda_context l;
     l.at = n;
     l.closure = entity_table[current_scope].enclosing;

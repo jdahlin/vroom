@@ -108,13 +108,13 @@ class SyntaxRef
 {
   public:
     constexpr SyntaxRef() = default;
-    SyntaxRef(syntax_child c)
+    explicit SyntaxRef(syntax_child c)
     {
         if (!c.is_token())
             n = node_index(c.index());
     }
     /* a node of the thread's tree (or none: 0) */
-    constexpr SyntaxRef(node_index n) : n(n)
+    explicit constexpr SyntaxRef(node_index n) : n(n)
     {
     }
     constexpr SyntaxRef(decltype(nullptr))
@@ -279,7 +279,7 @@ class SyntaxElement : public SyntaxRef
   public:
     SyntaxElement() = default;
     /* a child of the thread's tree */
-    SyntaxElement(syntax_child c) : SyntaxRef(c), c(c)
+    explicit SyntaxElement(syntax_child c) : SyntaxRef(c), c(c)
     {
     }
     /* a node as a child */
@@ -289,7 +289,7 @@ class SyntaxElement : public SyntaxRef
     /* a token as a child, to ask it what an element is asked */
     static SyntaxElement from_token(token_index t)
     {
-        return {syntax_child::token(t)};
+        return SyntaxElement(syntax_child::token(t));
     }
     /* false for no child at all (a token is one) */
     explicit operator bool() const
@@ -402,7 +402,7 @@ class SyntaxElements
         }
         SyntaxElement operator*() const
         {
-            return {*at};
+            return SyntaxElement(*at);
         }
         iterator &operator++()
         {
@@ -451,7 +451,7 @@ class SyntaxItems
         }
         SyntaxElement operator*() const
         {
-            return {*at};
+            return SyntaxElement(*at);
         }
         iterator &operator++()
         {
@@ -546,7 +546,7 @@ inline SyntaxElement SyntaxRef::operator[](uint32_t i) const
 {
     if (i >= size())
         return {};
-    return {children()[i]};
+    return SyntaxElement(children()[i]);
 }
 
 inline SyntaxElement SyntaxRef::back() const
@@ -562,7 +562,7 @@ inline SyntaxElement SyntaxRef::token_of_kind(token_kind k) const
         syntax_child c = children()[i];
         if (c.is_token() &&
             syntax_ambient->tokens[token_index{c.index()}].kind == k)
-            return {c};
+            return SyntaxElement(c);
     }
     return {};
 }

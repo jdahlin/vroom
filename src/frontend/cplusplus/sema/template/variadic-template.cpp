@@ -52,7 +52,7 @@ bool semantic_analysis::template_parameter_form(
         for (auto child : p.elements())
             if (child.is(syntax_kind::placeholder_type_specifier) &&
                 child[0].is(syntax_kind::type_constraint))
-                out.constraint = child[0].index();
+                out.constraint = child[0];
         return true;
     }
     /* OPTIMIZATION: each parameter's form once */
@@ -98,13 +98,13 @@ bool semantic_analysis::template_parameter_form_of(
     out.type = p.is(syntax_kind::type_parameter);
     if (out.type) {
         if (p[0].is(syntax_kind::type_constraint)) {
-            out.constraint = p[0].index();
+            out.constraint = p[0];
         } else if (!p[0].is_token()) {
             if (!p[0].is(syntax_kind::template_head) || p.size() < 2 ||
                 !p[1].is_token())
                 return false;
             out.template_template = true;
-            out.head = p[0].index();
+            out.head = p[0];
             k = 2;
         }
     } else if (!p[0].is(syntax_kind::decl_specifier_seq)) {

@@ -135,7 +135,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
                 current_declaration, "ext.clang",
                 "a value of atomic prvalue, _BitInt or ext_vector of 3 type");
         return not_supported_because(
-            e.index(), "ext.clang",
+            e, "ext.clang",
             "a value of atomic prvalue, _BitInt or ext_vector of 3 type");
     }
     /* [expr.type]/2: "If a prvalue initially has the type "cv T", where T
@@ -183,7 +183,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
         semantics[m.node].kind != semantic_node::Kind::increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
-            at = e.index();
+            at = e;
         VTRY_SET(r, operand_value(at, m));
     }
     return analysis_result::well_formed;
@@ -324,7 +324,7 @@ semantic_analysis::implicit_conversion_function(SyntaxElement e,
             e, "class.conv.fct",
             "a conversion function named with no object of its class");
     qualified_type target;
-    VTRY(r, conversion_type(e.index(), target));
+    VTRY(r, conversion_type(e, target));
     VTRY(t, this_object(e.first_token(), m));
     if (type_table[m.type.unqualified()].kind != type::Kind::class_type)
         return not_supported_because(
@@ -338,7 +338,7 @@ semantic_analysis::implicit_conversion_function(SyntaxElement e,
         return not_supported_because(e, "class.conv.fct",
                                      "a conversion function name with no "
                                      "single exactly matching function");
-    VTRY_SET(r, need_specialization_definition(e.index(), f));
+    VTRY_SET(r, need_specialization_definition(e, f));
     return member_access(e.first_token(), f, m);
 }
 

@@ -94,7 +94,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
        class A<int>::E; */
     if (n.size() == 4 && n[3].is(syntax_kind::opaque_enum_declaration)) {
         analysis_result er = analysis_result::well_formed;
-        if (member_enumeration_specialization(n, n[3].index(), er))
+        if (member_enumeration_specialization(n, n[3], er))
             return er;
     }
     /* ... or a function template's specialization, declared or defined */
@@ -126,7 +126,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 id = out_of_class_class_member(only, class_name, true);
             if (id) {
                 SyntaxRef head = only.class_specifier().class_head()[1][0];
-                VTRY_VALUE(ns, nested_name_specifier(head.index()));
+                VTRY_VALUE(ns, nested_name_specifier(head));
                 if (is_class_entity(ns.entity) &&
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity))
@@ -155,7 +155,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
         if (tail.size() >= 2 && !tail[1].is_token()) {
             DeclaratorParts d(tail[1]);
             if (d.noptr && d.qualifier()) {
-                VTRY_VALUE(ns, nested_name_specifier(d.qualifier().index()));
+                VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
                 if (is_class_entity(ns.entity))
                     return define_member_template_of(ns.entity, n, inner, def,
                                                      false, true);
@@ -466,7 +466,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 else
                     q = q[0];
             }
-            VTRY(nr, nested_name_specifier(q[0].index()).into(ns));
+            VTRY(nr, nested_name_specifier(q[0]).into(ns));
             entity_index v = 0;
             if (is_class_entity(ns.entity)) {
                 define_waiting_members(ns.entity, member_name, false);
@@ -901,7 +901,7 @@ SyntaxRef semantic_analysis::variable_specialization_id(SyntaxRef d) const
     if (!template_id_name(id, x, named) || x.ambiguous ||
         !variable_template_of(named))
         return 0;
-    return id.index();
+    return id;
 }
 
 /* [temp.expl.spec]/1, [dcl.meaning]/1: the same with a qualified
