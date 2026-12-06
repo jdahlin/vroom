@@ -3096,7 +3096,13 @@ analysis_result semantic_analysis::member_declarator(
     function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
-    analysis_result r = declarator(declaration, d, type, m);
+    analysis_result r = analysis_result::well_formed;
+    {
+        /* (clang's error for a run-time bound of a member: "fields must
+           have a constant size") */
+        scoped_value<bool> constant_bound(constant_bound_declarator, true);
+        r = declarator(declaration, d, type, m);
+    }
     in_member_declarator = false;
     if (r == analysis_result::well_formed)
         r = misplaced_function_qualifiers(declaration, type, true);

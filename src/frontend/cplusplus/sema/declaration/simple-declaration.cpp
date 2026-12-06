@@ -327,6 +327,10 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
     if (defining_class && !function_state.active)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
+    /* (clang's error for a run-time bound outside a function: "variable
+       length array declaration not allowed at file scope") */
+    scoped_value<bool> constant_bound(constant_bound_declarator,
+                                      !function_state.active);
     VTRY_VALUE(alias, alias_type(n, true));
     entity_index declared = 0;
     analysis_result r = declare(
