@@ -16,7 +16,7 @@ namespace cplusplus
 static void dump_escaped(common::Buffer *out, const char *s, size_t n)
 {
     for (auto entry : common::vspan(s, n)) {
-        unsigned char c = static_cast<unsigned char>(entry);
+        auto c = static_cast<unsigned char>(entry);
         if (c == '\\' || c == '"')
             common::buffer_format_append(out, "\\%c", c);
         else if (c == '\n')

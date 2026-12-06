@@ -658,7 +658,8 @@ class declarator_claims
                 i++;
             } else if (is_kind(node[i],
                                syntax_kind::parameters_and_qualifiers)) {
-                suffixes.append({true, i, false});
+                suffixes.append(
+                    {.function = true, .child = i, .has_bound = false});
                 i++;
             } else if (is_operator_token(
                            node[i], preprocessing_op_or_punc::LEFT_BRACKET)) {
@@ -666,7 +667,9 @@ class declarator_claims
                     i + 1 < node.size() &&
                     !is_operator_token(node[i + 1],
                                        preprocessing_op_or_punc::RIGHT_BRACKET);
-                suffixes.append({false, i + 1, has_bound});
+                suffixes.append({.function = false,
+                                 .child = i + 1,
+                                 .has_bound = has_bound});
                 i += 2;
                 if (has_bound)
                     i++;

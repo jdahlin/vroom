@@ -215,7 +215,7 @@ static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
         }
         if (parentheses)
             common::buffer_append(out, "( ", 2);
-        path.append({n, 0, parentheses});
+        path.append({.node = n, .next_child = 0, .parentheses = parentheses});
     };
     enter(root);
     while (!path.empty()) {

@@ -615,11 +615,14 @@ static void dump_bindings(const semantic_analysis &analysis,
     };
     owned_array<binding> bindings;
     for (const declared_name &d : analysis.declared_names)
-        bindings.append(binding{d.id, d.entity, true});
+        bindings.append(
+            binding{.at = d.id, .entity = d.entity, .declares = true});
     for (const semantic_analysis::name_use &u : analysis.name_uses)
-        bindings.append(binding{u.at, u.entity, u.declares});
+        bindings.append(
+            binding{.at = u.at, .entity = u.entity, .declares = u.declares});
     for (const semantic_analysis::name_use &u : analysis.instantiation_uses)
-        bindings.append(binding{u.at, u.entity, u.declares});
+        bindings.append(
+            binding{.at = u.at, .entity = u.entity, .declares = u.declares});
     /* each entity's first declared name: of its first declaration, or the
        first name a binding says declares it */
     owned_array<token_index, entity_index> first;

@@ -535,7 +535,7 @@ analysis_result declaration_result(const semantic_analysis &analysis,
 size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
                   token_stream &tokens, common::Buffer *out)
 {
-    tree_checker checker{analysis, tokens, out};
+    tree_checker checker{.analysis = analysis, .tokens = tokens, .out = out};
     size_t j = 0;
     for (const analysed_expression &x : analysis.expressions) {
         while (j < analysis.declarations.size() &&
