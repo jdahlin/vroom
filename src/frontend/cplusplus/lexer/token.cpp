@@ -113,7 +113,9 @@ token lexer::convert(const preprocessing_token &pp)
     case preprocessing_token_kind::string_literal:
     case preprocessing_token_kind::user_defined_string_literal:
         /* a string literal on its own: a concatenation of one */
-        return convert_string_literals(&pp, 1);
+        /* (assigned, not returned: one return keeps out in place) */
+        out = convert_string_literals(&pp, 1);
+        break;
     case preprocessing_token_kind::user_defined_character_literal:
         /* [lex.ext]/6: the character-literal before the ud-suffix has its
            value as any other, which the literal operator receives */
