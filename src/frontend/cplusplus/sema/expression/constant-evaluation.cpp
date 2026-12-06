@@ -5874,10 +5874,24 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             c = evaluate_node(state, x.a, p);
             if (c != constness::constant)
                 return c;
-            if (p.kind != constant_value::Kind::pointer || p.count)
+            if (p.kind != constant_value::Kind::pointer)
                 return CONST_UNKNOWN;
             v = value_of(evaluated_type(x.type), 0);
+            /* (another address folds to itself: an integer only
+               __builtin_constant_p asks of, clang's lvalue in an integer) */
+            if (p.count)
+                v = p;
             return constness::constant;
+        }
+        /* (and an integer converted to a pointer to the integer: a
+           pointer with no object, which __builtin_constant_p takes for a
+           constant, int_to_ptr(123)) */
+        if (state.folding && k == conversion_kind::integral_to_pointer) {
+            c = evaluate_node(state, x.a, v);
+            if (c == constness::constant &&
+                v.kind != constant_value::Kind::integer)
+                return CONST_UNKNOWN;
+            return c;
         }
         /* [expr.const]/5.15 (n4861 numbering): "a reinterpret_cast"; an
            integer converted to a pointer is its conversion ([expr.reinterpret.cast]/5),
@@ -6103,10 +6117,14 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         uint32_t chosen = x.c;
         if (v.integer != 0)
             chosen = second;
+        /* [impl.clang] the arm a __builtin_constant_p condition chooses is
+           folded, as GCC does (`__builtin_constant_p(x) ? x : x` of a
+           reinterpret_cast's value is a constant there) */
+        auto outer_folding = state.folding;
+        if (constant_p_call(x.a))
+            state.folding = true;
         c = evaluate_node(state, chosen, v);
-        /* clang folds the arm a __builtin_constant_p condition chooses,
-           as GCC does (`__builtin_constant_p(x) ? x : x` of a
-           reinterpret_cast's value is a constant there): not modelled */
+        state.folding = outer_folding;
         if (c == constness::not_constant && constant_p_call(x.a))
             return CONST_UNKNOWN;
         return c;

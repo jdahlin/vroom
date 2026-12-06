@@ -36,6 +36,19 @@ static_assert(__builtin_constant_p(nullptr), "");
 static_assert(__builtin_constant_p(static_cast<int *>(nullptr)), "");
 static_assert(__builtin_constant_p("foo"), "");
 static_assert(!__builtin_constant_p(&x), "");
+// the arm a __builtin_constant_p condition chooses is folded: a pointer
+// converted to an integer keeps its address there, and the reverse
+constexpr __INTPTR_TYPE__ ptr_to_int(const void *p)
+{
+    return __builtin_constant_p(1) ? (__INTPTR_TYPE__)p : (__INTPTR_TYPE__)p;
+}
+constexpr int *int_to_ptr(__INTPTR_TYPE__ n)
+{
+    return __builtin_constant_p(1) ? (int *)n : (int *)n;
+}
+static_assert(__builtin_constant_p(ptr_to_int("foo")), "");
+static_assert(!__builtin_constant_p(ptr_to_int(&x)), "");
+static_assert(__builtin_constant_p(int_to_ptr(123)), "");
 
 int main(int argc, char **)
 {
