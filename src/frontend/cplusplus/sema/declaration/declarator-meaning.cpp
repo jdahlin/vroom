@@ -643,6 +643,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        (C99's, clang's extension), or one clang folds */
     bool constant = false;
     VTRY_SET(r, integral_constant_expression(at, m, constant));
+    constness fold = constness::unknown;
     /* [ext:clang_vla] one that reads nothing clang folds where no array may
        be variable, "variable length array folded to constant array as an
        extension" (an automatic variable's stays variable unless an
@@ -650,7 +651,8 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     if (!constant && !run_time_allowed && m.node &&
         !depends_on_run_time_state(m.node)) {
         constant_value folded;
-        if (fold_constant(m.node, folded) == constness::constant) {
+        fold = fold_constant(m.node, folded);
+        if (fold == constness::constant) {
             evaluated_meaning(m, folded);
             constant = true;
             VTRY_SET(r, extension_used(diagnostic_id::sema_folded_array_bound,
@@ -681,7 +683,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||
-             automatic_read))
+             automatic_read || fold == constness::not_constant))
             return ill_formed(at,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
