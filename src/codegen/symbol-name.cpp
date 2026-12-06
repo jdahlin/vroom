@@ -132,7 +132,7 @@ VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s)
 
 VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
 {
-    static const attrs none = {0};
+    static const attrs none = {.x86_features.bits[0] = 0};
 
     if (c->syms[s].attrs) {
         return &c->attr[c->syms[s].attrs];

@@ -148,8 +148,8 @@ struct debug_place {
 
 static int debug_place_compare(const void *a, const void *b)
 {
-    const debug_place *x = static_cast<const debug_place *>(a);
-    const debug_place *y = static_cast<const debug_place *>(b);
+    const auto *x = static_cast<const debug_place *>(a);
+    const auto *y = static_cast<const debug_place *>(b);
 
     if (x->file != y->file) {
         if (x->file < y->file) {
@@ -189,8 +189,8 @@ struct debug_span {
 
 static int debug_span_compare(const void *a, const void *b)
 {
-    const debug_span *x = static_cast<const debug_span *>(a);
-    const debug_span *y = static_cast<const debug_span *>(b);
+    const auto *x = static_cast<const debug_span *>(a);
+    const auto *y = static_cast<const debug_span *>(b);
 
     if (x->parent != y->parent) {
         if (x->parent < y->parent) {
@@ -217,8 +217,8 @@ static int debug_span_compare(const void *a, const void *b)
    blocks' lines) is not told apart: its objects go to the block around */
 static bool debug_scopes_separate_once(codegen_debug_scope *scopes, uint32_t n)
 {
-    debug_span *spans = static_cast<debug_span *>(
-        malloc((static_cast<size_t>(n) + 1) * sizeof *spans));
+    auto *spans = static_cast<debug_span *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof(debug_span)));
     uint32_t count = 0, reaching = 0;
     bool dropped = false;
 
@@ -295,8 +295,10 @@ VPRIV void codegen_debug_scopes_store(codegen_context *e, uint32_t function)
     }
     qsort(places, count, sizeof *places, debug_place_compare);
     for (uint32_t r = 0; r < e->debug_row_count; r++) {
-        debug_place key = {e->debug_rows[r].file, e->debug_rows[r].line,
-                           e->debug_rows[r].column, 0};
+        debug_place key = {.file = e->debug_rows[r].file,
+                           .line = e->debug_rows[r].line,
+                           .column = e->debug_rows[r].column,
+                           .scope = 0};
         uint32_t low = 0, high = count, next = r + 1;
 
         if (!debug_row_is_printed(e, r))

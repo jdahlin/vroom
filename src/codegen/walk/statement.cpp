@@ -192,7 +192,7 @@ int64_t walk_slot_permanent_kind_t(codegen_context *e, uint64_t size,
         align = 1;
     /* Reserve alignment rounding and the prologue's final 16-byte rounding
 	   before adding, so even malformed enormous objects cannot overflow. */
-    uint64_t limit = (uint64_t)INT64_MAX - align - 15;
+    uint64_t limit = static_cast<uint64_t> INT64_MAX - align - 15;
     if (static_cast<uint64_t>(W->frame_offset) > limit ||
         size > limit - static_cast<uint64_t>(W->frame_offset))
         codegen_fatal_report(e, e->current_location, "x86-64: frame too large");
@@ -1169,8 +1169,8 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         uint32_t nc = 0;
         for (uint32_t i = c0; i < W->case_count; i++)
             nc += N(W->cases[i].node)->op != cc::AST_NODE_DEFAULT;
-        em_switch_case *cases = static_cast<em_switch_case *>(
-            nc >= 4 ? malloc(nc * sizeof *cases) : nullptr);
+        auto *cases = static_cast<em_switch_case *>(
+            nc >= 4 ? malloc(nc * sizeof(em_switch_case)) : nullptr);
         uint32_t j = 0;
         bool ranges = false;
         for (uint32_t i = c0; cases && i < W->case_count; i++) {
@@ -1202,8 +1202,8 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         em_switch_strategy(count, 0, 0, false, false) == EM_SWITCH_TREE &&
         !walk_type_is_in_memory_t<Target>(e, ct);
     if (tree) {
-        em_switch_case *cases =
-            static_cast<em_switch_case *>(malloc(count * sizeof *cases));
+        auto *cases = static_cast<em_switch_case *>(
+            malloc(count * sizeof(em_switch_case)));
         uint32_t j = 0;
         for (uint32_t i = c0; cases && i < W->case_count; i++) {
             walk_case *k = &W->cases[i];
@@ -2446,9 +2446,9 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     const cc::node *body = N(y->body);
     walk_state *W = walk_state_get_t<Target>(e);
     walk_argument pabuf[256];
-    walk_argument *pa = static_cast<walk_argument *>(
+    auto *pa = static_cast<walk_argument *>(
         body->aux > sizeof pabuf / sizeof *pabuf
-            ? malloc(static_cast<size_t>(body->aux) * sizeof *pa)
+            ? malloc(static_cast<size_t>(body->aux) * sizeof(walk_argument))
             : pabuf);
 
     codegen_function_prepass_request(e, s);

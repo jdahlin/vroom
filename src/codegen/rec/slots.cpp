@@ -18,8 +18,8 @@ static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 
 static int record_slot_compare(const void *a, const void *b)
 {
-    const record_slot_range *x = static_cast<const record_slot_range *>(a),
-                            *y = static_cast<const record_slot_range *>(b);
+    const auto *x = static_cast<const record_slot_range *>(a),
+               *y = static_cast<const record_slot_range *>(b);
 
     if (x->id != y->id) {
         if (x->id < y->id) {
@@ -270,7 +270,8 @@ VPRIV uint32_t record_slot_find(const record_slot_cells *s, uint32_t id,
             return 0;
         }
     }
-    record_slot_range key = {id, off, size, false, false};
+    record_slot_range key = {
+        .id = id, .offset = off, .size = size, .bad = false, .escaped = false};
     uint32_t lo = a->multi_begin, hi = lo + a->multi_count;
 
     while (lo < hi) {

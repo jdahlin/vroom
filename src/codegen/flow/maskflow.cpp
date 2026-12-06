@@ -22,8 +22,8 @@ static bool em_flow_live_grow(em_flow_live *live, uint32_t blocks)
         return false;
     /* Keep each old pointer valid if any later allocation fails. Capacity is
 	 * committed only when all buffers can accommodate the new function. */
-    uint64_t *m = static_cast<uint64_t *>(
-        realloc(live->in, static_cast<size_t>(capacity) * sizeof(*m)));
+    auto *m = static_cast<uint64_t *>(
+        realloc(live->in, static_cast<size_t>(capacity) * sizeof(uint64_t)));
     if (!m)
         return false;
     live->in = m;
@@ -32,12 +32,12 @@ static bool em_flow_live_grow(em_flow_live *live, uint32_t blocks)
     if (!m)
         return false;
     live->out = m;
-    uint32_t *q = static_cast<uint32_t *>(
-        realloc(live->queue, static_cast<size_t>(capacity) * sizeof(*q)));
+    auto *q = static_cast<uint32_t *>(
+        realloc(live->queue, static_cast<size_t>(capacity) * sizeof(uint32_t)));
     if (!q)
         return false;
     live->queue = q;
-    uint8_t *queued = static_cast<uint8_t *>(
+    auto *queued = static_cast<uint8_t *>(
         realloc(live->queued, static_cast<size_t>(capacity)));
     if (!queued)
         return false;

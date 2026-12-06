@@ -99,9 +99,8 @@ static void codegen_commit_zero_append(obj::ElfObj *o, uint32_t frag,
 static int codegen_commit_data(codegen_commit_context *R,
                                const codegen_data_header *h)
 {
-    const codegen_item_relocation *rel =
-        reinterpret_cast<const codegen_item_relocation *>(h + 1);
-    const uint8_t *d =
+    const auto *rel = reinterpret_cast<const codegen_item_relocation *>(h + 1);
+    const auto *d =
         reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
     obj::ElfObj *o = R->object;
     uint32_t frag = as::fragment_current(R->assembler);
@@ -243,7 +242,7 @@ static int codegen_commit_function_end(codegen_commit_context *R, uint32_t s)
     if (a.sub || b.sub || (!b.add && b.c))
         return codegen_commit_fail(R, "vcc: unexpected .size operands");
     {
-        obj::ElfVal v = {a.add, b.add, a.c - b.c};
+        obj::ElfVal v = {.add = a.add, .sub = b.add, .c = a.c - b.c};
         obj::ElfSym *x = v.add ? obj::elf_symp(o, v.add) : nullptr,
                     *z = v.sub ? obj::elf_symp(o, v.sub) : nullptr;
 
@@ -272,7 +271,7 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
     const char *e = p + n;
 
     while (p < e) {
-        const codegen_item *it = reinterpret_cast<const codegen_item *>(p);
+        const auto *it = reinterpret_cast<const codegen_item *>(p);
         const char *q = reinterpret_cast<const char *>(it + 1);
         int r = 0;
 
@@ -305,8 +304,7 @@ VPRIV int codegen_commit_chunk(codegen_commit_context *R, const char *p,
                 R, *reinterpret_cast<const uint32_t *>(q));
             break;
         case CODEGEN_ITEM_OBJECT_SIZE: {
-            const codegen_object_size *z =
-                reinterpret_cast<const codegen_object_size *>(q);
+            const auto *z = reinterpret_cast<const codegen_object_size *>(q);
             obj::ElfSym *y = obj::elf_symp(
                 R->object, codegen_commit_symbol_find(
                                R, CODEGEN_REFERENCE_MAKE(

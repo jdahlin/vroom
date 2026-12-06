@@ -67,11 +67,15 @@ static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
         static const struct {
             const char *def, *base, *flags;
         } m[] = {
-            {"\t.text\n", ".text$", "xr"},
-            {"\t.data\n", ".data$", "dw"},
-            {"\t.bss\n", ".bss$", "bw"},
-            {"\t.section\t.rdata,\"dr\"\n", ".rdata$", "dr"},
-            {"\t.section\t.tls$,\"dw\"\n", ".tls$$", "dw"},
+            {.def = "\t.text\n", .base = ".text$", .flags = "xr"},
+            {.def = "\t.data\n", .base = ".data$", .flags = "dw"},
+            {.def = "\t.bss\n", .base = ".bss$", .flags = "bw"},
+            {.def = "\t.section\t.rdata,\"dr\"\n",
+             .base = ".rdata$",
+             .flags = "dr"},
+            {.def = "\t.section\t.tls$,\"dw\"\n",
+             .base = ".tls$$",
+             .flags = "dw"},
         };
         size_t k = 0;
 
@@ -171,9 +175,13 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
         static const struct {
             const char *def, *base, *rest;
         } m[] = {
-            {"\t.text\n", ".text.", ",\"ax\",@progbits\n"},
-            {"\t.data\n", ".data.", ",\"aw\",@progbits\n"},
-            {"\t.bss\n", ".bss.", ",\"aw\",@nobits\n"},
+            {.def = "\t.text\n",
+             .base = ".text.",
+             .rest = ",\"ax\",@progbits\n"},
+            {.def = "\t.data\n",
+             .base = ".data.",
+             .rest = ",\"aw\",@progbits\n"},
+            {.def = "\t.bss\n", .base = ".bss.", .rest = ",\"aw\",@nobits\n"},
         };
         const char *base = nullptr, *rest = nullptr;
         char nb[16];

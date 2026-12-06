@@ -328,7 +328,12 @@ static bool em_borrow_declaration(em_borrow *B, const cc::node *x)
         B->depth >= EM_BORROW_DEPTH_MAX)
         return false;
 
-    em_borrow A = {c, x->a, B->depth + 1, B->returns, B->body, table};
+    em_borrow A = {.c = c,
+                   .parameter = x->a,
+                   .depth = B->depth + 1,
+                   .returns = B->returns,
+                   .body = B->body,
+                   .table = table};
 
     return em_borrow_ok(&A, B->body);
 }
@@ -509,7 +514,7 @@ void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
     BorrowAnswer *slot = em_borrow_answer_slot(key);
     if (!slot->key)
         em_borrow_answer_count++;
-    *slot = BorrowAnswer{key, borrows, returned};
+    *slot = BorrowAnswer{.key = key, .borrows = borrows, .returned = returned};
 }
 
 bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
@@ -560,7 +565,12 @@ bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
     if (i >= body->aux)
         return false;
 
-    em_borrow B = {c, c->lists[body->a + i], depth, returns, y->body, false};
+    em_borrow B = {.c = c,
+                   .parameter = c->lists[body->a + i],
+                   .depth = depth,
+                   .returns = returns,
+                   .body = y->body,
+                   .table = false};
 
     if (!codegen_type_is_pointer(c, c->syms[B.parameter].ty) ||
         codegen_symbol_attributes(c, B.parameter)->cleanup)

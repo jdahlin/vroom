@@ -37,8 +37,8 @@ static i128 em_switch_normalize(i128 v, unsigned bits, bool sg)
 
 static int em_switch_compare(const void *a, const void *b)
 {
-    const em_switch_case *x = static_cast<const em_switch_case *>(a),
-                         *y = static_cast<const em_switch_case *>(b);
+    const auto *x = static_cast<const em_switch_case *>(a),
+               *y = static_cast<const em_switch_case *>(b);
     return (x->lo > y->lo) - (x->lo < y->lo);
 }
 
@@ -63,7 +63,7 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
                                  em_switch_bitset_recipe *out)
 {
     const cc::node *b = &c->nodes[body];
-    em_switch_bitset_recipe r = {0};
+    em_switch_bitset_recipe r = {.lo = 0};
     i128 hi = 0;
     uint32_t cases = 0, defaults = 0;
     bool ended = false;

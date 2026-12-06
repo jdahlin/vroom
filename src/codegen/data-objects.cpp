@@ -178,7 +178,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     bits = static_cast<u128>(cv.i);
                     for (uint64_t k = 0; k < w; k++) {
                         uint64_t at = off + (bo + k) / 8;
-                        uint8_t m = static_cast<uint8_t>(1u << ((bo + k) % 8));
+                        auto m = static_cast<uint8_t>(1u << ((bo + k) % 8));
 
                         codegen_data_bits_or(e, at, 0);
                         e->data.p[at] = static_cast<char>(
@@ -313,7 +313,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                                      : common::softfloat_of_double(cv.f))),
                     2);
             } else if (n == 4) {
-                float f = static_cast<float>(cv.f);
+                auto f = static_cast<float>(cv.f);
                 uint32_t u;
 
                 memcpy(&u, &f, 4);
@@ -428,9 +428,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
 
 static int codegen_data_relocation_compare(const void *a, const void *b)
 {
-    const struct codegen_data_relocation
-        *x = static_cast<const struct codegen_data_relocation *>(a),
-        *y = static_cast<const struct codegen_data_relocation *>(b);
+    const auto *x = static_cast<const struct codegen_data_relocation *>(a),
+               *y = static_cast<const struct codegen_data_relocation *>(b);
 
     if (x->offset != y->offset) {
         if (x->offset < y->offset) {
@@ -469,8 +468,8 @@ static void codegen_data_item_append(codegen_context *e, uint64_t size,
                                      bool zero)
 {
     size_t h = codegen_item_open(e, CODEGEN_ITEM_DATA);
-    codegen_data_header *dh = static_cast<codegen_data_header *>(
-        codegen_item_room_need(e, sizeof *dh));
+    auto *dh = static_cast<codegen_data_header *>(
+        codegen_item_room_need(e, sizeof(codegen_data_header)));
     uint32_t nrel = 0;
 
     if (zero) {
@@ -496,7 +495,7 @@ static void codegen_data_directives_append(codegen_context *e, common::tbuf *b,
 {
     uint64_t o = 0;
     uint32_t ri = 0;
-    const unsigned char *d = reinterpret_cast<const unsigned char *>(e->data.p);
+    const auto *d = reinterpret_cast<const unsigned char *>(e->data.p);
 
     codegen_data_relocations_sort(e);
     while (o < size) {
@@ -1112,7 +1111,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     if (s->esz == 1 && !nul) {
         common::vtext_string_append(b, "\t.asciz\t\"");
         for (uint64_t k = 0; k + 1 < n; k++) {
-            unsigned char ch = static_cast<unsigned char>(s->s[k]);
+            auto ch = static_cast<unsigned char>(s->s[k]);
 
             if (ch == '"' || ch == '\\') {
                 common::vtext_char_append(b, '\\');

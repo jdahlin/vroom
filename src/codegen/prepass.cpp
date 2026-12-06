@@ -368,7 +368,7 @@ static void codegen_prepass_assignment_note(codegen_prepass_state *P,
  */
 VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
 {
-    uint8_t *r = static_cast<uint8_t *>(
+    auto *r = static_cast<uint8_t *>(
         calloc(static_cast<size_t>(c->nsym) + 64,
                1)); /* refs in bits 0-1, calls in 2-3 (saturating) */
 
@@ -1014,11 +1014,11 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                 } else {
                     selected = 1024;
                 }
-                codegen_call_edge *g = static_cast<codegen_call_edge *>(
+                auto *g = static_cast<codegen_call_edge *>(
                     realloc(codegen_prepass_calls,
                             static_cast<size_t>(codegen_prepass_call_capacity =
                                                     selected) *
-                                sizeof *g));
+                                sizeof(codegen_call_edge)));
 
                 if (!g)
                     common::out_of_memory();

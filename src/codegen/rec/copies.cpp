@@ -7,7 +7,7 @@
 VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v)
 {
-    unsigned char *records = static_cast<unsigned char *>(s->records);
+    auto *records = static_cast<unsigned char *>(s->records);
     uint64_t tb = static_cast<uint64_t>(1) << t, vb = static_cast<uint64_t>(1)
                                                       << v;
     uint32_t j, nrw = 0;

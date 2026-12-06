@@ -76,7 +76,14 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
                                  int feature)
 {
     cc::Context *c = P->c;
-    pp::diag_info d = {"warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
+    pp::diag_info d = {.what = "warning",
+                       .loc = loc,
+                       .r = nullptr,
+                       .nr = 0,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = nullptr,
+                       .mlen = 0};
     const char *name = "avx";
 
     if (!loc)
@@ -304,7 +311,12 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
     if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WIN64(c) ||
         !codegen_psabi_has_wide_vector(c))
         return 0;
-    codegen_psabi P = {c, nullptr, nullptr, 0, 0, 0};
+    codegen_psabi P = {.c = c,
+                       .queued = nullptr,
+                       .queue = nullptr,
+                       .count = 0,
+                       .function = 0,
+                       .errors = 0};
 
     P.queued = static_cast<uint8_t *>(calloc(c->nsym, 1));
     P.queue = static_cast<uint32_t *>(malloc(c->nsym * sizeof *P.queue));

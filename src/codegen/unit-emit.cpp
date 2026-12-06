@@ -31,7 +31,7 @@ VPRIV void *codegen_memory_reserve(size_t n)
     return port::vreserve(n, MAP_NORESERVE, "vcc: mmap");
 }
 
-VPRIV double codegen_clock_seconds(void)
+VPRIV double codegen_clock_seconds()
 {
     timespec ts;
 
@@ -154,11 +154,12 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
         static_cast<uint32_t *>(port::job_region_acquire(
             &r[9], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
             "emit.lkvi"));
-    e->known_value_states = static_cast<codegen_known_values *>(
-        port::job_region_acquire(&r[10],
-                                 (size_t)CODEGEN_KNOWN_VALUES_CAPACITY *
-                                     sizeof(codegen_known_values),
-                                 "emit.kvs"));
+    e->known_value_states =
+        static_cast<codegen_known_values *>(port::job_region_acquire(
+            &r[10],
+            static_cast<size_t> CODEGEN_KNOWN_VALUES_CAPACITY *
+                sizeof(codegen_known_values),
+            "emit.kvs"));
     e->cases = static_cast<uint32_t *>(port::job_region_acquire(
         &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
     e->weak_references = static_cast<uint32_t *>(port::job_region_acquire(
@@ -169,7 +170,7 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     e->slot_allocations =
         static_cast<codegen_slot_allocation *>(port::job_region_acquire(
             &r[14],
-            (size_t)CODEGEN_SLOT_ALLOCATION_CAPACITY *
+            static_cast<size_t> CODEGEN_SLOT_ALLOCATION_CAPACITY *
                 (sizeof(codegen_slot_allocation) + sizeof(uint32_t)),
             "emit.sla"));
     e->live_slots = reinterpret_cast<uint32_t *>(
@@ -177,7 +178,7 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     /* nesting: reserved, touched only as deep as it goes (bounded by the parser's stack guard) */
     e->loops = static_cast<codegen_loop *>(
         port::job_region_acquire(&r[15],
-                                 (size_t)CODEGEN_NESTING_CAPACITY *
+                                 static_cast<size_t> CODEGEN_NESTING_CAPACITY *
                                      (sizeof(codegen_loop) + sizeof(uint32_t)),
                                  "emit.loops"));
     e->cleanups =
@@ -291,7 +292,7 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
 
 static void *codegen_worker_run(void *arg)
 {
-    codegen_context *e = static_cast<codegen_context *>(arg);
+    auto *e = static_cast<codegen_context *>(arg);
     codegen_unit *E = e->unit;
 
     pthread_mutex_lock(&E->queue_mutex);
@@ -324,8 +325,8 @@ static void codegen_drain_slot_run(void *arg, size_t i)
 
 static int codegen_chunk_compare(const void *a, const void *b)
 {
-    const codegen_chunk *x = static_cast<const codegen_chunk *>(a),
-                        *y = static_cast<const codegen_chunk *>(b);
+    const auto *x = static_cast<const codegen_chunk *>(a),
+               *y = static_cast<const codegen_chunk *>(b);
 
     if (x->key < y->key) {
         return -1;
@@ -825,7 +826,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     {
         common::tbuf tail;
-        iovec *iov = static_cast<iovec *>(
+        auto *iov = static_cast<iovec *>(
             malloc((static_cast<size_t>(E.chunk_count) + 2) * sizeof(iovec)));
         int k = 0;
 
@@ -1044,7 +1045,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     for (int j = i; j < i + m; j++)
                         want += iov[j].iov_len;
                     if (static_cast<size_t>(w) < want) {
-                        size_t done = static_cast<size_t>(w);
+                        auto done = static_cast<size_t>(w);
 
                         for (int j = i; j < i + m; j++) {
                             size_t l = iov[j].iov_len;
@@ -1143,7 +1144,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     int n = r ? atoi(r) : 1, err = 0;
     static port::JobRegionPool mfpool = VJOB_REGION_POOL_INIT(1);
     port::JobRegion *mfr = port::job_region_pool_take(&mfpool);
-    uint8_t *mf = static_cast<uint8_t *>(
+    auto *mf = static_cast<uint8_t *>(
         port::job_region_acquire(mfr, c->nsym + 64, "emit.mf"));
     bool again = false;
     codegen_keep K[2];

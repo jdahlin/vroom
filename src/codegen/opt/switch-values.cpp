@@ -222,10 +222,10 @@ VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
     for (auto &value : common::vspan(r->values, slots))
         value = p.fallback;
     for (const auto &entry : common::vspan(p.cases, p.n)) {
-        unsigned a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
-                                           static_cast<u128>(lo));
-        unsigned b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
-                                           static_cast<u128>(lo));
+        auto a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
+                                       static_cast<u128>(lo));
+        auto b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
+                                       static_cast<u128>(lo));
         for (; a <= b; a++)
             r->values[a] = p.value[entry.target];
     }
@@ -248,8 +248,8 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
                                   const em_switch_values_recipe *r)
 {
     size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
-    em_switch_values_data *t =
-        static_cast<em_switch_values_data *>(malloc(sizeof *t + len));
+    auto *t = static_cast<em_switch_values_data *>(
+        malloc(sizeof(em_switch_values_data) + len));
     if (!t)
         return false;
     t->node = n;

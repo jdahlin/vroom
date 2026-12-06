@@ -48,8 +48,8 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
         }
         if (static_cast<uint64_t>(capacity) > SIZE_MAX / sizeof(uint32_t))
             capacity = static_cast<uint32_t>(words);
-        uint32_t *p = static_cast<uint32_t *>(
-            realloc(g->storage, static_cast<size_t>(capacity) * sizeof(*p)));
+        auto *p = static_cast<uint32_t *>(realloc(
+            g->storage, static_cast<size_t>(capacity) * sizeof(uint32_t)));
         if (!p)
             return false;
         g->storage = p;

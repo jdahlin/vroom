@@ -20,7 +20,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
     } else {
         selected = static_cast<uint32_t>(divisor);
     }
-    uint32_t d = static_cast<uint32_t>(selected);
+    auto d = static_cast<uint32_t>(selected);
 
     if (!d || std::has_single_bit(d))
         return false;
@@ -29,7 +29,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
     unsigned log = 31 - static_cast<unsigned>(std::countl_zero(d));
     uint64_t numerator = UINT64_C(1) << (31 + log);
     uint64_t magic = numerator / d;
-    uint32_t rem = static_cast<uint32_t>(numerator - magic * d);
+    auto rem = static_cast<uint32_t>(numerator - magic * d);
     r->add = d - rem > (UINT32_C(1) << log);
     if (r->add)
         magic = magic * 2 + (static_cast<uint64_t>(rem) * 2 >= d);
@@ -48,7 +48,7 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
     } else {
         selected = static_cast<uint64_t>(divisor);
     }
-    uint64_t d = static_cast<uint64_t>(selected);
+    auto d = static_cast<uint64_t>(selected);
 
     if (!d || std::has_single_bit(d))
         return false;
@@ -57,7 +57,7 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
     unsigned log = 63 - static_cast<unsigned>(std::countl_zero(d));
     u128 numerator = static_cast<u128>(1) << (63 + log);
     u128 magic = numerator / d;
-    uint64_t rem = static_cast<uint64_t>(numerator - magic * d);
+    auto rem = static_cast<uint64_t>(numerator - magic * d);
     r->add = d - rem > (UINT64_C(1) << log);
     if (r->add)
         magic = magic * 2 + (static_cast<u128>(rem) * 2 >= d);
@@ -73,7 +73,7 @@ VPRIV bool em_sdivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
-    unsigned size = static_cast<unsigned>(codegen_type_size(c, ty));
+    auto size = static_cast<unsigned>(codegen_type_size(c, ty));
     if (size == 4)
         return em_sdivconst32(
             static_cast<int32_t>(codegen_integer_truncate(c, rhs, ty)),

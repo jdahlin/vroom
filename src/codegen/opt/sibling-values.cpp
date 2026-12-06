@@ -29,7 +29,7 @@ static uint32_t em_sibling_value(cc::Context *c, em_sibling_state *s,
                                  uint32_t n)
 {
     const cc::node *x;
-    em_value_key key = {0};
+    em_value_key key = {.operation = 0};
     uint32_t left, right, value;
     const cc::sym *sym;
     if (!n || !s->nodes)
@@ -121,7 +121,7 @@ static uint32_t em_sibling_value(cc::Context *c, em_sibling_state *s,
 static __attribute__((noinline)) bool em_sibling_match(cc::Context *c,
                                                        uint32_t a, uint32_t b)
 {
-    em_sibling_state s = {0};
+    em_sibling_state s = {.table.entries[0].key.operation = 0};
     uint32_t left, right;
     s.next = c->nsym + 1;
     s.nodes = 32;
@@ -161,7 +161,7 @@ em_decl_reuse_match(cc::Context *c, uint32_t init, uint32_t ret,
                     uint32_t symbol, const uint32_t *killed, uint32_t nkilled,
                     uint32_t *from, uint32_t *to)
 {
-    em_sibling_state s = {0};
+    em_sibling_state s = {.table.entries[0].key.operation = 0};
     uint32_t result;
     s.next = c->nsym + 1;
     s.nodes = 32;
@@ -283,7 +283,7 @@ static __attribute__((noinline)) bool em_value_pure_decl(codegen_context *e,
     cc::Context *c = e->compile_context;
     const cc::node *d = N(n);
     const cc::sym *y;
-    em_sibling_state s = {0};
+    em_sibling_state s = {.table.entries[0].key.operation = 0};
     if (d->op != cc::AST_NODE_DECLARATION)
         return false;
     y = &c->syms[d->a];
@@ -365,7 +365,7 @@ em_value_local_assignment(codegen_context *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::node *a = N(N(n)->a);
-    em_sibling_state s = {0};
+    em_sibling_state s = {.table.entries[0].key.operation = 0};
     if (a->op != cc::AST_NODE_ASSIGN)
         return true; /* preflight accepted an increment */
     s.next = c->nsym + 1;
