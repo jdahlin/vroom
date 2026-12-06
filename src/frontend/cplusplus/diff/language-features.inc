@@ -55,6 +55,8 @@ LANGUAGE_FEATURE(return_type_deduction, cplusplus_14, never,
                  "N3638: a function's return type deduced; decltype(auto)")
 /* [dcl.decl] */
 LANGUAGE_FEATURE(rvalue_references, cplusplus_11, never, "N2118: the ptr-operator &&")
+LANGUAGE_FEATURE(generalized_constant_expressions, cplusplus_11, never,
+                 "N2235: a reference bound to a static object is usable in constant expressions")
 /* [dcl.init] */
 LANGUAGE_FEATURE(list_initialization, cplusplus_11, never,
                  "N2672: a braced-init-list outside = { }")

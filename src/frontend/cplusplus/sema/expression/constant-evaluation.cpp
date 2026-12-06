@@ -51,6 +51,19 @@ namespace
 
 enum : uint8_t { jump_none, jump_break, jump_continue };
 
+/* [expr.const]/3, /4: a reference bound to a variable of static storage
+   duration is constant-initialized and potentially-constant, so usable in
+   constant expressions (C++11 on; C++03's [expr.const]/1 has only const
+   integral variables): the variable it designates, else none */
+entity_index usable_referent(const implementation_defined_behavior &b,
+                             const entity &e)
+{
+    if (e.kind != entity::Kind::variable ||
+        !b.has(language_feature::generalized_constant_expressions))
+        return {};
+    return e.details().constant_referent;
+}
+
 #define CONST_NOT_CONSTANT                                                     \
     (evaluation_trace.not_constant_line = __LINE__,                            \
      evaluation_trace.not_constant_certain = false, constness::not_constant)
@@ -2014,6 +2027,17 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return pointed_place(state, r.value, object);
         }
         const entity &e = entity_table[x.entity_a()];
+        /* a reference usable in constant expressions designates the
+           variable it is bound to ([expr.type]/1) */
+        if (entity_index referent = usable_referent(tokens.files.behavior, e)) {
+            expression_meaning named;
+            named.category = value_category::lvalue;
+            named.type = entity_table[referent].type;
+            named.evaluation = constness::unknown;
+            uint32_t referent_tree = expression_node(
+                semantic_node::Kind::entity, named, x.at, referent.index());
+            return evaluate_object(state, referent_tree, object);
+        }
         type::Kind tk = type_table[e.type.unqualified()].kind;
         bool scalar_variable = tk == type::Kind::pointer ||
                                tk == type::Kind::pointer_to_member ||
@@ -3008,8 +3032,10 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
             type_table[entity_table[x.entity_a()].type.unqualified()].kind;
         bound_reference =
             entity_table[x.entity_a()].kind == entity::Kind::variable &&
-            entity_table[x.entity_a()].constexpr_ &&
-            entity_table[x.entity_a()].definition &&
+            ((entity_table[x.entity_a()].constexpr_ &&
+              entity_table[x.entity_a()].definition) ||
+             usable_referent(tokens.files.behavior,
+                             entity_table[x.entity_a()])) &&
             (rk == type::Kind::lvalue_reference ||
              rk == type::Kind::rvalue_reference);
     }
