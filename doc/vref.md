@@ -170,8 +170,57 @@ translation unit twice through a 364 MB text dump and a copy of the tree).
 Parts of 2 MiB took 3.2 s, of 512 KiB 3.3 s, of 128 KiB 5.2 s (each part
 reads its headers again), no parts 4.9 s.  `bench/vref-test.py` renames a
 class template shared by two translation units, builds and runs the result,
-and checks three refusals (a macro use, a name that is another entity's, a
-use in a template nothing instantiates).
+and checks two refusals (a macro use, a name that is another entity's) and
+the rename of a
+use in a template nothing instantiates.
+
+### Every type to CamelCase (`rename-symbol --types`)
+
+    build/linux/src/vref rename-symbol --types --under src [--commands F] [-isystem DIR]... [--no-verify] [-j N] > types.patch
+    build/linux/src/vref rename-symbol --list-types --under src ...   # FILE:LINE:COLUMN, kind, name per type
+
+One pass for all types: each struct, class, union, enum, alias, typedef and
+class or alias template whose name is snake_case and is declared under
+`--under` (default: the current directory) becomes CamelCase, the underscores
+dropped.  The translation units run with `-fcxx-dump-names=@types` (only
+tokens bound to a type, and unbound or macro-made tokens spelled like one),
+the first pass names the entities (a declaration that is its own key), the
+edits of all of them are planned together, and one second pass checks every
+translation unit that reads an edited file.  Vcc's own sources: 4.9 s at -j 8,
+about 600 of 650 types over the runs (a second run renames what the first
+made possible); `--no-verify` skips the second pass, for debugging the tool.
+
+A token a macro made is edited where its characters are (the macro's body, or
+the argument at the invocation) when every expansion agrees on the entity.  An
+entity stays as it is, listed on stderr with the reason, when: a token made by
+`##` or `#` names it; a macro leaves a token of its name unbound; its name is
+bound to another entity too; another spelling names it; a token spelled like
+it is bound to nothing (the front end binds no data members, no parameters of
+a declaration without a body and no names after `.` and `->`, so a member
+spelled like a type blocks it); its new name is spelled by another type; a
+macro is named like it (`u128`).  The front end now binds fields,
+parameters, names after `.`/`->`, elaborated type specifiers and the names
+of a typedef that repeats its struct's tag; the front end
+analyses a template nobody instantiates and the bodies nobody calls when it
+keeps instantiation uses (`analyse_all_templates`: each template is
+instantiated with its own parameters as arguments, diagnostics suppressed,
+libraries' templates skipped; a normal compile does none of it).  Two types
+are left alone on vcc's own sources: `iterator_concept` and `difference_type`,
+members libc++ looks up by name (a rename would break its concepts, and no
+rename edits a library).  The other members of that list are bound now:
+the members of an explicit or partial specialization of a class (defined with
+the specialization's own arguments), the member classes of every
+specialization (defined where a use needs them complete, so all of them), and
+`typename X<T>::name`, whose `name` is looked up in X's specialization with
+X's own parameters (what clang's tools do with a dependent template-id).  A
+name a macro also had (`u128`, `i128`) is a type of its own now: softfloat.h's
+macros are gone.  `--list-types` prints every type
+(class, union, enum, typedef, template) as `FILE:LINE:COLUMN kind name` for a
+script, which renames one with `rename-symbol FILE LINE:COLUMN NEW`.  The
+bindings the tool needs are recorded only for `-fcxx-dump=bindings`: a
+normal compile pays nothing for them.
+`-isystem` is given to every job: vpp does not know the host's library
+directories.
 
 ## C++ bindings (`-fcxx-dump=bindings`)
 

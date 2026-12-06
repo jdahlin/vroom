@@ -89,6 +89,12 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
     uint32_t name = tokens.identifier(t);
     VTRY_VALUE(scope, nested_name_specifier(n[1], true));
     if (scope.dependent) {
+        if (scope.pattern) {
+            lookup_result declared =
+                lookup_qualified(scope.pattern, name, lookup_filter::any);
+            if (declared.entity)
+                bind_used(t, declared.entity);
+        }
         type = dependent_member_type(scope.dependent, name);
         return analysis_result::well_formed;
     }

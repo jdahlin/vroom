@@ -20,6 +20,19 @@
  *   4. a unified diff of the edited files, paths relative to the current
  *      directory, for git apply.
  *
+ * vpp --rename-symbol --types [--commands F] [-j N] [--part-bytes N]
+ *
+ * The same pass for every type of the sources at once (types_main): each
+ * struct, class, union, enum, alias and class or alias template whose name is
+ * snake_case becomes CamelCase.  The translation units write only the tokens
+ * bound to a type (-fcxx-dump-names=@types); the first pass names the
+ * entities (declarations whose key is the declared name itself), the edits
+ * are planned for all of them together, and one second pass checks them all.
+ * An entity the rule cannot change safely (a macro expansion names it, its
+ * name is bound to another entity too, its new name is in use, another
+ * spelling names it, a token spelled like it is bound to nothing) is left as
+ * it is and listed on stderr.
+ *
  * The front end reads every file afresh (no cache across translation units),
  * so the overlay is all the second pass needs.  Exit status 0 with the patch,
  * 1 with a reason on stderr.
@@ -204,6 +217,42 @@ struct json_reader {
     }
 };
 
+/* a "command" string as the shell's words (quotes and backslashes) */
+void command_split(const char *s, array<const char *> &words)
+{
+    for (;;) {
+        while (*s == ' ' || *s == '\t' || *s == '\n')
+            s++;
+        if (!*s)
+            return;
+        common::Buffer b = {};
+        char quote = 0;
+        for (; *s && (quote || (*s != ' ' && *s != '\t' && *s != '\n')); s++) {
+            char c = *s;
+            if (quote) {
+                if (c == quote) {
+                    quote = 0;
+                    continue;
+                }
+                if (c == '\\' && quote == '"' && s[1] &&
+                    (s[1] == '"' || s[1] == '\\' || s[1] == '$')) {
+                    c = *++s;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+                continue;
+            } else if (c == '\\' && s[1])
+                c = *++s;
+            common::buffer_append(&b, &c, 1);
+        }
+        if (b.p)
+            words.append(copy_of(b.p, b.n));
+        else
+            words.append(copy_of("", 0));
+        free(b.p);
+    }
+}
+
 array<command> commands_read(const char *path)
 {
     size_t n;
@@ -224,6 +273,8 @@ array<command> commands_read(const char *path)
                     c.directory = r.string();
                 else if (!strcmp(key, "file"))
                     c.file = r.string();
+                else if (!strcmp(key, "command"))
+                    command_split(r.string(), c.arguments);
                 else if (!strcmp(key, "arguments")) {
                     r.expect('[');
                     if (!r.take(']')) {
@@ -275,6 +326,11 @@ struct record {
     char role;         /* u(se), d(eclaration), e(xpanded), n (unbound) */
     uint32_t key_file; /* UINT32_MAX: no key */
     uint32_t key_offset;
+    /* types mode: the nearest enclosing entity with a declared name
+       (UINT32_MAX: none) */
+    uint32_t scope_file, scope_offset;
+    uint32_t spelling; /* interned (state.spellings) */
+    char kind;         /* c(lass), e(numeration), t(ypedef), T(emplate), o */
 };
 
 struct job {
@@ -294,8 +350,64 @@ struct job {
 /* the real paths of the files the records name, interned */
 struct paths {
     array<char *> names;
+    /* the paths as a job wrote them (with the job's directory) and their
+       ids: a job writes the same few paths again and again, and realpath is
+       a system call per component */
+    struct MemoEntry {
+        const char *directory;
+        const char *raw;
+        size_t length;
+        uint32_t id;
+    };
+    array<MemoEntry> memo;
+    array<uint32_t> table; /* memo's index plus one, open addressing */
 
     uint32_t of(const char *directory, const char *path, size_t n)
+    {
+        uint32_t h = 2166136261u;
+        for (size_t i = 0; i < n; i++)
+            h = (h ^ static_cast<unsigned char>(path[i])) * 16777619u;
+        if (table.count) {
+            for (size_t k = h & (table.count - 1); table[k];
+                 k = (k + 1) & (table.count - 1)) {
+                const MemoEntry &m = memo[table[k] - 1];
+                if (m.directory == directory && m.length == n &&
+                    !memcmp(m.raw, path, n))
+                    return m.id;
+            }
+        }
+        uint32_t id = resolve(directory, path, n);
+        if (memo.count * 2 >= table.count) {
+            size_t size = 4096;
+            if (table.count)
+                size = table.count * 2;
+            free(table.items);
+            table.items = static_cast<uint32_t *>(calloc(size, 4));
+            table.count = table.capacity = size;
+            for (size_t m = 0; m < memo.count; m++)
+                slot_put(memo[m], m);
+        }
+        MemoEntry e = {.directory = directory,
+                       .raw = copy_of(path, n),
+                       .length = n,
+                       .id = id};
+        memo.append(e);
+        slot_put(e, memo.count - 1);
+        return id;
+    }
+
+    void slot_put(const MemoEntry &e, size_t index)
+    {
+        uint32_t h = 2166136261u;
+        for (size_t i = 0; i < e.length; i++)
+            h = (h ^ static_cast<unsigned char>(e.raw[i])) * 16777619u;
+        size_t k = h & (table.count - 1);
+        while (table[k])
+            k = (k + 1) & (table.count - 1);
+        table[k] = static_cast<uint32_t>(index + 1);
+    }
+
+    uint32_t resolve(const char *directory, const char *path, size_t n)
     {
         char given[PATH_MAX * 2], real[PATH_MAX];
         if (n >= PATH_MAX)
@@ -327,6 +439,8 @@ struct rename_state {
         uint32_t file;
         const char *real;
         array<uint32_t> offsets;
+        array<uint32_t> entities; /* types mode: each offset's entity */
+        array<int64_t> shifts;    /* ... and the growth up to and with it */
         char *text, *updated;
         size_t length, updated_length;
     };
@@ -339,9 +453,54 @@ struct rename_state {
         size_t length;
     };
     array<chunk> chunks;
+    /* types mode: the spellings the records carry, each once; one rename
+       per entity, and each edited file's slot by path id */
+    bool types = false;
+    array<char *> spellings;
+    array<size_t> spelling_lengths;
+    array<uint32_t> spelling_table; /* spellings' index plus one */
+    array<int32_t> edit_slot;       /* path id -> state.edits, -1 */
 };
 
 rename_state state;
+
+/* the spelling's number (made at the first sight) */
+uint32_t spelling_of(const char *s, size_t n, bool make)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ static_cast<unsigned char>(s[i])) * 16777619u;
+    if (state.spelling_table.count * 1 <= state.spellings.count * 2) {
+        size_t size = 4096;
+        if (state.spelling_table.count)
+            size = state.spelling_table.count * 2;
+        free(state.spelling_table.items);
+        state.spelling_table.items = static_cast<uint32_t *>(calloc(size, 4));
+        state.spelling_table.count = state.spelling_table.capacity = size;
+        for (size_t i = 0; i < state.spellings.count; i++) {
+            uint32_t g = 2166136261u;
+            for (size_t c = 0; c < state.spelling_lengths[i]; c++)
+                g = (g ^ static_cast<unsigned char>(state.spellings[i][c])) *
+                    16777619u;
+            size_t k = g & (size - 1);
+            while (state.spelling_table[k])
+                k = (k + 1) & (size - 1);
+            state.spelling_table[k] = static_cast<uint32_t>(i + 1);
+        }
+    }
+    size_t mask = state.spelling_table.count - 1, k = h & mask;
+    for (; state.spelling_table[k]; k = (k + 1) & mask) {
+        uint32_t i = state.spelling_table[k] - 1;
+        if (state.spelling_lengths[i] == n && !memcmp(state.spellings[i], s, n))
+            return i;
+    }
+    if (!make)
+        return UINT32_MAX;
+    state.spellings.append(copy_of(s, n));
+    state.spelling_lengths.append(n);
+    state.spelling_table[k] = static_cast<uint32_t>(state.spellings.count);
+    return static_cast<uint32_t>(state.spellings.count - 1);
+}
 
 /* a file's text read back from where a job wrote it */
 char *temporary_read(FILE *f, size_t *length)
@@ -411,26 +570,41 @@ void records_read(job &j, array<record> &into)
             static_cast<char *>(memchr(p, '\n', static_cast<size_t>(end - p)));
         if (!line_end)
             line_end = end;
-        std::array<char *, 6> field;
-        std::array<size_t, 6> length;
+        std::array<char *, 7> field;
+        std::array<size_t, 7> length;
         int n = 0;
-        for (char *f = p; n < 6 && f <= line_end;) {
+        for (char *f = p; n < 7 && f <= line_end;) {
             char *tab = static_cast<char *>(
                 memchr(f, '\t', static_cast<size_t>(line_end - f)));
-            if (!tab || n == 5)
+            if (!tab || n == 6)
                 tab = line_end;
             field[static_cast<size_t>(n)] = f;
             length[static_cast<size_t>(n++)] = static_cast<size_t>(tab - f);
             f = tab + 1;
         }
         p = line_end + 1;
-        if (n != 6)
+        if (n != 6 && n != 7)
             continue;
         record r;
         r.file = state.files.of(j.c->directory, field[0], length[0]);
         r.offset = static_cast<uint32_t>(strtoul(field[1], nullptr, 10));
         r.renamed = length[2] == state.new_length &&
                     !memcmp(field[2], state.new_name, state.new_length);
+        r.spelling = UINT32_MAX;
+        r.kind = 'o';
+        if (state.types) {
+            r.spelling = spelling_of(field[2], length[2], true);
+            if (length[4] == 5 && !memcmp(field[4], "class", 5))
+                r.kind = 'c';
+            else if (length[4] == 5 && !memcmp(field[4], "union", 5))
+                r.kind = 'u';
+            else if (length[4] == 11 && !memcmp(field[4], "enumeration", 11))
+                r.kind = 'e';
+            else if (length[4] == 7 && !memcmp(field[4], "typedef", 7))
+                r.kind = 't';
+            else if (length[4] == 8 && !memcmp(field[4], "template", 8))
+                r.kind = 'T';
+        }
         r.role = 'n';
         if (!strncmp(field[3], "use", length[3]) && length[3] == 3)
             r.role = 'u';
@@ -438,6 +612,8 @@ void records_read(job &j, array<record> &into)
             r.role = 'd';
         else if (length[3] == 8 && !memcmp(field[3], "expanded", 8))
             r.role = 'e';
+        else if (length[3] == 5 && !memcmp(field[3], "macro", 5))
+            r.role = 'm'; /* types mode: a macro's token at its spelling */
         r.key_file = UINT32_MAX;
         r.key_offset = 0;
         if (!(length[5] == 1 && field[5][0] == '-')) {
@@ -451,6 +627,21 @@ void records_read(job &j, array<record> &into)
             r.key_file = state.files.of(j.c->directory, field[5],
                                         static_cast<size_t>(colon - field[5]));
             r.key_offset =
+                static_cast<uint32_t>(strtoul(colon + 1, nullptr, 10));
+        }
+        r.scope_file = UINT32_MAX;
+        r.scope_offset = 0;
+        if (n == 7 && !(length[6] == 1 && field[6][0] == '-')) {
+            const char *colon = nullptr;
+            for (size_t c = length[6]; c-- > 0 && !colon;)
+                if (field[6][c] == ':')
+                    colon = field[6] + c;
+            if (!colon)
+                refuse("a scope without an offset in %s's bindings", j.c->file);
+            r.scope_file =
+                state.files.of(j.c->directory, field[6],
+                               static_cast<size_t>(colon - field[6]));
+            r.scope_offset =
                 static_cast<uint32_t>(strtoul(colon + 1, nullptr, 10));
         }
         into.append(r);
@@ -477,6 +668,9 @@ int record_order(const void *a, const void *b)
         return c;
     if (int c = order_of(x.renamed, y.renamed))
         return c;
+    if (state.types)
+        if (int c = order_of(x.spelling, y.spelling))
+            return c;
     if (int c = order_of(x.role, y.role))
         return c;
     if (int c = order_of(x.key_file, y.key_file))
@@ -509,6 +703,11 @@ bool has_key(const record &r, uint32_t file, uint32_t offset)
 
 rename_state::edited *edit_of(uint32_t file)
 {
+    if (state.edit_slot.count) {
+        if (file >= state.edit_slot.count || state.edit_slot[file] < 0)
+            return nullptr;
+        return &state.edits[static_cast<size_t>(state.edit_slot[file])];
+    }
     for (size_t i = 0; i < state.edits.count; i++)
         if (state.edits[i].file == file)
             return &state.edits[i];
@@ -521,6 +720,21 @@ uint32_t moved(uint32_t file, uint32_t offset)
     const rename_state::edited *e = edit_of(file);
     if (!e)
         return offset;
+    if (state.types) {
+        /* (the offsets are sorted: those before this one, by bisection) */
+        size_t lo = 0, hi = e->offsets.count;
+        while (lo < hi) {
+            size_t mid = (lo + hi) / 2;
+            if (e->offsets[mid] < offset)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        int64_t shift = 0;
+        if (lo)
+            shift = e->shifts[lo - 1];
+        return static_cast<uint32_t>(offset + shift);
+    }
     size_t before = 0;
     for (size_t i = 0; i < e->offsets.count; i++)
         if (e->offsets[i] < offset)
@@ -540,6 +754,9 @@ bool edited_at(uint32_t file, uint32_t offset)
     return false;
 }
 
+/* types mode: the new spelling of the token at the place, or UINT32_MAX */
+uint32_t respelled(uint32_t file, uint32_t offset);
+
 /* the second pass's overlay: an edited file's new text */
 const char *overlay(void *, const char *path, size_t *length)
 {
@@ -550,11 +767,11 @@ const char *overlay(void *, const char *path, size_t *length)
         }
     if (!state.edits.count)
         return nullptr;
-    char real[PATH_MAX];
-    if (!realpath(path, real))
+    std::array<char, PATH_MAX> real;
+    if (!realpath(path, real.data()))
         return nullptr;
     for (size_t i = 0; i < state.edits.count; i++)
-        if (!strcmp(state.edits[i].real, real)) {
+        if (!strcmp(state.edits[i].real, real.data())) {
             *length = state.edits[i].updated_length;
             return state.edits[i].updated;
         }
@@ -709,17 +926,18 @@ bool dependencies_hold(const job &j, const char *name, size_t n)
 {
     if (!j.dependencies)
         return true;
-    char path[PATH_MAX * 2];
+    std::array<char, PATH_MAX * 2> path;
     if (j.dependencies[0] == '/')
-        snprintf(path, sizeof path, "%s", j.dependencies);
+        snprintf(path.data(), sizeof path, "%s", j.dependencies);
     else
-        snprintf(path, sizeof path, "%s/%s", j.c->directory, j.dependencies);
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+        snprintf(path.data(), sizeof path, "%s/%s", j.c->directory,
+                 j.dependencies);
+    int fd = open(path.data(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return true;
     close(fd);
     size_t length;
-    char *text = file_read(path, &length);
+    char *text = file_read(path.data(), &length);
     if (file_holds(j.c->file, name, n)) {
         free(text);
         return true;
@@ -775,7 +993,7 @@ size_t unity_split(const command &c, size_t target)
             common::buffer_append(&head, "\n", 1);
         } else if (!strncmp(q, "#include \"", 10)) {
             includes.append(copy_of(p, n));
-            char path[PATH_MAX * 2];
+            std::array<char, PATH_MAX * 2> path;
             const char *name = q + 10;
             const char *close = static_cast<const char *>(
                 memchr(name, '"', static_cast<size_t>(nl - name)));
@@ -783,12 +1001,12 @@ size_t unity_split(const command &c, size_t target)
             size_t bytes = 4096;
             if (close) {
                 if (name[0] == '/')
-                    snprintf(path, sizeof path, "%.*s",
+                    snprintf(path.data(), sizeof path, "%.*s",
                              static_cast<int>(close - name), name);
                 else
-                    snprintf(path, sizeof path, "%s/%.*s", c.directory,
+                    snprintf(path.data(), sizeof path, "%s/%.*s", c.directory,
                              static_cast<int>(close - name), name);
-                if (!stat(path, &st))
+                if (!stat(path.data(), &st))
                     bytes = static_cast<size_t>(st.st_size);
             }
             sizes.append(bytes);
@@ -815,10 +1033,11 @@ size_t unity_split(const command &c, size_t target)
             common::buffer_append(&part, "\n", 1);
             bytes += sizes[i++];
         }
-        char path[PATH_MAX * 2];
-        snprintf(path, sizeof path, "%s.vref-part-%zu.cpp", c.file, made++);
+        std::array<char, PATH_MAX * 2> path;
+        snprintf(path.data(), sizeof path, "%s.vref-part-%zu.cpp", c.file,
+                 made++);
         rename_state::chunk ch;
-        ch.path = copy_of(path, strlen(path));
+        ch.path = copy_of(path.data(), strlen(path.data()));
         ch.text = part.p;
         ch.length = part.n;
         state.chunks.append(ch);
@@ -838,6 +1057,17 @@ struct options {
     const char *commands = "compile_commands.json";
     int width = 0;                   /* -j: 0 is the pool's budget (the CPUs) */
     size_t part_bytes = 1024 * 1024; /* --part-bytes: 0 no parts */
+    bool types = false;              /* --types: every type to CamelCase */
+    bool list_types = false;         /* --list-types: the types, no rename */
+    bool verify = true;              /* --no-verify: no second pass (to see the
+                                        patch of a rename the front end then
+                                        rejects) */
+    /* -isystem DIR: given to every job (the project's compiler knows
+       its own library's directories, vpp does not) */
+    array<const char *> system_includes;
+    /* --under DIR: --types renames only the types declared under it (a
+       directory; the default is the current one) */
+    array<const char *> under;
 };
 
 options options_read(int argc, char **argv)
@@ -849,6 +1079,16 @@ options options_read(int argc, char **argv)
         else if (!strcmp(argv[i], "--part-bytes") && i + 1 < argc)
             o.part_bytes =
                 static_cast<size_t>(strtoull(argv[++i], nullptr, 10));
+        else if (!strcmp(argv[i], "-isystem") && i + 1 < argc)
+            o.system_includes.append(argv[++i]);
+        else if (!strcmp(argv[i], "--under") && i + 1 < argc)
+            o.under.append(argv[++i]);
+        else if (!strcmp(argv[i], "--no-verify"))
+            o.verify = false;
+        else if (!strcmp(argv[i], "--types"))
+            o.types = true;
+        else if (!strcmp(argv[i], "--list-types"))
+            o.types = o.list_types = true;
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.width = atoi(argv[++i]);
         else if (!strncmp(argv[i], "-j", 2) && argv[i][2])
@@ -862,10 +1102,14 @@ options options_read(int argc, char **argv)
         else
             refuse("unexpected argument %s", argv[i]);
     }
-    if (!o.file || !o.location || !o.name)
+    if (!o.types && (!o.file || !o.location || !o.name))
         refuse("usage: vpp --rename-symbol FILE LINE:BYTE_COLUMN NEW "
-               "[--commands compile_commands.json] [-j N] [--part-bytes N]");
-    if (!identifier(o.name))
+               "[--commands compile_commands.json] [-j N] [--part-bytes N]\n"
+               "       vpp --rename-symbol --types [--commands F] [-j N] "
+               "[--part-bytes N]");
+    if (o.types && o.file)
+        refuse("--types and --list-types take no file");
+    if (!o.types && !identifier(o.name))
         refuse("%s is no identifier", o.name);
     if (!o.part_bytes)
         o.part_bytes = SIZE_MAX;
@@ -906,11 +1150,15 @@ void selection_read(const options &o, const char *cwd, uint32_t *file,
 
 /* a job per compile command: its flags, its output the bindings of the
    two names */
+array<const char *> extra_options;
 void jobs_make()
 {
     std::array<char, 512> names;
-    snprintf(names.data(), sizeof names, "-fcxx-dump-names=%s,%s",
-             state.old_name, state.new_name);
+    if (state.types)
+        snprintf(names.data(), sizeof names, "-fcxx-dump-names=@types");
+    else
+        snprintf(names.data(), sizeof names, "-fcxx-dump-names=%s,%s",
+                 state.old_name, state.new_name);
     const char *names_option = copy_of(names.data(), strlen(names.data()));
     for (size_t i = 0; i < state.commands.count; i++) {
         const command &c = state.commands[i];
@@ -937,6 +1185,8 @@ void jobs_make()
                 continue;
             j.argv.append(a);
         }
+        for (size_t k = 0; k < extra_options.count; k++)
+            j.argv.append(extra_options[k]);
         j.argv.append("-fsyntax-only");
         j.argv.append("-fcxx-dump=bindings");
         j.argv.append(names_option);
@@ -945,7 +1195,8 @@ void jobs_make()
         j.argv.count--;
         /* the translation units that cannot name the entity: none of the
            files their dependency file lists holds the old name */
-        j.skipped = !dependencies_hold(j, state.old_name, state.old_length);
+        if (!state.types)
+            j.skipped = !dependencies_hold(j, state.old_name, state.old_length);
         state.jobs.append(j);
     }
 }
@@ -997,6 +1248,120 @@ array<record> first_pass_records()
     }
     records_sort(all);
     return all;
+}
+
+/* a token written in one place is one entity whatever the translation unit:
+   two keys at a site (a forward declaration is the first declaration in one
+   unit, the definition in another) are one entity, which gets the smaller of
+   them; a site a macro made is not merged (its expansions differ) */
+uint64_t key_of(const record &r)
+{
+    return (static_cast<uint64_t>(r.key_file) << 32) | r.key_offset;
+}
+
+int key_order(const void *a, const void *b)
+{
+    uint64_t x = *static_cast<const uint64_t *>(a);
+    uint64_t y = *static_cast<const uint64_t *>(b);
+    if (x < y)
+        return -1;
+    return x > y;
+}
+
+size_t stop_of(const array<record> &all, size_t i);
+
+/* the merged keys and each one's parent in the merge */
+array<uint64_t> merged_keys;
+array<uint32_t> merged_parent;
+
+/* the key an entity's key is merged into (its own when it is not) */
+uint64_t key_canonical(uint64_t key)
+{
+    size_t lo = 0, hi = merged_keys.count;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (merged_keys[mid] < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo == merged_keys.count || merged_keys[lo] != key)
+        return key;
+    auto x = static_cast<uint32_t>(lo);
+    while (merged_parent[x] != x)
+        x = merged_parent[x];
+    return merged_keys[x];
+}
+
+void keys_merge(array<record> &all)
+{
+    array<uint64_t> keys;
+    for (size_t i = 0; i < all.count; i++)
+        if (all[i].key_file != UINT32_MAX)
+            keys.append(key_of(all[i]));
+    qsort(keys.items, keys.count, sizeof(uint64_t), key_order);
+    size_t unique = 0;
+    for (size_t i = 0; i < keys.count; i++)
+        if (!unique || keys[i] != keys[unique - 1])
+            keys[unique++] = keys[i];
+    keys.count = unique;
+    array<uint32_t> parent;
+    for (size_t i = 0; i < unique; i++)
+        parent.append(static_cast<uint32_t>(i));
+    auto id_of = [&](const record &r) {
+        uint64_t k = key_of(r);
+        size_t lo = 0, hi = unique;
+        while (lo < hi) {
+            size_t mid = (lo + hi) / 2;
+            if (keys[mid] < k)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return static_cast<uint32_t>(lo);
+    };
+    auto root_of = [&](uint32_t x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    };
+    for (size_t i = 0; i < all.count;) {
+        size_t stop = stop_of(all, i);
+        uint32_t first = UINT32_MAX;
+        bool macro = false;
+        for (size_t q = i; q < stop; q++)
+            macro |= all[q].role == 'e' || all[q].role == 'm';
+        for (size_t q = i; q < stop && !macro; q++) {
+            if (all[q].key_file == UINT32_MAX)
+                continue;
+            uint32_t id = root_of(id_of(all[q]));
+            if (first == UINT32_MAX) {
+                first = id;
+                continue;
+            }
+            /* (the smaller key is the root) */
+            if (id < first)
+                parent[first] = id;
+            else
+                parent[id] = first;
+            first = root_of(first);
+        }
+        i = stop;
+    }
+    for (size_t i = 0; i < all.count; i++) {
+        if (all[i].key_file == UINT32_MAX)
+            continue;
+        uint64_t k = keys[root_of(id_of(all[i]))];
+        all[i].key_file = static_cast<uint32_t>(k >> 32);
+        all[i].key_offset = static_cast<uint32_t>(k);
+    }
+    /* (kept for key_canonical: the roots are final) */
+    for (size_t i = 0; i < unique; i++)
+        parent[i] = root_of(static_cast<uint32_t>(i));
+    merged_keys = keys;
+    merged_parent = parent;
 }
 
 /* the key of the entity the selected token names */
@@ -1118,7 +1483,11 @@ void second_pass_check(job &j)
     array<record> expected;
     for (size_t i = 0; i < j.first.count; i++) {
         record r = j.first[i];
-        if (edited_at(r.file, r.offset))
+        if (state.types) {
+            uint32_t now = respelled(r.file, r.offset);
+            if (now != UINT32_MAX)
+                r.spelling = now;
+        } else if (edited_at(r.file, r.offset))
             r.renamed = true;
         r.offset = moved(r.file, r.offset);
         if (r.key_file != UINT32_MAX)
@@ -1149,6 +1518,672 @@ void second_pass_check(job &j)
     refuse("the rename changes name resolution in %s", j.c->file);
 }
 
+/* ---- --types: every snake_case type to CamelCase ---- */
+
+/* one type to rename */
+struct TypeEntity {
+    uint32_t key_file, key_offset;     /* its first declared name */
+    uint32_t scope_file, scope_offset; /* the scope it is declared in */
+    uint32_t old_spelling, new_spelling;
+    const char *why = nullptr; /* left as it is, and why */
+};
+
+array<TypeEntity> type_entities;
+array<const char *> under_prefixes; /* real paths, each with its '/' */
+
+bool under_a_prefix(const char *path)
+{
+    for (size_t i = 0; i < under_prefixes.count; i++)
+        if (!strncmp(path, under_prefixes[i], strlen(under_prefixes[i])))
+            return true;
+    return false;
+}
+
+bool snake_case(const char *s, size_t n)
+{
+    if (!n || !(s[0] >= 'a' && s[0] <= 'z'))
+        return false;
+    for (size_t i = 0; i < n; i++) {
+        bool lower = s[i] >= 'a' && s[i] <= 'z',
+             digit = s[i] >= '0' && s[i] <= '9';
+        if (!lower && !digit && s[i] != '_')
+            return false;
+        if (s[i] == '_' && (i + 1 == n || s[i + 1] == '_' || i == 0))
+            return false;
+    }
+    return true;
+}
+
+/* the CamelCase spelling: each word's first letter upper case, the
+   underscores gone; a word of digits only (x86_64) keeps its place */
+uint32_t camel_of(uint32_t spelling)
+{
+    const char *s = state.spellings[spelling];
+    size_t n = state.spelling_lengths[spelling];
+    char *t = static_cast<char *>(malloc(n + 1));
+    if (!t)
+        refuse("out of memory");
+    size_t m = 0;
+    bool word = true;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '_') {
+            word = true;
+            continue;
+        }
+        char c = s[i];
+        if (word && c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+        t[m++] = c;
+        word = false;
+    }
+    uint32_t id = spelling_of(t, m, true);
+    free(t);
+    return id;
+}
+
+int entity_order(const void *a, const void *b)
+{
+    const TypeEntity &x = *static_cast<const TypeEntity *>(a);
+    const TypeEntity &y = *static_cast<const TypeEntity *>(b);
+    if (int c = order_of(x.key_file, y.key_file))
+        return c;
+    return order_of(x.key_offset, y.key_offset);
+}
+
+TypeEntity *entity_at(uint32_t file, uint32_t offset)
+{
+    size_t lo = 0, hi = type_entities.count;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        const TypeEntity &e = type_entities[mid];
+        if (e.key_file < file || (e.key_file == file && e.key_offset < offset))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo < type_entities.count && type_entities[lo].key_file == file &&
+        type_entities[lo].key_offset == offset)
+        return &type_entities[lo];
+    return nullptr;
+}
+
+/* the types the first pass found: a declaration of a type that is its own
+   key, spelled snake_case */
+void entities_find(const array<record> &all, bool every_name)
+{
+    for (size_t i = 0; i < all.count; i++) {
+        const record &r = all[i];
+        if (r.role != 'd' || r.kind == 'o' || r.key_file != r.file ||
+            r.key_offset != r.offset)
+            continue;
+        if (!under_a_prefix(state.files.names[r.file]))
+            continue;
+        if (!every_name && !snake_case(state.spellings[r.spelling],
+                                       state.spelling_lengths[r.spelling]))
+            continue;
+        TypeEntity e = {};
+        e.key_file = r.file;
+        e.key_offset = r.offset;
+        e.scope_file = r.scope_file;
+        e.scope_offset = r.scope_offset;
+        e.old_spelling = r.spelling;
+        e.new_spelling = UINT32_MAX;
+        type_entities.append(e);
+    }
+    /* (all is sorted by place, so by key; one entity declared twice by a
+       macro would repeat) */
+    size_t kept = 0;
+    for (size_t i = 0; i < type_entities.count; i++)
+        if (!kept || entity_order(&type_entities[i], &type_entities[kept - 1]))
+            type_entities[kept++] = type_entities[i];
+    type_entities.count = kept;
+    for (size_t i = 0; i < type_entities.count; i++)
+        type_entities[i].new_spelling = camel_of(type_entities[i].old_spelling);
+}
+
+/* ---- the types as a list, and renamed from a list ---- */
+
+const char *kind_word(char kind)
+{
+    switch (kind) {
+    case 'c':
+        return "class";
+    case 'u':
+        return "union";
+    case 'e':
+        return "enum";
+    case 't':
+        return "typedef";
+    default:
+        return "template";
+    }
+}
+
+/* the types the first pass found, one per line: FILE:LINE:COLUMN, kind and
+   name, tab separated; a script renames each with FILE LINE:COLUMN NEW */
+void types_list(const array<record> &all, const char *cwd)
+{
+    size_t n = strlen(cwd);
+    uint32_t file = UINT32_MAX;
+    char *text = nullptr;
+    size_t length = 0, at = 0;
+    unsigned line = 1, column_from = 0;
+    for (size_t i = 0; i < all.count; i++) {
+        const record &r = all[i];
+        if (r.role != 'd' || r.kind == 'o' || r.key_file != r.file ||
+            r.key_offset != r.offset ||
+            !under_a_prefix(state.files.names[r.file]))
+            continue;
+        if (i && all[i - 1].file == r.file && all[i - 1].offset == r.offset)
+            continue;
+        if (r.file != file) {
+            free(text);
+            text = file_read(state.files.names[r.file], &length);
+            file = r.file;
+            at = 0;
+            line = 1;
+            column_from = 0;
+        }
+        while (at < r.offset && at < length) {
+            if (text[at++] == '\n') {
+                line++;
+                column_from = static_cast<unsigned>(at);
+            }
+        }
+        const char *label = state.files.names[r.file];
+        if (!strncmp(label, cwd, n) && label[n] == '/')
+            label += n + 1;
+        printf("%s:%u:%u\t%s\t%s\n", label, line,
+               static_cast<unsigned>(r.offset - column_from + 1),
+               kind_word(r.kind), state.spellings[r.spelling]);
+    }
+    free(text);
+}
+
+/* the end of the records of the token at all[i] */
+size_t stop_of(const array<record> &all, size_t i)
+{
+    size_t stop = i;
+    while (stop < all.count && all[stop].file == all[i].file &&
+           all[stop].offset == all[i].offset)
+        stop++;
+    return stop;
+}
+
+/* which entities stay as they are; the spellings the unbound tokens and the
+   macros use */
+void entities_block(const array<record> &all)
+{
+    /* spelling -> a token of it is bound to nothing: its place plus one */
+    array<uint64_t> loose;
+    loose.items = static_cast<uint64_t *>(calloc(state.spellings.count + 1, 8));
+    loose.count = state.spellings.count;
+    array<uint8_t> present;
+    present.items =
+        static_cast<uint8_t *>(calloc(state.spellings.count + 1, 1));
+    present.count = state.spellings.count;
+    for (size_t i = 0; i < all.count; i++)
+        present[all[i].spelling] = 1;
+    for (size_t i = 0; i < all.count;) {
+        size_t stop = stop_of(all, i);
+        size_t keys = 0, unkeyed = 0;
+        bool expanded = false;
+        for (size_t q = i; q < stop; q++) {
+            expanded |= all[q].role == 'e';
+            keys += all[q].key_file != UINT32_MAX;
+            /* (a token bound to a variable, a function or the like has no
+               key and is not a type's: only an unbound token, or a type
+               with no declared name, counts) */
+            unkeyed += all[q].key_file == UINT32_MAX &&
+                       (all[q].role == 'n' || all[q].kind != 'o') &&
+                       under_a_prefix(state.files.names[all[q].file]);
+        }
+        const record &first = all[i];
+        if (!keys && unkeyed && !loose[first.spelling] &&
+            under_a_prefix(state.files.names[first.file]))
+            loose[first.spelling] = (static_cast<uint64_t>(first.file) << 32) |
+                                    first.offset | (1ull << 63);
+        for (size_t q = i; q < stop; q++) {
+            if (all[q].key_file == UINT32_MAX)
+                continue;
+            TypeEntity *e = entity_at(all[q].key_file, all[q].key_offset);
+            if (!e || e->why)
+                continue;
+            /* (a token a macro made names its entity at the macro's place,
+               where many entities can meet) */
+            if (expanded)
+                e->why = "a token made by ## or # names it";
+            else if (unkeyed) {
+                char *w = static_cast<char *>(malloc(PATH_MAX + 80));
+                snprintf(w, PATH_MAX + 80,
+                         "%s@%u: a token of its name is unbound or bound to "
+                         "no declared name where %s",
+                         state.files.names[first.file], first.offset,
+                         "a macro was expanded");
+                e->why = w;
+            } else if (keys > 1) {
+                for (size_t r = i; r < stop && !e->why; r++)
+                    if (all[r].key_file != UINT32_MAX &&
+                        !has_key(all[r], e->key_file, e->key_offset))
+                        e->why = "its name is bound to another entity too";
+            }
+            /* a file the rename cannot edit names it (a library looking a
+               member up by its name: value_type, iterator) */
+            if (!e->why && !expanded &&
+                !under_a_prefix(state.files.names[first.file])) {
+                char *w = static_cast<char *>(malloc(PATH_MAX + 80));
+                snprintf(w, PATH_MAX + 80, "%s@%u, outside --under, names it",
+                         state.files.names[first.file], first.offset);
+                e->why = w;
+            }
+            if (!e->why && first.spelling != e->old_spelling)
+                e->why = "another spelling names it";
+        }
+        i = stop;
+    }
+    for (size_t k = 0; k < type_entities.count; k++) {
+        TypeEntity &e = type_entities[k];
+        if (!e.why && loose[e.old_spelling]) {
+            char *w = static_cast<char *>(malloc(PATH_MAX + 80));
+            uint64_t at = loose[e.old_spelling];
+            snprintf(w, PATH_MAX + 80, "%s@%u is bound to nothing",
+                     state.files.names[(at >> 32) & 0x7fffffff],
+                     static_cast<uint32_t>(at));
+            e.why = w;
+        }
+        /* the new name is spelled by another type: a clash when that type is
+           declared in the same file (the same namespace, most often), and
+           the second pass finds the rest */
+        if (!e.why && present[e.new_spelling]) {
+            for (size_t i = 0; i < all.count && !e.why; i++)
+                if (all[i].spelling == e.new_spelling && all[i].role == 'd' &&
+                    all[i].kind != 'o' && all[i].file == e.key_file &&
+                    all[i].scope_file == e.scope_file &&
+                    all[i].scope_offset == e.scope_offset)
+                    e.why = "the new name is in use";
+        }
+    }
+    free(loose.items);
+    free(present.items);
+}
+
+/* a macro of the type's name (#define u128 common::f128_u) makes the tokens
+   of that spelling in a macro's body, which no translation unit sees as the
+   type's name: the entity stays.  The files the records name are read for
+   their #define lines */
+void entities_block_macros(const array<record> &all)
+{
+    uint32_t last_file = UINT32_MAX;
+    for (size_t i = 0; i < all.count; i++) {
+        if (all[i].file == last_file)
+            continue;
+        last_file = all[i].file;
+        size_t n;
+        char *text = file_read(state.files.names[last_file], &n);
+        for (size_t p = 0; p < n;) {
+            size_t q = p;
+            while (q < n && (text[q] == ' ' || text[q] == '\t'))
+                q++;
+            if (q < n && text[q] == '#') {
+                q++;
+                while (q < n && (text[q] == ' ' || text[q] == '\t'))
+                    q++;
+                if (q + 6 < n && !memcmp(text + q, "define", 6) &&
+                    (text[q + 6] == ' ' || text[q + 6] == '\t')) {
+                    q += 6;
+                    while (q < n && (text[q] == ' ' || text[q] == '\t'))
+                        q++;
+                    size_t e = q;
+                    while (e < n && name_character(text[e]))
+                        e++;
+                    uint32_t spelling = spelling_of(text + q, e - q, false);
+                    if (spelling != UINT32_MAX) {
+                        for (size_t k = 0; k < type_entities.count; k++)
+                            if (type_entities[k].old_spelling == spelling &&
+                                !type_entities[k].why)
+                                type_entities[k].why = "a macro has its name";
+                    }
+                }
+            }
+            while (p < n && text[p] != '\n')
+                p++;
+            p++;
+        }
+        free(text);
+    }
+}
+
+/* the places to edit: every token bound to an entity that stays unblocked;
+   the count */
+size_t type_edits_plan(const array<record> &all)
+{
+    size_t occurrences = 0;
+    for (size_t i = 0; i < all.count;) {
+        size_t stop = i;
+        TypeEntity *e = nullptr;
+        while (stop < all.count && all[stop].file == all[i].file &&
+               all[stop].offset == all[i].offset) {
+            if (all[stop].key_file != UINT32_MAX && all[stop].role != 'e' && !e)
+                e = entity_at(all[stop].key_file, all[stop].key_offset);
+            stop++;
+        }
+        uint32_t file = all[i].file, offset = all[i].offset;
+        i = stop;
+        if (!e || e->why)
+            continue;
+        rename_state::edited *ed = edit_of(file);
+        if (!ed) {
+            rename_state::edited n = {};
+            n.file = file;
+            n.real = state.files.names[file];
+            ed = &state.edits.append(n);
+            while (state.edit_slot.count <= file)
+                state.edit_slot.append(-1);
+            state.edit_slot[file] = static_cast<int32_t>(state.edits.count - 1);
+        }
+        ed->offsets.append(offset);
+        ed->entities.append(static_cast<uint32_t>(e - type_entities.items));
+        occurrences++;
+    }
+    return occurrences;
+}
+
+uint32_t respelled_impl(uint32_t file, uint32_t offset)
+{
+    const rename_state::edited *e = edit_of(file);
+    if (!e)
+        return UINT32_MAX;
+    size_t lo = 0, hi = e->offsets.count;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (e->offsets[mid] < offset)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo < e->offsets.count && e->offsets[lo] == offset)
+        return type_entities[e->entities[lo]].new_spelling;
+    return UINT32_MAX;
+}
+
+/* each edited file's new text, and the growth at each edit */
+void type_edited_texts()
+{
+    for (size_t i = 0; i < state.edits.count; i++) {
+        rename_state::edited &e = state.edits[i];
+        e.text = file_read(e.real, &e.length);
+        common::Buffer b = {};
+        size_t last = 0;
+        int64_t shift = 0;
+        for (size_t k = 0; k < e.offsets.count; k++) {
+            uint32_t o = e.offsets[k];
+            const TypeEntity &t = type_entities[e.entities[k]];
+            size_t old_n = state.spelling_lengths[t.old_spelling];
+            if (o + old_n > e.length ||
+                memcmp(e.text + o, state.spellings[t.old_spelling], old_n))
+                refuse("%s@%u: the source changed", e.real, o);
+            common::buffer_append(&b, e.text + last, o - last);
+            common::buffer_append(&b, state.spellings[t.new_spelling],
+                                  state.spelling_lengths[t.new_spelling]);
+            last = o + old_n;
+            shift +=
+                static_cast<int64_t>(state.spelling_lengths[t.new_spelling]) -
+                static_cast<int64_t>(old_n);
+            e.shifts.append(shift);
+        }
+        common::buffer_append(&b, e.text + last, e.length - last);
+        e.updated = b.p;
+        e.updated_length = b.n;
+    }
+}
+
+/* types mode's second pass of one job against its first, moved.  The
+   translation units write the non-type tokens spelled like a type, so a
+   rename changes what they write: a token spelled like a renamed type's old
+   name that is not edited is no longer written (the type is gone), and one
+   spelled like a new name is written now.  The second kind is a name clash
+   (a variable, a member or a function of the new name, which the first pass
+   could not see): that entity stays as it is, and the plan is made again.
+   False when one did.  Any other difference is fatal as in the first mode. */
+bool types_second_check(job &j, const array<uint8_t> &old_of_renamed,
+                        const array<int32_t> &entity_of_new)
+{
+    /* (the front end lists an unbound token by the hash of its spelling, so
+       a token another spelling collides with comes and goes with the set
+       of type spellings: only a token of a renamed spelling counts; nor one of a file the
+       rename cannot edit) */
+    auto collision = [&](const record &r) {
+        /* (a library's template instantiated or not, and the bindings
+           inside it with it: no rename of ours edits those files) */
+        if (!under_a_prefix(state.files.names[r.file]))
+            return true;
+        if (r.kind != 'o' || r.spelling >= old_of_renamed.count)
+            return false;
+        return entity_of_new[r.spelling] < 0;
+    };
+    array<record> expected;
+    array<uint64_t> skipped_others;
+    for (size_t i = 0; i < j.first.count; i++) {
+        record r = j.first[i];
+        if (collision(r)) {
+            /* (a constructor's or destructor's name is such a token: the
+               second pass has it with the new spelling there) */
+            if (r.kind == 'o')
+                skipped_others.append((static_cast<uint64_t>(r.file) << 32) |
+                                      moved(r.file, r.offset));
+            continue;
+        }
+        uint32_t now = respelled(r.file, r.offset);
+        if (now != UINT32_MAX)
+            r.spelling = now;
+        else if (r.key_file != UINT32_MAX) {
+            /* (an unedited token of a renamed entity: the entity's old name
+               is not written any more) */
+            uint64_t canonical = key_canonical(key_of(r));
+            const TypeEntity *named =
+                entity_at(static_cast<uint32_t>(canonical >> 32),
+                          static_cast<uint32_t>(canonical));
+            if (named && !named->why)
+                continue;
+        }
+        r.offset = moved(r.file, r.offset);
+        if (r.key_file != UINT32_MAX)
+            r.key_offset = moved(r.key_file, r.key_offset);
+        expected.append(r);
+    }
+    records_sort(expected);
+    records_read(j, j.second);
+    records_sort(j.second);
+    size_t a = 0, b = 0;
+    bool clash = false;
+    while (a < expected.count || b < j.second.count) {
+        int c = 0;
+        if (a == expected.count)
+            c = 1;
+        else if (b == j.second.count)
+            c = -1;
+        else
+            c = record_order(&expected[a], &j.second[b]);
+        if (!c) {
+            a++;
+            b++;
+            continue;
+        }
+        if (c < 0 && collision(expected[a])) {
+            a++;
+            continue;
+        }
+        if (c < 0) {
+            refuse("the rename changes name resolution in %s, near %s@%u: "
+                   "%s is no longer written",
+                   j.c->file, state.files.names[expected[a].file],
+                   expected[a].offset, state.spellings[expected[a].spelling]);
+        }
+        const record &x = j.second[b++];
+        if (collision(x))
+            continue;
+        if (x.kind == 'o') {
+            uint64_t at = (static_cast<uint64_t>(x.file) << 32) | x.offset;
+            bool same = false;
+            for (size_t q = 0; q < skipped_others.count && !same; q++)
+                same = skipped_others[q] == at;
+            if (same)
+                continue;
+        }
+        if (x.spelling < entity_of_new.count &&
+            entity_of_new[x.spelling] >= 0) {
+            TypeEntity &t =
+                type_entities[static_cast<size_t>(entity_of_new[x.spelling])];
+            if (!t.why) {
+                char *w = static_cast<char *>(malloc(PATH_MAX + 80));
+                snprintf(w, PATH_MAX + 80, "%s@%u is spelled like its new name",
+                         state.files.names[x.file], x.offset);
+                t.why = w;
+            }
+            clash = true;
+            continue;
+        }
+        refuse("the rename changes name resolution in %s, near %s@%u: %s is "
+               "written now",
+               j.c->file, state.files.names[x.file], x.offset,
+               state.spellings[x.spelling]);
+    }
+    free(expected.items);
+    free(skipped_others.items);
+    return !clash;
+}
+
+int types_main(const options &o)
+{
+    state.types = true;
+    {
+        std::array<char, PATH_MAX> cwd_real;
+        array<const char *> under = o.under;
+        if (!under.count)
+            under.append(".");
+        for (size_t i = 0; i < under.count; i++) {
+            if (!realpath(under[i], cwd_real.data()))
+                refuse("--under %s: %s", under[i], strerror(errno));
+            std::array<char, PATH_MAX + 2> with_slash;
+            snprintf(with_slash.data(), sizeof with_slash, "%s/",
+                     cwd_real.data());
+            under_prefixes.append(
+                copy_of(with_slash.data(), strlen(with_slash.data())));
+        }
+    }
+    state.old_name = state.new_name = "";
+    state.old_length = 0;
+    state.new_length = SIZE_MAX;
+    std::array<char, PATH_MAX> cwd;
+    if (!getcwd(cwd.data(), sizeof cwd))
+        refuse("no current directory");
+    state.commands = commands_read(o.commands);
+    jobs_make();
+    if (!state.jobs.count)
+        refuse("no compile commands in %s", o.commands);
+    size_t units = state.jobs.count;
+    jobs_split(o.part_bytes);
+    cplusplus_source_overlay_set(overlay, nullptr);
+
+    /* 1: every translation unit's types */
+    pass_run(o.width);
+    array<record> all = first_pass_records();
+    if (o.list_types) {
+        types_list(all, cwd.data());
+        return 0;
+    }
+
+    /* 2: the entities and what stops each, the edits; 3: the translation
+       units that read an edited file, again (a clash a second pass shows
+       leaves its entity alone and plans again) */
+    keys_merge(all);
+    entities_find(all, false);
+    entities_block(all);
+    entities_block_macros(all);
+    size_t occurrences = 0, again = 0;
+    for (int round = 0;; round++) {
+        for (size_t i = 0; i < state.edits.count; i++)
+            free(state.edits[i].offsets.items);
+        state.edits.count = 0;
+        state.edit_slot.count = 0;
+        for (size_t k = 0; k < state.jobs.count; k++)
+            state.jobs[k].again = false;
+        state.second_pass = false;
+        occurrences = type_edits_plan(all);
+        type_edited_texts();
+        again = jobs_again();
+        if (!o.verify)
+            break;
+        state.second_pass = true;
+        pass_run(o.width);
+        array<uint8_t> old_of_renamed;
+        old_of_renamed.items =
+            static_cast<uint8_t *>(calloc(state.spellings.count + 1, 1));
+        old_of_renamed.count = state.spellings.count;
+        array<int32_t> entity_of_new;
+        entity_of_new.items =
+            static_cast<int32_t *>(calloc(state.spellings.count + 1, 4));
+        entity_of_new.count = state.spellings.count;
+        for (size_t k = 0; k < state.spellings.count; k++)
+            entity_of_new[k] = -1;
+        for (size_t k = 0; k < type_entities.count; k++) {
+            if (type_entities[k].why)
+                continue;
+            old_of_renamed[type_entities[k].old_spelling] = 1;
+            entity_of_new[type_entities[k].new_spelling] =
+                static_cast<int32_t>(k);
+        }
+        /* (a spelling another type, left alone, still has is still written) */
+        for (size_t k = 0; k < type_entities.count; k++)
+            if (type_entities[k].why)
+                old_of_renamed[type_entities[k].old_spelling] = 0;
+        bool clean = true;
+        for (size_t k = 0; k < state.jobs.count; k++)
+            if (state.jobs[k].again)
+                clean &= types_second_check(state.jobs[k], old_of_renamed,
+                                            entity_of_new);
+        free(old_of_renamed.items);
+        free(entity_of_new.items);
+        if (clean)
+            break;
+        if (round > 20)
+            refuse("the name clashes do not settle");
+    }
+    cplusplus_source_overlay_set(nullptr, nullptr);
+
+    /* 4: the patch; the entities left alone */
+    size_t n = strlen(cwd.data()), kept = 0;
+    for (size_t i = 0; i < state.edits.count; i++) {
+        rename_state::edited &e = state.edits[i];
+        const char *label = e.real;
+        if (!strncmp(label, cwd.data(), n) && label[n] == '/')
+            label += n + 1;
+        diff_print(label, e.text, e.length, e.updated, e.updated_length);
+    }
+    fflush(stdout);
+    for (size_t i = 0; i < type_entities.count; i++) {
+        const TypeEntity &t = type_entities[i];
+        if (t.why)
+            fprintf(stderr, "vpp: rename-symbol: %s@%u: %s stays: %s\n",
+                    state.files.names[t.key_file], t.key_offset,
+                    state.spellings[t.old_spelling], t.why);
+        else
+            kept++;
+    }
+    fprintf(stderr,
+            "vpp: rename-symbol: %zu types, %zu occurrences in %zu files "
+            "(%zu types left alone); %zu translation units, %zu jobs, %zu "
+            "checked again\n",
+            kept, occurrences, state.edits.count, type_entities.count - kept,
+            units, state.jobs.count, again);
+    return 0;
+}
+
+uint32_t respelled(uint32_t file, uint32_t offset)
+{
+    return respelled_impl(file, offset);
+}
+
 } // namespace
 
 int rename_symbol_main(int argc, char **argv)
@@ -1156,6 +2191,12 @@ int rename_symbol_main(int argc, char **argv)
     options o = options_read(argc, argv);
     if (o.width > 0)
         port::task_budget_set(o.width);
+    for (size_t k = 0; k < o.system_includes.count; k++) {
+        extra_options.append("-isystem");
+        extra_options.append(o.system_includes[k]);
+    }
+    if (o.types)
+        return types_main(o);
     std::array<char, PATH_MAX> cwd;
     if (!getcwd(cwd.data(), sizeof cwd))
         refuse("no current directory");

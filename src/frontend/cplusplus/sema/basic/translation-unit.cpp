@@ -608,6 +608,8 @@ analysis_result semantic_analysis::declare(
          entity_table[prior].kind == entity::Kind::enumeration) &&
         type == entity_table[prior].type) {
         declared_entity = prior;
+        /* the declarator is the class's name again (vref's bindings) */
+        bind_used(id, prior);
         return analysis_result::well_formed;
     }
     /* a name a using-declaration brought into the scope ([namespace.udecl]/12:

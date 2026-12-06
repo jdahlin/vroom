@@ -1296,6 +1296,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                     "name");
             scope.dependent = dependent_member_type(
                 scope.dependent, tokens.identifier(part.name.token()));
+            scope.pattern = 0;
             continue;
         }
         bool template_id =
@@ -1336,6 +1337,9 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             /* a copy: require_complete below can grow type_table */
             const struct type st = type_table[named];
             if (st.kind == type::Kind::dependent && dependent_allowed) {
+                if (template_id && keep_instantiation_uses)
+                    scope.pattern =
+                        pattern_class(part.name, scope.entity, qualified);
                 scope.entity = 0;
                 scope.global = false;
                 scope.dependent = named;

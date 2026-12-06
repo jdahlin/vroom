@@ -268,13 +268,16 @@ with tempfile.TemporaryDirectory() as td:
         check=True,
     )
     subprocess.run([directory / "check"], cwd=directory, check=True)
-    # refused: a macro names it, the new name is another entity's, a
-    # template no translation unit instantiates names it (unbound)
+    # refused: a macro names it, the new name is another entity's
     macro = dict(files, **{"a.cpp": A_CPP.replace("int a() {", "#define MAKE Box<int>\nint a() { MAKE m;")})
     clash = files
     uninstantiated = dict(
         files, **{"box.h": BOX_H + "template <class U> int unused(U u) { Box<U> b(u); return 0; }\n"}
     )
-    for bad, name in [(macro, "Crate"), (clash, "a"), (uninstantiated, "Crate")]:
+    for bad, name in [(macro, "Crate"), (clash, "a")]:
         rename_cxx(directory, bad, "2:30", name, fail=True)
+    # a template no translation unit instantiates is analysed with its own
+    # parameters as arguments: its use of the class is renamed too
+    changed = rename_cxx(directory, uninstantiated, "2:30", "Crate")
+    assert "Crate<U> b(u)" in changed["box.h"], changed["box.h"]
 print(f"vref: {count} cases passed")

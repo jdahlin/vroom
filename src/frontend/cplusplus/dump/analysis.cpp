@@ -5,6 +5,7 @@
  * bench/cxx-sema.py checks with clang; and the selftest of the tables
  * analysis builds on.
  */
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 
@@ -528,8 +529,10 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
  * `expanded`: vref refuses to edit there.  An entity without a declared
  * name (a namespace, a built-in function) has KEY `-`.
  */
-static const char *binding_kind(entity::Kind k)
+static const char *binding_kind(const entity &x, entity::Kind k)
 {
+    if (k == entity::Kind::class_type && x.union_)
+        return "union";
     switch (k) {
     case entity::Kind::variable:
         return "variable";
@@ -601,10 +604,198 @@ static bool binding_named(const char *names, const char *s, size_t n)
     }
 }
 
-static void dump_bindings(const semantic_analysis &analysis,
-                          token_stream &tokens, common::Buffer *out,
-                          const char *names)
+/* whether a binding's entity is a type: a class, enumeration, typedef or
+   alias, or a class or alias template (-fcxx-dump-names=@types) */
+static bool binding_is_type(const semantic_analysis &analysis, entity_index e)
 {
+    switch (analysis.entity_table[e].kind) {
+    case entity::Kind::class_type:
+    case entity::Kind::enumeration:
+    case entity::Kind::typedef_name:
+        return true;
+    case entity::Kind::template_entity:
+        return analysis.is_type_template(e);
+    default:
+        return false;
+    }
+}
+
+/* -1, 0 or 1 as the hash at a is less than, equal to or greater than b's */
+static int spelling_hash_order(const void *a, const void *b)
+{
+    uint32_t x = *static_cast<const uint32_t *>(a);
+    uint32_t y = *static_cast<const uint32_t *>(b);
+    if (x < y)
+        return -1;
+    if (x > y)
+        return 1;
+    return 0;
+}
+
+/* the identifier tokens of the tree that declare a name no entity keeps
+   or follow . or -> (a member's name): none of them is the name of a type
+   ([class.access.ref]: the name after . or -> is looked up in the object's
+   class), so a rename of a type of that spelling leaves them */
+static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
+                             owned_array<uint8_t> &plain,
+                             owned_array<uint32_t> &head)
+{
+    const syntax_node *nodes = tree.node_data();
+    size_t count = tree.size();
+    owned_buffer a, b;
+    for (size_t k = 1; k < count; k++) {
+        const syntax_node &n = nodes[k];
+        if (n.kind == syntax_kind::qualified_id && n.child_count >= 2) {
+            /* Class::name in a declarator: the name of a member, or, when it
+               repeats the last name of the nested-name-specifier, the
+               class's own (a constructor or destructor): bound as that
+               name is */
+            const syntax_child *c =
+                tree.children(node_index(static_cast<uint32_t>(k)));
+            const syntax_child &last = c[n.child_count - 1];
+            if (c[0].is_token())
+                continue;
+            const syntax_node &spec = nodes[c[0].index()];
+            if (spec.kind != syntax_kind::nested_name_specifier ||
+                spec.child_count < 2)
+                continue;
+            const syntax_child *sc = tree.children(node_index(c[0].index()));
+            const syntax_child &component = sc[spec.child_count - 2];
+            token_index class_token;
+            if (component.is_token())
+                class_token = token_index(component.index());
+            else
+                class_token = nodes[component.index()].first_token;
+            token_index name_token;
+            if (last.is_token())
+                name_token = token_index(last.index());
+            else
+                name_token = nodes[last.index()].end_token - 1;
+            if (tokens[name_token].kind != token_kind::identifier ||
+                tokens[class_token].kind != token_kind::identifier)
+                continue;
+            a.clear();
+            b.clear();
+            tokens.spelling(name_token, a.get());
+            tokens.spelling(class_token, b.get());
+            if (a.size() == b.size() && !memcmp(a.data(), b.data(), a.size()) &&
+                !head[name_token.index()])
+                head[name_token.index()] = head[class_token.index()];
+            else if (!(a.size() == b.size() &&
+                       !memcmp(a.data(), b.data(), a.size())))
+                plain[name_token.index()] = 1;
+        }
+        bool any_child = false, first_only = false, expression_names = false;
+        switch (n.kind) {
+        case syntax_kind::enumerator_list:
+        case syntax_kind::named_namespace_definition:
+        case syntax_kind::ptr_declarator:
+        case syntax_kind::member_declaration:
+        case syntax_kind::simple_declaration:
+        case syntax_kind::parameter_declaration:
+        case syntax_kind::designator:
+            any_child = true;
+            break;
+        case syntax_kind::primary_expression:
+        case syntax_kind::postfix_expression:
+        case syntax_kind::unary_expression:
+        case syntax_kind::multiplicative_expression:
+        case syntax_kind::additive_expression:
+        case syntax_kind::shift_expression:
+        case syntax_kind::compare_expression:
+        case syntax_kind::relational_expression:
+        case syntax_kind::equality_expression:
+        case syntax_kind::and_expression:
+        case syntax_kind::exclusive_or_expression:
+        case syntax_kind::inclusive_or_expression:
+        case syntax_kind::logical_and_expression:
+        case syntax_kind::logical_or_expression:
+        case syntax_kind::conditional_expression:
+        case syntax_kind::assignment_expression:
+        case syntax_kind::expression:
+        case syntax_kind::expression_statement:
+        case syntax_kind::jump_statement:
+        case syntax_kind::condition:
+        case syntax_kind::initializer_list:
+        case syntax_kind::braced_init_list:
+        case syntax_kind::designated_initializer_clause:
+        case syntax_kind::new_initializer:
+        case syntax_kind::simple_capture:
+        case syntax_kind::init_capture:
+        case syntax_kind::mem_initializer:
+            /* a bare identifier in an expression is a variable or function
+               unless it is called, braced or qualified (T(x), T{x}, T::x) or
+               opens a template-id (T<int>) */
+            expression_names = true;
+            break;
+        case syntax_kind::enumerator_definition:
+        case syntax_kind::member_declarator:
+        case syntax_kind::noptr_declarator:
+        case syntax_kind::labeled_statement:
+        case syntax_kind::init_declarator:
+            first_only = true;
+            break;
+        default:
+            break;
+        }
+        if (!any_child && !first_only && !expression_names)
+            continue;
+        const syntax_child *c =
+            tree.children(node_index(static_cast<uint32_t>(k)));
+        for (uint32_t i = 0; i < n.child_count; i++) {
+            if (c[i].is_token()) {
+                token_index t(c[i].index());
+                bool followed = false;
+                if (expression_names && t.index() + 1 < plain.size()) {
+                    a.clear();
+                    tokens.spelling(token_index(t.index() + 1), a.get());
+                    followed = (a.size() == 1 &&
+                                (a.data()[0] == '(' || a.data()[0] == '{' ||
+                                 a.data()[0] == '<')) ||
+                               (a.size() == 2 && !memcmp(a.data(), "::", 2));
+                }
+                if (tokens[t].kind == token_kind::identifier &&
+                    t.index() < plain.size() && !followed)
+                    plain[t.index()] = 1;
+            }
+            if (first_only)
+                break;
+        }
+    }
+    owned_buffer previous;
+    for (size_t i = 1; i < plain.size(); i++) {
+        if (plain[i] || tokens[token_index(static_cast<uint32_t>(i))].kind !=
+                            token_kind::identifier)
+            continue;
+        previous.clear();
+        tokens.spelling(token_index(static_cast<uint32_t>(i - 1)),
+                        previous.get());
+        bool after_member_operator =
+            (previous.size() == 1 && previous.data()[0] == '.') ||
+            (previous.size() == 2 && !memcmp(previous.data(), "->", 2));
+        if (!after_member_operator)
+            continue;
+        /* (p->Base::f(): Base is a class's name) */
+        previous.clear();
+        if (i + 1 < plain.size())
+            tokens.spelling(token_index(static_cast<uint32_t>(i + 1)),
+                            previous.get());
+        if (previous.size() == 2 && !memcmp(previous.data(), "::", 2))
+            continue;
+        plain[i] = 1;
+    }
+}
+
+static void dump_bindings(const semantic_analysis &analysis,
+                          const syntax_tree &tree, token_stream &tokens,
+                          common::Buffer *out, const char *names)
+{
+    /* @types: the tokens bound to a type, and the tokens no entity is bound
+       to (or a macro made) that are spelled as one of those, which a rename
+       of the types must refuse; the spellings by hash, so a collision only
+       writes a line more */
+    bool types_only = names && !strcmp(names, "@types");
+    bool every_name = !names || types_only;
     size_t entity_count = analysis.entity_table.size();
     size_t token_count = tokens.made();
     /* every binding: a token, the entity, and whether it declares it */
@@ -658,28 +849,90 @@ static void dump_bindings(const semantic_analysis &analysis,
         head[b.at.index()] = static_cast<uint32_t>(i + 1);
     }
     owned_buffer spelling, line, written;
+    owned_array<uint8_t> type_token, plain;
+    plain.resize(token_count);
+    for (size_t i = 0; i < token_count; i++)
+        plain[i] = 0;
+    for (token_index t : analysis.plain_names)
+        if (t.index() < token_count)
+            plain[t.index()] = 1;
+    if (types_only)
+        mark_plain_names(tree, tokens, plain, head);
+    owned_array<uint32_t> type_spellings;
+    if (types_only) {
+        type_token.resize(token_count);
+        for (size_t i = 0; i < token_count; i++)
+            type_token[i] = 0;
+        for (size_t i = 0; i < token_count; i++) {
+            for (uint32_t k = head[i]; k && !type_token[i]; k = next[k - 1])
+                if (binding_is_type(
+                        analysis,
+                        binding_entity(analysis, bindings[k - 1].entity))) {
+                    type_token[i] = 1;
+                    spelling.clear();
+                    tokens.spelling(token_index(static_cast<uint32_t>(i)),
+                                    spelling.get());
+                    type_spellings.append(
+                        common::hash_bytes(spelling.data(), spelling.size()));
+                }
+        }
+        qsort(type_spellings.data(), type_spellings.size(), sizeof(uint32_t),
+              spelling_hash_order);
+    }
     for (size_t i = 0; i < token_count; i++) {
         token_index at(static_cast<uint32_t>(i));
         const token &t = tokens[at];
         if (t.kind != token_kind::identifier)
             continue;
-        const char *file;
-        uint32_t offset;
+        const char *file = "";
+        uint32_t offset = 0;
         source_location place = t.location;
-        if (tokens.expansion(at))
-            place = tokens.expansion(at);
-        if (!binding_place(tokens, place, &file, &offset))
+        /* @types: a token a macro made is written where its characters are
+           (the macro's body, or the argument at the invocation) with role
+           `macro`, so that a rename edits that spelling when every
+           expansion agrees; one made by ## or # (no such place) is written
+           at the invocation as `expanded` */
+        bool at_spelling = false;
+        if (tokens.expansion(at)) {
+            at_spelling =
+                types_only && binding_place(tokens, place, &file, &offset);
+            if (!at_spelling)
+                place = tokens.expansion(at);
+        }
+        if (!at_spelling && !binding_place(tokens, place, &file, &offset))
             continue;
         spelling.clear();
         tokens.spelling(at, spelling.get());
-        if (!binding_named(names, spelling.data(), spelling.size()))
+        if (!every_name &&
+            !binding_named(names, spelling.data(), spelling.size()))
             continue;
+        if (types_only && !type_token[i]) {
+            /* (a bound token of another kind is no business of types) */
+            uint32_t h = common::hash_bytes(spelling.data(), spelling.size());
+            if (head[i] && !tokens.expansion(at))
+                continue;
+            if (!bsearch(&h, type_spellings.data(), type_spellings.size(),
+                         sizeof(uint32_t), spelling_hash_order))
+                continue;
+        }
+        if (!head[i] && types_only && plain[i]) {
+            /* a name that declares no entity: its own key, so that a rename
+               of a type of that spelling is not blocked by it */
+            common::buffer_format_append(out, "%s\t%u\t", file, offset);
+            common::buffer_append(out, spelling.data(), spelling.size());
+            common::buffer_format_append(out, "\tdeclaration\tother\t%s:%u\n",
+                                         file, offset);
+            continue;
+        }
         if (!head[i]) {
             common::buffer_format_append(out, "%s\t%u\t", file, offset);
             common::buffer_append(out, spelling.data(), spelling.size());
             const char *how = "unbound";
-            if (tokens.expansion(at))
+            if (tokens.expansion(at)) {
                 how = "expanded";
+                if (at_spelling)
+                    how = "macro";
+            }
             common::buffer_format_append(out, "\t%s\t-\t-\n", how);
             continue;
         }
@@ -691,24 +944,52 @@ static void dump_bindings(const semantic_analysis &analysis,
             const char *how = "use";
             if (b.declares)
                 how = "declaration";
-            if (tokens.expansion(at))
+            if (tokens.expansion(at)) {
                 how = "expanded";
+                if (at_spelling)
+                    how = "macro";
+            }
             line.clear();
             common::buffer_format_append(line.get(), "%s\t%u\t", file, offset);
             common::buffer_append(line.get(), spelling.data(), spelling.size());
             common::buffer_format_append(
                 line.get(), "\t%s\t%s", how,
-                binding_kind(analysis.entity_table[e].kind));
+                binding_kind(analysis.entity_table[e],
+                             analysis.entity_table[e].kind));
             const char *declared_file;
             uint32_t declared_offset;
             token_index declared_at = first[e];
             if (declared_at && !tokens.expansion(declared_at) &&
                 binding_place(tokens, tokens[declared_at].location,
                               &declared_file, &declared_offset))
-                common::buffer_format_append(line.get(), "\t%s:%u\n",
+                common::buffer_format_append(line.get(), "\t%s:%u",
                                              declared_file, declared_offset);
             else
-                common::buffer_string_append(line.get(), "\t-\n");
+                common::buffer_string_append(line.get(), "\t-");
+            if (types_only) {
+                /* the nearest enclosing entity with a declared name, which
+                   tells two declarations of one name in one scope from two
+                   in scopes of their own */
+                const char *scope_file = "";
+                uint32_t scope_offset = 0;
+                bool found = false;
+                entity_index x = analysis.entity_table[e].enclosing;
+                for (int depth = 0; x && depth < 32 && !found; depth++) {
+                    token_index named_at = first[x];
+                    if (named_at && !tokens.expansion(named_at) &&
+                        binding_place(tokens, tokens[named_at].location,
+                                      &scope_file, &scope_offset))
+                        found = true;
+                    else
+                        x = analysis.entity_table[x].enclosing;
+                }
+                if (found)
+                    common::buffer_format_append(line.get(), "\t%s:%u",
+                                                 scope_file, scope_offset);
+                else
+                    common::buffer_string_append(line.get(), "\t-");
+            }
+            common::buffer_string_append(line.get(), "\n");
             /* (the lines of one token are few: a search of those written) */
             bool again = false;
             const char *w = written.data();
@@ -987,7 +1268,7 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
     if (section(r, dump_output::lookup_claims, out))
         dump_lookup_claims(analysis, tokens, out);
     if (section(r, dump_output::bindings, out))
-        dump_bindings(analysis, tokens, out, r.names);
+        dump_bindings(analysis, tree, tokens, out, r.names);
     if (section(r, dump_output::check_tree, out))
         check_tree(analysis, tree, tokens, out);
     if (section(r, dump_output::tree, out))

@@ -262,6 +262,7 @@ static int analyse_translation_unit(
     }
     semantic_analysis analysis(tree, tokens, parse, diagnostics);
     analysis.keep_instantiation_uses = request.has(dump_output::bindings);
+    analysis.analyse_all_templates = analysis.keep_instantiation_uses;
     const char *path = o->path;
     if (!prefix)
         analysis.translation_unit();

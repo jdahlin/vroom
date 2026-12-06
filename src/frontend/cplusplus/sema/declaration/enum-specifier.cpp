@@ -331,6 +331,12 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     else
         enumeration = make_enumeration(name, scope, prior.hider);
     type = enumeration.type().unqualified();
+    if (name) {
+        if (redeclared)
+            bind_used(name_at, enumeration.index().index());
+        else
+            bind_declared(name_at, enumeration.index().index());
+    }
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),

@@ -1096,6 +1096,18 @@ template_ref semantic_analysis::class_template_of(entity_index e) const
     return template_of_form(e, &function_template::is_class);
 }
 
+bool semantic_analysis::is_type_template(entity_index e) const
+{
+    if (class_template_of(e) || alias_template_of(e))
+        return true;
+    /* (the template's own entity, which a declaration and a use bind) */
+    const entity &x = entity_table[e];
+    if (x.kind != entity::Kind::template_entity || !x.template_record)
+        return false;
+    const function_template &record = function_templates[x.template_record];
+    return (record.is_class || record.is_alias) && !record.unusable;
+}
+
 template_ref semantic_analysis::alias_template_of(entity_index e) const
 {
     return template_of_form(e, &function_template::is_alias);
@@ -1325,7 +1337,7 @@ analysis_result semantic_analysis::template_id_arguments_in(
     analysis_result r = template_id_arguments(id, ct, arguments);
     current_scope = saved_scope;
     expressions.resize(expressions_before);
-    name_uses.resize(uses_before);
+    drop_uses(uses_before);
     return r;
 }
 

@@ -175,6 +175,11 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
                                                  expression_meaning &m,
                                                  entity_index written_class)
 {
+    /* the data member's name is a use of it, for vref's bindings */
+    if (keep_instantiation_uses && at &&
+        entity_table[e].kind == entity::Kind::variable &&
+        latest_use(at) == name_uses.size())
+        used(at, e);
     /* E1.E2 names no structured binding, whatever E1 does */
     m.binding = 0;
     entity_index object_class = type_table[m.type.unqualified()].entity;

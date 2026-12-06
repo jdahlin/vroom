@@ -317,7 +317,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 static_cast<owned_array<parameter_meaning> &&>(
                     saved_parameters);
             expressions.resize(expressions_before);
-            name_uses.resize(uses_before);
+            drop_uses(uses_before);
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined as a normal class's, without template<> */
             if (mr == analysis_result::well_formed && m.has_id && m.qualifier &&
@@ -1494,7 +1494,7 @@ analysis_result semantic_analysis::named_specialization(
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(saved_parameters);
     expressions.resize(expressions_before);
-    name_uses.resize(uses_before);
+    drop_uses(uses_before);
     if (r != analysis_result::well_formed)
         return r;
     /* [temp.expl.spec]/14 and [temp.explicit]/2's kinds of declaration;
@@ -1614,7 +1614,7 @@ analysis_result semantic_analysis::named_specialization(
         if (m.template_id) {
             size_t before = name_uses.size();
             r = template_callee_parts(callee, name, ft, values, qualified);
-            name_uses.resize(before);
+            drop_uses(before);
             if (r != analysis_result::well_formed)
                 return r;
         }
@@ -1880,7 +1880,7 @@ analysis_result semantic_analysis::class_explicit_instantiation(
     owned_array<template_argument> arguments;
     size_t refusals_before = unsupported.size();
     analysis_result r = template_id_arguments(id, ct, arguments);
-    name_uses.resize(uses_before);
+    drop_uses(uses_before);
     if (r != analysis_result::well_formed)
         return not_supported_since(
             n, "temp.explicit",
@@ -2119,7 +2119,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(saved_parameters);
     expressions.resize(expressions_before);
-    name_uses.resize(uses_before);
+    drop_uses(uses_before);
     if (r != analysis_result::well_formed)
         return not_supported_since(
             n, "temp.explicit", "a member instantiation whose declarator fails",

@@ -57,7 +57,7 @@ declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
 {
     const scope &s = scopes[in];
     /* the latest declaration first: a later one of another kind is the one
-       in effect ([basic.scope.hiding] is not modelled further) */
+       in effect, except for a class (below) */
     const declaration *declarations = s.declarations.data();
     /* a large region is indexed by name as far as it is declared */
     bool indexed = s.declarations.size() > 16;
@@ -71,6 +71,10 @@ declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
         }
         i = names.of(name).latest;
     }
+    /* [basic.scope.hiding]/2: in one scope a function or object hides a
+       class of its name whichever is declared first, so a type found is the
+       result only when no earlier declaration is one of those */
+    const declaration *hidden = nullptr;
     while (i) {
         const declaration &d = declarations[i - 1];
         if (indexed)
@@ -98,8 +102,20 @@ declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
                 if (t && t->kind == name_kind::function_template)
                     return t;
             }
+        if (d.kind == name_kind::type_name && !ignoring_non_types &&
+            !ignoring_non_scopes) {
+            if (!hidden)
+                hidden = &d;
+            continue;
+        }
+        if (hidden && d.kind != name_kind::function &&
+            d.kind != name_kind::other &&
+            d.kind != name_kind::function_template)
+            return hidden;
         return &d;
     }
+    if (hidden)
+        return hidden;
     /* a using-directive can nominate a namespace that encloses this one:
        the depth stops a cycle */
     if (depth > 16)

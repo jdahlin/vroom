@@ -613,6 +613,12 @@ analysis_result semantic_analysis::class_specialization_definition(
     if (function_templates[ct].name != named)
         return not_supported_because(
             n, rule, "the name is a class template's injected-class-name");
+    /* the specialization's name is a use of the primary template */
+    if (qualified_head && written.size() && written[0].is_token())
+        bind_used(written[0].token(), function_templates[ct].entity);
+    else if (SyntaxElement template_name =
+                 written.simple_template_id().template_name())
+        bind_used(template_name.token(), function_templates[ct].entity);
     /* ... or in the namespace its inline namespaces are members of
        ([namespace.memdef]/3, [temp.expl.spec]/2), or in a namespace
        enclosing it ([temp.class.spec]/5: any scope in which the primary

@@ -611,6 +611,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         list.append(qualified_type::make(t.unqualified(), cv_none));
         parameter_meaning parameter;
         parameter.id = id;
+        if (id && keep_instantiation_uses)
+            plain_names.append(id);
         parameter.type = t;
         parameter.declaration = declarations2[k];
         parameter.default_argument = default_argument;

@@ -467,6 +467,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         if (alignment_declared)
             function_templates[ct].alignas_declared = true;
         entity_table.add_declaration(d.entity, n);
+        bind_used(elaborated[at].token(), d.entity);
         return analysis_result::well_formed;
     }
     /* [temp.param]/14 (a later declaration may not supply the defaults
@@ -479,6 +480,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     record.is_class = true;
     record.alignas_declared = alignment_declared;
+    bind_declared(elaborated[at].token(), record.entity);
     hold_template_name(record, name, outer);
     return analysis_result::well_formed;
 }

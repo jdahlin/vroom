@@ -1387,9 +1387,32 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
  * found, the declaration `class-key identifier ;` declares the class in
  * the scope (an incomplete class), as does any other at namespace scope.
  */
+/* the class an unqualified elaborated-type-specifier names or declares, bound
+   at its identifier for vref's bindings (struct tag; and struct tag *p) */
 analysis_result
 semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              type_index &type)
+{
+    analysis_result r = elaborated_type_specifier_resolve(n, type);
+    if (r != analysis_result::well_formed)
+        return r;
+    if (!keep_instantiation_uses)
+        return r;
+    for (uint32_t k = 1; k < n.size(); k++) {
+        SyntaxElement x = n[k];
+        if (!x.is_identifier())
+            continue;
+        token_index id = x.token();
+        if (latest_use(id) == name_uses.size() &&
+            type_table[type].kind == type::Kind::class_type)
+            used(id, type_table[type].entity);
+    }
+    return r;
+}
+
+analysis_result
+semantic_analysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
+                                                     type_index &type)
 {
     /* the attribute-specifier-seq (or GNU attributes, libc++'s
        _LIBCPP_EXPORTED_FROM_ABI) after the class-key: left out when none
@@ -1625,6 +1648,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
             c = declare_class(defining_class, name, is_union);
+            bind_declared(id, c);
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[defining_class].linkage_of_name;
@@ -1667,6 +1691,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 "non-variable, non-function entity");
         } else {
             c = declare_class(target, name, is_union);
+            bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -1730,6 +1755,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
             c = declare_class(target, name, is_union);
+            bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
         }
@@ -3862,6 +3888,8 @@ analysis_result semantic_analysis::member_declarator(
     if (introduced_templates)
         introduce_member_templates(c, e, introduced_templates);
     last_declared = e;
+    if (keep_instantiation_uses && m.id && latest_use(m.id) == name_uses.size())
+        declared_at(m.id, e);
     return analysis_result::well_formed;
 }
 
@@ -3920,6 +3948,7 @@ analysis_result semantic_analysis::member_typedef(entity_index c,
     entity_table[e].access = access;
     set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
+    bind_declared(id, e);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
        enumeration) the declaration defines is its name for linkage

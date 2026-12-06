@@ -2128,10 +2128,12 @@ void semantic_analysis::instantiate_pending(bool at_end)
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
+                        !analysing_everything &&
                         explicitly_instantiated(b.function) !=
                             entity_details::InstantiationKind::definition)
                         continue;
-                } else if (!member_definition_wanted(b)) {
+                } else if (!analysing_everything &&
+                           !member_definition_wanted(b)) {
                     continue;
                 }
                 postponed_bodies[i].c = 0;
@@ -2144,6 +2146,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
+                         !analysing_everything &&
                          !entity_table[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function) !=
                              entity_details::InstantiationKind::definition))

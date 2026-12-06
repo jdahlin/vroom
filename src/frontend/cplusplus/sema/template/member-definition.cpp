@@ -1278,7 +1278,8 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
             special = tokens.identifier(declared_name) ==
                       entity_table[x.specialization].name;
         bool defer_unneeded =
-            (recorded || special) && x.specialization &&
+            !analysing_everything && (recorded || special) &&
+            x.specialization &&
             entity_table[x.specialization].details().explicitly_instantiated !=
                 entity_details::InstantiationKind::definition;
         skip_unneeded_member_body = defer_unneeded;

@@ -2891,11 +2891,31 @@ class semantic_analysis
         bool declares = false;
     };
     owned_array<name_use> name_uses;
+    /* the names of parameters of a declaration without a body: they declare
+       no entity, but vref's bindings tell them from a type's name */
+    owned_array<token_index> plain_names;
     /* the uses an instantiation's analysis made of the pattern's tokens,
        which name_uses does not keep (its claims are the pattern's): kept
        here when keep_instantiation_uses is set (-fcxx-dump=bindings) */
     bool keep_instantiation_uses = false;
+    /* -fcxx-analyse-all (refactoring: every template is looked at): the
+       class templates nobody used, instantiated with their own parameters
+       as the arguments, at the end of the translation unit */
+    bool analyse_all_templates = false;
+    /* (while analyse_unused_templates runs, every member body is wanted) */
+    bool analysing_everything = false;
+    void analyse_unused_templates();
     owned_array<name_use> instantiation_uses;
+    /* name_uses back to its first count elements, the dropped uses kept for
+       vref's bindings when asked (a template's declaration is analysed once
+       for its type, whose names an instantiation may never name again) */
+    void drop_uses(size_t count)
+    {
+        if (keep_instantiation_uses)
+            for (size_t i = count; i < name_uses.size(); i++)
+                instantiation_uses.append(name_uses[i]);
+        name_uses.resize(count);
+    }
     /* name_uses back to its first count elements, the rest kept in
        instantiation_uses if asked for */
     void drop_instantiation_uses(size_t count)
@@ -3689,6 +3709,18 @@ class semantic_analysis
         note_use_of(at);
         name_uses.append(u);
     }
+    /* the bindings only -fcxx-dump=bindings reads (vref): recorded when it
+       is asked for, so that a compile pays nothing for them */
+    void bind_used(token_index at, entity_index e)
+    {
+        if (keep_instantiation_uses)
+            used(at, e);
+    }
+    void bind_declared(token_index at, entity_index e)
+    {
+        if (keep_instantiation_uses)
+            declared_at(at, e);
+    }
     owned_array<uint32_t> latest_use_of_token;
     /* latest_use_of_token: a use is about to be appended at token at */
     void note_use_of(token_index at)
@@ -4063,7 +4095,13 @@ class semantic_analysis
         /* [temp.dep.type]/9: the nested-name-specifier names a dependent
            type (only when the caller allows one; entity is then 0) */
         type_index dependent = 0;
+        /* a refactoring's reading of the dependent type X<A>: the class
+           template X's specialization with X's own parameters (its members
+           are X's declarations); only when keep_instantiation_uses */
+        entity_index pattern = {};
     };
+    entity_index pattern_class(SyntaxRef template_id, entity_index scope,
+                               bool qualified);
     Analysed<nominated_scope>
     nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
                           bool member_pointer = false,
@@ -4196,6 +4234,9 @@ class semantic_analysis
     };
     owned_array<outer_parameter> outer_parameters;
     bool outer_parameter_clashes(entity_index t, entity_index outer) const;
+    /* the entity is a class template or an alias template (the dump of
+       bindings tells the types from the other templates) */
+    bool is_type_template(entity_index e) const;
 
   private:
     void collect_written_calls(SyntaxElement x, uint32_t element,
@@ -6691,6 +6732,8 @@ class semantic_analysis
     /* [dcl.type.elab]: class-key identifier, the class's type */
     analysis_result elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                               type_index &type);
+    analysis_result elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
+                                                      type_index &type);
     /* [class.mem]: one member-declaration of the class being defined */
     /* [temp.mem]/1: the member template n (a template-declaration) of
        class c */
@@ -8785,6 +8828,9 @@ class semantic_analysis
     analysis_result specialization_matching_in_progress(
         SyntaxRef at, template_ref class_template,
         const template_argument *arguments, uint32_t count);
+    /* a template's own parameters as arguments */
+    void own_arguments(const function_template &ft,
+                       owned_array<template_argument> &arguments);
     /* [temp.inst]/2: the class template specialization, instantiated */
     analysis_result instantiate_class(SyntaxRef at, template_ref class_template,
                                       const template_argument *arguments,
