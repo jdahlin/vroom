@@ -785,8 +785,8 @@ constness semantic_analysis::evaluate_builtin_fold(constant_evaluation &state,
     case builtin_fold::carry:
         return evaluate_carry_builtin(state, b, call, v);
     case builtin_fold::object_size:
-        return evaluate_object_size_builtin(
-            state, call, strstr(b.name, "dynamic") != nullptr, v);
+        return evaluate_object_size_builtin(state, call,
+                                            strstr(b.name, "dynamic"), v);
     case builtin_fold::classify_type:
         return evaluate_classify_type_builtin(call, v);
     default:
