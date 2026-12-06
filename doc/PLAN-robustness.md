@@ -255,3 +255,22 @@ ones), R10 with the fix of defect 1, R3, R5, R8, R9, R4, R7, R11.
 ## Status
 
 Proposal.  Nothing started.
+
+R6 (2026-12-06): CI's `ctests`, `ctests-O1` (and the existing -O0 and -O3
+steps) pass `--vflags "-fvir-verify -fvir-check"`; locally at -O0, -O1, -O2
+and -O3 the suites (2301 tests) run with both and the verifier and checker
+reject no function.  The checker has the returns-twice rule
+(`alloc_check(..., returns_twice)`: a `setjmp` instruction, or the lowering's
+own detection of a returns-twice call, forbids two values in one spill
+slot; both lowerings pass the flag apart from `AllocOptions.private_spills`,
+so reverting #1006's line makes `setjmp_spill_across_longjmp` fail with
+"the allocation check failed").  Tests: `src/test/vir-alloc/returns-twice-*.vir`
+(`; RETURNS_TWICE: yes|unprotected`).  Not done: the folds the lowerings do
+after allocation, and the rejected-function-is-an-internal-error part (R2).
+Cost, 40 largest `src/test/vcc` files compiled 3 times (120 `vpp -c`, mostly
+process start-up, so these are upper bounds on noise, not per-function
+costs): -O1 2.24 s base, +0 % verify, +7 % check, +7 % both; -O2 1.47 s,
++1 %, +5 %, +6 %; -O3 1.54 s, within noise.  Recommendation: the verifier is
+free and the checker costs about 5 % of compile time, so turn both on by
+default in the release build if R0's larger corpus (kernel, SQLite) shows
+the same; otherwise every 8th function under vccd.
