@@ -31,14 +31,14 @@ static void loops_thread_init()
     if (vir::loops_thread_arrays.l)
         return;
     vir::loops_thread_arrays.l = static_cast<vir::Loop *>(
-        port::vreserve(static_cast<size_t> VIR_MAX_BLK * sizeof(vir::Loop),
+        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Loop),
                        MAP_NORESERVE, "vir: loops"));
     vir::loops_thread_arrays.inner = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t> VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
+        static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: loops"));
     vir::loops_thread_arrays.stk = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t> VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: loops"));
+        static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: loops"));
     vir::loops_thread_arrays.rng = static_cast<uint32_t (*)[2]>(port::vreserve(
-        static_cast<size_t> VIR_MAX_BLK * 8, MAP_NORESERVE, "vir: loops"));
+        static_cast<size_t>(VIR_MAX_BLK) * 8, MAP_NORESERVE, "vir: loops"));
 }
 
 static int by_head(const void *a, const void *b)

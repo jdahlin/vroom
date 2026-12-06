@@ -685,7 +685,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
         a64_record_emit_word(
             e, 0x08dffc00u |
-                   static_cast<unsigned> VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
+                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
                        << 30 |
                    static_cast<unsigned>(
                        a64_vir_operand_general_register(L, 0, R_X16))
@@ -698,7 +698,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         a64_record_emit_word(
             e, 0x089ffc00u |
-                   static_cast<unsigned> VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
+                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
                        << 30 |
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;

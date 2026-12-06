@@ -657,7 +657,7 @@ static uint64_t parse_integer_expect(vir::ParseState *p, bool allow_neg,
     t = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_INT, "an integer");
     if (neg)
         *neg = ng;
-    if (ng && t->value > static_cast<uint64_t> INT64_MAX + 1)
+    if (ng && t->value > static_cast<uint64_t>(INT64_MAX) + 1)
         VIR_PARSE_ERROR(p, t, "integer constant too large");
     if (ng) {
         return -t->value;
@@ -1215,7 +1215,7 @@ static uint32_t parse_operand_read(vir::ParseState *p)
             o.kind = vir::VIR_PARSE_OPERAND_KIND_INT;
             o.value = vir::parse_integer_expect(p, false, nullptr);
             if (neg) {
-                if (o.value > static_cast<uint64_t> INT64_MAX + 1)
+                if (o.value > static_cast<uint64_t>(INT64_MAX) + 1)
                     VIR_PARSE_ERROR(p, n, "integer constant too large");
                 o.value = -o.value;
             }

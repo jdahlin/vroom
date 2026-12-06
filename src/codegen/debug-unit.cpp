@@ -1395,11 +1395,11 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
     writer.quad = quad;
     writer.version = v;
     writer.type_labels = static_cast<uint32_t *>(calloc(
-        static_cast<size_t> AST_QUALIFIED_TYPE(c->nty, 0), sizeof(uint32_t)));
+        static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)), sizeof(uint32_t)));
     writer.typedef_labels =
         static_cast<uint32_t *>(calloc(c->nsym, sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
-        calloc(2 * static_cast<size_t> AST_QUALIFIED_TYPE(c->nty, 0),
+        calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)),
                sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
         !writer.reference_labels)

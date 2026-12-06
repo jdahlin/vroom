@@ -193,7 +193,7 @@ int64_t walk_slot_permanent_kind_t(codegen_context *e, uint64_t size,
         align = 1;
     /* Reserve alignment rounding and the prologue's final 16-byte rounding
 	   before adding, so even malformed enormous objects cannot overflow. */
-    uint64_t limit = static_cast<uint64_t> INT64_MAX - align - 15;
+    uint64_t limit = static_cast<uint64_t>(INT64_MAX) - align - 15;
     if (static_cast<uint64_t>(W->frame_offset) > limit ||
         size > limit - static_cast<uint64_t>(W->frame_offset))
         codegen_fatal_report(e, e->current_location, "x86-64: frame too large");

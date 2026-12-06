@@ -40,33 +40,33 @@ vir::Context *context_get()
         abort();
     for (int i = 0; i < 2; i++) {
         c->insns[i] = static_cast<vir::Insn *>(
-            port::vreserve(static_cast<size_t> VIR_MAX_INS * sizeof(vir::Insn),
+            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(vir::Insn),
                            MAP_NORESERVE, "vir: ins"));
-        c->blocks[i] = static_cast<vir::Block *>(
-            port::vreserve(static_cast<size_t> VIR_MAX_BLK * sizeof(vir::Block),
-                           MAP_NORESERVE, "vir: blk"));
+        c->blocks[i] = static_cast<vir::Block *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            MAP_NORESERVE, "vir: blk"));
         c->locations[i] = static_cast<vir::Location *>(port::vreserve(
-            static_cast<size_t> VIR_MAX_LOC * sizeof(vir::Location),
+            static_cast<size_t>(VIR_MAX_LOC) * sizeof(vir::Location),
             MAP_NORESERVE, "vir: loc"));
     }
     c->slots = static_cast<vir::Slot *>(
-        port::vreserve(static_cast<size_t> VIR_MAX_SLOT * sizeof(vir::Slot),
+        port::vreserve(static_cast<size_t>(VIR_MAX_SLOT) * sizeof(vir::Slot),
                        MAP_NORESERVE, "vir: slot"));
     c->extra_words = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t> VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: extra"));
+        static_cast<size_t>(VIR_MAX_EXTRA) * 4, MAP_NORESERVE, "vir: extra"));
     c->scratch = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t> VIR_MAX_INS * 4, MAP_NORESERVE, "vir: tmp"));
+        static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE, "vir: tmp"));
     c->auxiliary = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t> VIR_MAX_INS * 4, MAP_NORESERVE, "vir: aux"));
+        static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE, "vir: aux"));
     c->ctab = static_cast<vir::Cent *>(port::vreserve(
         (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
     for (auto &b : c->bs)
         b = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t> VIR_MAX_BLK * 4, MAP_NORESERVE,
+            port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE,
                            "vir: block scratch"));
     c->sc = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t> VIR_MAX_EXTRA * 4, MAP_NORESERVE,
+        port::vreserve(static_cast<size_t>(VIR_MAX_EXTRA) * 4, MAP_NORESERVE,
                        "vir: successors"));
     vir::context_thread = c;
     return c;

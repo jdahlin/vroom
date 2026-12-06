@@ -4346,7 +4346,7 @@ void replay_statistics(char *buf, size_t n)
         dr_mode == 1 ? "decl replay" : "decl replay (record only)",
         K(st_n[cc::S_OPEN]), K(st_n[cc::S_PUB]), M(st_tok[cc::S_PUB]),
         K(st_n[cc::S_NOPUB]), M(st_tok[cc::S_NOPUB]), K(st_n[cc::S_ABANDON]),
-        K(st_ents), static_cast<double> K(st_bytes) / (1 << 20),
+        K(st_ents), static_cast<double>(K(st_bytes)) / (1 << 20),
         K(st_n[cc::S_NOENT]), K(st_n[cc::S_TRY]),
         dr_mode == 1 ? "replayed" : "valid", K(st_n[cc::S_HIT]),
         M(st_tok[cc::S_HIT]), K(st_n[cc::S_MISS]), K(st_n[cc::S_NOSKIP]),
@@ -4355,7 +4355,7 @@ void replay_statistics(char *buf, size_t n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  tags known equal %llu; %llu tag contents, %.1f MB",
                       K(st_known), K(tc_n),
-                      static_cast<double> K(tc_bytes) / (1 << 20));
+                      static_cast<double>(K(tc_bytes)) / (1 << 20));
     if (k > 0 && static_cast<size_t>(k) + 96 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  ms (24 MHz ticks, all threads): validate %.0f, "

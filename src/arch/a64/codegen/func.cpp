@@ -611,9 +611,9 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
     if (static_cast<uint64_t>(e->frame_maximum) >
-            static_cast<uint64_t> INT64_MAX - e->frame_alignment ||
+            static_cast<uint64_t>(INT64_MAX) - e->frame_alignment ||
         static_cast<uint64_t>(e->outgoing_argument_bytes_max) >
-            static_cast<uint64_t> INT64_MAX - e->frame_alignment)
+            static_cast<uint64_t>(INT64_MAX) - e->frame_alignment)
         codegen_fatal_report(e, 0, "stack frame too large");
     locals = static_cast<int64_t>(
         (static_cast<uint64_t>(e->frame_maximum) + e->frame_alignment - 1) &

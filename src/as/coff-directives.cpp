@@ -233,7 +233,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
             p++;
             if (as::expression_absolute_parse(a, &p, e, &unique_id))
                 return -1;
-            if (unique_id < 0 || unique_id >= static_cast<int64_t> UINT32_MAX)
+            if (unique_id < 0 || unique_id >= static_cast<int64_t>(UINT32_MAX))
                 return as::error_report(a, "unique id must be positive");
         }
     }
@@ -356,7 +356,7 @@ static int coff_symbol_reference(as::Context *a, const char *p, const char *e,
     if (offset_allowed && p < e && *p == '+') {
         if (as::expression_absolute_parse(a, &p, e, &off))
             return -1;
-        if (off < 0 || off > static_cast<int64_t> UINT32_MAX)
+        if (off < 0 || off > static_cast<int64_t>(UINT32_MAX))
             return as::error_report(
                 a, "invalid '.secrel32' directive offset, can't be less than "
                    "zero or greater than std::numeric_limits<uint32_t>::max()");

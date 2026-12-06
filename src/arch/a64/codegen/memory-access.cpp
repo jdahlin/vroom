@@ -21,7 +21,7 @@ VPRIV int64_t a64_frame_slot_allocate(codegen_context *e, uint64_t size,
         e->frame_alignment =
             align; /* over 16: a64_function_finish realigns sp to it */
     /* Keep the allocation and its alignment rounding within signed offsets. */
-    uint64_t limit = static_cast<uint64_t> INT64_MAX - align;
+    uint64_t limit = static_cast<uint64_t>(INT64_MAX) - align;
     if (static_cast<uint64_t>(e->frame_offset) > limit ||
         size > limit - static_cast<uint64_t>(e->frame_offset))
         codegen_fatal_report(e, 0, "stack object too large");

@@ -58,18 +58,18 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
         return;
     case R_AARCH64_ABS32:
     case R_AARCH64_PREL32:
-        if (!(v >= INT32_MIN && v <= static_cast<int64_t> UINT32_MAX))
+        if (!(v >= INT32_MIN && v <= static_cast<int64_t>(UINT32_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 4);
         return;
     case R_AARCH64_ABS16:
     case R_AARCH64_PREL16:
-        if (!(v >= INT16_MIN && v <= static_cast<int64_t> UINT16_MAX))
+        if (!(v >= INT16_MIN && v <= static_cast<int64_t>(UINT16_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 2);
         return;
     case R_VCC_ABS8:
-        if (!(v >= INT8_MIN && v <= static_cast<int64_t> UINT8_MAX))
+        if (!(v >= INT8_MIN && v <= static_cast<int64_t>(UINT8_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 1);
         return;

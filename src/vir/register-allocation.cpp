@@ -1752,7 +1752,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
                 if (r < 128 && VIR_REGISTER_CLASS(r) == c &&
                     ++cnt[VIR_REGISTER_NUMBER(r)] >
                         (best < 0 ? 0 : cnt[static_cast<size_t>(best)]))
-                    best = static_cast<int> VIR_REGISTER_NUMBER(r);
+                    best = static_cast<int>(VIR_REGISTER_NUMBER(r));
                 break;
             }
     }
@@ -1760,7 +1760,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
         (h < 128 && VIR_REGISTER_CLASS(h) == c &&
          cnt[VIR_REGISTER_NUMBER(h)] >= cnt[static_cast<size_t>(best)]))
         return -1;
-    return static_cast<int> VIR_REGISTER_MAKE(c, best);
+    return static_cast<int>(VIR_REGISTER_MAKE(c, best));
 }
 
 /* The header b of loop l, entered from `best`: a value that is used in the loop and comes
@@ -1865,7 +1865,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     bool relocate;
 
     if (!++ax.bgen) { /* a new path state: nothing stored (the stamps wrapped: clear) */
-        memset(ax.sst, 0, static_cast<size_t> VIR_MAX_INS * 4);
+        memset(ax.sst, 0, static_cast<size_t>(VIR_MAX_INS) * 4);
         ax.bgen = 1;
     }
     for (int c = 0; c < 2;
@@ -3039,7 +3039,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     memset(ax.treg, vir::VIR_REGISTER_NONE, f->insn_count);
     if (ax.mgen + static_cast<uint64_t>(nb) + 1 >= UINT32_MAX) {
         memset(ax.mark, 0,
-               static_cast<size_t> VIR_MAX_INS *
+               static_cast<size_t>(VIR_MAX_INS) *
                    4); /* rare: the stamps wrapped */
         ax.mgen = 0;
     }
