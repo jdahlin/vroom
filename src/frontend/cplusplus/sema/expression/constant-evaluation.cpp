@@ -4751,12 +4751,14 @@ constness semantic_analysis::evaluate_source_location(
 {
     token_index at = x.at;
     entity_index function = x.entity_b();
+    auto which = static_cast<source_location_builtin>(x.op);
+    if (which == source_location_builtin::placed_object)
+        return source_location_object(state, at, function, x.type, v);
     if (state.call_site_at) {
         at = state.call_site_at;
         function = state.call_site_function;
     }
     source_position p = tokens.position(at);
-    auto which = static_cast<source_location_builtin>(x.op);
     if (which == source_location_builtin::line ||
         which == source_location_builtin::column) {
         fundamental_type t = evaluated_type(x.type);
@@ -4904,7 +4906,7 @@ constness semantic_analysis::source_location_object(constant_evaluation &state,
     m.category = value_category::prvalue;
     object.tree = expression_node(
         semantic_node::Kind::source_location, m, at, 0, function.index(),
-        static_cast<uint8_t>(source_location_builtin::object));
+        static_cast<uint8_t>(source_location_builtin::placed_object));
     auto place = static_cast<uint32_t>(state.objects.size());
     append_object(state, object);
     pin_objects(state);

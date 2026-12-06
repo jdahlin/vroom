@@ -2087,6 +2087,9 @@ enum class source_location_builtin : uint8_t {
     line,      /* __builtin_LINE */
     column,    /* __builtin_COLUMN */
     object, /* __builtin_source_location: const std::source_location::__impl * */
+    /* the object of a constant value: its place is the one it was made at,
+       not a default argument's call site */
+    placed_object,
 };
 
 /* [conv]: the standard conversions, and the explicit ones of [expr.cast]

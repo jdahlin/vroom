@@ -341,12 +341,13 @@ uint32_t c_lowering::source_location(const semantic_node &n)
 {
     token_index at = n.at;
     entity_index function = n.entity_b();
-    if (call_site_at) {
+    auto which = static_cast<source_location_builtin>(n.op);
+    /* (a constant value's object stays where it was made) */
+    if (call_site_at && which != source_location_builtin::placed_object) {
         at = call_site_at;
         function = call_site_function;
     }
     source_position p = tokens.position(at);
-    auto which = static_cast<source_location_builtin>(n.op);
     cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     if (which == source_location_builtin::line)
         return cc::ast_builder_integer(c, t, p.line);
@@ -367,7 +368,8 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             lex::LEX_TOKEN_STRING);
         return cast(array, ptr_t, cc::AST_CAST_ARRAY_DECAY);
     };
-    if (which == source_location_builtin::object) {
+    if (which == source_location_builtin::object ||
+        which == source_location_builtin::placed_object) {
         qualified_type pointee = record(n.type).operand;
         cc::ast_qualified_type impl_t = type(pointee, n.at);
         cc::ast_qualified_type cchar_p =
