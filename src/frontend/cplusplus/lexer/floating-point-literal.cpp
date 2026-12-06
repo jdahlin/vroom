@@ -69,26 +69,15 @@ floating_point_format format_of(const implementation_defined_behavior &b,
 unsigned __int128 round_to_format_exactly(const char *s, size_t n,
                                           const floating_point_format &f);
 
-/* OPTIMIZATION: headers repeat the same literals (1.0, 0.5, 1e-6); the last
-   rounding of each short spelling and format is kept per thread, so most
-   literals skip the exact decimal conversion */
-struct RoundedLiteral {
-    unsigned __int128 bits;
-    int fraction_bits;
-    uint8_t length;
-    std::array<char, 47> spelling;
-};
-thread_local std::array<RoundedLiteral, 256> rounded_literals;
-
-unsigned __int128 round_to_format(const char *s, size_t n,
-                                  const floating_point_format &f)
+unsigned __int128 round_to_format(RoundedLiterals *cache, const char *s,
+                                  size_t n, const floating_point_format &f)
 {
-    if (n > sizeof rounded_literals[0].spelling)
+    if (!cache || n > sizeof cache->slots[0].spelling)
         return round_to_format_exactly(s, n, f);
     uint32_t h = static_cast<uint32_t>(f.fraction_bits) * 0x9E3779B1u;
     for (size_t i = 0; i < n; i++)
         h = (h ^ static_cast<unsigned char>(s[i])) * 0x01000193u;
-    RoundedLiteral &r = rounded_literals[h >> 24];
+    RoundedLiterals::Slot &r = cache->slots[h >> 24];
     if (r.length == n && r.fraction_bits == f.fraction_bits &&
         !memcmp(r.spelling.data(), s, n))
         return r.bits;
@@ -202,8 +191,8 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
      * roundTiesToEven), and, as clang, only warns out of range.
      */
     floating_point_format f = format_of(behavior, out.type);
-    unsigned __int128 bits =
-        round_to_format(significand_and_exponent.data(), n, f);
+    unsigned __int128 bits = round_to_format(
+        rounded_literals, significand_and_exponent.data(), n, f);
     /* the literal has no sign: its bits are its magnitude */
     unsigned __int128 infinity =
         static_cast<unsigned __int128>(f.maximum_exponent) << f.fraction_bits;
@@ -221,8 +210,8 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
     literal_value &v = add_value(out);
     if (out.type == fundamental_type::long_double) {
         uint64_t narrow = static_cast<uint64_t>(
-            round_to_format(significand_and_exponent.data(), n,
-                            format_of(behavior, fundamental_type::double_)));
+            round_to_format(rounded_literals, significand_and_exponent.data(),
+                            n, format_of(behavior, fundamental_type::double_)));
         auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(

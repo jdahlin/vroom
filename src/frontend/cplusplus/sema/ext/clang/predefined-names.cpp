@@ -96,11 +96,6 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
 static void spell_arguments(semantic_analysis &a, entity_index spec,
                             owned_buffer &out);
 
-/* set when a type's class template specialization was spelled in a
-   parameter or return type: clang prints the typedef-name or alias the
-   source used there (std::string), which a canonical type does not keep */
-static thread_local bool sugar_lost;
-
 static void append(owned_buffer &out, const char *text)
 {
     common::buffer_string_append(out.get(), text);
@@ -159,7 +154,7 @@ static void spell_argument(semantic_analysis &a, entity_index spec, uint32_t i,
     if (a.specialization_template_name(spec, i, named, parameter, element)) {
         /* a template template-argument: the template's name */
         if (!named) {
-            sugar_lost = true;
+            a.pretty_sugar_lost = true;
             return;
         }
         type_scope_prefix(a, a.entity_table[named].enclosing, named, out);
@@ -1131,7 +1126,7 @@ bool semantic_analysis::keep_pretty_function(entity_index f)
         if (p.function == f)
             return true;
     owned_buffer text;
-    sugar_lost = false;
+    pretty_sugar_lost = false;
     size_t unsupported_before = unsupported.size();
     bool made;
     {
@@ -1139,7 +1134,7 @@ bool semantic_analysis::keep_pretty_function(entity_index f)
         made = pretty_function(*this, f, text);
     }
     unsupported.resize(unsupported_before);
-    if (!made || sugar_lost)
+    if (!made || pretty_sugar_lost)
         return false;
     pretty_text p;
     p.function = f;

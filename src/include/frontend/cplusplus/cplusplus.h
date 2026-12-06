@@ -22,6 +22,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <array>
 
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/enum-array.h"
@@ -560,6 +561,20 @@ struct token {
    token stream's, a ud-suffix's offset the literal value's) */
 static_assert(sizeof(token) == 20, "token changed size");
 
+/* OPTIMIZATION: headers repeat the same literals (1.0, 0.5, 1e-6); the last
+   rounding of each short spelling and format is kept, so most literals skip
+   the exact decimal conversion.  One per translation unit (source_files),
+   used by its converting lexer. */
+struct RoundedLiterals {
+    struct Slot {
+        unsigned __int128 bits;
+        int fraction_bits;
+        uint8_t length;
+        std::array<char, 47> spelling;
+    };
+    std::array<Slot, 256> slots;
+};
+
 /* [lex.phases]/1.3: decomposes a source file into preprocessing tokens */
 class lexer
 {
@@ -592,6 +607,8 @@ class lexer
     size_t spelling_in_file(const preprocessing_token &token,
                             common::Buffer *out) const;
     const source_files *files = nullptr;
+    /* the cache of the literals this lexer converts (none: not cached) */
+    RoundedLiterals *rounded_literals = {};
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
     token convert(const preprocessing_token &token);
     /* convert's keyword answer by identifier number (preprocessing_token::
@@ -823,6 +840,7 @@ class source_files
     size_t scratch_space = 0;
     uint32_t scratch_capacity = 0;
     entry conversion; /* an empty file: its lexer converts any file's tokens */
+    RoundedLiterals rounded_literals; /* its floating-point literals' cache */
     source_location next_base = 1;
     struct system_marker {
         source_location from = 0;

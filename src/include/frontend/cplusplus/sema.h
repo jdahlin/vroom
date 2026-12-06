@@ -9255,6 +9255,10 @@ class semantic_analysis
        literal's (PredefinedNameForm::raw_literal) from token at */
     bool predefined_name_text(entity_index f, PredefinedNameForm form,
                               owned_buffer &out, token_index at) const;
+    /* set when a type's class template specialization was spelled in a
+       parameter or return type: clang prints the typedef-name or alias the
+       source used there (std::string), which a canonical type does not keep */
+    bool pretty_sugar_lost = false;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct pretty_text {

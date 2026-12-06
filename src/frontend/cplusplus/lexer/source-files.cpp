@@ -219,6 +219,7 @@ source_files::source_files(const implementation_defined_behavior &b,
 {
     conversion.file.from_memory("", "", 0);
     conversion.lex.files = this;
+    conversion.lex.rounded_literals = &rounded_literals;
 }
 
 void source_files::place(entry &e)
