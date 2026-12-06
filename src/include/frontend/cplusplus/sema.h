@@ -4211,13 +4211,20 @@ class semantic_analysis
     /* a simple-declaration's declarator whose array bounds clang requires
        to be constant (an error, not an extension, when one is not) */
     bool constant_bound_declarator = false;
+    /* [ext:clang_vla] the next type-id's array bounds may be run-time
+       values in a function body (a cast's, sizeof's, typeof's, a block
+       alias's; type_id clears it) */
+    bool variable_type_id = false;
+    /* a placeholder type's deduction ([dcl.type.auto.deduct]) is running */
+    bool placeholder_deduction = false;
     bool depends_on_run_time_state(uint32_t n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */
     analysis_result variable_length_declaration(SyntaxRef declaration,
                                                 qualified_type type,
                                                 bool permitted,
-                                                bool initialized);
+                                                bool initialized,
+                                                bool typedef_);
     analysis_result array(SyntaxRef at, SyntaxElement bound,
                           qualified_type &type);
     analysis_result reference(SyntaxRef at, bool rvalue, qualified_type &type,

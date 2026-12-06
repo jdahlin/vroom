@@ -125,6 +125,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
         return not_supported_because(n, "expr.dynamic.cast",
                                      "a named cast keyword that has no rules");
     placeholder_forbidden = "in a cast";
+    variable_type_id = true;
     VTRY_VALUE(to, type_id(cast.type_id()));
     /* [over.over]/1: "an explicit type conversion" */
     VTRY(r, target_expression(cast.operand(), to, m));
@@ -868,7 +869,10 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                               "expr.sub");
         }
         qualified_type element = type_table[base->type.unqualified()].operand;
-        if (!is_object_pointer(base->type) || !size_of_type(element))
+        /* ([ext:clang_vla] a variable length array's size is read at run
+           time) */
+        if (!is_object_pointer(base->type) ||
+            (!size_of_type(element) && !variable_length_array(element)))
             return not_supported_because(
                 n, "expr.sub",
                 "a subscript of a pointer without a sized object type");

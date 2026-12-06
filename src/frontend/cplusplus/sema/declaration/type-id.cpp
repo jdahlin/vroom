@@ -94,6 +94,8 @@ semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
     type_id_expansion = false;
     if (expansion && count == 2 && n[1].is(preprocessing_op_or_punc::ELLIPSIS))
         count = 1;
+    bool run_time_bounds = variable_type_id && function_state.active;
+    variable_type_id = false;
     specified s;
     const char *forbidden = placeholder_forbidden;
     placeholder_forbidden = {};
@@ -115,6 +117,7 @@ semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
         return type;
     }
     declarator_meaning m;
+    scoped_value<bool> run_time(variable_length_declarator, run_time_bounds);
     VTRY_SET(r, declarator(current_declaration, n[1], type, m));
     if (m.has_id)
         return not_supported_because(

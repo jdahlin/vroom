@@ -251,6 +251,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
     bool packed_member = false;
     if (n.size() == 4 && n[2].is(syntax_kind::type_id)) {
         placeholder_forbidden = "as the operand of sizeof or alignof";
+        variable_type_id = true;
         VTRY(r, type_id(n[2], typedef_alignment).into(operand));
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
@@ -1038,6 +1039,12 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
         const semantic_node s = semantics[k];
         if (full_expression && k != allocated_object &&
             temporary_destructor_throws(k)) {
+            throwing = true;
+            break;
+        }
+        /* [impl.clang] an expression of a variably modified type may
+           throw: its bound's evaluation is not looked into */
+        if (has_variable_bound(s.type)) {
             throwing = true;
             break;
         }

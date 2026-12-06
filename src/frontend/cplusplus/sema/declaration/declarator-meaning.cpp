@@ -765,15 +765,27 @@ bool semantic_analysis::depends_on_run_time_state(uint32_t n) const
  * [ext:clang_vla] a declaration whose type has a variable length array in
  * it: clang accepts one as an automatic variable, of one dimension, not
  * initialized ("variable-sized object may not be initialized", also for
- * = {} in C++), whose elements need no construction or destruction here.
- * permitted: the declaration is a block-scope variable's (the declarator
- * was analysed with run-time bounds allowed).
+ * = {} in C++), whose elements need no construction or destruction here;
+ * a pointer to one, or a block-scope typedef of one, whose bound is
+ * evaluated where the type is first used.  permitted: the declaration is
+ * a block-scope variable's or typedef's (the declarator was analysed with
+ * run-time bounds allowed).
  */
-analysis_result
-semantic_analysis::variable_length_declaration(SyntaxRef declaration,
-                                               qualified_type type,
-                                               bool permitted, bool initialized)
+analysis_result semantic_analysis::variable_length_declaration(
+    SyntaxRef declaration, qualified_type type, bool permitted,
+    bool initialized, bool typedef_)
 {
+    type::Kind outer = type_table[type.unqualified()].kind;
+    /* [impl.clang] "variably-modified type cannot be used in a constexpr
+       function", for a typedef */
+    if (typedef_ && function_state.active && function_state.function &&
+        entity_table[function_state.function].constexpr_)
+        return ill_formed(declaration,
+                          "a variably modified type is not used in a "
+                          "constexpr function",
+                          "ext.clang");
+    if (permitted && (typedef_ || outer == type::Kind::pointer))
+        return analysis_result::well_formed;
     if (!permitted || !variable_length_array(type))
         return not_supported_because(
             declaration, "dcl.array",

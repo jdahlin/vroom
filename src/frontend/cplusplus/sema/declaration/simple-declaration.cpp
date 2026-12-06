@@ -203,6 +203,9 @@ semantic_analysis::alias_type(AliasDeclaration n, bool may_define)
     type = s.type;
     if (id.size() == 2) {
         declarator_meaning m;
+        /* [ext:clang_vla] a block-scope alias's bounds may be run-time */
+        scoped_value<bool> run_time(variable_length_declarator,
+                                    function_state.active);
         r = declarator(current_declaration, id[1], type, m);
         if (r == analysis_result::well_formed && m.has_id)
             return not_supported_because(
@@ -338,6 +341,17 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
         alias.specifiers(), exception_specification{}, false, false, declared);
     if (r == analysis_result::well_formed)
         set_typedef_alignment(declared, alias.alignment);
+    /* [ext:clang_vla] the bound is evaluated where the alias is declared */
+    if (r == analysis_result::well_formed && function_state.active &&
+        has_variable_bound(alias.type)) {
+        VTRY_SET(r,
+                 variable_length_declaration(n, alias.type, true, false, true));
+        block_variables.append(declared);
+        jump_point point;
+        point.scope = current_scope;
+        point.at = alias.name;
+        function_state.initialized.append(point);
+    }
     last_declared = declared;
     return r;
 }
@@ -1307,8 +1321,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [ext:clang_vla] an automatic variable's array bounds may be run-time
        values */
     bool variable_length = function_state.active && !s.static_ && !s.extern_ &&
-                           !s.typedef_ && !s.constexpr_ &&
-                           !s.cxx_thread_local && !s.c11_thread_local;
+                           !s.constexpr_ && !s.cxx_thread_local &&
+                           !s.c11_thread_local;
     analysis_result r = analysis_result::well_formed;
     {
         scoped_value<bool> run_time(variable_length_declarator,
@@ -1316,9 +1330,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* (clang's error for a run-time bound: at namespace scope, or of a
            block-scope variable of static storage duration; a block-scope
            typedef's may be variable) */
-        scoped_value<bool> constant_bound(
-            constant_bound_declarator,
-            !variable_length && !(function_state.active && s.typedef_));
+        scoped_value<bool> constant_bound(constant_bound_declarator,
+                                          !variable_length);
         VTRY_SET(r, declarator(declaration, d, type, m));
     }
     /* [dcl.align]/1: "An alignment-specifier may be applied to a variable
@@ -1357,8 +1370,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "dcl.align");
     }
     if (has_variable_bound(type)) {
-        VTRY_SET(r, variable_length_declaration(declaration, type,
-                                                variable_length, initialized));
+        VTRY_SET(r,
+                 variable_length_declaration(declaration, type, variable_length,
+                                             initialized, s.typedef_));
     }
     if (!m.has_id)
         return not_supported_because(declaration, "dcl.meaning",
@@ -2051,9 +2065,12 @@ analysis_result semantic_analysis::declare_with_initializer(
         return not_supported_because(
             declaration, "dcl.array",
             "a variable length array that is not automatic");
-    /* the declaration statement's variables (statement) */
+    /* the declaration statement's variables (statement), and a typedef
+       whose variable length array bound is evaluated there */
     if (r == analysis_result::well_formed && function_state.active &&
-        kind == entity::Kind::variable && declared_in_scope == current_scope &&
+        (kind == entity::Kind::variable ||
+         (kind == entity::Kind::typedef_name && has_variable_bound(type))) &&
+        declared_in_scope == current_scope &&
         !is_namespace(entity_table[declared_entity].enclosing))
         block_variables.append(declared_entity);
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
@@ -2115,9 +2132,12 @@ analysis_result semantic_analysis::declare_with_initializer(
         function_state.initialized.append(point);
     }
     /* [ext:clang_vla] clang: "jump bypasses initialization of variable
-       length array", initialized or not */
-    if (r == analysis_result::well_formed && variable_length_array(type) &&
-        entity_table[declared_entity].automatic && function_state.active) {
+       length array", initialized or not, or of a variably modified type's
+       variable or typedef */
+    if (r == analysis_result::well_formed && has_variable_bound(type) &&
+        (entity_table[declared_entity].automatic ||
+         entity_table[declared_entity].kind == entity::Kind::typedef_name) &&
+        function_state.active) {
         jump_point point;
         point.scope = current_scope;
         point.at = m.id;

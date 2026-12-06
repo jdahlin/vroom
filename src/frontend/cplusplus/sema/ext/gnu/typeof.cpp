@@ -30,8 +30,10 @@ analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
         return not_supported_because(
             n, "ext.gnu", "a typeof specifier that is not typeof ( operand )");
     SyntaxElement operand = n[2];
-    if (operand.is(syntax_kind::type_id))
+    if (operand.is(syntax_kind::type_id)) {
+        variable_type_id = true;
         return type_id(operand).into(type);
+    }
     /* a type-dependent operand: as decltype's */
     if (names_dependent_entity(n.first_token(), n.end_token())) {
         if (instantiating || class_instantiating || substituting)

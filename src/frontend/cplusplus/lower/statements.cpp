@@ -131,6 +131,17 @@ void c_lowering::declaration_items(const semantic_node &n,
 void c_lowering::initialized_declaration(const semantic_node &n,
                                          owned_array<uint32_t> &out)
 {
+    /* [ext:clang_vla] a typedef of a variably modified type: its bounds
+       are evaluated here, as C's typedef has them */
+    const entity &declared = analysis.entity_table[n.entity_a()];
+    if (declared.kind == entity::Kind::typedef_name) {
+        located here(c, tokens.location(n.at));
+        uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, "", 0,
+                                            type(declared.type, n.at),
+                                            cc::AST_STORAGE_TYPEDEF, 0, 1);
+        out.append(c_declare(c, s));
+        return;
+    }
     entity_index outer_declaring = declaring;
     declaring = n.entity_a();
     initialized_variable(n, out);

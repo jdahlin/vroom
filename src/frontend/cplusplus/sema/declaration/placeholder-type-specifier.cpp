@@ -500,7 +500,12 @@ analysis_result semantic_analysis::deduce_placeholder(
     set.append(false);
     /* (a deduction deduce_type does not make may still succeed by
        [temp.deduct.call]/4's derived class or qualification conversion) */
-    if (!deduce_type(p, a, values, set) || !set[0])
+    bool deduced_type = false;
+    {
+        scoped_value<bool> placeholder(placeholder_deduction, true);
+        deduced_type = deduce_type(p, a, values, set);
+    }
+    if (!deduced_type || !set[0])
         return ill_formed(
             at, "an initializer type the placeholder is not deduced from",
             "dcl.type.auto.deduct");

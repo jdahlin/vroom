@@ -66,8 +66,9 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                                     owned_array<bool> &set, bool exact)
 {
     /* [ext:clang_vla] a variable length array type is deduced from no
-       template argument (clang: "no matching function") */
-    if (has_variable_bound(a))
+       template argument (clang: "no matching function"); a placeholder's
+       type is (auto p = (int (*)[n])q) */
+    if (has_variable_bound(a) && !placeholder_deduction)
         return false;
     const struct type &pr = type_table[p.unqualified()];
     if (pr.kind == type::Kind::template_parameter) {

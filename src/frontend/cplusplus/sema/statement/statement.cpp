@@ -50,9 +50,11 @@ analysis_result semantic_analysis::statement(SyntaxElement s, uint32_t &built)
                                      "a statement that is a single token");
     /* [stmt.dcl]/1: a block-declaration that declares no object: no code */
     auto declares_nothing = [&](SyntaxRef d) {
+        /* (an alias of a variable length array type: its declaration
+           statement evaluates the bound) */
+        size_t first = block_variables.size();
         analysis_result r = declaration_by_kind(d);
-        built = statement_node(semantic_node::Kind::null_statement,
-                               d.first_token());
+        built = declaration_statements(first, d.first_token());
         if (r != analysis_result::well_formed)
             hold_names(d);
         return r;

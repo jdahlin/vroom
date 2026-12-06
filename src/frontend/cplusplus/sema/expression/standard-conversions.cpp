@@ -719,6 +719,10 @@ bool semantic_analysis::similar(qualified_type a, qualified_type b) const
     if (same_pointer_level(x, y))
         return similar(x.operand, y.operand);
     if (x.kind == type::Kind::array && y.kind == type::Kind::array) {
+        /* [ext:clang_vla] two variable length array types are different
+           ([impl.clang] even of the same bound expression) */
+        if (x.variable_bound || y.variable_bound)
+            return false;
         if (x.bound_known && y.bound_known && x.bound != y.bound)
             return false;
         return similar(x.operand, y.operand);
@@ -848,6 +852,8 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
         } else if (pf.kind == type::Kind::array &&
                    pt.kind == type::Kind::array) {
             if (pf.bound_known && pt.bound_known && pf.bound != pt.bound)
+                return false;
+            if (pf.variable_bound || pt.variable_bound)
                 return false;
             if (!pf.bound_known && pt.bound_known)
                 return false;
