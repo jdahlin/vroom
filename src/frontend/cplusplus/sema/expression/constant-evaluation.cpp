@@ -1472,6 +1472,11 @@ constness semantic_analysis::end_full_expression(constant_evaluation &state,
         state.destructions.resize(state.destructions.size() - 1);
         if (c != constness::constant)
             continue;
+        /* (a temporary bound to a reference member by a default member
+           initializer is gone with the initialization's objects: clang 23
+           runs no destructor for it [impl.clang]) */
+        if (!(d.object & element_place) && d.object >= state.objects.size())
+            continue;
         scoped_value returned_value(result);
         uint32_t jump = state.jump;
         state.jump = jump_none;
@@ -2138,6 +2143,28 @@ semantic_analysis::member_class_place(const constant_evaluation &state,
         o.designator != target && !base_subobjects(o.designator, target))
         return CONST_NOT_CONSTANT_RULE;
     return CONST_UNKNOWN;
+}
+
+/* [expr.context]/2: *E as a discarded-value expression (the object
+   expression of a static member, [expr.ref]/6.1) reads nothing: E's value
+   is evaluated, and a pointer to an object whose lifetime ended designates
+   it as well as any (clang: out_of_lifetime({})->k).  False for another
+   node, or a pointer that is not to an object */
+bool semantic_analysis::discarded_indirection(constant_evaluation &state,
+                                              uint32_t node, constness &c)
+{
+    if (semantics[node].kind != semantic_node::Kind::indirection)
+        return false;
+    constant_value p;
+    uint32_t outer_reading = state.reading;
+    state.reading = 0;
+    constness pc = evaluate_node(state, semantics[node].a, p);
+    state.reading = outer_reading;
+    if (pc != constness::constant || p.kind != constant_value::Kind::pointer ||
+        !p.count || !p.stamp)
+        return false;
+    c = constness::constant;
+    return true;
 }
 
 constness semantic_analysis::evaluate_object(constant_evaluation &state,
@@ -3108,7 +3135,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            expression applies no lvalue-to-rvalue conversion to a glvalue),
            so a member of an inactive union member breaks no rule
            ([class.union]/2, [expr.const]/5.9) */
-        if (semantics[x.a].kind == semantic_node::Kind::member) {
+        if (discarded_indirection(state, x.a, c)) {
+        } else if (semantics[x.a].kind == semantic_node::Kind::member) {
             uint32_t outer_reading = state.reading;
             uint32_t discarded_object = 0;
             state.reading = 0;
@@ -4072,6 +4100,8 @@ constness semantic_analysis::pointed_place(const constant_evaluation &state,
         /* (a place that is gone, or another object's now) */
         if (state.reading && !state.potential && p.stamp)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
+        if (state.writing && !state.potential && p.stamp)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_lifetime);
         return CONST_UNKNOWN;
     }
     place = index;
@@ -5836,7 +5866,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         return c;
     }
     case semantic_node::Kind::comma: {
-        c = evaluate_node(state, x.a, v);
+        if (!discarded_indirection(state, x.a, c))
+            c = evaluate_node(state, x.a, v);
         if (c != constness::constant)
             return c;
         return evaluate_node(state, x.b, v);
@@ -6383,7 +6414,9 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             entity::Kind::function) {
         uint32_t object_expression = semantics[callee].a;
         constness c;
-        if (semantics[object_expression].category == value_category::prvalue) {
+        if (discarded_indirection(state, object_expression, c)) {
+        } else if (semantics[object_expression].category ==
+                   value_category::prvalue) {
             constant_value ignored;
             c = evaluate_node(state, object_expression, ignored);
         } else {
