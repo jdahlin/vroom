@@ -64,7 +64,7 @@ uint32_t (*crc32cb)(uint32_t, uint8_t) = crc_byte_soft;
 uint32_t (*crc32cd)(uint32_t, uint64_t) = crc_word_soft;
 uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
 
-__attribute__((constructor)) static void init_host_crc(void)
+__attribute__((constructor)) static void init_host_crc()
 {
     const char *cap = getenv("VCC_CRC");
     unsigned eax, ebx, ecx, edx;

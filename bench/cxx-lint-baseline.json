@@ -1378,7 +1378,6 @@
   "src/bin/vpp/vpp.cpp": 1,
   "src/codegen/unit-emit.cpp": 5,
   "src/codegen/vir/build-attempt.cpp": 7,
-  "src/common/intern.cpp": 1,
   "src/frontend/c/declaration-coverage.cpp": 2,
   "src/frontend/c/lazy-body.cpp": 3,
   "src/frontend/cplusplus/sema/class/class-specifier.cpp": 2,
@@ -1390,53 +1389,14 @@
  "modernize-loop-convert": {
   "src/arch/a64/as/sve.inc": 3,
   "src/arch/x64/codegen/print.cpp": 1,
-  "src/common/archive-reader.cpp": 1,
-  "src/driver/link-mingw.cpp": 1,
-  "src/include/arch/x64/x86features.h": 3,
-  "src/include/frontend/builtin-fold.h": 1,
-  "src/include/port/x86native.h": 2
- },
- "modernize-redundant-void-arg": {
-  "src/common/fail.cpp": 1,
-  "src/common/intern.cpp": 5,
-  "src/include/common/fail.h": 1,
-  "src/include/common/intern.h": 3,
-  "src/include/common/softfloat.h": 1,
-  "src/include/driver/options-help.h": 1,
-  "src/include/port/job-regions.h": 2,
-  "src/include/port/performance-counters.h": 2,
-  "src/include/port/stack-guard.h": 2,
-  "src/include/port/task.h": 7,
-  "src/port/crc32c.cpp": 1,
-  "src/port/job-regions.cpp": 2,
-  "src/port/reserve.cpp": 2,
-  "src/port/stack-guard.cpp": 2,
-  "src/port/task.cpp": 17
+  "src/driver/link-mingw.cpp": 1
  },
  "modernize-return-braced-init-list": {
   "src/include/frontend/cplusplus/syntax-views.inc": 11
  },
  "modernize-use-auto": {
   "src/arch/a64/as/sve.inc": 1,
-  "src/common/digest-blake3.cpp": 1,
-  "src/common/digest-sha256.cpp": 1,
-  "src/common/intern.cpp": 2,
-  "src/common/response-files.cpp": 1,
-  "src/driver/link-mingw.cpp": 2,
-  "src/include/common/bigint.h": 2,
-  "src/include/common/softfloat.h": 1,
-  "src/include/common/string-index.h": 1,
-  "src/include/common/string-table.h": 1,
-  "src/include/frontend/builtin-fold.h": 2,
-  "src/include/frontend/itanium/writer.h": 2,
-  "src/include/port/performance-counters.h": 1,
-  "src/port/reserve.cpp": 5,
-  "src/port/task.cpp": 2
- },
- "modernize-use-bool-literals": {
-  "src/include/port/x86native.h": 1,
-  "src/port/job-regions.cpp": 1,
-  "src/port/reserve.cpp": 1
+  "src/driver/link-mingw.cpp": 2
  },
  "modernize-use-designated-initializers": {
   "src/arch/a64/a64sysreg.inc": 1624,
@@ -1457,10 +1417,7 @@
   "src/frontend/pp/ppdata-x86.inc": 2396,
   "src/frontend/pp/ppdata.inc": 2506,
   "src/include/arch/x64/x86features-data.inc": 79,
-  "src/include/frontend/cplusplus/syntax-views.inc": 291,
-  "src/include/port/performance-counters.h": 1,
-  "src/include/port/x86native.h": 1,
-  "src/port/task.cpp": 1
+  "src/include/frontend/cplusplus/syntax-views.inc": 291
  },
  "modernize-use-nullptr": {
   "src/frontend/cplusplus/abi/itanium/layout.cpp": 1,

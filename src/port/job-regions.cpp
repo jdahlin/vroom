@@ -22,7 +22,7 @@ static struct {
 } job_region_debug_table[64];
 static pthread_mutex_t job_region_debug_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-static void job_region_debug_report(void)
+static void job_region_debug_report()
 {
     for (int i = 0; i < 64 && port::job_region_debug_table[i].name; i++)
         fprintf(stderr,
@@ -33,12 +33,12 @@ static void job_region_debug_report(void)
                 port::job_region_debug_table[i].bad);
 }
 
-int job_region_debug_init(void)
+int job_region_debug_init()
 {
     int z = -1, m = (getenv("VCC_VMREG_CHECK") ? 1 : 0) |
                     (getenv("VCC_VMREG_STATS") ? 2 : 0);
 
-    if (__atomic_compare_exchange_n(&port::job_region_debug_mode, &z, m, 0,
+    if (__atomic_compare_exchange_n(&port::job_region_debug_mode, &z, m, false,
                                     __ATOMIC_RELAXED, __ATOMIC_RELAXED) &&
         (m & 2))
         atexit(port::job_region_debug_report);

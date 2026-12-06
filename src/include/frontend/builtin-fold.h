@@ -135,9 +135,9 @@ static inline const vfold_row *vfold_find(const char *name, size_t length)
 #undef BUILTIN_FOLD
     };
 
-    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
-        if (!strncmp(rows[i].name, name, length) && !rows[i].name[length])
-            return &rows[i];
+    for (const auto &row : rows)
+        if (!strncmp(row.name, name, length) && !row.name[length])
+            return &row;
     return nullptr;
 }
 
@@ -264,7 +264,7 @@ static inline int vfold_integer(int op, unsigned __int128 value, unsigned width,
             r = (r << 1) | ((bits >> i) & 1);
         break;
     case vfold_absolute: {
-        __int128 s = static_cast<__int128>(bits);
+        auto s = static_cast<__int128>(bits);
 
         if ((bits >> (width - 1)) & 1 && width < 128)
             s = static_cast<__int128>(
@@ -287,7 +287,7 @@ static inline unsigned __int128 vfold_rotate(unsigned __int128 value,
                                              unsigned __int128 count, int right)
 {
     unsigned __int128 bits = vfold_mask(value, width);
-    unsigned amount = static_cast<unsigned>(count % width);
+    auto amount = static_cast<unsigned>(count % width);
 
     if (right)
         amount = (width - amount) % width;

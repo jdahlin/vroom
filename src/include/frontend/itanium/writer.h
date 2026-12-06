@@ -107,7 +107,7 @@ class writer
     }
     void signed_number(int64_t n)
     {
-        uint64_t magnitude = static_cast<uint64_t>(n);
+        auto magnitude = static_cast<uint64_t>(n);
         if (n < 0)
             magnitude = 0 - magnitude;
         value_number(n < 0, magnitude);
@@ -155,7 +155,7 @@ class writer
         char digits[16];
         size_t count = 0;
         do {
-            unsigned d = static_cast<unsigned>(n % 36);
+            auto d = static_cast<unsigned>(n % 36);
             char c = static_cast<char>('0' + d);
             if (d >= 10)
                 c = static_cast<char>('A' + d - 10);

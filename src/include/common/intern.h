@@ -30,7 +30,7 @@ extern common::vident *intern_ents;
 
 /* the names that take ids 1..n, in order: call before the first vintern_init */
 void intern_preset(const char *const *names, size_t n);
-void intern_init(void);
+void intern_init();
 uint32_t intern_hash(const char *s, size_t len);
 /* s must be immortal and readable to s[len + 7] */
 uint32_t vintern(const char *s, size_t len, uint32_t hash);
@@ -42,7 +42,7 @@ uint32_t intern_find(const char *s, size_t len, uint32_t hash);
 uint32_t intern_copy(const char *s, size_t len);
 /* vintern_copy of a NUL-terminated string with no padding (< 64 bytes) */
 uint32_t intern_cstr(const char *s);
-uint32_t intern_count(void);
+uint32_t intern_count();
 
 /*
  * Per-thread front cache: direct mapped, identifiers of up to 16 bytes kept
@@ -70,7 +70,7 @@ struct InternCache {
     } e[1u << VINTERN_CACHE_BITS];
 };
 
-common::InternCache *intern_local(void);
+common::InternCache *intern_local();
 
 #ifdef VLEX_STATS
 extern unsigned long vlex_stat[512];

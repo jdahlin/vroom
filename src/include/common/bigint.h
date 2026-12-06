@@ -115,8 +115,8 @@ static inline void vbi_mul(uint32_t *d, const uint32_t *a, const uint32_t *b,
 static inline void vbi_shift(uint32_t *d, const uint32_t *a, size_t n,
                              uint64_t shift, bool right, bool neg)
 {
-    size_t word = static_cast<size_t>(shift / 32);
-    unsigned bit = static_cast<unsigned>(shift % 32);
+    auto word = static_cast<size_t>(shift / 32);
+    auto bit = static_cast<unsigned>(shift % 32);
     uint32_t fill;
     if (neg) {
         fill = UINT32_MAX;

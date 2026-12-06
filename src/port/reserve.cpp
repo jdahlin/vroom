@@ -24,7 +24,7 @@
    unmaps it (peak RSS of 40 LLVM TUs -2.8%, CPU unchanged) */
 namespace port
 {
-__attribute__((constructor)) static void vaddress_malloc_threshold(void)
+__attribute__((constructor)) static void vaddress_malloc_threshold()
 {
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
 }
@@ -207,7 +207,7 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
             /* a chunk over the frontier moves it (a race only leaves it
                lower: the next touch there maps from it again) */
             if (start <= frontier && frontier < end)
-                __atomic_compare_exchange_n(&r->frontier, &frontier, end, 0,
+                __atomic_compare_exchange_n(&r->frontier, &frontier, end, false,
                                             __ATOMIC_RELAXED, __ATOMIC_RELAXED);
             return;
         }
@@ -226,7 +226,7 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
 
 static void vaddress_fault(int sig, siginfo_t *info, void *context)
 {
-    uintptr_t a = (uintptr_t)info->si_addr;
+    auto a = (uintptr_t)info->si_addr;
 
     if (info->si_code == SEGV_MAPERR && a >= vaddress_zone_low &&
         a < vaddress_zone_high) {
@@ -253,7 +253,7 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
     signal(sig, SIG_DFL); /* the access faults again, and the default ends it */
 }
 
-static void vaddress_init(void)
+static void vaddress_init()
 {
     /* the job regions' debug modes ask mincore about whole regions, which
        fails on a range with holes (port/job-regions.cpp) */
@@ -263,11 +263,11 @@ static void vaddress_init(void)
 
     /* the top of user address space: the stack is just below it */
     int local = 0;
-    uintptr_t s = reinterpret_cast<uintptr_t>(&local);
+    auto s = reinterpret_cast<uintptr_t>(&local);
     uintptr_t top = static_cast<uintptr_t>(1) << std::bit_width(s);
     vaddress_zone_low = top / 32;
     vaddress_zone_high = top / 32 * 12;
-    uintptr_t program = reinterpret_cast<uintptr_t>(&vaddress_init);
+    auto program = reinterpret_cast<uintptr_t>(&vaddress_init);
     if (program >= vaddress_zone_low && program < vaddress_zone_high)
         vaddress_zone_high =
             program & ~static_cast<uintptr_t>(port::VADDRESS_GUARD - 1);
@@ -367,7 +367,7 @@ void *vaddress_reserve(size_t n)
 
 void vaddress_touch(const void *p, size_t n)
 {
-    uintptr_t a = reinterpret_cast<uintptr_t>(p);
+    auto a = reinterpret_cast<uintptr_t>(p);
 
     if (!vaddress_lazy || !n || a < vaddress_zone_low ||
         a >= vaddress_zone_high)
@@ -381,7 +381,7 @@ void vaddress_touch(const void *p, size_t n)
 
 void vaddress_drop(void *p, size_t n)
 {
-    uintptr_t a = reinterpret_cast<uintptr_t>(p);
+    auto a = reinterpret_cast<uintptr_t>(p);
 
     if (!vaddress_lazy || !vaddress_range_of(a)) {
         if (mmap(p, n, PROT_READ | PROT_WRITE,

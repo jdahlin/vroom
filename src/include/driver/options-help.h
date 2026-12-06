@@ -10,7 +10,7 @@
 namespace driver
 {
 
-static inline void compiler_options_print(void)
+static inline void compiler_options_print()
 {
     puts(
         "Target options\n"

@@ -38,7 +38,7 @@ extern std::atomic<int>
 __attribute__((noreturn, cold)) void job_fail(const char *message);
 __attribute__((noreturn, cold)) void job_fail_errno(const char *what);
 __attribute__((noreturn, cold)) void job_fail_table_full(const char *message);
-__attribute__((noreturn, cold)) void out_of_memory(void);
+__attribute__((noreturn, cold)) void out_of_memory();
 __attribute__((noreturn, cold)) void vbug(const char *file, int line,
                                           const char *message);
 #define VBUG(message) common::vbug(__FILE__, __LINE__, (message))

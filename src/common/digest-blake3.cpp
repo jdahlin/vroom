@@ -288,7 +288,7 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 #else
 void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 {
-    const uint8_t *in = static_cast<const uint8_t *>(data);
+    const auto *in = static_cast<const uint8_t *>(data);
     uint32_t stack[54][8], o[16];
     int sp = 0;
     size_t nch;

@@ -41,7 +41,7 @@ void job_fail_table_full(const char *message)
     common::job_fail(message);
 }
 
-void out_of_memory(void)
+void out_of_memory()
 {
     common::job_fail("out of memory");
 }

@@ -86,7 +86,7 @@ F128_UNUSED static bool softfloat_is_nonzero(u128 u)
 {
     return (u << 1) != 0;
 } /* NaN counts as true, as in C */
-F128_UNUSED static u128 softfloat_quiet_nan(void)
+F128_UNUSED static u128 softfloat_quiet_nan()
 {
     return static_cast<u128>(0x7fff8) << 108;
 }
@@ -469,7 +469,7 @@ F128_UNUSED static double softfloat_to_double(u128 a)
 
 F128_UNUSED static float softfloat_to_float(u128 a)
 {
-    uint32_t u =
+    auto u =
         static_cast<uint32_t>(common::softfloat_truncate(a, 23, 0xff, 127));
     float f;
 

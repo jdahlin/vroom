@@ -101,7 +101,7 @@ static inline void string_index_reserve(common::StringIndex *t,
         nn *= 2;
     if (nn <= t->nslot)
         return;
-    uint32_t *ns = static_cast<uint32_t *>(calloc(nn, sizeof *ns));
+    auto *ns = static_cast<uint32_t *>(calloc(nn, sizeof(uint32_t)));
 
     if (!ns)
         common::out_of_memory();

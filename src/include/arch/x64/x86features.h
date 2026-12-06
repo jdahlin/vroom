@@ -22,9 +22,9 @@ static inline int x86_feature_find(const char *name)
 }
 static inline bool x86_cpu_features(const char *name, x86_features *out)
 {
-    for (unsigned i = 0; i < sizeof(x86_cpus) / sizeof(*x86_cpus); i++)
-        if (!strcmp(name, x86_cpus[i].name)) {
-            *out = x86_cpus[i].features;
+    for (const auto &x86_cpu : x86_cpus)
+        if (!strcmp(name, x86_cpu.name)) {
+            *out = x86_cpu.features;
             for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
                 if (x86_feature_has(*out, bit))
                     for (unsigned j = 0; j < X86_FEATURE_WORDS; j++)
@@ -49,9 +49,9 @@ static inline x86_features x86_feature_change(unsigned bit, bool enable)
                                 X86_FEATURE_PPX,  X86_FEATURE_NDD,
                                 X86_FEATURE_CCMP, X86_FEATURE_NF,
                                 X86_FEATURE_ZU,   X86_FEATURE_JMPABS};
-        for (unsigned k = 0; k < sizeof(sub) / sizeof(*sub); k++)
+        for (unsigned int k : sub)
             for (unsigned i = 0; i < X86_FEATURE_WORDS; i++)
-                change.bits[i] |= x86_feature_deps[sub[k]][enable].bits[i];
+                change.bits[i] |= x86_feature_deps[k][enable].bits[i];
     }
     return change;
 }
@@ -72,9 +72,8 @@ static inline void x86_features_finish(x86_features *f, x86_features disabled)
                                        {X86_FEATURE_SSE42, X86_FEATURE_CRC32},
                                        {X86_FEATURE_SSE, X86_FEATURE_MMX},
                                        {X86_FEATURE_AVX, X86_FEATURE_XSAVE}};
-    for (unsigned i = 0; i < sizeof(weak) / sizeof(*weak); i++)
-        if (x86_feature_has(*f, weak[i][0]) &&
-            !x86_feature_has(disabled, weak[i][1]))
-            f->bits[weak[i][1] / 64] |= UINT64_C(1) << (weak[i][1] % 64);
+    for (auto i : weak)
+        if (x86_feature_has(*f, i[0]) && !x86_feature_has(disabled, i[1]))
+            f->bits[i[1] / 64] |= UINT64_C(1) << (i[1] % 64);
 }
 #endif

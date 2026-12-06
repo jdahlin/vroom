@@ -25,8 +25,8 @@ namespace common
 
 static void *response_alloc(common::ResponseMemory **keep, size_t n)
 {
-    common::ResponseMemory *m =
-        static_cast<common::ResponseMemory *>(malloc(sizeof *m + n));
+    auto *m = static_cast<common::ResponseMemory *>(
+        malloc(sizeof(common::ResponseMemory) + n));
     if (!m)
         common::out_of_memory();
     m->next = *keep;
@@ -47,7 +47,7 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
     int argc = *pargc, n = 0, nexp = 0;
     char **argv = *pargv,
          **out = static_cast<char **>(common::response_alloc(
-             keep, (static_cast<size_t>(argc + 1)) * sizeof *out));
+             keep, (static_cast<size_t>(argc + 1)) * sizeof(char *)));
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
         char *text = nullptr;

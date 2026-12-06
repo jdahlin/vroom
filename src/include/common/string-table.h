@@ -32,8 +32,8 @@ struct StringRef {
 
 static inline int string_ref_tail_compare(const void *pa, const void *pb)
 {
-    const common::StringRef *a = static_cast<const common::StringRef *>(pa),
-                            *b = static_cast<const common::StringRef *>(pb);
+    const auto *a = static_cast<const common::StringRef *>(pa),
+               *b = static_cast<const common::StringRef *>(pb);
 
     for (uint32_t i = 0;; i++) {
         int ca;

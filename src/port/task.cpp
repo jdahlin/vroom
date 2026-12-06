@@ -93,7 +93,7 @@ static _Thread_local bool
 
 #ifdef __linux__
 /* the cgroup's CPU quota rounded up, 0 if none: v2 cpu.max, then v1 */
-static int cgroup_quota(void)
+static int cgroup_quota()
 {
     FILE *f;
     long long q = -1, p = 0;
@@ -131,9 +131,9 @@ static int cgroup_quota(void)
 }
 #endif
 
-static port::TaskCpus cpus_probe(void)
+static port::TaskCpus cpus_probe()
 {
-    port::TaskCpus c = {0, 0, 0};
+    port::TaskCpus c = {.performance = 0, .efficiency = 0, .granted = 0};
 #ifdef __APPLE__
     int v;
     size_t len = sizeof v;
@@ -171,12 +171,12 @@ static port::TaskCpus cpus_probe(void)
 static port::TaskCpus cpus;
 static pthread_once_t cpus_once = PTHREAD_ONCE_INIT;
 
-static void cpus_init(void)
+static void cpus_init()
 {
     cpus = cpus_probe();
 }
 
-port::TaskCpus task_cpus_probe(void)
+port::TaskCpus task_cpus_probe()
 {
     pthread_once(&cpus_once, cpus_init);
     return cpus;
@@ -185,14 +185,14 @@ port::TaskCpus task_cpus_probe(void)
 /* ---------------- the budget ---------------- */
 
 /* (under mu) */
-static int budget_locked(void)
+static int budget_locked()
 {
     if (budget <= 0)
         budget = port::task_cpus_probe().granted;
     return budget;
 }
 
-int task_budget(void)
+int task_budget()
 {
     pthread_mutex_lock(&mu);
     int b = budget_locked();
@@ -200,7 +200,7 @@ int task_budget(void)
     return b;
 }
 
-static void dispatch_locked(void);
+static void dispatch_locked();
 
 void task_budget_set(int n)
 {
@@ -235,7 +235,7 @@ void task_stack_size_set(size_t bytes)
 }
 
 /* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
-static size_t main_stack_size(void)
+static size_t main_stack_size()
 {
     rlimit rl;
     size_t s = static_cast<size_t>(8) << 20;
@@ -261,7 +261,7 @@ static void *thread_main(void *arg);
 
 /* a new pool thread, asleep with nothing assigned; NULL at the cap or if
    the system refuses (under mu) */
-static port::TaskThread *thread_create_locked(void)
+static port::TaskThread *thread_create_locked()
 {
     port::TaskThread *t;
     pthread_attr_t at;
@@ -292,7 +292,7 @@ static port::TaskThread *thread_create_locked(void)
 }
 
 /* is there work a free thread could take? (under mu) */
-static bool demand_locked(void)
+static bool demand_locked()
 {
     return open_loops || jobq_head != jobq_tail;
 }
@@ -320,7 +320,7 @@ static void assign_locked(port::TaskThread *t)
 }
 
 /* wake (or create) threads for waiting work while the budget allows (under mu) */
-static void dispatch_locked(void)
+static void dispatch_locked()
 {
     while (demand_locked() && running < budget_locked()) {
         port::TaskThread *t = idle_top;
@@ -354,7 +354,7 @@ static void loop_run(port::TaskLoop *l)
 
 static void *thread_main(void *arg)
 {
-    port::TaskThread *t = static_cast<port::TaskThread *>(arg);
+    auto *t = static_cast<port::TaskThread *>(arg);
 
     self = t;
     pthread_mutex_lock(&mu);
@@ -399,7 +399,7 @@ static void *thread_main(void *arg)
 
 /* ---------------- loops ---------------- */
 
-static uint64_t clock_ns(void)
+static uint64_t clock_ns()
 {
     timespec ts;
 
@@ -522,8 +522,8 @@ void task_spawn(port::TaskFn *fn, void *arg)
         } else {
             cap = 256;
         }
-        port::TaskJob *q =
-            static_cast<port::TaskJob *>(malloc(cap * sizeof(*q)));
+        auto *q =
+            static_cast<port::TaskJob *>(malloc(cap * sizeof(port::TaskJob)));
 
         if (!q) {
             fputs("vtask: out of memory\n", stderr);
@@ -543,7 +543,7 @@ void task_spawn(port::TaskFn *fn, void *arg)
     pthread_mutex_unlock(&mu);
 }
 
-void task_wait_idle(void)
+void task_wait_idle()
 {
     pthread_mutex_lock(&mu);
     while (jobq_head != jobq_tail || jobs_running)
@@ -553,7 +553,7 @@ void task_wait_idle(void)
 
 /* ---------------- blocking ---------------- */
 
-void task_blocking_begin(void)
+void task_blocking_begin()
 {
     if (blocking_depth++ || !counted)
         return;
@@ -565,7 +565,7 @@ void task_blocking_begin(void)
     pthread_mutex_unlock(&mu);
 }
 
-void task_blocking_end(void)
+void task_blocking_end()
 {
     if (--blocking_depth || !blocking_released)
         return;
@@ -578,7 +578,7 @@ void task_blocking_end(void)
 
 /* ---------------- the calling thread, counters ---------------- */
 
-int task_worker_index(void)
+int task_worker_index()
 {
     if (self) {
         return self->index;
@@ -587,7 +587,7 @@ int task_worker_index(void)
     }
 }
 
-port::TaskStats task_stats_get(void)
+port::TaskStats task_stats_get()
 {
     port::TaskStats s;
 

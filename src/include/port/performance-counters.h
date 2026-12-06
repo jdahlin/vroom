@@ -75,8 +75,7 @@ static int performance_linux_key_error;
 
 static void performance_linux_close(void *p)
 {
-    port::PerformanceLinuxGroup *g =
-        static_cast<port::PerformanceLinuxGroup *>(p);
+    auto *g = static_cast<port::PerformanceLinuxGroup *>(p);
 
     if (g->cycles >= 0)
         close(g->cycles);
@@ -84,15 +83,16 @@ static void performance_linux_close(void *p)
         close(g->leader);
 }
 
-static void performance_linux_key_init(void)
+static void performance_linux_key_init()
 {
     port::performance_linux_key_error = pthread_key_create(
         &port::performance_linux_key, port::performance_linux_close);
 }
 
-static inline port::Perf performance_now(void)
+static inline port::Perf performance_now()
 {
-    static __thread port::PerformanceLinuxGroup g = {-2, -1};
+    static __thread port::PerformanceLinuxGroup g = {.leader = -2,
+                                                     .cycles = -1};
 
     if (g.leader == -2) {
         perf_event_attr a;

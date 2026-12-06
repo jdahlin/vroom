@@ -83,7 +83,7 @@ static inline uint64_t tail(const char *s, size_t n)
 uint32_t intern_hash(const char *s, size_t len)
 {
     uint64_t w0, w1, w;
-    uint32_t h = static_cast<uint32_t>(len);
+    auto h = static_cast<uint32_t>(len);
     size_t i;
 
     if (len <= 16) {
@@ -115,7 +115,7 @@ static inline int same(const char *a, const char *b, size_t len)
     return tail(a + i, len - i) == tail(b + i, len - i);
 }
 
-static __attribute__((noreturn, noinline)) void intern_full(void)
+static __attribute__((noreturn, noinline)) void intern_full()
 {
     char m[96];
 
@@ -127,7 +127,7 @@ static __attribute__((noreturn, noinline)) void intern_full(void)
 
 static common::InternTable *table_new(uint32_t bits)
 {
-    common::InternTable *t = static_cast<common::InternTable *>(
+    auto *t = static_cast<common::InternTable *>(
         calloc(1, sizeof(common::InternTable) +
                       (static_cast<size_t>(1) << bits) * sizeof(uint64_t)));
 
@@ -280,7 +280,8 @@ uint32_t intern_copy(const char *s, size_t len)
 
     if (id)
         return id;
-    off = std::atomic_fetch_add(&copy_used, (len + 16) & ~(size_t)7);
+    off =
+        std::atomic_fetch_add(&copy_used, (len + 16) & ~static_cast<size_t>(7));
     d = copy_buf + off;
 
     if (off + len + 16 > COPY_MAX)
@@ -300,7 +301,7 @@ uint32_t intern_cstr(const char *s)
     return common::intern_copy(b, n);
 }
 
-uint32_t intern_count(void)
+uint32_t intern_count()
 {
     return std::atomic_load(&nent) - 1;
 }
@@ -315,7 +316,7 @@ void intern_preset(const char *const *names, size_t n)
     npreset = n;
 }
 
-static void init_once(void)
+static void init_once()
 {
     /* lazily backed: only touched pages cost anything */
     std::atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
@@ -332,14 +333,14 @@ static void init_once(void)
     }
 }
 
-void intern_init(void)
+void intern_init()
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
 
     pthread_once(&once, init_once);
 }
 
-common::InternCache *intern_local(void)
+common::InternCache *intern_local()
 {
     static _Thread_local common::InternCache *c;
 

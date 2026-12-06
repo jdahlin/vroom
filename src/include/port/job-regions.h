@@ -79,12 +79,11 @@ static inline VUSE VRETNONNULL void *job_region_map(size_t n)
 
 extern int
     job_region_debug_mode; /* -1 until read from the environment; bit 0 check, bit 1 stats */
-int job_region_debug_init(
-    void); /* reads the environment (once), returns the mode */
+int job_region_debug_init(); /* reads the environment (once), returns the mode */
 __attribute__((noinline, cold)) void
 job_region_debug_release(port::JobRegion *r, size_t used);
 
-static inline int job_region_debug(void)
+static inline int job_region_debug()
 {
     int m = __atomic_load_n(
         &port::job_region_debug_mode,

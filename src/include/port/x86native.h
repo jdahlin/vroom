@@ -65,7 +65,7 @@ static inline bool x86_native_detect(const port::x86_native_io *io,
         name = x86_native_amd(family, model, name_features);
     else if (!strcmp(vendor, "HygonGenuine"))
         name = x86_native_hygon(family, model, name_features);
-    bool values[X86_FEATURE_COUNT] = {0};
+    bool values[X86_FEATURE_COUNT] = {false};
     if (!x86_native_values(io, values) || !values[X86_FEATURE_64BIT])
         return false;
     /* LLVM's generic CPU has no identity predefines. Retain the mandatory
@@ -75,15 +75,11 @@ static inline bool x86_native_detect(const port::x86_native_io *io,
         x86_cpu_features("x86-64", features);
     }
     *disabled = VCC_LITERAL(x86_features, {0});
-    for (unsigned i = 0;
-         i < sizeof(x86_native_known) / sizeof(*x86_native_known); i++) {
-        unsigned bit = x86_native_known[i];
+    for (unsigned int bit : x86_native_known) {
         if (values[bit])
             x86_feature_apply(features, bit, true);
     }
-    for (unsigned i = 0;
-         i < sizeof(x86_native_known) / sizeof(*x86_native_known); i++) {
-        unsigned bit = x86_native_known[i];
+    for (unsigned int bit : x86_native_known) {
         if (!values[bit]) {
             x86_feature_apply(features, bit, false);
             disabled->bits[bit / 64] |= UINT64_C(1) << (bit % 64);
@@ -114,8 +110,9 @@ static inline bool x86_native_features(x86_features *features,
                                        x86_features *disabled, const char **cpu)
 {
 #if defined(__x86_64__) || defined(__i386__)
-    const port::x86_native_io io = {nullptr, port::x86_native_host_cpuid,
-                                    port::x86_native_host_xcr0};
+    const port::x86_native_io io = {.context = nullptr,
+                                    .cpuid = port::x86_native_host_cpuid,
+                                    .xcr0 = port::x86_native_host_xcr0};
     return port::x86_native_detect(&io, features, disabled, cpu);
 #else
     (void)features;

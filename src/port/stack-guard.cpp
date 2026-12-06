@@ -32,7 +32,7 @@ namespace port
    [stack] line of /proc/self/maps less RLIMIT_STACK, as glibc's
    pthread_getattr_np computes it, without its sscanf of every line before
    (port/reserve.h's ranges make hundreds of them) */
-static uintptr_t stack_main_low(void)
+static uintptr_t stack_main_low()
 {
     rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
@@ -78,7 +78,7 @@ static uintptr_t stack_main_low(void)
 
 _Thread_local uintptr_t stack_guard_limit;
 
-void stack_guard_init(void)
+void stack_guard_init()
 {
     pthread_t t = pthread_self();
     uintptr_t lo;
