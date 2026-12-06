@@ -1098,7 +1098,9 @@ bool c_lowering::constant_extended_temporary(uint32_t binding) const
         return false;
     uint32_t materialized = 0;
     uint32_t prvalue = n.a;
-    if (is_glvalue(node(n.a)))
+    if (uint32_t whole = temporary_of_member(n.a))
+        prvalue = whole;
+    else if (is_glvalue(node(n.a)))
         prvalue = cast_temporary(n.a, materialized);
     if (!prvalue)
         return false;
@@ -1116,9 +1118,60 @@ bool c_lowering::constant_extended_temporary(uint32_t binding) const
 /* ... the temporary _ZGR<name>_ as data, of the type the reference refers
    to (const where it is: read-only data, as clang), and the reference's
    value: its address */
+/* [class.temporary]/6: the temporary a member access designates a
+   subobject of (LitType{}.value, members of members): the prvalue, 0 when
+   glvalue is no such access */
+uint32_t c_lowering::temporary_of_member(uint32_t glvalue) const
+{
+    uint32_t p = glvalue;
+    if (node(p).kind != semantic_node::Kind::member)
+        return 0;
+    while (node(p).kind == semantic_node::Kind::member && node(p).a)
+        p = node(p).a;
+    if (p == glvalue || is_glvalue(node(p)))
+        return 0;
+    return p;
+}
+
+/* ... the temporary of a member access bound (LitType{}.value): the whole
+   as data, the reference's value the member's address */
+uint32_t c_lowering::extended_member_data(entity_index e, uint32_t binding,
+                                          uint32_t whole)
+{
+    const semantic_node &n = node(binding);
+    const semantic_node &bound = node(whole);
+    cc::ast_qualified_type t =
+        type(qualified_type::make(bound.type.unqualified(), cv_none), n.at);
+    static_owner = e;
+    static_root = binding;
+    static_temporaries = 0;
+    uint32_t s = reference_temporary_symbol(t, n.at);
+    uint32_t value = 0;
+    if (s)
+        value = expression(whole);
+    static_owner = {};
+    static_root = 0;
+    if (!value)
+        return 0;
+    cc::ast_builder_symbol_body(c, s, value);
+    /* the member accesses from the whole outward */
+    owned_array<uint32_t> accesses;
+    for (uint32_t p = n.a; p != whole; p = node(p).a)
+        accesses.append(p);
+    uint32_t object = c_variable(c, s, t);
+    for (size_t i = accesses.size(); i-- > 0;) {
+        object = member_access(node(accesses[i]), object);
+        if (!object)
+            return 0;
+    }
+    return address_of(object, type(n.type, n.at));
+}
+
 uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
 {
     const semantic_node &n = node(binding);
+    if (uint32_t whole = temporary_of_member(n.a))
+        return extended_member_data(e, binding, whole);
     uint32_t prvalue = n.a, materialized = 0;
     if (is_glvalue(node(n.a)))
         prvalue = cast_temporary(n.a, materialized);

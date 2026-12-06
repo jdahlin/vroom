@@ -1315,6 +1315,23 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
         if (!root)
             return constness::unknown;
     }
+    /* [class.temporary]/6: a subobject of the temporary the binding
+       materializes extends its life as the whole does (LitType{}.value) */
+    if (!through_pointer &&
+        semantics[root].category == value_category::prvalue &&
+        root != semantics[node].a) {
+        if (automatic)
+            return CONST_NOT_CONSTANT_RULE;
+        constant_evaluation state;
+        evaluation_trace.forget_refusal();
+        constant_value v;
+        constness c = evaluate_node(state, node, v);
+        if (c != constness::constant)
+            return c;
+        if (v.kind != constant_value::Kind::pointer || !v.count)
+            return constness::unknown;
+        return constness::constant;
+    }
     const semantic_node &r = semantics[root];
     if (!through_pointer &&
         (r.kind != semantic_node::Kind::entity || !r.a ||

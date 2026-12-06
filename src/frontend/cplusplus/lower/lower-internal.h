@@ -979,6 +979,9 @@ class c_lowering
     uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
     bool constant_extended_temporary(uint32_t binding) const;
     uint32_t extended_temporary_data(entity_index e, uint32_t binding);
+    uint32_t temporary_of_member(uint32_t glvalue) const;
+    uint32_t extended_member_data(entity_index e, uint32_t binding,
+                                  uint32_t whole);
     uint32_t handed_on_argument(const semantic_node &item,
                                 qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of
