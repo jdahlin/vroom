@@ -104,8 +104,9 @@ static void alloc_print_column_pad(common::Buffer *b, size_t start, size_t col)
 void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                  const vir::Loops *lp, const vir::AllocOut *o)
 {
-    common::Buffer t = {nullptr};
-    vir::AllocPrinter d = {b, u, f, o, nullptr};
+    common::Buffer t = {.p = nullptr};
+    vir::AllocPrinter d = {
+        .buffer = b, .unit = u, .function = f, .out = o, .names = nullptr};
     uint32_t blk = VIR_BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
     char s1[48], s2[48], s3[48];
 
@@ -179,7 +180,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
 
             /* the edits go before the line: move the line after them */
             {
-                common::Buffer ed = {nullptr};
+                common::Buffer ed = {.p = nullptr};
 
                 for (; e < o->block_offsets[f->block_count + 2 + blk] &&
                        o->edit[e].pos == ins;

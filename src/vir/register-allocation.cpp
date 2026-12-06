@@ -103,14 +103,14 @@ static _Thread_local struct actx {
 #define R(p, n, sz)                                                            \
     p = (__typeof__(p))port::vreserve((size_t)(n) * (sz), MAP_NORESERVE,       \
                                       "vir: alloc")
-static void alloc_thread_arrays_init(void)
+static void alloc_thread_arrays_init()
 {
     size_t nv = VIR_MAX_INS;
 
     if (vir::alloc_thread_arrays_instance.init)
         return;
     for (uint32_t i = 0; i < std::to_underlying(vir::Op::TargetFirst); i++) {
-        vir::Op op = static_cast<vir::Op>(i);
+        auto op = static_cast<vir::Op>(i);
         const vir::OpcodeInfo *oi = &vir::opcode_info(op);
         uint8_t m = 0;
 
@@ -1664,7 +1664,7 @@ static void alloc_state_save(vir::Allocator *a, uint32_t *off, uint32_t *cnt,
  * at once) */
 static bool alloc_value_is_read_next(vir::Allocator *a, uint32_t b, uint32_t q)
 {
-    vir::Function *f = static_cast<vir::Function *>(a->function);
+    auto *f = static_cast<vir::Function *>(a->function);
 
     if (ax.soff[b + 1] - ax.soff[b] > 2)
         return false;
@@ -1745,7 +1745,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
 
                 if (r < 128 && VIR_REGISTER_CLASS(r) == c &&
                     ++cnt[VIR_REGISTER_NUMBER(r)] > (best < 0 ? 0 : cnt[best]))
-                    best = (int)VIR_REGISTER_NUMBER(r);
+                    best = static_cast<int> VIR_REGISTER_NUMBER(r);
                 break;
             }
     }
@@ -1753,7 +1753,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
         (h < 128 && VIR_REGISTER_CLASS(h) == c &&
          cnt[VIR_REGISTER_NUMBER(h)] >= cnt[best]))
         return -1;
-    return (int)VIR_REGISTER_MAKE(c, best);
+    return static_cast<int> VIR_REGISTER_MAKE(c, best);
 }
 
 /* The header b of loop l, entered from `best`: a value that is used in the loop and comes
@@ -1855,7 +1855,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     bool relocate;
 
     if (!++ax.bgen) { /* a new path state: nothing stored (the stamps wrapped: clear) */
-        memset(ax.sst, 0, (size_t)VIR_MAX_INS * 4);
+        memset(ax.sst, 0, static_cast<size_t> VIR_MAX_INS * 4);
         ax.bgen = 1;
     }
     for (int c = 0; c < 2;
@@ -3024,7 +3024,8 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     memset(ax.treg, vir::VIR_REGISTER_NONE, f->insn_count);
     if (ax.mgen + static_cast<uint64_t>(nb) + 1 >= UINT32_MAX) {
         memset(ax.mark, 0,
-               (size_t)VIR_MAX_INS * 4); /* rare: the stamps wrapped */
+               static_cast<size_t> VIR_MAX_INS *
+                   4); /* rare: the stamps wrapped */
         ax.mgen = 0;
     }
     a->move_base = ax.mgen + 1;

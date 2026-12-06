@@ -153,7 +153,11 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
                   const uint32_t *chase, bool rotate, uint32_t *order,
                   uint32_t *position, uint32_t *rotation)
 {
-    vir::LayoutState L = {f, lp, chase, order, rotation};
+    vir::LayoutState L = {.function = f,
+                          .loops = lp,
+                          .chase = chase,
+                          .order = order,
+                          .rotation = rotation};
     uint32_t n = 0;
 
     for (uint32_t b = 0; b < f->block_count; b++)

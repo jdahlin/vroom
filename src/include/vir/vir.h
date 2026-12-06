@@ -712,9 +712,8 @@ uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
-vir::Context *context_get(void);
-bool is_failed(
-    void); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
+vir::Context *context_get();
+bool is_failed(); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
 void function_begin(vir::Function *f, vir::Target target, uint32_t sym,

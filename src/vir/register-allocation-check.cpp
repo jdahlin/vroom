@@ -511,8 +511,15 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
                      const vir::AllocOut *o, common::Buffer *msg)
 {
-    vir::AllocChecker c = {f, rg,      o,      msg,  256 + o->spill_count,
-                           0, nullptr, {0, 0}, false};
+    vir::AllocChecker c = {.function = f,
+                           .registers = rg,
+                           .out = o,
+                           .message = msg,
+                           .location_count = 256 + o->spill_count,
+                           .error_count = 0,
+                           .names = nullptr,
+                           .written_count = {0, 0},
+                           .in_worklist = false};
     uint32_t nb = f->block_count, *wl, nwl = 0, *st, *tmp, **ent, n = 0;
     bool *seen, *inwl;
 

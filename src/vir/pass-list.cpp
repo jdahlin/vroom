@@ -26,8 +26,11 @@ static bool compact_run(vir::Function *f, vir::PassContext *ctx)
 
 static const vir::PassInfo passes[] = {
     /* name       run              needs  keeps                              flags */
-    {"compact", vir::compact_run, 0, vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
-     0},
+    {.name = "compact",
+     .run = vir::compact_run,
+     .needs = 0,
+     .keeps = vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
+     .flags = 0},
 };
 #define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
 

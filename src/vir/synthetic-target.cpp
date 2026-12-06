@@ -115,8 +115,7 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
 static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
                                       vir::RegisterConstraint *x, void *ctx)
 {
-    const vir::SyntheticTarget *t =
-        static_cast<const vir::SyntheticTarget *>(ctx);
+    const auto *t = static_cast<const vir::SyntheticTarget *>(ctx);
     const vir::Insn *in = &f->insns[v];
     uint8_t reg[VIR_REGISTER_CONSTRAINT_MAX];
 

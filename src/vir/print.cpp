@@ -110,8 +110,7 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
 static void print_string_append(vir::PrintState *p, const char *s)
 {
     common::buffer_append(p->buffer, "\"", 1);
-    for (const unsigned char *c = reinterpret_cast<const unsigned char *>(s);
-         *c; c++) {
+    for (const auto *c = reinterpret_cast<const unsigned char *>(s); *c; c++) {
         if (*c == '"' || *c == '\\')
             vir::print_append_format(p, "\\%c", *c);
         else if (*c == '\n')
@@ -130,7 +129,7 @@ static void print_bytes_append(vir::PrintState *p, const char *s, uint64_t n)
 {
     common::buffer_append(p->buffer, "\"", 1);
     for (auto entry : common::vspan(s, n)) {
-        unsigned char c = static_cast<unsigned char>(entry);
+        auto c = static_cast<unsigned char>(entry);
 
         if (c == '"' || c == '\\')
             vir::print_append_format(p, "\\%c", c);
@@ -940,7 +939,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
 void print_function(common::Buffer *b, const vir::Unit *u,
                     const vir::Function *f)
 {
-    vir::PrintState p = {b, u, f, f->scratch};
+    vir::PrintState p = {
+        .buffer = b, .unit = u, .function = f, .names = f->scratch};
     uint32_t *nm = f->scratch, n = 0;
 
     /* names: v0.. in order of appearance */
@@ -1012,7 +1012,8 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
 
 void print_unit(common::Buffer *b, const vir::Unit *u)
 {
-    vir::PrintState p = {b, u, nullptr, nullptr};
+    vir::PrintState p = {
+        .buffer = b, .unit = u, .function = nullptr, .names = nullptr};
 
     vir::print_append_format(&p, "vir %u\ntarget %s\n", u->version,
                              vir::target_name(u->target));

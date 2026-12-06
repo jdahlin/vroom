@@ -28,7 +28,7 @@ namespace vir
 
 static _Thread_local vir::Context *context_thread;
 
-vir::Context *context_get(void)
+vir::Context *context_get()
 {
     vir::Context *c = vir::context_thread;
 
@@ -39,36 +39,39 @@ vir::Context *context_get(void)
         abort();
     for (int i = 0; i < 2; i++) {
         c->insns[i] = static_cast<vir::Insn *>(
-            port::vreserve((size_t)VIR_MAX_INS * sizeof(vir::Insn),
+            port::vreserve(static_cast<size_t> VIR_MAX_INS * sizeof(vir::Insn),
                            MAP_NORESERVE, "vir: ins"));
         c->blocks[i] = static_cast<vir::Block *>(
-            port::vreserve((size_t)VIR_MAX_BLK * sizeof(vir::Block),
+            port::vreserve(static_cast<size_t> VIR_MAX_BLK * sizeof(vir::Block),
                            MAP_NORESERVE, "vir: blk"));
-        c->locations[i] = static_cast<vir::Location *>(
-            port::vreserve((size_t)VIR_MAX_LOC * sizeof(vir::Location),
-                           MAP_NORESERVE, "vir: loc"));
+        c->locations[i] = static_cast<vir::Location *>(port::vreserve(
+            static_cast<size_t> VIR_MAX_LOC * sizeof(vir::Location),
+            MAP_NORESERVE, "vir: loc"));
     }
-    c->slots = static_cast<vir::Slot *>(port::vreserve(
-        (size_t)VIR_MAX_SLOT * sizeof(vir::Slot), MAP_NORESERVE, "vir: slot"));
-    c->extra_words = static_cast<uint32_t *>(
-        port::vreserve((size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: extra"));
-    c->scratch = static_cast<uint32_t *>(
-        port::vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: tmp"));
-    c->auxiliary = static_cast<uint32_t *>(
-        port::vreserve((size_t)VIR_MAX_INS * 4, MAP_NORESERVE, "vir: aux"));
+    c->slots = static_cast<vir::Slot *>(
+        port::vreserve(static_cast<size_t> VIR_MAX_SLOT * sizeof(vir::Slot),
+                       MAP_NORESERVE, "vir: slot"));
+    c->extra_words = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t> VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: extra"));
+    c->scratch = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t> VIR_MAX_INS * 4, MAP_NORESERVE, "vir: tmp"));
+    c->auxiliary = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t> VIR_MAX_INS * 4, MAP_NORESERVE, "vir: aux"));
     c->ctab = static_cast<vir::Cent *>(port::vreserve(
         (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
     for (auto &b : c->bs)
-        b = static_cast<uint32_t *>(port::vreserve(
-            (size_t)VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: block scratch"));
-    c->sc = static_cast<uint32_t *>(port::vreserve(
-        (size_t)VIR_MAX_EXTRA * 4, MAP_NORESERVE, "vir: successors"));
+        b = static_cast<uint32_t *>(
+            port::vreserve(static_cast<size_t> VIR_MAX_BLK * 4, MAP_NORESERVE,
+                           "vir: block scratch"));
+    c->sc = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t> VIR_MAX_EXTRA * 4, MAP_NORESERVE,
+                       "vir: successors"));
     vir::context_thread = c;
     return c;
 }
 
-bool is_failed(void)
+bool is_failed()
 {
     return vir::context_thread && vir::context_thread->fail;
 }
@@ -328,7 +331,7 @@ static inline bool operand_kind_is_value(uint32_t k)
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
 static uint8_t field_masks[std::to_underlying(vir::Op::TargetFirst)];
 
-__attribute__((constructor)) static void field_masks_init(void)
+__attribute__((constructor)) static void field_masks_init()
 {
     for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
         for (int k = 0; k < 3; k++)

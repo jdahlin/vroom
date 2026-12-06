@@ -1274,7 +1274,7 @@ static void verify_misc_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
     vir::Context *c = vir::context_get();
-    uint8_t *mark = reinterpret_cast<uint8_t *>(c->auxiliary);
+    auto *mark = reinterpret_cast<uint8_t *>(c->auxiliary);
 
     /* F1 */
     if (f->flags & vir::VIR_FUNCTION_FLAG_NOFP)
@@ -1313,8 +1313,8 @@ static void verify_misc_check(vir::VerifyState *v)
 static void verify_slots_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
-    uint8_t *mark = reinterpret_cast<uint8_t *>(vir::context_get()->auxiliary);
-    vir::VerifyExposureGraph graph = {nullptr};
+    auto *mark = reinterpret_cast<uint8_t *>(vir::context_get()->auxiliary);
+    vir::VerifyExposureGraph graph = {.memory_values = nullptr};
     bool have_slotaddr = false;
 
     if ((f->flags & vir::VIR_FUNCTION_FLAG_EXPOSURE) && f->slot_count)
@@ -1401,7 +1401,13 @@ static void verify_canonical_check(vir::VerifyState *v)
 uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 uint32_t max)
 {
-    vir::VerifyState v = {f, u, out, max, 0, f->scratch, false};
+    vir::VerifyState v = {.function = f,
+                          .unit = u,
+                          .output = out,
+                          .error_maximum = max,
+                          .error_count = 0,
+                          .value_blocks = f->scratch,
+                          .is_stopped = false};
     bool tiled = true;
     uint32_t expect;
 
