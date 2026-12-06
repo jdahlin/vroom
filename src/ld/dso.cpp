@@ -38,7 +38,7 @@ static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
         } else {
             m = 4096;
         }
-        ld::DsoSym *nv = static_cast<ld::DsoSym *>(
+        auto *nv = static_cast<ld::DsoSym *>(
             ld::region_alloc(static_cast<size_t>(m) * sizeof(ld::DsoSym)));
         memset(nv, 0, static_cast<size_t>(m) * sizeof(ld::DsoSym));
 
@@ -115,8 +115,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 {
     const uint8_t *b = d->buf;
     uint64_t n = d->size;
-    const ld::elf_file_header *eh =
-        reinterpret_cast<const ld::elf_file_header *>(b);
+    const auto *eh = reinterpret_cast<const ld::elf_file_header *>(b);
 #define DBAD(...)                                                              \
     do {                                                                       \
         ld::error_report(ctx, __VA_ARGS__);                                    \
@@ -132,7 +131,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                                    sizeof(ld::elf_section_header),
                                n))
         DBAD("%s: invalid section header table", d->path);
-    const ld::elf_section_header *sh =
+    const auto *sh =
         reinterpret_cast<const ld::elf_section_header *>(b + eh->e_shoff);
     uint32_t nsh = eh->e_shnum;
     const ld::elf_section_header *ds = nullptr, *vs = nullptr, *vd = nullptr,
@@ -231,7 +230,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
                    size_t size, bool as_needed)
 {
-    ld::Dso *d = static_cast<ld::Dso *>(ld::region_alloc(sizeof *d));
+    auto *d = static_cast<ld::Dso *>(ld::region_alloc(sizeof(ld::Dso)));
 
     memset(d, 0, sizeof *d);
     d->path = path;
@@ -239,7 +238,7 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
     d->size = size;
     d->as_needed = as_needed;
     if ((reinterpret_cast<uintptr_t>(buf) & 7)) {
-        uint8_t *c = static_cast<uint8_t *>(ld::region_alloc(size));
+        auto *c = static_cast<uint8_t *>(ld::region_alloc(size));
 
         memcpy(c, buf, size);
         d->buf = c;

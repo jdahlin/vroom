@@ -44,7 +44,7 @@ VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
 
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     if (!is->rela_count || is->kind == ld::LD_SECTION_KIND_NONE ||
         is->object == LD_NONE)

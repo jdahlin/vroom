@@ -95,13 +95,12 @@ VPRIV ld::CrelResult compact_relocations_expand(ld::Context *ctx, ld::Object *o)
 
     size_t start = (o->size + 7) & ~static_cast<size_t>(7);
     size_t size = start + static_cast<size_t>(total) * sizeof(ld::elf_rela);
-    uint8_t *copy = static_cast<uint8_t *>(ld::region_alloc(size));
+    auto *copy = static_cast<uint8_t *>(ld::region_alloc(size));
 
     memcpy(copy, o->file_bytes, o->size);
-    ld::elf_section_header *headers =
-        static_cast<ld::elf_section_header *>(static_cast<void *>(
-            copy + (reinterpret_cast<const uint8_t *>(o->section_headers) -
-                    o->file_bytes)));
+    auto *headers = static_cast<ld::elf_section_header *>(static_cast<void *>(
+        copy + (reinterpret_cast<const uint8_t *>(o->section_headers) -
+                o->file_bytes)));
     size_t at = start;
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         ld::elf_section_header *h = &headers[s];

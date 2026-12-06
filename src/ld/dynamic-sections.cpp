@@ -134,7 +134,7 @@ VPRIV void dynamic_sections_build(ld::Context *ctx)
     }
     /* .gnu.hash: undefined symbols first, then stable by bucket */
     uint32_t n = ctx->dynamic.symbols.n, nund = 0;
-    uint32_t *tmp = static_cast<uint32_t *>(
+    auto *tmp = static_cast<uint32_t *>(
         ld::region_alloc(static_cast<size_t>(n + 1) * sizeof(uint32_t)));
     for (auto entry : common::vspan(ctx->dynamic.symbols.v, n))
         if (ctx->symbols.globals[entry].state ==
@@ -287,7 +287,7 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
     if (!ctx->output.dynamic_live)
         return;
     uint32_t n = ctx->dynamic.symbols.n;
-    ld::elf_symbol *ds = static_cast<ld::elf_symbol *>(static_cast<void *>(
+    auto *ds = static_cast<ld::elf_symbol *>(static_cast<void *>(
         ld::input_section_image_pointer(ctx, ctx->output.dynsym_section)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t g = ctx->dynamic.symbols.v[i];
@@ -343,7 +343,7 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
     ld::u32_store(gh + 4, ctx->dynamic.first_hashed_symbol);
     ld::u32_store(gh + 8, ctx->dynamic.gnu_hash_mask_words);
     ld::u32_store(gh + 12, 26);
-    uint64_t *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
+    auto *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
     uint32_t *gb = static_cast<uint32_t *>(static_cast<void *>(
                  gh + 16 + ctx->dynamic.gnu_hash_mask_words * 8)),
              *gv = gb + ctx->dynamic.gnu_hash_buckets;

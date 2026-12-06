@@ -70,9 +70,9 @@ VPRIV void script_symbols_declare(ld::Context *ctx)
                                 << 32;
     for (uint32_t i = 0; i < ctx->script.referenced_symbols.n; i++)
         ld::script_symbol_insert(ctx, ctx->script.referenced_symbols.v[i]);
-    uint8_t *added =
+    auto *added =
         static_cast<uint8_t *>(ld::region_alloc(ctx->script.provides.n + 1));
-    VVEC(uint32_t) stack = {nullptr};
+    VVEC(uint32_t) stack = {.v = nullptr};
     for (uint32_t i = 0; i < ctx->script.provides.n; i++) {
         uint32_t g = ctx->script.provides.v[i].symbol;
         bool dup = false;

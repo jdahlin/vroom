@@ -47,8 +47,8 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
             const ld::elf_section_header *h = &o->section_headers[s];
-            const uint32_t *w = reinterpret_cast<const uint32_t *>(
-                o->file_bytes + h->sh_offset);
+            const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
+                                                               h->sh_offset);
 
             if (h->sh_type != ld::SHT_GROUP)
                 continue;
@@ -66,8 +66,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                 } else {
                     m = 1024;
                 }
-                __typeof__(tab) nt =
-                    static_cast<__typeof__(nt)>(calloc(m, sizeof *tab));
+                auto nt = static_cast<__typeof__(tab)>(calloc(m, sizeof *tab));
 
                 for (uint32_t k = 0; tab && k <= mask; k++)
                     if (tab[k].name) {
@@ -109,7 +108,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
 
 VPRIV void object_symbols_resolve(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -150,7 +149,7 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
 
 VPRIV void duplicate_symbols_check(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -175,7 +174,7 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
 /* fill state/value of every global from its winning definition */
 VPRIV void global_symbol_finish(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t g = ctx->symbols.order.v[i];
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     s->visibility =

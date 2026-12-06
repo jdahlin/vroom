@@ -8,7 +8,7 @@ namespace ld
 
 VPRIV void input_section_write(void *arg, size_t j)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t si = ctx->output.write_jobs.v[j];
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     uint32_t oi = ld::input_section_output_section(ctx, si);
@@ -40,7 +40,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             for (auto entry : unique_piece) {
                 uint64_t u = entry;
                 ld::MergeInput *m = &ctx->inputs.merge_inputs.v[u >> 32];
-                uint32_t p = static_cast<uint32_t>(u);
+                auto p = static_cast<uint32_t>(u);
                 memcpy(dst + m->output_offsets[p],
                        ctx->inputs.sections.v[m->input_section].data +
                            m->input_offsets[p],
@@ -61,8 +61,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                                                   ((s - p) & 0x0ffffffc) >> 2));
                 continue;
             }
-            int64_t pg =
-                static_cast<int64_t>((s & ~0xfffULL) - (p & ~0xfffULL));
+            auto pg = static_cast<int64_t>((s & ~0xfffULL) - (p & ~0xfffULL));
             uint64_t imm = static_cast<uint64_t>(pg) >> 12;
             uint32_t adrp =
                 0x90000010 | static_cast<uint32_t>((imm & 3) << 29 |

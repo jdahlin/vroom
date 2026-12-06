@@ -8,7 +8,7 @@ namespace ld
 
 VPRIV void symbols_demote(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
     if (s->state == ld::LD_SYMBOL_STATE_OBJECT && s->input_section != LD_NONE) {
         uint32_t os = ld::input_section_output_section(ctx, s->input_section);

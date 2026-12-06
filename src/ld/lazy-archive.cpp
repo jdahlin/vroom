@@ -28,7 +28,7 @@ static ld::LazySymbol *lazy_symbol_find(ld::Context *ctx, const char *name)
         } else {
             m = 4096;
         }
-        ld::LazySymbol *nv =
+        auto *nv =
             static_cast<ld::LazySymbol *>(calloc(m, sizeof(ld::LazySymbol)));
 
         for (uint32_t k = 0;
@@ -71,12 +71,12 @@ static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
             return nullptr;
     }
     if (reinterpret_cast<uintptr_t>(p->file_bytes) & 7) {
-        uint8_t *c = static_cast<uint8_t *>(ld::region_alloc(p->size));
+        auto *c = static_cast<uint8_t *>(ld::region_alloc(p->size));
 
         memcpy(c, p->file_bytes, p->size);
         p->file_bytes = c;
     }
-    const ld::elf_file_header *eh =
+    const auto *eh =
         reinterpret_cast<const ld::elf_file_header *>(p->file_bytes);
 
     if (p->size < sizeof(ld::elf_file_header) ||
@@ -93,7 +93,7 @@ static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
     for (auto &section_header :
          common::vspan(o.section_headers, o.section_header_count))
         if (section_header.sh_type == ld::SHT_SYMTAB) {
-            const ld::elf_symbol *y = reinterpret_cast<const ld::elf_symbol *>(
+            const auto *y = reinterpret_cast<const ld::elf_symbol *>(
                 o.file_bytes + section_header.sh_offset);
 
             *n = static_cast<uint32_t>(section_header.sh_size /

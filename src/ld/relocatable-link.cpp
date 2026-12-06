@@ -48,7 +48,7 @@ static uint32_t relocatable_section_create(ld::Context *ctx, const char *name)
 
 static void relocatable_locals_count(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     uint32_t n = 0;
     uint64_t str = 0;
@@ -71,7 +71,7 @@ static void relocatable_locals_count(void *arg, size_t i)
 
 static void relocatable_locals_write(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;
@@ -79,7 +79,7 @@ static void relocatable_locals_write(void *arg, size_t i)
         reinterpret_cast<ld::elf_symbol *>(ctx->relocatable.image +
                                            ctx->relocatable.symtab_offset) +
         ctx->relocatable.local_first_index[i];
-    uint32_t idx = static_cast<uint32_t>(ctx->relocatable.local_first_index[i]);
+    auto idx = static_cast<uint32_t>(ctx->relocatable.local_first_index[i]);
     uint64_t so = ctx->relocatable.local_string_offsets[i];
     uint8_t *strbuf = ctx->relocatable.image + ctx->relocatable.strtab_offset;
     for (uint32_t s = 1; s < o->first_global_index && s < o->symbol_count;
@@ -122,7 +122,7 @@ static void relocatable_locals_write(void *arg, size_t i)
 
 static void relocatable_globals_write(void *arg, size_t c)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t b = static_cast<uint32_t>(c * 4096),
              e = b + 4096 < ctx->symbols.order.n ? b + 4096
                                                  : ctx->symbols.order.n;
@@ -166,7 +166,7 @@ static void relocatable_globals_write(void *arg, size_t c)
 
 static void relocatable_input_section_write(void *arg, size_t j)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t si = ctx->output.write_jobs.v[j];
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     ld::RelocatableSection *r =
@@ -245,9 +245,9 @@ VPRIV int relocatable_link(ld::Context *ctx)
 
         if (ih && ih->sh_type == ld::SHT_GROUP) {
             /* a group whose members are kept (a later COMDAT copy is dropped) */
-            const uint32_t *w = reinterpret_cast<const uint32_t *>(
-                io->file_bytes + ih->sh_offset);
-            uint32_t nw = static_cast<uint32_t>(ih->sh_size / 4);
+            const auto *w = reinterpret_cast<const uint32_t *>(io->file_bytes +
+                                                               ih->sh_offset);
+            auto nw = static_cast<uint32_t>(ih->sh_size / 4);
 
             if (nw < 2 ||
                 ctx->inputs.sections.v[io->first_input_section + w[1]].dropped)
@@ -414,7 +414,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         const ld::Object *o = ctx->inputs.objects.v[gs->object];
         const ld::elf_section_header *h =
             &o->section_headers[gs->section_header_index];
-        const uint32_t *w =
+        const auto *w =
             reinterpret_cast<const uint32_t *>(o->file_bytes + h->sh_offset);
         uint32_t *d = static_cast<uint32_t *>(
                      static_cast<void *>(ctx->relocatable.image + g->offset)),
@@ -446,7 +446,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         g->size = 4 * static_cast<uint64_t>(n);
     }
     {
-        ld::elf_symbol *sy = reinterpret_cast<ld::elf_symbol *>(
+        auto *sy = reinterpret_cast<ld::elf_symbol *>(
             ctx->relocatable.image + ctx->relocatable.symtab_offset);
         for (uint32_t i = 0; i < ctx->relocatable.sections.n; i++)
             sy[1 + i] = VCC_LITERAL(
@@ -459,7 +459,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     /* headers */
     char *shstr = reinterpret_cast<char *>(ctx->relocatable.image) +
                   ctx->relocatable.shstrtab_offset;
-    ld::elf_section_header *shd = reinterpret_cast<ld::elf_section_header *>(
+    auto *shd = reinterpret_cast<ld::elf_section_header *>(
         ctx->relocatable.image + shoff_r);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
@@ -520,8 +520,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         .sh_type = ld::SHT_STRTAB,
         .sh_offset = ctx->relocatable.shstrtab_offset,
         .sh_size = ctx->relocatable.shstrtab_size, .sh_addralign = 1);
-    ld::elf_file_header *eh =
-        reinterpret_cast<ld::elf_file_header *>(ctx->relocatable.image);
+    auto *eh = reinterpret_cast<ld::elf_file_header *>(ctx->relocatable.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     eh->e_type = 1;
     if (ctx->inputs.x86) {

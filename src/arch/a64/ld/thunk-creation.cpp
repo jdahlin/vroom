@@ -26,7 +26,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
         if (is->object == LD_NONE)
             continue;
         for (auto &rela : is->rela_range()) {
-            uint32_t type = static_cast<uint32_t>(rela.r_info);
+            auto type = static_cast<uint32_t>(rela.r_info);
             n += type == ld::R_AARCH64_CALL26 || type == ld::R_AARCH64_JUMP26;
         }
     }
@@ -41,7 +41,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
         ld::Object *o = ctx->inputs.objects.v[is->object];
         for (uint32_t r = 0; r < is->rela_count; r++) {
             const ld::elf_rela *rl = &is->rela[r];
-            uint32_t type = static_cast<uint32_t>(rl->r_info);
+            auto type = static_cast<uint32_t>(rl->r_info);
             if (type != ld::R_AARCH64_CALL26 && type != ld::R_AARCH64_JUMP26)
                 continue;
             a64_ld_call *c = &d->calls[d->call_count++];
@@ -257,7 +257,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     /* getMayUseShortThunk(): b if the destination is within
 					   +-128 MiB, decided against the current layout */
                     if (!tx->is_long) {
-                        int64_t dd = static_cast<int64_t>(
+                        auto dd = static_cast<int64_t>(
                             ld::a64_ld_thunk_destination(ctx, entry) -
                             ld::a64_ld_thunk_address(ctx, entry));
                         tx->is_long = !ld::value_fits_signed(dd, 28);

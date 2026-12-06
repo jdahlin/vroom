@@ -90,7 +90,7 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
 
 static void input_section_final_address_set(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     uint32_t os =
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
@@ -105,7 +105,7 @@ static void input_section_final_address_set(void *arg, size_t i)
 }
 static void global_symbol_final_address_set(void *arg, size_t g)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     s->is_undefined = s->state == ld::LD_SYMBOL_STATE_UNDEFINED || s->demoted;
     if (!s->is_undefined) {

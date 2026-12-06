@@ -31,8 +31,8 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
 static void name_cache_grow(ld::Context *ctx)
 {
     uint32_t ncap = (ctx->layout.name_cache_mask + 1) * 2;
-    ld::NameCacheEntry *nc =
-        static_cast<ld::NameCacheEntry *>(ld::region_alloc(ncap * sizeof *nc));
+    auto *nc = static_cast<ld::NameCacheEntry *>(
+        ld::region_alloc(ncap * sizeof(ld::NameCacheEntry)));
 
     memset(nc, 0, ncap * sizeof *nc);
     for (uint32_t i = 0; i <= ctx->layout.name_cache_mask; i++)
@@ -96,10 +96,8 @@ struct SectionSortEntry {
 
 static int section_sort_entry_cmp(const void *a, const void *b)
 {
-    const ld::SectionSortEntry *x =
-                                   static_cast<const ld::SectionSortEntry *>(a),
-                               *y =
-                                   static_cast<const ld::SectionSortEntry *>(b);
+    const auto *x = static_cast<const ld::SectionSortEntry *>(a),
+               *y = static_cast<const ld::SectionSortEntry *>(b);
     if (x->name || y->name) {
         int c = strcmp(x->name, y->name);
         if (c)
@@ -120,8 +118,8 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
 {
     if (n < 2)
         return;
-    ld::SectionSortEntry *t = static_cast<ld::SectionSortEntry *>(
-        ld::region_alloc(static_cast<uint64_t>(n) * sizeof *t));
+    auto *t = static_cast<ld::SectionSortEntry *>(ld::region_alloc(
+        static_cast<uint64_t>(n) * sizeof(ld::SectionSortEntry)));
     for (uint32_t i = 0; i < n; i++) {
         const ld::InputSection *is = &ctx->inputs.sections.v[ids[i]];
         t[i] = VCC_LITERAL(ld::SectionSortEntry, .section = ids[i]);
@@ -213,7 +211,7 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
  * the input orphans of their rank, the header first */
 VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
 {
-    unsigned r = static_cast<unsigned>(ld::orphan_section_rank(
+    auto r = static_cast<unsigned>(ld::orphan_section_rank(
         ctx, is->flags, is->type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));

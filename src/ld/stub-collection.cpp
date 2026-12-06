@@ -17,7 +17,7 @@ static void stub_target_mark(ld::Context *ctx, ld::Assignment *a)
 VPRIV void stubs_collect(ld::Context *ctx)
 {
     ld::script_assignments_for_each(ctx, ld::stub_target_mark);
-    VVEC(const char *) names = {nullptr};
+    VVEC(const char *) names = {.v = nullptr};
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
         ld::Object *o = ctx->inputs.objects.v[i];
         if (!o->file_bytes)

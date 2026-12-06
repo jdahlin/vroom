@@ -7,8 +7,8 @@ namespace ld
 
 VPRIV ld::Expression *script_expression_create(uint8_t op)
 {
-    ld::Expression *e =
-        static_cast<ld::Expression *>(ld::region_alloc(sizeof *e));
+    auto *e =
+        static_cast<ld::Expression *>(ld::region_alloc(sizeof(ld::Expression)));
     e->operation = op;
     return e;
 }
@@ -103,7 +103,7 @@ static int script_operator_precedence(const char *op)
 VPRIV int script_operator_peek(ld::Context *ctx, char out[4])
 {
     ld::script_whitespace_skip(ctx);
-    size_t left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);
+    auto left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);
     if (!left)
         return 0;
     char c = ctx->script.cursor[0], c1 = left > 1 ? ctx->script.cursor[1] : 0,

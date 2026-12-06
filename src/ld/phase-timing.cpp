@@ -7,13 +7,13 @@ namespace ld
 
 /* ---------------- timing (VLD_TIME=1) ---------------- */
 
-VPRIV long minor_fault_count(void)
+VPRIV long minor_fault_count()
 {
     rusage ru;
     getrusage(RUSAGE_SELF, &ru);
     return ru.ru_minflt;
 }
-VPRIV double clock_now(void)
+VPRIV double clock_now()
 {
     timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);

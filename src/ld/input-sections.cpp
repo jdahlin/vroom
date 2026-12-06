@@ -24,7 +24,7 @@ static bool section_header_is_content(const ld::elf_section_header *s)
 
 VPRIV void input_sections_fill(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes)
         return;

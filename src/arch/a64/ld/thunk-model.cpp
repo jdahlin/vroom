@@ -19,9 +19,9 @@ VPRIV void a64_ld_thunk_relocation_record(ld::Context *ctx, uint32_t isec,
         } else {
             nm = 1023;
         }
-        uint64_t *nk = static_cast<uint64_t *>(
+        auto *nk = static_cast<uint64_t *>(
             ld::region_alloc(static_cast<uint64_t>(nm + 1) * 8));
-        uint32_t *nv = static_cast<uint32_t *>(
+        auto *nv = static_cast<uint32_t *>(
             ld::region_alloc(static_cast<uint64_t>(nm + 1) * 4));
         memset(nk, 0xff, static_cast<uint64_t>(nm + 1) * 8);
         for (uint32_t i = 0; ctx->relocations.thunk_redirect_keys &&

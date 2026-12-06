@@ -163,7 +163,7 @@ static uint32_t eh_frame_record_section_make(ld::Context *ctx, uint32_t si,
     uint32_t p = ld::input_section_create(
         ctx, src.name, ld::LD_SECTION_KIND_NORMAL, src.type, src.flags, 1);
     ld::InputSection *is = &ctx->inputs.sections.v[p];
-    ld::elf_rela *rl = static_cast<ld::elf_rela *>(
+    auto *rl = static_cast<ld::elf_rela *>(
         e->end_relocation > e->first_relocation
             ? ld::region_alloc((e->end_relocation - e->first_relocation) *
                                sizeof(ld::elf_rela))
@@ -209,7 +209,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             VVEC(uint32_t) fdes;
         } *cies = nullptr;
         uint32_t ncie = 0, capc = 0;
-        VVEC(uint32_t) rest = {nullptr};
+        VVEC(uint32_t) rest = {.v = nullptr};
 
         for (auto section : id->sections) {
             uint32_t si = section;
@@ -288,7 +288,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 ld::LD_SECTION_KIND_NONE; /* replaced by its records */
         }
         /* the records in place of the first .eh_frame input */
-        VVEC(uint32_t) out = {nullptr};
+        VVEC(uint32_t) out = {.v = nullptr};
 
         for (uint32_t k = 0; k < first; k++)
             VVEC_PUSH(out, rest.v[k], ld::region_alloc);

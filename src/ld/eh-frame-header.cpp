@@ -12,8 +12,8 @@ namespace ld
  * relocated FDEs */
 static int eh_frame_header_pair_cmp(const void *a, const void *b)
 {
-    const uint64_t *x = static_cast<const uint64_t *>(a),
-                   *y = static_cast<const uint64_t *>(b);
+    const auto *x = static_cast<const uint64_t *>(a),
+               *y = static_cast<const uint64_t *>(b);
     if (x[0] != y[0]) {
         if (x[0] < y[0]) {
             return -1;
@@ -40,8 +40,8 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     uint8_t *h =
         ctx->output.image + ctx->script.sections.v[ho].offset +
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].offset;
-    uint64_t (*t)[2] = static_cast<uint64_t (*)[2]>(
-        ld::region_alloc((ctx->layout.eh_frame_fdes.n + 1) * sizeof *t));
+    auto *t = static_cast<uint64_t (*)[2]>(ld::region_alloc(
+        (ctx->layout.eh_frame_fdes.n + 1) * sizeof(uint64_t[2])));
     uint32_t n = 0;
     uint64_t ehva = 0;
 

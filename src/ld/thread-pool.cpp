@@ -19,7 +19,7 @@ VPRIV void parallel_for(size_t n, ld::ParallelFunction fn, void *arg)
 }
 
 /* the width of a link without --threads */
-VPRIV int parallel_default_width(void)
+VPRIV int parallel_default_width()
 {
     int n = port::task_cpus_probe().performance;
 

@@ -10,14 +10,14 @@ namespace ld
 
 static void got_find(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     const ld::InputSection *is = &ctx->inputs.sections.v[i];
     if (is->kind == ld::LD_SECTION_KIND_NONE ||
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
     for (auto &rela : is->rela_range()) {
-        uint32_t t = static_cast<uint32_t>(rela.r_info);
+        auto t = static_cast<uint32_t>(rela.r_info);
         if (t == ld::R_AARCH64_ADR_GOT_PAGE ||
             t == ld::R_AARCH64_LD64_GOT_LO12_NC) {
             std::atomic_store(&ctx->relocations.got_seen, true);

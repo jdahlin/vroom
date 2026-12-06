@@ -155,7 +155,7 @@ VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
 VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    if (s->thunk != LD_NONE && 0)
+    if (s->thunk != LD_NONE && false)
         return 0;
     if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
         if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {

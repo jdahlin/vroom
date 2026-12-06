@@ -223,7 +223,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 
     /* room for thunk sections without moving isecs */
     if (ctx->inputs.sections.cap < ctx->inputs.sections.n + 4096) {
-        ld::InputSection *nv = static_cast<ld::InputSection *>(ld::region_alloc(
+        auto *nv = static_cast<ld::InputSection *>(ld::region_alloc(
             static_cast<size_t>(ctx->inputs.sections.n + 4096) *
             sizeof(ld::InputSection)));
         memcpy(nv, ctx->inputs.sections.v,
@@ -332,7 +332,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ctx->output.image = ld::output_image_map(ctx, ctx->layout.file_size);
     /* RELATIVE relocations: per section, in address order */
     if (ctx->output.rela_dyn_section != LD_NONE && ctx->output.relative_count) {
-        VVEC(uint32_t) dl = {nullptr};
+        VVEC(uint32_t) dl = {.v = nullptr};
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
             if (ctx->inputs.sections.v[i].dynamic_relocation_count)
                 VVEC_PUSH(dl, i, ld::region_alloc);

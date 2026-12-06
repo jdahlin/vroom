@@ -37,7 +37,7 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
 /* which locals go to .symtab, remembered (index, name length) for ld_local_symbols_write */
 VPRIV void local_symbols_count(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     static __thread uint32_t (*ld_local_symbols_scratch)[2];
     static __thread uint32_t ld_local_symbols_scratch_capacity;
     ld::Object *o = ctx->inputs.objects.v[i];
@@ -59,7 +59,7 @@ VPRIV void local_symbols_count(void *arg, size_t i)
         }
         for (uint32_t s = 1; s < end; s++)
             if (ld::local_symbol_is_kept(ctx, o, &o->symbols[s])) {
-                uint32_t l = static_cast<uint32_t>(
+                auto l = static_cast<uint32_t>(
                     strlen(o->string_table + o->symbols[s].st_name));
                 ld_local_symbols_scratch[n][0] = s;
                 ld_local_symbols_scratch[n][1] = l;

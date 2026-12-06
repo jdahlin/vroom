@@ -140,7 +140,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
             (nsym && symtab->sh_info == 0))
             LD_OBJECT_INVALID("%s: invalid sh_info in symbol table", o->path);
         strsz = o->section_headers[symtab->sh_link].sh_size;
-        const ld::elf_symbol *y = reinterpret_cast<const ld::elf_symbol *>(
+        const auto *y = reinterpret_cast<const ld::elf_symbol *>(
             o->file_bytes + symtab->sh_offset);
 
         for (auto &symbol : common::vspan(y, nsym)) {
@@ -165,8 +165,8 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 &o->section_headers[h->sh_link] != symtab || h->sh_info >= nsym)
                 LD_OBJECT_INVALID("%s: invalid SHT_GROUP section %u", o->path,
                                   s);
-            const uint32_t *w = reinterpret_cast<const uint32_t *>(
-                o->file_bytes + h->sh_offset);
+            const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
+                                                               h->sh_offset);
 
             for (uint64_t k = 1; k < h->sh_size / 4; k++)
                 if (w[k] == 0 || w[k] >= o->section_header_count)
@@ -181,8 +181,8 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
             h->sh_info >= o->section_header_count)
             LD_OBJECT_INVALID("%s: invalid relocation section %u", o->path, s);
         const ld::elf_section_header *t = &o->section_headers[h->sh_info];
-        const ld::elf_rela *r = reinterpret_cast<const ld::elf_rela *>(
-            o->file_bytes + h->sh_offset);
+        const auto *r = reinterpret_cast<const ld::elf_rela *>(o->file_bytes +
+                                                               h->sh_offset);
 
         for (uint64_t k = 0; k < h->sh_size / sizeof(ld::elf_rela); k++) {
             if ((r[k].r_info >> 32) >= nsym && (r[k].r_info >> 32))
@@ -205,7 +205,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
 
 VPRIV void object_parse(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes) {
         o->file_bytes = ld::file_map(ctx, o->path, &o->size);
@@ -215,12 +215,12 @@ VPRIV void object_parse(void *arg, size_t i)
     }
     if ((reinterpret_cast<uintptr_t>(o->file_bytes) & 7) && !o->mapped) {
         /* a member of a regular archive (at 4 mod 8, after its header): the headers need 8-byte alignment */
-        uint8_t *c = static_cast<uint8_t *>(ld::region_alloc(o->size));
+        auto *c = static_cast<uint8_t *>(ld::region_alloc(o->size));
 
         memcpy(c, o->file_bytes, o->size);
         o->file_bytes = c;
     }
-    const ld::elf_file_header *eh =
+    const auto *eh =
         reinterpret_cast<const ld::elf_file_header *>(o->file_bytes);
     if (o->size < sizeof(ld::elf_file_header) ||
         memcmp(eh->e_ident, "\177ELF", 4) || eh->e_ident[4] != 2 ||

@@ -117,7 +117,7 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
 static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                                         ld::Object *first, bool spell)
 {
-    common::Buffer b = {nullptr};
+    common::Buffer b = {.p = nullptr};
     uint32_t nref = 0;
     ld::Object *reffile = nullptr;
 
@@ -133,10 +133,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 h->sh_info >= o->section_header_count ||
                 !(o->section_headers[h->sh_info].sh_flags & ld::SHF_ALLOC))
                 continue;
-            const ld::elf_rela *r = reinterpret_cast<const ld::elf_rela *>(
+            const auto *r = reinterpret_cast<const ld::elf_rela *>(
                 o->file_bytes + h->sh_offset);
             for (uint64_t j = 0; j < h->sh_size / sizeof(ld::elf_rela); j++) {
-                uint32_t si = static_cast<uint32_t>(r[j].r_info >> 32);
+                auto si = static_cast<uint32_t>(r[j].r_info >> 32);
 
                 if (si < o->first_global_index || si >= o->symbol_count ||
                     o->global_slots[si - o->first_global_index] != gid)

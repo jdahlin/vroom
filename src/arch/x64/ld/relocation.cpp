@@ -25,7 +25,7 @@ static int x64_ld_got_relaxation_kind(ld::Context *ctx, const ld::Object *o,
                                       const ld::elf_rela *rl,
                                       const ld::RelocationTarget *t)
 {
-    uint32_t type = static_cast<uint32_t>(rl->r_info);
+    auto type = static_cast<uint32_t>(rl->r_info);
 
     if (!ctx->options.relax || rl->r_addend != -4 ||
         (type != R_X86_64_GOTPCRELX && type != R_X86_64_REX_GOTPCRELX))
@@ -56,7 +56,7 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
                                         const ld::InputSection *is,
                                         const ld::elf_rela *rl)
 {
-    uint32_t type = static_cast<uint32_t>(rl->r_info);
+    auto type = static_cast<uint32_t>(rl->r_info);
     ld::RelocationTarget t;
 
     /* lld keeps .got (empty if need be) once a GD/LD sequence is relaxed */
@@ -72,7 +72,7 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
 
 VPRIV void x64_ld_got_find(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     const ld::InputSection *is = &ctx->inputs.sections.v[i];
 
     if (is->kind == ld::LD_SECTION_KIND_NONE || is->object == LD_NONE ||
@@ -89,7 +89,7 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
 
 VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     if (!is->rela_count || is->kind == ld::LD_SECTION_KIND_NONE ||
         is->object == LD_NONE)
@@ -249,7 +249,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             } else {
                 selected = static_cast<uint16_t>(t.address - P);
             }
-            uint16_t x = static_cast<uint16_t>(selected);
+            auto x = static_cast<uint16_t>(selected);
 
             memcpy(loc, &x, 2);
             break;

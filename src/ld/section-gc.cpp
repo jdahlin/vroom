@@ -14,7 +14,7 @@ namespace ld
  * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc) */
 VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 {
-    uint8_t *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.n, 1));
+    auto *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.n, 1));
     uint32_t *work = static_cast<uint32_t *>(
                  malloc(ctx->inputs.sections.n * sizeof(uint32_t))),
              nw = 0;

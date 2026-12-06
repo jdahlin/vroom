@@ -9,7 +9,7 @@ namespace ld
    when out of memory */
 VPRIV ld::Context *context_create(FILE *error_stream, int directory_fd)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(calloc(1, sizeof *ctx));
+    auto *ctx = static_cast<ld::Context *>(calloc(1, sizeof(ld::Context)));
 
     if (!ctx)
         return nullptr;

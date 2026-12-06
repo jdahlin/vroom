@@ -56,7 +56,7 @@ static void global_symbol_record_store(ld::Context *ctx, ld::elf_symbol *d,
 
 static void local_symbols_write(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes || !o->kept_local_count)
         return;
@@ -93,7 +93,7 @@ static void local_symbols_write(void *arg, size_t i)
 
 static void global_symbols_write(void *arg, size_t c)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t b = static_cast<uint32_t>(c * 4096),
              e = b + 4096 < ctx->symbol_table.global_count
                      ? b + 4096
@@ -136,7 +136,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
 {
     ld::parallel_for(ctx->inputs.objects.n, ld::local_symbols_count, ctx);
     /* per-file hidden counts */
-    uint32_t *hcount = static_cast<uint32_t *>(
+    auto *hcount = static_cast<uint32_t *>(
         ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
     uint32_t nglob = 0, nhid = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
@@ -153,7 +153,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     }
     /* local indices */
     uint64_t idx = 1, str = 1;
-    uint32_t *hnext = static_cast<uint32_t *>(
+    auto *hnext = static_cast<uint32_t *>(
         ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
         ld::Object *o = ctx->inputs.objects.v[i];
@@ -166,7 +166,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
             idx += hcount[i];
     }
     /* hidden-only groups after all file groups */
-    uint32_t *grp_next = static_cast<uint32_t *>(
+    auto *grp_next = static_cast<uint32_t *>(
         ld::region_alloc((ctx->inputs.objects.n + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++)
         grp_next[i] = LD_NONE;

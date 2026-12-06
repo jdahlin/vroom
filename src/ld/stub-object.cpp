@@ -30,13 +30,13 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
     for (auto name : common::vspan(names, n))
         strsz += strlen(name) + 1;
     size_t datasz = 64 * static_cast<size_t>(n);
-    uint8_t *b = static_cast<uint8_t *>(ld::region_alloc(
+    auto *b = static_cast<uint8_t *>(ld::region_alloc(
         sizeof(ld::elf_file_header) + 5 * sizeof(ld::elf_section_header) +
         (n + 2) * sizeof(ld::elf_symbol) + strsz + 64 + datasz));
-    ld::elf_file_header *eh = reinterpret_cast<ld::elf_file_header *>(b);
-    ld::elf_section_header *sh = reinterpret_cast<ld::elf_section_header *>(
+    auto *eh = reinterpret_cast<ld::elf_file_header *>(b);
+    auto *sh = reinterpret_cast<ld::elf_section_header *>(
         b + sizeof(ld::elf_file_header));
-    ld::elf_symbol *sy = reinterpret_cast<ld::elf_symbol *>(sh + 5);
+    auto *sy = reinterpret_cast<ld::elf_symbol *>(sh + 5);
     char *str = reinterpret_cast<char *>(sy + n + 2);
     char *shstr = str + strsz;
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
@@ -83,7 +83,7 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                 .st_shndx = 3, .st_value = 64 * (uint64_t)i);
         so += l + 1;
     }
-    ld::Object *o = static_cast<ld::Object *>(ld::region_alloc(sizeof *o));
+    auto *o = static_cast<ld::Object *>(ld::region_alloc(sizeof(ld::Object)));
     o->path = "<vroom-stubs>";
     o->file_bytes = b;
     o->size = static_cast<size_t>(reinterpret_cast<uint8_t *>(shstr) + 32 +

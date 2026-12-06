@@ -10,7 +10,7 @@ namespace ld
 
 static void merge_pieces_split(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::MergeInput *m = &ctx->inputs.merge_inputs.v[i];
     ld::InputSection *is = &ctx->inputs.sections.v[m->input_section];
     const uint8_t *d = is->data;
@@ -21,7 +21,7 @@ static void merge_pieces_split(void *arg, size_t i)
         for (uint64_t p = 0; p < n;) {
             uint64_t q = p;
             if (es == 1) {
-                const uint8_t *z =
+                const auto *z =
                     static_cast<const uint8_t *>(memchr(d + p, 0, n - p));
                 if (!z) {
                     ld::error_report(ctx, "%s: string is not null terminated",
@@ -88,7 +88,7 @@ static void merge_pieces_split(void *arg, size_t i)
 /* one shard of one merge section: dedup in insertion order */
 static void merge_shard_deduplicate(void *arg, size_t job_i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t mi = static_cast<uint32_t>(job_i / 32), shard = job_i % 32;
     ld::MergeSection *mg = &ctx->inputs.merge_sections.v[mi];
     uint32_t total = 0;
@@ -98,10 +98,10 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
     while (cap < total / 16 + 16)
         cap *= 2;
     /* table of (mergein, piece) packed in u64; key compare by content */
-    uint64_t *tab = static_cast<uint64_t *>(
+    auto *tab = static_cast<uint64_t *>(
         ld::region_alloc(static_cast<uint64_t>(cap) * 8));
     memset(tab, 0xff, static_cast<uint64_t>(cap) * 8);
-    uint32_t *thash = static_cast<uint32_t *>(
+    auto *thash = static_cast<uint32_t *>(
         ld::region_alloc(static_cast<uint64_t>(cap) * 4));
     uint32_t used = 0;
     uint64_t size = 0;
@@ -117,9 +117,9 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
             if ((used + 1) * 2 > cap) {
                 /* grow */
                 uint32_t nc = cap * 2;
-                uint64_t *nt = static_cast<uint64_t *>(
+                auto *nt = static_cast<uint64_t *>(
                     ld::region_alloc(static_cast<uint64_t>(nc) * 8));
-                uint32_t *nh = static_cast<uint32_t *>(
+                auto *nh = static_cast<uint32_t *>(
                     ld::region_alloc(static_cast<uint64_t>(nc) * 4));
                 memset(nt, 0xff, static_cast<uint64_t>(nc) * 8);
                 for (uint32_t j = 0; j < cap; j++)
@@ -150,7 +150,7 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
                 if (thash[x] == h) {
                     ld::MergeInput *m2 =
                         &ctx->inputs.merge_inputs.v[tab[x] >> 32];
-                    uint32_t p2 = static_cast<uint32_t>(tab[x]);
+                    auto p2 = static_cast<uint32_t>(tab[x]);
                     if (ld::merge_piece_length(ctx, m2, p2) == len &&
                         !memcmp(ctx->inputs.sections.v[m2->input_section].data +
                                     m2->input_offsets[p2],
@@ -168,7 +168,7 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
 
 static void merge_input_fix(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ld::MergeInput *m = &ctx->inputs.merge_inputs.v[i];
     ld::MergeSection *mg =
         &ctx->inputs.merge_sections

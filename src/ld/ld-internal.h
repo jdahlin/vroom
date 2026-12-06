@@ -780,18 +780,18 @@ VPRIV void context_destroy(ld::Context *ctx);
 VPRIV void error_report(ld::Context *ctx, const char *fmt, ...);
 VPRIV void warning_report(ld::Context *ctx, const char *fmt, ...);
 /* phase-timing.c */
-VPRIV long minor_fault_count(void);
-VPRIV double clock_now(void);
+VPRIV long minor_fault_count();
+VPRIV double clock_now();
 VPRIV void phase_time_report(ld::Context *ctx, const char *name);
 /* region.c */
 VPRIV void region_unmap(const void *p, size_t n);
 VPRIV void *region_large_alloc(size_t n);
 VPRIV void *region_alloc(size_t n);
-VPRIV void regions_free(void);
+VPRIV void regions_free();
 VPRIV char *region_string_duplicate(const char *s);
 /* thread-pool.c */
 VPRIV void parallel_for(size_t n, ld::ParallelFunction fn, void *arg);
-VPRIV int parallel_default_width(void);
+VPRIV int parallel_default_width();
 /* global-symbols.c */
 VPRIV uint32_t visibility_rank(uint8_t v);
 VPRIV uint8_t visibility_from_rank(uint32_t r);

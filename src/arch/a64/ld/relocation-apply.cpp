@@ -57,7 +57,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         uint32_t r = 0;
 
         for (; r < is->rela_count; r++) {
-            uint32_t ty = static_cast<uint32_t>(is->rela[r].r_info);
+            auto ty = static_cast<uint32_t>(is->rela[r].r_info);
 
             if (ty == ld::R_AARCH64_ADR_GOT_PAGE) {
                 if (r + 1 < is->rela_count &&
@@ -110,7 +110,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case ld::R_AARCH64_ABS16: {
             v = static_cast<int64_t>(t.address);
-            uint16_t x = static_cast<uint16_t>(v);
+            auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
         }
@@ -126,7 +126,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case ld::R_AARCH64_PREL16: {
             v = static_cast<int64_t>(t.address - P);
-            uint16_t x = static_cast<uint16_t>(v);
+            auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
         }
@@ -173,8 +173,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                         rd == (add & 0x1f) && rd == ((add >> 5) & 0x1f)) {
                         ld::relocation_target_final_find(
                             ctx, o, r2->r_info >> 32, 0, &t2);
-                        int64_t d = static_cast<int64_t>(
-                            t2.symbol_address - (secva + r2->r_offset));
+                        auto d = static_cast<int64_t>(t2.symbol_address -
+                                                      (secva + r2->r_offset));
                         if (d >= -1024 * 1024 && d < 1024 * 1024 &&
                             !t2.is_undefined) {
                             ld::u32_store(loc, 0xd503201f);
@@ -222,9 +222,9 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     rl->r_addend == 0 && r2->r_addend == 0 && !t.is_undefined &&
                     !t.is_absolute && (ldr & 0xffc00000) == 0xf9400000 &&
                     rd == (ldr & 0x1f) && rd == ((ldr >> 5) & 0x1f)) {
-                    int64_t pg = static_cast<int64_t>((t.address & ~0xfffULL) -
-                                                      (P & ~0xfffULL));
-                    int64_t d = static_cast<int64_t>(t.address - (P + 4));
+                    auto pg = static_cast<int64_t>((t.address & ~0xfffULL) -
+                                                   (P & ~0xfffULL));
+                    auto d = static_cast<int64_t>(t.address - (P + 4));
                     if (ld::value_fits_signed(pg, 33)) {
                         if (d >= -1024 * 1024 && d < 1024 * 1024) {
                             ld::u32_store(loc, 0xd503201f);

@@ -31,8 +31,8 @@ static ld::Assignment *script_assignment_rest_parse(ld::Context *ctx,
         !strcmp(op, ">=") || !strcmp(op, "!="))
         return nullptr;
     ctx->script.cursor += n;
-    ld::Assignment *a =
-        static_cast<ld::Assignment *>(ld::region_alloc(sizeof *a));
+    auto *a =
+        static_cast<ld::Assignment *>(ld::region_alloc(sizeof(ld::Assignment)));
     if (op[0] == '=') {
         a->operator_character = '=';
     } else {
@@ -72,8 +72,8 @@ static ld::Assignment *script_provide_parse(ld::Context *ctx, bool hidden)
 
 static ld::Assignment *script_assert_parse(ld::Context *ctx)
 {
-    ld::Assignment *a =
-        static_cast<ld::Assignment *>(ld::region_alloc(sizeof *a));
+    auto *a =
+        static_cast<ld::Assignment *>(ld::region_alloc(sizeof(ld::Assignment)));
     a->symbol = LD_NONE;
     a->operator_character = '=';
     a->is_assert = true;
@@ -95,11 +95,11 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
                          filepat);
     ld::InputSectionDescription d = {
         .output_section = osi, .keep = keep, .thunk_section = LD_NONE};
-    VVEC(ld::Pattern) pats = {nullptr};
+    VVEC(ld::Pattern) pats = {.v = nullptr};
     ld::script_character_expect(ctx, '(');
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, ')')) {
-        ld::Pattern p = {nullptr};
-        VVEC(const char *) g = {nullptr};
+        ld::Pattern p = {.globs = nullptr};
+        VVEC(const char *) g = {.v = nullptr};
         const char *save = ctx->script.cursor;
         char *w = ld::script_pattern_name_parse(ctx);
         if ((!strcmp(w, "SORT") || !strcmp(w, "SORT_BY_NAME") ||
@@ -379,18 +379,18 @@ static void script_program_headers_parse(ld::Context *ctx)
         const char *n;
         uint32_t t;
     } pt[] = {
-        {"PT_NULL", 0},
-        {"PT_LOAD", 1},
-        {"PT_DYNAMIC", 2},
-        {"PT_INTERP", 3},
-        {"PT_NOTE", 4},
-        {"PT_SHLIB", 5},
-        {"PT_PHDR", 6},
-        {"PT_TLS", 7},
-        {"PT_GNU_EH_FRAME", 0x6474e550},
-        {"PT_GNU_STACK", 0x6474e551},
-        {"PT_GNU_RELRO", 0x6474e552},
-        {"PT_GNU_PROPERTY", 0x6474e553},
+        {.n = "PT_NULL", .t = 0},
+        {.n = "PT_LOAD", .t = 1},
+        {.n = "PT_DYNAMIC", .t = 2},
+        {.n = "PT_INTERP", .t = 3},
+        {.n = "PT_NOTE", .t = 4},
+        {.n = "PT_SHLIB", .t = 5},
+        {.n = "PT_PHDR", .t = 6},
+        {.n = "PT_TLS", .t = 7},
+        {.n = "PT_GNU_EH_FRAME", .t = 0x6474e550},
+        {.n = "PT_GNU_STACK", .t = 0x6474e551},
+        {.n = "PT_GNU_RELRO", .t = 0x6474e552},
+        {.n = "PT_GNU_PROPERTY", .t = 0x6474e553},
     };
     ctx->script.has_phdrs = true;
     ld::script_character_expect(ctx, '{');

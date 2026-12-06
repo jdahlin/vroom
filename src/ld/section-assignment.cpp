@@ -17,8 +17,8 @@ struct OrphanEntry {
 
 static int orphan_entry_compare(const void *a, const void *b)
 {
-    const ld::OrphanEntry *x = static_cast<const ld::OrphanEntry *>(a);
-    const ld::OrphanEntry *y = static_cast<const ld::OrphanEntry *>(b);
+    const auto *x = static_cast<const ld::OrphanEntry *>(a);
+    const auto *y = static_cast<const ld::OrphanEntry *>(b);
 
     if (x->key != y->key) {
         if (x->key < y->key)
@@ -33,8 +33,8 @@ static int orphan_entry_compare(const void *a, const void *b)
 static void orphans_sort(ld::Context *ctx)
 {
     uint32_t n = ctx->layout.orphans.n;
-    ld::OrphanEntry *v = static_cast<ld::OrphanEntry *>(
-        ld::region_alloc(n * sizeof *v + sizeof *v));
+    auto *v = static_cast<ld::OrphanEntry *>(ld::region_alloc(
+        n * sizeof(ld::OrphanEntry) + sizeof(ld::OrphanEntry)));
 
     for (uint32_t i = 0; i < n; i++) {
         uint32_t section = ctx->layout.orphans.v[i];

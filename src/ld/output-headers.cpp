@@ -39,8 +39,7 @@ VPRIV void section_name_table_build(ld::Context *ctx)
 
 VPRIV void headers_write(ld::Context *ctx)
 {
-    ld::elf_file_header *eh =
-        reinterpret_cast<ld::elf_file_header *>(ctx->output.image);
+    auto *eh = reinterpret_cast<ld::elf_file_header *>(ctx->output.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     if (ctx->options.relocatable) {
         eh->e_type = 1;
@@ -103,7 +102,7 @@ VPRIV void headers_write(ld::Context *ctx)
         memcpy(ctx->output.image + sizeof(ld::elf_file_header),
                ctx->layout.program_headers.v,
                ctx->layout.program_headers.n * sizeof(ld::elf_program_header));
-    ld::elf_section_header *sh = reinterpret_cast<ld::elf_section_header *>(
+    auto *sh = reinterpret_cast<ld::elf_section_header *>(
         ctx->output.image + ctx->layout.section_header_offset);
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
         ld::OutputSection *os =
@@ -151,16 +150,17 @@ VPRIV void build_id_write(ld::Context *ctx)
                    is->offset + 16;
     size_t hl = is->size - 16;
     size_t nchunks = (ctx->layout.file_size + (1u << 20) - 1) >> 20;
-    uint8_t *hashes =
-        static_cast<uint8_t *>(ld::region_alloc(nchunks * 20 + 32));
+    auto *hashes = static_cast<uint8_t *>(ld::region_alloc(nchunks * 20 + 32));
     if (!strcmp(ctx->options.build_id, "sha1") ||
         !strcmp(ctx->options.build_id, "tree")) {
-        ld::BuildIdJob job = {ctx->output.image, ctx->layout.file_size, hashes};
+        ld::BuildIdJob job = {.image = ctx->output.image,
+                              .size = ctx->layout.file_size,
+                              .hashes = hashes};
         ld::parallel_for(nchunks, ld::build_id_chunk_hash, &job);
         common::digest_blake3(hashes, nchunks * 20, dst, hl);
     } else if (!strcmp(ctx->options.build_id, "fast")) {
         /* xxh3 of the chunk hashes (lld: --build-id=fast is xxh3_64bits per chunk) */
-        uint8_t *h8 = static_cast<uint8_t *>(ld::region_alloc(nchunks * 8));
+        auto *h8 = static_cast<uint8_t *>(ld::region_alloc(nchunks * 8));
         for (size_t i = 0; i < nchunks; i++) {
             uint64_t b = static_cast<uint64_t>(i) << 20,
                      n = ctx->layout.file_size - b < (1u << 20)

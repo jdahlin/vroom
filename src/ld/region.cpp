@@ -62,8 +62,7 @@ VPRIV void *region_alloc(size_t n)
         } else {
             bs = LD_REGION_BLOCK_SIZE;
         }
-        ld::RegionBlock *b =
-            static_cast<ld::RegionBlock *>(ld::region_large_alloc(bs));
+        auto *b = static_cast<ld::RegionBlock *>(ld::region_large_alloc(bs));
         b->size = bs;
         {
             VLOCK(ld::region_blocks_lock);
@@ -81,7 +80,7 @@ VPRIV void *region_alloc(size_t n)
     (void)asked;
     return p;
 }
-VPRIV void regions_free(void)
+VPRIV void regions_free()
 {
     /* Every thread's current block is in the list; drop all of them. */
     for (ld::RegionBlock *b = ld::region_blocks, *n; b; b = n) {

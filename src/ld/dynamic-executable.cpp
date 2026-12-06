@@ -12,8 +12,7 @@ namespace ld
 static const char *xstr_entry_name(const void *entries, uint32_t index,
                                    uint32_t *length)
 {
-    const struct ld::Context *ctx =
-        static_cast<const struct ld::Context *>(entries);
+    const auto *ctx = static_cast<const struct ld::Context *>(entries);
     const char *s = ctx->dyn.xstr.v + ctx->dyn.xstr_offsets.v[index];
 
     *length = static_cast<uint32_t>(strlen(s));
@@ -23,7 +22,7 @@ static const char *xstr_entry_name(const void *entries, uint32_t index,
 /* a string's offset in .dynstr, each string once (as lld dedups) */
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 {
-    uint32_t n = static_cast<uint32_t>(strlen(str));
+    auto n = static_cast<uint32_t>(strlen(str));
     uint32_t hash = common::hash_string(str, n);
     uint32_t found = common::string_index_find_hashed(
         &ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n, hash);
@@ -68,7 +67,7 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
         return;
     if (ctx->options.dynlinker && !ctx->options.no_dynlinker) {
         size_t n = strlen(ctx->options.dynlinker) + 1;
-        uint8_t *d = static_cast<uint8_t *>(ld::region_alloc(n));
+        auto *d = static_cast<uint8_t *>(ld::region_alloc(n));
 
         memcpy(d, ctx->options.dynlinker, n);
         ctx->dyn.interp_isec = ld::input_section_create(
@@ -260,7 +259,7 @@ VPRIV void patch_reserved(ld::Context *ctx)
             char sn[32];
             const char *u =
                 strchr(n + 2, '_'); /* "__init_array_start": ".init_array" */
-            size_t l = static_cast<size_t>(strrchr(n, '_') - (n + 2));
+            auto l = static_cast<size_t>(strrchr(n, '_') - (n + 2));
 
             (void)u;
             snprintf(sn, sizeof sn, ".%.*s", static_cast<int>(l), n + 2);
@@ -465,7 +464,7 @@ struct DynSortKeys {
 
 static void dyn_sort_key(void *arg, size_t i)
 {
-    DynSortKeys *k = static_cast<DynSortKeys *>(arg);
+    auto *k = static_cast<DynSortKeys *>(arg);
     uint64_t bucket =
         ld::symbol_name_gnu_hash(ld::global_name(k->ctx, k->symbols[i])) %
         k->ctx->dyn.xgh_nb;
@@ -475,9 +474,9 @@ static void dyn_sort_key(void *arg, size_t i)
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
 {
     uint32_t *a = ctx->dyn.xdsyms.v + first;
-    uint64_t *keys = static_cast<uint64_t *>(
-        ld::region_alloc(static_cast<size_t>(n) * sizeof *keys));
-    DynSortKeys k = {ctx, a, keys};
+    auto *keys = static_cast<uint64_t *>(
+        ld::region_alloc(static_cast<size_t>(n) * sizeof(uint64_t)));
+    DynSortKeys k = {.ctx = ctx, .symbols = a, .keys = keys};
     ld::parallel_for(n, dyn_sort_key, &k);
     std::sort(keys, keys + n, [](uint64_t x, uint64_t y) { return x < y; });
     for (uint32_t i = 0; i < n; i++)
@@ -651,7 +650,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
 
 static void dyn_name_hash(void *arg, size_t i)
 {
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    auto *ctx = static_cast<ld::Context *>(arg);
     ctx->dyn.xhash[i] =
         ld::symbol_name_gnu_hash(ld::global_name(ctx, ctx->dyn.xdsyms.v[i]));
 }
@@ -933,7 +932,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
     uint64_t gva = ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
              pva = ld::input_section_address(ctx, ctx->dyn.plt_isec, 0);
     uint8_t *p = ld::isec_out(ctx, ctx->dyn.plt_isec);
-    ld::elf_rela *jr = static_cast<ld::elf_rela *>(
+    auto *jr = static_cast<ld::elf_rela *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->dyn.relaplt_isec)));
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
@@ -972,7 +971,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     if (!ctx->dyn.dynexe)
         return;
     uint32_t n = ctx->dyn.xdsyms.n;
-    ld::elf_symbol *ds = static_cast<ld::elf_symbol *>(
+    auto *ds = static_cast<ld::elf_symbol *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->output.dynsym_section)));
 
     if (ctx->dyn.interp_isec != LD_NONE &&
@@ -1091,7 +1090,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     /* .gnu.hash */
     {
         uint8_t *gh = ld::isec_out(ctx, ctx->output.gnu_hash_section);
-        uint64_t *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
+        auto *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
         uint32_t *gb = static_cast<uint32_t *>(
                      static_cast<void *>(gh + 16 + ctx->dyn.xgh_mw * 8)),
                  *gv = gb + ctx->dyn.xgh_nb, old = LD_NONE;
@@ -1205,9 +1204,9 @@ VPRIV void dyn_write(ld::Context *ctx)
         const char *name;
         uint32_t tag, sz;
     } arr[] = {
-        {".preinit_array", 32, 33},
-        {".init_array", 25, 27},
-        {".fini_array", 26, 28},
+        {.name = ".preinit_array", .tag = 32, .sz = 33},
+        {.name = ".init_array", .tag = 25, .sz = 27},
+        {.name = ".fini_array", .tag = 26, .sz = 28},
     };
     for (auto entry : arr) {
         uint32_t o = ld::osec_named(ctx, entry.name);

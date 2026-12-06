@@ -10,7 +10,7 @@ namespace ld
 VPRIV void inputs_load(ld::Context *ctx)
 {
     bool lazy = false;
-    ld::InputVector ex = {nullptr};
+    ld::InputVector ex = {.v = nullptr};
     for (uint32_t i = 0; i < ctx->options.inputs.n; i++)
         ld::input_expand(ctx, &ex, ctx->options.inputs.v[i], 0);
     ctx->options.inputs.v = ex.v;
@@ -89,7 +89,8 @@ VPRIV void inputs_load(ld::Context *ctx)
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }
     for (const auto &entry : ctx->inputs.pending) {
-        ld::Object *o = static_cast<ld::Object *>(ld::region_alloc(sizeof *o));
+        auto *o =
+            static_cast<ld::Object *>(ld::region_alloc(sizeof(ld::Object)));
         o->path = entry.path;
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
@@ -122,7 +123,7 @@ VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
         }
         while (nc < total + 1024)
             nc *= 2;
-        ld::InputSection *nv = static_cast<ld::InputSection *>(ld::region_alloc(
+        auto *nv = static_cast<ld::InputSection *>(ld::region_alloc(
             static_cast<size_t>(nc) * sizeof(ld::InputSection)));
         if (ctx->inputs.sections.n)
             memcpy(nv, ctx->inputs.sections.v,
