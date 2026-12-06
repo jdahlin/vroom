@@ -534,7 +534,7 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
 {
     const struct type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
-    /* [ext:clang_vector] a vector is its lanes, as an array of them */
+    /* [ext:gnu_vector_size] a vector is its lanes, as an array of them */
     if (x.kind == type::Kind::array || is_vector_kind(x.kind)) {
         if ((x.kind == type::Kind::array && !x.bound_known) ||
             v.kind != constant_value::Kind::array || v.count != x.bound)
