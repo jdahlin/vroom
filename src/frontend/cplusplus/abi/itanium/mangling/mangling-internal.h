@@ -452,6 +452,8 @@ class itanium_mangler
     bool unqualified_name_without_tags(entity_index e, bool as_type);
     void abi_tags(entity_index e);
     token_index implicit_abi_tag(entity_index e);
+    token_index class_abi_tag(qualified_type t);
+    bool same_tag(token_index a, token_index b);
     bool has_abi_tag(entity_index e);
     bool source_name(uint32_t identifier);
     bool operator_name(const entity &x);

@@ -18,3 +18,17 @@ S k() { return S(); }
 // MANGLE: _ZN1n1v1hEv
 // MANGLE: _ZN1n1v3varE
 // MANGLE: _ZN1n1v1kB1TEv
+
+/* the return type's tag is left out where the name has it already: a
+   parameter's, the enclosing class's, a template specialization's return
+   type */
+struct __attribute__((abi_tag("U"))) U {
+    U get();
+};
+U pass(U) { return U(); }
+U U::get() { return U(); }
+template <class X> U make() { return U(); }
+template U make<int>();
+// MANGLE: _Z4pass1UB1U
+// MANGLE: _ZN1UB1U3getEv
+// MANGLE: _Z4makeIiE1UB1Uv

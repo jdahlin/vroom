@@ -330,19 +330,11 @@ bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
    variable also has the tag of the class its return type or its type
    names, through pointers, references and arrays: S f() is _Z1fB1Tv for a
    tagged S.  Tags are written sorted, once each. */
-token_index itanium_mangler::implicit_abi_tag(entity_index e)
+/* the abi_tag of the class a type names through pointers, references and
+   arrays */
+token_index itanium_mangler::class_abi_tag(qualified_type t)
 {
-    const entities &table = analysis.entity_table;
-    const entity &x = table[e];
-    bool typed =
-        x.kind == entity::Kind::function || x.kind == entity::Kind::variable;
-    qualified_type t = x.type;
-    if (typed && x.kind == entity::Kind::function) {
-        typed = record(t).kind == type_kind::function;
-        if (typed)
-            t = record(t).operand;
-    }
-    while (typed) {
+    for (;;) {
         const struct type &r = record(t);
         if (r.kind != type_kind::pointer &&
             r.kind != type_kind::lvalue_reference &&
@@ -350,9 +342,48 @@ token_index itanium_mangler::implicit_abi_tag(entity_index e)
             break;
         t = r.operand;
     }
-    if (typed && record(t).kind == type_kind::class_type && record(t).entity)
-        return table[record(t).entity].abi_tag;
+    if (record(t).kind == type_kind::class_type && record(t).entity)
+        return analysis.entity_table[record(t).entity].abi_tag;
     return token_index{};
+}
+
+/* whether two abi_tag tokens are one spelling */
+bool itanium_mangler::same_tag(token_index a, token_index b)
+{
+    owned_buffer x;
+    owned_buffer y;
+    analysis.token_spelling(a, x.get());
+    analysis.token_spelling(b, y.get());
+    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+}
+
+/* [impl.gnu] [impl.clang] a function's return-type tag is left out when the
+   mangled name has it already: the specialization of a function template
+   mangles its return type, and a tag of an enclosing name or of a parameter
+   type is written there */
+token_index itanium_mangler::implicit_abi_tag(entity_index e)
+{
+    const entities &table = analysis.entity_table;
+    const entity &x = table[e];
+    if (x.kind == entity::Kind::variable)
+        return class_abi_tag(x.type);
+    if (x.kind != entity::Kind::function ||
+        record(x.type).kind != type_kind::function)
+        return token_index{};
+    token_index tag = class_abi_tag(record(x.type).operand);
+    if (!tag || x.instantiation)
+        return token_index{};
+    for (entity_index s = x.enclosing; s; s = table[s].enclosing)
+        if (table[s].abi_tag && same_tag(table[s].abi_tag, tag))
+            return token_index{};
+    checked_span<const qualified_type> parameters =
+        analysis.type_table.parameters(x.type.unqualified());
+    for (uint32_t i = 0; i < record(x.type).parameter_count; i++) {
+        token_index p = class_abi_tag(parameters[i]);
+        if (p && same_tag(p, tag))
+            return token_index{};
+    }
+    return tag;
 }
 
 bool itanium_mangler::has_abi_tag(entity_index e)
