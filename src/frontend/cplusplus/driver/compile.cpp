@@ -81,7 +81,7 @@ static void compile_search_path(const pp::Opts *s, preprocessor_options &pp)
             search = include_search::quote;
         else if (s->nsys1 && i >= s->nsys1 - 1)
             search = include_search::system;
-        pp.include_directories.append({s->dirs[i], search});
+        pp.include_directories.append({.path = s->dirs[i], .search = search});
     }
 }
 

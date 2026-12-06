@@ -1905,7 +1905,6 @@
   "src/frontend/c/uninitialized.cpp": 14,
   "src/frontend/c/unused-declaration.cpp": 5,
   "src/frontend/c/unused-value.cpp": 4,
-  "src/frontend/cplusplus/driver/compile.cpp": 1,
   "src/frontend/cplusplus/dump/analysis.cpp": 3,
   "src/frontend/cplusplus/dump/declarator-claims.h": 2,
   "src/frontend/cplusplus/dump/syntax.cpp": 1,
