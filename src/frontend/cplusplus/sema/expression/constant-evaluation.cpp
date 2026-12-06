@@ -5722,6 +5722,31 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return c;
         return evaluate_node(state, x.b, v);
     }
+    case semantic_node::Kind::statement_expression: {
+        /* [ext:gnu_statement_expressions] clang evaluates ({ ... }) in a
+           constant expression: its statements, then its last expression
+           statement for the value (none: void); its variables end after
+           that */
+        const semantic_node block = semantics[x.a];
+        if (block.kind != semantic_node::Kind::block)
+            return CONST_UNKNOWN;
+        size_t objects = state.objects.size();
+        size_t elements = state.elements.size();
+        checked_span<const uint32_t> items = semantics.items(block.first);
+        bool returned = false;
+        constant_value ignored;
+        c = constness::constant;
+        for (uint32_t i = 0; i < block.count && c == constness::constant; i++) {
+            c = evaluate_statement(state, items[i], returned, ignored);
+            if (returned || state.jump != jump_none)
+                c = CONST_UNKNOWN;
+        }
+        v = constant_value();
+        if (c == constness::constant && x.b)
+            c = evaluate_node(state, x.b, v);
+        bool keep = true;
+        return leave_scope(state, objects, elements, keep, v, c);
+    }
     case semantic_node::Kind::complex_value: {
         constant_value re, im;
         c = evaluate_node(state, x.a, re);

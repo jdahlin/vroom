@@ -197,7 +197,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
                 }
                 m = val;
                 m.category = value_category::prvalue;
-                m.evaluation = constness::not_constant;
+                m.evaluation = constness::unknown;
                 val_node = val.node;
             }
         } else {
@@ -205,7 +205,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
             m.type = qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none);
             m.category = value_category::prvalue;
-            m.evaluation = constness::not_constant;
+            m.evaluation = constness::unknown;
         }
         if (result != analysis_result::well_formed)
             return result;
