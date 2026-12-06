@@ -32,12 +32,8 @@ inline constexpr none_t none_value{0};
 
 inline void check_present(bool present)
 {
-#if VCC_ASAN
-    if (!present)
+    if (!present) [[unlikely]]
         VBUG("value() of an optional that is none");
-#else
-    (void)present;
-#endif
 }
 
 /* the index a table's optional reads as none; a table whose record 0 is a

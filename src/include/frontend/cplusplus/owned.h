@@ -37,15 +37,18 @@ inline size_t table_slot(size_t i)
     return i;
 }
 
-/* an element asked for that is not there: only the ASan build asks */
+/* an element asked for that is not there: an internal error, in every build */
+/* the failure is a call with no arguments, so each checked access costs one
+   compare and one branch of a few bytes */
+[[noreturn, gnu::cold, gnu::noinline]] inline void element_out_of_range()
+{
+    VBUG("index out of an array's bounds");
+}
+
 inline void check_element(bool there)
 {
-#if VCC_ASAN
-    if (!there)
-        VBUG("index out of an array's bounds");
-#else
-    (void)there;
-#endif
+    if (!there) [[unlikely]]
+        element_out_of_range();
 }
 
 /* A run of count elements that belong to someone else.  A subscript is

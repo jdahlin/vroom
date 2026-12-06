@@ -25,6 +25,8 @@
 
 #include <stddef.h>
 
+#include "common/fail.h"
+
 namespace common
 {
 
@@ -74,14 +76,21 @@ template <class T> struct vspan_range {
         return first == last;
     }
 
-    /* any integer index, as p[i] takes one */
+    /* any integer index, as p[i] takes one; one past the end (or below 0)
+       is an internal error in every build */
     template <class I> constexpr T &operator[](I k) const
     {
+        if (static_cast<size_t>(k) >= size()) [[unlikely]]
+            VBUG("vspan subscript out of range");
         return first[k];
     }
 };
 
-template <class T, class N> constexpr vspan_range<T> vspan(T *p, N n)
+/* the count is an integer, not an index type or an enumerator that happens
+   to convert */
+template <class T, class N>
+    requires __is_integral
+(N) constexpr vspan_range<T> vspan(T *p, N n)
 {
     if constexpr (static_cast<N>(-1) < static_cast<N>(0)) {
         if (n < 0)

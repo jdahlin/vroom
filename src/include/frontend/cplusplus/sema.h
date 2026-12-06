@@ -1754,10 +1754,8 @@ template <typename T> class Analysed
     }
     Analysed(analysis_result r) : conclusion(r)
     {
-#if VCC_ASAN
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::well_formed) [[unlikely]]
             VBUG("Analysed<T> well formed without a value");
-#endif
     }
     analysis_result result() const
     {
@@ -1765,10 +1763,8 @@ template <typename T> class Analysed
     }
     const T &value() const
     {
-#if VCC_ASAN
-        if (conclusion != analysis_result::well_formed)
+        if (conclusion != analysis_result::well_formed) [[unlikely]]
             VBUG("value() of an analysis that is not well formed");
-#endif
         return stored;
     }
     /* the result, and out = the T where it is well formed (else out is
@@ -2225,12 +2221,8 @@ struct semantic_node {
     }
     static void check_payload(bool holds)
     {
-#if VCC_ASAN
-        if (!holds)
+        if (!holds) [[unlikely]]
             VBUG("semantic_node: no entity in this payload of this kind");
-#else
-        (void)holds;
-#endif
     }
 };
 

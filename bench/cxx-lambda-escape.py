@@ -30,7 +30,7 @@ QUERY = os.path.join(FRONT, "lambda-escape.query")
 CASES = os.path.join(ROOT, "src", "test", "cxx", "lambda-escape", "cases.cpp")
 
 FLAGS = ["-x", "c++", "-std=gnu++23", "-fno-exceptions", "-fno-rtti",
-         "-D_GLIBCXX_NO_ASSERTIONS", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
+         "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
          '-DVCC_INCDIR="/x"', "-w"]
 
 
