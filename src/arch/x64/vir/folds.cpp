@@ -506,6 +506,25 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
     }
 }
 
+namespace codegen
+{
+/*
+ * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
+ * comparison with 0) would set.  A label or an allocator's move would be the last record.
+ */
+VPRIV bool x64_vir_flags_are_of_and(x64_vir_context *L, int reg, int size)
+{
+    const codegen_context *e = L->context;
+
+    if (!e->x64_context->record_count)
+        return false;
+    const record *last =
+        &e->x64_context->records[e->x64_context->record_count - 1];
+    return (last->opcode == X64_OP_AND || last->opcode == X64_OP_ANDI) &&
+           last->registers[0] == reg && last->size == size;
+}
+} // namespace codegen
+
 VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                                       uint32_t v, uint32_t value, int reg)
 {
@@ -533,9 +552,12 @@ VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                         sizeof(record));
             e->x64_context->record_count--;
         }
-    } else
-        x64_record_emit_three_registers(
-            e, X64_OP_TEST, x64_vir_type_size(L->function->insns[value].type),
-            X64_REGISTER_NONE, reg, reg);
+    } else {
+        int size = x64_vir_type_size(L->function->insns[value].type);
+
+        if (!codegen::x64_vir_flags_are_of_and(L, reg, size))
+            x64_record_emit_three_registers(e, X64_OP_TEST, size,
+                                            X64_REGISTER_NONE, reg, reg);
+    }
     return cc;
 }
