@@ -194,7 +194,7 @@ static void b3hash4(const uint8_t *const in[4], size_t nblocks, uint64_t ctr,
     const uint8x16_t rot8 = vld1q_u8(r8);
     uint32x4_t h[8], m[16], v[16];
     for (int i = 0; i < 8; i++)
-        h[i] = vdupq_n_u32(B3IV[i]);
+        h[i] = vdupq_n_u32(B3IV[static_cast<size_t>(i)]);
     uint32_t lo[4], hi[4];
     for (int i = 0; i < 4; i++) {
         uint64_t c = ctr + (inc ? (uint64_t)i : 0);
@@ -214,7 +214,7 @@ static void b3hash4(const uint8_t *const in[4], size_t nblocks, uint64_t ctr,
         for (int i = 0; i < 8; i++)
             v[i] = h[i];
         for (int i = 0; i < 4; i++)
-            v[8 + i] = vdupq_n_u32(B3IV[i]);
+            v[8 + i] = vdupq_n_u32(B3IV[static_cast<size_t>(i)]);
         v[12] = vlo;
         v[13] = vhi;
         v[14] = vlen;

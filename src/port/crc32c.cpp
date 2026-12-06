@@ -3,7 +3,6 @@
  * SSE4.2 implementation, chosen once at start-up.  arm64 uses ACLE's
  * instructions and needs no file.
  */
-#include <array>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +19,8 @@ namespace port
 
 static uint32_t crc_byte_soft(uint32_t h, uint8_t b)
 {
-    static std::array<const uint32_t, 16> nibble = {
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): compiled by vcc itself without C++ library headers (bench/vcc-host-dispatch.py)
+    static const uint32_t nibble[16] = {
         0x00000000, 0x105ec76f, 0x20bd8ede, 0x30e349b1, 0x417b1dbc, 0x5125dad3,
         0x61c69362, 0x7198540d, 0x82f63b78, 0x92a8fc17, 0xa24bb5a6, 0xb21572c9,
         0xc38d26c4, 0xd3d3e1ab, 0xe330a81a, 0xf36e6f75,
