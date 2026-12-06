@@ -639,12 +639,13 @@ declaration_specifiers_implicit_int_error(cc::Context *c)
 {
     uint32_t i = 0, at = cc::tok(c)->loc;
 
-    while (i < 16 && (cc::token_peek(c, static_cast<int>(i))->kind ==
-                          lex::LEX_TOKEN_STAR ||
-                      cc::token_peek(c, static_cast<int>(i))->kind ==
-                          lex::LEX_TOKEN_LEFT_PAREN ||
-                      cc::token_kind_is_qualifier(cc::token_keyword(
-                          cc::token_peek(c, static_cast<int>(i))))))
+    /* Context::tk holds 4 tokens: peek no further than tk[3] */
+    while (i < 3 && (cc::token_peek(c, static_cast<int>(i))->kind ==
+                         lex::LEX_TOKEN_STAR ||
+                     cc::token_peek(c, static_cast<int>(i))->kind ==
+                         lex::LEX_TOKEN_LEFT_PAREN ||
+                     cc::token_kind_is_qualifier(cc::token_keyword(
+                         cc::token_peek(c, static_cast<int>(i))))))
         i++;
     if (cc::token_peek(c, static_cast<int>(i))->kind ==
             lex::LEX_TOKEN_IDENTIFIER &&
@@ -1042,6 +1043,10 @@ again:
                     cc::report_error(c, loc, "redefinition of '%.*s'",
                                      CC_IDENTIFIER(name));
                     cc::report_note(c, r->loc, "previous definition is here");
+                    /* as clang, the second body defines a tag of its own: parsed
+                     * into the first one, "struct S { struct S s; }" would
+                     * contain itself */
+                    ti = cc::tag_lookup_or_new(c, kind, 0, loc, true, false);
                 }
                 if (kind == cc::AST_TYPE_ENUM) {
                     cc::attribute_merge(&post, &pre);

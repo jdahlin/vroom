@@ -646,9 +646,12 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             if (!c->o->implicit_int) {
                 uint32_t i = 0;
 
+                /* Context::tk holds 4 tokens: peek no further than tk[3] */
                 while (
+                    i < 3 &&
                     cc::token_peek(c, static_cast<int>(i))->kind ==
-                    lex::LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
+                        lex::
+                            LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
                     i++;
                 cc::report_error(
                     c,

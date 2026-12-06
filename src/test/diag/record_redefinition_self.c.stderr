@@ -1,0 +1,7 @@
+record_redefinition_self.c:2:8: error: redefinition of 'S'
+    1 | struct S { int x; };
+      |        - previous definition is here
+    2 | struct S { struct S s; };
+      |        ^
+record_redefinition_self.c:1:8: note: previous definition is here
+1 error generated.

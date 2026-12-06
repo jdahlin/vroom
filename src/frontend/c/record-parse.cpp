@@ -245,6 +245,9 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
                                  cc::tyname(c, t));
                 cc::report_forward_note(c, t);
                 f.invalid = 1;
+                /* a record that contains itself would send initializers
+                 * into infinite brace elision */
+                f.ty = cc::type_basic(cc::AST_TYPE_INT);
             }
             f.invalid |= ds.invalid;
             if (nf >= (1u << 20))

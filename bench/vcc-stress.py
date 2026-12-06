@@ -61,6 +61,12 @@ def cases(d):
     case('block-nest-5000', 'any', {'a.c': 'void f(void) ' + nest('{', '}', 5000, '') + '\n'}, 'a.c')
     # Flat sequences use scalable storage and iterative parsing, not C recursion.
     case('pointer-10k', 'ok', {'a.c': 'int ' + '* ' * 10000 + 'p;\n'}, 'a.c')
+    # the implicit-int diagnostic looks ahead past the stars: no further than the token window
+    case('implicit-int-stars', 'error', {'a.c': 'static ' + '*' * 50 + 'x;\n'}, 'a.c',
+         args=('-std=c99', '-fsyntax-only'), regex='type specifier missing')
+    # a diagnostic spells the type, one frame per level
+    case('pointer-200k-diagnosed', 'error', {'a.c': 'int ' + '*' * 200000 + 'p = 1.5;\n'}, 'a.c',
+         regex='nested too deeply')
     for order in ('forward', 'reverse'):
         values = range(100000) if order == 'forward' else reversed(range(100000))
         labels = ''.join(f'case {i}:' for i in values)

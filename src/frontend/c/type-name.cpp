@@ -66,6 +66,9 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
     const cc::ctype *x = AST_TYPE(c, t);
     SPELLING(b);
 
+    if (port::
+            stack_guard_low()) /* int ******...*x spells one pointer per frame */
+        cc::report_fatal(c, cc::tok(c)->loc, "type nested too deeply");
     if (x->kind == cc::AST_TYPE_ARRAY && c->valist_tag &&
         AST_TYPE(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */

@@ -1,0 +1,7 @@
+field_incomplete_self.c:1:21: error: field has incomplete type 'struct S'
+    1 | struct S { struct S s; int y; };
+      |        -            ^
+      |        |
+      |        forward declaration of 'struct S'
+field_incomplete_self.c:1:8: note: forward declaration of 'struct S'
+1 error generated.
