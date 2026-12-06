@@ -349,7 +349,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                    are flags, the rest is the offset" ... a virtual base's
                    is its vbase offset's place in the virtual table
                    ([abi:vtable-components]), a negative number of bytes */
-                int64_t offset = static_cast<int64_t>(b.details().offset);
+                auto offset = static_cast<int64_t>(b.details().offset);
                 uint64_t bits = 0;
                 if (b.access == Access::public_)
                     bits |= base_public;

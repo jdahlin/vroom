@@ -47,7 +47,7 @@ uint32_t c_lowering::generated_function(const char *base)
 uint32_t c_lowering::local_function(const char *name, size_t length)
 {
     cc::ast_qualified_type f =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
     uint32_t s =
         cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name, length, f,
                                cc::AST_STORAGE_STATIC, 0, 0);
@@ -189,7 +189,7 @@ void c_lowering::static_destruction(entity_index e, owned_array<uint32_t> &out,
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
         registered = destructor_registration(
-            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, 0),
+            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
             cast(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
                  pointer_to(void_type), cc::AST_CAST_INTEGER_TO_POINTER),
@@ -460,7 +460,7 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
     cc::ast_qualified_type ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
     uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
     /* [basic.start.static]/2: a constexpr variable is constant-initialized,
@@ -553,7 +553,7 @@ uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
 uint32_t c_lowering::call_void(uint32_t f)
 {
     cc::ast_qualified_type ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
     cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_USED);
     uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
@@ -574,12 +574,13 @@ size_t c_lowering::thread_entry(entity_index e, token_index at)
     cc::ast_qualified_type t = type(x.type, at);
     cc::ast_qualified_type result = pointer_to(t);
     cc::ast_qualified_type ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
     thread_symbols made;
     made.variable = e;
     made.init = thread_symbol(e, "_ZTH", ft, at);
     made.wrapper = thread_symbol(
-        e, "_ZTW", cc::ast_builder_type_function(c, result, nullptr, 0, 0), at);
+        e, "_ZTW", cc::ast_builder_type_function(c, result, nullptr, 0, false),
+        at);
     if (!s || !made.init || !made.wrapper)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
@@ -623,7 +624,7 @@ uint32_t c_lowering::thread_wrapper(entity_index e, token_index at)
     cc::ast_qualified_type result =
         pointer_to(type(analysis.entity_table[e].type, at));
     cc::ast_qualified_type ft =
-        cc::ast_builder_type_function(c, result, nullptr, 0, 0);
+        cc::ast_builder_type_function(c, result, nullptr, 0, false);
     cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_USED);
     uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);

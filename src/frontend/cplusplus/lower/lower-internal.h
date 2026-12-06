@@ -118,7 +118,7 @@ class c_lowering
         a.resize_zeroed(n);
         /* (a type whose unset value is not all zero bytes) */
         const T unset{};
-        const unsigned char *bytes = static_cast<const unsigned char *>(
+        const auto *bytes = static_cast<const unsigned char *>(
             static_cast<const void *>(&unset));
         for (size_t k = 0; k < sizeof(T); k++)
             if (bytes[k]) {

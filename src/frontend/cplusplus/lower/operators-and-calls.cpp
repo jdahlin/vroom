@@ -173,7 +173,7 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
     while (values_list.size() < c_fields[member])
         values_list.append(0);
     values_list.append(chosen);
-    uint32_t value_count = static_cast<uint32_t>(values_list.size());
+    auto value_count = static_cast<uint32_t>(values_list.size());
     uint32_t initializer =
         make(cc::AST_NODE_INITIALIZER, type(n.type, n.at), 0,
              cc::ast_builder_list(c, values_list.data(), value_count),
@@ -448,7 +448,7 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, cc::ast_qualified_type t,
                     "__builtin_bitreverseg) of a 128-bit integer outside a "
                     "constant expression",
                     n.at);
-    int64_t width = static_cast<int64_t>(bytes * 8);
+    auto width = static_cast<int64_t>(bytes * 8);
     cc::ast_qualified_type integer =
         cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     cc::ast_qualified_type wide =
@@ -679,7 +679,7 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                                      cc::ast_qualified_type t,
                                      const owned_array<uint32_t> &arguments)
 {
-    uint32_t count = static_cast<uint32_t>(arguments.size());
+    auto count = static_cast<uint32_t>(arguments.size());
     switch (lowering) {
     case builtin_lowering::identity:
         return arguments[0];
@@ -1098,8 +1098,8 @@ uint32_t c_lowering::call(const semantic_node &n)
                     cc::ast_builder_symbol_flags_add(
                         c, noop_coro_symbol, cc::AST_SYMBOL_FLAG_DEFINED);
                 }
-                cc::ast_qualified_type fn_t =
-                    cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                cc::ast_qualified_type fn_t = cc::ast_builder_type_function(
+                    c, void_type, nullptr, 0, false);
                 uint32_t fn_ref = c_variable(c, noop_coro_symbol, fn_t);
                 result = cast(address_of(fn_ref, pointer_to(fn_t)), rtype,
                               cc::AST_CAST_POINTER_TO_POINTER);
@@ -1292,7 +1292,7 @@ uint32_t c_lowering::call(const semantic_node &n)
     if (untyped_builtin)
         result = n.type;
     cc::ast_qualified_type t = ast_unqualified_type(type(result, n.at));
-    uint32_t count = static_cast<uint32_t>(arguments.size());
+    auto count = static_cast<uint32_t>(arguments.size());
     uint32_t made = 0;
     if (builtin && lowering != builtin_lowering::node) {
         made = special_builtin(lowering, n, t, arguments);

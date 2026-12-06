@@ -217,8 +217,8 @@ uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
         const semantic_node &x = node(operand);
         if (x.kind != semantic_node::Kind::conversion)
             break;
-        conversion_kind k = static_cast<conversion_kind>(x.op);
-        int64_t by = static_cast<int64_t>(
+        auto k = static_cast<conversion_kind>(x.op);
+        auto by = static_cast<int64_t>(
             analysis.entity_table[x.entity_b()].details().offset);
         if (k == conversion_kind::base_to_derived)
             by = -by;

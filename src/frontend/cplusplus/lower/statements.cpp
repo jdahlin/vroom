@@ -39,7 +39,7 @@ uint32_t c_lowering::empty_label(uint32_t item)
     const semantic_node &n = node(item);
     uint32_t empty = c_statement(c, 0);
     if (n.kind == semantic_node::Kind::case_label) {
-        int64_t lo = static_cast<int64_t>(n.value);
+        auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
@@ -1117,7 +1117,7 @@ uint32_t c_lowering::statement(uint32_t index)
         return block(items);
     }
     case semantic_node::Kind::case_label: {
-        int64_t lo = static_cast<int64_t>(n.value);
+        auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
@@ -1135,7 +1135,7 @@ uint32_t c_lowering::statement(uint32_t index)
            destroyed, last constructed first; those the label has in scope
            are the first ones live (a jump into an object's scope past its
            declaration is ill-formed, [stmt.dcl]/3) */
-        uint32_t identifier = static_cast<uint32_t>(n.value);
+        auto identifier = static_cast<uint32_t>(n.value);
         uint32_t jump = cc::ast_builder_node(c, cc::AST_NODE_GOTO, void_type,
                                              label(identifier), 0, 0, 0, 0);
         if (!leaving_objects())

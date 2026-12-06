@@ -345,7 +345,7 @@ uint32_t c_lowering::source_location(const semantic_node &n)
         function = call_site_function;
     }
     source_position p = tokens.position(at);
-    source_location_builtin which = static_cast<source_location_builtin>(n.op);
+    auto which = static_cast<source_location_builtin>(n.op);
     cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     if (which == source_location_builtin::line)
         return cc::ast_builder_integer(c, t, p.line);

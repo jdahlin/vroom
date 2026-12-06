@@ -644,9 +644,8 @@ statements_of(const semantic_analysis &analysis, const uint32_t &single)
     const semantic_node &group = analysis.semantics[single];
     if (group.kind == semantic_node::Kind::block ||
         group.kind == semantic_node::Kind::declarations)
-        return checked_span<const uint32_t>(
-            analysis.semantics.items(group.first).data(), group.count);
-    return checked_span<const uint32_t>(&single, 1);
+        return {analysis.semantics.items(group.first).data(), group.count};
+    return {&single, 1};
 }
 
 /* [except.ctor]/3: "If the initialization or destruction of an object other than by delegating constructor

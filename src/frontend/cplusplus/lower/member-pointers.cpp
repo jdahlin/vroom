@@ -225,7 +225,7 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
     if (static_cast<conversion_kind>(n.op) ==
         conversion_kind::null_member_pointer)
         return null_member_pointer(n.type, n.at);
-    int64_t offset = static_cast<int64_t>(n.value);
+    auto offset = static_cast<int64_t>(n.value);
     if (static_cast<conversion_kind>(n.op) ==
         conversion_kind::member_pointer_to_base)
         offset = -offset;

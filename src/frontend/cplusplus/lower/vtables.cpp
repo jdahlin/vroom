@@ -427,7 +427,7 @@ uint32_t c_lowering::table_length(const table_spec &t) const
 void c_lowering::define_array(uint32_t s, cc::ast_qualified_type array,
                               const owned_array<uint32_t> &runs)
 {
-    uint32_t count = static_cast<uint32_t>(runs.size());
+    auto count = static_cast<uint32_t>(runs.size());
     cc::ast_builder_symbol_body(
         c, s,
         make(cc::AST_NODE_INITIALIZER, array, 0,
@@ -485,7 +485,7 @@ void c_lowering::vtt_tables(vtt_layout &out, entity_index b, uint64_t at,
         sub.index = static_cast<uint32_t>(out.entries.size());
         out.subs.append(sub);
     }
-    uint32_t table = static_cast<uint32_t>(out.tables.size());
+    auto table = static_cast<uint32_t>(out.tables.size());
     table_spec spec;
     spec.k = b;
     spec.layout = out.k;
@@ -661,7 +661,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                 /* [abi:pure-virtual]: a deleted virtual function's slot
                    points at __cxa_deleted_virtual, as for a destructor
                    defined as deleted ([class.dtor]/6) */
-                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0,
+                                                   false);
                 if (!deleted_virtual) {
                     deleted_virtual = cc::ast_builder_symbol(
                         c, cc::AST_SYMBOL_FUNCTION, "__cxa_deleted_virtual", 21,
@@ -671,7 +672,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                 }
                 target = deleted_virtual;
             } else if (analysis.entity_table[f].pure && !destructor) {
-                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0,
+                                                   false);
                 if (!pure_virtual) {
                     pure_virtual = cc::ast_builder_symbol(
                         c, cc::AST_SYMBOL_FUNCTION, "__cxa_pure_virtual", 18,

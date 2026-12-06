@@ -459,7 +459,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
        list (clang's vbases()): by offset here */
     owned_array<uint32_t> placed;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        uint32_t at_index = static_cast<uint32_t>(placed.size());
+        auto at_index = static_cast<uint32_t>(placed.size());
         uint64_t offset =
             analysis
                 .entity_table[analysis.class_virtual_bases
@@ -561,7 +561,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         if (cc::ast_builder_type_record_bit_offset(c, made, f) != bit_off)
             cc::ast_builder_type_record_set_offset(c, made, f, bit_off);
     }
-    uint32_t whole_alignment = static_cast<uint32_t>(x.details().alignment);
+    auto whole_alignment = static_cast<uint32_t>(x.details().alignment);
     if (data_only)
         whole_alignment = 1;
     if (cc::ast_builder_type_size(c, made) != whole)

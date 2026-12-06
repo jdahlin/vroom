@@ -588,7 +588,7 @@ uint32_t c_lowering::static_array(uint32_t n)
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
         uint32_t registered = destructor_registration(
-            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, 0),
+            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
             cast(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
                  pointer_to(void_type), cc::AST_CAST_INTEGER_TO_POINTER),
@@ -1202,7 +1202,7 @@ uint32_t c_lowering::initializer_list(const semantic_node &n)
                                 n.at);
             }
         }
-        uint32_t value_count = static_cast<uint32_t>(values.size());
+        auto value_count = static_cast<uint32_t>(values.size());
         /* a union's: the value of field a (C's aux 2), the first */
         uint16_t aux = 0;
         if (analysis.entity_table[record(n.type).entity].union_)

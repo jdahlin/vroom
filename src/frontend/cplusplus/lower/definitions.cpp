@@ -217,7 +217,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     cc::ast_builder_node_location(c, block_node,
                                   tokens.location(node(body.a).at));
     struct cc::node &b = cc::ast_builder_ast(c)->nodes[block_node];
-    uint32_t count = static_cast<uint32_t>(parameters.size());
+    auto count = static_cast<uint32_t>(parameters.size());
     b.a = cc::ast_builder_list(c, parameters.data(), count);
     b.aux = static_cast<uint16_t>(count);
     cc::ast_builder_symbol_body(c, s, block_node);

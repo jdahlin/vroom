@@ -821,7 +821,7 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
         all.append(vtt_argument);
     for (uint32_t argument : arguments)
         all.append(argument);
-    uint32_t n = static_cast<uint32_t>(all.size());
+    auto n = static_cast<uint32_t>(all.size());
     uint32_t made = make(cc::AST_NODE_CALL, void_type, callee,
                          cc::ast_builder_list(c, all.data(), n), n, 0, 0);
     psabi_constructor_call(at, made);

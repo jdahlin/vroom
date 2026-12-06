@@ -144,7 +144,7 @@ void c_lowering::gather_enumerators()
         return;
     enumerators_gathered = true;
     /* (backwards, so that each chain is in order) */
-    for (uint32_t i = static_cast<uint32_t>(analysis.entity_table.size());
+    for (auto i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
         const entity &y = analysis.entity_table[entity_index(i)];
         if (y.kind != entity::Kind::enumerator ||
