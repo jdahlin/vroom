@@ -236,10 +236,11 @@ void semantic_analysis::set_typedef_alignment(entity_index declared,
         return;
     entity &named = entity_table[declared];
     if (named.kind == entity::Kind::typedef_name)
-        named.set(&entity_details::alignment, alignment);
+        entity_table.set(named, &entity_details::alignment, alignment);
     else if (named.kind == entity::Kind::class_type ||
              named.kind == entity::Kind::enumeration)
-        named.set(&entity_details::self_typedef_alignment, alignment);
+        entity_table.set(named, &entity_details::self_typedef_alignment,
+                         alignment);
 }
 
 entity_index semantic_analysis::make_typedef_name(entity_index scope,
@@ -281,7 +282,8 @@ void semantic_analysis::lower_unnamed_class_alignment(qualified_type type,
     if (named.name || named.details().linkage_name || !named.defined ||
         asked >= named.details().alignment)
         return;
-    named.set(&entity_details::alignment, static_cast<uint32_t>(asked));
+    entity_table.set(named, &entity_details::alignment,
+                     static_cast<uint32_t>(asked));
 }
 
 /*
@@ -594,8 +596,8 @@ analysis_result semantic_analysis::defer_unsupported_body(SyntaxRef n,
     if (!in_system_header(n.first_token()))
         return r;
     body_failures.append(unsupported[before]);
-    entity_table[f].set(&entity_details::unsupported_body,
-                        static_cast<uint32_t>(body_failures.size()));
+    entity_table.set(entity_table[f], &entity_details::unsupported_body,
+                     static_cast<uint32_t>(body_failures.size()));
     entity_table[f].defined = false;
     unsupported.resize(before);
     return analysis_result::well_formed;
@@ -1805,10 +1807,10 @@ analysis_result semantic_analysis::declare_with_initializer(
         if (r == analysis_result::well_formed && m.operator_function &&
             kind == entity::Kind::function) {
             entity_table[declared_entity].operator_function = true;
-            entity_table[declared_entity].set(&entity_details::implemented,
-                                              m.implemented);
-            entity_table[declared_entity].set(&entity_details::allocation,
-                                              m.allocation);
+            entity_table.set(entity_table[declared_entity],
+                             &entity_details::implemented, m.implemented);
+            entity_table.set(entity_table[declared_entity],
+                             &entity_details::allocation, m.allocation);
             r = operator_function_declaration(declaration, declared_entity);
         }
         if (r == analysis_result::well_formed && m.literal_operator)
@@ -1876,7 +1878,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "init_priority applies only to file-scope "
                               "definitions of objects of class type",
                               "ext.gnu");
-        x.set(&entity_details::gnu_priority, gnu_priority);
+        entity_table.set(x, &entity_details::gnu_priority, gnu_priority);
     }
     if (r == analysis_result::well_formed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
@@ -1918,22 +1920,23 @@ analysis_result semantic_analysis::declare_with_initializer(
                 return not_supported_because(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
-            x.set(&entity_details::gnu_cleanup, cleanup_function);
+            entity_table.set(x, &entity_details::gnu_cleanup, cleanup_function);
         }
         x.gnu_flags |= gnu_flags;
         uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
         if (enable_if)
-            x.set(&entity_details::enable_if, enable_if);
+            entity_table.set(x, &entity_details::enable_if, enable_if);
         if (gnu_flags & (GnuFlag::constructor | GnuFlag::destructor))
-            x.set(&entity_details::gnu_priority, gnu_priority);
+            entity_table.set(x, &entity_details::gnu_priority, gnu_priority);
         if (section)
-            x.set(&entity_details::section, section);
+            entity_table.set(x, &entity_details::section, section);
         if (abi_tag)
             x.abi_tag = abi_tag;
         if (aligned > x.details().alignment)
-            x.set(&entity_details::alignment, static_cast<uint32_t>(aligned));
+            entity_table.set(x, &entity_details::alignment,
+                             static_cast<uint32_t>(aligned));
         if (object_alignment > x.details().alignment)
-            x.set(&entity_details::alignment, object_alignment);
+            entity_table.set(x, &entity_details::alignment, object_alignment);
         if (gnu_flags.has(GnuFlag::diagnose_if))
             diagnose_if_declared(declaration, declared_entity);
     }
@@ -2004,7 +2007,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a redeclaration with a different asm label");
-        x.set(&entity_details::asm_label, m.asm_label);
+        entity_table.set(x, &entity_details::asm_label, m.asm_label);
     }
     /* [dcl.array]/8: the bound of an earlier declaration (declare took it)
        is the one the initializer fills */
@@ -2493,8 +2496,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                     type::Kind::lvalue_reference &&
                 type_table[r2.type.unqualified()].kind !=
                     type::Kind::rvalue_reference)
-                entity_table[declared_entity].set(
-                    &entity_details::constant_referent, referent);
+                entity_table.set(entity_table[declared_entity],
+                                 &entity_details::constant_referent, referent);
         }
     }
     return analysis_result::well_formed;

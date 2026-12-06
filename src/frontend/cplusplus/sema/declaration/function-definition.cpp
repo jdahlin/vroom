@@ -215,8 +215,8 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
     if (!features.size())
         return;
     common::buffer_append(features.get(), "", 1);
-    entity_table[f].set(&entity_details::target_features,
-                        static_cast<uint32_t>(target_strings.size() + 1));
+    entity_table.set(entity_table[f], &entity_details::target_features,
+                     static_cast<uint32_t>(target_strings.size() + 1));
     common::buffer_append(target_strings.get(), features.data(),
                           features.size());
 }
@@ -265,8 +265,8 @@ analysis_result semantic_analysis::analyse_function_body(
     }
     if (result == analysis_result::unsupported && unsupported.size() > before &&
         f && !entity_table[f].details().held_because)
-        entity_table[f].set(&entity_details::held_because,
-                            unsupported[before].subclause);
+        entity_table.set(entity_table[f], &entity_details::held_because,
+                         unsupported[before].subclause);
     return result;
 }
 

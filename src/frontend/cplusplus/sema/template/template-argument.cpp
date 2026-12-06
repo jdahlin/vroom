@@ -459,7 +459,8 @@ entity_index semantic_analysis::dependent_value_entity(SyntaxElement written)
                 return o;
     }
     if (of_value)
-        entity_table[e].set(&entity_details::expression, structure);
+        entity_table.set(entity_table[e], &entity_details::expression,
+                         structure);
     entity_table[e].name = structure;
     if (!d)
         expression_nodes[structure].dependent_value = e;

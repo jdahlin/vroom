@@ -924,10 +924,6 @@ struct entity_details {
 /* the defaults: what an entity without details reads */
 inline constexpr entity_details no_entity_details{};
 
-/* where the thread's translation unit makes details (entities) */
-inline thread_local stable_array<entity_details> *entity_details_table =
-    nullptr;
-
 /* T, as a parameter's type that does not take part in deducing T */
 template <typename T> struct member_value {
     using type = T;
@@ -956,10 +952,12 @@ class entity_details_pointer
             return *details;
         return no_entity_details;
     }
-    entity_details &write()
+    /* the details to write: a copy of the shared ones, made in table (the
+       entities that own this pointer's record) */
+    entity_details &write(stable_array<entity_details> &table)
     {
         if (!details || details->shared) {
-            entity_details &made = entity_details_table->append(read());
+            entity_details &made = table.append(read());
             made.shared = false;
             details = &made;
         }
@@ -1122,19 +1120,6 @@ struct entity {
         if (no_bytes)
             return 0;
         return details().size;
-    }
-    entity_details &edit()
-    {
-        return rest.write();
-    }
-    /* edit().member = value, which makes no details (and no copy of shared
-       ones) where the member already has the value, a default for most */
-    template <typename T>
-    void set(T entity_details::*member,
-             const typename member_value<T>::type &assigned)
-    {
-        if (!(details().*member == assigned))
-            edit().*member = assigned;
     }
     /*
      * The flags, one bit each and together: a translation unit has more than a
@@ -1483,7 +1468,6 @@ class entities
 {
   public:
     entities();
-    ~entities();
     entities(const entities &) = delete;
     entities &operator=(const entities &) = delete;
 
@@ -1533,10 +1517,24 @@ class entities
         return records.size();
     }
 
+    /* e's details for writing (entities::set when only one member changes) */
+    entity_details &edit(entity &e)
+    {
+        return e.rest.write(detail_records);
+    }
+    /* e.*member = value, which makes no details (and no copy of shared
+       ones) where the member already has the value, a default for most */
+    template <typename T>
+    void set(entity &e, T entity_details::*member,
+             const typename member_value<T>::type &assigned)
+    {
+        if (!(e.details().*member == assigned))
+            edit(e).*member = assigned;
+    }
+
   private:
     /* made before records, which refer into it */
     stable_array<entity_details> detail_records;
-    stable_array<entity_details> *outer_details = nullptr;
     stable_array<entity, entity_index> records;
     stable_array<entity_declaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an

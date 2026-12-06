@@ -907,7 +907,8 @@ analysis_result semantic_analysis::deduce_return(
     function_state.returns = deduced;
     entity_index f = function_state.function;
     if (!entity_table[f].details().declared_returns.unqualified())
-        entity_table[f].set(&entity_details::declared_returns, declared);
+        entity_table.set(entity_table[f], &entity_details::declared_returns,
+                         declared);
     entity_table[f].type = function_returning(entity_table[f].type, deduced);
     for (declared_name &d : this->declared_names)
         if (d.entity == f)

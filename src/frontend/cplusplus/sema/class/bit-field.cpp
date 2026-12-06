@@ -146,12 +146,13 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     entity_index e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
-        entity_table[e].set(&entity_details::hidden_type, hides);
+        entity_table.set(entity_table[e], &entity_details::hidden_type, hides);
     entity_table[e].mutable_member = s.mutable_;
-    entity_table[e].set(&entity_details::bit_width,
-                        static_cast<uint16_t>(width));
+    entity_table.set(entity_table[e], &entity_details::bit_width,
+                     static_cast<uint16_t>(width));
     if (default_init)
-        entity_table[e].set(&entity_details::default_initializer, default_init);
+        entity_table.set(entity_table[e], &entity_details::default_initializer,
+                         default_init);
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;
     entity_table.add_declaration(e, declaration);

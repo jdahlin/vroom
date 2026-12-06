@@ -196,7 +196,7 @@ void semantic_analysis::enable_if_declared(SyntaxRef declaration,
         enable_ifs_by_call.append(d);
     }
     if (chain && analysed && !entity_table[e].details().enable_if)
-        entity_table[e].set(&entity_details::enable_if, chain);
+        entity_table.set(entity_table[e], &entity_details::enable_if, chain);
     pending_enable_ifs.clear();
     for (const diagnose_if_condition &d : kept)
         pending_enable_ifs.append(d);

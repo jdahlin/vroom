@@ -560,7 +560,8 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         each.member = make_data_member(l.closure, 0, member);
         if (pack)
             each.pack_name = tokens.identifier(name);
-        entity_table[v].set(&entity_details::capture_member, each.member);
+        entity_table.set(entity_table[v], &entity_details::capture_member,
+                         each.member);
         lambda_captures.append(each);
     }
     /* (an empty pack has no member: its name is bound all the same) */

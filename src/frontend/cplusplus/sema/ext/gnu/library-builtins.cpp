@@ -442,7 +442,8 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
             e = declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
                                 variadic, GnuFlag::library_function, true);
-            entity_table[e].set(&entity_details::gnu_builtin_row, row);
+            entity_table.set(entity_table[e], &entity_details::gnu_builtin_row,
+                             row);
             return e;
         }
         if (known && types_of.size()) {
@@ -456,7 +457,7 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
     }
     if (form == builtin_form::unsupported)
         row = gnu_builtin_unsupported_row;
-    entity_table[e].set(&entity_details::gnu_builtin_row, row);
+    entity_table.set(entity_table[e], &entity_details::gnu_builtin_row, row);
     return e;
 }
 
@@ -507,8 +508,8 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
         entity_index e =
             declare_builtin(name, name, builtin_scalar(fundamental_type::void_),
                             {}, true, GnuFlag::compiler_builtin);
-        entity_table[e].set(&entity_details::gnu_builtin_row,
-                            gnu_builtin_unsupported_row);
+        entity_table.set(entity_table[e], &entity_details::gnu_builtin_row,
+                         gnu_builtin_unsupported_row);
         return e;
     }
     GnuFlags flags = GnuFlag::library_function;
@@ -534,7 +535,8 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
                                      {types_of.data() + 1, types_of.size() - 1},
                                      variadic, flags, true);
     if (has_row)
-        entity_table[e].set(&entity_details::gnu_builtin_row, row);
+        entity_table.set(entity_table[e], &entity_details::gnu_builtin_row,
+                         row);
     return e;
 }
 

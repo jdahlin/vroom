@@ -14,7 +14,8 @@ void Enum::publish(const EnumProperties &replacement) const
 {
     uint32_t next = static_cast<uint32_t>(analysis->enum_records.size()) + 1;
     analysis->enum_records.append(replacement);
-    analysis->entity_table[id.index()].set(&entity_details::properties, next);
+    analysis->entity_table.set(analysis->entity_table[id.index()],
+                               &entity_details::properties, next);
 }
 
 void Enum::declare(bool scoped, bool is_fixed, fundamental_type fixed) const
@@ -191,7 +192,7 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
     y.defined = true;
     y.access = access();
     if (hidden_by_enumerator)
-        y.set(&entity_details::hidden_type, hidden_by_enumerator);
+        entities.set(y, &entity_details::hidden_type, hidden_by_enumerator);
     entities.add_declaration(made, analysis->current_declaration);
     /* [basic.scope.pdecl]/5: "The point of declaration for an enumerator is
        immediately after its enumerator-definition."  [expr.prim.id.qual]/4:
@@ -383,7 +384,7 @@ sema::Enum semantic_analysis::make_enumeration(uint32_t name,
         type_table.of_entity(type::Kind::enumeration, e), cv_none);
     entity_table.add_declaration(e, current_declaration);
     if (hider)
-        entity_table[hider].set(&entity_details::hidden_type, e);
+        entity_table.set(entity_table[hider], &entity_details::hidden_type, e);
     else if (name)
         entity_table.bind(scope, name, e);
     return as_enumeration(e).value();

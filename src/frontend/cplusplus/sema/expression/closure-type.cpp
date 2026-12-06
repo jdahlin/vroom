@@ -159,10 +159,11 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
             instantiation_ref::at(instantiations.size() - 1);
     }
     if (entity_index existing = entity_table.find(c, conversion_name)) {
-        entity_table[conversion].set(
-            &entity_details::next_overload,
-            entity_table[existing].details().next_overload);
-        entity_table[existing].set(&entity_details::next_overload, conversion);
+        entity_table.set(entity_table[conversion],
+                         &entity_details::next_overload,
+                         entity_table[existing].details().next_overload);
+        entity_table.set(entity_table[existing], &entity_details::next_overload,
+                         conversion);
     } else {
         entity_table.bind(c, conversion_name, conversion);
     }

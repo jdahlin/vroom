@@ -387,7 +387,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 }
                 if (match) {
                     entity_table[match].member_body_deferred = false;
-                    entity_table[match].set(
+                    entity_table.set(
+                        entity_table[match],
                         &entity_details::explicitly_instantiated,
                         entity_details::InstantiationKind::specialization);
                     /* the template's body, analysed with the class (a
@@ -395,8 +396,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                        not this function's: its failure goes too
                        (ASTMatchers' ValueEqualsMatcher<FloatingLiteral,
                        double>::matchesNode) */
-                    entity_table[match].set(&entity_details::unsupported_body,
-                                            0u);
+                    entity_table.set(entity_table[match],
+                                     &entity_details::unsupported_body, 0u);
                     /* [ext:gnu_attributes] [impl.clang]: its visibility
                        attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
                        template<> R C<T>::f()) is the symbol's */
@@ -517,7 +518,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                             entity_table[v].type.cv());
                     /* (not the template's weak, inline copy) */
                     entity_table[v].inline_ = false;
-                    entity_table[v].set(
+                    entity_table.set(
+                        entity_table[v],
                         &entity_details::explicitly_instantiated,
                         entity_details::InstantiationKind::specialization);
                 }
@@ -1739,8 +1741,9 @@ analysis_result semantic_analysis::named_specialization(
         if (extern_) {
             instantiations[instantiation_ref::from_number(prior)].pending =
                 false;
-            entity_table[e].set(&entity_details::explicitly_instantiated,
-                                entity_details::InstantiationKind::declaration);
+            entity_table.set(entity_table[e],
+                             &entity_details::explicitly_instantiated,
+                             entity_details::InstantiationKind::declaration);
             entity_table.add_declaration(e, declaration);
             index = prior - 1;
             return analysis_result::well_formed;
@@ -2280,11 +2283,13 @@ void semantic_analysis::mark_explicit_instantiation(entity_index e,
         entity_details::InstantiationKind::specialization)
         return;
     if (extern_)
-        entity_table[e].set(&entity_details::explicitly_instantiated,
-                            entity_details::InstantiationKind::declaration);
+        entity_table.set(entity_table[e],
+                         &entity_details::explicitly_instantiated,
+                         entity_details::InstantiationKind::declaration);
     else
-        entity_table[e].set(&entity_details::explicitly_instantiated,
-                            entity_details::InstantiationKind::definition);
+        entity_table.set(entity_table[e],
+                         &entity_details::explicitly_instantiated,
+                         entity_details::InstantiationKind::definition);
 }
 
 entity_index

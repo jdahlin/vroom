@@ -292,7 +292,7 @@ entity_index semantic_analysis::typeid_object(qualified_type type,
     entity_index e = entity_table.make(entity::Kind::variable, 0, 0);
     entity_table[e].type =
         qualified_type::make(entity_table[info].type.unqualified(), cv_const);
-    entity_table[e].set(&entity_details::typeinfo_of, named);
+    entity_table.set(entity_table[e], &entity_details::typeinfo_of, named);
     entity_table[e].linkage_of_name = entity::Linkage::external;
     typeid_objects.append(e);
     return e;
@@ -3781,8 +3781,9 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
            function named by its node, expression_node) */
         if (!instantiation_depth &&
             !entity_table[called].details().member_needed_by)
-            entity_table[called].set(&entity_details::member_needed_by,
-                                     current_declaration);
+            entity_table.set(entity_table[called],
+                             &entity_details::member_needed_by,
+                             current_declaration);
         mark_needed(called);
     }
     if (member) {

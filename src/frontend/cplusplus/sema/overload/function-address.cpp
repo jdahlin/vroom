@@ -811,8 +811,9 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     if (!unevaluated && entity_table[chosen].kind == entity::Kind::function) {
         if (!instantiation_depth &&
             !entity_table[chosen].details().member_needed_by)
-            entity_table[chosen].set(&entity_details::member_needed_by,
-                                     current_declaration);
+            entity_table.set(entity_table[chosen],
+                             &entity_details::member_needed_by,
+                             current_declaration);
         mark_needed(chosen);
     }
     /* the name is analysed as the function chosen (id_expression) */

@@ -626,8 +626,8 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         semantics[value.node].kind == semantic_node::Kind::zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
-        entity_table[e].set(&entity_details::initializer_throws,
-                            entity_details::InitializerException::cannot_throw);
+        entity_table.set(entity_table[e], &entity_details::initializer_throws,
+                         entity_details::InitializerException::cannot_throw);
         statement = subobject_store(object, type, at, value.node, true);
         return analysis_result::well_formed;
     }
@@ -658,12 +658,12 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     size_t unsupported_before = unsupported.size();
     if (potentially_throwing(init, value.node, throwing) ==
         analysis_result::well_formed) {
-        entity_table[e].set(&entity_details::initializer_throws,
-                            entity_details::InitializerException::cannot_throw);
+        entity_table.set(entity_table[e], &entity_details::initializer_throws,
+                         entity_details::InitializerException::cannot_throw);
         if (throwing)
-            entity_table[e].set(
-                &entity_details::initializer_throws,
-                entity_details::InitializerException::may_throw);
+            entity_table.set(entity_table[e],
+                             &entity_details::initializer_throws,
+                             entity_details::InitializerException::may_throw);
     }
     unsupported.resize(unsupported_before);
     if (constructed && !aggregate_value_stored(record.entity, value.node)) {
@@ -1096,7 +1096,8 @@ analysis_result semantic_analysis::special_member_declarator(
     x.type = type;
     x.trailing_requires = trailing_requires;
     if (requires_clause)
-        x.set(&entity_details::trailing_constraint, requires_clause);
+        entity_table.set(x, &entity_details::trailing_constraint,
+                         requires_clause);
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     /* [class.mem]/6: a noexcept-specifier analysed at the class's closing
        } (member_noexcept_specifiers), as a member function's (abseil's
@@ -1120,7 +1121,7 @@ analysis_result semantic_analysis::special_member_declarator(
     /* (a condition evaluated per call has no mangled form kept, so the
        constructor's symbol is refused: all of them or none) */
     if (m.enable_if && !enable_ifs_deferred)
-        x.set(&entity_details::enable_if, m.enable_if);
+        entity_table.set(x, &entity_details::enable_if, m.enable_if);
     x.abi_tag = m.abi_tag;
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;
@@ -1141,14 +1142,15 @@ analysis_result semantic_analysis::special_member_declarator(
     diagnose_if_declared(declaration, e);
     enable_if_declared(declaration, e);
     if (kind == entity::SpecialMember::destructor) {
-        entity_table[c].set(&entity_details::destructor, e);
+        entity_table.set(entity_table[c], &entity_details::destructor, e);
     } else if (!entity_table[c].details().first_constructor) {
-        entity_table[c].set(&entity_details::first_constructor, e);
+        entity_table.set(entity_table[c], &entity_details::first_constructor,
+                         e);
     } else {
         entity_index k = entity_table[c].details().first_constructor;
         while (entity_table[k].details().next_constructor)
             k = entity_table[k].details().next_constructor;
-        entity_table[k].set(&entity_details::next_constructor, e);
+        entity_table.set(entity_table[k], &entity_details::next_constructor, e);
     }
     last_declared = e;
     if (kind == entity::SpecialMember::destructor) {
@@ -1301,8 +1303,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     "copy constructor");
         x.defaulted_copy_constructor = true;
         if (access > x.details().defaulted_constructor_access)
-            entity_table[c].set(&entity_details::defaulted_constructor_access,
-                                access);
+            entity_table.set(entity_table[c],
+                             &entity_details::defaulted_constructor_access,
+                             access);
         return analysis_result::well_formed;
     }
     /* [class.copy.ctor]/3: X(X&&) = default, the move constructor as
@@ -1316,8 +1319,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                                          "class that already declares one");
         x.defaulted_move_constructor = true;
         if (access > x.details().defaulted_constructor_access)
-            entity_table[c].set(&entity_details::defaulted_constructor_access,
-                                access);
+            entity_table.set(entity_table[c],
+                             &entity_details::defaulted_constructor_access,
+                             access);
         return analysis_result::well_formed;
     }
     /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
@@ -1477,10 +1481,12 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
-        entity_table[c].set(&entity_details::defaulted_move_access, access);
+        entity_table.set(entity_table[c],
+                         &entity_details::defaulted_move_access, access);
     } else {
         entity_table[c].defaulted_copy_assignment = true;
-        entity_table[c].set(&entity_details::defaulted_copy_access, access);
+        entity_table.set(entity_table[c],
+                         &entity_details::defaulted_copy_access, access);
     }
     return analysis_result::well_formed;
 }
@@ -3869,7 +3875,8 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             entity_index to = entity_table[c].details().constructor_templates;
             if (!to) {
                 to = make_held_name(entity_table[c].name, c);
-                entity_table[c].set(&entity_details::constructor_templates, to);
+                entity_table.set(entity_table[c],
+                                 &entity_details::constructor_templates, to);
             }
             for (size_t i = 0, m = function_templates.size(); i < m; i++)
                 if (function_templates.at_index(i).name == from &&
@@ -3960,7 +3967,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             f.inline_ = true;
             f.defined = true;
             f.implicit = true;
-            f.set(&entity_details::inherited_constructor, k);
+            entity_table.set(f, &entity_details::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted ||
@@ -3969,10 +3976,10 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
             f.unknown_defaults = entity_table[k].unknown_defaults;
-            f.set(&entity_details::first_default,
-                  entity_table[k].details().first_default);
-            f.set(&entity_details::default_arguments,
-                  entity_table[k].details().default_arguments);
+            entity_table.set(f, &entity_details::first_default,
+                             entity_table[k].details().first_default);
+            entity_table.set(f, &entity_details::default_arguments,
+                             entity_table[k].details().default_arguments);
             /* (a nested class's base may be a member class whose
                defaults wait for the enclosing class's end) */
             if (!is_namespace(entity_table[c].enclosing)) {
@@ -3983,12 +3990,14 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             }
             entity_index last = entity_table[c].details().first_constructor;
             if (!last) {
-                entity_table[c].set(&entity_details::first_constructor, e);
+                entity_table.set(entity_table[c],
+                                 &entity_details::first_constructor, e);
                 continue;
             }
             while (entity_table[last].details().next_constructor)
                 last = entity_table[last].details().next_constructor;
-            entity_table[last].set(&entity_details::next_constructor, e);
+            entity_table.set(entity_table[last],
+                             &entity_details::next_constructor, e);
         }
     }
     return analysis_result::well_formed;
@@ -4064,15 +4073,17 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
     f.defined = true;
     f.implicit = true;
     f.constexpr_ = from.constexpr_;
-    f.set(&entity_details::inherited_constructor, inner);
+    entity_table.set(f, &entity_details::inherited_constructor, inner);
     /* ([abi:mangling]: its name has the specialization's arguments) */
     f.instantiation = from.instantiation;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     f.explicit_ = from.explicit_;
     f.deleted = from.deleted;
     f.access = from.access;
-    f.set(&entity_details::first_default, from.details().first_default);
-    f.set(&entity_details::default_arguments, from.details().default_arguments);
+    entity_table.set(f, &entity_details::first_default,
+                     from.details().first_default);
+    entity_table.set(f, &entity_details::default_arguments,
+                     from.details().default_arguments);
     inherited_specializations.append(
         {.c = c, .inner = inner, .constructor = e});
     chosen = e;
@@ -4247,17 +4258,18 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
     f.explicit_ = kind == ImplicitMember::default_constructor &&
                   entity_table[c].explicit_default_constructor;
     if (destructor) {
-        entity_table[c].set(&entity_details::destructor, e);
+        entity_table.set(entity_table[c], &entity_details::destructor, e);
         return;
     }
     if (!entity_table[c].details().first_constructor) {
-        entity_table[c].set(&entity_details::first_constructor, e);
+        entity_table.set(entity_table[c], &entity_details::first_constructor,
+                         e);
         return;
     }
     entity_index k = entity_table[c].details().first_constructor;
     while (entity_table[k].details().next_constructor)
         k = entity_table[k].details().next_constructor;
-    entity_table[k].set(&entity_details::next_constructor, e);
+    entity_table.set(entity_table[k], &entity_details::next_constructor, e);
 }
 
 /*
@@ -4760,8 +4772,8 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                                     "except.ctor"));
         entity_index dtor = entity_table[owner].details().destructor;
         if (dtor && !instantiation_depth) {
-            entity_table[dtor].set(&entity_details::member_needed_by,
-                                   definition);
+            entity_table.set(entity_table[dtor],
+                             &entity_details::member_needed_by, definition);
             mark_needed(dtor);
         }
     }
@@ -4800,8 +4812,8 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             entity_index dtor = entity_table[sub].details().destructor;
             if (!dtor || instantiation_depth)
                 continue;
-            entity_table[dtor].set(&entity_details::member_needed_by,
-                                   definition);
+            entity_table.set(entity_table[dtor],
+                             &entity_details::member_needed_by, definition);
             mark_needed(dtor);
         }
     }
@@ -4975,8 +4987,10 @@ analysis_result semantic_analysis::added_special_defaults(SyntaxRef n,
         (!was_copy && copy_or_move_constructor(c, k))) {
         /* (the constructor stays what the class declared: [impl.clang]
            its copies are the implicit copy constructor's) */
-        entity_table[k].set(&entity_details::first_default, first_before);
-        entity_table[k].set(&entity_details::default_arguments, count_before);
+        entity_table.set(entity_table[k], &entity_details::first_default,
+                         first_before);
+        entity_table.set(entity_table[k], &entity_details::default_arguments,
+                         count_before);
         return ill_formed(n,
                           "a default argument added outside the class shall "
                           "not make a default, copy or move constructor",

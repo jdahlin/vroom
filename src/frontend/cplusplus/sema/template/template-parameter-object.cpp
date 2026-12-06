@@ -262,7 +262,7 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
     if (type_without_external_linkage(type, true, true) ||
         names_internal_object(node))
         x.linkage_of_name = entity::Linkage::internal;
-    x.edit().template_parameter_object = true;
+    entity_table.edit(x).template_parameter_object = true;
     parameter_objects.append(e);
     return e;
 }

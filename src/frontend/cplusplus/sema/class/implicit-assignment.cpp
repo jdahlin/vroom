@@ -672,7 +672,8 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
     f.type = type;
     f.nonstatic_member = true;
     f.operator_function = true;
-    f.set(&entity_details::implemented, preprocessing_op_or_punc::EQUAL);
+    entity_table.set(f, &entity_details::implemented,
+                     preprocessing_op_or_punc::EQUAL);
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
@@ -693,12 +694,13 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
         /* [temp.mem]/2: member function templates of the name are
            overloaded with it: it heads the name's chain and keeps their
            held name (as a declared one does, class-specifier.cpp) */
-        entity_table[e].set(&entity_details::member_templates, head);
+        entity_table.set(entity_table[e], &entity_details::member_templates,
+                         head);
         entity_table.bind(c, name, e);
         return;
     }
     if (!head || entity_table[head].enclosing != c) {
-        entity_table[e].set(&entity_details::next_overload, head);
+        entity_table.set(entity_table[e], &entity_details::next_overload, head);
         entity_table.bind(c, name, e);
         return;
     }
@@ -708,9 +710,9 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
            entity_table[entity_table[last].details().next_overload].enclosing ==
                c)
         last = entity_table[last].details().next_overload;
-    entity_table[e].set(&entity_details::next_overload,
-                        entity_table[last].details().next_overload);
-    entity_table[last].set(&entity_details::next_overload, e);
+    entity_table.set(entity_table[e], &entity_details::next_overload,
+                     entity_table[last].details().next_overload);
+    entity_table.set(entity_table[last], &entity_details::next_overload, e);
 }
 
 /*
@@ -955,8 +957,8 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
                                         "definition could not be formed");
         entity_table[f].defined = false;
         body_failures.append(unsupported[before]);
-        entity_table[f].set(&entity_details::unsupported_body,
-                            static_cast<uint32_t>(body_failures.size()));
+        entity_table.set(entity_table[f], &entity_details::unsupported_body,
+                         static_cast<uint32_t>(body_failures.size()));
         unsupported.resize(before);
     }
     return analysis_result::well_formed;

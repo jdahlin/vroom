@@ -453,7 +453,7 @@ const char *class_layout::base(entity &b)
         while (conflicts(of, at, false))
             at += base_alignment;
     }
-    b.set(&entity_details::offset, at);
+    table.set(b, &entity_details::offset, at);
     record(of, at, false);
     if (empty) {
         raise_size(at + d.object_size());
@@ -497,8 +497,8 @@ void class_layout::bit_field(entity &m, bool packed)
     if (table[c].union_) {
         /* [class.union]/2: each member "as if it were the sole member of
            a non-union class": at offset 0, its bytes the union's data */
-        m.set(&entity_details::offset, 0);
-        m.set(&entity_details::bit_offset, 0);
+        table.set(m, &entity_details::offset, 0);
+        table.set(m, &entity_details::bit_offset, 0);
         uint64_t bits = align_up(m.details().bit_width, 8);
         if (bits > data_bits)
             data_bits = bits;
@@ -511,8 +511,8 @@ void class_layout::bit_field(entity &m, bool packed)
         (!m.details().bit_width ||
          (at % bit_alignment) + m.details().bit_width > unit))
         at = align_up(at, bit_alignment);
-    m.set(&entity_details::offset, at / 8);
-    m.set(&entity_details::bit_offset, at);
+    table.set(m, &entity_details::offset, at / 8);
+    table.set(m, &entity_details::bit_offset, at);
     data_bits = at + m.details().bit_width;
     raise_size(data_size());
     raise_alignment(class_alignment);
@@ -532,19 +532,20 @@ void class_layout::potentially_overlapping_member(entity &m, entity_index of,
                                                   uint64_t member_alignment)
 {
     if (empty_class(analysis, of)) {
-        m.set(&entity_details::offset, 0);
+        table.set(m, &entity_details::offset, 0);
         if (conflicts(of, 0, true)) {
-            m.set(&entity_details::offset,
-                  align_up(data_size(), member_alignment));
+            table.set(m, &entity_details::offset,
+                      align_up(data_size(), member_alignment));
             while (conflicts(of, m.details().offset, true))
-                m.edit().offset += member_alignment;
+                table.edit(m).offset += member_alignment;
         }
         record(of, m.details().offset, true);
         raise_size(m.details().offset + table[of].object_size());
     } else {
-        m.set(&entity_details::offset, align_up(data_size(), member_alignment));
+        table.set(m, &entity_details::offset,
+                  align_up(data_size(), member_alignment));
         while (conflicts(of, m.details().offset, true))
-            m.edit().offset += member_alignment;
+            table.edit(m).offset += member_alignment;
         record(of, m.details().offset, true);
         data_bits = (m.details().offset + table[of].details().data_size) * 8;
         raise_size(data_size());
@@ -583,16 +584,16 @@ const char *class_layout::data_member(entity &m)
     if (cap && member_alignment > cap) {
         member_alignment = cap;
         m.gnu_flags |= GnuFlag::packed;
-        m.set(&entity_details::alignment, 0);
+        table.set(m, &entity_details::alignment, 0);
         if (cap > 1)
-            m.set(&entity_details::alignment, cap);
+            table.set(m, &entity_details::alignment, cap);
     }
     if (table[c].union_) {
         /* [class.union]/2: "The size of a union is sufficient to contain
            the largest of its non-static data members.  Each non-static
            data member is allocated as if it were the sole member of a
            non-union class." */
-        m.set(&entity_details::offset, 0);
+        table.set(m, &entity_details::offset, 0);
         if (member_size > data_size())
             data_bits = member_size * 8;
         else
@@ -612,9 +613,10 @@ const char *class_layout::data_member(entity &m)
             element = table[of].object_size();
             count = elements(m, of);
         }
-        m.set(&entity_details::offset, align_up(data_size(), member_alignment));
+        table.set(m, &entity_details::offset,
+                  align_up(data_size(), member_alignment));
         while (elements_conflict(of, m.details().offset, element, count))
-            m.edit().offset += member_alignment;
+            table.edit(m).offset += member_alignment;
         for (uint64_t k = 0; k < count; k++)
             record(of, m.details().offset + k * element, true);
         data_bits = (m.details().offset + member_size) * 8;
@@ -742,8 +744,8 @@ void class_layout::indirect_primary_bases(
 const char *class_layout::virtual_base_allocation()
 {
     entity &x = table[c];
-    x.set(&entity_details::nv_size, size);
-    x.set(&entity_details::nv_alignment, alignment);
+    table.set(x, &entity_details::nv_size, size);
+    table.set(x, &entity_details::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
         return nullptr;
     owned_array<entity_index> order;
@@ -765,8 +767,8 @@ const char *class_layout::virtual_base_allocation()
             for (const PrimaryClaim &k : claims) {
                 if (k.anchor != a)
                     continue;
-                table[analysis.virtual_base_of(c, k.virtual_class)].set(
-                    &entity_details::offset, at + k.offset);
+                table.set(table[analysis.virtual_base_of(c, k.virtual_class)],
+                          &entity_details::offset, at + k.offset);
                 placed.append(k.virtual_class);
                 work.append(k.virtual_class);
             }
@@ -780,16 +782,16 @@ const char *class_layout::virtual_base_allocation()
             const entity &pb = table[dyn->primary_base];
             entity_index pk = class_of_component(analysis, pb);
             if (dyn->primary_is_virtual && pk == v) {
-                b.set(&entity_details::offset, pb.details().offset);
+                table.set(b, &entity_details::offset, pb.details().offset);
                 place_with(v);
                 continue;
             }
             if (analysis.primary_chain_has(pk, v)) {
-                b.set(&entity_details::offset,
-                      pb.details().offset +
-                          table[analysis.virtual_base_of(pk, v)]
-                              .details()
-                              .offset);
+                table.set(b, &entity_details::offset,
+                          pb.details().offset +
+                              table[analysis.virtual_base_of(pk, v)]
+                                  .details()
+                                  .offset);
                 place_with(v);
                 continue;
             }
@@ -806,7 +808,7 @@ const char *class_layout::virtual_base_allocation()
                 claimed_offset = k.offset;
             }
         if (claimed && in_c) {
-            b.set(&entity_details::offset, claimed_offset);
+            table.set(b, &entity_details::offset, claimed_offset);
             place_with(v);
             continue;
         }
@@ -861,22 +863,22 @@ bool class_layout::zero_size_members_only(const entity &x) const
 const char *class_layout::finalization()
 {
     entity &x = table[c];
-    x.set(&entity_details::alignment, alignment);
+    table.set(x, &entity_details::alignment, alignment);
     raise_size(data_size());
-    x.set(&entity_details::size, align_up(size, alignment));
+    table.set(x, &entity_details::size, align_up(size, alignment));
     /* [ext:gnu_zero_length_array] a class whose data members are all arrays of
        zero elements or of unknown bound (flexible), or classes of such,
        with no base class or virtual table pointer, takes no bytes
        (clang's and GCC's) */
     x.no_bytes = !x.details().size && zero_size_members_only(x);
     if (!x.details().size)
-        x.set(&entity_details::size, alignment);
-    x.set(&entity_details::data_size, data_size());
+        table.set(x, &entity_details::size, alignment);
+    table.set(x, &entity_details::data_size, data_size());
     if (pod_for_layout(analysis, c))
-        x.set(&entity_details::data_size, x.object_size());
+        table.set(x, &entity_details::data_size, x.object_size());
     if (!x.details().virtual_base_count) {
-        x.set(&entity_details::nv_size, x.details().data_size);
-        x.set(&entity_details::nv_alignment, x.details().alignment);
+        table.set(x, &entity_details::nv_size, x.details().data_size);
+        table.set(x, &entity_details::nv_alignment, x.details().alignment);
     }
     return nullptr;
 }
@@ -894,7 +896,8 @@ const char *itanium_class_layout(semantic_analysis &analysis, entity_index c)
     if (!rule)
         rule = layout.finalization();
     if (rule)
-        analysis.entity_table[c].set(&entity_details::size, 0);
+        analysis.entity_table.set(analysis.entity_table[c],
+                                  &entity_details::size, 0);
     return rule;
 }
 

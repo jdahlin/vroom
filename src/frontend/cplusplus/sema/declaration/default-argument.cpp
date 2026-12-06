@@ -38,8 +38,8 @@ void semantic_analysis::block_defaults_open(entity_index f)
     b.count = entity_table[f].details().default_arguments;
     b.unknown = entity_table[f].unknown_defaults;
     block_default_saves.append(b);
-    entity_table[f].set(&entity_details::first_default, 0u);
-    entity_table[f].set(&entity_details::default_arguments, 0u);
+    entity_table.set(entity_table[f], &entity_details::first_default, 0u);
+    entity_table.set(entity_table[f], &entity_details::default_arguments, 0u);
     entity_table[f].unknown_defaults = false;
 }
 
@@ -50,9 +50,10 @@ void semantic_analysis::block_defaults_restore(entity_index scope)
         const BlockDefaultSave b =
             block_default_saves[block_default_saves.size() - 1];
         block_default_saves.resize(block_default_saves.size() - 1);
-        entity_table[b.function].set(&entity_details::first_default, b.first);
-        entity_table[b.function].set(&entity_details::default_arguments,
-                                     b.count);
+        entity_table.set(entity_table[b.function],
+                         &entity_details::first_default, b.first);
+        entity_table.set(entity_table[b.function],
+                         &entity_details::default_arguments, b.count);
         entity_table[b.function].unknown_defaults = b.unknown;
     }
 }
@@ -411,18 +412,19 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     }
     if (default_argument_nodes.empty())
         default_argument_nodes.append(0);
-    entity_table[f].set(&entity_details::first_default,
-                        static_cast<uint32_t>(default_argument_nodes.size()));
+    entity_table.set(entity_table[f], &entity_details::first_default,
+                     static_cast<uint32_t>(default_argument_nodes.size()));
     for (size_t i = 0; i < count; i++)
         default_argument_nodes.append(nodes[i]);
-    entity_table[f].set(&entity_details::default_arguments, trailing);
+    entity_table.set(entity_table[f], &entity_details::default_arguments,
+                     trailing);
     for (const InheritedDefaults &later : inherited_defaults)
         if (later.base == f) {
-            entity_table[later.inherited].set(
-                &entity_details::first_default,
-                entity_table[f].details().first_default);
-            entity_table[later.inherited].set(
-                &entity_details::default_arguments, trailing);
+            entity_table.set(entity_table[later.inherited],
+                             &entity_details::first_default,
+                             entity_table[f].details().first_default);
+            entity_table.set(entity_table[later.inherited],
+                             &entity_details::default_arguments, trailing);
         }
     return analysis_result::well_formed;
 }
@@ -479,8 +481,9 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                 while (written_from < p.count &&
                        !function_parameters[written_from].default_argument)
                     written_from++;
-                entity_table[p.function].set(
-                    &entity_details::unknown_defaults_from, written_from);
+                entity_table.set(entity_table[p.function],
+                                 &entity_details::unknown_defaults_from,
+                                 written_from);
                 /* the defaults of the last parameters alone, fewer each
                    time, until they are analysed: those before stay
                    unknown */
@@ -491,10 +494,10 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                         function_parameters[i].default_argument =
                             SyntaxElement();
                     entity_table[p.function].unknown_defaults = false;
-                    entity_table[p.function].set(&entity_details::first_default,
-                                                 0u);
-                    entity_table[p.function].set(
-                        &entity_details::default_arguments, 0u);
+                    entity_table.set(entity_table[p.function],
+                                     &entity_details::first_default, 0u);
+                    entity_table.set(entity_table[p.function],
+                                     &entity_details::default_arguments, 0u);
                     analysis_result again = analysis_result::well_formed;
                     size_t retry_before = unsupported.size();
                     {
@@ -504,7 +507,8 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                     }
                     unsupported.resize(retry_before);
                     if (again == analysis_result::well_formed) {
-                        entity_table[p.function].set(
+                        entity_table.set(
+                            entity_table[p.function],
                             &entity_details::unknown_defaults_through, cut);
                         break;
                     }

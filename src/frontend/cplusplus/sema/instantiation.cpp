@@ -442,9 +442,9 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
         (void)not_supported_because(at, "temp.inst", what);
     body_failures.append(unsupported[before]);
     unsupported.resize(before);
-    entity_table[x.specialization].set(
-        &entity_details::unsupported_body,
-        static_cast<uint32_t>(body_failures.size()));
+    entity_table.set(entity_table[x.specialization],
+                     &entity_details::unsupported_body,
+                     static_cast<uint32_t>(body_failures.size()));
     /* (the quiet body that wanted it fails too, and is left undefined:
        no code calls a specialization that has none) */
     return r;
@@ -620,8 +620,8 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
            in an unevaluated operand is as well-formed as before.) */
         entity_index f = instantiations.at_index(index).specialization;
         body_failures.append(unsupported[unsupported_before]);
-        entity_table[f].set(&entity_details::unsupported_body,
-                            static_cast<uint32_t>(body_failures.size()));
+        entity_table.set(entity_table[f], &entity_details::unsupported_body,
+                         static_cast<uint32_t>(body_failures.size()));
     }
     explicit_instantiation_verdict(
         instantiations.at_index(index).specialization, r,
@@ -2293,7 +2293,8 @@ analysis_result semantic_analysis::declare_specialization(
     entity_table[e].immediate = t.immediate;
     entity_table[e].operator_function = t.operator_function;
     entity_table[e].conversion_function = t.conversion_function;
-    entity_table[e].set(&entity_details::implemented, t.details().implemented);
+    entity_table.set(entity_table[e], &entity_details::implemented,
+                     t.details().implemented);
     entity_table[e].instantiation = instantiation_ref::at(index);
     /* a member function template's specialization: a member function of
        its class ([temp.mem]) */
@@ -2311,7 +2312,8 @@ analysis_result semantic_analysis::declare_specialization(
     const function_template ft = function_templates[t.template_record];
     entity_table[e].gnu_flags = ft.gnu_flags;
     if (ft.enable_if)
-        entity_table[e].set(&entity_details::enable_if, ft.enable_if);
+        entity_table.set(entity_table[e], &entity_details::enable_if,
+                         ft.enable_if);
     entity_table[e].abi_tag = ft.abi_tag;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         uint32_t name =
