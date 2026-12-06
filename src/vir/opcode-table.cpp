@@ -77,12 +77,12 @@ const vir::OpcodeInfo opcode_table[vir::op_count] = {
     R(vir::Op::Xor, "xor", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_I16X8,
       T, T, NONE, 0, vir::VIR_EFFECT_P),
-    R(vir::Op::Shl, "shl", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, T, NONE,
+    R(vir::Op::Shl, "shl", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, I, NONE,
       VIR_OPCODE_TABLE_ARITHMETIC_FLAGS,
       vir::VIR_EFFECT_P | vir::VIR_EFFECT_UF),
-    R(vir::Op::Lshr, "lshr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, T,
+    R(vir::Op::Lshr, "lshr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, I,
       NONE, vir::VIR_INSN_FLAG_EXACT, vir::VIR_EFFECT_P | vir::VIR_EFFECT_UF),
-    R(vir::Op::Ashr, "ashr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, T,
+    R(vir::Op::Ashr, "ashr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, I,
       NONE, vir::VIR_INSN_FLAG_EXACT, vir::VIR_EFFECT_P | vir::VIR_EFFECT_UF),
     R(vir::Op::Crc32c64, "crc32c64", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I64,
       I64, I64, NONE, 3, vir::VIR_EFFECT_P),
@@ -375,6 +375,10 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
     } else {
         selected = k;
     }
+    /* a constant shift count is T unless its text says otherwise */
+    if (selected == 1 &&
+        (op == vir::Op::Shl || op == vir::Op::Lshr || op == vir::Op::Ashr))
+        return ty;
     switch (vir::opcode_info(op).operand_kinds[selected]) {
     case vir::VIR_OPERAND_KIND_T:
         return ty;
