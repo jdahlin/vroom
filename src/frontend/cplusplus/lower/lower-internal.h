@@ -1132,6 +1132,15 @@ class c_lowering
     uint32_t default_argument(const semantic_node &n);
     token_index call_site_at = 0;
     entity_index call_site_function = 0;
+    /* [impl.clang] one __builtin_source_location() object per content */
+    struct EmittedSourceLocation {
+        const char *file;
+        uint32_t line;
+        uint32_t column;
+        entity_index function;
+        uint32_t symbol;
+    };
+    owned_array<EmittedSourceLocation> source_locations;
     uint32_t conversion(const semantic_node &n);
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
     cc::ast_qualified_type member_function_pair = 0;

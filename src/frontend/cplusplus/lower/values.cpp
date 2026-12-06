@@ -337,6 +337,16 @@ uint32_t c_lowering::string_literal(const semantic_node &n)
 
 /* [ext:clang_source_location] the place is the call's inside a default
    argument (default_argument), else where the builtin is written */
+/* two presumed file names, either of them null for none, are the same */
+static bool same_file(const char *a, const char *b)
+{
+    if (!a)
+        a = "";
+    if (!b)
+        b = "";
+    return !strcmp(a, b);
+}
+
 uint32_t c_lowering::source_location(const semantic_node &n)
 {
     token_index at = n.at;
@@ -372,6 +382,13 @@ uint32_t c_lowering::source_location(const semantic_node &n)
         which == source_location_builtin::placed_object) {
         qualified_type pointee = record(n.type).operand;
         cc::ast_qualified_type impl_t = type(pointee, n.at);
+        for (const EmittedSourceLocation &e : source_locations)
+            if (e.line == p.line && e.column == p.column &&
+                e.function == function && same_file(e.file, p.file_name)) {
+                uint32_t var = c_variable(c, e.symbol, impl_t);
+                address_taken(var);
+                return address_of(var, t);
+            }
         cc::ast_qualified_type cchar_p =
             pointer_to(cc::ast_builder_type_qualified(
                 c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
@@ -409,6 +426,11 @@ uint32_t c_lowering::source_location(const semantic_node &n)
         cc::ast_builder_symbol_body(c, s, init);
         cc::ast_builder_symbol_flags_add(
             c, s, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
+        source_locations.append({.file = p.file_name,
+                                 .line = p.line,
+                                 .column = p.column,
+                                 .function = function,
+                                 .symbol = s});
         uint32_t var = c_variable(c, s, impl_t);
         address_taken(var);
         return address_of(var, t);

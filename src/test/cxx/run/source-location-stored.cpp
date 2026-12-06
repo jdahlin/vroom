@@ -1,6 +1,7 @@
 /* [ext:clang_source_location] a std::source_location made once and stored
    keeps the place where it was made, also when read in a default argument
-   (whose own builtins are the call's, [dcl.fct.default]/5) */
+   (whose own builtins are the call's, [dcl.fct.default]/5); and the one
+   value copied into two members is one object: the same address */
 namespace std {
 struct source_location {
     struct __impl {
@@ -39,8 +40,11 @@ constexpr unsigned k(unsigned x = kept.a.line() + __builtin_LINE())
 }
 int main()
 {
-    static_assert(h() == 29 && g() == 29 + 42 && k() == 26 + 42);
-    if (h() != 29 || g() != 29 + 43 || k() != 26 + 43)
+    static_assert(h() == 30 && g() == 30 + 43 && k() == 27 + 43);
+    if (h() != 30 || g() != 30 + 44 || k() != 27 + 44)
         return 1;
+    static constexpr P q = mk();
+    if (q.a.p != q.b.p || kept.a.p != kept.b.p)
+        return 4;
     return 0;
 }
