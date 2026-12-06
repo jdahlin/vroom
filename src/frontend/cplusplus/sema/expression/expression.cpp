@@ -99,6 +99,13 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
                                               expression_meaning &m)
 {
     m = expression_meaning();
+    /* [implimits]/2.1: "Nesting levels of parenthesized expressions" and
+       the operands of a long chain of operators recurse here; a chain of
+       tens of thousands of terms ends in a diagnostic, not a crash. */
+    if (port::stack_guard_low())
+        return not_supported_because(
+            current_declaration, "implimits",
+            "expression nesting too deep: the stack is nearly exhausted");
     scoped_value<token_index> operation_at(floating_at, e.first_token());
     bool passes = binary128_value_passes;
     binary128_value_passes = false;

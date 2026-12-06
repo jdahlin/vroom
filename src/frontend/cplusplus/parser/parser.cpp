@@ -582,14 +582,20 @@ node_index parser::unparsed_declaration()
                     consume();
                     continue;
                 }
-                open.resize(match + 1);
+                /* the inner brackets left open end with the outer one */
+                while (open.size() > match + 1) {
+                    if (is_operator(tokens[open.back()],
+                                    preprocessing_op_or_punc::LEFT_BRACE))
+                        open_braces--;
+                    open.resize(open.size() - 1);
+                }
             }
+            /* kept as the brackets close, not counted again: a chain of
+               n brackets would cost n squared */
+            if (is_operator(tokens[open.back()],
+                            preprocessing_op_or_punc::LEFT_BRACE))
+                open_braces--;
             open.resize(open.size() - 1);
-            open_braces = 0;
-            for (token_index opener : open)
-                if (is_operator(tokens[opener],
-                                preprocessing_op_or_punc::LEFT_BRACE))
-                    open_braces++;
             consume();
             if (!open.empty())
                 continue;
