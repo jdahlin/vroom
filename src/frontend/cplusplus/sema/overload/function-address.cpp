@@ -806,7 +806,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
-    if (!unevaluated && entity_table[chosen].kind == entity_kind::function) {
+    if (!unevaluated && entity_table[chosen].kind == entity::Kind::function) {
         if (!instantiation_depth &&
             !entity_table[chosen].details().member_needed_by)
             entity_table[chosen].set(&entity_details::member_needed_by,

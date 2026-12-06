@@ -1129,7 +1129,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 in_main_file(body.first_token()))
                 return false;
             for (entity_index e = c; e; e = entity_table[e].enclosing)
-                if (entity_table[e].kind == entity_kind::function)
+                if (entity_table[e].kind == entity::Kind::function)
                     return false;
             ordinary = true;
         }
