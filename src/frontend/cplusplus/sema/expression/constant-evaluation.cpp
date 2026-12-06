@@ -2280,6 +2280,13 @@ constness semantic_analysis::evaluate_discarded(constant_evaluation &state,
         uint32_t temporary = 0;
         return evaluate_object(state, node, temporary);
     }
+    /* (a fold discards a pointer converted to an integer as the pointer:
+       its value is not needed, ((void)(intptr_t)&t, t)) */
+    if (state.folding &&
+        semantics[node].kind == semantic_node::Kind::conversion &&
+        static_cast<conversion_kind>(semantics[node].op) ==
+            conversion_kind::pointer_to_integral)
+        node = semantics[node].a;
     constant_value discarded;
     return evaluate_node(state, node, discarded);
 }
