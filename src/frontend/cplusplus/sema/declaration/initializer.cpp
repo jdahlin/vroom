@@ -1114,6 +1114,14 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                 return not_supported_because(
                     at, "over.match.copy",
                     "a conversion function that does not yield the class");
+            /* a volatile glvalue result is then copied by a constructor,
+               which the implicit ones are not viable for ([class.copy.ctor]/7):
+               not analysed */
+            if (m.category != value_category::prvalue &&
+                m.type.cv().has(cv_volatile))
+                return not_supported_because(
+                    at, "over.match.copy",
+                    "a conversion function yielding a volatile glvalue");
             same = true;
         } else if (cannot_tell) {
             return not_supported_because(
