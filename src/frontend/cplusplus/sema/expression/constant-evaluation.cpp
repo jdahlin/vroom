@@ -1145,7 +1145,9 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
     if (c == constness::constant && whole_constant_expression &&
         immediate_function_address(state, v))
         c = CONST_NOT_CONSTANT_RULE;
-    if (c == constness::constant && !is_value(v))
+    /* (an immediate invocation of a function returning void has none) */
+    if (c == constness::constant && !is_value(v) &&
+        fundamental_of(semantics[node].type) != fundamental_type::void_)
         c = constness::unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
     if (c == constness::constant &&
@@ -6921,6 +6923,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     case semantic_node::Kind::source_location:
         return evaluate_source_location(state, x, v);
     case semantic_node::Kind::constant:
+        /* [expr.type.conv]/2: void() has no value */
+        if (fundamental_of(x.type) == fundamental_type::void_) {
+            v = constant_value();
+            return constness::constant;
+        }
         /* A null pointer constant of pointer type (e.g. a function pointer
            non-type template parameter defaulted to a null pointer). */
         if (type_table[x.type.unqualified()].kind == type::Kind::pointer &&

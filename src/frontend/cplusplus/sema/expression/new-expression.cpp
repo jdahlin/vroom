@@ -56,7 +56,7 @@ analysis_result semantic_analysis::new_type_id(NewTypeId n,
                     "an array new-declarator with attributes after a bound");
             for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
                  k -= 3) {
-                VTRY_SET(r, array(d.index(), d[k], type));
+                VTRY_SET(r, array(d, d[k], type));
             }
             bound = d[1];
             return analysis_result::well_formed;
