@@ -1042,9 +1042,11 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             throwing = true;
             break;
         }
-        /* [impl.clang] an expression of a variably modified type may
-           throw: its bound's evaluation is not looked into */
-        if (has_variable_bound(s.type)) {
+        /* [impl.clang] a cast to a variably modified type may throw: its
+           bound's evaluation is not looked into (a name or address of a
+           variable length array is not such a cast) */
+        if (s.kind == semantic_node::Kind::conversion &&
+            has_variable_bound(s.type)) {
             throwing = true;
             break;
         }
@@ -1219,6 +1221,9 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             break;
         }
         case semantic_node::Kind::member_pointer:
+            break;
+        /* [impl.clang] sizeof of a variable length array cannot throw */
+        case semantic_node::Kind::variable_size:
             break;
         case semantic_node::Kind::member_pointer_access:
             work.append(s.a);
