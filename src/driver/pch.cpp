@@ -1,0 +1,306 @@
+/*
+ * pch.cpp: precompiled headers with clang's command line (doc/PLAN-pch.md P1).
+ *
+ * A vcc PCH is a recipe, not clang's format: the header it was made from, the
+ * options that must match, the -D of its command line and every input file
+ * with size and modification time.  Using it validates those, then includes
+ * the header first, as -include would (the front end analyses it again, or
+ * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
+ */
+#include "driver-internal.h"
+
+#include <sys/stat.h>
+
+namespace driver
+{
+
+static const char magic[] = "VCCPCH 1\n";
+
+/* the options a PCH must be used with unchanged */
+static void pch_options_text(const Job *job, char *out, size_t cap)
+{
+    snprintf(out, cap, "lang %d %d\nopt %d\npic %d %d\nfast %d\n", job->cxx,
+             job->standard, job->optimization_level, job->pic, job->pie,
+             job->fast_math);
+}
+
+/* "#define N V" lines: the name of one, and where its value starts */
+static bool define_split(const char *line, size_t n, char *name, size_t cap,
+                         const char **value, size_t *value_length)
+{
+    if (n < 9 || strncmp(line, "#define ", 8))
+        return false;
+    size_t k = 0;
+    const char *s = line + 8;
+    const char *end = line + n;
+    while (s + k < end && s[k] != ' ' && k + 1 < cap) {
+        name[k] = s[k];
+        k++;
+    }
+    name[k] = 0;
+    *value = s + k + (s + k < end);
+    *value_length = static_cast<size_t>(end - *value);
+    return true;
+}
+
+VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
+                    const char *output)
+{
+    static _Thread_local const char **names;
+    static _Thread_local size_t cap;
+    size_t n;
+    char real[4096], text[512];
+    Buffer b = {.region = &driver::buffer_region[3]};
+
+    if (!realpath(job->main_file, real))
+        snprintf(real, sizeof real, "%s", job->main_file);
+    while (!names || (n = pp::file_names(p, names, cap, 0)) == cap) {
+        free(names);
+        if (cap)
+            cap = 2 * cap;
+        else
+            cap = 4096;
+        names = static_cast<const char **>(malloc(cap * sizeof(*names)));
+    }
+    driver::buffer_append_string(&b, magic);
+    pch_options_text(job, text, sizeof text);
+    driver::buffer_append_string(&b, text);
+    driver::buffer_append_string(&b, "header ");
+    driver::buffer_append_string(&b, real);
+    driver::buffer_append_string(&b, "\n");
+    snprintf(text, sizeof text, "defines %zu\n",
+             job->command_line_defines.length);
+    driver::buffer_append_string(&b, text);
+    driver::buffer_append(&b, job->command_line_defines.data,
+                          job->command_line_defines.length);
+    for (size_t i = 0; i < n; i++) {
+        struct stat st;
+        char path[4096];
+        const char *f = names[i];
+
+        if (!strcmp(f, "<stdin>"))
+            continue;
+        if (!realpath(f, path))
+            snprintf(path, sizeof path, "%s", f);
+        if (stat(path, &st))
+            continue;
+        snprintf(text, sizeof text, "input %lld %lld ",
+                 static_cast<long long>(st.st_size),
+                 static_cast<long long>(st.st_mtime));
+        driver::buffer_append_string(&b, text);
+        driver::buffer_append_string(&b, path);
+        driver::buffer_append_string(&b, "\n");
+    }
+    return driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
+}
+
+/* The file's text up to its end, or nullptr */
+static char *file_read(const char *path, size_t *length)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return nullptr;
+    size_t cap = 1 << 16, n = 0;
+    char *s = static_cast<char *>(malloc(cap + 1));
+    size_t r;
+    while ((r = fread(s + n, 1, cap - n, f)) > 0) {
+        n += r;
+        if (n == cap) {
+            cap *= 2;
+            s = static_cast<char *>(realloc(s, cap + 1));
+        }
+    }
+    fclose(f);
+    s[n] = 0;
+    *length = n;
+    return s;
+}
+
+/* -include-pch: validate PCH against the job's options (parsed in full) and
+   make its header the first thing included.  1: reported, the job ends. */
+VPRIV int pch_use(Job *job)
+{
+    const char *path = job->pch_path;
+    char abs[4096];
+    if (!path)
+        return 0;
+    if (!realpath(path, abs)) {
+        char cwd[2048];
+        if (path[0] != 0x2f && getcwd(cwd, sizeof cwd))
+            snprintf(abs, sizeof abs, "%s/%s", cwd, path);
+        else
+            snprintf(abs, sizeof abs, "%s", path);
+    }
+    size_t length;
+    char *s = file_read(path, &length);
+    int fd = job->errfd;
+
+    if (!s) {
+        dprintf(fd,
+                "error: unable to read PCH file %s: 'No such file or "
+                "directory'\nfatal error: PCH file '%s' not found\n"
+                "2 errors generated.\n",
+                abs, abs);
+        return 1;
+    }
+    if (strncmp(s, magic, sizeof magic - 1)) {
+        dprintf(fd,
+                "error: input is not a PCH file: '%s'\nfatal error: file '%s' "
+                "is not a valid PCH file: file doesn't start with "
+                "precompiled file magic\n2 errors generated.\n",
+                abs, abs);
+        free(s);
+        return 1;
+    }
+    char want[512];
+    pch_options_text(job, want, sizeof want);
+    const char *q = s + sizeof magic - 1;
+    int status = 0;
+    const char *header = nullptr;
+    size_t header_length = 0;
+
+    /* options */
+    {
+        int c, st, o, pic, pie, fast;
+        int k = 0;
+        if (sscanf(q, "lang %d %d\nopt %d\npic %d %d\nfast %d\n%n", &c, &st, &o,
+                   &pic, &pie, &fast, &k) < 6) {
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            free(s);
+            return 1;
+        }
+        q += k;
+        if (c != job->cxx || st != job->standard) {
+            if (c && job->cxx)
+                dprintf(fd,
+                        "error: C++%d was disabled in precompiled file '%s' "
+                        "but is currently enabled\n1 error generated.\n",
+                        job->cxx, abs);
+            else if (!c)
+                dprintf(fd,
+                        "error: C%d was enabled in precompiled file '%s' but "
+                        "is currently disabled\n1 error generated.\n",
+                        st, abs);
+            else
+                dprintf(fd,
+                        "error: C++%d was enabled in precompiled file '%s' "
+                        "but is currently disabled\n1 error generated.\n",
+                        c, abs);
+            status = 1;
+        } else if (o != job->optimization_level) {
+            dprintf(fd,
+                    "error: OptimizationLevel differs in precompiled file "
+                    "'%s' vs. current file\n1 error generated.\n",
+                    abs);
+            status = 1;
+        } else if (pie != job->pie) {
+            dprintf(fd,
+                    "error: is pie differs in precompiled file '%s' vs. "
+                    "current file\n1 error generated.\n",
+                    abs);
+            status = 1;
+        } else if (fast != job->fast_math) {
+            dprintf(fd,
+                    "error: errno in math functions was enabled in "
+                    "precompiled file '%s' but is currently disabled\n"
+                    "1 error generated.\n",
+                    abs);
+            status = 1;
+        }
+    }
+    if (!status && !strncmp(q, "header ", 7)) {
+        header = q + 7;
+        const char *e = strchr(header, '\n');
+        header_length = strlen(header);
+        q = header + header_length;
+        if (e) {
+            header_length = static_cast<size_t>(e - header);
+            q = e + 1;
+        }
+    }
+    /* macros of the PCH's command line that the TU defines otherwise */
+    if (!status && !strncmp(q, "defines ", 8)) {
+        size_t dl = strtoull(q + 8, nullptr, 10);
+        const char *d = strchr(q, '\n') + 1;
+        const char *de = d + dl;
+        q = de;
+        while (d < de) {
+            const char *e = static_cast<const char *>(
+                memchr(d, 0x0a, static_cast<size_t>(de - d)));
+            char name[256];
+            const char *v;
+            size_t vl;
+            if (!e)
+                break;
+            if (define_split(d, static_cast<size_t>(e - d), name, sizeof name,
+                             &v, &vl)) {
+                const char *t = job->command_line_defines.data;
+                const char *te = t + job->command_line_defines.length;
+                while (t < te) {
+                    const char *f = static_cast<const char *>(
+                        memchr(t, 0x0a, static_cast<size_t>(te - t)));
+                    char n2[256];
+                    const char *v2;
+                    size_t vl2;
+                    if (!f)
+                        break;
+                    if (define_split(t, static_cast<size_t>(f - t), n2,
+                                     sizeof n2, &v2, &vl2) &&
+                        !strcmp(name, n2) && (vl != vl2 || memcmp(v, v2, vl))) {
+                        dprintf(
+                            fd,
+                            "error: definition of macro '%s' differs "
+                            "between the precompiled file '%s' ('%.*s') and "
+                            "the command line ('%.*s')\n1 error generated.\n",
+                            name, abs, static_cast<int>(vl), v,
+                            static_cast<int>(vl2), v2);
+                        status = 1;
+                    }
+                    t = f + 1;
+                }
+            }
+            d = e + 1;
+        }
+    }
+    /* input files */
+    while (!status && !strncmp(q, "input ", 6)) {
+        long long size, mtime;
+        int k = 0;
+        sscanf(q + 6, "%lld %lld %n", &size, &mtime, &k);
+        const char *f = q + 6 + k;
+        const char *e = strchr(f, '\n');
+        char file[4096];
+        struct stat st;
+        size_t fl = strlen(f);
+        if (e)
+            fl = static_cast<size_t>(e - f);
+
+        snprintf(file, sizeof file, "%.*s", static_cast<int>(fl), f);
+        q = f + fl;
+        if (e)
+            q = e + 1;
+        if (stat(file, &st) || st.st_size != size ||
+            (!job->pch_no_validate && st.st_mtime != mtime && mtime != 0)) {
+            dprintf(fd,
+                    "fatal error: file '%s' has been modified since the "
+                    "precompiled header '%s' was built\n",
+                    file, abs);
+            if (!stat(file, &st) && st.st_size != size)
+                dprintf(fd, "note: size changed from expected %lld to %lld\n",
+                        size, static_cast<long long>(st.st_size));
+            else if (!stat(file, &st))
+                dprintf(fd, "note: mtime changed from expected %lld to %lld\n",
+                        mtime, static_cast<long long>(st.st_mtime));
+            dprintf(fd, "note: earlier input file validation has covered only "
+                        "user files\n1 error generated.\n");
+            status = 1;
+        }
+    }
+    if (!status && header)
+        snprintf(job->pch_header, sizeof job->pch_header, "%.*s",
+                 static_cast<int>(header_length), header);
+    free(s);
+    return status;
+}
+
+} // namespace driver

@@ -158,7 +158,8 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.c23 = job->standard == 23;
     job->pp_options.c89 = job->standard == 89 && job->strict_standard;
     job->pp_options.no_digraphs = job->pp_options.c89 && !job->standard_version;
-    job->pp_options.deps = job->dependency_print_mode || job->depfile;
+    job->pp_options.deps =
+        job->dependency_print_mode || job->depfile || job->pch_build;
     job->pp_options.show_includes = job->show_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
@@ -207,6 +208,11 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->include_macros_text.length)
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
+    if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
+        driver::buffer_append_string(&job->predefines, "#include \"");
+        driver::buffer_append_string(&job->predefines, job->pch_header);
+        driver::buffer_append_string(&job->predefines, "\"\n");
+    }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
                               job->include_text.length);
@@ -737,8 +743,18 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         goto out;
     if (driver::warning_groups_check(job))
         goto out;
+    if (job->pch_build) { /* -emit-pch, -x c++-header: analysed, the recipe written */
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = 1;
+    }
     if (driver::input_read(job, env))
         goto out;
+    if (job->pch_build && !job->output_file) {
+        snprintf(job->object_name_buffer, sizeof job->object_name_buffer,
+                 "%s.gch", job->main_file);
+        job->output_file = job->object_name_buffer;
+    }
     if (job->emit_assembly == 1 && !job->object_mode && !job->output_file &&
         !job->layout_checks) {
         /* clang: -S writes the source's basename with .s */
@@ -790,6 +806,10 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         if (hl && driver::exceptions(job))
             job->cfi = 1;
     }
+    if (job->pch_path && !job->pch_ignore && driver::pch_use(job)) {
+        job->status = 1;
+        goto out;
+    }
     driver::searchpath_build(job, env);
     driver::job_pp_options_prepare(job, env);
     driver::predef_build(job);
@@ -826,6 +846,13 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     }
     if (job->syntax_only) {
         driver::job_compile(job, p, env);
+        if (job->pch_build && !job->status)
+            job->status = driver::pch_write(job, p, env->cwd, job->output_file);
+        if (job->pch_build && !job->status && job->depfile)
+            job->status = driver::depfile_write(
+                p, env->cwd, job->depfile, job->depfile_target,
+                job->depfile_omit_system, job->dependency_phony,
+                job->depfile_first_input, nullptr, -1, job->errfd);
         goto done;
     }
     driver::job_preprocess(job, p, env);

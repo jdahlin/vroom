@@ -50,22 +50,36 @@ cj = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cj)
 
 
-def commands():
-    """[(source, is C++, arguments without compiler, -MF and -o, object)]"""
+PCH_OUT = os.path.join(OUT, 'pch')
+
+
+def pch_path(clang_pch):
+    """where vcc's own file for CMake's PCH lives (clang's is not readable)"""
+    clang_pch = os.path.normpath(os.path.join(BUILD, clang_pch))
+    return os.path.join(PCH_OUT, clang_pch.replace('/', '_'))
+
+
+def commands(pch=False):
+    """[(source, is C++, arguments without compiler, -MF and -o, object)];
+    pch: CMake's PCHs as the build gives them (vcc's file under PCH_OUT, the
+    -emit-pch commands run first), else the header is included textually"""
     with open(os.path.join(BUILD, 'compile_commands.json')) as f:
         entries = json.load(f)
     out = []
     for e in entries:
         words = shlex.split(e['command'])
         compiler = os.path.basename(words[0])
-        if '-emit-pch' in words:
+        if "-emit-pch" in words and not pch:
             continue
         # CMake's precompiled headers: clang's PCH is not vcc's, so the
         # header itself is included instead (the same declarations).
         rest = []
         i = 1
         while i < len(words):
-            if words[i:i + 2] == ['-Xclang', '-include-pch']:
+            if pch and words[i:i + 2] == ['-Xclang', '-include-pch']:
+                rest += ['-include-pch', pch_path(words[i + 3])]
+                i += 4
+            elif words[i:i + 2] == ['-Xclang', '-include-pch']:
                 i += 4
             elif words[i:i + 2] == ['-Xclang', '-include']:
                 rest += ['-include', words[i + 3]]
@@ -79,6 +93,10 @@ def commands():
         for word in rest:
             if skip:
                 skip = False
+            elif pch and word == '-o':
+                skip = True
+                args += ['-o', pch_path(words[words.index('-o') + 1])] if \
+                    '-emit-pch' in words else []
             elif word in ('-MF', '-o', '-MT', '-c'):
                 skip = True
             elif word != '-MD':
@@ -90,6 +108,9 @@ def commands():
 def compile_one(vpp, src, args, timeout):
     obj = os.path.join(OUT, os.path.relpath(src, WORK).replace('/', '_') + '.o')
     cmd = ['nice', '-n', '15', vpp] + args + ['-c', src, '-o', obj]
+    if '-emit-pch' in args:  # the PCH itself: its -o is in args
+        os.makedirs(PCH_OUT, exist_ok=True)
+        cmd = ['nice', '-n', '15', vpp] + args + [src]
     try:
         p = subprocess.run(cmd, cwd=BUILD, capture_output=True, text=True,
                            errors='replace', timeout=timeout)
@@ -122,6 +143,9 @@ def main():
                     '(their results are refreshed; the others keep theirs)')
     ap.add_argument('--sample', type=int, default=0,
                     help='only every Nth TU (a quick look at the groups)')
+    ap.add_argument('--pch', action='store_true',
+                    help="CMake's PCHs through vcc's own PCH files, the "
+                    '-emit-pch commands run first (doc/PLAN-pch.md)')
     ap.add_argument('--bin-dir', default=os.path.join(R, 'build/linux/src'))
     a = ap.parse_args()
     vpp = os.path.abspath(os.path.join(a.bin_dir, 'vpp'))
@@ -132,10 +156,10 @@ def main():
             cache = json.load(f)
     st = os.stat(vpp)
     todo, results = [], {}
-    for number, (src, _, args, _) in enumerate(commands()):
+    for number, (src, _, args, _) in enumerate(commands(a.pch)):
         if a.pattern not in src:
             continue
-        if a.sample and number % a.sample:
+        if a.sample and number % a.sample and '-emit-pch' not in args:
             continue
         if a.failing and cache.get(src, {}).get('result', {}).get(
                 'state') == 'ok':
@@ -153,9 +177,17 @@ def main():
         with open(CACHE, 'w') as f:
             json.dump(cache, f)
 
+    # the PCHs first: the TUs that use them read the files
+    todo.sort(key=lambda t: '-emit-pch' not in t[1])
     with concurrent.futures.ThreadPoolExecutor(a.j) as pool:
-        futures = {pool.submit(compile_one, vpp, src, args, a.timeout):
-                   (src, key) for src, args, key in todo}
+        futures = {}
+        waited = False
+        for src, args, key in todo:
+            if '-emit-pch' not in args and futures and not waited:
+                concurrent.futures.wait(futures)
+                waited = True
+            futures[pool.submit(compile_one, vpp, src, args, a.timeout)] = \
+                (src, key)
         for n, future in enumerate(concurrent.futures.as_completed(futures)):
             src, key = futures[future]
             results[src] = future.result()

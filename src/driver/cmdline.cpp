@@ -666,28 +666,31 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
             continue;
         }
-        /* a precompiled header vcc cannot read: only beside an -include
-           of the header it was made from (F.pch from F, as CMake does),
-           which gives the same declarations */
+        /* precompiled headers (pch.cpp): the file is validated once every option is parsed */
         if (!strcmp(a, "-include-pch") && i + 1 < argc) {
-            const char *pch = argv[++i];
-            size_t n = strlen(pch);
-            bool included = false;
-            for (int k = 1; k + 1 < argc && n > 4; k++)
-                if (!strcmp(argv[k], "-include") &&
-                    strlen(argv[k + 1]) == n - 4 &&
-                    !strncmp(argv[k + 1], pch, n - 4) &&
-                    !strcmp(pch + n - 4, ".pch"))
-                    included = true;
-            if (!included) {
-                dprintf(job->errfd,
-                        "vcc: error: -include-pch is not supported without "
-                        "an -include of the header it was made from\n");
-                job->status = 2;
-                return 1;
-            }
+            job->pch_path = argv[++i];
             continue;
         }
+        if (!strcmp(a, "-emit-pch")) {
+            job->pch_build = 1;
+            continue;
+        }
+        if (!strcmp(a, "-ignore-pch")) {
+            job->pch_ignore = 1;
+            continue;
+        }
+        if (!strcmp(a, "-fno-validate-pch")) {
+            job->pch_no_validate = 1;
+            continue;
+        }
+        if (!strcmp(a, "-fpch-codegen") || !strcmp(a, "-fpch-debuginfo") ||
+            !strcmp(a, "-fno-pch-codegen") ||
+            !strcmp(a, "-fno-pch-debuginfo") ||
+            !strcmp(a, "-building-pch-with-obj") ||
+            !strcmp(a, "-fpch-instantiate-templates") ||
+            !strcmp(a, "-fno-pch-timestamp") ||
+            !strcmp(a, "-fpch-validate-input-files-content"))
+            continue;
         if ((v = DRIVER_OPTION_VALUE("-include"))) {
             driver::buffer_append_string(&job->include_text, "#include \"");
             driver::buffer_append_string(&job->include_text, v);
@@ -793,6 +796,8 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         else if (!strcmp(a, "-x") && i + 1 < argc) {
             i++;
             job->asm_mode = !strcmp(argv[i], "assembler-with-cpp");
+            if (!strcmp(argv[i], "c-header") || !strcmp(argv[i], "c++-header"))
+                job->pch_build = 1;
             if (!strcmp(argv[i], "c++") || !strcmp(argv[i], "c++-header") ||
                 !strcmp(argv[i], "c++-cpp-output")) {
                 if (!(job->cxx)) {

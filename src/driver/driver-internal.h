@@ -86,6 +86,10 @@ struct Job {
     const char **cxx_arguments;
     int cxx_argument_count;
     char prefix_map_buffer[4096];
+    /* precompiled headers (pch.cpp): -include-pch's file, the header it names, -emit-pch / -x HEADER */
+    const char *pch_path;
+    char pch_header[4096];
+    int pch_build, pch_no_validate, pch_ignore;
     driver::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
@@ -225,6 +229,9 @@ VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
 VPRIV int cmdline_check(driver::Job *job);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
+VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
+                    const char *output);
+VPRIV int pch_use(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);
 /* warning-groups.c */
