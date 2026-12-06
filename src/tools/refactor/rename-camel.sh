@@ -26,5 +26,6 @@ for i in 1 2 3 4 5; do
         break
     fi
 done
+git diff --name-only -- '*.cpp' '*.h' | xargs clang-format-23 -i
 cat $out/fixup.log
 grep -q ' errors 0$' $out/fixup.log
