@@ -1242,9 +1242,14 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
     if (variable && semantics[root].kind == semantic_node::Kind::entity &&
         semantics[root].a && semantics[root].entity_a() == variable)
         return CONST_NOT_CONSTANT_NOTE(rule_note::reference_outside_lifetime);
+    /* (not a reference, whose binding may be dynamic: int &x = ff();) */
     if (semantics[root].kind == semantic_node::Kind::entity &&
         semantics[root].a &&
-        !entity_table[semantics[root].entity_a()].automatic)
+        !entity_table[semantics[root].entity_a()].automatic &&
+        type_table[entity_table[semantics[root].entity_a()].type.unqualified()]
+                .kind != type::Kind::lvalue_reference &&
+        type_table[entity_table[semantics[root].entity_a()].type.unqualified()]
+                .kind != type::Kind::rvalue_reference)
         return constness::constant;
     /* the object the reference is bound to: a variable, a subobject of one
        (a base class, a member, an array element) */

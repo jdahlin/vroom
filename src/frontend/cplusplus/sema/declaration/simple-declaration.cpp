@@ -2243,7 +2243,9 @@ analysis_result semantic_analysis::declare_with_initializer(
        is constant-initialized": whether an initializer that invokes a
        constexpr function is one is the evaluator's; its value becomes the
        initializer, which lowering emits as data */
-    if (s.constexpr_ && value.evaluation == constness::unknown &&
+    if ((s.constexpr_ || s.constinit_ || declarator_constinit ||
+         entity_table[declared_entity].constinit_) &&
+        value.evaluation == constness::unknown &&
         (type_table[type.unqualified()].kind == type::Kind::lvalue_reference ||
          type_table[type.unqualified()].kind == type::Kind::rvalue_reference) &&
         value.node) {
