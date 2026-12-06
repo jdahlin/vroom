@@ -152,7 +152,8 @@ void source_file::add_line_directive(source_location next_line, uint32_t line,
     char *copy = presumed_names.extend(length + 1);
     memcpy(copy, presumed_name, length);
     copy[length] = 0;
-    presumed_lines.append({lo, line, offset});
+    presumed_lines.append(
+        {.physical_line = lo, .presumed_line = line, .name_offset = offset});
 }
 
 /*
@@ -172,7 +173,9 @@ source_position source_file::position(source_location location) const
         else
             hi = mid;
     }
-    source_position p = {name, lo + 1, location - physical_line_starts[lo] + 1};
+    source_position p = {.file_name = name,
+                         .line = lo + 1,
+                         .column = location - physical_line_starts[lo] + 1};
     for (size_t i = presumed_lines.size(); i-- > 0;)
         if (presumed_lines[i].physical_line <= lo) {
             p.line = presumed_lines[i].presumed_line +
@@ -359,7 +362,7 @@ source_position source_files::position(source_location location) const
 {
     const entry *e = find(location);
     if (!e)
-        return {"<unknown>", 0, 0};
+        return {.file_name = "<unknown>", .line = 0, .column = 0};
     return e->file.position(location - e->base);
 }
 

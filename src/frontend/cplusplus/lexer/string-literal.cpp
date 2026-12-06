@@ -363,7 +363,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
 
     owned_buffer spelling_buffer, suffix;
     size_t suffix_piece = count;
-    uint32_t offset = static_cast<uint32_t>(code_units.size());
+    auto offset = static_cast<uint32_t>(code_units.size());
     for (size_t k = 0; k < count; k++) {
         const preprocessing_token &piece = pieces[k];
         spelling_buffer.clear();

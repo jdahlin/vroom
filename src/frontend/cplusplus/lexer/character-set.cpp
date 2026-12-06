@@ -139,7 +139,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         if (!is_hexadecimal_digit(d.character) ||
             (!delimited && found == digits))
             break;
-        unsigned v = static_cast<unsigned>((d.character | 32) - 'a' + 10);
+        auto v = static_cast<unsigned>((d.character | 32) - 'a' + 10);
         if (is_digit(d.character))
             v = d.character - '0';
         if (value > 0x10FFFF)
@@ -198,9 +198,11 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
 VPRIV bool is_unicode_white_space(uint32_t code_point)
 {
     static constexpr code_point_range white_space[] = {
-        {0x0085, 0x0085}, {0x00A0, 0x00A0}, {0x1680, 0x1680},
-        {0x180E, 0x180E}, {0x2000, 0x200A}, {0x2028, 0x2029},
-        {0x202F, 0x202F}, {0x205F, 0x205F}, {0x3000, 0x3000},
+        {.first = 0x0085, .last = 0x0085}, {.first = 0x00A0, .last = 0x00A0},
+        {.first = 0x1680, .last = 0x1680}, {.first = 0x180E, .last = 0x180E},
+        {.first = 0x2000, .last = 0x200A}, {.first = 0x2028, .last = 0x2029},
+        {.first = 0x202F, .last = 0x202F}, {.first = 0x205F, .last = 0x205F},
+        {.first = 0x3000, .last = 0x3000},
     };
     return code_point_in(white_space, sizeof white_space / sizeof *white_space,
                          code_point);
@@ -229,7 +231,7 @@ int base64_digit(char c)
 size_t decode_name_entry(size_t at, char *name, size_t *length,
                          uint32_t *code_point)
 {
-    size_t shared = static_cast<size_t>(base64_digit(unicode_names[at++]));
+    auto shared = static_cast<size_t>(base64_digit(unicode_names[at++]));
     *length = shared;
     while (unicode_names[at] != ';')
         name[(*length)++] = unicode_names[at++];
@@ -309,7 +311,7 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
         for (size_t k = p + 1; hex && k < n; k++) {
             char c = name[k];
             hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
-            uint32_t v = static_cast<uint32_t>(c - 'A' + 10);
+            auto v = static_cast<uint32_t>(c - 'A' + 10);
             if (c <= '9')
                 v = static_cast<uint32_t>(c - '0');
             cp = cp << 4 | v;

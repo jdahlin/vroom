@@ -66,7 +66,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
     c_char c;
     size_t start = *i;
     source_location here = at + static_cast<uint32_t>(start);
-    unsigned char first = static_cast<unsigned char>(s[start]);
+    auto first = static_cast<unsigned char>(s[start]);
 
     /* the rules for the character a universal-character-name designates
        ([lex.charset]/2), for \u, \U and \N alike */
@@ -189,7 +189,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         while (j < n &&
                is_hexadecimal_digit(static_cast<unsigned char>(s[j])) &&
                (delimited || digits < want)) {
-            unsigned char h = static_cast<unsigned char>(s[j++]);
+            auto h = static_cast<unsigned char>(s[j++]);
             if (value > 0x10FFFF)
                 value = 0x110000;
             else
@@ -297,7 +297,7 @@ lexer::c_char lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         bool overflow = false;
         size_t digits = 0;
         for (; j < n; j++) {
-            unsigned char h = static_cast<unsigned char>(s[j]);
+            auto h = static_cast<unsigned char>(s[j]);
             unsigned v;
             if (base == 16 && is_hexadecimal_digit(h))
                 v = escape_digit_value(h);

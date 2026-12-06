@@ -182,7 +182,7 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
     };
     auto skip_digits = [&](size_t j, unsigned base) {
         for (; j < n; j++) {
-            unsigned char c = static_cast<unsigned char>(s[j]);
+            auto c = static_cast<unsigned char>(s[j]);
             bool digit;
             if (base == 16)
                 digit = is_hexadecimal_digit(c);
@@ -438,8 +438,11 @@ bool lexer::analyze_pp_number(const char *s, size_t n, source_location at,
             static constexpr struct {
                 const char *digits;
                 uint8_t bits;
-            } microsoft[] = {
-                {"8", 8}, {"16", 16}, {"32", 32}, {"64", 64}, {"128", 128}};
+            } microsoft[] = {{.digits = "8", .bits = 8},
+                             {.digits = "16", .bits = 16},
+                             {.digits = "32", .bits = 32},
+                             {.digits = "64", .bits = 64},
+                             {.digits = "128", .bits = 128}};
             bool matched = false;
             for (const auto &m : microsoft) {
                 size_t k = strlen(m.digits);

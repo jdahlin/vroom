@@ -89,10 +89,10 @@ void lexer::convert_integer_literal(const pp_number_analysis &a, token &out)
     unsigned __int128 value = 0;
     bool beyond_128_bits = false;
     for (size_t i = a.digits_begin; i < a.suffix_begin; i++) {
-        unsigned char c = static_cast<unsigned char>(a.spelling[i]);
+        auto c = static_cast<unsigned char>(a.spelling[i]);
         if (c == '\'')
             continue;
-        unsigned digit = static_cast<unsigned>((c | 32) - 'a' + 10);
+        auto digit = static_cast<unsigned>((c | 32) - 'a' + 10);
         if (is_digit(c))
             digit = c - '0';
         if (value > (~static_cast<unsigned __int128>(0) - digit) / a.base)

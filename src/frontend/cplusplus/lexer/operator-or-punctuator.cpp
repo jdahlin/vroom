@@ -54,7 +54,7 @@ struct op_or_punc_index {
 constexpr op_or_punc_index make_op_or_punc_index()
 {
     op_or_punc_index index{};
-    uint8_t rows = static_cast<uint8_t>(preprocessing_op_or_punc::count);
+    auto rows = static_cast<uint8_t>(preprocessing_op_or_punc::count);
     for (uint8_t i = 0; i < rows; i++) {
         const char *spelling = op_or_punc_descriptions.elements[i].spelling;
         uint8_t n = 0;

@@ -75,7 +75,7 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
 
     for (;;) {
         if (at >= l.file.size)
-            return {0, at - start};
+            return {.character = 0, .extent = at - start};
         unsigned char c = p[at];
         uint32_t length = 1;
 
@@ -83,7 +83,7 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
             if (!l.behavior.trigraphs) {
                 if (issue)
                     l.diagnostics.issue(diagnostic_id::trigraph_ignored, at);
-                return {'?', at + 1 - start};
+                return {.character = '?', .extent = at + 1 - start};
             }
             c = trigraph_replacement(p[at + 2]);
             length = 3;
@@ -92,7 +92,7 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
                     .text(chars_of(&c), 1);
         }
         if (c != '\\')
-            return {c, at + length - start};
+            return {.character = c, .extent = at + length - start};
 
         /*
          * [lex.phases]/1.2: "Each instance of a backslash character (\)
@@ -112,7 +112,7 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
             if (issue && length == 3)
                 l.diagnostics.issue(diagnostic_id::trigraph_converted, at)
                     .text("\\", 1);
-            return {'\\', at + length - start};
+            return {.character = '\\', .extent = at + length - start};
         }
         if (issue && after != at + length)
             l.diagnostics.issue(diagnostic_id::backslash_newline_space,
@@ -139,7 +139,7 @@ lexer::translation_character lexer::peek(uint32_t at) const
 {
     unsigned char c = file.physical_characters[at];
     if (c != '\\' && c != '?' && at < file.size)
-        return {c, 1};
+        return {.character = c, .extent = 1};
     return translate(*this, at, false);
 }
 
@@ -147,7 +147,7 @@ lexer::translation_character lexer::read(uint32_t at)
 {
     unsigned char c = file.physical_characters[at];
     if (c != '\\' && c != '?' && at < file.size)
-        return {c, 1};
+        return {.character = c, .extent = 1};
     return translate(*this, at, diagnostics.suppressed == 0);
 }
 

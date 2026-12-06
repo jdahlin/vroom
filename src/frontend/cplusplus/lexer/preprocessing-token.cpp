@@ -108,8 +108,10 @@ static bool find_literal_start(const lexer &l, uint32_t at,
     if (letters[i] == '\'' && prefix == encoding_prefix::u8 &&
         !l.behavior.has(language_feature::utf8_character_literals))
         return false;
-    *start = {prefix, raw, static_cast<unsigned char>(letters[i]),
-              positions[i]};
+    *start = {.prefix = prefix,
+              .raw = raw,
+              .quote = static_cast<unsigned char>(letters[i]),
+              .quote_at = positions[i]};
     return true;
 }
 

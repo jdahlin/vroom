@@ -30,18 +30,31 @@ floating_point_format format_of(const implementation_defined_behavior &b,
 {
     switch (type) {
     case fundamental_type::float16:
-        return {10, 0x1F, 15, "6.5504E+4", "5.9604645E-8"};
+        return {.fraction_bits = 10,
+                .maximum_exponent = 0x1F,
+                .bias = 15,
+                .maximum = "6.5504E+4",
+                .minimum = "5.9604645E-8"};
     case fundamental_type::float_:
-        return {23, 0xFF, 127, "3.40282347E+38", "1.40129846E-45"};
+        return {.fraction_bits = 23,
+                .maximum_exponent = 0xFF,
+                .bias = 127,
+                .maximum = "3.40282347E+38",
+                .minimum = "1.40129846E-45"};
     case fundamental_type::long_double:
         if (b.long_double_fraction_bits == 112)
-            return {112, 0x7FFF, 16383,
-                    "1.18973149535723176508575932662800702E+4932",
-                    "6.47517511943802511092443895822764655E-4966"};
+            return {.fraction_bits = 112,
+                    .maximum_exponent = 0x7FFF,
+                    .bias = 16383,
+                    .maximum = "1.18973149535723176508575932662800702E+4932",
+                    .minimum = "6.47517511943802511092443895822764655E-4966"};
         [[fallthrough]];
     default:
-        return {52, 0x7FF, 1023, "1.7976931348623157E+308",
-                "4.9406564584124654E-324"};
+        return {.fraction_bits = 52,
+                .maximum_exponent = 0x7FF,
+                .bias = 1023,
+                .maximum = "1.7976931348623157E+308",
+                .minimum = "4.9406564584124654E-324"};
     }
 }
 
@@ -208,7 +221,7 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(significand_and_exponent, n,
                             format_of(behavior, fundamental_type::double_)));
-        double d = std::bit_cast<double>(narrow);
+        auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(
                 significand_and_exponent, n,
