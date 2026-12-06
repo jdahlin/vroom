@@ -1296,7 +1296,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                     "name");
             scope.dependent = dependent_member_type(
                 scope.dependent, tokens.identifier(part.name.token()));
-            scope.pattern = 0;
+            scope.pattern = {};
             continue;
         }
         bool template_id =

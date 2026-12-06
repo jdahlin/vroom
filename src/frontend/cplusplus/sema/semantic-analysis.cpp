@@ -736,7 +736,7 @@ entity_index semantic_analysis::pattern_class(SyntaxRef template_id,
     SyntaxElement template_name =
         template_id.simple_template_id().template_name();
     if (!template_name)
-        return 0;
+        return {};
     uint32_t name = tokens.identifier(template_name.token());
     lookup_result x;
     if (qualified && scope)
@@ -747,19 +747,19 @@ entity_index semantic_analysis::pattern_class(SyntaxRef template_id,
     if (!held)
         held = x.unknown_entity;
     if (!held)
-        return 0;
+        return {};
     template_ref t = class_template_of(held);
     if (!t)
-        return 0;
+        return {};
     const function_template ft = function_templates[t];
     if (!ft.is_class || ft.is_alias || !ft.parameter_count || !ft.definition)
-        return 0;
+        return {};
     owned_array<template_argument> arguments;
     own_arguments(ft, arguments);
     scoped_value<unsigned> quiet(diagnostics.suppressed,
                                  diagnostics.suppressed + 1);
     scoped_value<uint32_t> complete(require_complete_class, 1);
-    entity_index c = 0;
+    entity_index c{};
     (void)instantiate_class(ft.declaration, t, arguments.data(),
                             ft.parameter_count, c);
     return c;
@@ -791,7 +791,7 @@ void semantic_analysis::analyse_unused_templates()
                 continue;
             scoped_value<unsigned> quiet(diagnostics.suppressed,
                                          diagnostics.suppressed + 1);
-            entity_index sc = 0;
+            entity_index sc{};
             scoped_value<uint32_t> complete(require_complete_class, 1);
             (void)instantiate_class(ft.declaration, ft.primary,
                                     &template_arguments[ft.first_pattern],
@@ -807,7 +807,7 @@ void semantic_analysis::analyse_unused_templates()
             continue;
         owned_array<template_argument> arguments;
         own_arguments(ft, arguments);
-        entity_index c = 0;
+        entity_index c{};
         /* (a template its own parameters make ill-formed is no error of
            the program's) */
         scoped_value<unsigned> quiet(diagnostics.suppressed,

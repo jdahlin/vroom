@@ -21,7 +21,7 @@
 namespace common
 {
 
-using f128_i = __int128;
+using f128_i = __int128; // NOLINT(readability-identifier-naming)
 using f128_u = unsigned __int128;
 #define F128_UNUSED __attribute__((unused))
 #define Q_M112 (((common::f128_u)1 << 112) - 1)
