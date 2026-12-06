@@ -1,0 +1,1 @@
+cxx_builtin_operator_ambiguous.cpp:9:23: error: the built-in candidates through different conversion functions are ambiguous ([over.match.best])

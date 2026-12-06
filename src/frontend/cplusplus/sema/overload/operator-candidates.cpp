@@ -1247,6 +1247,8 @@ analysis_result semantic_analysis::overloaded_operator(
         if (t == analysis_result::well_formed && none)
             candidates.clear();
     }
+    /* set once builtin_via_conversion has reported an ambiguity */
+    bool builtin_ambiguous = false;
     auto builtin_via_conversion = [&]() -> analysis_result {
         bool unary_builtin = false;
         if (converts && (unary_prefix || incdec)) {
@@ -1391,15 +1393,42 @@ analysis_result semantic_analysis::overloaded_operator(
                     type_table[other->type.unqualified()].kind ==
                         type::Kind::fundamental) {
                     size_t exact = 0;
+                    qualified_type arithmetic_type;
+                    bool arithmetic_differ = false;
                     qualified_type wanted = qualified_type::make(
                         other->type.unqualified(), cv_none);
                     for (entity_index f : fns) {
                         if (entity_table[f].explicit_)
                             continue;
                         qualified_type rt = conversion_function_result(f).type;
+                        qualified_type plain =
+                            qualified_type::make(rt.unqualified(), cv_none);
+                        if (type_table[rt.unqualified()].kind ==
+                            type_kind::fundamental) {
+                            if (!arithmetic_type.unqualified())
+                                arithmetic_type = plain;
+                            else if (arithmetic_type != plain)
+                                arithmetic_differ = true;
+                        }
                         if (qualified_type::make(rt.unqualified(), cv_none) ==
                             wanted)
                             exact++;
+                    }
+                    /* [over.match.best]/2: the class operand's user-defined
+                       conversion sequences through different conversion
+                       functions are indistinguishable
+                       ([over.ics.rank]/3.3), and every arithmetic
+                       operand type has a built-in candidate
+                       ([over.built]/12-14): the other operand's exact
+                       match then decides nothing between them (S + 1 with
+                       operator int and operator double) */
+                    if (arithmetic_differ) {
+                        builtin_ambiguous = true;
+                        return ill_formed_at_token(
+                            at,
+                            "the built-in candidates through different "
+                            "conversion functions are ambiguous",
+                            "over.match.best");
                     }
                     if (exact == 1)
                         scoped = wanted;
@@ -1482,6 +1511,8 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     if (candidates.empty()) {
         analysis_result br = builtin_via_conversion();
+        if (builtin_ambiguous)
+            return br;
         if (br != analysis_result::ill_formed)
             return br;
         return analysis_result::well_formed;
@@ -2023,6 +2054,8 @@ analysis_result semantic_analysis::overloaded_operator(
             return analysis_result::well_formed;
         /* a built-in candidate may be viable through the conversion */
         analysis_result br = builtin_via_conversion();
+        if (builtin_ambiguous)
+            return br;
         if (br != analysis_result::ill_formed)
             return br;
         return not_supported_because(n, "over.built",
