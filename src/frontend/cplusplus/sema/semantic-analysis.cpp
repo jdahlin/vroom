@@ -373,6 +373,10 @@ bool semantic_analysis::in_main_file(token_index at) const
 
 bool semantic_analysis::parsed_completely(SyntaxRef n) const
 {
+    /* OPTIMIZATION: a tree with neither kind of node has them nowhere */
+    if (!tree.count(syntax_kind::erroneous) &&
+        !tree.count(syntax_kind::unparsed))
+        return true;
     /* the nodes under n, without recursion: a tree is as deep as its
        source is nested */
     owned_array<SyntaxRef> work;
