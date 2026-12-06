@@ -8,7 +8,6 @@
  * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
  */
 #include <array>
-#include <string_view>
 #include "driver-internal.h"
 
 #include "common/digest.h"
@@ -18,7 +17,8 @@
 namespace driver
 {
 
-static constexpr std::string_view magic = "VCCPCH 1\n";
+static constexpr char magic[] = "VCCPCH 1\n"; /* NOLINT: a literal */
+static constexpr size_t magic_length = sizeof magic - 1;
 
 /* the options a PCH must be used with unchanged */
 static void pch_options_text(const Job *job, char *out, size_t cap)
@@ -124,7 +124,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
             cap = 4096;
         names = static_cast<const char **>(malloc(cap * sizeof(*names)));
     }
-    driver::buffer_append_string(&b, magic.data());
+    driver::buffer_append_string(&b, magic);
     pch_options_text(job, text.data(), text.size());
     driver::buffer_append_string(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
@@ -204,7 +204,7 @@ VPRIV int pch_use(Job *job)
                 abs.data(), abs.data());
         return 1;
     }
-    if (strncmp(s, magic.data(), magic.size())) {
+    if (strncmp(s, magic, magic_length)) {
         dprintf(fd,
                 "error: input is not a PCH file: '%s'\nfatal error: file '%s' "
                 "is not a valid PCH file: file doesn't start with "
@@ -215,7 +215,7 @@ VPRIV int pch_use(Job *job)
     }
     std::array<char, 512> want;
     pch_options_text(job, want.data(), want.size());
-    const char *q = s + magic.size();
+    const char *q = s + magic_length;
     int status = 0;
     const char *header = nullptr;
     size_t header_length = 0;
