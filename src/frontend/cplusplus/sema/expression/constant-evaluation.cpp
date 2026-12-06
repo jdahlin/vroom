@@ -141,6 +141,9 @@ constexpr const char read_outside_lifetime[] =
 constexpr const char index_unknown_bound[] =
     "indexing of array without known bound is not allowed in a "
     "constant expression";
+constexpr const char *use_of_this =
+    "use of 'this' pointer is only allowed within the evaluation of a call "
+    "to a 'constexpr' member function";
 constexpr const char *compare_past_the_end =
     "comparison against a pointer that points past the end of a complete "
     "object has unspecified value";
@@ -2086,6 +2089,17 @@ semantic_analysis::converted_member_class(entity_index target,
     return CONST_NOT_CONSTANT_RULE;
 }
 
+/* whether `this` (the variable e) is a lambda's call operator's: its
+   captures are named through it ([expr.prim.lambda.capture]/11), which
+   [expr.const]/5.1 does not count as a use of `this` */
+bool semantic_analysis::closure_this(const entity &e) const
+{
+    entity_index scope = e.enclosing;
+    while (scope && entity_table[scope].kind != entity::Kind::class_type)
+        scope = entity_table[scope].enclosing;
+    return scope && entity_table[scope].details().lambda;
+}
+
 /* the complete object the pointer p points into or past, as a key: an
    array object's elements (its base) or an object; 0 when it is a
    subobject or not known */
@@ -3410,8 +3424,12 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
            one only when constexpr, whose value analysis does not keep:
            unknown) */
         const entity &e = entity_table[x.entity_a()];
-        /* ([expr.prim.this]'s `this` is the one variable of no name: its
-           rules are not these) */
+        /* [expr.const]/5.1: `this` (the one variable of no name), "except
+           in a constexpr function that is being evaluated as part of E":
+           no invocation of the evaluation has it */
+        if (e.kind == entity::Kind::variable && !e.name && !state.potential &&
+            !state.frame && !closure_this(e))
+            return CONST_NOT_CONSTANT_NOTE(rule_note::use_of_this);
         if (e.kind != entity::Kind::variable || !e.name)
             return CONST_UNKNOWN;
         if (e.wide_value) {
@@ -6483,8 +6501,23 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         entity_table[semantics[semantics[callee].b].entity_a()].kind ==
             entity::Kind::function) {
         uint32_t object_expression = semantics[callee].a;
-        constness c;
-        if (discarded_indirection(state, object_expression, c)) {
+        /* (an unqualified static member's call in a member function names
+           *this, whose value is not known there: nothing of it is read,
+           and no `this` is used, [expr.const]/5.1) */
+        uint32_t of = object_expression;
+        while (semantics[of].kind == semantic_node::Kind::indirection ||
+               semantics[of].kind == semantic_node::Kind::conversion)
+            of = semantics[of].a;
+        bool implicit_this =
+            of != object_expression &&
+            semantics[of].kind == semantic_node::Kind::entity &&
+            semantics[of].a &&
+            entity_table[semantics[of].entity_a()].kind ==
+                entity::Kind::variable &&
+            !entity_table[semantics[of].entity_a()].name;
+        constness c = constness::constant;
+        if (implicit_this) {
+        } else if (discarded_indirection(state, object_expression, c)) {
         } else if (semantics[object_expression].category ==
                    value_category::prvalue) {
             constant_value ignored;
@@ -6499,21 +6532,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             state.member_call_object = outer_call_object;
             state.reading = outer_reading;
         }
-        /* (an unqualified static member's call in a member function names
-           *this, whose value is not known there: nothing of it is read) */
-        uint32_t of = object_expression;
-        while (semantics[of].kind == semantic_node::Kind::indirection ||
-               semantics[of].kind == semantic_node::Kind::conversion)
-            of = semantics[of].a;
-        bool implicit_this =
-            of != object_expression &&
-            semantics[of].kind == semantic_node::Kind::entity &&
-            semantics[of].a &&
-            entity_table[semantics[of].entity_a()].kind ==
-                entity::Kind::variable &&
-            !entity_table[semantics[of].entity_a()].name;
-        if (c != constness::constant &&
-            !(c == constness::unknown && implicit_this))
+        if (c != constness::constant)
             return c;
         callee = semantics[callee].b;
     }
