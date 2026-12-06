@@ -2910,7 +2910,7 @@ bool alloc_stores_hoist(Allocator *a)
     Function *f = a->function;
     uint32_t nb = f->block_count;
     auto *depth = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(f->insn_count) * sizeof *depth));
+        malloc(static_cast<size_t>(f->insn_count) * sizeof(uint32_t)));
 
     if (!depth)
         return false;
