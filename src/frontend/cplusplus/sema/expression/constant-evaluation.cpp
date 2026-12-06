@@ -3273,9 +3273,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             fundamental_type f = evaluated_type(semantics[x.b].type);
             if (lanes.kind != constant_value::Kind::array ||
                 f == fundamental_type::none ||
-                index.kind != constant_value::Kind::integer ||
-                index.integer >= lanes.count)
+                index.kind != constant_value::Kind::integer)
                 return CONST_UNKNOWN;
+            /* [ext:gnu_vector_size] a lane outside the vector is no object */
+            if (index.integer >= lanes.count) {
+                if (state.potential)
+                    return CONST_UNKNOWN;
+                return CONST_NOT_CONSTANT_RULE;
+            }
             object = (lanes.first + static_cast<uint32_t>(index.integer)) |
                      element_place;
             return constness::constant;
@@ -6402,8 +6407,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                null one compares unequal to any other, virtual or not) */
             if (p.designator && q.designator &&
                 (entity_table[p.designator].virtual_ ||
-                 entity_table[q.designator].virtual_))
-                return CONST_UNKNOWN;
+                 entity_table[q.designator].virtual_)) {
+                if (state.potential)
+                    return CONST_UNKNOWN;
+                return CONST_NOT_CONSTANT_RULE;
+            }
             bool equal = p.designator == q.designator;
             v = value_of(evaluated_type(x.type),
                          (op == preprocessing_op_or_punc::EQUAL_EQUAL) ==
