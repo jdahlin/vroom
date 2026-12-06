@@ -283,7 +283,7 @@ time: `condition-merge.cpp` passed a block as the length, now a separate
 argument.  Cost: `bench/cxx-fe-bench.py` +1.57 % instructions against the
 0.5 % budget, all of it `check_element` (with it off: +0.05 %); the
 out-of-line failure did not recover any.  Accepted in writing for now: one
-compare and branch per table access; the way down is fewer subscripts in the
+compare and branch per table access (a profile with `check_element` out of line, 3330 samples over 66 programs: 2.5 % of instructions in it, spread over ~60 callers with at most 4 samples each, so there is no hot site to fix; the way down is indices valid by construction, minted only by their table, with the check kept where a raw integer becomes an index); the way down is fewer subscripts in the
 hot loops (iterate, hoist the count), measured with the same harness.
 
 R2 done in part (2026-12-06): `VBUG` and the new `VCHECK(condition)` print
