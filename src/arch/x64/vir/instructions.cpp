@@ -794,6 +794,16 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                                 X64_REGISTER_NONE)
                     ->immediate = std::countr_zero(
                     static_cast<uint64_t>(static_cast<unsigned long long>(k)));
+            } else if (i->op == vir::Op::And && d != a &&
+                       (k == 0xff || k == 0xffff)) {
+                /* movzx has a destination of its own: no copy before it.
+                 * In place, the and stays, whose flags a test can use. */
+                int bytes = 2;
+
+                if (k == 0xff)
+                    bytes = 1;
+                x64_record_emit_three_registers(e, X64_OP_EXT, bytes, d, a,
+                                                X64_REGISTER_NONE);
             } else if (i->op == vir::Op::Mul && (k == 3 || k == 5 || k == 9)) {
                 x64_record_emit_three_registers(e, X64_OP_LEASCALE, sz, d, a, a)
                     ->shift =
