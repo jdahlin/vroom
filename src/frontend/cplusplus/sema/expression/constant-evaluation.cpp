@@ -64,6 +64,19 @@ entity_index usable_referent(const implementation_defined_behavior &b,
     return e.details().constant_referent;
 }
 
+/* [expr.const]/3: from C++11 a reference of static storage duration is
+   potentially-constant whether constexpr or not, usable when its
+   initializer is a constant expression (a member of a class template's
+   specialization is left out: its initializer is instantiated later) */
+bool potentially_constant_reference(const implementation_defined_behavior &b,
+                                    const entity &e, const entity &enclosing)
+{
+    return e.kind == entity::Kind::variable && !e.automatic && !e.constexpr_ &&
+           b.has(language_feature::generalized_constant_expressions) &&
+           !(enclosing.kind == entity::Kind::class_type &&
+             enclosing.instantiation);
+}
+
 #define CONST_NOT_CONSTANT                                                     \
     (evaluation_trace.not_constant_line = __LINE__,                            \
      evaluation_trace.not_constant_certain = false, constness::not_constant)
@@ -101,7 +114,10 @@ constexpr const char read_volatile_object[] =
 constexpr const char assumption_false[] = "assumption evaluated to false";
 constexpr const char variable_initializer[] =
     "initializer of variable is not a constant expression";
-constexpr const char unknown_initializer[] =
+constexpr const char *read_temporary =
+    "read of temporary is not allowed in a constant expression outside the "
+    "expression that created the temporary";
+constexpr const char *unknown_initializer =
     "initializer of variable is unknown";
 constexpr const char read_non_const_variable[] =
     "read of non-const variable is not allowed in a constant "
@@ -180,7 +196,7 @@ bool is_object_value(const constant_value &v)
 template <class State, class Object>
 bool unusable_object_read(const State &state, const Object &o)
 {
-    return o.static_unusable && !state.potential;
+    return (o.static_unusable || o.mutable_temporary) && !state.potential;
 }
 
 /* a read or a write of an object whose value the evaluation does not have:
@@ -191,6 +207,8 @@ template <class Trace, class State, class Object>
 constness opaque_access(Trace &evaluation_trace, const State &state,
                         const Object &o)
 {
+    if (o.outside && o.mutable_temporary && unusable_object_read(state, o))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::read_temporary);
     if (o.outside && unusable_object_read(state, o))
         return CONST_NOT_CONSTANT_NOTE(rule_note::read_non_constexpr_variable);
     if (o.outside)
@@ -1117,13 +1135,30 @@ bool semantic_analysis::keep_wide_value(entity_index e, uint32_t node)
     return true;
 }
 
-constness semantic_analysis::evaluate_reference_binding(uint32_t node)
+constness semantic_analysis::evaluate_reference_binding(uint32_t node,
+                                                        bool automatic)
 {
     if (semantics[node].kind != semantic_node::Kind::bind_reference)
         return constness::unknown;
     uint32_t root = semantics[node].a;
     if (!root)
         return constness::unknown;
+    /* [class.temporary]/6: a temporary the binding materializes lives as
+       long as the reference: one of static storage duration is a permitted
+       result ([expr.const]/13), one of an automatic reference is not */
+    if (semantics[root].category == value_category::prvalue) {
+        if (automatic)
+            return CONST_NOT_CONSTANT_RULE;
+        constant_evaluation state;
+        evaluation_trace.forget_refusal();
+        constant_value v;
+        constness c = evaluate_node(state, node, v);
+        if (c != constness::constant)
+            return c;
+        if (v.kind != constant_value::Kind::pointer || !v.count)
+            return constness::unknown;
+        return constness::constant;
+    }
     /* the entity itself, of static storage duration (a variable, a
        function): [expr.const]/4 */
     if (semantics[root].kind == semantic_node::Kind::entity &&
@@ -2127,17 +2162,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            duration or a local one read outside its function's
            evaluation) is usable in constant expressions: it designates
            the glvalue its initializer bound it to ([expr.type]/1) */
-        /* (C++11 on, [expr.const]/3: a reference of static storage
-           duration is potentially-constant whether constexpr or not, and
-           usable when its initializer is a constant expression) */
-        /* (a member of a class template's specialization is left out: its
-           initializer is instantiated later) */
-        bool static_reference =
-            !e.automatic && !e.constexpr_ &&
-            tokens.files.behavior.has(
-                language_feature::generalized_constant_expressions) &&
-            !(entity_table[e.enclosing].kind == entity::Kind::class_type &&
-              entity_table[e.enclosing].instantiation);
+        bool static_reference = potentially_constant_reference(
+            tokens.files.behavior, e, entity_table[e.enclosing]);
         if (x.a && e.kind == entity::Kind::variable &&
             (e.constexpr_ || static_reference) && e.definition &&
             (tk == type::Kind::lvalue_reference ||
@@ -2164,7 +2190,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                    expression is not constant-initialized, so not usable
                    (a constexpr one's declaration was ill-formed) */
                 if (c == constness::not_constant && !e.constexpr_) {
-                    if (evaluation_trace.not_constant_certain && !state.potential)
+                    if (evaluation_trace.not_constant_certain &&
+                        !state.potential)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::variable_initializer);
                     return CONST_NOT_CONSTANT;
@@ -2172,14 +2199,24 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 if (c != constness::constant)
                     return CONST_UNKNOWN;
                 /* [expr.const]/4: a temporary it extends is usable only when
-                   of const-qualified type, which the evaluator's objects do
-                   not keep: not followed */
-                if (!e.constexpr_)
-                    for (size_t i = reference + 1; i < state.objects.size();
-                         i++)
-                        if (!state.objects[i].entity &&
-                            !state.objects[i].literal)
-                            return CONST_UNKNOWN;
+                   of const-qualified type; another is designated only (its
+                   address is a constant, a read of it is not, /5.8).  An
+                   object the binding did not mark is not followed */
+                for (size_t i = reference + 1; i < state.objects.size(); i++) {
+                    constant_evaluation::object &t = state.objects[i];
+                    if (t.entity || t.literal || t.frame != state.frame)
+                        continue;
+                    if (t.temporary && t.const_temporary) {
+                        t.read_only = true;
+                    } else if (t.temporary) {
+                        t.opaque = true;
+                        t.outside = true;
+                        t.mutable_temporary = true;
+                        t.value = constant_value();
+                    } else if (!e.constexpr_) {
+                        return CONST_UNKNOWN;
+                    }
+                }
                 pin_objects(state);
             }
             const constant_evaluation::object &r = state.objects[reference];
@@ -2434,9 +2471,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return CONST_NOT_CONSTANT;
             /* [expr.const]/5.8: the read of a member of a static object
                that is not usable in constant expressions */
-            if (state.reading && unusable_object_read(state, w))
+            if (state.reading && unusable_object_read(state, w)) {
+                if (w.mutable_temporary)
+                    return CONST_NOT_CONSTANT_NOTE(rule_note::read_temporary);
                 return CONST_NOT_CONSTANT_NOTE(
                     rule_note::read_non_constexpr_variable);
+            }
             /* [expr.const]/13: the address of a member of a static object */
             expression_meaning address;
             address.type =
@@ -3076,7 +3116,10 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
             type_table[entity_table[x.entity_a()].type.unqualified()].kind;
         bound_reference =
             entity_table[x.entity_a()].kind == entity::Kind::variable &&
-            ((entity_table[x.entity_a()].constexpr_ &&
+            (((entity_table[x.entity_a()].constexpr_ ||
+               potentially_constant_reference(
+                   tokens.files.behavior, entity_table[x.entity_a()],
+                   entity_table[entity_table[x.entity_a()].enclosing])) &&
               entity_table[x.entity_a()].definition) ||
              usable_referent(tokens.files.behavior,
                              entity_table[x.entity_a()])) &&
@@ -3217,10 +3260,11 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     const auto &w = state.objects[whole];
     if (!w.opaque)
         return false;
-    if (!w.static_part && !(w.entity && !entity_table[w.entity].automatic &&
-                            !entity_table[w.entity].constexpr_ &&
-                            w.entity != state.initialized_variable &&
-                            !entity_table[w.entity].nonstatic_member))
+    if (!w.static_part && !w.mutable_temporary &&
+        !(w.entity && !entity_table[w.entity].automatic &&
+          !entity_table[w.entity].constexpr_ &&
+          w.entity != state.initialized_variable &&
+          !entity_table[w.entity].nonstatic_member))
         return false;
     for (size_t i = 0; i < state.objects.size(); i++)
         if (state.objects[i].static_part && state.objects[i].part_of == whole &&
@@ -3234,6 +3278,7 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     p.unusable = w.unusable;
     p.outside = w.outside;
     p.static_unusable = w.static_unusable;
+    p.mutable_temporary = w.mutable_temporary;
     p.static_part = true;
     p.tree = address_tree;
     p.part_of = whole;
@@ -3930,6 +3975,7 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
        own lifetimes, not modelled) */
     uint32_t object = 0;
     constness c;
+    size_t objects_before = state.objects.size();
     if (semantics[bound].category == value_category::prvalue &&
         !evaluated_class(semantics[bound].type) &&
         type_table[semantics[bound].type.unqualified()].kind !=
@@ -3955,6 +4001,25 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
     }
     if (c != constness::constant)
         return c;
+    /* [class.temporary]/2: the object the binding materialized; its type
+       is the reference's, cv-qualified as it is ([dcl.init.ref]/5) */
+    /* (with the objects made on the way, which only it reaches) */
+    if (!(object & element_place) && object >= objects_before &&
+        object < state.objects.size()) {
+        qualified_type referred = semantics[node].type;
+        const struct type &rt = type_table[referred.unqualified()];
+        if (rt.kind == type::Kind::lvalue_reference ||
+            rt.kind == type::Kind::rvalue_reference)
+            referred = rt.operand;
+        Qualifiers cv = cv_of(type_table, referred);
+        for (size_t i = objects_before; i < state.objects.size(); i++) {
+            constant_evaluation::object &t = state.objects[i];
+            if (t.entity || t.literal || t.heap || t.frame != state.frame)
+                continue;
+            t.temporary = true;
+            t.const_temporary = cv.has(cv_const) && !cv.has(cv_volatile);
+        }
+    }
     v = constant_value();
     v.kind = constant_value::Kind::pointer;
     v.count = 1;

@@ -408,7 +408,7 @@ verdict SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-s
 verdict SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 2660 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++14 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++20 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
-verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 914 (5 declarations)
+verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 914 (4 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++11 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++20 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++23 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)

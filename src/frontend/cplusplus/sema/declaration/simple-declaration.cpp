@@ -2218,7 +2218,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         (type_table[type.unqualified()].kind == type::Kind::lvalue_reference ||
          type_table[type.unqualified()].kind == type::Kind::rvalue_reference) &&
         value.node)
-        value.evaluation = evaluate_reference_binding(value.node);
+        value.evaluation = evaluate_reference_binding(
+            value.node, entity_table[declared_entity].automatic);
     /* [expr.const]/3: a const integral local may be usable in constant
        expressions, which decides whether a lambda that names it captures
        it: evaluated, not refused if the evaluator cannot tell (it is then

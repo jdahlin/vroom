@@ -5789,7 +5789,7 @@ class semantic_analysis
                              bool manifestly_constant_evaluated = true);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
-    constness evaluate_reference_binding(uint32_t node);
+    constness evaluate_reference_binding(uint32_t node, bool automatic = false);
     /* whether the last evaluation's not_constant was a rule of [expr.const]/5
        that clang applies as it is */
     bool evaluation_rule_applied() const;
@@ -5860,6 +5860,12 @@ class semantic_analysis
             /* ... a member of such an object, designated only (its
                address is a constant, [expr.const]/13): no value */
             bool static_part = false;
+            /* a temporary a reference binding materialized
+               ([class.temporary]/2), of const-qualified type or not; the
+               latter, extended by a variable and read from another
+               evaluation, is designated only ([expr.const]/4, /5.8) */
+            bool temporary = false, const_temporary = false,
+                 mutable_temporary = false;
             /* ... and the pointer to it as an expression (the analysis's
                tree of its address), or 0 when none is known */
             uint32_t tree = 0;

@@ -1057,6 +1057,57 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
     return comma(pointer, made, address);
 }
 
+/* [basic.start.static]/2: a reference of static storage bound to a
+   temporary whose initializer is constant data ([class.temporary]/6: the
+   temporary is constant-initialized too); one with a destructor is
+   registered at start-up, so not this */
+bool c_lowering::constant_extended_temporary(uint32_t binding) const
+{
+    const semantic_node &n = node(binding);
+    if (n.kind != semantic_node::Kind::bind_reference || !n.a)
+        return false;
+    const semantic_node &bound = node(n.a);
+    if (is_glvalue(bound))
+        return false;
+    const struct type &r = record(bound.type);
+    if (r.kind == type::Kind::class_type &&
+        analysis.entity_table[r.entity].details().destructor)
+        return false;
+    qualified_type element;
+    if (r.kind == type::Kind::array && element_destructor(bound.type, element))
+        return false;
+    return constant_initializer(n.a);
+}
+
+/* ... the temporary _ZGR<name>_ as data, of the type the reference refers
+   to (const where it is: read-only data, as clang), and the reference's
+   value: its address */
+uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
+{
+    const semantic_node &n = node(binding);
+    const semantic_node &bound = node(n.a);
+    qualified_type referred = n.type;
+    const struct type &rt = record(referred);
+    if (rt.kind == type::Kind::lvalue_reference ||
+        rt.kind == type::Kind::rvalue_reference)
+        referred = rt.operand;
+    cc::ast_qualified_type t = type(
+        qualified_type::make(bound.type.unqualified(), referred.cv()), n.at);
+    static_owner = e;
+    static_root = binding;
+    static_temporaries = 0;
+    uint32_t s = reference_temporary_symbol(t, n.at);
+    uint32_t value = 0;
+    if (s)
+        value = expression(n.a);
+    static_owner = {};
+    static_root = 0;
+    if (!value)
+        return 0;
+    cc::ast_builder_symbol_body(c, s, value);
+    return address_of(c_variable(c, s, t), type(n.type, n.at));
+}
+
 /* the prvalue n held in a temporary of the enclosing block, as C's
    compound literal is: an initializer list as an operand */
 uint32_t c_lowering::compound_literal(uint32_t n)

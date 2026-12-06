@@ -976,6 +976,8 @@ class c_lowering
     bool static_glvalue = false;
     uint32_t static_temporary(const semantic_node &n,
                               cc::ast_qualified_type pointer);
+    bool constant_extended_temporary(uint32_t binding) const;
+    uint32_t extended_temporary_data(entity_index e, uint32_t binding);
     uint32_t handed_on_argument(const semantic_node &item,
                                 qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of

@@ -463,6 +463,15 @@ bool c_lowering::variable_definition(entity_index e)
         cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
         return true;
     }
+    if (x.definition && !x.c11_thread_local &&
+        constant_extended_temporary(x.definition)) {
+        uint32_t address = extended_temporary_data(e, x.definition);
+        if (!address)
+            return false;
+        cc::ast_builder_symbol_body(c, s, address);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+        return true;
+    }
     if (x.definition) {
         /* [basic.start.static]/2: constant initialization; anything else is
            dynamic initialization, which needs code before main */
