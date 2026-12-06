@@ -5880,6 +5880,9 @@ class semantic_analysis
         /* [dcl.fct.default]/5: the call whose default argument is
            evaluated, for the source_location builtins in it */
         token_index call_site_at{};
+        /* a placement new's initialization of storage that held an object:
+           its subobjects keep their places ([basic.life]/8) */
+        bool reusing_storage = false;
         entity_index call_site_function{};
         /* [ext:clang_vla] clang's folding of a bound that is no constant
            expression: a null pointer converted to an integer is 0

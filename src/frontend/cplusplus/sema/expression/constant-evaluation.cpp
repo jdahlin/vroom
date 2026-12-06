@@ -1909,8 +1909,12 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
            lifetime the evaluation does not follow through this) */
         for (uint32_t i = 0; i < count; i++) {
             const constant_value kept = state.elements[first + i];
-            if (init || kept.kind != constant_value::Kind::class_object ||
-                !kept.designator || destroys(kept.designator))
+            bool kept_class = kept.kind == constant_value::Kind::class_object &&
+                              kept.designator && !destroys(kept.designator);
+            bool kept_array = kept.kind == constant_value::Kind::array &&
+                              state.reusing_storage;
+            if ((init && !state.reusing_storage) ||
+                (!kept_class && !kept_array))
                 state.elements[first + i] = constant_value();
             state.element_read_only[first + i] = read_only;
         }
@@ -6761,13 +6765,19 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                     rule_note::modify_outside_object);
             }
             /* [basic.life]/1.5: the object there ends as the storage is
-               reused, before the new one's initialization */
-            place_value(state, place) = constant_value();
+               reused, before the new one's initialization.  A class or
+               array keeps its elements' places, whose values the
+               initialization clears: [basic.life]/8, a pointer to a
+               subobject of the old object designates the new one's */
+            constant_value &ended = place_value(state, place);
+            if (ended.kind != constant_value::Kind::class_object &&
+                ended.kind != constant_value::Kind::array)
+                ended = constant_value();
+            bool outer_reusing = state.reusing_storage;
+            state.reusing_storage = true;
             c = evaluate_initialization(state, pointer.operand, 0, false,
                                         place);
-            if (c != constness::constant)
-                return c;
-            if (x.b) {
+            if (c == constness::constant && x.b) {
                 state.allocations.append(place);
                 if (semantics[x.b].kind == semantic_node::Kind::construct) {
                     constant_value stored;
@@ -6777,9 +6787,10 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                                                 false, place);
                 }
                 state.allocations.resize(state.allocations.size() - 1);
-                if (c != constness::constant)
-                    return c;
             }
+            state.reusing_storage = outer_reusing;
+            if (c != constness::constant)
+                return c;
             v = where;
             return constness::constant;
         }
