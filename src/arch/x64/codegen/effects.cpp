@@ -334,7 +334,7 @@ VPRIV record_effects x64_record_effects(const codegen_context *e,
 /* Separate one-byte control-flow view: unreachable cleanup need not decode
  * registers or inspect floating/implicit effects. Zero means opaque entry.
  */
-VPRIV const uint8_t *x64_flow_table(void)
+VPRIV const uint8_t *x64_flow_table()
 {
     static const uint8_t flow[X64_OP_COUNT] = {
         [X64_OP_LABEL] = RECORD_FLOW_ENTRY,

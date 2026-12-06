@@ -8,7 +8,7 @@ struct a64_unreachable_debug {
 
 static void a64_unreachable_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    a64_unreachable_debug *d = static_cast<a64_unreachable_debug *>(ctx);
+    auto *d = static_cast<a64_unreachable_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -101,7 +101,7 @@ VPRIV void a64_unreachable_remove(codegen_context *e)
         A64_NEXT(A64_OP_STF),
     };
 #undef A64_NEXT
-    a64_unreachable_debug d = {e, 0};
+    a64_unreachable_debug d = {.context = e, .cursor = 0};
 
     void (*remap)(void *, uint32_t, uint32_t);
     if (e->debug_row_count) {

@@ -152,11 +152,11 @@ VPRIV void a64_darwin_text_translate(common::tbuf *o, const char *t, size_t tn)
     static const struct {
         const char *from, *to;
     } dirs[] = {
-        {"\t.xword\t", "\t.quad\t"},
-        {"\t.word\t", "\t.long\t"},
-        {"\t.hword\t", "\t.short\t"},
-        {"\t.zero\t", "\t.space\t"},
-        {"\t.hidden\t", "\t.private_extern\t"},
+        {.from = "\t.xword\t", .to = "\t.quad\t"},
+        {.from = "\t.word\t", .to = "\t.long\t"},
+        {.from = "\t.hword\t", .to = "\t.short\t"},
+        {.from = "\t.zero\t", .to = "\t.space\t"},
+        {.from = "\t.hidden\t", .to = "\t.private_extern\t"},
     };
 
     for (const char *p = t, *e = t + tn; p < e;) {

@@ -29,7 +29,7 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
 
     v &= mask;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
+        auto h = static_cast<uint16_t>(v >> (16 * i));
 
         nz += h != 0;
         nf += h == 0xffff;
@@ -61,7 +61,7 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
     }
     neg = nf > nz;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
+        auto h = static_cast<uint16_t>(v >> (16 * i));
 
         int selected;
         if (neg) {
@@ -837,7 +837,7 @@ static uint32_t a64_commit_relax(common::vspan_range<const a64_record> in,
 VPRIV int a64_function_commit(codegen_commit_context *R,
                               const codegen_code_header *h)
 {
-    const a64_record *in = reinterpret_cast<const a64_record *>(h + 1);
+    const auto *in = reinterpret_cast<const a64_record *>(h + 1);
     const char *raw = reinterpret_cast<const char *>(in + h->record_count);
     uint32_t w[16];
     codegen_commit_fixup f;

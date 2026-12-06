@@ -21,7 +21,7 @@ static _Thread_local struct {
 } a64_frame_shape;
 
 /* where callee-saved register k of csave bytes is: base register and offset */
-static inline int a64_frame_save_base(void)
+static inline int a64_frame_save_base()
 {
     if (a64_frame_shape.is_stack_pointer_leaf) {
         return SP;
@@ -183,7 +183,7 @@ struct a64_fallthrough_debug {
 
 static void a64_fallthrough_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    a64_fallthrough_debug *d = static_cast<a64_fallthrough_debug *>(ctx);
+    auto *d = static_cast<a64_fallthrough_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -191,13 +191,13 @@ static void a64_fallthrough_remap(void *ctx, uint32_t old, uint32_t next)
 static void a64_fallthrough_drop(codegen_context *e)
 {
     static const record_layout layout = {
-        sizeof(a64_record),
-        offsetof(a64_record, opcode),
-        offsetof(a64_record, label),
-        A64_OP_B,
-        A64_OP_LABEL,
+        .stride = sizeof(a64_record),
+        .op_offset = offsetof(a64_record, opcode),
+        .label_offset = offsetof(a64_record, label),
+        .jump_op = A64_OP_B,
+        .label_op = A64_OP_LABEL,
     };
-    a64_fallthrough_debug d = {e, 0};
+    a64_fallthrough_debug d = {.context = e, .cursor = 0};
 
     void (*remap)(void *, uint32_t, uint32_t);
     if (e->debug_row_count) {
@@ -249,7 +249,7 @@ static void a64_jump_tables_expand(codegen_context *e, uint32_t fid)
                     a64_jump_table_find(e, e->records[j].label)->entry_count;
         e->debug_rows[r].record_index += extra;
     }
-    uint32_t d = static_cast<uint32_t>(total);
+    auto d = static_cast<uint32_t>(total);
     for (uint32_t k = e->record_count; k-- > 0;) {
         a64_record x = e->records[k];
 
@@ -606,9 +606,9 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
     if (static_cast<uint64_t>(e->frame_maximum) >
-            (uint64_t)INT64_MAX - e->frame_alignment ||
+            static_cast<uint64_t> INT64_MAX - e->frame_alignment ||
         static_cast<uint64_t>(e->outgoing_argument_bytes_max) >
-            (uint64_t)INT64_MAX - e->frame_alignment)
+            static_cast<uint64_t> INT64_MAX - e->frame_alignment)
         codegen_fatal_report(e, 0, "stack frame too large");
     locals = static_cast<int64_t>(
         (static_cast<uint64_t>(e->frame_maximum) + e->frame_alignment - 1) &

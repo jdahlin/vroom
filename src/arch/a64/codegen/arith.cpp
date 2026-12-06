@@ -130,7 +130,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
     }
     ra = toreg(e, &a);
     if (b.kind == CODEGEN_VALUE_CONSTANT) {
-        int64_t k = static_cast<int64_t>(b.integer);
+        auto k = static_cast<int64_t>(b.integer);
         uint64_t m;
         if (x) {
             m = static_cast<uint64_t>(k);

@@ -198,7 +198,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
                               size_t n)
 {
     uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
-    const record *in = reinterpret_cast<const record *>(p + 8);
+    const auto *in = reinterpret_cast<const record *>(p + 8);
     const record *end = in + (n - 8) / sizeof *in;
     static const enum as::X64Op integer_op[] = {
         [X64_OP_ADD] = as::X64O_ADD, [X64_OP_ADDI] = as::X64O_ADD,

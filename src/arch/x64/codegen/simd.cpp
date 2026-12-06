@@ -173,7 +173,7 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
     cc::Context *c = e->compile_context;
     x64_simd_plan none = {};
     cc::ast_qualified_type et = T(c, vt)->base;
-    unsigned size = static_cast<unsigned>(codegen_type_size(c, et));
+    auto size = static_cast<unsigned>(codegen_type_size(c, et));
     bool shift =
         op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
 
@@ -555,7 +555,7 @@ static const uint64_t x64_stencil_words[] = {
 #undef X86_STENCIL_WORDS
 };
 
-static const uint8_t *x64_stencil_bytes(void)
+static const uint8_t *x64_stencil_bytes()
 {
     return static_cast<const uint8_t *>(
         static_cast<const void *>(x64_stencil_words));
@@ -654,7 +654,7 @@ static const x64_stencil_group *x64_stencil_select(codegen_context *e,
     const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_stencil *s = &x64_stencil_kinds[x64_stencil_rows[row]];
     const char *features = x64_stencil_features_names[s->features];
 
@@ -702,8 +702,7 @@ static const x64_instruction *x64_instruction_select(codegen_context *e,
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
-    unsigned row =
-        static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
     const x64_instruction *in = &x64_instructions[row];
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
@@ -827,8 +826,7 @@ VPRIV bool x64_x86_stencil_operand(codegen_context *e, uint32_t n, unsigned i)
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
-    unsigned row =
-        static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
 
     if (x->aux == cc::CC_BUILTIN_X86_INSTRUCTION)
         return !(x64_instruction_has_control(&x64_instructions[row]) &&
@@ -853,7 +851,7 @@ VPRIV void x64_x86_stencil_append(codegen_context *e, common::tbuf *rb,
     const x64_stencil_group *g = x64_stencil_select(e, n, &variant, &key);
     const x64_stencil_shape *shape = &x64_stencil_shapes[g->shape];
     unsigned size = static_cast<unsigned>(shape->length) + shape->constants;
-    uint8_t *code = static_cast<uint8_t *>(malloc(size + 1));
+    auto *code = static_cast<uint8_t *>(malloc(size + 1));
     if (!code)
         common::out_of_memory();
     memcpy(code, x64_stencil_bytes() + g->code, size);
@@ -1195,7 +1193,7 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
         return false;
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_instruction *in = &x64_instructions[row];
     uint32_t fn;
     if (e->walk_state->inline_call) {
@@ -1248,24 +1246,24 @@ static const struct x64_halved_builtin {
     const char *name, *mnemonic;
     bool count;
 } x64_halved_builtins[] = {
-    {"ia32_psllwi", "psllw", true},
-    {"ia32_pslldi", "pslld", true},
-    {"ia32_psllqi", "psllq", true},
-    {"ia32_psrlwi", "psrlw", true},
-    {"ia32_psrldi", "psrld", true},
-    {"ia32_psrlqi", "psrlq", true},
-    {"ia32_psrawi", "psraw", true},
-    {"ia32_psradi", "psrad", true},
-    {"ia32_packsswb", "packsswb", false},
-    {"ia32_packssdw", "packssdw", false},
-    {"ia32_packuswb", "packuswb", false},
-    {"ia32_packusdw", "packusdw", false},
-    {"ia32_pmaddubsw", "pmaddubsw", false},
-    {"ia32_pmaddwd", "pmaddwd", false},
-    {"ia32_pmulhw", "pmulhw", false},
-    {"ia32_pmulhuw", "pmulhuw", false},
-    {"ia32_pmulhrsw", "pmulhrsw", false},
-    {"ia32_pshufb", "pshufb", false},
+    {.name = "ia32_psllwi", .mnemonic = "psllw", .count = true},
+    {.name = "ia32_pslldi", .mnemonic = "pslld", .count = true},
+    {.name = "ia32_psllqi", .mnemonic = "psllq", .count = true},
+    {.name = "ia32_psrlwi", .mnemonic = "psrlw", .count = true},
+    {.name = "ia32_psrldi", .mnemonic = "psrld", .count = true},
+    {.name = "ia32_psrlqi", .mnemonic = "psrlq", .count = true},
+    {.name = "ia32_psrawi", .mnemonic = "psraw", .count = true},
+    {.name = "ia32_psradi", .mnemonic = "psrad", .count = true},
+    {.name = "ia32_packsswb", .mnemonic = "packsswb", .count = false},
+    {.name = "ia32_packssdw", .mnemonic = "packssdw", .count = false},
+    {.name = "ia32_packuswb", .mnemonic = "packuswb", .count = false},
+    {.name = "ia32_packusdw", .mnemonic = "packusdw", .count = false},
+    {.name = "ia32_pmaddubsw", .mnemonic = "pmaddubsw", .count = false},
+    {.name = "ia32_pmaddwd", .mnemonic = "pmaddwd", .count = false},
+    {.name = "ia32_pmulhw", .mnemonic = "pmulhw", .count = false},
+    {.name = "ia32_pmulhuw", .mnemonic = "pmulhuw", .count = false},
+    {.name = "ia32_pmulhrsw", .mnemonic = "pmulhrsw", .count = false},
+    {.name = "ia32_pshufb", .mnemonic = "pshufb", .count = false},
 };
 
 /* the code of the half's instruction of such a builtin, node n; the target
@@ -1277,7 +1275,7 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
     const cc::node *x = N(n);
     if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c != 3)
         return false;
-    unsigned row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
     const char *name = x64_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
@@ -1308,8 +1306,7 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
     const cc::node *x = N(n);
     if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c < 2)
         return 0;
-    unsigned row =
-        static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
     const char *name = x64_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)

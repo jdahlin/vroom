@@ -19,7 +19,7 @@ static void a64_print_move_immediate(common::tbuf *b, int rd, int x, uint64_t v)
     if (!x)
         v &= 0xffffffffu;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
+        auto h = static_cast<uint16_t>(v >> (16 * i));
 
         nz += h != 0;
         nf += h == 0xffff;
@@ -38,7 +38,7 @@ static void a64_print_move_immediate(common::tbuf *b, int rd, int x, uint64_t v)
     }
     neg = nf > nz;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
+        auto h = static_cast<uint16_t>(v >> (16 * i));
 
         int selected;
         if (neg) {
@@ -268,7 +268,7 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     if (n < 2 || n > 3 || !strchr("bhsdqvwxz", p[0]) || p[1] < '0' ||
         p[1] > '9')
         return false;
-    unsigned r = static_cast<unsigned>(p[1] - '0');
+    auto r = static_cast<unsigned>(p[1] - '0');
 
     if (n == 3) {
         if (p[2] < '0' || p[2] > '9' || p[1] == '0')

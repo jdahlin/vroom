@@ -289,7 +289,7 @@ static void x64_callee_save_cfi_append(common::tbuf *b, int r, int64_t off)
     /* DW_CFA_expression, register (rbx/r12-r15), length, DW_OP_breg12. */
     /* DWARF's numbering of the general registers */
     static const uint8_t dwarf[8] = {0, 2, 1, 3, 7, 6, 4, 5};
-    unsigned number = static_cast<unsigned>(r);
+    auto number = static_cast<unsigned>(r);
 
     if (r < 8)
         number = dwarf[r];
@@ -957,7 +957,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
                 }
                 objitem = codegen_item_open(e, kind);
                 if (code) {
-                    uint32_t *h =
+                    auto *h =
                         static_cast<uint32_t *>(codegen_item_room_need(e, 8));
                     h[0] = s;
                     h[1] = 0;

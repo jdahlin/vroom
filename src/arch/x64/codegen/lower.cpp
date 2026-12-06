@@ -289,7 +289,7 @@ struct x64_compact_debug {
 
 static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    x64_compact_debug *d = static_cast<x64_compact_debug *>(ctx);
+    auto *d = static_cast<x64_compact_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -333,15 +333,15 @@ static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
 VPRIV void x64_finish(codegen_context *e, uint32_t s)
 {
     static const record_layout layout = {
-        sizeof(record),
-        offsetof(record, opcode),
-        offsetof(record, label),
-        X64_OP_JMP,
-        X64_OP_LABEL,
+        .stride = sizeof(record),
+        .op_offset = offsetof(record, opcode),
+        .label_offset = offsetof(record, label),
+        .jump_op = X64_OP_JMP,
+        .label_op = X64_OP_LABEL,
     };
     common::tbuf *b = &e->out;
     size_t start;
-    x64_compact_debug d = {e, 0};
+    x64_compact_debug d = {.context = e, .cursor = 0};
 
     if (e->x64_context->temporaries_in_use)
         codegen_fatal_report(

@@ -27,7 +27,7 @@ static _Thread_local struct {
  * registers are conservatively live too, even when the epilogue reloads them.
  * x87 results have no mask bit, but every x87 record is non-removable.
  */
-static uint64_t x64_dead_exit(void)
+static uint64_t x64_dead_exit()
 {
     return X_DEAD_BIT(RAX) | X_DEAD_BIT(RDX) | X_DEAD_BIT(XMM0) |
            X_DEAD_BIT(XMM0 + 1) | X_DEAD_BIT(RSP) | X_DEAD_BIT(RBP) |
@@ -121,7 +121,7 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     }
     start[blocks] = n;
     for (uint32_t b = 0; b < blocks; b++) {
-        em_flow_transfer t = {0};
+        em_flow_transfer t = {.use = 0};
 
         for (uint32_t k = start[b]; k < start[b + 1]; k++) {
             record_effects f = x64_record_effects(e, &x->records[k]);

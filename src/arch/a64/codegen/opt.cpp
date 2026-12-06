@@ -186,7 +186,7 @@ static uint8_t XT[256]; /* exts: an extension xredundant() may find redundant */
 static record_register_mask RBT[256];
 
 static int brkind_sw(const a64_record *i);
-__attribute__((constructor)) static void opt_tables(void)
+__attribute__((constructor)) static void opt_tables()
 {
     for (unsigned op = 0; op < 256; op++) {
         a64_record x = {.opcode = static_cast<uint8_t>(op)};
@@ -534,7 +534,7 @@ static bool is_copy(const a64_record *i)
 static bool a64_copy_rewrite(void *ctx, uint32_t j, uint8_t t, uint8_t v,
                              bool apply)
 {
-    codegen_context *e = static_cast<codegen_context *>(ctx);
+    auto *e = static_cast<codegen_context *>(ctx);
     unsigned ro = opt_scratch.ro[j];
 
     if (!apply)

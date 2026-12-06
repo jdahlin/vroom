@@ -40,7 +40,7 @@ static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
 
     while (operands < end && *operands != '\t' && *operands != ' ')
         operands++;
-    size_t length = static_cast<size_t>(operands - name);
+    auto length = static_cast<size_t>(operands - name);
     const char *comment = static_cast<const char *>(
         memchr(operands, '#', static_cast<size_t>(end - operands)));
 

@@ -63,7 +63,7 @@ VPRIV void a64_eh_call_end(codegen_context *e, uint32_t site)
 /* the labels the records still have (a pass may have removed a call, or code it found dead) */
 static uint8_t *a64_eh_labels_present(const codegen_context *e)
 {
-    uint8_t *seen = static_cast<uint8_t *>(calloc(e->label_count + 1, 1));
+    auto *seen = static_cast<uint8_t *>(calloc(e->label_count + 1, 1));
 
     for (const auto &entry : e->records_range())
         if (entry.opcode == A64_OP_LABEL && entry.label <= e->label_count)
@@ -100,10 +100,10 @@ VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
     cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
-    uint32_t *action = static_cast<uint32_t *>(
-                 calloc(e->eh_site_count + 1, sizeof *action)),
-             *pads = static_cast<uint32_t *>(
-                 calloc(e->eh_site_count + 1, sizeof *pads));
+    auto *action = static_cast<uint32_t *>(
+             calloc(e->eh_site_count + 1, sizeof(uint32_t))),
+         *pads = static_cast<uint32_t *>(
+             calloc(e->eh_site_count + 1, sizeof(uint32_t)));
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct codegen_eh_site *t = &e->eh_sites[k];
