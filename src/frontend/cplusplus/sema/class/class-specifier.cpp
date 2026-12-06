@@ -3529,13 +3529,14 @@ analysis_result semantic_analysis::member_declarator(
         /* [class.mfct]/1: "A member function may be defined in its class
            definition, in which case it is an inline member function
            ([dcl.inline])" */
-        /* [dcl.constexpr]/3 (and clang before C++20 for any non-static
-           member function): not in a class with virtual bases */
+        /* clang, in every edition: "constexpr member function not allowed in
+           struct with virtual base class" */
         if (s.constexpr_ && !is_static &&
             entity_table[c].details().virtual_base_count)
-            return not_supported_because(
-                declaration, "dcl.constexpr",
-                "a constexpr member function of a class with virtual bases");
+            return ill_formed(declaration,
+                              "a constexpr member function is not allowed in "
+                              "a class with virtual base classes",
+                              "dcl.constexpr");
         entity_table[e].inline_ = definition || s.inline_ || s.constexpr_;
         /* [dcl.constexpr]/1: constexpr makes it inline; its body's rules
            and its invocations in constant expressions are the evaluator's
