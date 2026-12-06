@@ -2351,7 +2351,12 @@ semantic_analysis::member_class_place(const constant_evaluation &state,
        object, [expr.mptr.oper]/4's dynamic type) */
     if (!(place & element_place) && state.objects[place].static_part) {
         uint32_t root = place;
-        while (state.objects[root].static_part)
+        /* (up through base class links only: a data member is an object
+           of its own, with its own offset in the whole) */
+        while (state.objects[root].static_part &&
+               state.objects[root].part_key <
+                   entity_index(opaque_element_key) &&
+               entity_table[state.objects[root].part_key].base_subobject)
             root = state.objects[root].part_of;
         entity_index variable = state.objects[root].entity;
         if (variable) {
@@ -6236,6 +6241,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 if (!bit_cast_store(state, semantics[x.a].type, from,
                                     bytes.data(), set.data()) ||
                     !bit_cast_load(state, x.type, bytes.data(), set.data(), v))
+                    return CONST_UNKNOWN;
+                /* (an indeterminate scalar result: whether its use is
+                   permitted is not followed; a member of the result is
+                   checked where it is read) */
+                if (v.kind == constant_value::Kind::none)
                     return CONST_UNKNOWN;
                 return constness::constant;
             }

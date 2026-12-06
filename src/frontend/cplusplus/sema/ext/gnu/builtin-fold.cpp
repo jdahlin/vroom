@@ -318,7 +318,10 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
            not constexpr) has its extent but a base past every element
            (evaluate_array_pointer): nothing to read */
         const uint64_t at = pointer.base + pointer.offset + i;
-        if (at >= state.elements.size())
+        /* (an indeterminate element, a bit-cast's padding, has no
+           value to read) */
+        if (at >= state.elements.size() ||
+            state.elements[at].kind == constant_value::Kind::none)
             return false;
         value = static_cast<uint64_t>(state.elements[at].integer);
         return true;

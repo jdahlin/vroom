@@ -849,9 +849,13 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
-        } else if (type.cv().has(cv_const)) {
-            bool constructible = c && const_default_constructible(c);
-            if (!constructible)
+        } else {
+            /* (an array is const as its elements are, new const T[n][2]) */
+            qualified_type element = type;
+            while (type_table[element.unqualified()].kind == type::Kind::array)
+                element = type_table[element.unqualified()].operand;
+            if (element.cv().has(cv_const) &&
+                !(c && const_default_constructible(c)))
                 return ill_formed(n,
                                   "the default-initialization of an object "
                                   "of a const-qualified type needs a "
