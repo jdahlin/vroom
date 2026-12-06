@@ -55,6 +55,14 @@ relative to it); `TODO.md` stays at the top.
 - `REVIEW-vir-lowering.md`: review of the VIR builder, format and arm64
   lowering (2026-11-12): bugs fixed and open, compile-time and runtime
   findings, spec drift, decisions needed.
+- `REVIEW-cxx-codegen.md`: review of the C++ front end and of code
+  generation, VIR and the back ends as built (2026-12-06): sizes, recorded
+  results, defects found with how far each was confirmed, structure, what
+  shows that an AI wrote it, what is left, what to improve first.
+- `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
+  miscompile: checks in release builds, one internal error path, bounded
+  recursion, containment in vccd, fuzzing, the verifier on every compile,
+  passes on VIR, refusals under speculation, random differential tests.
 - `OPTIMIZATION.md`: the levels and what goes into each: `-O0`, `-O1`, `-O2`
   (VIR's optimizations), `-O3` (with the loop vectorizer), all through VIR; the
   `-f` options of one optimization and the `-fvir-*` developer options.  No
