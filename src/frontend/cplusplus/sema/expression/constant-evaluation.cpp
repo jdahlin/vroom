@@ -4066,6 +4066,56 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
     return CONST_UNKNOWN;
 }
 
+/* [expr.static.cast]/11: a pointer to a base of a variable that is no
+   constant (&t converted to its bases, the object's tree) converted back
+   to the class of base: t's class is the dynamic type, so a class not
+   derived from it holds no such object; one that it is, or is derived
+   from, is &t converted to it again */
+constness semantic_analysis::downcast_static_base(
+    constant_evaluation &state, uint32_t place, entity_index base,
+    constant_value &v, qualified_type pointer_type, token_index at)
+{
+    uint32_t root = state.objects[place].tree;
+    while (semantics[root].kind == semantic_node::Kind::conversion &&
+           static_cast<conversion_kind>(semantics[root].op) ==
+               conversion_kind::derived_to_base)
+        root = semantics[root].a;
+    if (semantics[root].kind != semantic_node::Kind::address ||
+        semantics[semantics[root].a].kind != semantic_node::Kind::entity)
+        return CONST_UNKNOWN;
+    const entity &variable =
+        entity_table[semantics[semantics[root].a].entity_a()];
+    const struct type &complete = type_table[variable.type.unqualified()];
+    entity_index target = entity_table[base].enclosing;
+    if (complete.kind != type::Kind::class_type || !is_class_entity(target))
+        return CONST_UNKNOWN;
+    owned_array<entity_index> steps;
+    if (complete.entity != target &&
+        !nonvirtual_path(complete.entity, target, steps)) {
+        if (base_subobjects(complete.entity, target))
+            return CONST_UNKNOWN;
+        return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
+    }
+    uint32_t converted_tree = root;
+    for (size_t i = 0; i < steps.size(); i++) {
+        expression_meaning converted;
+        converted.type = pointer_type;
+        if (i + 1 < steps.size())
+            converted.type = qualified_type::make(
+                type_table.pointer_to(qualified_type::make(
+                    entity_table[steps[i]].type.unqualified(),
+                    variable.type.cv())),
+                cv_none);
+        converted.category = value_category::prvalue;
+        converted.evaluation = constness::unknown;
+        converted_tree = expression_node(
+            semantic_node::Kind::conversion, converted, at, converted_tree, 0,
+            static_cast<uint8_t>(conversion_kind::derived_to_base));
+        semantics[converted_tree].set_entity_b(steps[i]);
+    }
+    return evaluate_node(state, converted_tree, v);
+}
+
 /* [conv.ptr]/3, [expr.static.cast]/11: the pointer p converted to the
    base class subobject (to_base) or back to the class object holding it */
 constness semantic_analysis::convert_base_pointer(
@@ -4083,6 +4133,10 @@ constness semantic_analysis::convert_base_pointer(
     if (c != constness::constant)
         return c;
     uint32_t moved = 0;
+    if (!to_base && !(place & element_place) && place < state.objects.size() &&
+        state.objects[place].opaque && !state.objects[place].heap &&
+        state.objects[place].tree)
+        return downcast_static_base(state, place, base, v, pointer_type, at);
     if (to_base)
         c = base_subobject_place(state, place, base, moved, pointer_type, at);
     else

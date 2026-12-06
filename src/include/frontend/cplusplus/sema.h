@@ -6091,6 +6091,9 @@ class semantic_analysis
                                             entity_index base) const;
     uint32_t empty_base_pointer_tree(qualified_type t, entity_index variable,
                                      uint32_t variable_node, token_index at);
+    constness downcast_static_base(constant_evaluation &state, uint32_t place,
+                                   entity_index base, constant_value &v,
+                                   qualified_type pointer_type, token_index at);
     constness convert_base_pointer(constant_evaluation &state, bool to_base,
                                    entity_index base, const constant_value &p,
                                    constant_value &v,
