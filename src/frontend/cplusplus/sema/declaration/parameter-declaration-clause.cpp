@@ -139,7 +139,12 @@ analysis_result semantic_analysis::parameter_declaration(
             n, "dcl.fct", "a parameter-declaration with extra parts");
     declarator_meaning m;
     pack_declarator = true;
-    r = declarator(n, at(1), type, m);
+    {
+        /* [ext:clang_vla] a parameter's array bound may read an earlier
+           parameter (int v[n]): the array adjusts to a pointer */
+        scoped_value<bool> run_time(variable_length_declarator, true);
+        r = declarator(n, at(1), type, m);
+    }
     pack_declarator = false;
     if (r == analysis_result::well_formed) {
         VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
@@ -599,6 +604,10 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                                      cv_none);
         else if (record.kind == type::Kind::function)
             t = qualified_type::make(type_table.pointer_to(t), cv_none);
+        if (has_variable_bound(t))
+            return not_supported_because(
+                declarations2[k], "dcl.array",
+                "a parameter of variably modified type");
         list.append(qualified_type::make(t.unqualified(), cv_none));
         parameter_meaning parameter;
         parameter.id = id;
