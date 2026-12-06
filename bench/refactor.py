@@ -452,7 +452,7 @@ def tidy(args):
                f'vcc-ctests.py --suite vcc.\n'
                + (f'Enforced by {args.enforce} (.clang-tidy, bench/cxx-lint-baseline.json).\n'
                   if getattr(args, 'enforce', None) else '')
-               + f'\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n')
+               + '\nCo-Authored-By: ' + os.environ.get('REFACTOR_COAUTHOR', 'Claude Opus 5.5 <noreply@anthropic.com>') + '\n')
         # the pre-commit hook may reformat a line clang-format left and abort
         # the commit: take its edits and commit again (the hook checks again)
         # (clang-format does not always settle in one pass: up to four tries)

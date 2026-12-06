@@ -3,6 +3,24 @@
 # fall.  Each migration of src/tools/refactor/migrate.sh adds its checks to
 # the list below in the commit that applies it (refactor.py --enforce), so
 # what it fixed stays fixed and what it left is counted.
+#
+# The modernize checks are doc/PLAN-modernize.md's.  Left out on purpose:
+#   modernize-avoid-setjmp-longjmp       vjob_fail's failure path is a longjmp
+#   modernize-avoid-variadic-functions   printf-style formatting (format.h, diag)
+#   modernize-pass-by-value              assumes cheap moves; vcc passes arena handles
+#   modernize-use-nodiscard              marks nearly every getter
+#   modernize-use-trailing-return-type   churn on every signature, no gain in reading
+#   modernize-use-integer-sign-comparison  drops the explicit casts -Wsign-compare made us
+#                                        write, so a negative value no longer wraps
+#   modernize-macro-to-enum              anonymous global enums; defines.py makes constexpr instead
+#   modernize-deprecated-headers         <cstring> and the like are not on bench/std-headers.py's list
+#   modernize-use-std-print, -use-std-format, -use-std-numbers, -use-ranges,
+#   -use-starts-ends-with, -use-string-view, -use-scoped-lock, -use-emplace,
+#   -make-unique, -make-shared, -shrink-to-fit
+#                                        headers or allocating types bench/std-headers.py bans
+#   modernize-deprecated-ios-base-aliases, -replace-auto-ptr, -replace-random-shuffle,
+#   -replace-disallow-copy-and-assign-macro, -use-uncaught-exceptions
+#                                        nothing in the tree they apply to
 Checks: >
   -*,
   custom-no-conditional-operator,
