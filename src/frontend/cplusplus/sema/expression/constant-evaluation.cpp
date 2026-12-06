@@ -6235,6 +6235,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (c == constness::constant &&
                 v.kind != constant_value::Kind::integer)
                 return CONST_UNKNOWN;
+            /* (0 is the null pointer, which compares as one) */
+            if (c == constness::constant && !v.integer) {
+                v = constant_value();
+                v.kind = constant_value::Kind::pointer;
+            }
             return c;
         }
         /* [expr.const]/5.15 (n4861 numbering): "a reinterpret_cast"; an
