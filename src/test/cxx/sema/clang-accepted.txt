@@ -2821,8 +2821,6 @@ SemaCXX/cxx2a-consteval.cpp:85 -std=c++2a -Wno-unused-value -Wno-vla
 SemaCXX/cxx2a-consteval.cpp:88 -std=c++2a -Wno-unused-value -Wno-vla
 SemaCXX/cxx2a-consteval.cpp:886 -std=c++2a -Wno-unused-value -Wno-vla
 SemaCXX/cxx2a-consteval.cpp:98 -std=c++2a -Wno-unused-value -Wno-vla
-SemaCXX/cxx2a-constexpr-dynalloc.cpp:103 -std=c++2a
-SemaCXX/cxx2a-constexpr-dynalloc.cpp:103 -std=c++2a -DNEW=__builtin_operator_new -DDELETE=__builtin_operator_delete
 SemaCXX/cxx2a-constexpr-dynalloc.cpp:20 -std=c++2a
 SemaCXX/cxx2a-constexpr-dynalloc.cpp:20 -std=c++2c
 SemaCXX/cxx2a-constexpr-dynalloc.cpp:38 -std=c++2a

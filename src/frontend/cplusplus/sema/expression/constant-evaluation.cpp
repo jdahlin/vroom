@@ -159,6 +159,14 @@ constexpr const char *read_unknown_value =
 constexpr const char *unknown_dynamic_type =
     "virtual function called on object whose dynamic type is not "
     "constant";
+constexpr const char *placement_new_before_cxx26 =
+    "this placement new expression is not supported in constant "
+    "expressions before C++2c";
+constexpr const char *modify_const_object =
+    "modification of object of const-qualified type is not allowed in a "
+    "constant expression";
+constexpr const char *placement_new_changes_type =
+    "placement new would change type of storage";
 constexpr const char read_inactive_union_member[] =
     "read of member of union with a different active member is not "
     "allowed in a constant expression";
@@ -5990,13 +5998,20 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (c != constness::constant)
                 return c;
             uint32_t place = 0;
-            if (where.kind != constant_value::Kind::pointer ||
-                allocation_owner(state, where) == ~0u ||
-                !(where.first & element_place))
+            if (where.kind != constant_value::Kind::pointer)
                 return CONST_UNKNOWN;
+            if (allocation_owner(state, where) == ~0u ||
+                !(where.first & element_place)) {
+                c = placement_target(state, where, x.a, pointer.operand);
+                if (c != constness::constant)
+                    return c;
+            }
             c = pointed_place(state, where, place);
             if (c != constness::constant)
                 return c;
+            /* [basic.life]/1.5: the object there ends as the storage is
+               reused, before the new one's initialization */
+            place_value(state, place) = constant_value();
             c = evaluate_initialization(state, pointer.operand, 0, false,
                                         place);
             if (c != constness::constant)
@@ -6674,6 +6689,58 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         leave_instantiation(context);
         return;
     }
+}
+
+/*
+ * [expr.const]/5.18 (C++26): a placement new-expression is a constant
+ * expression when "the placement argument ... points to ... an object
+ * whose type is similar to T" (P2747); [impl.clang] before C++26 only in
+ * a function of namespace std (std::construct_at's), and clang's note for
+ * another type.  The object is a variable or a member the pointer
+ * designates, or one a new-expression made.
+ */
+constness semantic_analysis::placement_target(const constant_evaluation &state,
+                                              const constant_value &where,
+                                              uint32_t argument,
+                                              qualified_type made) const
+{
+    entity_index scope = state.function;
+    while (scope && entity_table[scope].kind != entity::Kind::namespace_entity)
+        scope = entity_table[scope].enclosing;
+    while (scope && entity_table[scope].inline_)
+        scope = entity_table[scope].enclosing;
+    if (tokens.files.behavior.edition < standard_edition::cplusplus_26 &&
+        !std_namespace(scope))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
+    if (!where.count)
+        return CONST_NOT_CONSTANT_RULE;
+    /* the object's type: the pointer's before its conversions to void *
+       (static_cast<void *>(&i)) or of its cv-qualifiers ((int *)&a) */
+    while (semantics[argument].kind == semantic_node::Kind::conversion &&
+           semantics[argument].a) {
+        const struct type &to =
+            type_table[semantics[argument].type.unqualified()];
+        const struct type &from =
+            type_table[semantics[semantics[argument].a].type.unqualified()];
+        if (to.kind != type::Kind::pointer ||
+            from.kind != type::Kind::pointer ||
+            (fundamental_of(to.operand) != fundamental_type::void_ &&
+             to.operand.unqualified() != from.operand.unqualified()))
+            break;
+        argument = semantics[argument].a;
+    }
+    const struct type &pointer =
+        type_table[semantics[argument].type.unqualified()];
+    if (pointer.kind != type::Kind::pointer ||
+        fundamental_of(pointer.operand) == fundamental_type::void_)
+        return CONST_UNKNOWN;
+    if (pointer.operand.unqualified() != made.unqualified())
+        return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_changes_type);
+    /* [expr.const]/5.16: a const object is not modified (a mutable member
+       of one is not const) */
+    if (cv_of(type_table, pointer.operand).has(cv_const))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::modify_const_object);
+    return constness::constant;
 }
 
 uint32_t semantic_analysis::allocation_owner(const constant_evaluation &state,
@@ -8639,6 +8706,9 @@ constness semantic_analysis::potential_constant(uint32_t body)
         return CONST_UNKNOWN;
     constant_evaluation state;
     state.potential = true;
+    /* (the function whose body it is, while its definition is analysed) */
+    if (function_state.active)
+        state.function = function_state.function;
     state.frame = state.frames = 1;
     state.depth = 1;
     checked_span<const uint32_t> parameters = semantics.items(b.first);

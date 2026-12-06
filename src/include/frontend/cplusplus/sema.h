@@ -6156,6 +6156,9 @@ class semantic_analysis
                               constant_value &v);
     /* the heap object an allocation's array (or its raw storage) is, among
        the evaluation's objects: p's base, or ~0u */
+    constness placement_target(const constant_evaluation &state,
+                               const constant_value &where, uint32_t argument,
+                               qualified_type made) const;
     uint32_t allocation_owner(const constant_evaluation &state,
                               const constant_value &p) const;
     constness evaluate_memory_copy(constant_evaluation &state,
