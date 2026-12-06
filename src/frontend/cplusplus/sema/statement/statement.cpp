@@ -686,8 +686,9 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
  * one type, and the conversion function overload resolution chooses for it
  * is called
  */
-analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
-                                                          expression_meaning &m)
+analysis_result
+semantic_analysis::switch_class_condition(SyntaxRef at, expression_meaning &m,
+                                          bool ambiguity_is_error)
 {
     entity_index cls = type_table[m.type.unqualified()].entity;
     require_complete(cls);
@@ -720,6 +721,9 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
         followed = false;
     /* [over.match.conv]: with conversion functions to several integral or
        enumeration types, none better, the conversion is ambiguous */
+    if (followed && types > 1 && !ambiguity_is_error)
+        followed = false; /* a converted constant expression of std::size_t
+                             may choose by that type: not decided here */
     if (followed && types > 1)
         return ill_formed(at,
                           "the contextual implicit conversion of an operand "

@@ -9371,7 +9371,8 @@ class semantic_analysis
        switch, the condition's value promoted: m) */
     analysis_result condition(SyntaxElement c, bool for_switch,
                               expression_meaning &m);
-    analysis_result switch_class_condition(SyntaxRef at, expression_meaning &m);
+    analysis_result switch_class_condition(SyntaxRef at, expression_meaning &m,
+                                           bool ambiguity_is_error = true);
     analysis_result switch_condition(SyntaxRef at, expression_meaning &m);
     /* [stmt.dcl]/3: a jump from from to to bypasses no initialization */
     bool jump_bypasses(jump_point from, jump_point to) const;

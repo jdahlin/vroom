@@ -630,6 +630,12 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     /* [expr.const]/10: an integral promotion of an unscoped
        enumeration */
     promote_enumeration(m);
+    /* [expr.const]/8: a class object is contextually implicitly converted
+       to an integral or unscoped enumeration type */
+    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+        VTRY_SET(r, switch_class_condition(at, m, false));
+        promote_enumeration(m);
+    }
     const struct type of_bound = type_table[m.type.unqualified()];
     if (of_bound.kind == type::Kind::enumeration ||
         of_bound.kind == type::Kind::class_type ||
