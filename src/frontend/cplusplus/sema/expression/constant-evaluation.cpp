@@ -2658,6 +2658,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                    only are designated, designate_static_part) */
                 uint32_t outer_reading = state.reading;
                 state.reading = 0;
+                size_t elements_before = state.elements.size();
                 c = evaluate_initialization(state, e.type, e.definition, false,
                                             reference);
                 state.reading = outer_reading;
@@ -2712,6 +2713,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     }
                     if (t.temporary && t.const_temporary) {
                         t.read_only = true;
+                        /* (its members too: a read of a mutable one is not
+                           constant, [expr.const]/5.9) */
+                        for (size_t k = elements_before;
+                             k < state.elements.size(); k++)
+                            state.element_read_only[k] = 1;
                     } else if (t.temporary) {
                         t.opaque = true;
                         t.outside = true;
@@ -3311,6 +3317,13 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return CONST_NOT_CONSTANT;
             return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_object);
         }
+        /* [expr.const]/5.16: a temporary a static reference extends began
+           its life outside this evaluation (clang: "assignment to
+           temporary is not allowed ... outside the expression that created
+           the temporary") */
+        if (!(target & element_place) && state.objects[target].outside &&
+            state.objects[target].mutable_temporary && !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_object);
         /* [basic.life]/1, [expr.const]/5.8: the member's own initializer
            assigns to it before its initialization has finished (clang:
            "assignment to object outside its lifetime"); since C++20 the
