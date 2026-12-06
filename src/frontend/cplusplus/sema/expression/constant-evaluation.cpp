@@ -6667,6 +6667,14 @@ constness semantic_analysis::evaluate_invocation(
     bool nonnull = e.gnu_flags.has(GnuFlag::nonnull);
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
+    /* ... which until C++23 it does not where its body defines a variable
+       of non-literal type, executed or not ([dcl.constexpr]/3.5.3) */
+    if (call_operator && !entity_table[f].constexpr_ && body &&
+        semantics[body].kind == semantic_node::Kind::function_body &&
+        !tokens.files.behavior.has(
+            language_feature::non_literal_constexpr_variables) &&
+        non_literal_variable(semantics[body].a))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::call_non_constexpr_function);
     uint32_t with_this = 0;
     uint32_t deferred_self = state.deferred_self;
     bool reversed = state.reversed_operands;

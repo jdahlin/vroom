@@ -612,19 +612,15 @@ analysis_result semantic_analysis::analyse_function_body_of(
                                             "be a literal type",
                                             "dcl.constexpr"));
         }
-        if (!b.has(language_feature::non_literal_constexpr_variables))
-            for (uint32_t v : found.variables) {
-                const entity &e = entity_table[semantics[v].entity_a()];
-                if (e.automatic &&
-                    literal_type(e.type) == constness::not_constant)
-                    result = worse(
-                        result,
-                        ill_formed_at_token(
-                            semantics[v].at,
+        token_index non_literal = non_literal_variable(block);
+        if (non_literal &&
+            !b.has(language_feature::non_literal_constexpr_variables))
+            result = worse(
+                result, ill_formed_at_token(
+                            non_literal,
                             "until C++23 the body of a constexpr function "
                             "shall not define a variable of non-literal type",
                             "dcl.constexpr"));
-            }
         /* [dcl.constexpr]/6: "if no argument values exist such that an
            invocation of the function ... could be an evaluated
            subexpression of a core constant expression ..., the program is
@@ -713,6 +709,20 @@ analysis_result semantic_analysis::analyse_function_body_of(
     function_state.function = 0;
     function_state.this_entity = 0;
     return result;
+}
+
+/* [dcl.constexpr]/3.5.3 until C++23: the first definition of a variable
+   of non-literal type in a function body's outermost block (0: none) */
+token_index semantic_analysis::non_literal_variable(uint32_t block)
+{
+    constexpr_body found;
+    walk_constexpr_body(semantics, block, found);
+    for (uint32_t v : found.variables) {
+        const entity &e = entity_table[semantics[v].entity_a()];
+        if (e.automatic && literal_type(e.type) == constness::not_constant)
+            return semantics[v].at;
+    }
+    return {};
 }
 
 /* [impl.clang] a definition destroys the parameters passed to it as C's

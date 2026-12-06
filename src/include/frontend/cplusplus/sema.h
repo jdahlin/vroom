@@ -4297,6 +4297,7 @@ class semantic_analysis
     }
     void record_target_features(SyntaxRef definition, entity_index f,
                                 token_index body);
+    token_index non_literal_variable(uint32_t block);
     analysis_result defer_unsupported_body(SyntaxRef n, entity_index f,
                                            size_t before, analysis_result r);
     analysis_result gnu_compound_literal(SyntaxRef n, expression_meaning &m);
