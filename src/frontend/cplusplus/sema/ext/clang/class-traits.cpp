@@ -48,10 +48,12 @@ bool semantic_analysis::empty_class(entity_index c) const
 
 /* [class.copy.ctor]/14: a class whose implicit copy reads no value: no
    union, no scalar or array subobject */
-bool semantic_analysis::copy_reads_nothing(entity_index c) const
+bool semantic_analysis::copy_reads_nothing(entity_index c,
+                                           bool empty_unions) const
 {
     const entity &x = entity_table[c];
-    if (x.union_ || x.details().dynamic || x.details().virtual_base_count)
+    if ((x.union_ && !empty_unions) || x.details().dynamic ||
+        x.details().virtual_base_count)
         return false;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
@@ -59,12 +61,14 @@ bool semantic_analysis::copy_reads_nothing(entity_index c) const
             !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];
-        if (t.kind != type::Kind::class_type || !copy_reads_nothing(t.entity))
+        if (x.union_ || t.kind != type::Kind::class_type ||
+            !copy_reads_nothing(t.entity, empty_unions))
             return false;
     }
     return std::ranges::all_of(bases_of(x), [&](entity_index base) {
         return copy_reads_nothing(
-            type_table[entity_table[base].type.unqualified()].entity);
+            type_table[entity_table[base].type.unqualified()].entity,
+            empty_unions);
     });
 }
 

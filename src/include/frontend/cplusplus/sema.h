@@ -2758,7 +2758,9 @@ class semantic_analysis
     bool empty_class(entity_index c) const;
     /* a class whose implicit copy reads no value: no union, no scalar
        or array subobject ([class.copy.ctor]/14) */
-    bool copy_reads_nothing(entity_index c) const;
+    /* (empty_unions: a union of no member reads nothing either, as for
+       a mutable member, [impl.clang]) */
+    bool copy_reads_nothing(entity_index c, bool empty_unions = false) const;
     /* the explicit instantiation a function is the subject of, its own or
        its class's ([temp.explicit]/10) */
     entity_details::InstantiationKind

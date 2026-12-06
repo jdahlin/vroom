@@ -1301,6 +1301,13 @@ bool semantic_analysis::has_mutable_subobject(qualified_type type) const
     const entity &k = entity_table[type_table[object.unqualified()].entity];
     for (entity_index member_index : members_of(k)) {
         const entity &m = entity_table[member_index];
+        /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
+           of empty classes and unions of no member [impl.clang]; a union's
+           copy reads its member) */
+        const struct type &t = type_table[m.type.unqualified()];
+        if (!k.union_ && t.kind == type::Kind::class_type &&
+            copy_reads_nothing(t.entity, true))
+            continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
     }
@@ -1892,8 +1899,10 @@ constness semantic_analysis::evaluate_union_initialization(
     for (uint32_t i = 0; !member && i < u.member_count; i++)
         if (initializer_member(class_members[u.first_member + i]))
             member = class_members[u.first_member + i];
+    /* (a union of no member, or of unnamed bit-fields only: none is
+       initialized, none is active) */
     if (!member)
-        return CONST_UNKNOWN;
+        return constness::constant;
     place_value(state, place).member = member;
     return evaluate_initialization(state, entity_table[member].type, value,
                                    read_only, element_place | first);
