@@ -6089,7 +6089,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             }
         }
         /* [conv.qual]: the same address, the pointed-to type differing
-           in cv-qualification only */
+           in cv-qualification only, at any level ([conv.qual]/1: similar
+           types) */
         if (k == conversion_kind::pointer ||
             k == conversion_kind::qualification_cast) {
             const struct type from =
@@ -6104,8 +6105,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                               type::Kind::function;
             if (from.kind != type::Kind::pointer ||
                 to.kind != type::Kind::pointer ||
-                (!fn_ptr &&
-                 from.operand.unqualified() != to.operand.unqualified() &&
+                (!fn_ptr && !similar(from.operand, to.operand) &&
                  fundamental_of(to.operand) != fundamental_type::void_))
                 return CONST_UNKNOWN;
             c = evaluate_node(state, x.a, v);
