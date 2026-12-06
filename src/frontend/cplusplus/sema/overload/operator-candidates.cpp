@@ -1404,7 +1404,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         qualified_type plain =
                             qualified_type::make(rt.unqualified(), cv_none);
                         if (type_table[rt.unqualified()].kind ==
-                            type_kind::fundamental) {
+                            type::Kind::fundamental) {
                             if (!arithmetic_type.unqualified())
                                 arithmetic_type = plain;
                             else if (arithmetic_type != plain)

@@ -336,13 +336,14 @@ token_index itanium_mangler::class_abi_tag(qualified_type t)
 {
     for (;;) {
         const struct type &r = record(t);
-        if (r.kind != type_kind::pointer &&
-            r.kind != type_kind::lvalue_reference &&
-            r.kind != type_kind::rvalue_reference && r.kind != type_kind::array)
+        if (r.kind != type::Kind::pointer &&
+            r.kind != type::Kind::lvalue_reference &&
+            r.kind != type::Kind::rvalue_reference &&
+            r.kind != type::Kind::array)
             break;
         t = r.operand;
     }
-    if (record(t).kind == type_kind::class_type && record(t).entity)
+    if (record(t).kind == type::Kind::class_type && record(t).entity)
         return analysis.entity_table[record(t).entity].abi_tag;
     return token_index{};
 }
@@ -368,7 +369,7 @@ token_index itanium_mangler::implicit_abi_tag(entity_index e)
     if (x.kind == entity::Kind::variable)
         return class_abi_tag(x.type);
     if (x.kind != entity::Kind::function ||
-        record(x.type).kind != type_kind::function)
+        record(x.type).kind != type::Kind::function)
         return token_index{};
     token_index tag = class_abi_tag(record(x.type).operand);
     if (!tag || x.instantiation)
