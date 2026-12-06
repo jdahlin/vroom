@@ -92,7 +92,7 @@ node_index parser::dynamic_exception_specification()
             {
                 names.complete_contexts -= count;
             }
-        } complete{names, 0};
+        } complete{.names = names, .count = 0};
         if (member_declarator_context) {
             complete.count = 1;
             names.complete_contexts++;

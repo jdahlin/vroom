@@ -90,16 +90,22 @@ syntax_tree::syntax_tree()
 {
     kind_counts = {};
     /* node 0 is no node */
-    nodes.append({syntax_kind::count, 0, 0, 0, 0});
+    nodes.append({.kind = syntax_kind::count,
+                  .first_child = 0,
+                  .child_count = 0,
+                  .first_token = 0,
+                  .end_token = 0});
 }
 
 node_index syntax_tree::make(syntax_kind kind,
                              checked_span<const syntax_child> children,
                              token_index first_token, token_index end_token)
 {
-    syntax_node n = {kind, static_cast<uint32_t>(child_lists.size()),
-                     static_cast<uint32_t>(children.size()), first_token,
-                     end_token};
+    syntax_node n = {.kind = kind,
+                     .first_child = static_cast<uint32_t>(child_lists.size()),
+                     .child_count = static_cast<uint32_t>(children.size()),
+                     .first_token = first_token,
+                     .end_token = end_token};
     for (const syntax_child &child : children)
         child_lists.append(child);
     nodes.append(n);
@@ -143,7 +149,7 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
         uint32_t next_child;
     };
     owned_array<level> path;
-    path.append({n, 0});
+    path.append({.node = n, .next_child = 0});
     auto write_spelling = [&](token_index t) {
         common::buffer_append(out, "'", 1);
         tokens.spelling(t, out);
@@ -205,7 +211,7 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
             common::buffer_append(out, "\n", 1);
         } else {
             write_line(c.node(), path.size());
-            path.append({c.node(), 0});
+            path.append({.node = c.node(), .next_child = 0});
         }
     }
 }

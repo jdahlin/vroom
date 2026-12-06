@@ -160,9 +160,10 @@ void token_stream::make_more(token_index i)
             preprocessing_tokens.resize(begin);
         else {
             tokens.back().kept = true;
-            kept.append({token_index{static_cast<uint32_t>(tokens.size() - 1)},
-                         static_cast<uint32_t>(begin),
-                         static_cast<uint32_t>(count)});
+            kept.append(
+                {.at = token_index{static_cast<uint32_t>(tokens.size() - 1)},
+                 .first = static_cast<uint32_t>(begin),
+                 .count = static_cast<uint32_t>(count)});
         }
         if (first.kind == preprocessing_token_kind::end_of_file)
             complete = true;

@@ -1154,8 +1154,10 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
            partial specialization has its own members, which a member
            defined outside it (a mem-initializer's names) finds */
         if (template_id && primary)
-            specialization_regions.append(
-                {primary, region, template_id_first, template_id_end});
+            specialization_regions.append({.primary = primary,
+                                           .region = region,
+                                           .first = template_id_first,
+                                           .end = template_id_end});
         class_body(name, region, template_id);
         if (failed())
             return 0;

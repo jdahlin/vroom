@@ -46,7 +46,7 @@ declared_names::find(scope_index in, uint32_t name, unsigned depth,
     if (!d) {
         MissedRegion &m = missed[at];
         if (m.lookup != missed_lookup || depth < m.depth)
-            m = {missed_lookup, depth};
+            m = {.lookup = missed_lookup, .depth = depth};
     }
     return d;
 }
@@ -137,7 +137,7 @@ declared_names::by_name::slot &declared_names::by_name::of(uint32_t name)
             grown = 2 * slots.size();
         slots.resize(grown);
         for (slot &x : slots)
-            x = {UINT32_MAX, 0};
+            x = {.name = UINT32_MAX, .latest = 0};
         used = 0;
         for (const slot &x : old)
             if (x.name != UINT32_MAX)
@@ -180,7 +180,8 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
         for (const scope::searched &x : scopes[enclosing].searched_with)
             searched |= x.region == again;
         if (!searched) {
-            scopes[enclosing].searched_with.append({again, false});
+            scopes[enclosing].searched_with.append(
+                {.region = again, .concrete = false});
             journal.append(enclosing.index() | 0x80000000u);
         }
         current_scope = again;
@@ -192,7 +193,7 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
     scope_index made = scope_index{static_cast<uint32_t>(scopes.size() - 1)};
     if (name) {
         scopes[enclosing].declarations.append(
-            {name, name_kind::namespace_name, made});
+            {.name = name, .kind = name_kind::namespace_name, .scope = made});
         journal.append(enclosing.index());
     }
     /* [namespace.unnamed]/1: an unnamed-namespace-definition behaves as if
@@ -202,7 +203,8 @@ scope_index declared_names::enter_namespace(uint32_t name, bool inline_)
     if (!name && !inline_)
         scopes[enclosing].unnamed = made;
     if (!name || inline_) {
-        scopes[enclosing].searched_with.append({made, false});
+        scopes[enclosing].searched_with.append(
+            {.region = made, .concrete = false});
         journal.append(enclosing.index() | 0x80000000u);
     }
     current_scope = made;
@@ -251,7 +253,8 @@ void declared_names::declare_in(scope_index in, uint32_t name, name_kind kind,
        of is a dependent type ([temp.dep.type]) */
     if (scopes[in].kind == scope_kind::template_parameter)
         dependent = true;
-    scopes[in].declarations.append({name, kind, region, dependent});
+    scopes[in].declarations.append(
+        {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
     if (scopes[in].kind == scope_kind::class_ && is_template_kind(kind)) {
         assume_member_template(name, kind == name_kind::variable_template);
@@ -302,7 +305,8 @@ void declared_names::declare_template_parameter(uint32_t name, name_kind kind)
        is a dependent type ([temp.dep.type]/7) */
     bool dependent =
         kind == name_kind::type_name || kind == name_kind::template_name;
-    scopes[current_scope].declarations.append({name, kind, 0, dependent});
+    scopes[current_scope].declarations.append(
+        {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
     journal.append(current_scope.index());
 }
 
@@ -377,7 +381,8 @@ void declared_names::add_base(scope_index derived, scope_index base,
        incompletely defined class"): no cycle */
     if (derived == base)
         return;
-    scopes[derived].searched_with.append({base, concrete});
+    scopes[derived].searched_with.append(
+        {.region = base, .concrete = concrete});
     journal.append(derived.index() | 0x80000000u);
 }
 
@@ -428,7 +433,8 @@ void declared_names::define_class(scope_index in, uint32_t name,
         if ((d.kind == name_kind::type_name ||
              d.kind == name_kind::template_name) &&
             d.scope && d.scope != region) {
-            scopes[d.scope].searched_with.append({region, false});
+            scopes[d.scope].searched_with.append(
+                {.region = region, .concrete = false});
             journal.append(d.scope.index() | 0x80000000u);
         }
         return;
@@ -444,13 +450,14 @@ void declared_names::declare_namespace_alias(uint32_t name,
                                              scope_index nominated)
 {
     scopes[current_scope].declarations.append(
-        {name, name_kind::namespace_name, nominated});
+        {.name = name, .kind = name_kind::namespace_name, .scope = nominated});
     journal.append(current_scope.index());
 }
 
 void declared_names::use_namespace(scope_index nominated)
 {
-    scopes[current_scope].searched_with.append({nominated, false});
+    scopes[current_scope].searched_with.append(
+        {.region = nominated, .concrete = false});
     journal.append(current_scope.index() | 0x80000000u);
 }
 
@@ -520,7 +527,10 @@ name_kind declared_names::lookup_unqualified(uint32_t name,
         if (is_dep)
             dependent_found++;
     }
-    lookups.append({name, current_scope, false, found});
+    lookups.append({.name = name,
+                    .from = current_scope,
+                    .qualified = false,
+                    .found = found});
     return found;
 }
 
@@ -600,7 +610,8 @@ name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
         if (is_dep)
             dependent_found++;
     }
-    lookups.append({name, in, true, found});
+    lookups.append(
+        {.name = name, .from = in, .qualified = true, .found = found});
     return found;
 }
 
