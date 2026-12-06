@@ -2895,6 +2895,98 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     a->spill_count = colours;
 }
 
+namespace
+{
+
+uint32_t alloc_loop_depth(const Allocator *a, uint32_t b)
+{
+    uint32_t l = a->loops->inner[b];
+
+    if (l == VIR_BLOCK_NONE)
+        return 0;
+    return a->loops->loops[l].depth;
+}
+
+/*
+ * A value with a store (an eviction's or an edge's) deeper in loops than its definition is
+ * stored at its definition instead, once, and every other store of it goes: a value is
+ * never written again, so its slot stays current.
+ */
+bool alloc_stores_hoist(Allocator *a)
+{
+    Function *f = a->function;
+    uint32_t nb = f->block_count;
+    auto *depth = static_cast<uint32_t *>(
+        malloc(static_cast<size_t>(f->insn_count) * sizeof *depth));
+
+    if (!depth)
+        return false;
+    for (uint32_t b = 0; b < nb; b++) {
+        const Block *k = &f->blocks[b];
+
+        for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
+            depth[i] = alloc_loop_depth(a, b);
+    }
+    for (uint32_t b = 0; b < nb; b++)
+        for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
+            if (ax.edit[e].kind == VIR_EDIT_STORE &&
+                alloc_loop_depth(a, b) > depth[ax.edit[e].value])
+                ax.sdef[ax.edit[e].value] = 1;
+    for (uint32_t g = 0; g < a->edge_count; g++) {
+        const AllocEdge *edge = &ax.edge[g];
+        uint32_t from = alloc_loop_depth(a, edge->from);
+        uint32_t to = alloc_loop_depth(a, edge->to);
+
+        if (to < from)
+            from = to; /* an edge out of a loop runs once per entry */
+        for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
+            const EdgeMove *move = &ax.move[m];
+
+            if ((move->dst & VIR_LOCATION_SLOT) &&
+                !(move->src & VIR_LOCATION_SLOT) &&
+                move->kind == VIR_EDIT_MOVE &&
+                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
+                from > depth[move->value])
+                ax.sdef[move->value] = 1;
+        }
+    }
+    free(depth);
+    /* the stores the definition's makes redundant */
+    uint32_t kept = 0;
+    uint32_t e = 0;
+
+    for (uint32_t b = 0; b < nb; b++) {
+        uint32_t end = ax.boff[nb + 2 + b];
+
+        ax.boff[nb + 1 + b] = kept;
+        for (; e < end; e++)
+            if (ax.edit[e].kind != VIR_EDIT_STORE || !ax.sdef[ax.edit[e].value])
+                ax.edit[kept++] = ax.edit[e];
+    }
+    ax.boff[2 * nb + 1] = a->edit_count = kept;
+    for (uint32_t g = 0; g < a->edge_count; g++) {
+        AllocEdge *edge = &ax.edge[g];
+        uint32_t n = edge->first;
+
+        for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
+            const EdgeMove *move = &ax.move[m];
+            bool redundant =
+                (move->dst & VIR_LOCATION_SLOT) &&
+                !(move->src & VIR_LOCATION_SLOT) &&
+                move->kind == VIR_EDIT_MOVE &&
+                (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
+                ax.sdef[move->value];
+
+            if (!redundant)
+                ax.move[n++] = *move;
+        }
+        edge->count = n - edge->first;
+    }
+    return true;
+}
+
+} // namespace
+
 bool alloc(vir::Function *f, const vir::Loops *lp,
            const vir::TargetRegisters *rg, const vir::AllocOptions *opt,
            vir::AllocOut *out)
@@ -3105,6 +3197,8 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     }
     ax.boff[nb] = a->operand_register_count;
     ax.boff[2 * nb + 1] = a->edit_count;
+    if (!alloc_stores_hoist(a))
+        return false;
     vir::alloc_spill_slots_share(a);
     out->slot = ax.slot;
     out->spill_defined = ax.sdef;
