@@ -696,6 +696,13 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
         out.floating = d;
         return true;
     }
+    /* [bit.cast]/2: an unsigned char of padding is indeterminate, which
+       is a value only a read of it rejects */
+    if (size == 1 && !set[0] &&
+        fundamental_of(t) == fundamental_type::unsigned_char) {
+        out = constant_value();
+        return true;
+    }
     for (uint64_t i = 0; i < size; i++) {
         /* [bit.cast]/2: a byte no value gave is indeterminate: not a
            constant ([impl.clang] clang refuses it) */
