@@ -402,13 +402,14 @@ const char *itanium_mangler::type_kind_description(type::Kind kind)
         type::Kind kind;
         const char *text;
     } kinds[] = {
-        {type::Kind::class_type, "a class type"},
-        {type::Kind::enumeration, "an enumeration type"},
-        {type::Kind::dependent, "a dependent type"},
-        {type::Kind::placeholder, "a placeholder type"},
-        {type::Kind::function, "a function type"},
-        {type::Kind::pointer_to_member, "a pointer-to-member type"},
-        {type::Kind::pack_expansion, "a pack expansion type"},
+        {.kind = type::Kind::class_type, .text = "a class type"},
+        {.kind = type::Kind::enumeration, .text = "an enumeration type"},
+        {.kind = type::Kind::dependent, .text = "a dependent type"},
+        {.kind = type::Kind::placeholder, .text = "a placeholder type"},
+        {.kind = type::Kind::function, .text = "a function type"},
+        {.kind = type::Kind::pointer_to_member,
+         .text = "a pointer-to-member type"},
+        {.kind = type::Kind::pack_expansion, .text = "a pack expansion type"},
     };
     const char *what = "a type of a kind it has no rule for";
     for (const auto &k : kinds)
@@ -662,7 +663,7 @@ bool itanium_mangler::type_of_written(qualified_type t,
                                       entity_index member_class)
 {
     entity_index w = record(t).entity;
-    SyntaxRef n = SyntaxRef(
+    auto n = SyntaxRef(
         node_index(static_cast<uint32_t>(analysis.entity_table[w].value)));
     if (n.is(syntax_kind::typename_specifier))
         return typename_of_written(t, n);

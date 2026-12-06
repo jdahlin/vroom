@@ -355,7 +355,7 @@ void class_layout::record(entity_index of, uint64_t at, bool complete)
 {
     each_subobject(of, at, complete, [&](entity_index d, uint64_t offset) {
         if (empty_class(analysis, d))
-            empty_subobjects.append(empty_subobject{d, offset});
+            empty_subobjects.append(empty_subobject{.of = d, .offset = offset});
         return true;
     });
 }
@@ -717,7 +717,8 @@ void class_layout::indirect_primary_bases(
         for (const PrimaryClaim &k : claims)
             claimed = claimed || k.virtual_class == p;
         if (!claimed)
-            claims.append(PrimaryClaim{p, anchor, offset});
+            claims.append(PrimaryClaim{
+                .virtual_class = p, .anchor = anchor, .offset = offset});
     }
     const entity &x = table[of];
     for (entity_index base_index : analysis.bases_of(x)) {

@@ -81,7 +81,7 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
                 static_cast<preprocessing_op_or_punc>(tw & 0xffffff));
         c = cb;
     }
-    syntax_kind kind = static_cast<syntax_kind>(word);
+    auto kind = static_cast<syntax_kind>(word);
     if (kind == syntax_kind::primary_expression && count == 3 &&
         ops[0] == preprocessing_op_or_punc::LEFT_PARENTHESIS &&
         ops[2] == preprocessing_op_or_punc::RIGHT_PARENTHESIS)

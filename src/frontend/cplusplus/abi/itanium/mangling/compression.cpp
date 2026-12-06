@@ -50,10 +50,18 @@ terminal itanium_mangler::std_substitution(entity_index c) const
         uint32_t arguments;
         terminal code;
     } whole[] = {
-        {"basic_string", 3, terminal::Ss_std_string},
-        {"basic_istream", 2, terminal::Si_std_istream},
-        {"basic_ostream", 2, terminal::So_std_ostream},
-        {"basic_iostream", 2, terminal::Sd_std_iostream},
+        {.name = "basic_string",
+         .arguments = 3,
+         .code = terminal::Ss_std_string},
+        {.name = "basic_istream",
+         .arguments = 2,
+         .code = terminal::Si_std_istream},
+        {.name = "basic_ostream",
+         .arguments = 2,
+         .code = terminal::So_std_ostream},
+        {.name = "basic_iostream",
+         .arguments = 2,
+         .code = terminal::Sd_std_iostream},
     };
     for (const auto &w : whole) {
         if (length != strlen(w.name) || memcmp(identifier, w.name, length) ||

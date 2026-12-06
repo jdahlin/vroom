@@ -10,7 +10,7 @@ namespace cplusplus
 
 itanium_encoder::mark itanium_encoder::position() const
 {
-    return {out->n, candidates.size()};
+    return {.bytes = out->n, .candidates = candidates.size()};
 }
 
 void itanium_encoder::rewind(mark m)

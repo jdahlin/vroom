@@ -205,7 +205,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 if (analysis.entity_table[own].kind ==
                     entity::Kind::dependent_written) {
                     const entity &w = analysis.entity_table[own];
-                    SyntaxRef pattern =
+                    auto pattern =
                         SyntaxRef(node_index(static_cast<uint32_t>(w.value)));
                     if (!pattern.is(syntax_kind::type_id)) {
                         /* an expression's (A<f(Ts)()...>): X sp
@@ -242,7 +242,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 if (analysis.entity_table[own].kind ==
                     entity::Kind::template_entity) {
                     enc.write(terminal::Dp_pack_expansion);
-                    uint32_t position =
+                    auto position =
                         static_cast<uint32_t>(analysis.entity_table[own].value);
                     if (!template_template_arg(own, position + 1))
                         return false;
@@ -365,7 +365,7 @@ bool itanium_mangler::expression_of_bound_value(entity_index d)
     if (w.kind != type::Kind::dependent ||
         analysis.entity_table[w.entity].kind != entity::Kind::dependent_written)
         return false;
-    SyntaxRef n = SyntaxRef(node_index(
+    auto n = SyntaxRef(node_index(
         static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
     scoped_value<uint32_t> first(written_first,
                                  analysis.entity_table[w.entity].first_member);
@@ -387,7 +387,7 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
             analysis.entity_table[w.entity].kind !=
                 entity::Kind::dependent_written)
             return false;
-        SyntaxRef n = SyntaxRef(node_index(
+        auto n = SyntaxRef(node_index(
             static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
         scoped_value<uint32_t> first(
             written_first, analysis.entity_table[w.entity].first_member);
@@ -455,7 +455,8 @@ void itanium_mangler::parameter_object_elements(
     const struct type r = record(t);
     if (r.kind != type::Kind::class_type) {
         for (uint32_t i = 0; i < count; i++)
-            elements.append(object_element{r.operand, items[i]});
+            elements.append(
+                object_element{.type = r.operand, .node = items[i]});
         return;
     }
     const entity &c = analysis.entity_table[r.entity];
@@ -463,10 +464,10 @@ void itanium_mangler::parameter_object_elements(
     for (entity_index base_index : analysis.bases_of(c)) {
         const entity &base = analysis.entity_table[base_index];
         if (base.field == UINT32_MAX) {
-            elements.append(object_element{base.type, 0});
+            elements.append(object_element{.type = base.type, .node = 0});
             continue;
         }
-        elements.append(object_element{base.type, items[item]});
+        elements.append(object_element{.type = base.type, .node = items[item]});
         item++;
         member++;
     }
@@ -475,10 +476,11 @@ void itanium_mangler::parameter_object_elements(
             analysis.class_members[c.first_member + member]))
             member++;
         elements.append(object_element{
-            analysis
-                .entity_table[analysis.class_members[c.first_member + member]]
-                .type,
-            items[item]});
+            .type = analysis
+                        .entity_table[analysis.class_members[c.first_member +
+                                                             member]]
+                        .type,
+            .node = items[item]});
         item++;
         member++;
     }

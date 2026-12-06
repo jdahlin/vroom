@@ -99,20 +99,28 @@ inline fundamental_type simple_type_keyword_alone(standard_keyword k)
         standard_keyword keyword;
         fundamental_type type;
     } alone[] = {
-        {standard_keyword::void_, fundamental_type::void_},
-        {standard_keyword::bool_, fundamental_type::bool_},
-        {standard_keyword::char_, fundamental_type::char_},
-        {standard_keyword::wchar_t_, fundamental_type::wchar_t_},
-        {standard_keyword::char8_t_, fundamental_type::char8_t_},
-        {standard_keyword::char16_t_, fundamental_type::char16_t_},
-        {standard_keyword::char32_t_, fundamental_type::char32_t_},
-        {standard_keyword::short_, fundamental_type::short_int},
-        {standard_keyword::int_, fundamental_type::int_},
-        {standard_keyword::signed_, fundamental_type::int_},
-        {standard_keyword::unsigned_, fundamental_type::unsigned_int},
-        {standard_keyword::long_, fundamental_type::long_int},
-        {standard_keyword::float_, fundamental_type::float_},
-        {standard_keyword::double_, fundamental_type::double_},
+        {.keyword = standard_keyword::void_, .type = fundamental_type::void_},
+        {.keyword = standard_keyword::bool_, .type = fundamental_type::bool_},
+        {.keyword = standard_keyword::char_, .type = fundamental_type::char_},
+        {.keyword = standard_keyword::wchar_t_,
+         .type = fundamental_type::wchar_t_},
+        {.keyword = standard_keyword::char8_t_,
+         .type = fundamental_type::char8_t_},
+        {.keyword = standard_keyword::char16_t_,
+         .type = fundamental_type::char16_t_},
+        {.keyword = standard_keyword::char32_t_,
+         .type = fundamental_type::char32_t_},
+        {.keyword = standard_keyword::short_,
+         .type = fundamental_type::short_int},
+        {.keyword = standard_keyword::int_, .type = fundamental_type::int_},
+        {.keyword = standard_keyword::signed_, .type = fundamental_type::int_},
+        {.keyword = standard_keyword::unsigned_,
+         .type = fundamental_type::unsigned_int},
+        {.keyword = standard_keyword::long_,
+         .type = fundamental_type::long_int},
+        {.keyword = standard_keyword::float_, .type = fundamental_type::float_},
+        {.keyword = standard_keyword::double_,
+         .type = fundamental_type::double_},
     };
     if (k != standard_keyword::none)
         for (const auto &a : alone)
@@ -905,10 +913,10 @@ inline written_call_parts parenthesized_of(SyntaxElement e)
         return {};
     PostfixOperation operation = e.postfix_expression().postfix_operation();
     if (PostfixOperationCall call = operation.call())
-        return {call.callee(), call.arguments()};
+        return {.head = call.callee(), .arguments = call.arguments()};
     PostfixOperationTypeConversion conversion = operation.type_conversion();
     if (conversion && conversion.parenthesis())
-        return {conversion.type(), conversion.arguments()};
+        return {.head = conversion.type(), .arguments = conversion.arguments()};
     return {};
 }
 
