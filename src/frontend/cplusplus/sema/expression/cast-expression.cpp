@@ -177,6 +177,10 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            to type cv void, in which case it becomes a discarded-value
            expression." */
         constness evaluation = m.evaluation;
+        /* (an operand without a constant value, a class prvalue's, may
+           still be evaluated: the evaluator decides) */
+        if (evaluation == constness::not_constant && m.node)
+            evaluation = constness::unknown;
         bool beyond = m.beyond_integral_constant;
         uint32_t operand = m.node;
         m = expression_meaning();
