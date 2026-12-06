@@ -420,6 +420,8 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
         captured = enclosing_capture_type(e, lambdas.size(), l.first_capture);
     VTRY(r, capture_type(n, captured, record.by_reference, type));
     record.member = make_data_member(l.closure, 0, type);
+    entity_table[record.member].captures_object =
+        record.by_reference && !reference_entity(e);
     lambda_captures.append(record);
     return analysis_result::well_formed;
 }
@@ -615,6 +617,14 @@ analysis_result semantic_analysis::bind_init_captures(entity_index scope)
     return analysis_result::well_formed;
 }
 
+/* whether entity e is a variable of reference type */
+bool semantic_analysis::reference_entity(entity_index e) const
+{
+    type::Kind k = type_table[entity_table[e].type.unqualified()].kind;
+    return k == type::Kind::lvalue_reference ||
+           k == type::Kind::rvalue_reference;
+}
+
 /*
  * [expr.prim.lambda.capture]/11: "Every id-expression within the
  * compound-statement of a lambda-expression that is an odr-use
@@ -632,6 +642,10 @@ analysis_result semantic_analysis::closure_member(token_index t,
     VTRY_SET(r, member_access(t, member, object));
     m = object;
     m.evaluation = constness::not_constant;
+    /* (a capture by reference designates the entity it captured, whose
+       address the evaluator may compare: &i != nullptr) */
+    if (entity_table[member].captures_object)
+        m.evaluation = constness::unknown;
     return analysis_result::well_formed;
 }
 
@@ -782,6 +796,8 @@ analysis_result semantic_analysis::capture_variable(lambda_context &l,
     VTRY(r, capture_type(current_declaration, captured, record.by_reference,
                          type));
     record.member = make_data_member(l.closure, 0, type);
+    entity_table[record.member].captures_object =
+        record.by_reference && !reference_entity(e);
     lambda_captures.append(record);
     return closure_member(t, record.member, m);
 }
@@ -1083,6 +1099,8 @@ analysis_result semantic_analysis::implicit_captures(
                 VTRY(r, capture_type(n, captured_type, record.by_reference,
                                      member_type));
                 record.member = make_data_member(l.closure, 0, member_type);
+                entity_table[record.member].captures_object =
+                    record.by_reference && !reference_entity(e);
                 lambda_captures.append(record);
                 continue;
             }

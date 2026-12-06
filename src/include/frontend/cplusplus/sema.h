@@ -1220,6 +1220,10 @@ struct entity {
        parameter ([dcl.fct]/6, C++23): not a non-static member in the
        sense of having a `this`; its object is its first argument */
     bool explicit_object : 1 = false;
+    /* a closure's member for an object (no reference) captured by
+       reference ([expr.prim.lambda.capture]/12): it designates that
+       object, whose address is known whatever the standard */
+    bool captures_object : 1 = false;
     /* a non-static data member declared mutable ([dcl.stc]/8): the type of
        an access to it takes no const from the object ([expr.ref]/6.2) */
     bool mutable_member : 1 = false;
@@ -5098,6 +5102,7 @@ class semantic_analysis
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(entity_index e);
+    bool reference_entity(entity_index e) const;
     analysis_result captured_entity(token_index t, entity_index e,
                                     expression_meaning &m, bool &deferred,
                                     bool &plain);

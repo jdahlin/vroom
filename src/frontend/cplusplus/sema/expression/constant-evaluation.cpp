@@ -2170,6 +2170,9 @@ uint32_t semantic_analysis::unknown_referent_object(constant_evaluation &state,
        evaluation, so it is not modified */
     o.read_only = true;
     o.unknown_referent = true;
+    /* [expr.const]/5.8: a captured local variable is read as the
+       variable, which is not usable in constant expressions */
+    o.static_unusable = entity_table[e].captures_object;
     auto object = static_cast<uint32_t>(state.objects.size());
     append_object(state, o);
     return object;
@@ -2182,9 +2185,13 @@ bool semantic_analysis::captured_reference_outside(
     const constant_evaluation &state, uint32_t node) const
 {
     const semantic_node x = semantics[node];
-    if (!tokens.files.behavior.has(
-            language_feature::unknown_references_in_constant_expressions) ||
-        semantics[x.a].kind != semantic_node::Kind::indirection)
+    /* (a captured reference's referent is of unknown origin, which
+       C++23's P2280R4 allows; a captured object is the object) */
+    if (!entity_table[x.entity_b()].captures_object &&
+        !tokens.files.behavior.has(
+            language_feature::unknown_references_in_constant_expressions))
+        return false;
+    if (semantics[x.a].kind != semantic_node::Kind::indirection)
         return false;
     uint32_t of = semantics[x.a].a;
     while (semantics[of].kind == semantic_node::Kind::conversion)
@@ -2198,10 +2205,8 @@ bool semantic_analysis::captured_reference_outside(
         return false;
     const struct type &member =
         type_table[entity_table[x.entity_b()].type.unqualified()];
-    return (member.kind == type::Kind::lvalue_reference ||
-            member.kind == type::Kind::rvalue_reference) &&
-           type_table[member.operand.unqualified()].kind ==
-               type::Kind::class_type;
+    return member.kind == type::Kind::lvalue_reference ||
+           member.kind == type::Kind::rvalue_reference;
 }
 
 /* whether `this` (the variable e) is a lambda's call operator's: its
