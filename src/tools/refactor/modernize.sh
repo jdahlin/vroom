@@ -32,4 +32,7 @@ exec python3 bench/refactor.py tidy "$checks" $paths --headers "$headers" \
 	-j "${JOBS:-8}" --modes "${MODES:-c0,c2,x2}" --title "$title" \
 	--reason "doc/PLAN-modernize.md: the module's modernize fix-its, applied by clang-tidy;
 the checks hold from now on (.clang-tidy, bench/cxx-lint-baseline.json)." \
-	--then "python3 src/tools/refactor/auto-sizeof.py" --enforce "$checks" "$@"
+	--then "git checkout -- ':(glob)src/**/*.inc' && python3 src/tools/refactor/auto-sizeof.py" \
+	--enforce "$checks" "$@"
+# (the generated tables stay as their generators write them: a fix-it in an
+# .inc file is undone before the build)
