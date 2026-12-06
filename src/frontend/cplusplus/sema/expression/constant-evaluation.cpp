@@ -2581,6 +2581,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                outside its function's evaluation) is usable in constant
                expressions, its elements read as the evaluation needs
                them; another is not ([expr.const]/5.8) */
+            /* [basic.life]/7: the variable named in its own initializer
+               is the object being initialized */
+            if (state.initialized_variable &&
+                x.entity_a() == state.initialized_variable &&
+                tk == type::Kind::array) {
+                object = 0;
+                return constness::constant;
+            }
             for (size_t i = 0; i < state.objects.size(); i++)
                 if (state.objects[i].entity == x.entity_a() &&
                     !state.objects[i].frame) {
@@ -4638,6 +4646,13 @@ constness semantic_analysis::first_element_pointer(constant_evaluation &state,
                                                    constant_value &v)
 {
     const constant_value a = place_value(state, array);
+    /* [basic.life]/7: an element of the variable named in its own
+       initializer before the initialization made it (an array the
+       evaluation made has a value from the start: one with none is a part
+       of the variable not initialized yet) */
+    if (state.initialized_variable && a.kind == constant_value::Kind::none &&
+        state.reading && !state.potential)
+        return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
     if (a.kind != constant_value::Kind::array || !a.count)
         return CONST_UNKNOWN;
     v = constant_value();
