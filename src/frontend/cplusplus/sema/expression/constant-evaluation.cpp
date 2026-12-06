@@ -141,6 +141,9 @@ constexpr const char read_outside_lifetime[] =
 constexpr const char index_unknown_bound[] =
     "indexing of array without known bound is not allowed in a "
     "constant expression";
+constexpr const char *compare_past_the_end =
+    "comparison against a pointer that points past the end of a complete "
+    "object has unspecified value";
 constexpr const char compare_unrelated_pointers[] =
     "comparison between pointers to unrelated objects has "
     "unspecified value";
@@ -2081,6 +2084,26 @@ semantic_analysis::converted_member_class(entity_index target,
     if (below || base_subobjects(member_class, target))
         return constness::constant;
     return CONST_NOT_CONSTANT_RULE;
+}
+
+/* the complete object the pointer p points into or past, as a key: an
+   array object's elements (its base) or an object; 0 when it is a
+   subobject or not known */
+uint64_t semantic_analysis::complete_object_of(const constant_evaluation &state,
+                                               const constant_value &p) const
+{
+    if (p.extent && p.base != single_object_base) {
+        if (p.base >= opaque_array_base && p.base < unknown_bound_base)
+            return (uint64_t{2} << 32) | p.base;
+        for (const auto &o : state.objects)
+            if (o.value.kind == constant_value::Kind::array &&
+                o.value.first == p.base)
+                return (uint64_t{2} << 32) | p.base;
+        return 0;
+    }
+    if (p.first & element_place)
+        return 0;
+    return (uint64_t{1} << 32) | p.first;
 }
 
 /* [expr.mptr.oper]/4 of a complete object of type t (an element of an
@@ -4959,6 +4982,15 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
            not members of one array or class: the result is unspecified,
            which [expr.const]/5.24 (n4861) makes not a constant */
         return CONST_NOT_CONSTANT_NOTE(rule_note::compare_unrelated_pointers);
+    } else if (equality && !state.potential &&
+               ((p.extent && p.offset == p.extent) ||
+                (q.extent && q.offset == q.extent)) &&
+               complete_object_of(state, p) && complete_object_of(state, q) &&
+               complete_object_of(state, p) != complete_object_of(state, q)) {
+        /* [expr.eq]/3.1: a pointer past the end of one complete object and
+           one to another: the result is unspecified, not a constant
+           ([expr.const]/5.24, n4861) */
+        return CONST_NOT_CONSTANT_NOTE(rule_note::compare_past_the_end);
     } else {
         return CONST_UNKNOWN;
     }

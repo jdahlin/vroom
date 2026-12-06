@@ -6234,6 +6234,8 @@ class semantic_analysis
                                constness &c);
     constness accessed_member(constant_evaluation &state, uint32_t node,
                               entity_index &member);
+    uint64_t complete_object_of(const constant_evaluation &state,
+                                const constant_value &p) const;
     constness converted_member_class(entity_index target,
                                      entity_index member_class) const;
     constness complete_object_has_member(qualified_type t,
