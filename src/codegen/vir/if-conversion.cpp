@@ -145,7 +145,7 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
 
         last = cond;
         while (
-            nm + 2 <= 16 &&
+            nm + 3 <= 16 && /* room for both members and the final compare */
             (V->insns[v].insn.op == vir::Op::And ||
              V->insns[v].insn.op == vir::Op::Or) &&
             V->insns[v].insn.type == vir::Type::I32 && V->insns[v].block == b &&

@@ -35,15 +35,14 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
 
 /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
  * condition and a compare; all in block b, each read once */
-static bool
-virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
-                                common::vspan_range<const uint32_t> cnt)
+static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
+                                            uint32_t b, const uint32_t *cnt)
 {
     for (;;) {
         const virbuild_preir_insn *x = &V->insns[v];
         uint32_t r;
 
-        if (x->block != cnt.size() || cnt[v] != 1)
+        if (x->block != b || cnt[v] != 1)
             return false;
         if (x->insn.op == vir::Op::Icmp)
             return !virbuild_condition_is_zero_test(V, v);
@@ -51,9 +50,8 @@ virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
             x->insn.type != vir::Type::I32)
             return false;
         r = virbuild_value_resolve(V, x->insn.b);
-        if (V->insns[r].insn.op != vir::Op::Icmp ||
-            V->insns[r].block != cnt.size() || cnt[r] != 1 ||
-            virbuild_condition_is_zero_test(V, r))
+        if (V->insns[r].insn.op != vir::Op::Icmp || V->insns[r].block != b ||
+            cnt[r] != 1 || virbuild_condition_is_zero_test(V, r))
             return false;
         v = virbuild_value_resolve(V, x->insn.a);
     }
@@ -429,8 +427,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                 if (nlive || V->insns[c2].insn.op != vir::Op::Icmp ||
                     V->insns[c2].block != S || cnt[c2] != 1 ||
                     virbuild_condition_is_zero_test(V, c2) ||
-                    !virbuild_condition_is_chainable(V, c1,
-                                                     common::vspan(cnt, b)))
+                    !virbuild_condition_is_chainable(V, c1, b, cnt))
                     continue;
                 /* c1 is b's last instruction, or a compare that can move there */
                 if (V->blocks[b].last_insn != c1 &&
