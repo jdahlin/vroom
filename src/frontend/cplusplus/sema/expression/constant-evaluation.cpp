@@ -2089,6 +2089,53 @@ semantic_analysis::converted_member_class(entity_index target,
     return CONST_NOT_CONSTANT_RULE;
 }
 
+/* the object of unknown origin the reference e designates
+   ([expr.const]/5.12): one per reference, named twice the same */
+uint32_t semantic_analysis::unknown_referent_object(constant_evaluation &state,
+                                                    entity_index e)
+{
+    for (size_t i = 0; i < state.objects.size(); i++)
+        if (state.objects[i].unknown_referent && state.objects[i].entity == e)
+            return static_cast<uint32_t>(i);
+    constant_evaluation::object o;
+    o.entity = e;
+    o.opaque = true;
+    o.outside = true;
+    o.unknown_referent = true;
+    auto object = static_cast<uint32_t>(state.objects.size());
+    append_object(state, o);
+    return object;
+}
+
+/* whether the member node is a lambda's capture by reference, of class
+   type, named through a `this` no invocation of the evaluation has (the
+   closure object is not known) */
+bool semantic_analysis::captured_reference_outside(
+    const constant_evaluation &state, uint32_t node) const
+{
+    const semantic_node x = semantics[node];
+    if (!tokens.files.behavior.has(
+            language_feature::unknown_references_in_constant_expressions) ||
+        semantics[x.a].kind != semantic_node::Kind::indirection)
+        return false;
+    uint32_t of = semantics[x.a].a;
+    while (semantics[of].kind == semantic_node::Kind::conversion)
+        of = semantics[of].a;
+    if (semantics[of].kind != semantic_node::Kind::entity || !semantics[of].a)
+        return false;
+    const entity &self = entity_table[semantics[of].entity_a()];
+    if (self.kind != entity::Kind::variable || self.name ||
+        !closure_this(self) ||
+        frame_object(state, semantics[of].entity_a()) != no_frame_object)
+        return false;
+    const struct type &member =
+        type_table[entity_table[x.entity_b()].type.unqualified()];
+    return (member.kind == type::Kind::lvalue_reference ||
+            member.kind == type::Kind::rvalue_reference) &&
+           type_table[member.operand.unqualified()].kind ==
+               type::Kind::class_type;
+}
+
 /* whether `this` (the variable e) is a lambda's call operator's: its
    captures are named through it ([expr.prim.lambda.capture]/11), which
    [expr.const]/5.1 does not count as a use of `this` */
@@ -2610,20 +2657,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             ((e.automatic && entity_table[e.enclosing].parameter_scope) ||
              (!e.automatic && !e.defined && !e.definition &&
               !e.instantiation))) {
-            /* (one object per reference: named twice, the same) */
-            for (size_t i = 0; i < state.objects.size(); i++)
-                if (state.objects[i].unknown_referent &&
-                    state.objects[i].entity == x.entity_a()) {
-                    object = static_cast<uint32_t>(i);
-                    return constness::constant;
-                }
-            constant_evaluation::object o;
-            o.entity = x.entity_a();
-            o.opaque = true;
-            o.outside = true;
-            o.unknown_referent = true;
-            object = static_cast<uint32_t>(state.objects.size());
-            append_object(state, o);
+            object = unknown_referent_object(state, x.entity_a());
             return constness::constant;
         }
         return CONST_UNKNOWN;
@@ -2709,6 +2743,15 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        designates the corresponding member subobject" */
     case semantic_node::Kind::member: {
         uint32_t whole = 0;
+        /* [expr.prim.lambda.capture]/11, [expr.const]/5.12 (P2280R4): an
+           entity a lambda captures by reference, named in its body while no
+           invocation of the evaluation has the closure object: the
+           captured reference designates an object of unknown origin, as a
+           reference parameter's does */
+        if (captured_reference_outside(state, node)) {
+            object = unknown_referent_object(state, x.entity_b());
+            return constness::constant;
+        }
         /* (a static member reads nothing of the object expression) */
         uint32_t outer_reading = state.reading;
         if (!entity_table[x.entity_b()].nonstatic_member)

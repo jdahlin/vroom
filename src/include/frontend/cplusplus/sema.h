@@ -6235,6 +6235,10 @@ class semantic_analysis
     constness accessed_member(constant_evaluation &state, uint32_t node,
                               entity_index &member);
     bool closure_this(const entity &e) const;
+    uint32_t unknown_referent_object(constant_evaluation &state,
+                                     entity_index e);
+    bool captured_reference_outside(const constant_evaluation &state,
+                                    uint32_t node) const;
     uint64_t complete_object_of(const constant_evaluation &state,
                                 const constant_value &p) const;
     constness converted_member_class(entity_index target,
