@@ -245,3 +245,19 @@ end stays (its own `cxx-nullptr.py` rule); `loop-convert` in the C++ front
 end (above); the generated tables keep their designator-free form; the
 rest, a few dozen, had fix-its that would not apply (macros, conflicting
 edits).
+
+## avoid-c-arrays (2026-12-06)
+
+No fix-it, so `/tmp` scripts (kept out of the tree) rewrote what compiled:
+a declaration `T a[N]` becomes `std::array<T, N> a`, an unsized table
+`std::to_array<T>({...})`, a line `T a[4], n = 0;` one declaration per name;
+where the array decayed the use gets `.data()`, an `int` index
+`static_cast<size_t>` (`-Wsign-conversion -Werror`).  A declaration whose uses
+the script could not repair keeps its C array.  Three commits on PR 995:
+2,368 findings -> 1,418 (the baseline counts them).  What stays: the generated
+tables (`syntax-views.inc` 344, other `.inc` 85: the generators own their
+form), headers that C code includes, arrays used inside macros, designated
+array initializers (`[ENUM] = value`, 163), two-dimensional tables, and
+declarations of function-local arrays passed where `.data()` cannot be
+written.  Each of those is a hand edit or a NOLINT with the reason; none may
+be added.
