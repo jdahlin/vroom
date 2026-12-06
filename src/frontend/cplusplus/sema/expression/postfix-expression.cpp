@@ -3984,8 +3984,8 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
     return analysis_result::well_formed;
 }
 
-/* [expr.const]/18: "An immediate-escalating function is the call operator
-   of a lambda that is not declared with the consteval specifier, a defaulted
+/* P2564R3 (C++23, consteval propagation): "An immediate-escalating function
+   is the call operator of a lambda that is not declared with the consteval specifier, a defaulted
    special member function that is not declared with the consteval
    specifier, or a function that results from the instantiation of a
    templated entity defined with the constexpr specifier" (P2564R3, a defect
