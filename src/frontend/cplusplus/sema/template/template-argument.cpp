@@ -1160,7 +1160,7 @@ analysis_result semantic_analysis::substituted_parameter_type(
     entity_index scope = argument_scope(ft.first_parameter, position, before,
                                         template_lexical_outer(ft));
     scoped_value in_scope(current_scope, scope);
-    scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+    scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
     uint32_t pack_count = 0;
     bool expanded_pack =
         form.pack &&
@@ -2475,7 +2475,7 @@ analysis_result semantic_analysis::default_template_arguments(
         entity_index scope = argument_scope(names, i, arguments.data(),
                                             template_lexical_outer(ft));
         scoped_value in_scope(current_scope, scope);
-        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+        scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */
         token_index given =

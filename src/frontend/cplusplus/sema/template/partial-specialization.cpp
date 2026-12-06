@@ -938,7 +938,7 @@ analysis_result semantic_analysis::substitute_specialization(
     partial_arguments++;
     declaring_specializations++;
     analysis_result r =
-        with_value(lookup_horizon, s.declaration.first_token(), [&] {
+        with_value(lookup_horizon, horizon_of(s.declaration), [&] {
             return template_id_arguments_in(id, s.primary, scope, again);
         });
     partial_arguments--;

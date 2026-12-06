@@ -1516,7 +1516,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         function_parameter_guard saved(*this);
         scoped_value<entity_index> saved_scope(current_scope, scope);
         scoped_value<token_index> saved_horizon(lookup_horizon,
-                                                ft.declaration.first_token());
+                                                horizon_of(ft.declaration));
         entity_index owner = entity_table[ft.entity].enclosing;
         entity_index member_of = 0;
         if (is_class_entity(owner))

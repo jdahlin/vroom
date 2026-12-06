@@ -93,7 +93,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
            at the call (or the constraint) that asks for the
            specialization */
         token_index saved_horizon = lookup_horizon;
-        lookup_horizon = ft.declaration.first_token();
+        lookup_horizon = horizon_of(ft.declaration);
         analysed_declaration *saved_analysing = analysing;
         analysing = nullptr;
         /* (a pack expansion's pattern that names the template: its own
@@ -2629,7 +2629,7 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     argument_named = false;
     current_scope = scope;
     current_declaration = declaration;
-    lookup_horizon = declaration.first_token();
+    lookup_horizon = horizon_of(declaration);
     defining_class = 0;
     /* [temp.spec]/6 exempts the names of the explicit declaration itself,
        not those of the declarations it instantiates */

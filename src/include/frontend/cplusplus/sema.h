@@ -7991,6 +7991,17 @@ class semantic_analysis
        name declared after it is not the template's to find
        (lookup_unqualified) */
     token_index lookup_horizon = 0;
+    /* the lookup_horizon of a template's declaration: its first token,
+       but not 0, which means no horizon: a template that opens the
+       translation unit ends after its second token, the first namespace-
+       scope declaration after it begins later ([temp.res]/10) */
+    static token_index horizon_of(SyntaxRef declaration)
+    {
+        token_index first = declaration.first_token();
+        if (!first)
+            return token_index(1);
+        return first;
+    }
     /* an alias template's defining-type-id analysed again with a use's
        arguments: [basic.scope.pdecl] an alias-declaration's locus is after
        it, so the alias, and a member that its class declares after it,

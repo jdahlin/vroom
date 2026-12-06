@@ -411,7 +411,7 @@ analysis_result semantic_analysis::alias_template_specialization(
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
         scoped_value in_scope(current_scope, scope);
-        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+        scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
         scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
             substituted_alias, {.scope = scope,
@@ -441,7 +441,7 @@ analysis_result semantic_analysis::alias_template_specialization(
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
         scoped_value in_scope(current_scope, scope);
-        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+        scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
         scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
             substituted_alias, {.scope = scope,
