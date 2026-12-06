@@ -165,6 +165,12 @@ constexpr const char pointer_to_temporary[] =
     "pointer to temporary is not a constant expression";
 constexpr const char *read_unknown_value =
     "read of variable whose value is not known";
+constexpr const char *member_call_on_null =
+    "member call on dereferenced null pointer is not allowed in a "
+    "constant expression";
+constexpr const char *member_call_past_the_end =
+    "member call on dereferenced one-past-the-end pointer is not allowed "
+    "in a constant expression";
 constexpr const char *static_definition =
     "control flows through the definition of a static variable";
 constexpr const char *thread_local_definition =
@@ -2286,15 +2292,27 @@ constness semantic_analysis::evaluate_discarded(constant_evaluation &state,
 bool semantic_analysis::discarded_indirection(constant_evaluation &state,
                                               uint32_t node, constness &c)
 {
-    if (semantics[node].kind != semantic_node::Kind::indirection)
-        return false;
     constant_value p;
+    constness pc = constness::unknown;
     uint32_t outer_reading = state.reading;
     state.reading = 0;
-    constness pc = evaluate_node(state, semantics[node].a, p);
+    /* (E1[E2] is *(E1 + E2), [expr.sub]/2) */
+    if (semantics[node].kind == semantic_node::Kind::indirection)
+        pc = evaluate_node(state, semantics[node].a, p);
+    else if (semantics[node].kind == semantic_node::Kind::subscript &&
+             !is_vector_kind(
+                 type_table[semantics[semantics[node].a].type.unqualified()]
+                     .kind))
+        pc = evaluate_subscript_pointer(state, node, p);
     state.reading = outer_reading;
+    if (semantics[node].kind != semantic_node::Kind::indirection &&
+        semantics[node].kind != semantic_node::Kind::subscript)
+        return false;
+    /* (or one past the end of an array, a single object's too: it
+       designates no object, and none is read, (&s)[1].k) */
+    bool past_the_end = p.extent && p.offset == p.extent;
     if (pc != constness::constant || p.kind != constant_value::Kind::pointer ||
-        !p.count || !p.stamp)
+        !p.count || (!p.stamp && !past_the_end))
         return false;
     c = constness::constant;
     return true;
@@ -6835,8 +6853,13 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             return CONST_UNKNOWN;
         /* [expr.ref]/2: the object expression is `*(this)`: a null pointer
            or one past the end designates no object */
-        if (!self.count || (self.extent && self.offset >= self.extent))
-            return CONST_NOT_CONSTANT;
+        if (!self.count || (self.extent && self.offset >= self.extent)) {
+            if (state.potential)
+                return CONST_NOT_CONSTANT;
+            if (!self.count)
+                return CONST_NOT_CONSTANT_NOTE(rule_note::member_call_on_null);
+            return CONST_NOT_CONSTANT_NOTE(rule_note::member_call_past_the_end);
+        }
         if (semantics[callee].kind ==
             semantic_node::Kind::member_pointer_access) {
             /* (an element of a static array whose value is not loaded) */
