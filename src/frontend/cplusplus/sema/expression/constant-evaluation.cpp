@@ -3263,8 +3263,20 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     state.writing = outer_writing;
     if (c != constness::constant)
         return c;
-    if (!(object & element_place) && state.objects[object].opaque)
+    if (!(object & element_place) && state.objects[object].opaque) {
+        /* (an empty class's copy reads nothing, as above: the object a
+           reference parameter designates) */
+        entity_index copied = type_table[x.type.unqualified()].entity;
+        if (tk == type::Kind::class_type && empty_class(copied) &&
+            copy_reads_nothing(copied) &&
+            (!entity_table[copied].details().lambda ||
+             tokens.files.behavior.edition >= standard_edition::cplusplus_17)) {
+            v = constant_value();
+            v.kind = constant_value::Kind::class_object;
+            return constness::constant;
+        }
         return opaque_access(evaluation_trace, state, state.objects[object]);
+    }
     /* [expr.const]/5.8: a variable that is not usable in constant
        expressions, read through a pointer or a reference */
     if (!(object & element_place) && state.objects[object].unusable) {
