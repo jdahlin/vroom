@@ -2328,6 +2328,18 @@ analysis_result semantic_analysis::declare_with_initializer(
                     value.evaluation = constness::constant;
                     value.node = data;
                 }
+            } else if (address_constant && !s.constexpr_ && !constinit_here) {
+                /* [basic.start.static]/2: a pointer a constexpr call
+                   initializes is constant-initialized when the call is a
+                   constant expression: its address as data, else dynamic */
+                uint32_t data = 0;
+                if (evaluate_variable(type, value.node,
+                                      semantics[value.node].at, data,
+                                      declared_entity) == constness::constant &&
+                    data) {
+                    value.evaluation = constness::constant;
+                    value.node = data;
+                }
             } else if (s.constexpr_ ||
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {

@@ -393,6 +393,7 @@ verdict SemaCXX/MicrosoftCompatibilityNoExceptions.cpp -std=gnu++17 -fms-compati
 verdict SemaCXX/ast-print.cpp -std=gnu++11: ill-formed for us, accepted by clang: line 266 (1 declarations)
 verdict SemaCXX/attr-riscv-rvv-vector-bits.cpp -std=c++11 -Wconversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict SemaCXX/attr-sentinel.cpp -std=c++23: ill-formed for us, accepted by clang: line 27 (1 declarations)
+verdict SemaCXX/builtin-align-cxx.cpp -std=c++11: ill-formed for us, accepted by clang: line 18 (2 declarations)
 verdict SemaCXX/builtin-assume-aligned.cpp -std=c++11: ill-formed for us, accepted by clang: line 12 (6 declarations)
 verdict SemaCXX/builtin-assume-aligned.cpp -std=c++26: ill-formed for us, accepted by clang: line 12 (11 declarations)
 verdict SemaCXX/builtin-bswapg.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 4 (7 declarations)

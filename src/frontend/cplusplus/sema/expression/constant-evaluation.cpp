@@ -4421,6 +4421,55 @@ bool semantic_analysis::weak_address(const constant_evaluation &state,
     return named && entity_table[named].gnu_flags.has(GnuFlag::weak);
 }
 
+/* [ext:clang_builtin_functions] the pointer p as clang's alignment
+   builtins see it: the alignment of the variable it points into (its
+   alignment-specifier's or its type's), the byte offset in that variable
+   and the size of the elements p steps over.  False for any other object
+   (a temporary, a literal, an array that is a member) */
+bool semantic_analysis::pointer_alignment(const constant_evaluation &state,
+                                          const constant_value &p,
+                                          uint64_t &alignment, uint64_t &offset,
+                                          uint64_t &step) const
+{
+    if (p.kind != constant_value::Kind::pointer || !p.count || p.literal)
+        return false;
+    uint32_t root = p.first;
+    bool element = p.extent && p.base != single_object_base;
+    if (element && p.base >= opaque_array_base && p.base < unknown_bound_base) {
+        root = p.base - opaque_array_base;
+    } else if (element) {
+        root = UINT32_MAX;
+        for (uint32_t i = 0; i < state.objects.size(); i++) {
+            const constant_value &a = state.objects[i].value;
+            if (a.kind == constant_value::Kind::array && a.first == p.base)
+                root = i;
+        }
+    }
+    if (root >= state.objects.size())
+        return false;
+    entity_index e = state.objects[root].entity;
+    if (!e || entity_table[e].kind != entity::Kind::variable)
+        return false;
+    qualified_type t = entity_table[e].type;
+    qualified_type stepped = t;
+    if (element) {
+        if (type_table[t.unqualified()].kind != type::Kind::array)
+            return false;
+        stepped = type_table[t.unqualified()].operand;
+    }
+    step = size_of_type(stepped);
+    alignment = alignment_of_type(t);
+    if (entity_table[e].details().alignment > alignment)
+        alignment = entity_table[e].details().alignment;
+    /* [impl.clang] x86-64 aligns an array of 16 bytes or more to 16 (its
+       target's large array alignment, which clang's declaration alignment
+       takes) */
+    if (element && x86_64_target() && size_of_type(t) >= 16 && alignment < 16)
+        alignment = 16;
+    offset = p.offset * step;
+    return step && alignment;
+}
+
 /*
  * [expr.add]/4, /5, [expr.rel]/4 and [expr.eq]/3 on pointers into one
  * array (or null): P + J, J + P, P - J, P - Q and the comparisons.  Pointers
@@ -6890,7 +6939,7 @@ constness semantic_analysis::evaluate_invocation(
         if (!state.potential && entity_table[f].instantiation &&
             instantiations[entity_table[f].instantiation].body_ill_formed) {
             invalid_specialization_called = true;
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
         }
         /* ... and a specialization whose definition waits for the end of
            the translation unit (its template had none where it was used,

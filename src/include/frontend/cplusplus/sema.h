@@ -6241,6 +6241,9 @@ class semantic_analysis
                          uint32_t &root, uint64_t &offset) const;
     bool weak_address(const constant_evaluation &state,
                       const constant_value &pointer) const;
+    bool pointer_alignment(const constant_evaluation &state,
+                           const constant_value &p, uint64_t &alignment,
+                           uint64_t &offset, uint64_t &step) const;
     constness evaluate_pointer_binary(constant_evaluation &state, uint32_t node,
                                       constant_value &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of

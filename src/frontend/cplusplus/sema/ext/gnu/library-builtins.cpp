@@ -1144,8 +1144,9 @@ semantic_analysis::bswapg_result(SyntaxRef n, entity_index called,
  * __builtin_align_down and bool __builtin_is_aligned (clang's
  * Builtins.td, custom type checking): x an integer (not bool) or a pointer
  * to an object or void, alignment an integer; the call has x's type (a
- * bool for is_aligned).  A constant alignment shall be a power of two;
- * other operands are unsupported.
+ * bool for is_aligned).  A constant alignment shall be a power of two
+ * of at most the operand type's top bit; other operands are ill-formed
+ * (clang's errors).
  */
 analysis_result
 semantic_analysis::align_result(SyntaxRef n, entity_index called,
@@ -1174,20 +1175,35 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
             pointer = false;
     }
     if (!integer && !pointer)
-        return not_supported_builtin(n, "ext.clang", called,
-                                     "of an operand that is no integer and "
-                                     "no pointer to an object");
+        return ill_formed(n,
+                          "operand of a type where arithmetic or pointer "
+                          "type is required",
+                          "ext.clang");
     fundamental_type af = fundamental_of(a);
-    if (af == fundamental_type::none || !fundamental_type_is_integral(af))
-        return not_supported_builtin(n, "ext.clang", called,
-                                     "of an alignment that is no integer");
+    if (af == fundamental_type::none || !fundamental_type_is_integral(af) ||
+        af == fundamental_type::bool_)
+        return ill_formed(n, "used a type where integer is required",
+                          "ext.clang");
+    /* a constant alignment is at least 1, a power of two and at most the
+       operand type's top bit (clang's errors) */
     constant_value v;
-    if (evaluate_value(nodes[1], v) == constness::constant) {
-        if (v.kind != constant_value::Kind::integer || !v.integer ||
-            (v.integer & (v.integer - 1)))
-            return not_supported_builtin(n, "ext.clang", called,
-                                         "of a constant alignment that is no "
-                                         "power of two");
+    if (evaluate_value(nodes[1], v) == constness::constant &&
+        v.kind == constant_value::Kind::integer) {
+        auto width = static_cast<unsigned>(size_of_type(t) * 8);
+        if (integer)
+            width = fundamental_type_width(tokens.files.behavior, f);
+        if (fundamental_type_is_signed(tokens.files.behavior, af) &&
+            static_cast<__int128>(v.integer) < 1)
+            return ill_formed(n, "requested alignment must be 1 or greater",
+                              "ext.clang");
+        if (!v.integer)
+            return ill_formed(n, "requested alignment must be 1 or greater",
+                              "ext.clang");
+        if (v.integer > (static_cast<unsigned __int128>(1) << (width - 1)))
+            return ill_formed(n, "requested alignment is too big", "ext.clang");
+        if (v.integer & (v.integer - 1))
+            return ill_formed(n, "requested alignment is not a power of 2",
+                              "ext.clang");
     }
     if (row.which == 2) {
         result = qualified_type::make(
@@ -1368,10 +1384,14 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
 
 /*
  * [ext:clang_builtin_functions] the value of __builtin_align_up,
- * __builtin_align_down and __builtin_is_aligned of an integer: modulo the
+ * __builtin_align_down and __builtin_is_aligned: of an integer, modulo the
  * operand's type, (x + a - 1) & ~(a - 1), x & ~(a - 1), x & (a - 1) == 0,
  * for a power of two a of at most 2^(width-1) (clang: other alignments are
- * errors).  A pointer operand has no value kept here (unknown).
+ * not constant).  Of a pointer, clang's rule on what the object's
+ * alignment tells: the pointer itself where its alignment at its offset
+ * is a, the pointer moved to the aligned offset where the object's is,
+ * true or false for is_aligned the same way; any other is not constant
+ * ("cannot constant evaluate the result of adjusting alignment").
  */
 constness semantic_analysis::evaluate_align(constant_evaluation &state,
                                             int which,
@@ -1381,31 +1401,84 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
     checked_span<const uint32_t> items = semantics.items(call.first);
     if (call.count != 2)
         return constness::unknown;
-    fundamental_type f = fundamental_of(semantics[items[0]].type);
-    if (f == fundamental_type::none || !fundamental_type_is_integral(f))
+    qualified_type t = semantics[items[0]].type;
+    bool pointer = type_table[t.unqualified()].kind == type::Kind::pointer;
+    fundamental_type f = fundamental_of(t);
+    if (!pointer &&
+        (f == fundamental_type::none || !fundamental_type_is_integral(f)))
         return constness::unknown;
     std::array<constant_value, 2> x;
     for (uint32_t i = 0; i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value::Kind::integer)
-            return constness::unknown;
     }
-    unsigned width = fundamental_type_width(tokens.files.behavior, f);
-    fundamental_type g = fundamental_of(semantics[items[1]].type);
-    if (g == fundamental_type::none)
+    if (x[1].kind != constant_value::Kind::integer)
         return constness::unknown;
+    unsigned width = 0;
+    if (pointer)
+        width = static_cast<unsigned>(size_of_type(t) * 8);
+    else
+        width = fundamental_type_width(tokens.files.behavior, f);
+    fundamental_type g = fundamental_of(semantics[items[1]].type);
+    if (g == fundamental_type::none || !width)
+        return constness::unknown;
+    unsigned __int128 a = x[1].integer;
     /* [impl.clang] clang's constant evaluation of the alignment: "requested
        alignment is not a positive power of two", or one above what the
        operand's type has room for, is not a constant expression */
     if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
-         static_cast<__int128>(x[1].integer) <= 0) ||
-        !x[1].integer || (x[1].integer & (x[1].integer - 1)) ||
-        x[1].integer > (static_cast<unsigned __int128>(1) << (width - 1)))
+         static_cast<__int128>(a) <= 0) ||
+        !a || (a & (a - 1)) ||
+        a > (static_cast<unsigned __int128>(1) << (width - 1)))
         return constness::not_constant;
+    if (pointer && x[0].kind == constant_value::Kind::pointer && x[0].count) {
+        uint64_t base = 0, offset = 0, step = 0;
+        if (!pointer_alignment(state, x[0], base, offset, step))
+            return constness::unknown;
+        /* the alignment the pointer has at its offset */
+        uint64_t known = base;
+        if (offset && (offset & (0 - offset)) < known)
+            known = offset & (0 - offset);
+        v = constant_value();
+        v.kind = constant_value::Kind::integer;
+        if (which == vfold_align_is_aligned) {
+            if (known < a && base < a)
+                return constness::not_constant;
+            v.integer = known >= a;
+            return constness::constant;
+        }
+        if (known >= a) {
+            v = x[0];
+            return constness::constant;
+        }
+        if (base < a)
+            return constness::not_constant;
+        auto mask = static_cast<uint64_t>(a - 1);
+        uint64_t aligned = offset & ~mask;
+        if (which == vfold_align_up)
+            aligned = (offset + mask) & ~mask;
+        __int128 moved =
+            static_cast<__int128>(aligned) - static_cast<__int128>(offset);
+        if (moved % static_cast<__int128>(step))
+            return constness::unknown;
+        return offset_pointer(x[0], moved / static_cast<__int128>(step), v);
+    }
+    /* (a null pointer is the integer 0) */
+    if (pointer && x[0].kind == constant_value::Kind::pointer) {
+        if (which == vfold_align_is_aligned) {
+            v = constant_value();
+            v.kind = constant_value::Kind::integer;
+            v.integer = 1;
+        } else {
+            v = x[0];
+        }
+        return constness::constant;
+    }
+    if (pointer || x[0].kind != constant_value::Kind::integer)
+        return constness::unknown;
     unsigned __int128 r = 0;
-    if (!vfold_align_integer(which, x[0].integer, x[1].integer, width, &r))
+    if (!vfold_align_integer(which, x[0].integer, a, width, &r))
         return constness::unknown;
     v = constant_value();
     v.kind = constant_value::Kind::integer;
