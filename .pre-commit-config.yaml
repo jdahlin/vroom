@@ -31,3 +31,11 @@ repos:
         files: ^src/.*\.cpp$
         exclude: ^src/(test|headers|runtime)/
         require_serial: true
+      # Types and enumerators are CamelCase (bench/type-names.py, CI's
+      # type-names step): no name beyond bench/type-names.baseline.
+      - id: type-names
+        name: types and enumerators are CamelCase
+        language: system
+        entry: python3 bench/type-names.py
+        files: ^src/.*\.(cpp|h)$
+        exclude: ^src/(test|headers|runtime)/
