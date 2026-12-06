@@ -67,7 +67,7 @@ static vpp_job *vpp_jobs;
 static int vpp_job_count, vpp_compare_mode, vpp_warmup;
 static const char *vpp_batch_directory;
 
-static double vpp_clock_seconds(void)
+static double vpp_clock_seconds()
 {
     timespec ts;
 
@@ -118,7 +118,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     struct stat st;
     char *s, *e;
     double t0, wall, sum = 0;
-    port::Perf tot = {0, 0}, ph[driver::DRIVER_PHASE_COUNT] = {{0, 0}};
+    port::Perf tot = {.ins = 0, .cyc = 0},
+               ph[driver::DRIVER_PHASE_COUNT] = {{.ins = 0, .cyc = 0}};
     int bad = 0;
 
     if (fd < 0 || fstat(fd, &st)) {
@@ -309,15 +310,46 @@ enum {
     OPT_STATS
 };
 static const common::cmdlib_option vpp_options[] = {
-    {OPT_CMP_FILES, "--cmp-files", "FILE",
-     "Compare tokens with the second file.", false},
-    {OPT_BATCH, "--batch", "LIST", "Run the listed compiler jobs.", false},
-    {OPT_J, "-j", "N", "Batch worker count.", false},
-    {OPT_C, "-C", "DIR", "Batch working directory.", false},
-    {OPT_CMP, "--cmp", nullptr, "Compare batch outputs.", false},
-    {OPT_WARM, "--warm", "N", "Set batch warmup count.", false},
-    {OPT_STATS, "--stats", "FILE", "Write batch statistics.", false},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = OPT_CMP_FILES,
+     .spelling = "--cmp-files",
+     .metavar = "FILE",
+     .description = "Compare tokens with the second file.",
+     .attached = false},
+    {.id = OPT_BATCH,
+     .spelling = "--batch",
+     .metavar = "LIST",
+     .description = "Run the listed compiler jobs.",
+     .attached = false},
+    {.id = OPT_J,
+     .spelling = "-j",
+     .metavar = "N",
+     .description = "Batch worker count.",
+     .attached = false},
+    {.id = OPT_C,
+     .spelling = "-C",
+     .metavar = "DIR",
+     .description = "Batch working directory.",
+     .attached = false},
+    {.id = OPT_CMP,
+     .spelling = "--cmp",
+     .metavar = nullptr,
+     .description = "Compare batch outputs.",
+     .attached = false},
+    {.id = OPT_WARM,
+     .spelling = "--warm",
+     .metavar = "N",
+     .description = "Set batch warmup count.",
+     .attached = false},
+    {.id = OPT_STATS,
+     .spelling = "--stats",
+     .metavar = "FILE",
+     .description = "Write batch statistics.",
+     .attached = false},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 int main(int argc, char **argv)
 {

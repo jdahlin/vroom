@@ -75,7 +75,7 @@ static bool viralloc_registers_parse(const char *s, uint32_t r[4])
     return sscanf(s, "%u,%u,%u,%u", &r[0], &r[1], &r[2], &r[3]) >= 2;
 }
 
-static double viralloc_clock_seconds(void)
+static double viralloc_clock_seconds()
 {
     timespec t;
 
@@ -91,7 +91,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
 {
     vir::SyntheticTarget t;
     vir::AllocOut o;
-    vir::AllocOptions opt = {pool};
+    vir::AllocOptions opt = {.pool = pool};
     char err[200];
     uint32_t nbad;
 
@@ -113,7 +113,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
         vir::alloc_print(out, u, f, lp, &o);
     }
     {
-        common::Buffer m = {nullptr};
+        common::Buffer m = {.p = nullptr};
 
         nbad = vir::alloc_check(f, &t.registers, &o, &m);
         if (nbad) {
@@ -141,15 +141,51 @@ enum {
     OPT_TIME
 };
 static const common::cmdlib_option viralloc_options[] = {
-    {OPT_REGS, "--regs", "N,M[,C,D]", "Set register counts.", false},
-    {OPT_X86, "--x86", nullptr, "Use the x86 register set.", false},
-    {OPT_SWEEP, "--sweep", nullptr, "Check each register count.", false},
-    {OPT_BLESS, "--bless", nullptr, "Update the expected dump.", false},
-    {OPT_QUIET, "--quiet", nullptr, "Suppress the allocation dump.", false},
-    {OPT_POOL, "--pool", "W", "Set the allocation pool size.", false},
-    {OPT_MUTATE, "--mutate", "N", "Run checker mutations.", false},
-    {OPT_TIME, "--time", "N", "Time repeated allocations.", false},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = OPT_REGS,
+     .spelling = "--regs",
+     .metavar = "N,M[,C,D]",
+     .description = "Set register counts.",
+     .attached = false},
+    {.id = OPT_X86,
+     .spelling = "--x86",
+     .metavar = nullptr,
+     .description = "Use the x86 register set.",
+     .attached = false},
+    {.id = OPT_SWEEP,
+     .spelling = "--sweep",
+     .metavar = nullptr,
+     .description = "Check each register count.",
+     .attached = false},
+    {.id = OPT_BLESS,
+     .spelling = "--bless",
+     .metavar = nullptr,
+     .description = "Update the expected dump.",
+     .attached = false},
+    {.id = OPT_QUIET,
+     .spelling = "--quiet",
+     .metavar = nullptr,
+     .description = "Suppress the allocation dump.",
+     .attached = false},
+    {.id = OPT_POOL,
+     .spelling = "--pool",
+     .metavar = "W",
+     .description = "Set the allocation pool size.",
+     .attached = false},
+    {.id = OPT_MUTATE,
+     .spelling = "--mutate",
+     .metavar = "N",
+     .description = "Run checker mutations.",
+     .attached = false},
+    {.id = OPT_TIME,
+     .spelling = "--time",
+     .metavar = "N",
+     .description = "Time repeated allocations.",
+     .attached = false},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 int main(int argc, char **argv)
 {
@@ -167,7 +203,7 @@ int main(int argc, char **argv)
     size_t n, sep;
     vir::Unit u;
     vir::ParseError perr;
-    common::Buffer out = {nullptr};
+    common::Buffer out = {.p = nullptr};
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
@@ -230,7 +266,7 @@ int main(int argc, char **argv)
     for (uint32_t fi = 0; fi < u.function_count; fi++) {
         vir::Function f;
         vir::Loops lp;
-        common::Buffer ver = {nullptr};
+        common::Buffer ver = {.p = nullptr};
 
         vir::function_load(&f, &u, fi);
         if (!vir::canon(&f)) {
@@ -289,14 +325,14 @@ int main(int argc, char **argv)
         if (mut) {
             vir::SyntheticTarget t;
             vir::AllocOut o;
-            vir::AllocOptions opt = {pool};
+            vir::AllocOptions opt = {.pool = pool};
             char err[200];
             uint32_t caught = 0, tried = 0, seed = 12345;
 
             vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
                             sizeof(err));
             for (uint32_t k = 0; k < mut; k++) {
-                common::Buffer m = {nullptr};
+                common::Buffer m = {.p = nullptr};
                 uint32_t what;
 
                 if (!vir::alloc(&f, &lp, &t.registers, &opt, &o))
@@ -368,7 +404,7 @@ int main(int argc, char **argv)
         if (rep) {
             vir::SyntheticTarget t;
             vir::AllocOut o;
-            vir::AllocOptions opt = {pool};
+            vir::AllocOptions opt = {.pool = pool};
             char err[200];
             double t0, best = 1e30, bestl = 1e30;
             uint32_t nb = 0;

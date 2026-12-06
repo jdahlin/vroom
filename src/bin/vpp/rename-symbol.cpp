@@ -91,7 +91,7 @@ char *file_read(const char *path, size_t *length)
     struct stat st;
     if (fd < 0 || fstat(fd, &st))
         refuse("cannot read %s: %s", path, strerror(errno));
-    size_t n = static_cast<size_t>(st.st_size);
+    auto n = static_cast<size_t>(st.st_size);
     char *p = static_cast<char *>(malloc(n + 1));
     if (!p)
         refuse("out of memory");
@@ -207,7 +207,7 @@ array<command> commands_read(const char *path)
 {
     size_t n;
     char *text = file_read(path, &n);
-    json_reader r{text, text + n};
+    json_reader r{.at = text, .end = text + n};
     array<command> commands;
     r.expect('[');
     if (r.take(']'))
@@ -680,7 +680,7 @@ bool file_holds(const char *path, const char *name, size_t n)
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     struct stat st;
     if (fd >= 0 && !fstat(fd, &st)) {
-        size_t length = static_cast<size_t>(st.st_size);
+        auto length = static_cast<size_t>(st.st_size);
         char *text = static_cast<char *>(malloc(length + 1));
         size_t got = 0;
         while (text && got < length) {
@@ -730,7 +730,7 @@ bool dependencies_hold(const job &j, const char *name, size_t n)
         char *word = p;
         while (*p && *p != ' ' && *p != '\t' && *p != '\n')
             p++;
-        size_t w = static_cast<size_t>(p - word);
+        auto w = static_cast<size_t>(p - word);
         if (!w || word[w - 1] == ':')
             continue;
         char saved = word[w];
@@ -766,7 +766,7 @@ size_t unity_split(const command &c, size_t target)
         char *q = p;
         while (q < nl && (*q == ' ' || *q == '\t'))
             q++;
-        size_t n = static_cast<size_t>(nl - p);
+        auto n = static_cast<size_t>(nl - p);
         if (q == nl) {
         } else if (!strncmp(q, "#define ", 8)) {
             common::buffer_append(&head, p, n);

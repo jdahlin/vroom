@@ -45,7 +45,7 @@ static double lextest_clock_seconds(clockid_t c)
 static void lextest_stringify(const char *s, size_t n)
 {
     for (auto entry : common::vspan(s, n)) {
-        unsigned char c = static_cast<unsigned char>(entry);
+        auto c = static_cast<unsigned char>(entry);
 
         if (c == '\\' || c == '"')
             putchar('\\'), putchar(c);
@@ -240,7 +240,7 @@ static int lextest_core(const char *list, int repetitions)
     }
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
     uint64_t c0[PMC_N], c1[PMC_N], cb[PMC_N] = {0};
-    port::Perf vbest = {~0ull, ~0ull}, v0;
+    port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
     uint64_t h = 1469598103934665603ull;
 
     for (int r = 0; r < repetitions; r++) {
@@ -272,8 +272,7 @@ static int lextest_core(const char *list, int repetitions)
     for (size_t i = 0; i < lextest_path_count; i++)
         if (src[i]) {
             size_t n = lex::tokenize(src[i], sz[i], out, scratch);
-            const unsigned char *q =
-                reinterpret_cast<const unsigned char *>(out);
+            const auto *q = reinterpret_cast<const unsigned char *>(out);
 
             for (size_t k = 0; k < n * sizeof(lex::Token); k++)
                 h = (h ^ q[k]) * 1099511628211ull;
@@ -339,15 +338,46 @@ static int lextest_identifier_check(const char *list)
 
 enum { OPT_DUMP = 1, OPT_BENCH, OPT_IDCHECK, OPT_CORE, OPT_J, OPT_R, OPT_P };
 static const common::cmdlib_option lextest_options[] = {
-    {OPT_DUMP, "dump", "FILE...", "Dump tokens.", false},
-    {OPT_BENCH, "bench", "LIST", "Benchmark the files in LIST.", false},
-    {OPT_IDCHECK, "idcheck", "LIST", "Check identifier spellings.", false},
-    {OPT_CORE, "core", "LIST",
-     "Measure single-core lexing (optional trailing REPS).", false},
-    {OPT_J, "-j", "N", "Benchmark with N threads.", false},
-    {OPT_R, "-r", "N", "Repeat uncached lexing N times.", false},
-    {OPT_P, "-p", nullptr, "Prefetch benchmark inputs.", false},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = OPT_DUMP,
+     .spelling = "dump",
+     .metavar = "FILE...",
+     .description = "Dump tokens.",
+     .attached = false},
+    {.id = OPT_BENCH,
+     .spelling = "bench",
+     .metavar = "LIST",
+     .description = "Benchmark the files in LIST.",
+     .attached = false},
+    {.id = OPT_IDCHECK,
+     .spelling = "idcheck",
+     .metavar = "LIST",
+     .description = "Check identifier spellings.",
+     .attached = false},
+    {.id = OPT_CORE,
+     .spelling = "core",
+     .metavar = "LIST",
+     .description = "Measure single-core lexing (optional trailing REPS).",
+     .attached = false},
+    {.id = OPT_J,
+     .spelling = "-j",
+     .metavar = "N",
+     .description = "Benchmark with N threads.",
+     .attached = false},
+    {.id = OPT_R,
+     .spelling = "-r",
+     .metavar = "N",
+     .description = "Repeat uncached lexing N times.",
+     .attached = false},
+    {.id = OPT_P,
+     .spelling = "-p",
+     .metavar = nullptr,
+     .description = "Prefetch benchmark inputs.",
+     .attached = false},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 int main(int argc, char **argv)
 {

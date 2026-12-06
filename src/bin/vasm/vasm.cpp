@@ -38,7 +38,7 @@ static const char *vasm_file_map(const char *path, size_t *n)
     return p;
 }
 
-static double vasm_clock_seconds(void)
+static double vasm_clock_seconds()
 {
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -57,26 +57,53 @@ enum vasm_option {
 };
 
 static const common::cmdlib_option vasm_options[] = {
-    {OPT_BENCH, "--bench", "N",
-     "As the first option, assemble the remaining files N times "
-     "and report throughput and a hash.",
-     false},
-    {OPT_TRACE, "--trace", nullptr,
-     "As the first option, enable assembler tracing.", false},
-    {OPT_TRACE_ALL, "--trace-all", nullptr,
-     "As the first option, enable full assembler tracing.", false},
-    {OPT_OUTPUT, "-o", "FILE", "Write the object to FILE (default: a.out).",
-     false},
-    {OPT_DEBUG, "-g", nullptr,
-     "Record the compilation directory for debug information.", false},
-    {OPT_PRODUCER, "-dwarf-debug-producer", "TEXT",
-     "Set the DWARF producer string.", false},
-    {OPT_DWARF, "-gdwarf-", "N", "Select DWARF version 2, 3, 4, or 5.", true},
-    {OPT_TARGET, "--target=", "TRIPLE",
-     "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
-     "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
-     true},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = OPT_BENCH,
+     .spelling = "--bench",
+     .metavar = "N",
+     .description = "As the first option, assemble the remaining files N times "
+                    "and report throughput and a hash.",
+     .attached = false},
+    {.id = OPT_TRACE,
+     .spelling = "--trace",
+     .metavar = nullptr,
+     .description = "As the first option, enable assembler tracing.",
+     .attached = false},
+    {.id = OPT_TRACE_ALL,
+     .spelling = "--trace-all",
+     .metavar = nullptr,
+     .description = "As the first option, enable full assembler tracing.",
+     .attached = false},
+    {.id = OPT_OUTPUT,
+     .spelling = "-o",
+     .metavar = "FILE",
+     .description = "Write the object to FILE (default: a.out).",
+     .attached = false},
+    {.id = OPT_DEBUG,
+     .spelling = "-g",
+     .metavar = nullptr,
+     .description = "Record the compilation directory for debug information.",
+     .attached = false},
+    {.id = OPT_PRODUCER,
+     .spelling = "-dwarf-debug-producer",
+     .metavar = "TEXT",
+     .description = "Set the DWARF producer string.",
+     .attached = false},
+    {.id = OPT_DWARF,
+     .spelling = "-gdwarf-",
+     .metavar = "N",
+     .description = "Select DWARF version 2, 3, 4, or 5.",
+     .attached = true},
+    {.id = OPT_TARGET,
+     .spelling = "--target=",
+     .metavar = "TRIPLE",
+     .description = "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
+                    "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
+     .attached = true},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
@@ -97,7 +124,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
             sink += static_cast<unsigned char>(ps[i][j]);
     }
     double best = 1e9;
-    port::Perf vbest = {~0ull, ~0ull};
+    port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull};
     uint64_t h = 1469598103934665603ull;
     for (int r = 0; r < repetitions; r++) {
         double t0 = vasm_clock_seconds();
@@ -264,7 +291,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "%s: %s\n", in, selected);
             return 1;
         }
-        uint8_t *ob = static_cast<uint8_t *>(malloc(on));
+        auto *ob = static_cast<uint8_t *>(malloc(on));
         FILE *f = fopen(out, "wb");
         if (!ob)
             return 1;

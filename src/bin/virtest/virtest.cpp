@@ -77,7 +77,7 @@ static size_t virtest_separator_find(const char *s, size_t n)
 
 /* the builder API (vir_function_begin, vir_constant_add, vir_insn_add, ... vir_canon, vir_uses_count): a function built in the
  * builder form, with a constant created inside a block, a nop, an unreachable block and an unused constant */
-static int virtest_selftest(void)
+static int virtest_selftest()
 {
     static const char want[] =
         "func @f %s0 {\n"
@@ -90,7 +90,7 @@ static int virtest_selftest(void)
     int vir_alloc_check_failure_add = 0;
     vir::Unit u;
     vir::Function f;
-    common::Buffer out = {nullptr}, ver = {nullptr};
+    common::Buffer out = {.p = nullptr}, ver = {.p = nullptr};
     uint32_t sg[5] = {
         VIR_SIGNATURE_HEADER(1, 0),
         VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
@@ -285,7 +285,7 @@ static int virtest_selftest(void)
                              {.first = 2, .insn_count = 1}};
         vir::Function g = {
             .insns = ins, .insn_count = 3, .blocks = blk, .block_count = 3};
-        vir::Loops lp = {nullptr};
+        vir::Loops lp = {.loops = nullptr};
         uint32_t rotation[3] = {VIR_BLOCK_NONE, VIR_BLOCK_NONE, VIR_BLOCK_NONE};
         VIRTEST_CHECK(
             vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
@@ -407,8 +407,12 @@ static int virtest_selftest(void)
         VIRTEST_CHECK(vir::pass_find("no-such-pass", 12) == nullptr);
         /* a pass that claims it keeps the dominators and changes them is reported by name */
         {
-            vir::PassInfo lie = {"lie", cp->run, 0,
-                                 vir::VIR_VALID_CFG | vir::VIR_VALID_DOM, 0};
+            vir::PassInfo lie = {.name = "lie",
+                                 .run = cp->run,
+                                 .needs = 0,
+                                 .keeps =
+                                     vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
+                                 .flags = 0};
 
             f.blocks[0].preorder_last +=
                 1; /* what a pass that moved a block without invalidating would leave */
@@ -535,13 +539,36 @@ static void report_after(common::Buffer *dst, const char *pass,
 
 enum { OPT_NO_VERIFY = 1, OPT_BLESS, OPT_SELFTEST, OPT_PASSES, OPT_EQUIV };
 static const common::cmdlib_option virtest_options[] = {
-    {OPT_NO_VERIFY, "--no-verify", nullptr, "Skip verification.", false},
-    {OPT_BLESS, "--bless", nullptr, "Update the expected output.", false},
-    {OPT_SELFTEST, "--selftest", nullptr, "Run the builder self-test.", false},
-    {OPT_PASSES, "--passes", "A,B,...", "Run the listed passes.", false},
-    {OPT_EQUIV, "--equiv", nullptr,
-     "Reserved for interpreter equivalence checks.", false},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = OPT_NO_VERIFY,
+     .spelling = "--no-verify",
+     .metavar = nullptr,
+     .description = "Skip verification.",
+     .attached = false},
+    {.id = OPT_BLESS,
+     .spelling = "--bless",
+     .metavar = nullptr,
+     .description = "Update the expected output.",
+     .attached = false},
+    {.id = OPT_SELFTEST,
+     .spelling = "--selftest",
+     .metavar = nullptr,
+     .description = "Run the builder self-test.",
+     .attached = false},
+    {.id = OPT_PASSES,
+     .spelling = "--passes",
+     .metavar = "A,B,...",
+     .description = "Run the listed passes.",
+     .attached = false},
+    {.id = OPT_EQUIV,
+     .spelling = "--equiv",
+     .metavar = nullptr,
+     .description = "Reserved for interpreter equivalence checks.",
+     .attached = false},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 int main(int argc, char **argv)
 {
@@ -555,16 +582,18 @@ int main(int argc, char **argv)
     const char *path = nullptr, *cli_passes = nullptr;
     step steps[MAX_STEPS];
     uint32_t nsteps = 0;
-    common::Buffer chg = {nullptr}; /* the `; pass ...` lines of CHANGES: yes */
+    common::Buffer chg = {
+        .p = nullptr}; /* the `; pass ...` lines of CHANGES: yes */
     char *src;
     size_t n, sep;
-    vir::Unit u = {0}, u2;
+    vir::Unit u = {.version = 0}, u2;
     vir::ParseError err;
     common::Buffer
-        out = {nullptr},
-        out2 = {nullptr},
+        out = {.p = nullptr},
+        out2 = {.p = nullptr},
         ver = {
-            nullptr}; /* the unit printed, again, and what is reported instead */
+            .p =
+                nullptr}; /* the unit printed, again, and what is reported instead */
     uint32_t nbad = 0;
     int rc = 1;
 
@@ -688,7 +717,7 @@ int main(int argc, char **argv)
                                         .checked = true};
                 char msg[200];
                 bool changed;
-                common::Buffer rep = {nullptr};
+                common::Buffer rep = {.p = nullptr};
                 uint32_t nv = 0;
 
                 if (verify && !known) { /* a pass gets a verified function */

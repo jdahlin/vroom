@@ -1375,7 +1375,6 @@
   "src/vir/vir.cpp": 1
  },
  "modernize-avoid-c-style-cast": {
-  "src/bin/vcc/shim.cpp": 3,
   "src/bin/vpp/vpp.cpp": 1,
   "src/codegen/unit-emit.cpp": 5,
   "src/codegen/vir/build-attempt.cpp": 7,
@@ -1401,11 +1400,6 @@
   "src/platform/win/pe-resolve.cpp": 2
  },
  "modernize-redundant-void-arg": {
-  "src/bin/vasm/vasm.cpp": 1,
-  "src/bin/vcc/shim.cpp": 1,
-  "src/bin/viralloc/viralloc.cpp": 1,
-  "src/bin/virtest/virtest.cpp": 1,
-  "src/bin/vpp/vpp.cpp": 1,
   "src/common/fail.cpp": 1,
   "src/common/intern.cpp": 5,
   "src/include/common/fail.h": 1,
@@ -1432,10 +1426,6 @@
  },
  "modernize-use-auto": {
   "src/arch/a64/as/sve.inc": 1,
-  "src/bin/lextest/lextest.cpp": 2,
-  "src/bin/vasm/vasm.cpp": 1,
-  "src/bin/vcc/shim.cpp": 1,
-  "src/bin/vpp/rename-symbol.cpp": 4,
   "src/common/digest-blake3.cpp": 1,
   "src/common/digest-sha256.cpp": 1,
   "src/common/intern.cpp": 2,
@@ -1465,13 +1455,6 @@
   "src/arch/a64/a64sysreg.inc": 1624,
   "src/arch/a64/as/sve.inc": 299,
   "src/arch/x64/codegen/x86-stencils.inc": 4679,
-  "src/bin/lextest/lextest.cpp": 9,
-  "src/bin/vasm/vasm.cpp": 10,
-  "src/bin/vcc/shim.cpp": 1,
-  "src/bin/viralloc/viralloc.cpp": 16,
-  "src/bin/virtest/virtest.cpp": 16,
-  "src/bin/vpp/rename-symbol.cpp": 1,
-  "src/bin/vpp/vpp.cpp": 10,
   "src/driver/explain.inc": 12,
   "src/driver/x86macros-data.inc": 359,
   "src/frontend/c/attrnames.inc": 646,

@@ -54,7 +54,7 @@ static char shim_request_buffer[sizeof(vccd_request_header) +
 static char **shim_argv;
 
 /* the real shell, in this process: nothing has been written or run yet */
-static __attribute__((noreturn)) void shim_real_shell_exec(void)
+static __attribute__((noreturn)) void shim_real_shell_exec()
 {
     const char *sh = getenv("VSH_REAL");
 
@@ -207,13 +207,12 @@ int main(int argc, char **argv)
     }
     const char *path = getenv("VCC_SOCK");
     sockaddr_un sa = {.sun_family = AF_UNIX};
-    vccd_request_header *h =
-        reinterpret_cast<vccd_request_header *>(shim_request_buffer);
+    auto *h = reinterpret_cast<vccd_request_header *>(shim_request_buffer);
     char *p = shim_request_buffer + sizeof(*h);
     int fds[3] = {0, 1, 2};
     char cbuf[CMSG_SPACE(sizeof(fds))];
     iovec iov;
-    msghdr m = {nullptr};
+    msghdr m = {.msg_name = nullptr};
     cmsghdr *c;
     int32_t status = 0;
     size_t off, got;
@@ -351,7 +350,7 @@ int main(int argc, char **argv)
             if (n <= 0)
                 shim_die("vcc: server closed the connection\n");
         }
-        if (status != (int32_t)VCCD_STATUS_RETRY || tries == 20)
+        if (status != static_cast<int32_t>(VCCD_STATUS_RETRY) || tries == 20)
             break;
         close(s);
         for (int t = 0; t < 500; t++) {
@@ -367,11 +366,11 @@ int main(int argc, char **argv)
         if (s < 0)
             shim_die("vcc: vccd did not come back after restarting\n");
     }
-    if (status == (int32_t)VCCD_STATUS_MISMATCH)
+    if (status == static_cast<int32_t>(VCCD_STATUS_MISMATCH))
         shim_die(
             "vcc: vccd runs another build of vcc than this shim; restart it\n");
 #ifdef VSH
-    if (status == (int32_t)VCCD_STATUS_DECLINE) {
+    if (status == static_cast<int32_t>(VCCD_STATUS_DECLINE)) {
         close(s);
         shim_real_shell_exec();
     }
