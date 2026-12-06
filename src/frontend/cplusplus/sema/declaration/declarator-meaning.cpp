@@ -743,8 +743,17 @@ bool semantic_analysis::depends_on_run_time_state(uint32_t n) const
     case semantic_node::Kind::entity:
         return false;
     case semantic_node::Kind::conversion:
-        if (x.op == static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue))
-            return true;
+        if (x.op == static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue)) {
+            /* [impl.clang] a fold reads a static const integral variable's
+               initializer (one not a constant expression where it appeared) */
+            const semantic_node &read = semantics[x.a];
+            if (read.kind != semantic_node::Kind::entity || !read.a)
+                return true;
+            const entity &v = entity_table[read.entity_a()];
+            return v.kind != entity::Kind::variable || v.automatic ||
+                   !v.definition || !v.type.cv().has(cv_const) ||
+                   v.type.cv().has(cv_volatile) || !is_integral(v.type);
+        }
         return depends_on_run_time_state(x.a);
     case semantic_node::Kind::unary:
     case semantic_node::Kind::address:

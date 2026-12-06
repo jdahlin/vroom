@@ -2598,7 +2598,27 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             else if (e.usable == constness::constant && !weak &&
                      tk != type::Kind::pointer && !e.type.cv().has(cv_volatile))
                 o.value = value_of(evaluated_type(e.type), e.value);
-            else
+            else if (state.folding && !weak && e.definition &&
+                     e.usable == constness::not_constant &&
+                     e.type.cv().has(cv_const) &&
+                     !e.type.cv().has(cv_volatile) && is_integral(e.type)) {
+                /* [impl.clang] a fold reads a const integral variable's
+                   initializer as it is now, though it was not a constant
+                   expression where it appeared (recurse2 = recurse1, defined
+                   later: "variable length array folded to constant array") */
+                object = static_cast<uint32_t>(state.objects.size());
+                append_object(state, o);
+                state.objects[object].read_only = false;
+                uint32_t outer_reading = state.reading;
+                state.reading = 0;
+                constness read = evaluate_initialization(
+                    state, e.type, e.definition, false, object);
+                state.reading = outer_reading;
+                state.objects[object].read_only = true;
+                if (read == constness::constant)
+                    pin_objects(state);
+                return read;
+            } else
                 o.unusable = true;
             object = static_cast<uint32_t>(state.objects.size());
             append_object(state, o);
@@ -3663,6 +3683,29 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         }
         if (e.usable == constness::unknown)
             return CONST_UNKNOWN_HELD(e);
+        /* [impl.clang] a fold reads a const integral variable's
+           initializer as it is now, though it was not a constant expression
+           where it appeared (recurse2 = recurse1 defined later: "variable
+           length array folded to constant array") */
+        if (state.folding && e.usable == constness::not_constant &&
+            !e.gnu_flags.has(GnuFlag::weak) && !e.automatic && e.definition &&
+            e.type.cv().has(cv_const) && !e.type.cv().has(cv_volatile) &&
+            is_integral(e.type)) {
+            auto object = static_cast<uint32_t>(state.objects.size());
+            constant_evaluation::object o;
+            append_object(state, o);
+            uint32_t outer_reading = state.reading;
+            state.reading = 0;
+            constness read = evaluate_initialization(
+                state, e.type, e.definition, false, object);
+            state.reading = outer_reading;
+            if (read != constness::constant)
+                return read;
+            v = state.objects[object].value;
+            if (!is_value(v))
+                return CONST_UNKNOWN;
+            return constness::constant;
+        }
         if (e.usable == constness::not_constant ||
             e.gnu_flags.has(GnuFlag::weak)) {
             constness refused = unusable_variable_read(e, state.potential);
