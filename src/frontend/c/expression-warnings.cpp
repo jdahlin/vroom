@@ -432,11 +432,13 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
         pp::diag_record_label_add(c->p, d, kr.b, kr.e, nullptr),
             pp::diag_record_label_add(c->p, d, orr.b, orr.e, nullptr);
     {
-        char ls[48], hs[48];
+        std::array<char, 48> ls;
+        std::array<char, 48> hs;
 
-        cc::format_i128(ls, sizeof ls, lo), cc::format_i128(hs, sizeof hs, hi);
+        cc::format_i128(ls.data(), sizeof ls, lo),
+            cc::format_i128(hs.data(), sizeof hs, hi);
         pp::diag_record_help_set(c->p, d, "'%s' holds %s to %s%s",
-                                 cc::tyname(c, ot), ls, hs,
+                                 cc::tyname(c, ot), ls.data(), hs.data(),
                                  cc::conversion_char_signedness(c, ot));
     }
     cc::report_runtime(c, d);
@@ -504,7 +506,8 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
         return;
     AST_NODE(n)->flags |= cc::AST_NODE_FLAG_OVERFLOW_REPORTED;
     {
-        char d[48], o[64];
+        std::array<char, 48> d;
+        std::array<char, 64> o;
         int64_t w;
         if (bits == 64) {
             w = static_cast<int64_t>(static_cast<uint64_t>(v));
@@ -522,19 +525,20 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
         pp::diag_span r = cc::node_range(c, n);
 
         do
-            d[nd++] = static_cast<char>('0' + m % 10), m /= 10;
+            d[static_cast<size_t>(nd++)] = static_cast<char>('0' + m % 10),
+            m /= 10;
         while (m);
         if (w < 0)
-            o[k++] = '-';
+            o[static_cast<size_t>(k++)] = '-';
         while (nd) {
-            o[k++] = d[--nd];
+            o[static_cast<size_t>(k++)] = d[static_cast<size_t>(--nd)];
             if (nd && nd % 3 == 0)
-                o[k++] = '\'';
+                o[static_cast<size_t>(k++)] = '\'';
         }
-        o[k] = 0;
+        o[static_cast<size_t>(k)] = 0;
         cc::report_warning(
             c, "integer-overflow", true, nullptr, loc, &r, 1, nullptr, 0,
-            "overflow in expression; result is %s with type '%s'", o,
+            "overflow in expression; result is %s with type '%s'", o.data(),
             cc::tyname(c, t));
     }
 }

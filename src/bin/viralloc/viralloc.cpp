@@ -197,7 +197,10 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    uint32_t regs[4] = {6, 4, 2, 1}, nbad = 0, rep = 0, mut = 0;
+    std::array<uint32_t, 4> regs = {6, 4, 2, 1};
+    uint32_t nbad = 0;
+    uint32_t rep = 0;
+    uint32_t mut = 0;
     bool x86 = false, sweep = false, bless = false, quiet = false;
     uint64_t pool = 0;
     const char *path = nullptr;
@@ -212,7 +215,7 @@ int main(int argc, char **argv)
         int option = common::cmdlib_match(viralloc_options.data(), argc - i,
                                           argv + i, nullptr);
         if (option == OPT_REGS) {
-            if (!viralloc_registers_parse(argv[++i], regs))
+            if (!viralloc_registers_parse(argv[++i], regs.data()))
                 goto usage;
         } else if (option == OPT_X86) {
             x86 = true;
@@ -250,7 +253,7 @@ int main(int argc, char **argv)
         if (src[i] != ';' && e > i)
             break;
         if (!strncmp(src + i, "; REGS:", 7))
-            viralloc_registers_parse(src + i + 7, regs);
+            viralloc_registers_parse(src + i + 7, regs.data());
         else if (!strncmp(src + i, "; X86: yes", 10))
             x86 = true;
         else if (!strncmp(src + i, "; SWEEP: yes", 12))
@@ -289,8 +292,8 @@ int main(int argc, char **argv)
             nbad++;
             continue;
         }
-        nbad += viralloc_function_allocate(&f, &u, &lp, regs, x86, pool, &out,
-                                           !quiet);
+        nbad += viralloc_function_allocate(&f, &u, &lp, regs.data(), x86, pool,
+                                           &out, !quiet);
         if (sweep) {
             uint32_t cnt = 0, fails = 0;
 

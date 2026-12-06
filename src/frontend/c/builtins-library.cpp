@@ -150,7 +150,9 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     }
     cc::ast_qualified_type bits = cc::type_basic(selected_2);
     i128 sign = static_cast<i128>(1) << (single ? 31 : 63);
-    uint32_t tmp[2], raw[2], pre[2];
+    std::array<uint32_t, 2> tmp;
+    std::array<uint32_t, 2> raw;
+    std::array<uint32_t, 2> pre;
     for (uint32_t i = 0; i < args->n; i++) {
         uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, loc);
         c->syms[s].sc = cc::AST_STORAGE_AUTO;

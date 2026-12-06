@@ -155,12 +155,12 @@ CC_PRIVATE void attribute_table_init()
         return;
     for (int i = 1; i < cc::CC_ATTRIBUTE_COUNT; i++) {
         char b[2][64];
-        size_t l = strlen(cc::attribute_names[i]);
+        size_t l = strlen(cc::attribute_names[static_cast<size_t>(i)]);
 
         memset(b, 0, sizeof(b));
-        memcpy(b[0], cc::attribute_names[i], l);
+        memcpy(b[0], cc::attribute_names[static_cast<size_t>(i)], l);
         b[1][0] = b[1][1] = '_';
-        memcpy(b[1] + 2, cc::attribute_names[i], l);
+        memcpy(b[1] + 2, cc::attribute_names[static_cast<size_t>(i)], l);
         b[1][l + 2] = b[1][l + 3] = '_';
         for (int k = 0; k < 2; k++) {
             size_t selected;
@@ -725,7 +725,8 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                    test hook for ast_builder_try: the scope of the variable this is on; an unwinding exception
                    whose type matches `type` (a _ZTI symbol, 0: any) continues at the label with the exception
                    pointer stored in the variable `exception` (void *) */
-                uint32_t items[1 + 2 * 16], n = 0;
+                std::array<uint32_t, 1 + 2 * 16> items;
+                uint32_t n = 0;
 
                 cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 items[n++] = cc::symbol_lookup(c, cc::tok(c)->id);
@@ -746,7 +747,7 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     cc::next(c);
                 }
                 cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
-                a->catch_list = cc::ast_builder_list(c, items, n);
+                a->catch_list = cc::ast_builder_list(c, items.data(), n);
                 a->catch_count = (n - 1) / 2;
                 a->cleanup = items[0];
                 c->syms[items[0]].flags |= cc::
@@ -983,9 +984,9 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
             case cc::CC_ATTRIBUTE_PRESERVE_MOST:
             case cc::CC_ATTRIBUTE_PRESERVE_ALL:
                 if (CC_WIN64(c) || c->o->target == pp::PP_WASM64) {
-                    cc::report_error(c, loc,
-                                     "'%s' is not supported for this target",
-                                     cc::attribute_names[an]);
+                    cc::report_error(
+                        c, loc, "'%s' is not supported for this target",
+                        cc::attribute_names[static_cast<size_t>(an)]);
                 } else if (an == cc::CC_ATTRIBUTE_PRESERVE_ALL) {
                     a->preserve = AST_PRESERVE_ALL;
                 } else if (a->preserve != AST_PRESERVE_ALL) {

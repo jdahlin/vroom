@@ -17,7 +17,7 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
         uint32_t a = cc::node_rvalue(c, v[i]);
         if (i < 5)
             a = cc::conversion_apply(c, a, cc::type_basic(cc::AST_TYPE_INT));
-        saved[i] = cc::lowering_once(c, a, &pre[i]);
+        saved[static_cast<size_t>(i)] = cc::lowering_once(c, a, &pre[i]);
     }
     /* Match clang's classification tree: save the operand once, test zero,
      * then NaN and infinity, and finally distinguish normal/subnormal.
@@ -35,13 +35,13 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
         std::to_array<const int>({cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF});
     for (int i = 1; i >= 0; i--)
         n = cc::lowering_sequence(
-            c, pre[i],
+            c, pre[static_cast<size_t>(i)],
             cc::conditional_build(
                 c,
                 cc::builtin_node_new(c, ids[static_cast<size_t>(i)],
                                      cc::type_basic(cc::AST_TYPE_INT), loc,
                                      &unary),
-                saved[i], n, loc));
+                saved[static_cast<size_t>(i)], n, loc));
     n = cc::lowering_sequence(
         c, pre[4], cc::conditional_build(c, saved[5], n, saved[4], loc));
     return cc::lowering_sequence(c, pre[5], n);
@@ -217,7 +217,8 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
         kind = cc::AST_TYPE_FLOAT;
     cc::ast_qualified_type t = cc::type_basic(kind),
                            truth = cc::type_basic(cc::AST_TYPE_INT);
-    uint32_t first = AST_NODE(call)->b, arg[2] = {0, 0};
+    uint32_t first = AST_NODE(call)->b;
+    std::array<uint32_t, 2> arg = {0, 0};
 
     if (AST_TYPE_KIND(c, AST_NODE(call)->ty) != kind)
         return 0;

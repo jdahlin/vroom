@@ -14,6 +14,7 @@
  *   -fvir-passes=ITEMS     time, leave out or check the builder's passes by name
  *                          (pass-table.c); its lines are printed with -fvir-stats's
  */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -86,7 +87,8 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
 VPRIV void virbuild_statistics_print(codegen_unit *E)
 {
     uint64_t fell = 0;
-    int ord[VIRBUILD_FAILURE_COUNT], n = 0;
+    std::array<int, VIRBUILD_FAILURE_COUNT> ord;
+    int n = 0;
 
     for (int k = 0; k < VIRBUILD_FAILURE_COUNT; k++)
         if (E->vir_failures[k].count) {
@@ -94,9 +96,11 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
 
             fell += E->vir_failures[k].count;
             while (j > 0 &&
-                   E->vir_failures[ord[j - 1]].count < E->vir_failures[k].count)
-                ord[j] = ord[j - 1], j--;
-            ord[j] = k;
+                   E->vir_failures[ord[static_cast<size_t>(j - 1)]].count <
+                       E->vir_failures[k].count)
+                ord[static_cast<size_t>(j)] = ord[static_cast<size_t>(j - 1)],
+                j--;
+            ord[static_cast<size_t>(j)] = k;
         }
     fprintf(stderr, "vcc vir: attempted=%llu lowered=%llu failed=%llu\n",
             (unsigned long long)E->vir_attempted,
@@ -109,7 +113,7 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             (unsigned long long)E->vir_cost_lower_ok,
             (unsigned long long)E->vir_cost_build_failed,
             (unsigned long long)E->vir_cost_lower_failed);
-    for (auto entry : common::vspan(ord, n)) {
+    for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
         const common::vident *id =
             &common::intern_ents

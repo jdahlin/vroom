@@ -12,6 +12,7 @@
  * never taken take part.  -O1 and up.  Called by the shared walker and by arm64's and wasm's
  * emitters.
  */
+#include <array>
 #include "../codegen-internal.h"
 #include "common/span.h"
 
@@ -381,7 +382,11 @@ VPRIV bool em_block_value_reuse(codegen_context *e, const cc::node *block,
                                 uint32_t *to)
 {
     cc::Context *c = e->compile_context;
-    uint32_t consumer, count = 0, killed[8], writes[8], nkilled = 0;
+    uint32_t consumer;
+    uint32_t count = 0;
+    std::array<uint32_t, 8> killed;
+    std::array<uint32_t, 8> writes;
+    uint32_t nkilled = 0;
     if (!e->unit->options->opt || e->unit->cleanups_disabled || i <= first)
         return false;
     consumer = c->lists[block->b + i];
@@ -411,9 +416,9 @@ VPRIV bool em_block_value_reuse(codegen_context *e, const cc::node *block,
         }
         if (N(prev)->op != cc::AST_NODE_DECLARATION)
             break;
-        if (em_decl_reuse_values(e, prev, consumer, killed, nkilled, from,
-                                 to)) {
-            for (auto entry : common::vspan(writes, nkilled))
+        if (em_decl_reuse_values(e, prev, consumer, killed.data(), nkilled,
+                                 from, to)) {
+            for (auto entry : common::vspan(writes.data(), nkilled))
                 if (!em_value_local_assignment(e, entry))
                     return false;
             return true;

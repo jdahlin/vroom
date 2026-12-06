@@ -1126,7 +1126,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 pp::diag_fixit fx;
                 bool en = AST_TYPE_KIND(c, t) == cc::AST_TYPE_ENUM;
 
-                char lcb[8], tn[256];
+                std::array<char, 8> lcb;
+                std::array<char, 256> tn;
                 const char *fl;
                 if (code > 1) {
                     fl = cc_format_table_fix[code - 1];
@@ -1155,19 +1156,19 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                             lm = 't';
                     }
                     if (nc == 'c' && cl <= cc::CC_FORMAT_TYPE_UCHAR) {
-                        snprintf(lcb, sizeof(lcb), "hh%c",
+                        snprintf(lcb.data(), sizeof(lcb), "hh%c",
                                  cc::type_is_signed(c, t) ? 'd' : 'u');
-                        fl = lcb;
+                        fl = lcb.data();
                     } else if (lm && strchr("diouxXbB", nc)) {
-                        snprintf(lcb, sizeof(lcb), "%c%c", lm, nc);
-                        fl = lcb;
+                        snprintf(lcb.data(), sizeof(lcb), "%c%c", lm, nc);
+                        fl = lcb.data();
                     }
                 }
                 if (td)
-                    snprintf(tn, sizeof(tn), "'%.*s' (aka '%s')",
+                    snprintf(tn.data(), sizeof(tn), "'%.*s' (aka '%s')",
                              CC_IDENTIFIER(c->syms[td].name), cc::tyname(c, t));
                 else
-                    snprintf(tn, sizeof(tn), "'%s'",
+                    snprintf(tn.data(), sizeof(tn), "'%s'",
                              en ? cc::tyname(c, AST_TYPE(c, t)->base)
                                 : cc::tyname(c, t));
                 if (code > 1) {
@@ -1193,7 +1194,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 cc::format_check_report(
                     &x, "format", r[1].b, r.data(), 2, selected_5, code > 1,
                     "format specifies type %s but the argument has %stype %s",
-                    row->exp, selected_4, tn);
+                    row->exp, selected_4, tn.data());
             }
         }
     }

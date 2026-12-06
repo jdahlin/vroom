@@ -265,10 +265,12 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             if (m[i].label && m[i].le == ls && nlab < pp::DIAG_MARKS_MAX) {
                 int j = nlab++;
 
-                while (j > 0 &&
-                       anc[j - 1] < c0) /* by column, rightmost first */
-                    anc[j] = anc[j - 1], lab[j] = lab[j - 1], j--;
-                anc[j] = c0, lab[j] = i;
+                while (j > 0 && anc[static_cast<size_t>(j - 1)] <
+                                    c0) /* by column, rightmost first */
+                    anc[static_cast<size_t>(j)] =
+                        anc[static_cast<size_t>(j - 1)],
+                    lab[j] = lab[j - 1], j--;
+                anc[static_cast<size_t>(j)] = c0, lab[j] = i;
             }
         }
         free(pri);
@@ -319,15 +321,17 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             uint32_t col = 0;
 
             for (int j = nlab - 1; j >= k; j--) {
-                uint32_t c = anc[j];
+                uint32_t c = anc[static_cast<size_t>(j)];
 
                 if (col > c ||
                     (j > k &&
-                     c == anc[k])) /* two labels at one column: one '|' */
+                     c == anc[static_cast<size_t>(
+                              k)])) /* two labels at one column: one '|' */
                     continue;
                 pp::diag_text_char_repeat(&r, ' ', static_cast<int>(c - col));
                 if (pass == 1 && j == k) {
-                    common::buffer_string_append(&r, m[lab[j]].label);
+                    common::buffer_string_append(
+                        &r, m[lab[static_cast<size_t>(j)]].label);
                     break;
                 }
                 const char *selected;
@@ -342,7 +346,9 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             bar(p, b, width);
             if (p->diagnostic_color)
                 common::buffer_string_append(
-                    b, m[lab[k]].ch == '-' ? DIAG_COLOR_NOTE : DIAG_COLOR_MARK);
+                    b, m[lab[static_cast<size_t>(k)]].ch == '-'
+                           ? DIAG_COLOR_NOTE
+                           : DIAG_COLOR_MARK);
             common::buffer_append(b, r.p, r.n);
             if (p->diagnostic_color)
                 common::buffer_string_append(b, DIAG_COLOR_RESET);
@@ -387,7 +393,9 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
     uint32_t size = e->lex_file->size, off = d->loc - e->location_base,
              pls = pp::lstart(s, off);
     std::array<mark, pp::DIAG_MARKS_MAX> m;
-    uint32_t ln[pp::DIAG_SNIPPET_LINES_MAX], width, maxl = 0;
+    std::array<uint32_t, pp::DIAG_SNIPPET_LINES_MAX> ln;
+    uint32_t width;
+    uint32_t maxl = 0;
     int nm = 0, n = 0;
     std::array<char, 16> num;
 
@@ -422,7 +430,7 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
                 nm++;
     }
     /* the lines: the location's first, then each mark's (a long range: its first two and its last) */
-    diag_snippet_line_add(ln, &n, pls);
+    diag_snippet_line_add(ln.data(), &n, pls);
     for (int i = 0; i < nm; i++) {
         uint32_t nl = diag_lines_count(s, m[static_cast<size_t>(i)].lb,
                                        m[static_cast<size_t>(i)].le),
@@ -448,12 +456,14 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
         for (uint32_t k = 0; k <= nl && k < 4;
              k++, x = diag_line_next_find(s, size, x))
             if (nl < 4 || k < 2)
-                diag_snippet_line_add(ln, &n, x);
-        diag_snippet_line_add(ln, &n, m[static_cast<size_t>(i)].le);
+                diag_snippet_line_add(ln.data(), &n, x);
+        diag_snippet_line_add(ln.data(), &n, m[static_cast<size_t>(i)].le);
     }
-    qsort(ln, static_cast<size_t>(n), sizeof(ln[0]), diag_snippet_line_compare);
+    qsort(ln.data(), static_cast<size_t>(n), sizeof(ln[0]),
+          diag_snippet_line_compare);
     for (int i = 0; i < n; i++) {
-        uint32_t l = pp::location_line(p, e->location_base + ln[i]);
+        uint32_t l =
+            pp::location_line(p, e->location_base + ln[static_cast<size_t>(i)]);
 
         if (l > maxl)
             maxl = l;
@@ -464,18 +474,22 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
         width = 4;
     for (int i = 0; i < n; i++) {
         if (i) {
-            uint32_t gap = diag_lines_count(s, ln[i - 1], ln[i]);
+            uint32_t gap = diag_lines_count(s, ln[static_cast<size_t>(i - 1)],
+                                            ln[static_cast<size_t>(i)]);
 
             if (gap == 2) { /* one line between: shown, not "..." */
                 diag_vcc_snippet_line_render(
                     p, b, e, d, m.data(), nm,
-                    diag_line_next_find(s, size, ln[i - 1]), width);
+                    diag_line_next_find(s, size,
+                                        ln[static_cast<size_t>(i - 1)]),
+                    width);
             } else if (gap > 2) {
                 pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) - 2);
                 common::buffer_string_append(b, "...\n");
             }
         }
-        diag_vcc_snippet_line_render(p, b, e, d, m.data(), nm, ln[i], width);
+        diag_vcc_snippet_line_render(p, b, e, d, m.data(), nm,
+                                     ln[static_cast<size_t>(i)], width);
     }
     for (const char *a = d->art, *z; a && *a; a = *z ? z + 1 : z) {
         z = strchr(a, '\n');
@@ -506,7 +520,7 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
             continue;
         fo = f->b - e->location_base;
         for (int j = 0; j < n; j++)
-            shown |= ln[j] == fo;
+            shown |= ln[static_cast<size_t>(j)] == fo;
         if (shown)
             continue;
         snprintf(num.data(), sizeof(num), "%u", pp::location_line(p, f->b));

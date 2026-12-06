@@ -219,7 +219,8 @@ struct Allocator {
         operand_register_count, edit_count, move_count, edge_count, pair_count,
         spill_count, successor_count;
     uint32_t current_loop, move_base;
-    uint64_t used_callee[2], parallel_avoid[2];
+    std::array<uint64_t, 2> used_callee;
+    std::array<uint64_t, 2> parallel_avoid;
     actx *arrays;
     uint64_t register_mask
         [2]; /* registers regval may name: allocatable, and every fixed one seen */
@@ -616,7 +617,10 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
     const vir::Loops *lp = a->loops;
-    uint32_t nb = f->block_count, wn = 0, cnt[2] = {0, 0}, lastcall = 0;
+    uint32_t nb = f->block_count;
+    uint32_t wn = 0;
+    std::array<uint32_t, 2> cnt = {0, 0};
+    uint32_t lastcall = 0;
     bool callloop = false;
 
     memset(ax.nu, 0, static_cast<size_t>(f->insn_count) * 4);
@@ -1269,7 +1273,7 @@ static void alloc_clobbers_apply(vir::Allocator *a,
 
         /* An explicit clobber also overwrites the caller's incoming value
 		 * when this function has never allocated the register itself. */
-        a->used_callee[c] |= m & a->registers->callee[c];
+        a->used_callee[static_cast<size_t>(c)] |= m & a->registers->callee[c];
         while (m) {
             uint32_t r = VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
 
@@ -1770,7 +1774,10 @@ static void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
 {
     vir::Function *f = a->function;
     const vir::Block *k = &f->blocks[b];
-    uint32_t le = ax.lendpos[l], live[2] = {0, 0}, cand[16], nc = 0;
+    uint32_t le = ax.lendpos[l];
+    std::array<uint32_t, 2> live = {0, 0};
+    std::array<uint32_t, 16> cand;
+    uint32_t nc = 0;
 
     for (uint32_t j = 0; j < k->parameter_count; j++)
         if (!(ax.vfl[k->first + j] & vir::VIR_ALLOC_FLAG_DEAD))
@@ -2107,7 +2114,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                 uint64_t fc = ax.fr[static_cast<size_t>(c)] &
                               a->registers->alloc[static_cast<size_t>(c)] &
                               a->registers->callee[c],
-                         u = fc & a->used_callee[c];
+                         u = fc & a->used_callee[static_cast<size_t>(c)];
                 uint32_t r2;
 
                 m &= m - 1;
@@ -3080,7 +3087,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                 return false;
         }
         for (int c = 0; c < 2; c++) {
-            uint64_t m = a->used_callee[c] & ~before[c];
+            uint64_t m = a->used_callee[static_cast<size_t>(c)] & ~before[c];
 
             while (m) {
                 uint32_t r =

@@ -171,7 +171,8 @@ static void statement_switch_enum_warn(cc::Context *c,
                                        cc::ast_qualified_type et, uint32_t cnd)
 {
     const cc::tag *t = &c->tags[AST_TYPE(c, et)->aux];
-    uint32_t miss[3], nmiss = 0;
+    std::array<uint32_t, 3> miss;
+    uint32_t nmiss = 0;
     char b[512];
     size_t k = 0;
 

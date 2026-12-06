@@ -157,16 +157,17 @@ semantic_analysis::defaulted_inequality(token_index at,
         return not_supported_because(
             current_declaration, "class.compare.secondary",
             "a defaulted != without exactly two parameters");
-    expression_meaning sides[2], equal;
+    std::array<expression_meaning, 2> sides;
+    expression_meaning equal;
     size_t issued = diagnostics.messages.size();
     for (int k = 0; k < 2; k++) {
         analysis_result r = analysis_result::well_formed;
         if (of_class && k == 0)
-            r = this_object(at, sides[k]);
+            r = this_object(at, sides[static_cast<size_t>(k)]);
         else
             r = named_entity(
                 at, entity_index_in(parameters[static_cast<size_t>(k)]),
-                sides[k], false);
+                sides[static_cast<size_t>(k)], false);
         VTRY(r2, r);
     }
     analysis_result compared = binary_of(

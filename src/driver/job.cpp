@@ -450,7 +450,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .sp_off = job->stack_protector_guard_offset,
         .sp_reg = job->stack_protector_guard_register};
     int fd = -1;
-    char outpath[4096], outtmp[4200];
+    std::array<char, 4096> outpath;
+    std::array<char, 4200> outtmp;
     bool outrename = false;
 
     memcpy(co.disabled_builtins, job->disabled_builtins,
@@ -489,10 +490,11 @@ static void job_compile(driver::Job *job, pp::Context *p,
                      job->output_file);
         else
             snprintf(path.data(), sizeof(path), "%s", job->output_file);
-        snprintf(outpath, sizeof(outpath), "%s", path.data());
-        outrename =
-            driver::output_temporary_name(outtmp, sizeof(outtmp), path.data());
-        fd = open(outtmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        snprintf(outpath.data(), sizeof(outpath), "%s", path.data());
+        outrename = driver::output_temporary_name(outtmp.data(), sizeof(outtmp),
+                                                  path.data());
+        fd =
+            open(outtmp.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
         if (fd < 0) {
@@ -524,14 +526,14 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
-        if (close(fd) ||
-            (!job->status && outrename && rename(outtmp, outpath))) {
+        if (close(fd) || (!job->status && outrename &&
+                          rename(outtmp.data(), outpath.data()))) {
             dprintf(job->errfd, "vcc: error: cannot write %s: %s\n",
                     job->output_file, strerror(errno));
             job->status = 1;
         }
         if (job->status && outrename)
-            unlink(outtmp);
+            unlink(outtmp.data());
     }
     if (!job->status && job->emit_assembly == 2 &&
         PP_IS_WASM(job->pp_options.target))

@@ -38,7 +38,8 @@ struct virbuild_unroll_loop {
     uint32_t trips, size;
     bool vectorizing; /* -fvectorize */
     bool has_vector;  /* the loop computes with vectors already */
-    uint32_t from[VIRBUILD_UNROLL_SIZE], to[VIRBUILD_UNROLL_SIZE];
+    std::array<uint32_t, VIRBUILD_UNROLL_SIZE> from;
+    std::array<uint32_t, VIRBUILD_UNROLL_SIZE> to;
     uint32_t mapped;
     /* per block of the chain: the block its brif leaves the loop to (0: none, a br) */
     std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> side_exit;

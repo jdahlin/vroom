@@ -11,7 +11,9 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
                                                const cc::IdList *args,
                                                uint32_t loc)
 {
-    uint32_t saved[4], pre = 0, assign;
+    std::array<uint32_t, 4> saved;
+    uint32_t pre = 0;
+    uint32_t assign;
 
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
@@ -410,7 +412,8 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
         et = cc::type_basic(cc::AST_TYPE_FLOAT);
     }
     cc::ast_qualified_type vt = cc::type_vector(c, et, 16);
-    uint32_t saved[2], pre[2];
+    std::array<uint32_t, 2> saved;
+    std::array<uint32_t, 2> pre;
     for (unsigned i = 0; i < 2; i++) {
         cc::ast_qualified_type t = AST_NODE(args->v[i])->ty;
         uint32_t sym = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, loc);

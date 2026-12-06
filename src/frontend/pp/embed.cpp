@@ -31,7 +31,8 @@ static void embed_digits_init()
 static bool embed_tokens_read(pp::Context *p, const pp::ptok **out, uint32_t *n,
                               bool exp)
 {
-    pp::ptok buf[256], t;
+    std::array<pp::ptok, 256> buf;
+    pp::ptok t;
     uint32_t k = 0;
     int depth = 0;
 
@@ -53,7 +54,7 @@ static bool embed_tokens_read(pp::Context *p, const pp::ptok **out, uint32_t *n,
         auto *c = static_cast<pp::ptok *>(common::arena_alloc(
             &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
 
-        memcpy(c, buf, k * sizeof(pp::ptok));
+        memcpy(c, buf.data(), k * sizeof(pp::ptok));
         *out = c, *n = k;
     }
     return true;

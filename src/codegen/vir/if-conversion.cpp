@@ -1,4 +1,5 @@
 /* If-conversion of diamonds and triangles into selects. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -35,9 +36,10 @@ static bool virbuild_expression_is_same(virbuild_context *V, uint32_t a,
     for (int k = 0; k < 3; k++) {
         if (virbuild_operand_kind_is_value(
                 vir::opcode_info(x.op).operand_kinds[k])) {
-            if (!virbuild_expression_is_same(V, u[k], v[k], budget))
+            if (!virbuild_expression_is_same(V, u[static_cast<size_t>(k)], v[k],
+                                             budget))
                 return false;
-        } else if (u[k] != v[k])
+        } else if (u[static_cast<size_t>(k)] != v[k])
             return false;
     }
     return true;
@@ -136,7 +138,9 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
     if (k->last_insn == cond) {
         /* a joined condition (virbuild_conditions_merge: compare, compare, and/or ...) ends b: before all of it,
 		 * when it is b's last instructions and the arm reads none of them */
-        uint32_t m[16], nm = 0, v = cond;
+        std::array<uint32_t, 16> m;
+        uint32_t nm = 0;
+        uint32_t v = cond;
         bool ok = true;
 
         last = cond;
@@ -160,14 +164,14 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
                 left--) { /* v ... cond: exactly the members, in a row */
                 bool in = false;
 
-                for (auto entry : common::vspan(m, nm))
+                for (auto entry : common::vspan(m.data(), nm))
                     in |= entry == q;
                 if (!in)
                     break;
             }
             ok = !q && !left;
             for (q = V->blocks[a].first_insn; q && ok; q = V->insns[q].next)
-                for (auto entry : common::vspan(m, nm))
+                for (auto entry : common::vspan(m.data(), nm))
                     if (virbuild_value_resolve(V, V->insns[q].insn.a) ==
                             entry ||
                         virbuild_value_resolve(V, V->insns[q].insn.b) == entry)
@@ -208,7 +212,9 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
         uint32_t b = V->block_order[i], t = V->blocks[b].terminator, T, F, J,
                  it, jf, nsel = 0, cond, nt, nf;
         bool et, ef;
-        uint32_t sels[8], tv[8], fv[8];
+        std::array<uint32_t, 8> sels;
+        std::array<uint32_t, 8> tv;
+        std::array<uint32_t, 8> fv;
         bool badsel = false;
 
         if (!t || V->insns[t].insn.op != vir::Op::Brif)

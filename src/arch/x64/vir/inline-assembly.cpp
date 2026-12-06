@@ -151,8 +151,10 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
-    uint32_t x87[VIR_REGISTER_CONSTRAINT_MAX], nx87 = 0;
-    uint32_t pairs[VIR_REGISTER_CONSTRAINT_MAX], npairs = 0;
+    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> x87;
+    uint32_t nx87 = 0;
+    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
+    uint32_t npairs = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));

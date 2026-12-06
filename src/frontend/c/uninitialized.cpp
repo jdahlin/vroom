@@ -25,7 +25,8 @@ struct UninitializedWalk {
     cc::Context *c;
     cc::ReachState
         fl; /* for cc_reach_condition_constant / cc_reach_case_matches */
-    uint32_t var[64], nv;
+    std::array<uint32_t, 64> var;
+    uint32_t nv;
     std::array<uint32_t, 128> hs; /* sym + 1 -> index + 1 */
     std::array<uint8_t, 128> hi;
     cc::UninitializedState *lab;
@@ -59,7 +60,9 @@ struct UninitializedWalk {
     uint32_t
         blk; /* the CFG block: clang builds the CFG backwards and reports by block */
     /* reports (not cleared) */
-    uint32_t uloc[64], order[64], ublk[64];
+    std::array<uint32_t, 64> uloc;
+    std::array<uint32_t, 64> order;
+    std::array<uint32_t, 64> ublk;
     std::array<uint32_t, 64> sif; /* the if */
     std::array<uint8_t, 64>
         sfalse; /* ... uninitialized when its condition is false */
@@ -84,7 +87,8 @@ struct UninitializedWalk {
     /* the last loop walked: its head at the fixpoint, its exits */ /* ... at this branch depth: the use must post-dominate it */
     std::array<uint8_t, 64> kind; /* report: 1 definite, 2 sometimes */
     std::array<pp::diag_span, 64> ur;
-    uint32_t sself[16], sloc[16]; /* self-initializations */
+    std::array<uint32_t, 16> sself;
+    std::array<uint32_t, 16> sloc; /* self-initializations */
     pp::diag_span sr[16];
     /* AST_TYPE x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
     uint64_t selfv;
@@ -314,13 +318,13 @@ static void uninitialized_read(cc::UninitializedWalk *w, uint32_t n,
         w->done |= b, w->kind[static_cast<size_t>(k)] = 1;
         w->uloc[static_cast<size_t>(k)] = AST_NODE(n)->loc,
         w->ur[static_cast<size_t>(k)] = cc::node_range_bare(w->c, n),
-        w->ublk[k] = w->blk;
+        w->ublk[static_cast<size_t>(k)] = w->blk;
     } else if ((st->i & b) && (w->spend & b) &&
                w->sdep[static_cast<size_t>(k)] == w->dep && !(w->done & b)) {
         w->done |= b, w->kind[static_cast<size_t>(k)] = 2;
         w->uloc[static_cast<size_t>(k)] = AST_NODE(n)->loc,
         w->ur[static_cast<size_t>(k)] = cc::node_range_bare(w->c, n),
-        w->ublk[k] = w->blk;
+        w->ublk[static_cast<size_t>(k)] = w->blk;
         w->order[w->nord++] = static_cast<uint32_t>(k);
     }
 }
@@ -711,7 +715,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                 if (st->live)
                     st->u |= 1ull << k, st->i &= ~(1ull << k);
                 w->selfv |= 1ull << k,
-                    w->xsym[k] = x->a, w->xloc[k] = AST_NODE(b0)->loc,
+                    w->xsym[static_cast<size_t>(k)] = x->a,
+                    w->xloc[k] = AST_NODE(b0)->loc,
                     w->xr[static_cast<size_t>(k)] = cc::node_range_bare(c, b0);
                 return;
             }
@@ -792,16 +797,16 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                     int v = std::countr_zero(m);
 
                     if (!(w->dcm >> v & 1))
-                        w->dcn[v] = 0;
+                        w->dcn[static_cast<size_t>(v)] = 0;
                     w->dcm |= 1ull << v,
                         w->dcif[static_cast<size_t>(v)] = n,
-                        w->dcf[v] = static_cast<uint8_t>(
+                        w->dcf[static_cast<size_t>(v)] = static_cast<uint8_t>(
                             !tb.live | (a->u >> v & 1 ? 0 : 2));
-                    if (w->dcn[v] < 8)
-                        w->dcl[v][w->dcn[v]] = n,
-                        w->dclf[v][w->dcn[v]] = w->dcf[v];
-                    if (w->dcn[v] < 255)
-                        w->dcn[v]++;
+                    if (w->dcn[static_cast<size_t>(v)] < 8)
+                        w->dcl[static_cast<size_t>(v)][w->dcn[v]] = n,
+                        w->dclf[static_cast<size_t>(v)][w->dcn[v]] = w->dcf[v];
+                    if (w->dcn[static_cast<size_t>(v)] < 255)
+                        w->dcn[static_cast<size_t>(v)]++;
                 }
             }
         }
@@ -841,17 +846,18 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             /* clang: the if's edge to the break reaches the use uninitialized, the fall-through initialized */
             for (uint64_t m = w->dcm; st->live && m; m &= m - 1) {
                 int v = std::countr_zero(m);
-                bool binit = w->dcf[v] & 2,
+                bool binit = w->dcf[static_cast<size_t>(v)] & 2,
                      inel =
-                         w->dcf[v] &
+                         w->dcf[static_cast<size_t>(v)] &
                          1; /* the break arm initialized it; it is the else */
                 uint64_t b = 1ull << v;
 
-                if (w->dcn[v] > 1 && w->dcn[v] <= 8) {
+                if (w->dcn[static_cast<size_t>(v)] > 1 && w->dcn[v] <= 8) {
                     /* clang: one warning per if whose break leaves it uninitialized (all of them) */
                     bool all = true;
 
-                    for (uint32_t j = 0; j < w->dcn[v]; j++)
+                    for (uint32_t j = 0; j < w->dcn[static_cast<size_t>(v)];
+                         j++)
                         all &= !(w->dclf[v][j] & 2);
                     if (!all || !(st->i & b) || (st->u & b))
                         continue;
@@ -860,14 +866,16 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                             w->dcl[static_cast<size_t>(v)][0],
                         w->sdep[static_cast<size_t>(v)] = w->dep,
                         w->skind[static_cast<size_t>(v)] = 7;
-                    w->ndl[v] = w->dcn[v];
-                    for (uint32_t j = 0; j < w->dcn[v]; j++)
+                    w->ndl[static_cast<size_t>(v)] = w->dcn[v];
+                    for (uint32_t j = 0; j < w->dcn[static_cast<size_t>(v)];
+                         j++)
                         w->dl[v][j] = w->dcl[v][j],
                         w->dlf[v][j] = w->dclf[v][j] & 1;
                     continue;
                 }
-                if (w->dcn[v] != 1 || (binit ? !(st->u & b) || (st->i & b)
-                                             : !(st->i & b) || (st->u & b)))
+                if (w->dcn[static_cast<size_t>(v)] != 1 ||
+                    (binit ? !(st->u & b) || (st->i & b)
+                           : !(st->i & b) || (st->u & b)))
                     continue;
                 w->spend |= b,
                     w->sif[static_cast<size_t>(v)] =
@@ -911,10 +919,12 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         cc::Value cv;
 
         cc::UninitializedState *ssb = w->swbrk;
-        uint32_t ssl[8], snl = w->nswlab, sarm = w->swarm;
+        std::array<uint32_t, 8> ssl;
+        uint32_t snl = w->nswlab;
+        uint32_t sarm = w->swarm;
         uint64_t ssm = w->swmask, scand = w->swcand;
 
-        memcpy(ssl, w->swlab, sizeof ssl);
+        memcpy(ssl.data(), w->swlab, sizeof ssl);
 
         cc::uninitialized_expression(w, x->a, st, false);
         in = *st;
@@ -954,7 +964,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             }
         w->swbrk = ssb, w->nswlab = snl, w->swarm = sarm, w->swmask = ssm,
         w->swcand = scand;
-        memcpy(w->swlab, ssl, sizeof ssl);
+        memcpy(w->swlab, ssl.data(), sizeof ssl);
         w->brk = sb, w->swin = si, w->sw_const = sk, w->sw_hit = sh,
         w->sw_val = sv;
         return;
@@ -1077,7 +1087,8 @@ static uint32_t uninitialized_statement_end(cc::Context *c, uint32_t n)
 static bool uninitialized_sometimes_report(cc::Context *c,
                                            cc::UninitializedWalk *w, uint32_t k)
 {
-    static const char *const g[] = {"uninitialized", "all", "most", nullptr};
+    static const auto g = std::to_array<const char *const>(
+        {"uninitialized", "all", "most", nullptr});
     const cc::sym *y = &c->syms[w->var[k]];
     const cc::node *x = AST_NODE(w->sif[k]);
     pp::diag_span cr = cc::node_range_bare(c, x->a), r[2];
@@ -1111,7 +1122,8 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     if (kd == 1 || kd == 2 || kd == 3) {
         cr = cc::node_range_bare(c, x->a);
         if (!cc::report_warning(
-                c, "sometimes-uninitialized", true, g, cr.b, &cr, 1, nullptr, 0,
+                c, "sometimes-uninitialized", true, g.data(), cr.b, &cr, 1,
+                nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever '%s' condition "
                 "is %s",
                 CC_IDENTIFIER(y->name), op[static_cast<size_t>(kd)],
@@ -1151,7 +1163,8 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         }
         cr = cc::node_range_bare(c, selected_2);
         if (!cc::report_warning(
-                c, "sometimes-uninitialized", true, g, cr.b, &cr, 1, nullptr, 0,
+                c, "sometimes-uninitialized", true, g.data(), cr.b, &cr, 1,
+                nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever "
                 "'%s' loop exits because its condition is false",
                 CC_IDENTIFIER(y->name),
@@ -1175,7 +1188,8 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     }
     if (kd == 4) {
         /* each label's edge: later arms first (clang's CFG order), a stack of labels in order */
-        uint32_t ord[8], n = w->nswc[k];
+        std::array<uint32_t, 8> ord;
+        uint32_t n = w->nswc[k];
         bool any = false;
 
         for (uint32_t i = 0; i < n; i++)
@@ -1187,12 +1201,12 @@ static bool uninitialized_sometimes_report(cc::Context *c,
 
                 ord[j] = ord[j - 1], ord[j - 1] = t;
             }
-        for (auto entry : common::vspan(ord, n)) {
+        for (auto entry : common::vspan(ord.data(), n)) {
             uint32_t ln = w->swc[k][entry];
             pp::diag_span kr = cc::uninitialized_case_range(c, ln);
 
             if (!cc::report_warning(
-                    c, "sometimes-uninitialized", true, g, kr.b, &kr, 1,
+                    c, "sometimes-uninitialized", true, g.data(), kr.b, &kr, 1,
                     nullptr, 0,
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
@@ -1206,8 +1220,8 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         }
         return any;
     }
-    if (!cc::report_warning(c, "sometimes-uninitialized", true, g, cr.b, &cr, 1,
-                            nullptr, 0,
+    if (!cc::report_warning(c, "sometimes-uninitialized", true, g.data(), cr.b,
+                            &cr, 1, nullptr, 0,
                             "variable '%.*s' is used uninitialized whenever "
                             "'if' condition is %s",
                             CC_IDENTIFIER(y->name), f ? "false" : "true"))

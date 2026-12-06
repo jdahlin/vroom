@@ -1,4 +1,5 @@
 /* vcc front end: typing of a builtin call, cc_builtin_call_build's one switch by id; see builtin-table.c for where a builtin's other facts live */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -123,7 +124,8 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
     cc::token_expect(c, lex::LEX_TOKEN_COMMA, "','");
     for (bool first = true;; first = false) {
         if (first || cc::token_accept(c, lex::LEX_TOKEN_PERIOD)) {
-            uint32_t path[CC_MEMBER_FIND_DEPTH_MAX], ti;
+            std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
+            uint32_t ti;
             int d;
 
             if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
@@ -137,7 +139,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 break;
             }
             ti = AST_TYPE(c, t)->aux;
-            d = cc::member_find(c, ti, cc::tok(c)->id, path, 0);
+            d = cc::member_find(c, ti, cc::tok(c)->id, path.data(), 0);
             if (d < 0) {
                 cc::report_error(
                     c, cc::tok(c)->loc, "no member named '%.*s' in '%s'",
@@ -146,8 +148,9 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 break;
             }
             if (c->field_uses) [[unlikely]]
-                cc::field_uses_path_record(c, cc::FU_OFFSETOF, ti, path, d);
-            for (auto entry : common::vspan(path, d)) {
+                cc::field_uses_path_record(c, cc::FU_OFFSETOF, ti, path.data(),
+                                           d);
+            for (auto entry : common::vspan(path.data(), d)) {
                 const cc::field *f = &c->tags[ti].f[entry];
 
                 off += static_cast<i128>(f->off / 8);

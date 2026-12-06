@@ -12,6 +12,7 @@
  * variable's frame offset may be another object's (X2): each node keeps the slot its variable had
  * when the node's first call was built, and a pad's cleanup finds that one.
  */
+#include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -127,7 +128,8 @@ VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e)
 static uint32_t virbuild_eh_landingpad(codegen_context *e,
                                        const codegen_eh_chain *k, bool selector)
 {
-    uint32_t clauses[2 + 2 * CODEGEN_EH_CHAIN_TYPES], n = 2;
+    std::array<uint32_t, 2 + 2 * CODEGEN_EH_CHAIN_TYPES> clauses;
+    uint32_t n = 2;
 
     clauses[0] = k->cleanup;
     for (uint32_t i = 0; i < k->count; i++) {
@@ -150,7 +152,7 @@ static uint32_t virbuild_eh_landingpad(codegen_context *e,
         }
     }
     clauses[1] = n - 2;
-    uint32_t list = virbuild_extra_append(e, clauses, n);
+    uint32_t list = virbuild_extra_append(e, clauses.data(), n);
     uint32_t lp = virbuild_insn_append(e, vir::Op::Landingpad, vir::Type::Multi,
                                        0, list, 0, 0);
 

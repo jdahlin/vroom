@@ -1144,13 +1144,14 @@ VPRIV codegen_value virbuild_wide_helper_call(
     codegen_context *e, int helper, cc::ast_qualified_type result_type,
     cc::ast_qualified_type operand_type, unsigned nargs, const uint32_t *values)
 {
-    walk_argument args[2], result;
+    std::array<walk_argument, 2> args;
+    walk_argument result;
     virbuild_classify(e, operand_type, &args[0], false);
     args[1] = args[0];
     virbuild_classify(e, result_type, &result, false);
-    uint32_t rpc,
-        sig = virbuild_call_signature_make(e, args, static_cast<int>(nargs),
-                                           false, result_type, &rpc);
+    uint32_t rpc, sig = virbuild_call_signature_make(e, args.data(),
+                                                     static_cast<int>(nargs),
+                                                     false, result_type, &rpc);
     /* (an x87 argument in memory: its object's address) */
     uint32_t per_argument = args[0].eightbyte_count;
     if (args[0].is_in_memory)
@@ -1235,7 +1236,8 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
                           &args[static_cast<size_t>(k)], false);
     uint32_t sig =
         virbuild_call_signature_make(e, args.data(), n, false, rt, &rpc);
-    uint32_t words[3], count = 0;
+    std::array<uint32_t, 3> words;
+    uint32_t count = 0;
     /* Windows x64: a binary128 argument by reference to a copy, a binary128 result through a
        hidden pointer to a 16-byte object (as compiler-rt's helpers for MinGW) */
     walk_argument result;
@@ -1263,7 +1265,7 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
         words[count++] = virbuild_call_slot_pointer(e, copy.offset);
     }
     uint32_t operands = virbuild_extra_append(e, &count, 1);
-    virbuild_extra_append(e, words, count);
+    virbuild_extra_append(e, words.data(), count);
     uint32_t fn = virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
                                          CODEGEN_FIXED_REFERENCE(helper), 0, 0);
     vir::Type call_type = vir::Type::Void;
@@ -2105,7 +2107,8 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
         vir::Type rty = vir::Type::Void;
         if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG)
             rty = virbuild_pass_class_type(VIR_GROUP_CLASS(w0, 0));
-        uint32_t n = VIR_GROUP_PIECE_COUNT(w0), values[8];
+        uint32_t n = VIR_GROUP_PIECE_COUNT(w0);
+        std::array<uint32_t, 8> values;
         if (rty == vir::Type::I64 && V->result_type == vir::Type::Ptr)
             rty = vir::Type::Ptr;
         for (uint32_t j = 0; j < n; j++) {
@@ -2122,7 +2125,7 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
                 ty);
         }
         uint32_t o = virbuild_extra_append(e, &n, 1);
-        virbuild_extra_append(e, values, n);
+        virbuild_extra_append(e, values.data(), n);
         V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
             e, vir::Op::Ret, vir::Type::Void, 0, 0, 0, o, V->current_block);
     }

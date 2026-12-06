@@ -1,5 +1,6 @@
 /* The linker script's expression parser (precedence climbing) and its primaries. */
 
+#include <array>
 #include "ld-internal.h"
 
 namespace ld
@@ -173,17 +174,19 @@ VPRIV int script_operator_peek(ld::Context *ctx, char out[4])
 static ld::Expression *script_expression_climb(ld::Context *ctx,
                                                ld::Expression *lhs, int minp)
 {
-    char op1[4], op2[4];
+    std::array<char, 4> op1;
+    std::array<char, 4> op2;
     for (;;) {
-        int n = ld::script_operator_peek(ctx, op1);
-        if (!n || ld::script_operator_precedence(op1) < minp ||
-            (strchr(op1, '=') && strcmp(op1, "==") && strcmp(op1, "!=") &&
-             strcmp(op1, "<=") && strcmp(op1, ">=")))
+        int n = ld::script_operator_peek(ctx, op1.data());
+        if (!n || ld::script_operator_precedence(op1.data()) < minp ||
+            (strchr(op1.data(), '=') && strcmp(op1.data(), "==") &&
+             strcmp(op1.data(), "!=") && strcmp(op1.data(), "<=") &&
+             strcmp(op1.data(), ">=")))
             break;
-        if (!strcmp(op1, ":"))
+        if (!strcmp(op1.data(), ":"))
             break;
         ctx->script.cursor += n;
-        if (!strcmp(op1, "?")) {
+        if (!strcmp(op1.data(), "?")) {
             ld::Expression *t =
                 ld::script_expression_create(ld::LD_EXPRESSION_TERNARY);
             t->first_operand = lhs;
@@ -194,21 +197,22 @@ static ld::Expression *script_expression_climb(ld::Context *ctx,
         }
         ld::Expression *rhs = ld::script_primary_expression_parse(ctx);
         for (;;) {
-            int m = ld::script_operator_peek(ctx, op2);
+            int m = ld::script_operator_peek(ctx, op2.data());
             if (!m ||
-                ld::script_operator_precedence(op2) <=
-                    ld::script_operator_precedence(op1) ||
-                !strcmp(op2, ":"))
+                ld::script_operator_precedence(op2.data()) <=
+                    ld::script_operator_precedence(op1.data()) ||
+                !strcmp(op2.data(), ":"))
                 break;
-            if (strchr(op2, '=') && strcmp(op2, "==") && strcmp(op2, "!=") &&
-                strcmp(op2, "<=") && strcmp(op2, ">="))
+            if (strchr(op2.data(), '=') && strcmp(op2.data(), "==") &&
+                strcmp(op2.data(), "!=") && strcmp(op2.data(), "<=") &&
+                strcmp(op2.data(), ">="))
                 break;
             rhs = ld::script_expression_climb(
-                ctx, rhs, ld::script_operator_precedence(op2));
+                ctx, rhs, ld::script_operator_precedence(op2.data()));
         }
         ld::Expression *b =
             ld::script_expression_create(ld::LD_EXPRESSION_BINARY);
-        strcpy(b->binary_operator, op1);
+        strcpy(b->binary_operator, op1.data());
         b->first_operand = lhs;
         b->second_operand = rhs;
         lhs = b;

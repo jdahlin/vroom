@@ -1258,12 +1258,13 @@ VPRIV codegen_value virbuild_bigcmp(codegen_context *e, int op,
 {
     unsigned n = virbuild_big_word_count(e, t);
     bool sgn = virbuild_walk_type_is_signed(e->compile_context, t);
-    uint32_t x[VIRBUILD_BIG_WORDS_MAX], y[VIRBUILD_BIG_WORDS_MAX];
+    std::array<uint32_t, VIRBUILD_BIG_WORDS_MAX> x;
+    std::array<uint32_t, VIRBUILD_BIG_WORDS_MAX> y;
     /* (the result's register taken before the operands free theirs: a
        switch keeps its operand's, op_tkeep, as virbuild_wcmp) */
     int q = virbuild_treg(e);
-    virbuild_big_words(e, a, n, x);
-    virbuild_big_words(e, b, n, y);
+    virbuild_big_words(e, a, n, x.data());
+    virbuild_big_words(e, b, n, y.data());
     /* from the low word up: a word that differs decides, its sign the top one's */
     uint32_t result = virbuild_insn_append(
         e, vir::Op::Icmp, vir::Type::I32,
@@ -3258,8 +3259,11 @@ static codegen_value virbuild_wide_shift_constant(codegen_context *e, bool left,
 VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
-    uint32_t x[2], y[2], lo, hi;
-    virbuild_wide_unpack(e, a, x);
+    std::array<uint32_t, 2> x;
+    std::array<uint32_t, 2> y;
+    uint32_t lo;
+    uint32_t hi;
+    virbuild_wide_unpack(e, a, x.data());
     if (op == lex::LEX_TOKEN_LESS_LESS ||
         op == lex::LEX_TOKEN_GREATER_GREATER) {
         bool left = op == lex::LEX_TOKEN_LESS_LESS;
@@ -3267,7 +3271,7 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
         if (b.kind == CODEGEN_VALUE_CONSTANT &&
             static_cast<uint64_t>(b.integer) < 128)
             return virbuild_wide_shift_constant(
-                e, left, sgn, x, static_cast<unsigned>(b.integer));
+                e, left, sgn, x.data(), static_cast<unsigned>(b.integer));
         uint32_t count = virbuild_walker_value_get(e, &b, vir::Type::I64);
         if (b.kind == CODEGEN_VALUE_REGISTER)
             virbuild_tfree(e, b.register_number);
@@ -3351,9 +3355,9 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
         }
         return virbuild_wide_pack(e, selected_4, selected_5);
     }
-    virbuild_wide_unpack(e, b, y);
+    virbuild_wide_unpack(e, b, y.data());
     if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)
-        return virbuild_wide_divrem(e, op, sgn, x, y);
+        return virbuild_wide_divrem(e, op, sgn, x.data(), y.data());
     if (op == lex::LEX_TOKEN_STAR) {
         /* Modulo 2^128, only the low product and the two cross terms survive. */
         lo = virbuild_insn_append(e, vir::Op::Mul, vir::Type::I64, 0, x[0],
@@ -3427,11 +3431,12 @@ VPRIV codegen_value virbuild_wun(codegen_context *e, int op, codegen_value a)
 VPRIV codegen_value virbuild_wcmp(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
-    uint32_t x[2], y[2];
+    std::array<uint32_t, 2> x;
+    std::array<uint32_t, 2> y;
     /* A switch reuses its selector after every comparison. */
     int q = virbuild_treg(e);
-    virbuild_wide_unpack(e, a, x);
-    virbuild_wide_unpack(e, b, y);
+    virbuild_wide_unpack(e, a, x.data());
+    virbuild_wide_unpack(e, b, y.data());
     uint32_t lo = virbuild_insn_append(
         e, vir::Op::Icmp, vir::Type::I32,
         virbuild_integer_condition_code(op, false), x[0], y[0], 0);

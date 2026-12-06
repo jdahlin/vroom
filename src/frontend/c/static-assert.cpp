@@ -70,7 +70,8 @@ static_assert_layout_note(cc::Context *c, cc::ast_qualified_type t)
     /* the members in decreasing alignment (no bit-fields, no flexible array) */
     if (npad && !bits && !flex && !(g->flags & cc::AST_RECORD_FLAG_UNION) &&
         !g->maxalign) {
-        uint32_t al[64], n = g->nfield < 64 ? g->nfield : 0;
+        std::array<uint32_t, 64> al;
+        uint32_t n = g->nfield < 64 ? g->nfield : 0;
 
         for (uint32_t i = 0; i < n; i++)
             al[i] = cc::type_alignment(c, g->f[i].ty);

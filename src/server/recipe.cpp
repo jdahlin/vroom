@@ -9,6 +9,7 @@
  * rsh does not know makes vccd_recipe_run return SHELL_DECLINE and the shim runs the real shell.  A tool call
  * too large for VCCD_PROTOCOL_PAYLOAD_MAX fails the recipe with 127.
  */
+#include <array>
 #include "vccd-internal.h"
 
 namespace vccd
@@ -18,7 +19,8 @@ namespace vccd
 static bool recipe_is_tool(void *ctx, const char *argv0)
 {
     const char *b = strrchr(argv0, '/');
-    char dir[4096], real[4096];
+    std::array<char, 4096> dir;
+    std::array<char, 4096> real;
     size_t n;
 
     (void)ctx;
@@ -33,9 +35,10 @@ static bool recipe_is_tool(void *ctx, const char *argv0)
         return true;
     if (n >= sizeof(dir))
         return false;
-    memcpy(dir, argv0, n);
+    memcpy(dir.data(), argv0, n);
     dir[n] = 0;
-    return realpath(dir, real) && !strcmp(real, vccd::tool_directory);
+    return realpath(dir.data(), real.data()) &&
+           !strcmp(real.data(), vccd::tool_directory);
 }
 
 struct RecipeContext {

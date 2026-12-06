@@ -546,7 +546,7 @@ struct drent {
     /* W, per kind: (A index << 32 | position) sorted, and the records by position */
     uint64_t *wk
         [cc::W_N]; /* per kind, open addressing: (A index + 1) << 32 | position; 0: empty */
-    uint32_t wmask[cc::W_N];
+    std::array<uint32_t, cc::W_N> wmask;
     uint32_t nw[cc::W_N];
     wsym *ws;
     wtag *wt;
@@ -751,7 +751,7 @@ enum {
 #define F_OWN                                                                  \
     (1u << cc::F_PRAGMA | 1u << cc::F_WEAK | 1u << cc::F_LAZY |                \
      1u << cc::F_LABEL | 1u << cc::F_ASM | 1u << cc::F_CPLX)
-static const char *const fname[cc::F_N] = {
+static std::array<const char *const, cc::F_N> fname = {
     "diag",           "pragma",   "lazy",         "label",        "asm",
     "complex",        "pweak",    "ext-var-body", "type-write",   "list-write",
     "unhooked-write", "ext-bind", "unmapped",     "type-mutated", "type-log",
@@ -1566,7 +1566,7 @@ struct trx {
 static int64_t wfind(const drent *e, int k, uint32_t a)
 {
     const uint64_t *v = e->wk[k];
-    uint32_t m = e->wmask[k];
+    uint32_t m = e->wmask[static_cast<size_t>(k)];
 
     for (uint32_t j = hmix(static_cast<uint64_t>(a) + 1) & m;;
          j = (j + 1) & m) {
@@ -2101,16 +2101,17 @@ static bool rel_build(drent *e)
     for (int a = 0; a < cc::RA_N; a++) {
         uint32_t t = 0;
 
-        e->rel[a] = rl[a].g.v, e->nrel[a] = rl[a].g.n;
+        e->rel[static_cast<size_t>(a)] = rl[a].g.v, e->nrel[a] = rl[a].g.n;
         for (int k = 0; k <= cc::RO_DA; k++)
-            e->dn[a][k] = t, t += rl[a].d[k].n;
+            e->dn[static_cast<size_t>(a)][k] = t, t += rl[a].d[k].n;
         e->dn[a][cc::RO_DA + 1] = t;
         e->dof[a] = static_cast<uint32_t *>(malloc((t + 1) * sizeof(uint32_t)));
         for (int k = 0; k <= cc::RO_DA; k++) {
-            if (rl[a].d[k].n)
-                memcpy(e->dof[a] + e->dn[a][k], rl[a].d[k].v,
-                       rl[a].d[k].n * sizeof(uint32_t));
-            free(rl[a].d[k].v);
+            if (rl[static_cast<size_t>(a)].d[k].n)
+                memcpy(e->dof[static_cast<size_t>(a)] + e->dn[a][k],
+                       rl[a].d[k].v,
+                       rl[static_cast<size_t>(a)].d[k].n * sizeof(uint32_t));
+            free(rl[static_cast<size_t>(a)].d[k].v);
         }
     }
     return ok;
@@ -2150,14 +2151,14 @@ static bool rel_ready(drent *e)
 static void rel_apply(const trx *x, char *base, int a)
 {
     const struct drrec *r = x->r;
-    const int64_t d[8] = {x->ds, x->dt, x->dn, x->dl,
-                          x->di, x->df, x->dr, x->da};
+    std::array<const int64_t, 8> d = {x->ds, x->dt, x->dn, x->dl,
+                                      x->di, x->df, x->dr, x->da};
     const drrel *rl = x->e->rel[a];
-    uint32_t n = x->e->nrel[a];
+    uint32_t n = x->e->nrel[static_cast<size_t>(a)];
     const uint32_t *dof = x->e->dof[a], *dn = x->e->dn[a];
 
     for (int k = 0; k <= cc::RO_DA; k++) {
-        auto dk = static_cast<uint32_t>(d[k]);
+        auto dk = static_cast<uint32_t>(d[static_cast<size_t>(k)]);
 
         if (!dk)
             continue;
@@ -2481,7 +2482,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
             while (cap < nw[k] * 2)
                 cap *= 2;
             e->nw[k] = nw[k];
-            e->wmask[k] = cap - 1;
+            e->wmask[static_cast<size_t>(k)] = cap - 1;
             e->wk[k] = static_cast<uint64_t *>(calloc(cap, sizeof(uint64_t)));
             for (uint32_t i = 0; i < nw[k]; i++) {
                 uint32_t a = k == cc::W_SYM    ? r->ws.v[i].a
@@ -3295,7 +3296,7 @@ static void vm_init()
             if (entry.kind != cc::K_IMM && entry.kind != cc::K_LOC &&
                 entry.kind != cc::K_SHADOW && entry.kind != cc::K_PARAMS &&
                 entry.kind != cc::K_SELF)
-                ty_refs[v][nty_refs[v]++] = entry;
+                ty_refs[static_cast<size_t>(v)][nty_refs[v]++] = entry;
     }
 }
 
@@ -3355,7 +3356,7 @@ static bool un_ty(un *u, const cc::ctype *a, const cc::ctype *b)
 
     if (!vm_eq(a, b, vm_ty[v], TY_W, sizeof(cc::ctype)))
         return false;
-    for (int i = 0; i < nty_refs[v]; i++) {
+    for (int i = 0; i < nty_refs[static_cast<size_t>(v)]; i++) {
         uint64_t av = rd(a, ty_refs[v][i]), bv = rd(b, ty_refs[v][i]);
 
         if ((av | bv) &&
@@ -4071,8 +4072,9 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
         uint64_t sig = opt_sig(c->o);
         uint32_t h = key_hash(he, ctr, pack, sig);
 
-        drent *vs[DR_VARIANTS];
-        uint32_t vh[DR_VARIANTS], nv = 0;
+        std::array<drent *, DR_VARIANTS> vs;
+        std::array<uint32_t, DR_VARIANTS> vh;
+        uint32_t nv = 0;
 
         for (drent *e = std::atomic_load_explicit(&dr_tab[h],
                                                   std::memory_order_acquire);
@@ -4089,7 +4091,7 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
                 vs[j] = vs[j - 1], vh[j] = vh[j - 1];
             vs[j] = e, vh[j] = hv;
         }
-        for (auto entry : common::vspan(vs, nv)) {
+        for (auto entry : common::vspan(vs.data(), nv)) {
             drent *e = entry;
 
             any = true;
@@ -4226,10 +4228,14 @@ static void schema_check()
                 bad |= j != m;
                 break;
             }
-            if (f[i].kind == cc::K_IMM)
+            if (f[static_cast<size_t>(i)].kind == cc::K_IMM)
                 continue;
-            bad |= j >= m || want[j].off != f[i].off ||
-                   want[j].size != f[i].size || want[j].kind != f[i].kind;
+            bad |= j >= m ||
+                   want[static_cast<size_t>(j)].off !=
+                       f[static_cast<size_t>(i)].off ||
+                   want[static_cast<size_t>(j)].size !=
+                       f[static_cast<size_t>(i)].size ||
+                   want[j].kind != f[i].kind;
             j++;
         }
     }
@@ -4367,8 +4373,8 @@ void replay_statistics(char *buf, size_t n)
          i++)
         if (K(st_fail[i]))
             k += snprintf(buf + k, n - static_cast<size_t>(k),
-                          " %s %llu (%.1f M)", fname[i], K(st_fail[i]),
-                          M(st_failtok[i]));
+                          " %s %llu (%.1f M)", fname[static_cast<size_t>(i)],
+                          K(st_fail[i]), M(st_failtok[i]));
 }
 
 } // namespace cc

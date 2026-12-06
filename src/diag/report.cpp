@@ -47,7 +47,10 @@ diag_sink_is_duplicate(pp::Context *p, const pp::diag_record *d)
 {
     const pp::FileEntry *e;
     const char *name;
-    uint32_t nl, line, col, lc[2];
+    uint32_t nl;
+    uint32_t line;
+    uint32_t col;
+    std::array<uint32_t, 2> lc;
     uint64_t h = 1469598103934665603ull;
 
     if (d->loc == UINT32_MAX || !pp::location_is_valid(p, d->loc, &e) ||
@@ -63,7 +66,7 @@ diag_sink_is_duplicate(pp::Context *p, const pp::diag_record *d)
     } while (0)
     lc[0] = line, lc[1] = col;
     DH(e->lex_file->path, strlen(e->lex_file->path));
-    DH(lc, sizeof lc);
+    DH(lc.data(), sizeof lc);
     if (d->flag)
         DH(d->flag, strlen(d->flag));
     if (d->msg)

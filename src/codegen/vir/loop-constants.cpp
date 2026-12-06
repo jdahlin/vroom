@@ -1,4 +1,5 @@
 /* Loop constants: what a loop computes each time round that costs instructions, made once in front of it (virbuild_loop_constants_pin). */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -17,7 +18,9 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
 {
     codegen_context *e = S->context;
     virbuild_context *V = e->vir_builder;
-    uint32_t from[6], to[6], n = 0;
+    std::array<uint32_t, 6> from;
+    std::array<uint32_t, 6> to;
+    uint32_t n = 0;
 
     for (auto loop_block : S->loop_blocks_range())
         for (uint32_t q = V->blocks[loop_block].first_insn; q;
@@ -28,7 +31,9 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 return;
     /* a vector splat of a constant (_mm256_set1_epi16(1)): made once in front of the loop,
        equal ones once (a vector constant costs a move, a transfer and a broadcast) */
-    uint32_t splat_from[4], splat_to[4], splats = 0;
+    std::array<uint32_t, 4> splat_from;
+    std::array<uint32_t, 4> splat_to;
+    uint32_t splats = 0;
 
     for (auto loop_block : S->loop_blocks_range())
         for (uint32_t q = V->blocks[loop_block].first_insn; q;

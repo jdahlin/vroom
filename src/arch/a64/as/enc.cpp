@@ -99,7 +99,8 @@ int a64_sysreg(const char *name, size_t len, int write)
     }
     /* generic S<op0>_<op1>_C<n>_C<m>_<op2> */
     if (len >= 11 && (name[0] == 's' || name[0] == 'S')) {
-        int f[5], k = 0;
+        std::array<int, 5> f;
+        int k = 0;
         const char *p = name + 1, *e = name + len;
         while (p < e && k < 5) {
             if (k == 2 || k == 3) {
@@ -110,8 +111,9 @@ int a64_sysreg(const char *name, size_t len, int write)
             const char *s = p;
             while (p < e && *p != '_')
                 p++;
-            f[k] = cinum(s, static_cast<size_t>(p - s), 15);
-            if (f[k] < 0)
+            f[static_cast<size_t>(k)] =
+                cinum(s, static_cast<size_t>(p - s), 15);
+            if (f[static_cast<size_t>(k)] < 0)
                 return -1;
             k++;
             if (p < e)

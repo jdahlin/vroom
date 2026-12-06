@@ -658,7 +658,8 @@ static void slots(codegen_context *e)
     a64_record *in = e->records;
     uint32_t n = e->record_count, na = e->slot_allocation_count + 1, ncell, nb,
              nst = 0;
-    uint32_t ver[32] = {0}, mver = 0; /* pointer/call memory version */
+    std::array<uint32_t, 32> ver = {0};
+    uint32_t mver = 0; /* pointer/call memory version */
     record_slot_cells *cells = &SL.cells;
 
     if (e->slot_allocation_count > 0xffff || !n ||
@@ -754,7 +755,7 @@ static void slots(codegen_context *e)
             /* (a load made a mov writes the same register); OP_ALL may write any */
             w = (opt_scratch.rr[k] == GPRS ? GPRS : opt_scratch.ww[k]) & GPRS;
             for (; w; w &= w - 1)
-                ver[std::countr_zero(w)]++;
+                ver[static_cast<size_t>(std::countr_zero(w))]++;
             if (SL.rc[k] < 0) {
                 if (i->opcode == A64_OP_ST || i->opcode == A64_OP_STX ||
                     i->opcode == A64_OP_STLO || i->opcode == A64_OP_STP ||
@@ -2307,7 +2308,7 @@ static void fbswap(codegen_context *e, uint32_t k)
         if (in[j].opcode == DELETED)
             continue;
         for (int q = 0; q < nch && !inch; q++)
-            inch = ch[q] == j;
+            inch = ch[static_cast<size_t>(q)] == j;
         if (inch)
             continue;
         unsigned op = in[j].opcode;
@@ -2327,12 +2328,13 @@ static void fbswap(codegen_context *e, uint32_t k)
 
     /* rev (big endian) and the sign extension, the last at k, the rev before it in a
 	 * chain record's place (there are at least three: two loads and an or) */
-    uint32_t at[2] = {k, k}, na = 0;
+    std::array<uint32_t, 2> at = {k, k};
+    uint32_t na = 0;
 
     if (!le && sgn) {
         for (int q = 0; q < nch && !na; q++)
-            if (ch[q] > first && ch[q] < k)
-                at[0] = ch[q], na = 1;
+            if (ch[static_cast<size_t>(q)] > first && ch[q] < k)
+                at[0] = ch[static_cast<size_t>(q)], na = 1;
         if (!na)
             return; /* (cannot happen) */
     }

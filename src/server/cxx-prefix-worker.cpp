@@ -578,7 +578,8 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
     auto *m = static_cast<cxx_prefix_message *>(
         calloc(1, sizeof(cxx_prefix_message)));
     std::array<int, 2> reply;
-    char status = 0, mask[16];
+    char status = 0;
+    std::array<char, 16> mask;
 
     if (!m || pipe2(reply.data(), O_CLOEXEC)) {
         free(m);
@@ -592,7 +593,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
         umask(process);
         umask_ = static_cast<int>(process);
     }
-    snprintf(mask, sizeof mask, "%d", umask_);
+    snprintf(mask.data(), sizeof mask, "%d", umask_);
     cxx_prefix_put(m, j->main_file);
     cxx_prefix_put(m, j->output_file);
     const char *selected;
@@ -609,7 +610,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
         selected_2 = "";
     }
     cxx_prefix_put(m, selected_2);
-    cxx_prefix_put(m, mask);
+    cxx_prefix_put(m, mask.data());
 
     int descriptors[3] = {outfd, errfd, reply[1]};
     char control[CMSG_SPACE(sizeof descriptors)] = {};

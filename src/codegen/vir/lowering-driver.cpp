@@ -1,4 +1,5 @@
 /* The lowering driver (lowering-driver.h): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+#include <array>
 #include "lowering-driver.h"
 #include "common/span.h"
 
@@ -323,7 +324,9 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
                                            uint32_t i)
 {
     const vir::Block *k = &f->blocks[b];
-    uint32_t value[8], count = 0, j;
+    std::array<uint32_t, 8> value;
+    uint32_t count = 0;
+    uint32_t j;
 
     for (j = i + 1; j < k->first + k->insn_count && count < 8 &&
                     f->insns[j].op == vir::Op::Proj && f->insns[j].a == i &&
@@ -357,7 +360,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
             return false;
         const vir::Block *next = &f->blocks[t->a];
 
-        for (auto &entry : common::vspan(value, count)) {
+        for (auto &entry : common::vspan(value.data(), count)) {
             uint32_t q = 0;
 
             while (q < next->parameter_count && f->extra[t->c + q] != entry)

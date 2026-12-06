@@ -92,13 +92,21 @@ static int virtest_selftest()
     vir::Unit u;
     vir::Function f;
     common::Buffer out = {.p = nullptr}, ver = {.p = nullptr};
-    uint32_t sg[5] = {
+    std::array<uint32_t, 5> sg = {
         VIR_SIGNATURE_HEADER(1, 0),
         VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
         0,
         VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
         0};
-    uint32_t sym, p, c5, c9, c7, a, b, cond, l[2];
+    uint32_t sym;
+    uint32_t p;
+    uint32_t c5;
+    uint32_t c9;
+    uint32_t c7;
+    uint32_t a;
+    uint32_t b;
+    uint32_t cond;
+    std::array<uint32_t, 2> l;
     std::array<uint8_t, 64> cnt;
 
 #define VIRTEST_CHECK(c)                                                       \
@@ -113,15 +121,15 @@ static int virtest_selftest()
     u.target = vir::Target::X86_64Linux;
     sym = vir::unit_symbol_intern(&u, "f", 1);
     u.symbols[sym].kind = vir::SymbolKind::Function;
-    vir::unit_signature_words_intern(&u, sg, 5);
+    vir::unit_signature_words_intern(&u, sg.data(), 5);
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());
-    f.signature = vir::extra_add(&f, sg, 5);
+    f.signature = vir::extra_add(&f, sg.data(), 5);
     VIRTEST_CHECK(
         vir::insn_add(&f, vir::Op::Nop, vir::Type::Void, 0, 0, 0, 0) == 0 &&
         vir::is_failed()); /* no block is open */
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
-    f.signature = vir::extra_add(&f, sg, 5);
+    f.signature = vir::extra_add(&f, sg.data(), 5);
     VIRTEST_CHECK(!vir::is_failed() && f.signature == 1);
     vir::block_add(&f, 0);
     p = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
@@ -146,16 +154,16 @@ static int virtest_selftest()
         l[0] = 1;
         l[1] = k;
         vir::insn_add(&f, vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-                      vir::extra_add(&f, l, 2));
+                      vir::extra_add(&f, l.data(), 2));
     }
     vir::block_add(&f, 0); /* b2 */
     l[1] = b;
     vir::insn_add(&f, vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-                  vir::extra_add(&f, l, 2));
+                  vir::extra_add(&f, l.data(), 2));
     vir::block_add(&f, 0); /* b3 */
     l[1] = p;
     vir::insn_add(&f, vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-                  vir::extra_add(&f, l, 2));
+                  vir::extra_add(&f, l.data(), 2));
     VIRTEST_CHECK(!vir::is_failed());
     VIRTEST_CHECK(f.constant_count == 0 &&
                   vir::verify(&f, &u, &ver, 5) >
@@ -182,7 +190,7 @@ static int virtest_selftest()
     /* Target-independent demand facts: a return's width must propagate through
 	 * a loop parameter and its back edge. Constants/shift masks have no ABI. */
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
-    f.signature = vir::extra_add(&f, sg, 5);
+    f.signature = vir::extra_add(&f, sg.data(), 5);
     vir::block_add(&f, 0);
     p = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
     a = vir::insn_add(&f, vir::Op::Trunc, vir::Type::I32, 0, p, 0, 0);
@@ -190,7 +198,7 @@ static int virtest_selftest()
                       2 | vir::VIR_INSN_FLAG_MS, a, 0, 0);
     l[0] = b;
     vir::insn_add(&f, vir::Op::Br, vir::Type::Void, 0, 1, 0,
-                  vir::extra_add(&f, l, 1));
+                  vir::extra_add(&f, l.data(), 1));
     vir::block_add(&f, 0);
     p = vir::insn_add(&f, vir::Op::Bparam, vir::Type::I64, 0, 0, 0, 0);
     a = vir::insn_add(&f, vir::Op::Trunc, vir::Type::I32, 0, p, 0, 0);
@@ -203,12 +211,12 @@ static int virtest_selftest()
     vir::block_add(&f, 0);
     l[0] = p;
     vir::insn_add(&f, vir::Op::Br, vir::Type::Void, 0, 1, 0,
-                  vir::extra_add(&f, l, 1));
+                  vir::extra_add(&f, l.data(), 1));
     vir::block_add(&f, 0);
     l[0] = 1;
     l[1] = p;
     vir::insn_add(&f, vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-                  vir::extra_add(&f, l, 2));
+                  vir::extra_add(&f, l.data(), 2));
     VIRTEST_CHECK(vir::canon(&f) && f.insn_count < sizeof cnt);
     ver.n = 0;
     VIRTEST_CHECK(vir::verify(&f, &u, &ver, 5) == 0);
@@ -352,7 +360,7 @@ static int virtest_selftest()
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
 
         vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
-        f.signature = vir::extra_add(&f, sg, 5);
+        f.signature = vir::extra_add(&f, sg.data(), 5);
         vir::block_add(&f, 0);
         pp = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
         k5 = vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, 5, 0);
@@ -366,7 +374,7 @@ static int virtest_selftest()
         l[0] = 1;
         l[1] = c1;
         vir::insn_add(&f, vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-                      vir::extra_add(&f, l, 2));
+                      vir::extra_add(&f, l.data(), 2));
         VIRTEST_CHECK(vir::canon(&f) && f.constant_count == 3 &&
                       f.insn_count == 8 && f.location_count == 3);
         VIRTEST_CHECK(vir::function_compact(&f) == 0); /* nothing to drop */

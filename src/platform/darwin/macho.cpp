@@ -130,7 +130,8 @@ struct Mo {
         midx[obj::M_N]; /* midx: 1-based Mach-O section number, 0 = absent */
     uint32_t nmsec;
     std::array<MRel *, obj::M_N> rel;
-    uint32_t nrel[obj::M_N], reloff[obj::M_N];
+    std::array<uint32_t, obj::M_N> nrel;
+    std::array<uint32_t, obj::M_N> reloff;
     uint32_t *nl;
     uint32_t nnl, nlocal, nextdef, nundef; /* symbol ids in nlist order */
     uint32_t *nlidx;                       /* per symbol: nlist index + 1 */
@@ -407,7 +408,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     if (ms < 0)
         return; /* dropped section */
     uint64_t P = m->vaddr[f->sec] + f->base + x->off;
-    auto raddr = static_cast<uint32_t>(P - m->maddr[ms]);
+    auto raddr = static_cast<uint32_t>(P - m->maddr[static_cast<size_t>(ms)]);
     uint32_t aid = x->v.add, bid = x->v.sub;
     obj::ElfSym *a = aid ? obj::elf_symp(o, aid) : nullptr,
                 *b = bid ? obj::elf_symp(o, bid) : nullptr;
@@ -664,7 +665,7 @@ size_t macho_finish(obj::ElfObj *o)
                 a = se->align;
             any = 1;
         }
-        m->msize[k] = off;
+        m->msize[static_cast<size_t>(k)] = off;
         m->malign[k] = a;
         moffs[static_cast<size_t>(k)] = any;
     }
@@ -677,14 +678,14 @@ size_t macho_finish(obj::ElfObj *o)
             if (!moffs[static_cast<size_t>(k)])
                 continue;
             addr = al(addr, static_cast<uint64_t>(1) << m->malign[k]);
-            m->maddr[k] = addr;
+            m->maddr[static_cast<size_t>(k)] = addr;
             m->midx[k] = ++idx;
-            addr += m->msize[k];
+            addr += m->msize[static_cast<size_t>(k)];
         }
         m->nmsec = idx;
         for (uint32_t s = 1; s < ns; s++)
             if (m->map[s] >= 0)
-                m->vaddr[s] += m->maddr[m->map[s]];
+                m->vaddr[s] += m->maddr[static_cast<size_t>(m->map[s])];
     }
     /* relocation buffers: at most two entries per fixup */
     {
@@ -806,19 +807,19 @@ size_t macho_finish(obj::ElfObj *o)
         if (!m->midx[k])
             continue;
         if (is_zerofill(m->flags[static_cast<size_t>(k)])) {
-            m->moff[k] = 0;
+            m->moff[static_cast<size_t>(k)] = 0;
             continue;
         }
         off = al(off, static_cast<uint64_t>(1) << m->malign[k]);
-        m->moff[k] = off;
-        off += m->msize[k];
+        m->moff[static_cast<size_t>(k)] = off;
+        off += m->msize[static_cast<size_t>(k)];
     }
     off = al(off, 8);
     for (int k = 0; k < obj::M_N; k++) {
-        if (!m->nrel[k])
+        if (!m->nrel[static_cast<size_t>(k)])
             continue;
-        m->reloff[k] = static_cast<uint32_t>(off);
-        off += 8 * static_cast<uint64_t>(m->nrel[k]);
+        m->reloff[static_cast<size_t>(k)] = static_cast<uint32_t>(off);
+        off += 8 * static_cast<uint64_t>(m->nrel[static_cast<size_t>(k)]);
     }
     off = al(off, 8);
     m->symoff = off;
@@ -852,10 +853,11 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     memset(b, 0, m->size);
     for (int k = 0; k < obj::M_N; k++)
         if (m->midx[k]) {
-            if (m->maddr[k] + m->msize[k] > vmsize)
-                vmsize = m->maddr[k] + m->msize[k];
-            if (m->moff[k] && m->moff[k] + m->msize[k] > fileend)
-                fileend = m->moff[k] + m->msize[k];
+            if (m->maddr[static_cast<size_t>(k)] + m->msize[k] > vmsize)
+                vmsize = m->maddr[static_cast<size_t>(k)] + m->msize[k];
+            if (m->moff[static_cast<size_t>(k)] &&
+                m->moff[k] + m->msize[k] > fileend)
+                fileend = m->moff[static_cast<size_t>(k)] + m->msize[k];
         }
     /* header */
     p32(b, 0xfeedfacf);
@@ -885,18 +887,18 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
             continue;
         pname(sh, m->sect[k]);
         pname(sh + 16, m->seg[k]);
-        p64(sh + 32, m->maddr[k]);
-        p64(sh + 40, m->msize[k]);
-        p32(sh + 48, m->moff[k]);
+        p64(sh + 32, m->maddr[static_cast<size_t>(k)]);
+        p64(sh + 40, m->msize[static_cast<size_t>(k)]);
+        p32(sh + 48, m->moff[static_cast<size_t>(k)]);
         p32(sh + 52, m->malign[k]);
         uint64_t selected;
-        if (m->nrel[k]) {
-            selected = m->reloff[k];
+        if (m->nrel[static_cast<size_t>(k)]) {
+            selected = m->reloff[static_cast<size_t>(k)];
         } else {
             selected = 0;
         }
         p32(sh + 56, selected);
-        p32(sh + 60, m->nrel[k]);
+        p32(sh + 60, m->nrel[static_cast<size_t>(k)]);
         p32(sh + 64, m->flags[static_cast<size_t>(k)]);
         sh += 80;
     }
@@ -930,15 +932,17 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     for (uint32_t s = 1; s < ns; s++) {
         int k = m->map[s];
         obj::ElfSec *se = obj::elf_sec(o, s);
-        if (k < 0 || !m->moff[k] || se->type == obj::SHT_NOBITS)
+        if (k < 0 || !m->moff[static_cast<size_t>(k)] ||
+            se->type == obj::SHT_NOBITS)
             continue;
-        obj::elf_section_bytes_copy(
-            o, s, b + m->moff[k] + (m->vaddr[s] - m->maddr[k]));
+        obj::elf_section_bytes_copy(o, s,
+                                    b + m->moff[static_cast<size_t>(k)] +
+                                        (m->vaddr[s] - m->maddr[k]));
     }
     /* relocations: symbol ids -> nlist indices */
     for (int k = 0; k < obj::M_N; k++) {
-        uint8_t *r = b + m->reloff[k];
-        for (uint32_t i = 0; i < m->nrel[k]; i++, r += 8) {
+        uint8_t *r = b + m->reloff[static_cast<size_t>(k)];
+        for (uint32_t i = 0; i < m->nrel[static_cast<size_t>(k)]; i++, r += 8) {
             uint32_t w = m->rel[static_cast<size_t>(k)][i].word;
             if (w >> 27 & 1) /* extern: symnum is a symbol id */
                 w = (w & 0xff000000u) |

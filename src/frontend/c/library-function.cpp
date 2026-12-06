@@ -163,7 +163,7 @@ static bool library_signature_function_type(cc::Context *c, const char *p,
                                             cc::ast_qualified_type *fty,
                                             cc::ast_qualified_type *ret)
 {
-    cc::ast_qualified_type par[16];
+    std::array<cc::ast_qualified_type, 16> par;
     uint32_t np = 0;
     int fl = 0;
 
@@ -178,7 +178,7 @@ static bool library_signature_function_type(cc::Context *c, const char *p,
             return false;
         np++;
     }
-    *fty = cc::type_function(c, *ret, par, np, fl);
+    *fty = cc::type_function(c, *ret, par.data(), np, fl);
     return true;
 }
 
@@ -345,7 +345,8 @@ CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
 {
     std::array<char, 128> nm;
     const char *p;
-    cc::ast_qualified_type ret, par[16];
+    cc::ast_qualified_type ret;
+    std::array<cc::ast_qualified_type, 16> par;
     uint32_t np = 0;
     int fl = 0, enc;
 
@@ -373,7 +374,7 @@ CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
             return 0;
         np++;
     }
-    return cc::type_function(c, ret, par, np, fl);
+    return cc::type_function(c, ret, par.data(), np, fl);
 }
 
 CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,

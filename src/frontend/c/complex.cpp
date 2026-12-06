@@ -277,7 +277,10 @@ static uint32_t complex_divide_constant(cc::Context *c,
                                         cc::ast_qualified_type et,
                                         uint32_t *args, uint32_t loc)
 {
-    u128 q[4], den, re, im;
+    std::array<u128, 4> q;
+    u128 den;
+    u128 re;
+    u128 im;
     int be = 0;
 
     for (int i = 0; i < 4; i++) {
@@ -286,9 +289,9 @@ static uint32_t complex_divide_constant(cc::Context *c,
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CC_VALUE_FLOAT)
             return 0;
         if (v.ld) {
-            q[i] = v.q;
+            q[static_cast<size_t>(i)] = v.q;
         } else {
-            q[i] = common::softfloat_of_double(v.f);
+            q[static_cast<size_t>(i)] = common::softfloat_of_double(v.f);
         }
     }
     u128 max = q[2] & ~Q_SIGN, other = q[3] & ~Q_SIGN;
@@ -648,12 +651,14 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
     for (int i = 0; i < 2; i++) {
         uint32_t sym = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, loc);
         c->syms[sym].sc = cc::AST_STORAGE_AUTO;
-        vars[i] = cc::node_new(c, cc::AST_NODE_VARIABLE, t, loc);
-        AST_NODE(vars[i])->a = sym;
-        AST_NODE(vars[i])->flags = cc::AST_NODE_FLAG_LVALUE;
-        pointers[i] =
+        vars[static_cast<size_t>(i)] =
+            cc::node_new(c, cc::AST_NODE_VARIABLE, t, loc);
+        AST_NODE(vars[static_cast<size_t>(i)])->a = sym;
+        AST_NODE(vars[static_cast<size_t>(i)])->flags =
+            cc::AST_NODE_FLAG_LVALUE;
+        pointers[static_cast<size_t>(i)] =
             cc::node_new(c, cc::AST_NODE_ADDRESS, cc::type_pointer(c, t), loc);
-        AST_NODE(pointers[i])->a = vars[i];
+        AST_NODE(pointers[static_cast<size_t>(i)])->a = vars[i];
     }
     cc::IdList args, body;
     cc::id_list_init(&args);
@@ -724,10 +729,11 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
     } else {
         selected = 1;
     }
-    cc::id_list_append(c, &body,
-                       cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc,
-                                         cc::node_rvalue(c, vars[selected]), 0,
-                                         0));
+    cc::id_list_append(
+        c, &body,
+        cc::statement_new(
+            c, cc::AST_NODE_EXPRESSION, loc,
+            cc::node_rvalue(c, vars[static_cast<size_t>(selected)]), 0, 0));
     uint32_t block = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
                                        cc::id_list_freeze(c, &body), body.n);
     uint32_t out = cc::node_new(c, cc::AST_NODE_STATEMENT_EXPRESSION, t, loc);

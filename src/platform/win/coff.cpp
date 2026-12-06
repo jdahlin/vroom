@@ -837,7 +837,8 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
 {
     auto *w = static_cast<CoffOut *>(o->fin);
     obj::CoffState *cs = o->coff;
-    uint32_t ns = o->nsec, crc_table[256];
+    uint32_t ns = o->nsec;
+    std::array<uint32_t, 256> crc_table;
     memset(b, 0, w->size);
     for (uint32_t i = 0; i < 256; i++) {
         uint32_t c = i;

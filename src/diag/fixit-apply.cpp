@@ -1,4 +1,5 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
+#include <array>
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -262,18 +263,21 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
 static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
                                   const diag_fixit_edit *v, uint32_t n)
 {
-    char path[4096], tmp[4200];
+    std::array<char, 4096> path;
+    std::array<char, 4200> tmp;
     const char *fp = f->path;
     common::Buffer o = {.p = nullptr};
     struct stat st;
     int out;
 
     if (fp[0] != '/' && p->options->cwd)
-        snprintf(path, sizeof(path), "%s/%s", p->options->cwd, fp), fp = path;
+        snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, fp),
+            fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);
-    snprintf(tmp, sizeof(tmp), "%s.vcc-fix.%d", fp, static_cast<int>(getpid()));
-    if ((out = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644)) < 0) {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp,
+    snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp,
+             static_cast<int>(getpid()));
+    if ((out = open(tmp.data(), O_WRONLY | O_CREAT | O_EXCL, 0644)) < 0) {
+        dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
                 strerror(errno));
         free(o.p);
         return;
@@ -281,9 +285,9 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     if (!stat(fp, &st))
         (void)fchmod(out, st.st_mode & 07777);
     if (write(out, o.p ? o.p : "", o.n) != static_cast<ssize_t>(o.n) ||
-        close(out) || rename(tmp, fp)) {
+        close(out) || rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
-        unlink(tmp);
+        unlink(tmp.data());
     } else {
         const char *selected;
         if (n > 1) {

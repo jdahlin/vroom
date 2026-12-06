@@ -411,37 +411,38 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     for (const auto &use : common::vspan(u->use, u->nuse)) {
         const fu_use *x = &use;
         uint32_t name = c->tags[x->tag].f[x->idx].name;
-        char owner[600], def[600];
+        std::array<char, 600> owner;
+        std::array<char, 600> def;
         bool sel = false;
 
-        fu_owner(c, x->tag, owner, sizeof owner, 0);
+        fu_owner(c, x->tag, owner.data(), sizeof owner, 0);
         uint32_t selected_2;
         if (u->defloc[x->tag]) {
             selected_2 = u->defloc[x->tag];
         } else {
             selected_2 = c->tags[x->tag].loc;
         }
-        fu_where(c, selected_2, def, sizeof def, false);
+        fu_where(c, selected_2, def.data(), sizeof def, false);
         for (const auto &entry : u->sel_range())
-            if (!strcmp(entry.owner, owner) &&
+            if (!strcmp(entry.owner, owner.data()) &&
                 (entry.star || entry.fid == name))
                 sel = true;
         if (sel ||
             bsearch(&name, u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32)) {
-            char fld[256];
+            std::array<char, 256> fld;
 
-            snprintf(fld, sizeof fld, "%.*s", CC_IDENTIFIER(name));
+            snprintf(fld.data(), sizeof fld, "%.*s", CC_IDENTIFIER(name));
             const char *kind;
             if (sel) {
                 kind = "use";
             } else {
                 kind = "other";
             }
-            fu_line(c, kind, x, owner, def, fld);
+            fu_line(c, kind, x, owner.data(), def.data(), fld.data());
         }
     }
     for (uint32_t ti = 1; ti < n; ti++) {
-        char owner[600];
+        std::array<char, 600> owner;
         bool sel = false;
 
         if (!fu_complete(c, ti))
@@ -450,9 +451,9 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             u->cont_tag[ti] != FU_NONE &&
             !c->tags[u->cont_tag[ti]].f[u->cont_fld[ti]].name)
             continue; /* an anonymous member: its container's members include its names */
-        fu_owner(c, ti, owner, sizeof owner, 0);
+        fu_owner(c, ti, owner.data(), sizeof owner, 0);
         for (const auto &entry : u->sel_range())
-            sel |= !strcmp(entry.owner, owner);
+            sel |= !strcmp(entry.owner, owner.data());
         if (sel) {
             char def[600], *nm = static_cast<char *>(calloc(1, 1 << 16));
 
@@ -464,7 +465,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             }
             fu_where(c, selected_3, def, sizeof def, false);
             fu_names(c, ti, nm, 1 << 16, 0);
-            fu_printf(u, "members\t%s\t%s\t%s\n", owner, def, nm);
+            fu_printf(u, "members\t%s\t%s\t%s\n", owner.data(), def, nm);
             free(nm);
         }
     }

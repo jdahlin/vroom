@@ -91,14 +91,16 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
     x = N(init);
     if (x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_BIT_CAST) {
         for (uint64_t pos = 0, size = codegen_type_size(c, ty); pos < size;) {
-            unsigned char bytes[16], known[16];
+            std::array<unsigned char, 16> bytes;
+            std::array<unsigned char, 16> known;
             unsigned len;
             if (size - pos > 16) {
                 len = 16;
             } else {
                 len = static_cast<unsigned>(size - pos);
             }
-            if (!cc::bit_cast_object_read(c, init, pos, len, bytes, known))
+            if (!cc::bit_cast_object_read(c, init, pos, len, bytes.data(),
+                                          known.data()))
                 not_constant();
             for (unsigned i = 0; i < len; i++)
                 codegen_data_store(e, off + pos + i, bytes[i] & known[i], 1);

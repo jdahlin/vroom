@@ -367,7 +367,10 @@ static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
 {
     const pp::FileEntry *e;
     const lex::Token *t;
-    uint32_t ix, ab[64], ae[64], na = 0;
+    uint32_t ix;
+    std::array<uint32_t, 64> ab;
+    std::array<uint32_t, 64> ae;
+    uint32_t na = 0;
     int depth = 0;
 
     if (!f->m->parameter_indices || !pp::location_is_valid(p, b, &e) ||

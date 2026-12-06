@@ -428,7 +428,8 @@ static void macro_argument_stringify(pp::Context *p, const pp::ptok *t,
         cap += 2 * t[i].len + 1;
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
     std::array<uint16_t, 64> runs;
-    uint32_t roff[64], nr = 0;
+    std::array<uint32_t, 64> roff;
+    uint32_t nr = 0;
 
     b = w = static_cast<char *>(
         common::arena_alloc(&p->temporary_region, cap + 16));

@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include <array>
 #include "driver-internal.h"
 #include "port/reserve.h"
 
@@ -84,27 +85,28 @@ VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
                             size_t n, int errfd)
 {
-    char b[8192], t[8300];
-    const char *f = driver::path_resolve(cwd, path, b, sizeof(b));
+    std::array<char, 8192> b;
+    std::array<char, 8300> t;
+    const char *f = driver::path_resolve(cwd, path, b.data(), sizeof(b));
     int fd;
 
-    bool tmp = driver::output_temporary_name(t, sizeof(t), f);
+    bool tmp = driver::output_temporary_name(t.data(), sizeof(t), f);
 
     if (driver::client_is_gone()) {
         dprintf(errfd, "vcc: %s not written: the client has gone\n", path);
         return 1;
     }
 
-    fd = open(t, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    fd = open(t.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd >= 0 && tmp)
         driver::output_mode_set(fd);
     if (fd < 0 || driver::output_write_all(fd, s, n) || close(fd) ||
-        (tmp && rename(t, f))) {
+        (tmp && rename(t.data(), f))) {
         int e = errno;
 
         dprintf(errfd, "vcc: error: cannot write %s: %s\n", path, strerror(e));
         if (fd >= 0 && tmp)
-            unlink(t);
+            unlink(t.data());
         return 1;
     }
     return 0;

@@ -136,7 +136,9 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
 {
     cc::ast_qualified_type vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty),
                            et = AST_TYPE(c, vt)->base;
-    int ne = AST_TYPE(c, vt)->ext, k = 0, ix[16];
+    int ne = AST_TYPE(c, vt)->ext;
+    int k = 0;
+    std::array<int, 16> ix;
     const char *s = cc::identifier_string(id);
     int len = cc::identifier_length(id);
 
@@ -149,18 +151,18 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
     if (len == 2 && !memcmp(s, "hi", 2)) {
         for (int i = 0; i < (ne + 1) / 2; i++) {
             if ((ne + 1) / 2 + i < ne) {
-                ix[k++] = (ne + 1) / 2 + i;
+                ix[static_cast<size_t>(k++)] = (ne + 1) / 2 + i;
             } else {
-                ix[k++] = -1;
+                ix[static_cast<size_t>(k++)] = -1;
             }
         }
     } else if (len == 2 && !memcmp(s, "lo", 2)) {
         for (int i = 0; i < (ne + 1) / 2; i++)
-            ix[k++] = i;
+            ix[static_cast<size_t>(k++)] = i;
     } else if ((len == 4 && !memcmp(s, "even", 4)) ||
                (len == 3 && !memcmp(s, "odd", 3))) {
         for (int i = len == 3; i < ne && k < 16; i += 2)
-            ix[k++] = i;
+            ix[static_cast<size_t>(k++)] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
             int d;
@@ -176,7 +178,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
                 cc::swizzle_range_error(c, loc, vt);
                 return cc::node_integer_new(c, 0, et, loc);
             }
-            ix[k++] = d;
+            ix[static_cast<size_t>(k++)] = d;
         }
     } else {
         int set;
@@ -198,7 +200,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
                 cc::swizzle_range_error(c, loc, vt);
                 return cc::node_integer_new(c, 0, et, loc);
             }
-            ix[k++] = d;
+            ix[static_cast<size_t>(k++)] = d;
         }
     }
     if (k == 1) { /* one lane: v[i] (an lvalue when v is one) */
@@ -634,7 +636,8 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
                                                             uint32_t loc)
 {
     cc::ast_qualified_type bt = AST_NODE(base)->ty;
-    uint32_t path[CC_MEMBER_FIND_DEPTH_MAX], ti;
+    std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
+    uint32_t ti;
     int d;
 
     if (!cc::type_is_record(c, bt)) {
@@ -662,7 +665,7 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
         cc::report_forward_note(c, bt);
         return cc::node_error_new(c, loc);
     }
-    d = cc::member_find(c, ti, name, path, 0);
+    d = cc::member_find(c, ti, name, path.data(), 0);
     if (d < 0) {
         pp::diag_span r = cc::node_range(c, base);
 
@@ -672,7 +675,7 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
         return cc::node_error_new(c, loc);
     }
     for (int i = 0; i < d; i++) {
-        const cc::field *f = &c->tags[ti].f[path[i]];
+        const cc::field *f = &c->tags[ti].f[path[static_cast<size_t>(i)]];
         uint32_t m = cc::node_new(
             c, cc::AST_NODE_MEMBER,
             cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)), loc);
@@ -682,7 +685,7 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
 
         AST_NODE(m)->a = base;
         AST_NODE(m)->b = ti;
-        AST_NODE(m)->c = path[i];
+        AST_NODE(m)->c = path[static_cast<size_t>(i)];
         AST_NODE(m)->flags = static_cast<uint8_t>(
             (AST_NODE(base)->flags & cc::AST_NODE_FLAG_LVALUE) |
             (f->bitfield ? cc::AST_NODE_FLAG_BITFIELD : 0));

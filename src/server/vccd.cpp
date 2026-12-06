@@ -51,6 +51,7 @@
  * On SIGUSR1 (and at exit) the counts are printed: own compiles, failures.
  */
 
+#include <array>
 #include "common/cmdlib.h"
 #include "vccd-internal.h"
 
@@ -127,7 +128,8 @@ int main(int argc, char **argv)
     }
 
     const char *sock = nullptr;
-    char ddir[1024], dsock[1100];
+    std::array<char, 1024> ddir;
+    std::array<char, 1100> dsock;
     sockaddr_un sa = {.sun_family = AF_UNIX};
 #ifdef __APPLE__
     struct kevent ev;
@@ -180,12 +182,13 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
 
     if (!sock) {
-        if (vccd_socket_default(ddir, sizeof(ddir), dsock, sizeof(dsock), 1)) {
+        if (vccd_socket_default(ddir.data(), sizeof(ddir), dsock.data(),
+                                sizeof(dsock), 1)) {
             fprintf(stderr, "vccd: %s is not a private directory of ours\n",
-                    ddir);
+                    ddir.data());
             return 1;
         }
-        sock = dsock;
+        sock = dsock.data();
     }
     vccd::restart_argc = argc, vccd::restart_argv = argv,
     vccd::socket_path = sock;

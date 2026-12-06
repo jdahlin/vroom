@@ -49,8 +49,9 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
     std::array<long long, 8> cell;
     std::array<bool, 8> dots = {false};
     int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0, ll;
-    char buf[2048], t[160];
-    cc::ArrayBoundsArt a = {.s = buf, .n = 0, .cap = sizeof buf};
+    std::array<char, 2048> buf;
+    std::array<char, 160> t;
+    cc::ArrayBoundsArt a = {.s = buf.data(), .n = 0, .cap = sizeof buf};
 
     if (i < 0)
         gap = i < -1, oob = nc, cell[static_cast<size_t>(nc++)] = i;
@@ -66,7 +67,7 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
     if (i >= n)
         gap = i > n, oob = nc, cell[static_cast<size_t>(nc++)] = i;
     for (auto entry : common::vspan(cell.data(), nc)) {
-        int l = snprintf(t, sizeof t, "[%lld]", entry) + 2;
+        int l = snprintf(t.data(), sizeof t, "[%lld]", entry) + 2;
 
         if (l > w) {
             w = l;
@@ -102,16 +103,16 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
             if (row == 1) {
                 int l;
                 if (dots[static_cast<size_t>(k)]) {
-                    l = snprintf(t, sizeof t, "...");
+                    l = snprintf(t.data(), sizeof t, "...");
                 } else {
-                    l = snprintf(t, sizeof t, "[%lld]",
+                    l = snprintf(t.data(), sizeof t, "[%lld]",
                                  cell[static_cast<size_t>(k)]);
                 }
 
                 if (first)
                     cc::array_bounds_art_append(&a, v);
                 cc::array_bounds_art_repeat(&a, " ", (w - l) / 2);
-                cc::array_bounds_art_append(&a, t);
+                cc::array_bounds_art_append(&a, t.data());
                 cc::array_bounds_art_repeat(&a, " ", w - l - (w - l) / 2);
                 cc::array_bounds_art_append(&a, v);
             } else {
@@ -133,10 +134,11 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
         cc::array_bounds_art_append(&a, "\n");
     }
     /* the array's extent under its cells, then the index under its cell */
-    ll = snprintf(t, sizeof t, " '%.*s': %lld x '%s', %lld bytes ", nml, nm, n,
-                  ety, n * esz);
+    ll = snprintf(t.data(), sizeof t, " '%.*s': %lld x '%s', %lld bytes ", nml,
+                  nm, n, ety, n * esz);
     if (ll >= static_cast<int>(sizeof t))
-        ll = static_cast<int>(sizeof t) - 1, t[ll - 1] = ' ';
+        ll = static_cast<int>(sizeof t) - 1,
+        t[static_cast<size_t>(ll - 1)] = ' ';
     cc::array_bounds_art_repeat(&a, " ", ab);
     if (ae - ab >= ll + 4) {
         int l = (ae - ab - ll - 2) / 2;
@@ -149,7 +151,7 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
         }
         cc::array_bounds_art_append(&a, selected_3);
         cc::array_bounds_art_repeat(&a, h, l);
-        cc::array_bounds_art_append(&a, t);
+        cc::array_bounds_art_append(&a, t.data());
         cc::array_bounds_art_repeat(&a, h, ae - ab - ll - 2 - l);
         const char *selected_4;
         if (u) {
@@ -159,26 +161,26 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
         }
         cc::array_bounds_art_append(&a, selected_4);
     } else {
-        t[ll - 1] = 0;
-        cc::array_bounds_art_append(&a, t + 1);
+        t[static_cast<size_t>(ll - 1)] = 0;
+        cc::array_bounds_art_append(&a, t.data() + 1);
     }
     cc::array_bounds_art_append(&a, "\n");
     cc::array_bounds_art_repeat(&a, " ", ob);
     if (i == n)
-        snprintf(t, sizeof t,
+        snprintf(t.data(), sizeof t,
                  "^ index %lld: bytes %lld..%lld, just past the end", i,
                  i * esz, i * esz + esz - 1);
     else if (i > n)
-        snprintf(t, sizeof t,
+        snprintf(t.data(), sizeof t,
                  "^ index %lld: bytes %lld..%lld, %lld byte%s past the end", i,
                  i * esz, i * esz + esz - 1, (i - n) * esz,
                  (i - n) * esz == 1 ? "" : "s");
     else
-        snprintf(t, sizeof t,
+        snprintf(t.data(), sizeof t,
                  "^ index %lld: bytes %lld..%lld, %lld byte%s before the start",
                  i, i * esz, i * esz + esz - 1, -i * esz,
                  -i * esz == 1 ? "" : "s");
-    cc::array_bounds_art_append(&a, t);
+    cc::array_bounds_art_append(&a, t.data());
     pp::diag_record_art_set(c->p, d, a.s, a.n);
 }
 

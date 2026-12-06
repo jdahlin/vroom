@@ -1,4 +1,5 @@
 /* vcc preprocessor: directives: conditionals, #pragma, #line, the dispatcher */
+#include <array>
 #include "pp-internal.h"
 
 namespace pp
@@ -162,7 +163,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                pp::Macro *m, void *(*mem)(void *, size_t),
                                void *mc, uint32_t *eoff)
 {
-    uint32_t params[256], np = 0, i = b + 1;
+    std::array<uint32_t, 256> params;
+    uint32_t np = 0;
+    uint32_t i = b + 1;
     uint8_t *pidx = nullptr;
     bool va = false;
 

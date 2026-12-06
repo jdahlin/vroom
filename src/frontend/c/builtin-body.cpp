@@ -277,7 +277,9 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
                                        uint32_t loc)
 {
     cc::ast_qualified_type result = cc::builtin_signature_type(c, b->sig[0]), t;
-    uint32_t value[cc::BODY_PARAMS_MAX], pre[cc::BODY_PARAMS_MAX], e;
+    std::array<uint32_t, cc::BODY_PARAMS_MAX> value;
+    std::array<uint32_t, cc::BODY_PARAMS_MAX> pre;
+    uint32_t e;
     unsigned np = cc::builtin_body_arity(k);
     const char *name = k->names;
 
@@ -382,7 +384,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
     if (!AST_NODE_IS_ERROR(e))
         e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
     for (int i = static_cast<int>(n) - 1; i >= 0; i--)
-        e = cc::lowering_sequence(c, pre[i], e);
+        e = cc::lowering_sequence(c, pre[static_cast<size_t>(i)], e);
     return e;
 }
 

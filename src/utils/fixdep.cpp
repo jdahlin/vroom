@@ -345,14 +345,15 @@ static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
 int fixdep_run(const char *cwd, const char *depfile, const char *target,
                const char *cmdline, const char *cmdfile, int errfd)
 {
-    char dabs[4096], oabs[4096];
+    std::array<char, 4096> dabs;
+    std::array<char, 4096> oabs;
     std::array<utils::Item *, FIXDEP_HASH_SIZE> configs = {nullptr};
     common::Buffer o = {.p = nullptr};
     utils::Job j = {.cwd = cwd, .output = &o, .configs = configs.data()};
 
     common::
         intern_init(); /* the token cache interns; vsh may run fixdep before any compile */
-    char *d = utils::file_read(cwd, depfile, dabs, sizeof(dabs));
+    char *d = utils::file_read(cwd, depfile, dabs.data(), sizeof(dabs));
     int fd, rc;
 
     if (!d) {
@@ -374,10 +375,10 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
         return 2;
     }
     if (cmdfile[0] != '/' && cwd)
-        snprintf(oabs, sizeof(oabs), "%s/%s", cwd, cmdfile);
+        snprintf(oabs.data(), sizeof(oabs), "%s/%s", cwd, cmdfile);
     else
-        snprintf(oabs, sizeof(oabs), "%s", cmdfile);
-    fd = open(oabs, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        snprintf(oabs.data(), sizeof(oabs), "%s", cmdfile);
+    fd = open(oabs.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     rc = fd < 0 || write(fd, o.p, o.n) != static_cast<ssize_t>(o.n);
     if (fd >= 0 && close(fd))
         rc = 1;
@@ -386,7 +387,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
         dprintf(errfd, "fixdep: not all data was written to the output\n");
         return 1;
     }
-    unlink(dabs); /* rm -f $(depfile) */
+    unlink(dabs.data()); /* rm -f $(depfile) */
     return 0;
 }
 

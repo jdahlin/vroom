@@ -1,4 +1,5 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include <array>
 #include <sys/stat.h>
 #include "pp-internal.h"
 #include "port/reserve.h"
@@ -211,7 +212,8 @@ pp::Context *pp_open(const pp::Opts *o)
         mf = pp::path_try(o, mp, ml);
     }
     if (!mf) {
-        char m[4200], fp[4200];
+        std::array<char, 4200> m;
+        std::array<char, 4200> fp;
         struct stat st;
         bool big;
 
@@ -228,9 +230,10 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_3 = "";
         }
-        snprintf(fp, sizeof(fp), "%s%s%s", selected_2, selected_3, o->main);
-        big = !stat(fp, &st) && st.st_size >= (1ll << 31);
-        int l = snprintf(m, sizeof(m),
+        snprintf(fp.data(), sizeof(fp), "%s%s%s", selected_2, selected_3,
+                 o->main);
+        big = !stat(fp.data(), &st) && st.st_size >= (1ll << 31);
+        int l = snprintf(m.data(), sizeof(m),
                          big ? "vcc: error: %s: file too large (2 GB or more)\n"
                              : "vcc: error: %s: cannot read\n",
                          o->main);
@@ -247,7 +250,7 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!write(__fd, m, static_cast<size_t>(selected_4));
+        (void)!write(__fd, m.data(), static_cast<size_t>(selected_4));
         pp::pp_close(p);
         return nullptr;
     }

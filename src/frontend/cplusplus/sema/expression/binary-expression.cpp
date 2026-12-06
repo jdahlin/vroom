@@ -184,7 +184,9 @@ bool semantic_analysis::composite_multilevel(qualified_type x, qualified_type y,
                                              qualified_type &composite)
 {
     constexpr size_t max_levels = 16;
-    Qualifiers cx[max_levels], cy[max_levels], cu[max_levels];
+    std::array<Qualifiers, max_levels> cx;
+    std::array<Qualifiers, max_levels> cy;
+    std::array<Qualifiers, max_levels> cu;
     size_t depth = 0;
     qualified_type px = x, py = y;
     for (;;) {

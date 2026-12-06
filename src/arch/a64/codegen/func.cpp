@@ -407,7 +407,8 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
     uint32_t n = e->record_count + m * add, w = n;
 
     for (uint32_t k = e->record_count; k-- > 0;) {
-        a64_record t = e->records[k], seq[20];
+        a64_record t = e->records[k];
+        std::array<a64_record, 20> seq;
         uint32_t q = 0;
 
         if (t.opcode != A64_OP_TAIL || t.condition < 2) {
@@ -488,7 +489,7 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
             seq[q++] = VCC_LITERAL(a64_record, .opcode = A64_OP_NOP,
                                    .condition = A64_NOP_CFI_RESTORE);
         w -= q;
-        memcpy(&e->records[w], seq, q * sizeof(a64_record));
+        memcpy(&e->records[w], seq.data(), q * sizeof(a64_record));
     }
     /* (w > 0: the room not used, at the front) */
     memmove(e->records, e->records + w,
@@ -501,7 +502,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     cc::Context *c = e->compile_context;
     common::tbuf *b = &e->out;
     size_t start = b->n;
-    int cs[24], ncs = 0;
+    std::array<int, 24> cs;
+    int ncs = 0;
     int32_t csave;
     int64_t locals, outs, total;
     const attrs *a = codegen_symbol_attributes(c, s);
@@ -581,13 +583,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     for (int r = 19; r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
-            cs[ncs++] = r;
+            cs[static_cast<size_t>(ncs++)] = r;
     if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
         if (!a64_frame_shape.is_stack_pointer_leaf)
             codegen_fatal_report(e, c->syms[s].loc,
                                  "internal: an asm clobbers fp in a function "
                                  "with a frame record");
-        cs[ncs++] = 29;
+        cs[static_cast<size_t>(ncs++)] = 29;
     }
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
@@ -596,7 +598,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     a64_frame_shape.vector_save_bytes = 0;
     if (preserve != AST_PRESERVE_NOTHING) {
         for (int r = 9; r <= 15; r++)
-            cs[ncs++] = r;
+            cs[static_cast<size_t>(ncs++)] = r;
         leaf = false;
         a64_frame_shape.is_stack_pointer_leaf = false;
     }
@@ -653,7 +655,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         for (auto &entry : e->records_range())
             if (entry.opcode == A64_OP_TAIL)
                 entry.shift = 0;
-    a64_tail_expand(e, cs, ncs, csave, leaf,
+    a64_tail_expand(e, cs.data(), ncs, csave, leaf,
                     e->unit->options->cfi && !CODEGEN_IS_DARWIN(c));
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_TAIL_EXPAND);
     if (kpro != UINT32_MAX)
@@ -704,7 +706,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     a64_test_branch_relax(e);
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_TEST_BRANCH_RELAX);
     if (codegen_context_is_direct(e)) {
-        a64_function_items_finish(e, s, align, cs, ncs, csave, total,
+        a64_function_items_finish(e, s, align, cs.data(), ncs, csave, total,
                                   (a->constructor != 0) |
                                       (a->destructor != 0) << 1 | bp << 2 |
                                       leaf << 3,
@@ -802,12 +804,14 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             }
             for (int j = 0; j + 1 < ncs; j += 2)
                 common::vtext_format_append(
-                    b, "\tstp\tx%d, x%d, [%s, #%d]\n", cs[j], cs[j + 1],
+                    b, "\tstp\tx%d, x%d, [%s, #%d]\n",
+                    cs[static_cast<size_t>(j)], cs[static_cast<size_t>(j + 1)],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, j)));
             if (ncs & 1)
                 common::vtext_format_append(
-                    b, "\tstr\tx%d, [%s, #%d]\n", cs[ncs - 1],
+                    b, "\tstr\tx%d, [%s, #%d]\n",
+                    cs[static_cast<size_t>(ncs - 1)],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
             for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++) {
@@ -823,7 +827,8 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             if (cfi)
                 for (int j = 0; j < ncs; j++)
                     common::vtext_format_append(
-                        b, "\t.cfi_offset w%d, %d\n", cs[j],
+                        b, "\t.cfi_offset w%d, %d\n",
+                        cs[static_cast<size_t>(j)],
                         -csave + a64_frame_shape.vector_save_bytes + 8 * j -
                             (a64_frame_shape.is_stack_pointer_leaf ? 0 : 16));
             if (bp)
@@ -876,7 +881,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             } else if (i->condition == A64_NOP_CFI_RESTORE) {
                 common::vtext_string_append(b, "\t.cfi_restore_state\n");
             } else {
-                for (auto entry : common::vspan(cs, ncs))
+                for (auto entry : common::vspan(cs.data(), ncs))
                     common::vtext_format_append(b, "\t.cfi_restore w%d\n",
                                                 entry);
                 if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
@@ -898,12 +903,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                                     32 * p - static_cast<int>(csave));
     for (int k = 0; k + 1 < ncs; k += 2)
         common::vtext_format_append(
-            b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[k], cs[k + 1],
+            b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[static_cast<size_t>(k)],
+            cs[static_cast<size_t>(k + 1)],
             a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
             static_cast<int>(a64_frame_save_offset(csave, k)));
     if (ncs & 1)
         common::vtext_format_append(
-            b, "\tldr\tx%d, [%s, #%d]\n", cs[ncs - 1],
+            b, "\tldr\tx%d, [%s, #%d]\n", cs[static_cast<size_t>(ncs - 1)],
             a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
             static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
     uint32_t tail = a64_tail_ref(e);
@@ -925,7 +931,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                    : "\tmov\tsp, x29\n\tldp\tx29, x30, [sp], #16\n");
     if (tail) {
         if (cfi) {
-            for (auto entry : common::vspan(cs, ncs))
+            for (auto entry : common::vspan(cs.data(), ncs))
                 common::vtext_format_append(b, "\t.cfi_restore w%d\n", entry);
             if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                 common::vtext_string_append(

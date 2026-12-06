@@ -181,11 +181,12 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
     if (AST_NODE(named)->op == cc::AST_NODE_VARIABLE)
         target = AST_NODE(named)->a;
 
-    char note[640], name[256];
+    std::array<char, 640> note;
+    std::array<char, 256> name;
 
-    snprintf(name, sizeof name, "function");
+    snprintf(name.data(), sizeof name, "function");
     if (target)
-        snprintf(name, sizeof name, "function '%.*s'",
+        snprintf(name.data(), sizeof name, "function '%.*s'",
                  CC_IDENTIFIER(c->syms[target].name));
     if (target && c->syms[target].kind == cc::AST_SYMBOL_BUILTIN) {
         cc::report_error(
@@ -198,20 +199,21 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
         cc::report_error(c, loc,
                          "cannot perform a tail call to %s because it uses an "
                          "incompatible calling convention",
-                         name);
+                         name.data());
         cc::report_note(c, attribute_loc,
                         "tail call required by 'musttail' attribute here");
         return;
     }
-    if (cc::musttail_signature_differs(c, caller, callee, note, sizeof note)) {
+    if (cc::musttail_signature_differs(c, caller, callee, note.data(),
+                                       sizeof note)) {
         cc::report_error(c, loc,
                          "cannot perform a tail call to %s because its "
                          "signature is incompatible with the calling function",
-                         name);
+                         name.data());
         if (target)
-            cc::report_note(c, c->syms[target].loc, "%s", note);
+            cc::report_note(c, c->syms[target].loc, "%s", note.data());
         else
-            cc::report_note(c, loc, "%s", note);
+            cc::report_note(c, loc, "%s", note.data());
         cc::report_note(c, attribute_loc,
                         "tail call required by 'musttail' attribute here");
         return;

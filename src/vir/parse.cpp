@@ -759,7 +759,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         return VIR_GROUP_WORD0(vir::VIR_GROUP_MEM, 0, 0, 0, 0, 0, 0);
     }
     {
-        uint32_t cl[8] = {0, 0, 0, 0, 0, 0, 0, 0}, n = 0;
+        std::array<uint32_t, 8> cl = {0, 0, 0, 0, 0, 0, 0, 0};
+        uint32_t n = 0;
 
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);
@@ -1670,14 +1671,16 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         break;
     }
     case vir::VIR_FORM_VAARG: {
-        uint32_t w0, w1, g[2];
+        uint32_t w0;
+        uint32_t w1;
+        std::array<uint32_t, 2> g;
 
         in.a = vir::parse_field_value(p, 0);
         vir::parse_punctuation_expect(p, ',');
         w0 = vir::parse_group(p, &w1);
         g[0] = w0;
         g[1] = w1;
-        in.b = vir::extra_add(&p->function, g, 2);
+        in.b = vir::extra_add(&p->function, g.data(), 2);
         break;
     }
     case vir::VIR_FORM_CALL:

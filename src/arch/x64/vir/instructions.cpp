@@ -998,19 +998,20 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (vir::type_is_vector(i->type) &&
             !vir::type_is_vector(L->function->insns[i->a].type)) {
             /* a broadcast of a general register, through an xmm one */
-            char text[96], r = 'y';
+            std::array<char, 96> text;
+            char r = 'y';
             int through = x64_vector_index(d);
 
             if (i->type == vir::Type::I64x8)
                 r = 'z';
             if (X64_REGISTER_IS_HIGH_VECTOR(d))
                 through = 14;
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tvmovd\t%%%s, %%xmm%d\n\tv%s\t%%xmm%d, %%%cmm%d\n",
                      x64_register_names_32[a], through,
                      x64_x86_code_mnemonic(i->c), through, r,
                      x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (!vir::type_is_vector(i->type) &&
@@ -1614,7 +1615,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (L->bmi2) {
             const char *name = "shlx";
             const char *const *names = x64_register_names_32;
-            char suffix = 'l', text[96];
+            char suffix = 'l';
+            std::array<char, 96> text;
 
             if (i->op == vir::Op::Lshr)
                 name = "shrx";
@@ -1624,9 +1626,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 names = x64_register_names_64;
                 suffix = 'q';
             }
-            snprintf(text, sizeof text, "\t%s%c\t%%%s, %%%s, %%%s\n", name,
-                     suffix, names[c], names[a], names[d]);
-            x64_vir_text_append(L, text);
+            snprintf(text.data(), sizeof text, "\t%s%c\t%%%s, %%%s, %%%s\n",
+                     name, suffix, names[c], names[a], names[d]);
+            x64_vir_text_append(L, text.data());
             return;
         }
         /* The result may be rcx: moving the first operand there would destroy cl.

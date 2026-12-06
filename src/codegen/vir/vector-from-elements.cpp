@@ -127,7 +127,8 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
 {
     codegen_context *e = W->context;
     virbuild_context *V = e->vir_builder;
-    uint32_t word[4], built = 0;
+    std::array<uint32_t, 4> word;
+    uint32_t built = 0;
 
     if (vir::type_size(ty) != 32 || E->covered != 0xffffffffu)
         return 0;
