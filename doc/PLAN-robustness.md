@@ -254,20 +254,20 @@ ones), R10 with the fix of defect 1, R3, R5, R8, R9, R4, R7, R11.
 
 ## Status
 
-R0 done (2026-12-06, x86-64 Linux host, release build of main at aeb50bd96):
+R0 partial: the ASan mutant run and the generated depth and width extremes are still open (2026-12-06, x86-64 Linux host, release build of main at aeb50bd96):
 
 - Mutants (`mutprobe`, token-level mutations of `src/test/cxx/run`, `vcc`
   and gcc-torture tests, each through `-fsyntax-only`, `-O0`, `-O2`, `-O3`,
   seed 21): 1000 C++ and 1000 C, 0 crashes, hangs or internal errors (97 C
   and 144 C++ mutants were accepted, so code generation ran).  The earlier
-  review probe found 3 sites in C with other seeds, so the rate is below 1
-  in 1000; the ASan run is still open (needs the ASan build).
+  review probe found 3 crash sites in C with other seeds (its mutant count
+  was not recorded); the ASan run is still open (needs the ASan build).
 - Cost of the front end's checks: `bench/cxx-fe-bench.py` baseline 11398.9 M
   user instructions over 2504 programs (the number R1 compares against).
 - Allocator: `bench/vir-alloc.py time` 55-125 ns per instruction (budget 200,
   target 60); the checker is not in that figure.
-- Verifier and checker: `bench/vcc-ctests.py --suite vcc -O1 -fvir-verify
-  -fvir-check` 29.4 s against 9.1 s wall without (cold cache for the first),
+- Verifier and checker: `bench/vcc-ctests.py --suite vcc -O1 --vflags
+  '-fvir-verify -fvir-check'` 29.4 s against 9.1 s wall without (cold cache for the first),
   498/498 pass at -O1 and -O2: the verifier rejects no function of that
   suite at either level.
 - Extremes of depth and width: not measured here (R3 owns the generators).
