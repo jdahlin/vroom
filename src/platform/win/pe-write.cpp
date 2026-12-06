@@ -30,7 +30,7 @@ static size_t pe_strtab_size;
 static uint64_t pe_symtab_offset;
 static uint32_t pe_section_string_count;
 
-static void pe_write_reset(void)
+static void pe_write_reset()
 {
     free(pe_out_symbols);
     pe_out_symbols = nullptr;
@@ -47,7 +47,7 @@ static void pe_write_reset(void)
 
 static int32_t pe_strtab_add(const char *s, size_t n)
 {
-    pe_string x = {s, static_cast<uint32_t>(n), 0};
+    pe_string x = {.s = s, .n = static_cast<uint32_t>(n), .offset = 0};
     PE_PUSH(pe_strings, pe_string_count, pe_string_capacity, x);
     return static_cast<int32_t>(pe_string_count) - 1;
 }
@@ -57,8 +57,8 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
 {
     if (from >= to)
         return size;
-    common::StringRef *v =
-        static_cast<common::StringRef *>(malloc((to - from) * sizeof *v));
+    auto *v = static_cast<common::StringRef *>(
+        malloc((to - from) * sizeof(common::StringRef)));
     if (!v)
         pe_oom();
     for (uint32_t i = from; i < to; i++)
@@ -72,7 +72,7 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
     return size;
 }
 
-static void pe_strtab_finalize(void)
+static void pe_strtab_finalize()
 {
     if (!pe_string_count)
         return;
@@ -187,7 +187,7 @@ static void pe_symbol_emit(ld::pe_symbol *d)
     PE_PUSH(pe_out_symbols, pe_out_symbol_count, pe_out_symbol_capacity, o);
 }
 
-static void pe_symbol_table(void)
+static void pe_symbol_table()
 {
     for (uint32_t i = 0; i < pe_output_count; i++) {
         ld::pe_output *o = pe_outputs[i];
@@ -412,7 +412,7 @@ static void pe_chunk_write(ld::pe_chunk *c, uint8_t *buf, uint8_t *image)
     case ld::PE_CHUNK_PSEUDO_RELOC_TABLE: {
         if (!c->aux_count)
             break;
-        pe_pseudo_reloc *rels = static_cast<pe_pseudo_reloc *>(c->aux);
+        auto *rels = static_cast<pe_pseudo_reloc *>(c->aux);
         pe_wr32(buf, 0);
         pe_wr32(buf + 4, 0);
         pe_wr32(buf + 8, 1);
@@ -444,7 +444,7 @@ static void pe_chunk_write(ld::pe_chunk *c, uint8_t *buf, uint8_t *image)
         pe_wr64(buf, pe_symbol_rva(c->sym) + cfg.image_base);
         break;
     case ld::PE_CHUNK_EXPORT_DIRECTORY: {
-        ld::pe_chunk *dll = static_cast<ld::pe_chunk *>(c->aux);
+        auto *dll = static_cast<ld::pe_chunk *>(c->aux);
         memset(buf, 0, PE_EXPORT_DIRECTORY_SIZE);
         pe_wr32(buf + 12, dll->rva);
         pe_wr32(buf + 16, pe_export_base);
@@ -467,7 +467,7 @@ static void pe_chunk_write(ld::pe_chunk *c, uint8_t *buf, uint8_t *image)
         }
         break;
     case ld::PE_CHUNK_EXPORT_NAME_POINTERS: {
-        ld::pe_chunk **strs = static_cast<ld::pe_chunk **>(c->aux);
+        auto **strs = static_cast<ld::pe_chunk **>(c->aux);
         for (uint32_t i = 0; i < c->aux_count; i++)
             pe_wr32(buf + 4 * i, strs[i]->rva);
         break;
@@ -495,7 +495,7 @@ static const uint8_t pe_dos_program[] = {
     0x6d, 0x6f, 0x64, 0x65, 0x2e, 0x24, 0x00, 0x00,
 };
 
-static uint32_t pe_size_of_initialized_data(void)
+static uint32_t pe_size_of_initialized_data()
 {
     uint32_t r = 0;
     for (uint32_t i = 0; i < pe_output_count; i++)
@@ -669,7 +669,7 @@ static uint8_t *pe_chunk_buffer(uint8_t *img, ld::pe_chunk *c)
     return img + c->os->file_offset + (c->rva - c->os->rva);
 }
 
-static void pe_map_write(void)
+static void pe_map_write()
 {
     FILE *m = nullptr;
     int fd = openat(pe_dirfd, cfg.map_file,
@@ -698,7 +698,7 @@ static void pe_map_write(void)
     fclose(m);
 }
 
-static bool pe_write_run(void)
+static bool pe_write_run()
 {
     pe_symbol_table();
     if (pe_file_size > UINT32_MAX) {
@@ -713,7 +713,7 @@ static bool pe_write_run(void)
     } else {
         __size = 1;
     }
-    uint8_t *img = static_cast<uint8_t *>(calloc(1, __size));
+    auto *img = static_cast<uint8_t *>(calloc(1, __size));
     if (!img)
         pe_oom();
     /* sections: code gaps are int3 */

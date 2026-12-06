@@ -126,7 +126,7 @@ static bool pe_should_export(ld::pe_symbol *s)
     return true;
 }
 
-static void pe_auto_export(void)
+static void pe_auto_export()
 {
     if (cfg.exclude_all)
         return;
@@ -150,14 +150,14 @@ static void pe_auto_export(void)
 
 static int pe_export_cmp(const void *a, const void *b)
 {
-    const ld::pe_export *x = static_cast<const ld::pe_export *>(a),
-                        *y = static_cast<const ld::pe_export *>(b);
+    const auto *x = static_cast<const ld::pe_export *>(a),
+               *y = static_cast<const ld::pe_export *>(b);
     int c = strcmp(x->name, y->name);
     return c;
 }
 
 /* lld fixupExports + assignExportOrdinals */
-static void pe_exports_fixup(void)
+static void pe_exports_fixup()
 {
     /* unique ordinals */
     for (uint32_t i = 0; i < cfg.nexports; i++)
@@ -249,7 +249,7 @@ struct pe_mini_symbol {
 static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
                            pe_mini_symbol *syms, uint32_t nsym)
 {
-    pe_bytes strtab = {nullptr};
+    pe_bytes strtab = {.p = nullptr};
     pe_bytes_u32(&strtab, 0);
     uint32_t off = COFF_FILE_HEADER_SIZE + nsec * COFF_SECTION_HEADER_SIZE;
     uint32_t data_off[8], rel_off[8];
@@ -394,37 +394,56 @@ static bool pe_implib_write(const char *path)
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
         size_t dn = strlen(dll) + 1;
-        uint8_t *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
+        auto *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
         memcpy(name, dll, dn);
         static const uint8_t dir[20] = {0};
         pe_mini_section secs[2] = {
-            {".idata$2",
-             IMAGE_SCN_ALIGN_4BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
-                 IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
-             dir,
-             20,
-             {{12, 2, IMAGE_REL_AMD64_ADDR32NB},
-              {0, 3, IMAGE_REL_AMD64_ADDR32NB},
-              {16, 4, IMAGE_REL_AMD64_ADDR32NB}},
-             3},
-            {".idata$6",
-             IMAGE_SCN_ALIGN_2BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
-                 IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
-             name,
-             static_cast<uint32_t>(dn + (dn & 1)),
-             {{0}},
-             0},
+            {.name = ".idata$2",
+             .chars = IMAGE_SCN_ALIGN_4BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
+                      IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
+             .data = dir,
+             .size = 20,
+             .rel = {{.off = 12, .sym = 2, .type = IMAGE_REL_AMD64_ADDR32NB},
+                     {.off = 0, .sym = 3, .type = IMAGE_REL_AMD64_ADDR32NB},
+                     {.off = 16, .sym = 4, .type = IMAGE_REL_AMD64_ADDR32NB}},
+             .nrel = 3},
+            {.name = ".idata$6",
+             .chars = IMAGE_SCN_ALIGN_2BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
+                      IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
+             .data = name,
+             .size = static_cast<uint32_t>(dn + (dn & 1)),
+             .rel = {{.off = 0}},
+             .nrel = 0},
         };
         pe_mini_symbol syms[7] = {
-            {pe_format("__IMPORT_DESCRIPTOR_%s", base), 0, 1,
-             IMAGE_SYM_CLASS_EXTERNAL},
-            {".idata$2", 0, 1, IMAGE_SYM_CLASS_SECTION},
-            {".idata$6", 0, 2, IMAGE_SYM_CLASS_STATIC},
-            {".idata$4", 0, 0, IMAGE_SYM_CLASS_SECTION},
-            {".idata$5", 0, 0, IMAGE_SYM_CLASS_SECTION},
-            {"__NULL_IMPORT_DESCRIPTOR", 0, 0, IMAGE_SYM_CLASS_EXTERNAL},
-            {pe_format("\x7f%s_NULL_THUNK_DATA", base), 0, 0,
-             IMAGE_SYM_CLASS_EXTERNAL},
+            {.name = pe_format("__IMPORT_DESCRIPTOR_%s", base),
+             .value = 0,
+             .sec = 1,
+             .sclass = IMAGE_SYM_CLASS_EXTERNAL},
+            {.name = ".idata$2",
+             .value = 0,
+             .sec = 1,
+             .sclass = IMAGE_SYM_CLASS_SECTION},
+            {.name = ".idata$6",
+             .value = 0,
+             .sec = 2,
+             .sclass = IMAGE_SYM_CLASS_STATIC},
+            {.name = ".idata$4",
+             .value = 0,
+             .sec = 0,
+             .sclass = IMAGE_SYM_CLASS_SECTION},
+            {.name = ".idata$5",
+             .value = 0,
+             .sec = 0,
+             .sclass = IMAGE_SYM_CLASS_SECTION},
+            {.name = "__NULL_IMPORT_DESCRIPTOR",
+             .value = 0,
+             .sec = 0,
+             .sclass = IMAGE_SYM_CLASS_EXTERNAL},
+            {.name = pe_format("\x7f%s_NULL_THUNK_DATA", base),
+             .value = 0,
+             .sec = 0,
+             .sclass = IMAGE_SYM_CLASS_EXTERNAL},
         };
         pe_mini_object(&mem.body, secs, 2, syms, 7);
         mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
@@ -438,15 +457,17 @@ static bool pe_implib_write(const char *path)
         mem.name = dll;
         static const uint8_t z[20] = {0};
         pe_mini_section secs[1] = {
-            {".idata$3",
-             IMAGE_SCN_ALIGN_4BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
-                 IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
-             z,
-             20,
-             {{0}},
-             0}};
-        pe_mini_symbol syms[1] = {
-            {"__NULL_IMPORT_DESCRIPTOR", 0, 1, IMAGE_SYM_CLASS_EXTERNAL}};
+            {.name = ".idata$3",
+             .chars = IMAGE_SCN_ALIGN_4BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
+                      IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
+             .data = z,
+             .size = 20,
+             .rel = {{.off = 0}},
+             .nrel = 0}};
+        pe_mini_symbol syms[1] = {{.name = "__NULL_IMPORT_DESCRIPTOR",
+                                   .value = 0,
+                                   .sec = 1,
+                                   .sclass = IMAGE_SYM_CLASS_EXTERNAL}};
         pe_mini_object(&mem.body, secs, 1, syms, 1);
         mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
         mem.syms[0] = "__NULL_IMPORT_DESCRIPTOR";
@@ -459,23 +480,26 @@ static bool pe_implib_write(const char *path)
         mem.name = dll;
         static const uint8_t z[8] = {0};
         pe_mini_section secs[2] = {
-            {".idata$5",
-             IMAGE_SCN_ALIGN_8BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
-                 IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
-             z,
-             8,
-             {{0}},
-             0},
-            {".idata$4",
-             IMAGE_SCN_ALIGN_8BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
-                 IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
-             z,
-             8,
-             {{0}},
-             0},
+            {.name = ".idata$5",
+             .chars = IMAGE_SCN_ALIGN_8BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
+                      IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
+             .data = z,
+             .size = 8,
+             .rel = {{.off = 0}},
+             .nrel = 0},
+            {.name = ".idata$4",
+             .chars = IMAGE_SCN_ALIGN_8BYTES | IMAGE_SCN_CNT_INITIALIZED_DATA |
+                      IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE,
+             .data = z,
+             .size = 8,
+             .rel = {{.off = 0}},
+             .nrel = 0},
         };
-        pe_mini_symbol syms[1] = {{pe_format("\x7f%s_NULL_THUNK_DATA", base), 0,
-                                   1, IMAGE_SYM_CLASS_EXTERNAL}};
+        pe_mini_symbol syms[1] = {
+            {.name = pe_format("\x7f%s_NULL_THUNK_DATA", base),
+             .value = 0,
+             .sec = 1,
+             .sclass = IMAGE_SYM_CLASS_EXTERNAL}};
         pe_mini_object(&mem.body, secs, 2, syms, 1);
         mem.syms = static_cast<const char **>(pe_alloc(sizeof(char *)));
         mem.syms[0] = syms[0].name;
@@ -531,7 +555,7 @@ static bool pe_implib_write(const char *path)
     } else {
         __nmemb = 1;
     }
-    pe_ar_sym *as = static_cast<pe_ar_sym *>(calloc(__nmemb, sizeof *as));
+    auto *as = static_cast<pe_ar_sym *>(calloc(__nmemb, sizeof(pe_ar_sym)));
     if (!as)
         pe_oom();
     uint32_t k = 0;
@@ -542,7 +566,7 @@ static bool pe_implib_write(const char *path)
             as[k++].member = i;
             names_size += strlen(m[i].syms[j]) + 1;
         }
-    pe_bytes longnames = {nullptr};
+    pe_bytes longnames = {.p = nullptr};
     const char **hdrname =
         static_cast<const char **>(pe_alloc(nm * sizeof *hdrname));
     if (strlen(dll) + 1 > 15) {
@@ -563,13 +587,12 @@ static bool pe_implib_write(const char *path)
                  (second_size & 1);
     if (longnames.n)
         off += 60 + longnames.n + (longnames.n & 1);
-    uint32_t *member_off =
-        static_cast<uint32_t *>(pe_alloc(nm * sizeof *member_off));
+    auto *member_off = static_cast<uint32_t *>(pe_alloc(nm * sizeof(uint32_t)));
     for (uint32_t i = 0; i < nm; i++) {
         member_off[i] = static_cast<uint32_t>(off);
         off += 60 + m[i].body.n + (m[i].body.n & 1);
     }
-    pe_bytes out = {nullptr};
+    pe_bytes out = {.p = nullptr};
     pe_bytes_put(&out, "!<arch>\n", 8);
     pe_ar_header(&out, "/", first_size);
     pe_be32_put(&out, nsym);

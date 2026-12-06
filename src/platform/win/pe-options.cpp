@@ -192,7 +192,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
 
 static void pe_input_add(const char *path, bool whole)
 {
-    pe_input_arg a = {path, whole};
+    pe_input_arg a = {.path = path, .whole_archive = whole};
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
@@ -428,23 +428,25 @@ static bool pe_subsystem_parse(const char *s)
         const char *name;
         uint16_t v;
     } tab[] = {
-        {"windows", IMAGE_SUBSYSTEM_WINDOWS_GUI},
-        {"console", IMAGE_SUBSYSTEM_WINDOWS_CUI},
-        {"native", IMAGE_SUBSYSTEM_NATIVE},
-        {"posix", IMAGE_SUBSYSTEM_POSIX_CUI},
-        {"wince", IMAGE_SUBSYSTEM_WINDOWS_CE_GUI},
-        {"efi_application", IMAGE_SUBSYSTEM_EFI_APPLICATION},
-        {"efi_boot_service_driver", IMAGE_SUBSYSTEM_EFI_BOOT_SERVICE_DRIVER},
-        {"efi_rom", IMAGE_SUBSYSTEM_EFI_ROM},
-        {"efi_runtime_driver", IMAGE_SUBSYSTEM_EFI_RUNTIME_DRIVER},
-        {"boot_application", IMAGE_SUBSYSTEM_WINDOWS_BOOT_APPLICATION},
-        {"xbox", IMAGE_SUBSYSTEM_XBOX},
+        {.name = "windows", .v = IMAGE_SUBSYSTEM_WINDOWS_GUI},
+        {.name = "console", .v = IMAGE_SUBSYSTEM_WINDOWS_CUI},
+        {.name = "native", .v = IMAGE_SUBSYSTEM_NATIVE},
+        {.name = "posix", .v = IMAGE_SUBSYSTEM_POSIX_CUI},
+        {.name = "wince", .v = IMAGE_SUBSYSTEM_WINDOWS_CE_GUI},
+        {.name = "efi_application", .v = IMAGE_SUBSYSTEM_EFI_APPLICATION},
+        {.name = "efi_boot_service_driver",
+         .v = IMAGE_SUBSYSTEM_EFI_BOOT_SERVICE_DRIVER},
+        {.name = "efi_rom", .v = IMAGE_SUBSYSTEM_EFI_ROM},
+        {.name = "efi_runtime_driver", .v = IMAGE_SUBSYSTEM_EFI_RUNTIME_DRIVER},
+        {.name = "boot_application",
+         .v = IMAGE_SUBSYSTEM_WINDOWS_BOOT_APPLICATION},
+        {.name = "xbox", .v = IMAGE_SUBSYSTEM_XBOX},
     };
     for (char *c = n; *c; c++)
         *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
-    for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
-        if (!strcmp(n, tab[i].name)) {
-            cfg.subsystem = tab[i].v;
+    for (auto i : tab)
+        if (!strcmp(n, i.name)) {
+            cfg.subsystem = i.v;
             if (colon) {
                 pe_parse_version("--subsystem", colon + 1, &cfg.major_subsystem,
                                  &cfg.minor_subsystem);
@@ -471,44 +473,61 @@ static const struct {
     bool *field;
     bool value;
 } pe_bool_options[] = {
-    {"gc-sections", &cfg.gc, true},
-    {"no-gc-sections", &cfg.gc, false},
-    {"verbose", &cfg.verbose, true},
-    {"dynamicbase", &cfg.dynamic_base, true},
-    {"disable-dynamicbase", &cfg.dynamic_base, false},
-    {"no-dynamicbase", &cfg.dynamic_base, false},
-    {"high-entropy-va", &cfg.high_entropy_va, true},
-    {"disable-high-entropy-va", &cfg.high_entropy_va, false},
-    {"disable-nxcompat", &cfg.nx_compat, false},
-    {"tsaware", &cfg.ts_aware, true},
-    {"disable-tsaware", &cfg.ts_aware, false},
-    {"large-address-aware", &cfg.large_address_aware, true},
-    {"appcontainer", &cfg.appcontainer, true},
-    {"disable-appcontainer", &cfg.appcontainer, false},
-    {"disable-reloc-section", &cfg.relocatable, false},
-    {"enable-reloc-section", &cfg.relocatable, true},
-    {"insert-timestamp", &cfg.insert_timestamp, true},
-    {"no-insert-timestamp", &cfg.insert_timestamp, false},
-    {"enable-auto-import", &cfg.auto_import, true},
-    {"disable-auto-import", &cfg.auto_import, false},
-    {"enable-runtime-pseudo-reloc", &cfg.pseudo_relocs, true},
-    {"disable-runtime-pseudo-reloc", &cfg.pseudo_relocs, false},
-    {"exclude-all-symbols", &cfg.exclude_all, true},
-    {"allow-multiple-definition", &cfg.allow_multiple, true},
-    {"no-allow-multiple-definition", &cfg.allow_multiple, false},
-    {"kill-at", &cfg.kill_at, true},
-    {"demangle", &cfg.demangle, true},
-    {"no-demangle", &cfg.demangle, false},
-    {"fatal-warnings", &cfg.fatal_warnings, true},
-    {"no-fatal-warnings", &cfg.fatal_warnings, false},
+    {.name = "gc-sections", .field = &cfg.gc, .value = true},
+    {.name = "no-gc-sections", .field = &cfg.gc, .value = false},
+    {.name = "verbose", .field = &cfg.verbose, .value = true},
+    {.name = "dynamicbase", .field = &cfg.dynamic_base, .value = true},
+    {.name = "disable-dynamicbase", .field = &cfg.dynamic_base, .value = false},
+    {.name = "no-dynamicbase", .field = &cfg.dynamic_base, .value = false},
+    {.name = "high-entropy-va", .field = &cfg.high_entropy_va, .value = true},
+    {.name = "disable-high-entropy-va",
+     .field = &cfg.high_entropy_va,
+     .value = false},
+    {.name = "disable-nxcompat", .field = &cfg.nx_compat, .value = false},
+    {.name = "tsaware", .field = &cfg.ts_aware, .value = true},
+    {.name = "disable-tsaware", .field = &cfg.ts_aware, .value = false},
+    {.name = "large-address-aware",
+     .field = &cfg.large_address_aware,
+     .value = true},
+    {.name = "appcontainer", .field = &cfg.appcontainer, .value = true},
+    {.name = "disable-appcontainer",
+     .field = &cfg.appcontainer,
+     .value = false},
+    {.name = "disable-reloc-section",
+     .field = &cfg.relocatable,
+     .value = false},
+    {.name = "enable-reloc-section", .field = &cfg.relocatable, .value = true},
+    {.name = "insert-timestamp", .field = &cfg.insert_timestamp, .value = true},
+    {.name = "no-insert-timestamp",
+     .field = &cfg.insert_timestamp,
+     .value = false},
+    {.name = "enable-auto-import", .field = &cfg.auto_import, .value = true},
+    {.name = "disable-auto-import", .field = &cfg.auto_import, .value = false},
+    {.name = "enable-runtime-pseudo-reloc",
+     .field = &cfg.pseudo_relocs,
+     .value = true},
+    {.name = "disable-runtime-pseudo-reloc",
+     .field = &cfg.pseudo_relocs,
+     .value = false},
+    {.name = "exclude-all-symbols", .field = &cfg.exclude_all, .value = true},
+    {.name = "allow-multiple-definition",
+     .field = &cfg.allow_multiple,
+     .value = true},
+    {.name = "no-allow-multiple-definition",
+     .field = &cfg.allow_multiple,
+     .value = false},
+    {.name = "kill-at", .field = &cfg.kill_at, .value = true},
+    {.name = "demangle", .field = &cfg.demangle, .value = true},
+    {.name = "no-demangle", .field = &cfg.demangle, .value = false},
+    {.name = "fatal-warnings", .field = &cfg.fatal_warnings, .value = true},
+    {.name = "no-fatal-warnings", .field = &cfg.fatal_warnings, .value = false},
 };
 
 static bool pe_bool_option(const char *a)
 {
-    for (size_t k = 0; k < sizeof pe_bool_options / sizeof *pe_bool_options;
-         k++)
-        if (pe_flag(a, pe_bool_options[k].name)) {
-            *pe_bool_options[k].field = pe_bool_options[k].value;
+    for (const auto &pe_bool_option : pe_bool_options)
+        if (pe_flag(a, pe_bool_option.name)) {
+            *pe_bool_option.field = pe_bool_option.value;
             return true;
         }
     return false;

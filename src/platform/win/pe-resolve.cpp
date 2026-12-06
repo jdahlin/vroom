@@ -31,7 +31,7 @@ static ld::pe_chunk **pe_local_import_chunks;
 static uint32_t pe_local_import_count, pe_local_import_capacity;
 static ld::pe_symbol *pe_entry_sym;
 
-static void pe_resolve_reset(void)
+static void pe_resolve_reset()
 {
     free(pe_tasks);
     pe_tasks = nullptr;
@@ -52,7 +52,11 @@ static void pe_queue_member(ld::pe_archive *a, uint32_t offset, const char *why)
 {
     if (!pe_archive_seen_insert(a, offset))
         return;
-    pe_task t = {nullptr, false, a, offset, why};
+    pe_task t = {.path = nullptr,
+                 .whole = false,
+                 .archive = a,
+                 .offset = offset,
+                 .why = why};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
@@ -279,7 +283,7 @@ static bool pe_is_short_import(const uint8_t *d, size_t n)
 static void pe_buffer_add(const char *path, const char *parent,
                           const uint8_t *d, size_t n)
 {
-    ld::pe_file *f = static_cast<ld::pe_file *>(pe_alloc(sizeof *f));
+    auto *f = static_cast<ld::pe_file *>(pe_alloc(sizeof(ld::pe_file)));
     f->path = path;
     f->parent = parent;
     f->data = d;
@@ -324,7 +328,11 @@ static void pe_buffer_add(const char *path, const char *parent,
 
 static void pe_queue_path(const char *path, bool whole)
 {
-    pe_task t = {path, whole, nullptr, 0, nullptr};
+    pe_task t = {.path = path,
+                 .whole = whole,
+                 .archive = nullptr,
+                 .offset = 0,
+                 .why = nullptr};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
@@ -379,7 +387,7 @@ static void pe_task_run(pe_task *t)
 }
 
 /* LinkerDriver::run: true if anything was read */
-static bool pe_run(void)
+static bool pe_run()
 {
     bool did = pe_task_next < pe_task_count;
     while (pe_task_next < pe_task_count && pe_error_count == 0) {
@@ -561,7 +569,7 @@ static void pe_report_undefined(ld::pe_symbol **undefs, uint32_t nundef)
     free(order);
 }
 
-static void pe_resolve_remaining(void)
+static void pe_resolve_remaining()
 {
     ld::pe_symbol **undefs = nullptr;
     uint32_t nundef = 0, cap = 0;
@@ -621,7 +629,7 @@ static bool pe_is_crtend(const char *path)
 }
 
 /* MinGW's auto-import: load __imp_X members for still undefined X (SymbolTable::loadMinGWSymbols) */
-static void pe_load_mingw_symbols(void)
+static void pe_load_mingw_symbols()
 {
     uint32_t n = pe_global_count;
     for (uint32_t i = 0; i < n; i++) {
@@ -640,7 +648,7 @@ static void pe_load_mingw_symbols(void)
 }
 
 /* --gc-sections (lld markLive) */
-static void pe_mark_live(void)
+static void pe_mark_live()
 {
     ld::pe_chunk **work = nullptr;
     uint32_t n = 0, cap = 0;
@@ -704,10 +712,10 @@ static void pe_mark_live(void)
     free(work);
 }
 
-static void pe_auto_export(void);
-static void pe_exports_fixup(void);
+static void pe_auto_export();
+static void pe_exports_fixup();
 
-static bool pe_resolve_run(void)
+static bool pe_resolve_run()
 {
     /* lld findFileIfNew: a file named twice is read once (the name compared case-insensitively) */
     for (uint32_t i = 0; i < pe_input_count; i++) {
@@ -760,8 +768,8 @@ static bool pe_resolve_run(void)
         "__guard_longjmp_table", "__guard_eh_cont_count",
         "__guard_eh_cont_table",
     };
-    for (size_t i = 0; i < sizeof guards / sizeof guards[0]; i++)
-        pe_add_absolute(guards[i], strlen(guards[i]), 0, nullptr, nullptr);
+    for (auto guard : guards)
+        pe_add_absolute(guard, strlen(guard), 0, nullptr, nullptr);
     if (cfg.pseudo_relocs) {
         pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST__", 29, 0, nullptr,
                         nullptr);
@@ -842,8 +850,8 @@ static bool pe_resolve_run(void)
         static const char *const personalities[] = {"__gxx_personality_v0",
                                                     "__gcc_personality_v0",
                                                     "rust_eh_personality"};
-        for (size_t i = 0; i < 3; i++) {
-            ld::pe_symbol *d = pe_sym_find(personalities[i]);
+        for (auto personalitie : personalities) {
+            ld::pe_symbol *d = pe_sym_find(personalitie);
             if (d && pe_sym_is_defined(d))
                 pe_gc_root_add(d);
         }

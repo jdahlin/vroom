@@ -18,7 +18,7 @@ static uint32_t pe_mapping_count, pe_mapping_capacity;
 static ld::pe_archive **pe_archives;
 static uint32_t pe_archive_count, pe_archive_capacity;
 
-static void pe_input_reset(void)
+static void pe_input_reset()
 {
     for (uint32_t i = 0; i < pe_mapping_count; i++)
         munmap(pe_mappings[i].base, pe_mappings[i].size);
@@ -67,14 +67,14 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
         pe_error("cannot map %s: %s", path, strerror(errno));
         return nullptr;
     }
-    pe_mapping m = {p, *size};
+    pe_mapping m = {.base = p, .size = *size};
     PE_PUSH(pe_mappings, pe_mapping_count, pe_mapping_capacity, m);
     return static_cast<const uint8_t *>(p);
 }
 
 /* ---------------- the global symbol table ---------------- */
 
-static void pe_symbols_init(void)
+static void pe_symbols_init()
 {
     pe_hash_mask = (1u << 14) - 1;
     pe_hash = static_cast<ld::pe_symbol **>(
@@ -102,11 +102,11 @@ static ld::pe_symbol *pe_sym_find(const char *name)
     return pe_sym_find_n(name, strlen(name));
 }
 
-static void pe_hash_grow(void)
+static void pe_hash_grow()
 {
     uint32_t nmask = pe_hash_mask * 2 + 1;
-    ld::pe_symbol **nh =
-        static_cast<ld::pe_symbol **>(calloc(nmask + 1, sizeof *nh));
+    auto **nh = static_cast<ld::pe_symbol **>(
+        calloc(nmask + 1, sizeof(ld::pe_symbol *)));
     if (!nh)
         pe_oom();
     for (uint32_t i = 0; i < pe_global_count; i++) {
@@ -353,7 +353,7 @@ static void pe_file_chunk_add(ld::pe_file *f, ld::pe_chunk *c)
 
 static ld::pe_chunk *pe_chunk_new(uint8_t kind)
 {
-    ld::pe_chunk *c = static_cast<ld::pe_chunk *>(pe_alloc(sizeof *c));
+    auto *c = static_cast<ld::pe_chunk *>(pe_alloc(sizeof(ld::pe_chunk)));
     c->kind = kind;
     c->live = true;
     c->has_data = true;
@@ -581,7 +581,7 @@ static bool pe_obj_validate(ld::pe_file *f)
 static ld::pe_symbol *pe_local_new(ld::pe_file *f, const uint8_t *cs,
                                    uint8_t kind)
 {
-    ld::pe_symbol *s = static_cast<ld::pe_symbol *>(pe_alloc(sizeof *s));
+    auto *s = static_cast<ld::pe_symbol *>(pe_alloc(sizeof(ld::pe_symbol)));
     size_t n;
     const char *name = pe_obj_symbol_name(f, cs, &n);
     s->name =
@@ -596,7 +596,7 @@ static ld::pe_symbol *pe_local_new(ld::pe_file *f, const uint8_t *cs,
 
 static bool pe_coff_is_section_definition(const uint8_t *cs)
 {
-    int16_t secnum = static_cast<int16_t>(pe_rd16(cs + 12));
+    auto secnum = static_cast<int16_t>(pe_rd16(cs + 12));
     uint8_t sc = cs[16], naux = cs[17];
     if (!naux)
         return false;
@@ -610,7 +610,7 @@ static bool pe_coff_is_section_definition(const uint8_t *cs)
 /* lld ObjFile::createRegular */
 static ld::pe_symbol *pe_create_regular(ld::pe_file *f, const uint8_t *cs)
 {
-    int16_t secnum = static_cast<int16_t>(pe_rd16(cs + 12));
+    auto secnum = static_cast<int16_t>(pe_rd16(cs + 12));
     ld::pe_chunk *sc = f->sparse[secnum];
     if (sc == PE_PENDING_COMDAT)
         sc = nullptr;
@@ -675,10 +675,10 @@ static bool pe_obj_parse(ld::pe_file *f)
     }
     f->syms = static_cast<ld::pe_symbol **>(
         pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *f->syms));
-    const uint8_t **comdat_defs = static_cast<const uint8_t **>(pe_alloc(
-        (static_cast<size_t>(f->nsections) + 1) * sizeof *comdat_defs));
-    uint32_t *pending = static_cast<uint32_t *>(
-        pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *pending));
+    const auto **comdat_defs = static_cast<const uint8_t **>(pe_alloc(
+        (static_cast<size_t>(f->nsections) + 1) * sizeof(const uint8_t *)));
+    auto *pending = static_cast<uint32_t *>(
+        pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof(uint32_t)));
     uint32_t npending = 0;
     struct {
         ld::pe_symbol *sym;
@@ -698,7 +698,7 @@ static bool pe_obj_parse(ld::pe_file *f)
 
     for (uint32_t i = 0; i < f->nsyms; i++) {
         const uint8_t *cs = pe_obj_sym(f, i);
-        int16_t secnum = static_cast<int16_t>(pe_rd16(cs + 12));
+        auto secnum = static_cast<int16_t>(pe_rd16(cs + 12));
         uint8_t sc = cs[16], naux = cs[17];
         uint32_t value = pe_rd32(cs + 8);
         if (static_cast<uint64_t>(i) + naux >= f->nsyms) {
@@ -912,7 +912,7 @@ static bool pe_obj_parse(ld::pe_file *f)
     for (uint32_t k = 0; k < npending; k++) {
         uint32_t i = pending[k];
         const uint8_t *cs = pe_obj_sym(f, i);
-        int16_t secnum = static_cast<int16_t>(pe_rd16(cs + 12));
+        auto secnum = static_cast<int16_t>(pe_rd16(cs + 12));
         if (cs[17] && pe_coff_is_section_definition(cs) &&
             cs[16] == IMAGE_SYM_CLASS_STATIC) {
             const uint8_t *def = pe_obj_sym(f, i + 1);
@@ -1187,7 +1187,7 @@ static bool pe_archive_member(ld::pe_archive *a, uint32_t off,
 static ld::pe_archive *pe_archive_open(const char *path, const uint8_t *data,
                                        size_t size)
 {
-    ld::pe_archive *a = static_cast<ld::pe_archive *>(pe_alloc(sizeof *a));
+    auto *a = static_cast<ld::pe_archive *>(pe_alloc(sizeof(ld::pe_archive)));
     a->path = path;
     a->data = data;
     a->size = size;
@@ -1321,7 +1321,7 @@ static bool pe_archive_seen_insert(ld::pe_archive *a, uint32_t off)
         } else {
             ncap = 64;
         }
-        uint32_t *ns = static_cast<uint32_t *>(calloc(ncap, sizeof *ns));
+        auto *ns = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
         if (!ns)
             pe_oom();
         for (uint32_t i = 0; i < a->seen_capacity; i++)
