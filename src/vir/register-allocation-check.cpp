@@ -37,7 +37,7 @@ struct AllocChecker {
     const vir::AllocOut *out;
     common::Buffer *message;
     uint32_t location_count, error_count, *names;
-    uint64_t written_count[2];
+    std::array<uint64_t, 2> written_count;
     bool in_worklist; /* report (the last round) */
 };
 
@@ -74,7 +74,7 @@ __attribute__((format(printf, 4, 5))) static void
 alloc_check_failure_add(vir::AllocChecker *c, uint32_t b, uint32_t i,
                         const char *fmt, ...)
 {
-    char t[300];
+    std::array<char, 300> t;
     va_list ap;
 
     if (!c->in_worklist)
@@ -82,14 +82,14 @@ alloc_check_failure_add(vir::AllocChecker *c, uint32_t b, uint32_t i,
     if (c->error_count++ >= 10)
         return;
     va_start(ap, fmt);
-    vsnprintf(t, sizeof(t), fmt, ap);
+    vsnprintf(t.data(), sizeof(t), fmt, ap);
     va_end(ap);
     if (i)
-        common::buffer_format_append(c->message,
-                                     "alloc-check: b%u ins %u: %s\n", b, i, t);
+        common::buffer_format_append(
+            c->message, "alloc-check: b%u ins %u: %s\n", b, i, t.data());
     else
         common::buffer_format_append(c->message, "alloc-check: b%u: %s\n", b,
-                                     t);
+                                     t.data());
 }
 
 static bool alloc_check_register_is_valid(const vir::AllocChecker *c,
@@ -141,7 +141,7 @@ static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
                                    const vir::EdgeMove *m, uint32_t b)
 {
     uint32_t d = m->dst, s = m->src;
-    char t[40];
+    std::array<char, 40> t;
 
     if (d & VIR_LOCATION_SLOT) {
         d = VIR_ALLOC_CHECK_SLOT_LOCATION(d & ~VIR_LOCATION_SLOT);
@@ -163,9 +163,9 @@ static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
         break;
     case vir::VIR_EDIT_REMATERIALIZE:
         if (m->value >= c->function->constant_count || !m->value) {
-            vir::alloc_check_value_name(c, t, m->value);
+            vir::alloc_check_value_name(c, t.data(), m->value);
             vir::alloc_check_failure_add(
-                c, b, 0, "edge rematerializes %s, not a constant", t);
+                c, b, 0, "edge rematerializes %s, not a constant", t.data());
         }
         st[d] = m->value;
         vir::alloc_check_register_width(c, b, 0, d, st[d]);
@@ -566,7 +566,9 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
         vir::alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
     for (int cl = 0; cl < 2; cl++) {
-        uint64_t m = c.written_count[cl] & rg->callee[cl] & ~o->callee[cl];
+        uint64_t m = c.written_count[static_cast<size_t>(cl)] &
+                     rg->callee[static_cast<size_t>(cl)] &
+                     ~o->callee[static_cast<size_t>(cl)];
 
         if (m)
             vir::alloc_check_failure_add(

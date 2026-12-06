@@ -1,5 +1,6 @@
 /* The undefined-symbol diagnostics: spelling suggestions, reference locations, the report. */
 
+#include <array>
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -80,7 +81,7 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
 {
     const char *src = nullptr, *path = o->path, *lp = strrchr(path, '('),
                *fn = nullptr;
-    char obj[4096];
+    std::array<char, 4096> obj;
 
     for (uint32_t k = 1; k < o->first_global_index && !src; k++)
         if ((o->symbols[k].st_info & 15) == ld::STT_FILE)
@@ -95,16 +96,16 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
             fn = o->string_table + y->st_name;
     }
     if (lp && path[strlen(path) - 1] == ')') /* "A(M)" */
-        snprintf(obj, sizeof obj, "%.*s", static_cast<int>(strlen(lp + 1) - 1),
-                 lp + 1);
+        snprintf(obj.data(), sizeof obj, "%.*s",
+                 static_cast<int>(strlen(lp + 1) - 1), lp + 1);
     else
-        snprintf(obj, sizeof obj, "%s", path);
+        snprintf(obj.data(), sizeof obj, "%s", path);
     if (src)
         common::buffer_format_append(b, "%s\n>>>               ", src);
     if (fn)
-        common::buffer_format_append(b, "%s:(%s)", obj, fn);
+        common::buffer_format_append(b, "%s:(%s)", obj.data(), fn);
     else
-        common::buffer_format_append(b, "%s:(%s+0x%llx)", obj,
+        common::buffer_format_append(b, "%s:(%s+0x%llx)", obj.data(),
                                      o->section_name_table +
                                          o->section_headers[sec].sh_name,
                                      static_cast<unsigned long long>(off));

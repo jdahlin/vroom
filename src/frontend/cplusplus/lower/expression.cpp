@@ -1,4 +1,5 @@
 /* expression.cpp: expressions: each kind of semantic node as C (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -283,14 +284,14 @@ uint32_t c_lowering::expression(uint32_t index)
         if (n.op >= 15) {
             checked_span<const uint32_t> operands =
                 analysis.semantics.items(n.first);
-            uint32_t values[3] = {0, 0, 0};
+            std::array<uint32_t, 3> values = {0, 0, 0};
             for (uint32_t i = 0; i < n.count && i < 3; i++) {
                 values[i] = expression(operands[i]);
                 if (!values[i])
                     return 0;
             }
             return cc::ast_builder_x86_generic(
-                c, semantic_analysis::x86_generic_builtin(n.op), values,
+                c, semantic_analysis::x86_generic_builtin(n.op), values.data(),
                 n.count);
         }
         uint32_t a = expression(n.a);
@@ -308,11 +309,11 @@ uint32_t c_lowering::expression(uint32_t index)
         if (n.op)
             return cc::ast_builder_vector_minmax(c, n.op == 3, a, b);
         checked_span<const uint32_t> items = analysis.semantics.items(n.first);
-        int32_t indices[64];
+        std::array<int32_t, 64> indices;
         for (uint32_t i = 0; i < n.count && i < 64; i++)
             indices[i] = static_cast<int32_t>(node(items[i]).value);
         return cc::ast_builder_shuffle_vector(
-            c, ast_unqualified_type(type(n.type, n.at)), a, b, indices,
+            c, ast_unqualified_type(type(n.type, n.at)), a, b, indices.data(),
             n.count);
     }
     case semantic_node::Kind::complex_value: {
@@ -417,12 +418,12 @@ uint32_t c_lowering::aggregate_this(const semantic_node &n)
     uint32_t this_sym = cc::ast_builder_symbol(
         c, cc::AST_SYMBOL_VARIABLE, "", 0, this_t, cc::AST_STORAGE_AUTO, 0, 1);
     symbols[this_e] = this_sym;
-    uint32_t stmts[2] = {
+    std::array<uint32_t, 2> stmts = {
         c_declare(c, this_sym),
         c_statement(c, assign(this_t, c_variable(c, this_sym, this_t),
                               address_of(aggregate_object, this_t))),
     };
-    return statement_expression(void_type, block(stmts, 2));
+    return statement_expression(void_type, block(stmts.data(), 2));
 }
 
 } // namespace cplusplus::lowering

@@ -19,6 +19,7 @@
  * for any declaration that is not well-formed) keeps the names they
  * declare, marked as a template's ([temp.names]).
  */
+#include <array>
 #include <algorithm>
 
 #include "../../cplusplus-internal.h"
@@ -132,13 +133,13 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
                 if (nested.size() != 2) {
                     char form[16];
                     qualifier_form(nested, form);
-                    char why[160];
-                    snprintf(why, sizeof why,
+                    std::array<char, 160> why;
+                    snprintf(why.data(), sizeof why,
                              "a member template function definition of a "
                              "member class (the nested-name-specifier has "
                              "more than one component: %s)",
                              form);
-                    return not_supported_because(t, "temp.mem", why);
+                    return not_supported_because(t, "temp.mem", why.data());
                 }
                 return not_supported_because(
                     t, "temp.mem",
@@ -172,13 +173,13 @@ analysis_result semantic_analysis::template_declaration(TemplateDeclaration t)
                         qualifier_form(q[0], form);
                     }
                 }
-                char why[160];
-                snprintf(why, sizeof why,
+                std::array<char, 160> why;
+                snprintf(why.data(), sizeof why,
                          "a member template simple-declaration that is no "
                          "variable or class definition outside its class: %s "
                          "(qualifier %s)",
                          kind, form);
-                return not_supported_because(t, "temp.mem", why);
+                return not_supported_because(t, "temp.mem", why.data());
             }
             return not_supported_because(t, "temp.mem",
                                          "a member template of another kind of "
@@ -362,7 +363,7 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
          s.is(s[1 + gnu], syntax_kind::ptr_declarator) ||
          s.is(s[1 + gnu], syntax_kind::declarator)))
         return function_template_definition(t, s);
-    char shape[160];
+    std::array<char, 160> shape;
     /* (that part may be missing, or a token, which has no kind) */
     const char *part = "none";
     if (1 + gnu < s.size()) {
@@ -371,8 +372,9 @@ semantic_analysis::template_simple_declaration(TemplateDeclaration t,
         else
             part = syntax_kind_name(s[1 + gnu].kind());
     }
-    snprintf(shape, sizeof shape, "%u parts, part 1 is %s", s.size(), part);
-    return not_supported_because(t, "temp.class", shape);
+    snprintf(shape.data(), sizeof shape, "%u parts, part 1 is %s", s.size(),
+             part);
+    return not_supported_because(t, "temp.class", shape.data());
 }
 
 /*

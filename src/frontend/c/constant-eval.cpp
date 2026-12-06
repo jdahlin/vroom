@@ -1,4 +1,5 @@
 /* vcc front end: constant evaluation (integer constant expressions and foldable ones, as clang) */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
@@ -711,7 +712,7 @@ static bool library_call_fold(cc::Context *c, const cc::node *x, cc::Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
     uint32_t f = x->a;
-    char spelling[64];
+    std::array<char, 64> spelling;
     const vfold_row *row;
     cc::Value a;
     const char *nm;
@@ -737,9 +738,9 @@ static bool library_call_fold(cc::Context *c, const cc::node *x, cc::Value *v)
         row = vfold_find(nm,
                          static_cast<size_t>(l)); /* the builtin's own symbol */
     } else {
-        memcpy(spelling, "__builtin_", 10);
-        memcpy(spelling + 10, nm, static_cast<size_t>(l));
-        row = vfold_find(spelling, static_cast<size_t>(l) + 10);
+        memcpy(spelling.data(), "__builtin_", 10);
+        memcpy(spelling.data() + 10, nm, static_cast<size_t>(l));
+        row = vfold_find(spelling.data(), static_cast<size_t>(l) + 10);
     }
     if (!vfold_in_language(row, 0))
         return false;

@@ -8,6 +8,7 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
+#include <array>
 #include <bit>
 #include "as-internal.h"
 #include "port/reserve.h"
@@ -259,11 +260,11 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
             for (obj::ElfChunk *ch = fr->head; ch; ch = ch->next) {
                 if (k + size <= ch->used) {
                     /* llvm-mc keeps the bytes and adds the relocation; the field is not patched */
-                    uint8_t keep[8];
-                    memcpy(keep, obj::elf_chunk_data(ch) + k, size);
+                    std::array<uint8_t, 8> keep;
+                    memcpy(keep.data(), obj::elf_chunk_data(ch) + k, size);
                     as::reloc_fixup_add(o, f, off - at,
                                         obj::elf_chunk_data(ch) + k, type, v);
-                    memcpy(obj::elf_chunk_data(ch) + k, keep, size);
+                    memcpy(obj::elf_chunk_data(ch) + k, keep.data(), size);
                     return 0;
                 }
                 if (k < ch->used)
@@ -549,7 +550,7 @@ VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
         return -1;
     if (!n || n % 4)
         return as::error_report(a, "failed to base64 decode string data");
-    uint8_t out[3072];
+    std::array<uint8_t, 3072> out;
     size_t m = 0;
     for (size_t i = 0; i < n; i += 4) {
         uint32_t w = 0;
@@ -584,7 +585,7 @@ VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
             out[m++] = static_cast<uint8_t>(w);
     }
     obj::elf_data(a->object, a->fragment_current);
-    obj::elf_bytes(a->object, a->fragment_current, out, m);
+    obj::elf_bytes(a->object, a->fragment_current, out.data(), m);
     return 0;
 }
 
@@ -787,13 +788,14 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
             obj::elf_data(
                 a->object,
                 a->fragment_current); /* MC: a relaxable LEB gets no mapping symbol */
-            uint8_t t[16];
-            as::ByteSpan b = {.p = t, .n = 0};
+            std::array<uint8_t, 16> t;
+            as::ByteSpan b = {.p = t.data(), .n = 0};
             if (sgn)
                 as::leb128_signed_append(&b, v);
             else
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
-            memcpy(obj::elf_grow(a->object, a->fragment_current, b.n), t, b.n);
+            memcpy(obj::elf_grow(a->object, a->fragment_current, b.n), t.data(),
+                   b.n);
         }
         p = as::whitespace_skip(p, e);
         if (p >= e)
@@ -942,11 +944,11 @@ VPRIV int directive_org(as::Context *a, const char *p, const char *e)
 
 VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
 {
-    char path[1024];
+    std::array<char, 1024> path;
     size_t n;
     if (static_cast<size_t>(e - p) >= sizeof path)
         return as::error_report(a, "path too long");
-    if (as::string_parse(a, &p, e, path, &n))
+    if (as::string_parse(a, &p, e, path.data(), &n))
         return -1;
     path[n] = 0;
     int64_t skip = 0, count = -1;
@@ -964,13 +966,15 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
     }
     int fd;
     if (a->incbin_directory && path[0] != '/') {
-        char full[2048];
-        snprintf(full, sizeof full, "%s/%s", a->incbin_directory, path);
-        fd = open(full, O_RDONLY | O_CLOEXEC);
+        std::array<char, 2048> full;
+        snprintf(full.data(), sizeof full, "%s/%s", a->incbin_directory,
+                 path.data());
+        fd = open(full.data(), O_RDONLY | O_CLOEXEC);
     } else
-        fd = open(path, O_RDONLY | O_CLOEXEC);
+        fd = open(path.data(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
-        return as::error_report(a, "Could not find incbin file '%s'", path);
+        return as::error_report(a, "Could not find incbin file '%s'",
+                                path.data());
     struct stat st;
     fstat(fd, &st);
     auto sz = static_cast<size_t>(st.st_size);
@@ -995,7 +999,8 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         }
         if (got < len) {
             close(fd);
-            return as::error_report(a, "Could not read incbin file '%s'", path);
+            return as::error_report(a, "Could not read incbin file '%s'",
+                                    path.data());
         }
     }
     close(fd);

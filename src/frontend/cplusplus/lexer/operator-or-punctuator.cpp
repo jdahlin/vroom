@@ -145,16 +145,16 @@ uint32_t lexer::scan_preprocessing_op_or_punc(uint32_t at,
     int needed = candidates.length[0];
     if (t.character == '<')
         needed = op_or_punc_lookahead;
-    unsigned char c[op_or_punc_lookahead] = {};
-    uint32_t end[op_or_punc_lookahead] = {};
+    std::array<unsigned char, op_or_punc_lookahead> c = {};
+    std::array<uint32_t, op_or_punc_lookahead> end = {};
     uint32_t q = at;
     for (int i = 0; i < needed; i++) {
         if (i > 0)
             t = peek(q);
         if (t.extent)
-            c[i] = t.character;
+            c[static_cast<size_t>(i)] = t.character;
         q += t.extent;
-        end[i] = q;
+        end[static_cast<size_t>(i)] = q;
     }
 
     int best = -1;

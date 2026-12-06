@@ -54,7 +54,7 @@ static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
 
 VPRIV int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -99,19 +99,19 @@ VPRIV int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
 static int x64_condition_encode(as::Context *a, int cc, int size, as::XOp *o,
                                 as::X64ConditionOp op)
 {
-    uint8_t opcode[2] = {
+    std::array<uint8_t, 2> opcode = {
         0x0f, static_cast<uint8_t>((op == as::X64O_SETCC ? 0x90 : 0x40) + cc)};
     if (op == as::X64O_SETCC)
-        return as::x64_emit_form(
-            a, F(.op = opcode, .nop = 2, .rm = &o[0], .rex8 = as::rex8(&o[0])));
+        return as::x64_emit_form(a, F(.op = opcode.data(), .nop = 2,
+                                      .rm = &o[0], .rex8 = as::rex8(&o[0])));
     return as::x64_emit_form(a, F(.w = size == 8, .opsz16 = size == 2,
-                                  .op = opcode, .nop = 2, .reg = o[1].reg,
-                                  .rm = &o[0]));
+                                  .op = opcode.data(), .nop = 2,
+                                  .reg = o[1].reg, .rm = &o[0]));
 }
 
 VPRIV int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -119,15 +119,15 @@ VPRIV int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
     if (!strncmp(mn, "set", 3) && nops == 1 && (cc = as::x64_cc(mn + 3)) >= 0)
         return x64_condition_encode(a, cc, 1, o, as::X64O_SETCC);
     if (!strncmp(mn, "cmov", 4) && nops == 2) {
-        char t[16];
+        std::array<char, 16> t;
         size_t n = strlen(mn + 4);
         int s2 = 0;
 
-        memcpy(t, mn + 4, n + 1);
-        if ((cc = as::x64_cc(t)) < 0 && n > 1 && as::sfxsize(t[n - 1])) {
+        memcpy(t.data(), mn + 4, n + 1);
+        if ((cc = as::x64_cc(t.data())) < 0 && n > 1 && as::sfxsize(t[n - 1])) {
             s2 = as::sfxsize(t[n - 1]);
             t[n - 1] = 0;
-            cc = as::x64_cc(t);
+            cc = as::x64_cc(t.data());
         }
         if (cc >= 0) {
             int s;
@@ -144,18 +144,19 @@ VPRIV int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- shld/shrd, bt*, prefetch ---- */
     {
-        char st2[32];
+        std::array<char, 32> st2;
         int s2 = 0;
 
-        if (!as::split_sfx(mn, st2, &s2))
-            strcpy(st2, mn);
-        if ((!strcmp(st2, "shld") || !strcmp(st2, "shrd")) && nops == 3) {
+        if (!as::split_sfx(mn, st2.data(), &s2))
+            strcpy(st2.data(), mn);
+        if ((!strcmp(st2.data(), "shld") || !strcmp(st2.data(), "shrd")) &&
+            nops == 3) {
             int z = s2 ? s2 : as::opsize(&o[2]), r = st2[2] == 'r';
             as::XOp *d = &o[2];
 
@@ -168,10 +169,11 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected = 0xa5;
                 }
-                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected)};
+                std::array<uint8_t, 2> ops = {0x0f,
+                                              static_cast<uint8_t>(selected)};
 
                 return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
-                                              .op = ops, .nop = 2,
+                                              .op = ops.data(), .nop = 2,
                                               .reg = o[1].reg, .rm = d));
             }
             {
@@ -182,8 +184,9 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected_2 = 0xa4;
                 }
-                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
-                as::XForm f = F(.w = z == 8, .opsz16 = z == 2, .op = ops,
+                std::array<uint8_t, 2> ops = {0x0f,
+                                              static_cast<uint8_t>(selected_2)};
+                as::XForm f = F(.w = z == 8, .opsz16 = z == 2, .op = ops.data(),
                                 .nop = 2, .reg = o[1].reg, .rm = d, .isz = 1);
 
                 as::x64_imm(a, &o[0], &f, &c);
@@ -192,10 +195,12 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
             }
         }
         {
-            static const char *const btn[4] = {"bt", "bts", "btr", "btc"};
+            static std::array<const char *const, 4> btn = {"bt", "bts", "btr",
+                                                           "btc"};
 
             for (int k = 0; k < 4; k++)
-                if (!strcmp(st2, btn[k]) && nops == 2) {
+                if (!strcmp(st2.data(), btn[static_cast<size_t>(k)]) &&
+                    nops == 2) {
                     int z;
                     if (s2) {
                         z = s2;
@@ -218,12 +223,13 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                         return as::x64_emit(a, &f);
                     }
                     {
-                        uint8_t ops[2] = {0x0f,
-                                          static_cast<uint8_t>(0xa3 + 8 * k)};
+                        std::array<uint8_t, 2> ops = {
+                            0x0f, static_cast<uint8_t>(0xa3 + 8 * k)};
 
                         return as::x64_emit_form(
-                            a, F(.w = z == 8, .opsz16 = z == 2, .op = ops,
-                                 .nop = 2, .reg = o[0].reg, .rm = &o[1]));
+                            a,
+                            F(.w = z == 8, .opsz16 = z == 2, .op = ops.data(),
+                              .nop = 2, .reg = o[0].reg, .rm = &o[1]));
                     }
                 }
         }
@@ -244,10 +250,10 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 o[0].kind = as::XK_MEM;
             for (auto entry : pf)
                 if (!strcmp(mn, entry.n)) {
-                    uint8_t ops[2] = {0x0f, entry.op};
+                    std::array<uint8_t, 2> ops = {0x0f, entry.op};
 
-                    return as::x64_emit_form(
-                        a, F(.op = ops, .nop = 2, .reg = entry.d, .rm = &o[0]));
+                    return as::x64_emit_form(a, F(.op = ops.data(), .nop = 2,
+                                                  .reg = entry.d, .rm = &o[0]));
                 }
         }
     }
@@ -316,12 +322,12 @@ static int x64_mov_extend(as::Context *a, int from, int to, bool sx, as::XOp *o)
         return as::x64_emit_form(a, F(.w = 1, .op = OPB("\x63"), .nop = 1,
                                       .reg = o[1].reg, .rm = &o[0]));
     {
-        uint8_t ops[2] = {
+        std::array<uint8_t, 2> ops = {
             0x0f, static_cast<uint8_t>((sx ? 0xbe : 0xb6) + (from == 2))};
 
-        return as::x64_emit_form(a, F(.w = to == 8, .opsz16 = to == 2,
-                                      .op = ops, .nop = 2, .reg = o[1].reg,
-                                      .rm = &o[0], .rex8 = as::rex8(&o[0])));
+        return as::x64_emit_form(
+            a, F(.w = to == 8, .opsz16 = to == 2, .op = ops.data(), .nop = 2,
+                 .reg = o[1].reg, .rm = &o[0], .rex8 = as::rex8(&o[0])));
     }
 }
 
@@ -437,27 +443,28 @@ VPRIV int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- integer instructions: the full name, then stem + suffix ---- */
     {
-        static const char *const alu[] = {"add", "or",  "adc", "sbb",
-                                          "and", "sub", "xor", "cmp"};
-        static const char *const sh[] = {"rol", "ror", "rcl", "rcr",
-                                         "shl", "shr", "sal", "sar"};
+        static const auto alu = std::to_array<const char *const>(
+            {"add", "or", "adc", "sbb", "and", "sub", "xor", "cmp"});
+        static const auto sh = std::to_array<const char *const>(
+            {"rol", "ror", "rcl", "rcr", "shl", "shr", "sal", "sar"});
         const char *m = mn;
         int k;
 
         for (int pass = 0; pass < 2; pass++) {
             if (pass) {
-                if (!as::split_sfx(mn, stem, &sz))
+                if (!as::split_sfx(mn, stem.data(), &sz))
                     break;
-                m = stem;
+                m = stem.data();
             }
             for (k = 0; k < 8; k++)
-                if (m[0] == alu[k][0] && !strcmp(m, alu[k])) {
+                if (m[0] == alu[static_cast<size_t>(k)][0] &&
+                    !strcmp(m, alu[static_cast<size_t>(k)])) {
                     for (auto &xop : common::vspan(o, nops))
                         if (xop.kind == as::XK_EXPR)
                             xop.kind = as::XK_MEM;
@@ -471,7 +478,8 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                         a, k, as::x64_size(a, sz, &o[0], selected), o, nops);
                 }
             for (k = 0; k < 8; k++)
-                if (m[0] == sh[k][0] && !strcmp(m, sh[k])) {
+                if (m[0] == sh[static_cast<size_t>(k)][0] &&
+                    !strcmp(m, sh[static_cast<size_t>(k)])) {
                     as::XOp *d = &o[nops - 1];
                     int s = as::x64_size(a, sz, d, d), digit = k == 6 ? 4 : k;
 
@@ -634,13 +642,13 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     op = 0xbd;
                 }
-                uint8_t ops[2] = {0x0f, op};
+                std::array<uint8_t, 2> ops = {0x0f, op};
 
                 if (o[0].kind == as::XK_EXPR)
                     o[0].kind = as::XK_MEM;
                 return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
                                               .rep = m[0] == 'b' ? 0 : 0xf3,
-                                              .op = ops, .nop = 2,
+                                              .op = ops.data(), .nop = 2,
                                               .reg = o[1].reg, .rm = &o[0]));
             }
             if (!strcmp(m, "bswap") && nops == 1) {
@@ -681,14 +689,14 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             if ((!strcmp(m, "cmpxchg") || !strcmp(m, "xadd")) && nops == 2) {
                 int z = as::x64_size(a, sz, &o[0], &o[1]);
-                uint8_t ops[2] = {0x0f,
-                                  static_cast<uint8_t>(
-                                      (m[1] == 'm' ? 0xb0 : 0xc0) + (z != 1))};
+                std::array<uint8_t, 2> ops = {
+                    0x0f, static_cast<uint8_t>((m[1] == 'm' ? 0xb0 : 0xc0) +
+                                               (z != 1))};
 
                 if (o[1].kind == as::XK_EXPR)
                     o[1].kind = as::XK_MEM;
                 return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
-                                              .op = ops, .nop = 2,
+                                              .op = ops.data(), .nop = 2,
                                               .reg = o[0].reg, .rm = &o[1],
                                               .rex8 = as::rex8(&o[0])));
             }
@@ -699,7 +707,7 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_movx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -1046,9 +1054,9 @@ static bool x64_general_or_memory(as::XOp *o, int size)
 static int x64_bmi_vex(as::Context *a, const struct X64Bmi *in, int size,
                        as::XOp *o)
 {
-    uint8_t opcode[3] = {0x0f, in->map, in->opcode};
-    as::XForm f = F(.w = size == 8, .opsz16 = in->prefix == 0x66, .op = opcode,
-                    .nop = 3, .vex = 1);
+    std::array<uint8_t, 3> opcode = {0x0f, in->map, in->opcode};
+    as::XForm f = F(.w = size == 8, .opsz16 = in->prefix == 0x66,
+                    .op = opcode.data(), .nop = 3, .vex = 1);
     as::XOp *rm = &o[0], *extra = nullptr, *reg = nullptr;
 
     if (in->prefix != 0x66)
@@ -1091,9 +1099,10 @@ static int x64_bmi_vex(as::Context *a, const struct X64Bmi *in, int size,
 /* adcx/adox r/m, reg: 66/f3 0f 38 f6 */
 static int x64_adx(as::Context *a, int prefix, int size, as::XOp *o)
 {
-    uint8_t opcode[3] = {0x0f, 0x38, 0xf6};
-    as::XForm f = F(.w = size == 8, .opsz16 = prefix == 0x66, .op = opcode,
-                    .nop = 3, .reg = o[1].reg, .rm = &o[0]);
+    std::array<uint8_t, 3> opcode = {0x0f, 0x38, 0xf6};
+    as::XForm f =
+        F(.w = size == 8, .opsz16 = prefix == 0x66, .op = opcode.data(),
+          .nop = 3, .reg = o[1].reg, .rm = &o[0]);
 
     if (prefix != 0x66)
         f.rep = prefix;
@@ -1105,7 +1114,7 @@ static int x64_adx(as::Context *a, int prefix, int size, as::XOp *o)
 /* movbe[wlq] m, reg (0f 38 f0) and reg, m (f1) */
 static int x64_movbe(as::Context *a, const char *suffix, as::XOp *o)
 {
-    uint8_t opcode[3] = {0x0f, 0x38, 0xf0};
+    std::array<uint8_t, 3> opcode = {0x0f, 0x38, 0xf0};
     as::XOp *memory = &o[0], *reg = &o[1];
 
     if (o[0].kind == as::XK_REG) {
@@ -1120,8 +1129,8 @@ static int x64_movbe(as::Context *a, const char *suffix, as::XOp *o)
         (*suffix && (suffix[1] || as::sfxsize(*suffix) != size)))
         return as::error_report(a, "invalid operand for instruction");
     return as::x64_emit_form(a, F(.w = size == 8, .opsz16 = size == 2,
-                                  .op = opcode, .nop = 3, .reg = reg->reg,
-                                  .rm = memory));
+                                  .op = opcode.data(), .nop = 3,
+                                  .reg = reg->reg, .rm = memory));
 }
 
 VPRIV int x64_i_bmi(as::Context *a, char *mn, as::XOp *o, int nops)

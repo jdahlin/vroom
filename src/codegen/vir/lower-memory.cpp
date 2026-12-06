@@ -624,10 +624,11 @@ static void virbuild_vector_result(codegen_context *e, vir::Op op,
 VPRIV void virbuild_vector_dot(codegen_context *e, vir::Type vt, const int *r,
                                const codegen_lvalue *d)
 {
-    uint32_t value[3];
+    std::array<uint32_t, 3> value;
 
     for (int i = 0; i < 3; i++)
-        value[i] = virbuild_vector_load(e, vt, 8, r[i], 0);
+        value[static_cast<size_t>(i)] =
+            virbuild_vector_load(e, vt, 8, r[static_cast<size_t>(i)], 0);
     virbuild_context *V = e->vir_builder;
     uint32_t flags =
         virbuild_memory_flags_make(virbuild_vector_lane_width(vt), 8, false);
@@ -664,8 +665,8 @@ VPRIV void virbuild_vector_shuffled(codegen_context *e,
                                     const x64_x86_shuffle *s, int ra, int rb,
                                     const codegen_lvalue *d)
 {
-    int operand[2] = {ra, rb};
-    uint32_t value[2] = {0, 0};
+    std::array<int, 2> operand = {ra, rb};
+    std::array<uint32_t, 2> value = {0, 0};
     int count = 1;
 
     if (s->second >= 0)
@@ -674,12 +675,13 @@ VPRIV void virbuild_vector_shuffled(codegen_context *e,
         int from = s->first;
         if (i)
             from = s->second;
-        value[i] =
-            virbuild_vector_load(e, vir::Type::I64x2, 8, operand[from], 0);
+        value[static_cast<size_t>(i)] = virbuild_vector_load(
+            e, vir::Type::I64x2, 8, operand[static_cast<size_t>(from)], 0);
         for (int k = 0; k < s->steps; k++)
-            value[i] =
-                virbuild_insn_append(e, vir::Op::X86, vir::Type::I64x2, 0,
-                                     value[i], value[i], s->before[i][k]);
+            value[static_cast<size_t>(i)] = virbuild_insn_append(
+                e, vir::Op::X86, vir::Type::I64x2, 0,
+                value[static_cast<size_t>(i)], value[static_cast<size_t>(i)],
+                s->before[static_cast<size_t>(i)][k]);
     }
     if (count == 1)
         value[1] = value[0];

@@ -2,6 +2,7 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "as-internal.h"
@@ -648,11 +649,11 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS("internal"))
             return as::directive_symbol_attribute(a, p, e, 'i');
         if (AS_DIRECTIVE_IS("ident")) {
-            char buf[4096];
+            std::array<char, 4096> buf;
             size_t k;
             if (static_cast<size_t>(e - p) > sizeof buf)
                 return as::error_report(a, "string too long");
-            if (as::string_parse(a, &p, e, buf, &k))
+            if (as::string_parse(a, &p, e, buf.data(), &k))
                 return -1;
             /* MC's emitIdent: into .comment at once, a NUL before the first */
             uint32_t s =
@@ -661,7 +662,7 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
             obj::elf_data(a->object, s);
             if (!a->ident_count++)
                 obj::elf_fill(a->object, s, 1, 0);
-            obj::elf_bytes(a->object, s, buf, k);
+            obj::elf_bytes(a->object, s, buf.data(), k);
             obj::elf_fill(a->object, s, 1, 0);
             return 0;
         }
@@ -735,13 +736,14 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
         if (AS_DIRECTIVE_IS("purgem"))
             return as::directive_purgem(a, p, e);
         if (AS_DIRECTIVE_IS("print")) {
-            char buf[4096];
+            std::array<char, 4096> buf;
             size_t k;
             if (static_cast<size_t>(e - p) > sizeof buf)
                 return as::error_report(a, "string too long");
-            if (as::string_parse(a, &p, e, buf, &k))
+            if (as::string_parse(a, &p, e, buf.data(), &k))
                 return -1;
-            printf("%.*s\n", static_cast<int>(k), buf); /* llvm-mc: to stdout */
+            printf("%.*s\n", static_cast<int>(k),
+                   buf.data()); /* llvm-mc: to stdout */
             return 0;
         }
         break;
@@ -883,15 +885,15 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
             return as::directive_symbol_attribute(a, p, e, 'w');
         if (AS_DIRECTIVE_IS("warning")) {
             as::Text t = as::text_trim(p, e);
-            char buf[4096];
+            std::array<char, 4096> buf;
             size_t k = 0;
             const char *q = t.text;
             if (t.length && *q == '"' &&
                 static_cast<size_t>(e - q) <= sizeof buf &&
-                !as::string_parse(a, &q, e, buf, &k))
+                !as::string_parse(a, &q, e, buf.data(), &k))
                 fprintf(stderr, "%s: warning: %.*s\n",
                         a->file_name ? a->file_name : "<stdin>",
-                        static_cast<int>(k), buf);
+                        static_cast<int>(k), buf.data());
             else
                 fprintf(
                     stderr,

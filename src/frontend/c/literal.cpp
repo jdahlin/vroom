@@ -1,4 +1,5 @@
 /* vcc front end: literals: numbers, characters, strings */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -144,7 +145,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
     u128 v = 0;
     bool over = false, over128 = false, u = false, isf = false, wb = false;
     int l = 0;
-    char buf[256];
+    std::array<char, 256> buf;
 
     /* floating? */
     if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
@@ -198,11 +199,11 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
                 cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
             return cc::node_float128_new(c, q, ty, t->loc);
         }
-        memcpy(buf, s, k);
+        memcpy(buf.data(), s, k);
         buf[k] = 0;
         d = AST_TYPE_KIND(c, ty) == cc::AST_TYPE_FLOAT
-                ? static_cast<double>(strtof(buf, nullptr))
-                : strtod(buf, nullptr); /* one rounding */
+                ? static_cast<double>(strtof(buf.data(), nullptr))
+                : strtod(buf.data(), nullptr); /* one rounding */
         if (isinf(d) || d == 0) [[unlikely]]
             cc::literal_range_warn(c, t, s, k, ty, isinf(d));
         return cc::node_float_new(c, d, ty, t->loc);
@@ -858,10 +859,10 @@ CC_PRIVATE i128 literal_character_value(cc::Context *c, const pp::ptok *t,
 
         if (kind == lex::LEX_TOKEN_CHARACTER) {
             if (!ok && (x & 0x80000000u)) {
-                char u[4];
-                size_t k = cc::literal_utf8_encode(x & 0x7fffffffu, u);
+                std::array<char, 4> u;
+                size_t k = cc::literal_utf8_encode(x & 0x7fffffffu, u.data());
 
-                for (auto entry : common::vspan(u, k))
+                for (auto entry : common::vspan(u.data(), k))
                     v = (v << 8) | static_cast<unsigned char>(entry), nch++;
                 continue;
             }

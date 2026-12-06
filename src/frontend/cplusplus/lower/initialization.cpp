@@ -1,4 +1,5 @@
 /* initialization.cpp: initialization: of an object from its initializer, temporaries, full-expressions, references, initializer lists (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -235,19 +236,19 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
     cc::ast_qualified_type v = pointer_to(void_type);
     cc::ast_qualified_type size_type =
         cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
-    cc::ast_qualified_type parameters[3] = {
+    std::array<cc::ast_qualified_type, 3> parameters = {
         v, cc::ast_builder_type_basic(cc::AST_TYPE_INT), size_type};
     uint64_t size = 0;
     if (record(object_type).kind == type::Kind::class_type)
         size = analysis.entity_table[record(object_type).entity].details().size;
     else
         size = cc::ast_builder_type_size(c, type(object_type, x.at));
-    uint32_t arguments[3] = {
+    std::array<uint32_t, 3> arguments = {
         address_of(object, pointer_to(t)),
         cc::ast_builder_integer(c, parameters[1], 0),
         cc::ast_builder_integer(c, size_type, static_cast<int64_t>(size))};
-    uint32_t call =
-        runtime_call(memset_function, "memset", v, parameters, arguments, 3);
+    uint32_t call = runtime_call(memset_function, "memset", v,
+                                 parameters.data(), arguments.data(), 3);
     if (!call)
         return 0;
     return cast(call, void_type, cc::AST_CAST_VOID);
@@ -726,8 +727,9 @@ void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
         uint32_t destroyed = destruction(temporary, n.type, at);
         if (destroyed && guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
-            uint32_t items[2] = {c_statement(c, guard_clear(guard)), destroyed};
-            destroyed = block(items, 2);
+            std::array<uint32_t, 2> items = {c_statement(c, guard_clear(guard)),
+                                             destroyed};
+            destroyed = block(items.data(), 2);
         }
         if (destroyed)
             destructions.append(if_constructed(destroyed, flag));

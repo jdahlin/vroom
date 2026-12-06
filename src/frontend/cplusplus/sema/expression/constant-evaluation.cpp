@@ -4260,24 +4260,27 @@ constness semantic_analysis::evaluate_vector_binary(constant_evaluation &state,
         result.bound > constant_full_expression_limit)
         return CONST_UNKNOWN;
     auto count = static_cast<uint32_t>(result.bound);
-    uint32_t operand[2] = {x.a, x.b};
+    std::array<uint32_t, 2> operand = {x.a, x.b};
     constant_value whole[2];
     fundamental_type lane[2];
     bool vector[2];
     for (int k = 0; k < 2; k++) {
-        qualified_type t = semantics[operand[k]].type;
+        qualified_type t = semantics[operand[static_cast<size_t>(k)]].type;
         const struct type &record = type_table[t.unqualified()];
-        vector[k] = is_vector_kind(record.kind);
-        if (vector[k])
+        vector[static_cast<size_t>(k)] = is_vector_kind(record.kind);
+        if (vector[static_cast<size_t>(k)])
             t = record.operand;
-        lane[k] = evaluated_type(t);
-        if (lane[k] == fundamental_type::none)
+        lane[static_cast<size_t>(k)] = evaluated_type(t);
+        if (lane[static_cast<size_t>(k)] == fundamental_type::none)
             return CONST_UNKNOWN;
-        constness c = evaluate_node(state, operand[k], whole[k]);
+        constness c = evaluate_node(state, operand[static_cast<size_t>(k)],
+                                    whole[static_cast<size_t>(k)]);
         if (c != constness::constant)
             return c;
-        if (vector[k] && (whole[k].kind != constant_value::Kind::array ||
-                          whole[k].count != count))
+        if (vector[static_cast<size_t>(k)] &&
+            (whole[static_cast<size_t>(k)].kind !=
+                 constant_value::Kind::array ||
+             whole[static_cast<size_t>(k)].count != count))
             return CONST_UNKNOWN;
     }
     return evaluate_vector_lanes(
@@ -5333,8 +5336,8 @@ uint32_t semantic_analysis::std_identity_argument(uint32_t node) const
     if (entity_table[f].kind != entity::Kind::function ||
         !entity_table[f].instantiation || !entity_table[f].constexpr_)
         return 0;
-    static const char *const names[] = {"move", "move_if_noexcept", "forward",
-                                        "forward_like", "as_const"};
+    static const auto names = std::to_array<const char *const>(
+        {"move", "move_if_noexcept", "forward", "forward_like", "as_const"});
     bool found = false;
     for (const char *name : names)
         if (named(f, name))
@@ -6406,8 +6409,8 @@ semantic_analysis::ordering_values(entity_index category)
 bool semantic_analysis::ordering_values_evaluated(entity_index category,
                                                   int8_t (&values)[4])
 {
-    static const char *const names[4] = {"less", "equivalent", "greater",
-                                         "unordered"};
+    static std::array<const char *const, 4> names = {"less", "equivalent",
+                                                     "greater", "unordered"};
     const entity &c = entity_table[category];
     if (c.member_count != 1 ||
         evaluated_type(entity_table[class_members[c.first_member]].type) ==
@@ -6416,8 +6419,9 @@ bool semantic_analysis::ordering_values_evaluated(entity_index category,
     for (int i = 0; i < 4; i++) {
         lookup_result found = lookup_qualified(
             category,
-            tokens.pp.identifier(names[i],
-                                 static_cast<uint32_t>(strlen(names[i]))) +
+            tokens.pp.identifier(
+                names[static_cast<size_t>(i)],
+                static_cast<uint32_t>(strlen(names[static_cast<size_t>(i)]))) +
                 1,
             lookup_filter::any);
         /* (a strong ordering has no unordered) */
@@ -6462,21 +6466,22 @@ constness semantic_analysis::evaluate_spaceship(
     const ordering_category &known = ordering_values(category);
     if (!known.known)
         return CONST_UNKNOWN;
-    int64_t values[4];
+    std::array<int64_t, 4> values;
     for (int i = 0; i < 4; i++)
-        values[i] = known.values[i];
-    static const preprocessing_op_or_punc ops[3] = {
+        values[static_cast<size_t>(i)] = known.values[static_cast<size_t>(i)];
+    static std::array<const preprocessing_op_or_punc, 3> ops = {
         preprocessing_op_or_punc::LESS, preprocessing_op_or_punc::EQUAL_EQUAL,
         preprocessing_op_or_punc::GREATER};
     int64_t chosen = values[3];
     for (int i = 2; i >= 0; i--) {
         constant_value r;
-        constness c = evaluate_binary(static_cast<uint8_t>(ops[i]), t, t,
-                                      fundamental_type::int_, p, q, r);
+        constness c =
+            evaluate_binary(static_cast<uint8_t>(ops[static_cast<size_t>(i)]),
+                            t, t, fundamental_type::int_, p, q, r);
         if (c != constness::constant)
             return c;
         if (r.integer != 0)
-            chosen = values[i];
+            chosen = values[static_cast<size_t>(i)];
     }
     const entity &k = entity_table[category];
     fundamental_type member =

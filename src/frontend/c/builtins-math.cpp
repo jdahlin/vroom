@@ -1,4 +1,5 @@
 /* vcc front end: floating-point builtin call construction. */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -30,14 +31,16 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
                              cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
         saved[2], saved[3], loc);
     n = cc::lowering_sequence(c, pre[2], cc::lowering_sequence(c, pre[3], n));
-    const int ids[] = {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF};
+    const auto ids =
+        std::to_array<const int>({cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF});
     for (int i = 1; i >= 0; i--)
         n = cc::lowering_sequence(
             c, pre[i],
             cc::conditional_build(
                 c,
-                cc::builtin_node_new(
-                    c, ids[i], cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
+                cc::builtin_node_new(c, ids[static_cast<size_t>(i)],
+                                     cc::type_basic(cc::AST_TYPE_INT), loc,
+                                     &unary),
                 saved[i], n, loc));
     n = cc::lowering_sequence(
         c, pre[4], cc::conditional_build(c, saved[5], n, saved[4], loc));
@@ -84,7 +87,7 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     /* Each pair is the negative/positive membership bit, except NaNs,
 		 * whose class is determined by the quiet bit rather than their sign. */
     const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
-    uint32_t member[5];
+    std::array<uint32_t, 5> member;
     for (int i = 0; i < 5; i++) {
         uint32_t neg = cc::node_integer_new(
             c, !!(mask & (static_cast<i128>(1) << bits[i][0])),
@@ -100,17 +103,18 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                         cc::type_basic(cc::AST_TYPE_INT), loc,
                                         &unary);
         }
-        member[i] = cc::conditional_build(c, cond, neg, pos, loc);
+        member[static_cast<size_t>(i)] =
+            cc::conditional_build(c, cond, neg, pos, loc);
     }
     uint32_t n = cc::conditional_build(c, a, member[3], member[4], loc);
-    const int ids[] = {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF,
-                       cc::CC_BUILTIN_ISNORMAL};
+    const auto ids = std::to_array<const int>(
+        {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF, cc::CC_BUILTIN_ISNORMAL});
     for (int i = 2; i >= 0; i--)
         n = cc::conditional_build(
             c,
-            cc::builtin_node_new(c, ids[i], cc::type_basic(cc::AST_TYPE_INT),
-                                 loc, &unary),
-            member[i], n, loc);
+            cc::builtin_node_new(c, ids[static_cast<size_t>(i)],
+                                 cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
+            member[static_cast<size_t>(i)], n, loc);
     return cc::lowering_sequence(c, pre, n);
 }
 

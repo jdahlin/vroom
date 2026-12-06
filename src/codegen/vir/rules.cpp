@@ -1,4 +1,5 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -196,13 +197,15 @@ namespace
 bool virbuild_vector_add_reassociate(virbuild_context *V,
                                      virbuild_simplify_state *S, uint32_t q)
 {
-    static const char *const adds[] = {"paddb", "paddw", "paddd", "paddq"};
-    static const char *const subs[] = {"psubb", "psubw", "psubd", "psubq"};
+    static const auto adds =
+        std::to_array<const char *const>({"paddb", "paddw", "paddd", "paddq"});
+    static const auto subs =
+        std::to_array<const char *const>({"psubb", "psubw", "psubd", "psubq"});
     vir::Insn in = V->insns[q].insn;
     int width = -1;
 
     for (int w = 0; w < 4; w++)
-        if (x64_x86_operator_is(in.c, adds[w]))
+        if (x64_x86_operator_is(in.c, adds[static_cast<size_t>(w)]))
             width = w;
     if (width < 0)
         return false;
@@ -216,7 +219,8 @@ bool virbuild_vector_add_reassociate(virbuild_context *V,
         virbuild_preir_insn *difference = &V->insns[d];
 
         if (difference->insn.op != vir::Op::X86 ||
-            !x64_x86_operator_is(difference->insn.c, subs[width]) ||
+            !x64_x86_operator_is(difference->insn.c,
+                                 subs[static_cast<size_t>(width)]) ||
             difference->insn.type != in.type || d == x ||
             difference->block != V->insns[q].block || S->use_counts[d] != 1)
             continue;
@@ -231,10 +235,12 @@ bool virbuild_vector_add_reassociate(virbuild_context *V,
             continue;
         uint32_t y = difference->insn.a, z = difference->insn.b;
 
-        difference->insn.c = x64_x86_operator_code(adds[width]);
+        difference->insn.c =
+            x64_x86_operator_code(adds[static_cast<size_t>(width)]);
         difference->insn.a = x;
         difference->insn.b = y;
-        V->insns[q].insn.c = x64_x86_operator_code(subs[width]);
+        V->insns[q].insn.c =
+            x64_x86_operator_code(subs[static_cast<size_t>(width)]);
         V->insns[q].insn.a = d;
         V->insns[q].insn.b = z;
         /* load y, load z, sum, difference: z's load goes behind the sum, so that each load is

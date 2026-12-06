@@ -80,12 +80,12 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
            __tls_get_addr` (the direct emitter's sequence); otherwise it is an
            ordinary call: caller-saved registers clobbered, rsp aligned.
            Signature: no groups, one integer word as the result. */
-        const uint32_t signature[3] = {
+        std::array<const uint32_t, 3> signature = {
             0,
             static_cast<uint32_t>(vir::VIR_GROUP_REG) | (1u << 4) |
                 (static_cast<uint32_t>(vir::VIR_CLASS_INT) << 8),
             8u | (3u << 28)};
-        uint32_t sig = virbuild_extra_append(e, signature, 3);
+        uint32_t sig = virbuild_extra_append(e, signature.data(), 3);
         uint32_t none = 0;
         uint32_t operands = virbuild_extra_append(e, &none, 1);
         uint32_t fn = virbuild_constant_make(

@@ -1,4 +1,5 @@
 /* vcc front end: __builtin_os_log_format and _buffer_size (Apple's os/trace_base.h); see builtin-table.c for where a builtin's other facts live */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -270,13 +271,13 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     unsigned nva = args.n - first - 1;
     for (auto &entry : common::vspan(va, nva))
         entry = cc::builtin_os_log_argument(c, entry);
-    cc::BuiltinOsLogItem it[cc::CC_BUILTIN_OS_LOG_MAX];
-    int n = cc::builtin_os_log_layout(c, f, strlen(f), va, nva, it, loc);
+    std::array<cc::BuiltinOsLogItem, cc::CC_BUILTIN_OS_LOG_MAX> it;
+    int n = cc::builtin_os_log_layout(c, f, strlen(f), va, nva, it.data(), loc);
     if (n < 0)
         return cc::node_error_new(c, loc);
     uint64_t size = 2;
     uint8_t summary = 0;
-    for (const auto &item : common::vspan(it, n)) {
+    for (const auto &item : common::vspan(it.data(), n)) {
         size += 2u + item.size;
         if (item.desc & 1)
             summary |= 1;
@@ -321,17 +322,17 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     CC_BUILTIN_OS_LOG_BYTE(1, (unsigned)n);
     uint64_t off = 2;
     for (int i = 0; i < n; i++) {
-        CC_BUILTIN_OS_LOG_BYTE(off, it[i].desc);
-        CC_BUILTIN_OS_LOG_BYTE(off + 1, it[i].size);
+        CC_BUILTIN_OS_LOG_BYTE(off, it[static_cast<size_t>(i)].desc);
+        CC_BUILTIN_OS_LOG_BYTE(off + 1, it[static_cast<size_t>(i)].size);
         off += 2;
-        if (it[i].size) {
+        if (it[static_cast<size_t>(i)].size) {
             uint32_t v;
-            if (it[i].arg >= 0) {
-                v = va[it[i].arg];
+            if (it[static_cast<size_t>(i)].arg >= 0) {
+                v = va[it[static_cast<size_t>(i)].arg];
             } else {
                 v = cc::node_integer_new(
-                    c, static_cast<i128>(it[i].imm),
-                    it[i].size == 8
+                    c, static_cast<i128>(it[static_cast<size_t>(i)].imm),
+                    it[static_cast<size_t>(i)].size == 8
                         ? cc::type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG)
                         : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT),
                     loc);
@@ -351,7 +352,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
                 loc);
             cc::lowering_statement_append(
                 c, &body, cc::assignment_build(c, 0, dst, v, loc), loc);
-            off += it[i].size;
+            off += it[static_cast<size_t>(i)].size;
         }
     }
     /* an argument without a conversion is not evaluated (clang) */

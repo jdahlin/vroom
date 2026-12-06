@@ -301,7 +301,8 @@ bool semantic_analysis::builtin_letter_type(char letter, qualified_type &t)
     const char *at = strchr(signature_letters, letter);
     if (!letter || !at)
         return false;
-    t = builtin_scalar(signature_types[at - signature_letters]);
+    t = builtin_scalar(
+        signature_types[static_cast<size_t>(at - signature_letters)]);
     /* [ext:gnu_vector_size] F, B, H, I, Q and E: the x86 builtins' vectors of
        16 bytes (v4sf, v16qi, v8hi, v4si, v2di, v2df) of that element */
     if (strchr("FBHIQEUG", letter))
@@ -1829,14 +1830,19 @@ analysis_result semantic_analysis::builtin_addressof(SyntaxRef n,
 
 /* the type-generic vector builtins that are x86-64 stencils in the C front
    end (cc_x86_generic_build): kinds 15 and up, in this order */
-static const char *const x86_generic_builtins[] = {
-    "__builtin_elementwise_fma",      "__builtin_elementwise_sqrt",
-    "__builtin_elementwise_fshl",     "__builtin_elementwise_fshr",
-    "__builtin_elementwise_popcount", "__builtin_elementwise_bitreverse",
-    "__builtin_elementwise_clzg",     "__builtin_elementwise_ctzg",
-    "__builtin_reduce_mul",           "__builtin_elementwise_min",
+static const auto x86_generic_builtins = std::to_array<const char *const>({
+    "__builtin_elementwise_fma",
+    "__builtin_elementwise_sqrt",
+    "__builtin_elementwise_fshl",
+    "__builtin_elementwise_fshr",
+    "__builtin_elementwise_popcount",
+    "__builtin_elementwise_bitreverse",
+    "__builtin_elementwise_clzg",
+    "__builtin_elementwise_ctzg",
+    "__builtin_reduce_mul",
+    "__builtin_elementwise_min",
     "__builtin_elementwise_max",
-};
+});
 
 const char *semantic_analysis::x86_generic_builtin(uint8_t kind)
 {
@@ -1939,7 +1945,7 @@ int semantic_analysis::vector_builtin_kind_of(uint32_t name)
         return 14;
     /* (min and max are kinds 2 and 3 until the operands' type is known) */
     for (int i = 0; i < 9; i++) {
-        const char *s = x86_generic_builtins[i];
+        const char *s = x86_generic_builtins[static_cast<size_t>(i)];
         if (name == tokens.pp.identifier(s, strlen(s)) + 1)
             return 15 + i;
     }

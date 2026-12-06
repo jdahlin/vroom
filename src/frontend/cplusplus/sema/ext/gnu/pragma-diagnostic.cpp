@@ -10,6 +10,7 @@
  * 4 issues its diagnostics in the order of the source, so the mapping in
  * effect when one is issued is the one at its place.
  */
+#include <array>
 #include <stdio.h>
 
 #include "../../../cplusplus-internal.h"
@@ -82,10 +83,10 @@ void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
                           t[2].location);
         return;
     }
-    char group[64];
-    snprintf(group, sizeof group, "%.*s", static_cast<int>(option.size()) - 2,
-             option.data() + 2);
-    if (!diagnostics.map_group(group, severity))
+    std::array<char, 64> group;
+    snprintf(group.data(), sizeof group, "%.*s",
+             static_cast<int>(option.size()) - 2, option.data() + 2);
+    if (!diagnostics.map_group(group.data(), severity))
         diagnostics
             .issue(diagnostic_id::warn_pragma_diagnostic_unknown_warning,
                    t[2].location)

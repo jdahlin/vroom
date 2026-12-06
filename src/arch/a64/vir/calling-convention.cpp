@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: the ABI (AAPCS64, Apple's), the fixed operands of calls, parameters and returns, and the registers offered to the allocator. */
 
+#include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
 #include "common/span.h"
@@ -298,7 +299,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 {
     const vir::Insn *in = &f->insns[v];
     bool darwin = ctx != nullptr;
-    a64_vir_argument arg[VIR_REGISTER_CONSTRAINT_MAX];
+    std::array<a64_vir_argument, VIR_REGISTER_CONSTRAINT_MAX> arg;
     int32_t stk;
 
     switch (in->op) {
@@ -341,7 +342,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Invoke: {
         uint32_t n = a64_vir_arguments_assign(
             darwin, &f->extra[in->b],
-            common::vspan(arg, VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
+            common::vspan(arg.data(), VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
 
         x->operand_count = static_cast<uint8_t>(
             n + 1 < VIR_REGISTER_CONSTRAINT_MAX ? n + 1

@@ -195,14 +195,16 @@ static void diagnostics_json_string_append(vccd::DiagnosticsJob *j,
     vccd::diagnostics_json_append(j, "\"", 1);
     for (; *s; s++) {
         auto c = static_cast<unsigned char>(*s);
-        char e[8];
+        std::array<char, 8> e;
 
         if (c == '"' || c == '\\')
             e[0] = '\\', e[1] = static_cast<char>(c),
-            vccd::diagnostics_json_append(j, e, 2);
+            vccd::diagnostics_json_append(j, e.data(), 2);
         else if (c < 0x20)
             vccd::diagnostics_json_append(
-                j, e, static_cast<size_t>(snprintf(e, sizeof e, "\\u%04x", c)));
+                j, e.data(),
+                static_cast<size_t>(
+                    snprintf(e.data(), sizeof e, "\\u%04x", c)));
         else
             vccd::diagnostics_json_append(j, s, 1);
     }
@@ -282,14 +284,14 @@ void diagnostics_job_end(vccd::DiagnosticsJob *j, int ok)
     vccd::DiagnosticsUnit *old = nullptr, *nt = nullptr;
 
     if (ok && j->record_count && j->omitted) {
-        char n[32];
+        std::array<char, 32> n;
 
         vccd::diagnostics_json_append(j, "{\"tu\":", 6);
         vccd::diagnostics_json_string_append(j, j->unit_path);
         vccd::diagnostics_json_append(
-            j, n,
-            static_cast<size_t>(
-                snprintf(n, sizeof n, ",\"omitted\":%u}\n", j->omitted)));
+            j, n.data(),
+            static_cast<size_t>(snprintf(n.data(), sizeof n,
+                                         ",\"omitted\":%u}\n", j->omitted)));
     }
     if (ok && j->record_count) {
         nt = static_cast<vccd::DiagnosticsUnit *>(
@@ -345,7 +347,7 @@ void diagnostics_build_new()
 
 struct DiagnosticsKeyCount {
     const char *key;
-    unsigned counts[2];
+    std::array<unsigned, 2> counts;
 }; /* warnings, errors */
 
 static void diagnostics_key_count_add(vccd::DiagnosticsKeyCount **v,
@@ -354,7 +356,7 @@ static void diagnostics_key_count_add(vccd::DiagnosticsKeyCount **v,
 {
     for (unsigned i = 0; i < *n; i++)
         if (!strcmp((*v)[i].key, k)) {
-            (*v)[i].counts[err]++;
+            (*v)[i].counts[static_cast<size_t>(err)]++;
             return;
         }
     if (*n == *c) {
@@ -404,7 +406,7 @@ static bool diagnostics_write(int fd, const char *s, size_t n)
 static void diagnostics_table_print(int fd, const char *title,
                                     vccd::DiagnosticsKeyCount *v, unsigned n)
 {
-    char line[4200];
+    std::array<char, 4200> line;
 
     if (!n)
         return;
@@ -423,9 +425,9 @@ static void diagnostics_table_print(int fd, const char *title,
         } else {
             selected_2 = "s";
         }
-        int l = snprintf(line, sizeof line, "  %6u warning%s %6u error%s  %s\n",
-                         count.counts[0], selected, count.counts[1], selected_2,
-                         count.key);
+        int l = snprintf(line.data(), sizeof line,
+                         "  %6u warning%s %6u error%s  %s\n", count.counts[0],
+                         selected, count.counts[1], selected_2, count.key);
 
         size_t selected_3;
         if (l < static_cast<int>(sizeof line)) {
@@ -433,7 +435,8 @@ static void diagnostics_table_print(int fd, const char *title,
         } else {
             selected_3 = static_cast<size_t>(static_cast<int>(sizeof line) - 1);
         }
-        vccd::diagnostics_write(fd, line, static_cast<size_t>(selected_3));
+        vccd::diagnostics_write(fd, line.data(),
+                                static_cast<size_t>(selected_3));
     }
 }
 

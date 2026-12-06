@@ -1,4 +1,5 @@
 /* vcc front end: -Wreturn-stack-address and clang's printing of a compound literal */
+#include <array>
 #include <ctype.h>
 
 #include "cc-internal.h"
@@ -138,20 +139,20 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
             pp::diag_span r = cc::node_range(c, e);
             size_t len = 0;
             const char *t;
-            char buf[256];
+            std::array<char, 256> buf;
             size_t k = 0;
 
             if (!addr || !x->b || y->depth == 0 ||
                 y->sc == cc::AST_STORAGE_STATIC)
                 return;
             t = pp::source_text(c->p, r.b, r.e, &len);
-            k = cc::return_stack_address_compound_literal_text(t, len, buf,
-                                                               sizeof buf);
+            k = cc::return_stack_address_compound_literal_text(
+                t, len, buf.data(), sizeof buf);
             cc::report_warning(c, "return-stack-address", true, nullptr, r.b,
                                &r, 1, nullptr, 0,
                                "address of stack memory associated with "
                                "compound literal '%.*s' returned",
-                               static_cast<int>(k), buf);
+                               static_cast<int>(k), buf.data());
             return;
         }
         case cc::AST_NODE_VARIABLE: {

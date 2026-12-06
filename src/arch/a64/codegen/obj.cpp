@@ -597,13 +597,13 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
 /* an upper bound on the words record i takes (inline asm: unknown, a lot) */
 VPRIV uint32_t a64_record_word_count(const a64_record *i)
 {
-    uint32_t w[16];
+    std::array<uint32_t, 16> w;
     codegen_commit_fixup f;
 
     if (i->opcode == A64_OP_RAW) {
         return 1u << 20;
     } else {
-        return a64_encode_record(i, w, &f, nullptr, 0);
+        return a64_encode_record(i, w.data(), &f, nullptr, 0);
     }
 }
 
@@ -704,7 +704,7 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
                               const a64_record *i, codegen_commit_label *L,
                               uint32_t frag, uint32_t off, uint8_t *p)
 {
-    uint32_t w[4];
+    std::array<uint32_t, 4> w;
     codegen_commit_fixup f;
 
     if (L->fragment == frag && !(L->offset & 3) && !(off & 3)) {
@@ -721,8 +721,8 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
                        R, "function with inline asm too large: conditional "
                           "branch or adr beyond 1 MB") == 0;
         R->label_word_offsets[i->label] = L->offset / 4;
-        a64_encode_record(i, w, &f, R->label_word_offsets, off / 4);
-        memcpy(p, w, 4);
+        a64_encode_record(i, w.data(), &f, R->label_word_offsets, off / 4);
+        memcpy(p, w.data(), 4);
         return true;
     }
     {
@@ -735,8 +735,8 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
             obj::elf_define(R->object, y, L->fragment, L->offset);
             L->flags |= A64_COMMIT_LABEL_SYMBOL_DEFINED;
         }
-        a64_encode_record(i, w, &f, nullptr, 0);
-        memcpy(p, w, 4);
+        a64_encode_record(i, w.data(), &f, nullptr, 0);
+        memcpy(p, w.data(), 4);
         obj::elf_fixup(R->object, frag, off, p, f.type,
                        as::symbol_value(R->assembler, y, 0));
     }
@@ -840,7 +840,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 {
     const auto *in = reinterpret_cast<const a64_record *>(h + 1);
     const char *raw = reinterpret_cast<const char *>(in + h->record_count);
-    uint32_t w[16];
+    std::array<uint32_t, 16> w;
     codegen_commit_fixup f;
 
     if (!h->symbol_labels) {
@@ -1036,13 +1036,13 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                         *pd = VCC_LITERAL(codegen_commit_pending_branch,
                                           L->pending, k, frag, off, p);
                         L->pending = npend;
-                        a64_encode_record(i, w, &f, nullptr, 0);
-                        memcpy(p, w, 4);
+                        a64_encode_record(i, w.data(), &f, nullptr, 0);
+                        memcpy(p, w.data(), 4);
                     }
                     continue;
                 }
             }
-            n = a64_encode_record(i, w, &f, nullptr, 0);
+            n = a64_encode_record(i, w.data(), &f, nullptr, 0);
             if (i->opcode == A64_OP_MRS) [[unlikely]] {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
@@ -1055,8 +1055,8 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                        a64_encode_register_field(i->rd);
             }
             if (n)
-                a64_commit_words_add(R, as::fragment_current(R->assembler), w,
-                                     n, &f, h->function_id, i);
+                a64_commit_words_add(R, as::fragment_current(R->assembler),
+                                     w.data(), n, &f, h->function_id, i);
         }
         /* branches to labels never placed: through the (undefined) symbol, as the text would */
         for (uint32_t j = 0; j < npend; j++) {
@@ -1065,7 +1065,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 
             if (!(a64_commit_label_state(R, i->label)->flags &
                   A64_COMMIT_LABEL_PLACED)) {
-                a64_encode_record(i, w, &f, nullptr, 0);
+                a64_encode_record(i, w.data(), &f, nullptr, 0);
                 obj::elf_fixup(
                     o, pd->fragment, pd->offset, pd->bytes, f.type,
                     as::symbol_value(

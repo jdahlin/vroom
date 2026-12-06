@@ -24,6 +24,7 @@
  * scratch text named "<embed>", which -fcxx-dump=tokens shows as clang's one
  * annot_embed token.
  */
+#include <array>
 #include <stdio.h>
 #include <sys/stat.h>
 
@@ -100,12 +101,12 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
         }
         bool clang = scope.size() && is_named(scope, "clang");
         /* 1 limit, 2 prefix, 3 suffix, 4 if_empty, 5 clang::offset */
-        static constexpr const char *standard[] = {"limit", "prefix", "suffix",
-                                                   "if_empty"};
+        static constexpr auto standard = std::to_array<const char *>(
+            {"limit", "prefix", "suffix", "if_empty"});
         int which = 0;
         if (!scope.size()) {
             for (int k = 0; k < 4; k++)
-                if (is_named(name, standard[k]))
+                if (is_named(name, standard[static_cast<size_t>(k)]))
                     which = k + 1;
         } else if (clang && is_named(name, "offset"))
             which = 5;
@@ -123,9 +124,10 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        bool *seen[] = {nullptr,       &p.has_limit,    &p.has_prefix,
-                        &p.has_suffix, &p.has_if_empty, &p.has_offset};
-        if (*seen[which]) {
+        auto seen = std::to_array<bool *>({nullptr, &p.has_limit, &p.has_prefix,
+                                           &p.has_suffix, &p.has_if_empty,
+                                           &p.has_offset});
+        if (*seen[static_cast<size_t>(which)]) {
             owned_buffer full;
             if (scope.size()) {
                 common::buffer_append(full.get(), scope.data(), scope.size());
@@ -136,7 +138,7 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        *seen[which] = true;
+        *seen[static_cast<size_t>(which)] = true;
         if (!parenthesized) {
             diagnostics.issue(diagnostic_id::err_pp_expected_after, at)
                 << "embed parameter"

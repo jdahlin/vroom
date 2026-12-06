@@ -9,6 +9,7 @@
  * first layout of 2.3.  Nothing is repaired: what the text says is what the
  * verifier sees (a block without a terminator is S3, not a syntax error).
  */
+#include <array>
 #include <errno.h>
 #include <setjmp.h>
 
@@ -877,9 +878,10 @@ static void parse_asm_declaration(vir::ParseState *p)
     bool isnew;
     uint32_t e;
     vir::UnitAsm a;
-    const char *kw[3] = {"outs", "ins", "clobber"};
-    uint32_t *cnt[3] = {&a.output_count, &a.input_count, &a.clobber_count};
-    const char ***lst[3] = {&a.outputs, &a.inputs, &a.clobbers};
+    std::array<const char *, 3> kw = {"outs", "ins", "clobber"};
+    std::array<uint32_t *, 3> cnt = {&a.output_count, &a.input_count,
+                                     &a.clobber_count};
+    std::array<const char ***, 3> lst = {&a.outputs, &a.inputs, &a.clobbers};
 
     memset(&a, 0, sizeof(a));
     vir::parse_token_next(p);
@@ -899,7 +901,7 @@ static void parse_asm_declaration(vir::ParseState *p)
     for (int k = 0; k < 3; k++) {
         PV(const char *) l = {.v = nullptr};
 
-        vir::parse_keyword_expect(p, kw[k]);
+        vir::parse_keyword_expect(p, kw[static_cast<size_t>(k)]);
         vir::parse_punctuation_expect(p, '(');
         if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), ')'))
             for (;;) {
@@ -913,11 +915,12 @@ static void parse_asm_declaration(vir::ParseState *p)
                     break;
             }
         vir::parse_punctuation_expect(p, ')');
-        *cnt[k] = l.n;
-        *lst[k] = static_cast<const char **>(vir::unit_alloc(
-            p->unit, static_cast<size_t>(l.n) * sizeof(char *)));
+        *cnt[static_cast<size_t>(k)] = l.n;
+        *lst[static_cast<size_t>(k)] =
+            static_cast<const char **>(vir::unit_alloc(
+                p->unit, static_cast<size_t>(l.n) * sizeof(char *)));
         if (l.n)
-            memcpy(static_cast<void *>(*lst[k]), l.v,
+            memcpy(static_cast<void *>(*lst[static_cast<size_t>(k)]), l.v,
                    static_cast<size_t>(l.n) * sizeof(char *));
         VIR_PARSE_VECTOR_FREE(l);
     }
@@ -1030,7 +1033,7 @@ static void parse_data_declaration(vir::ParseState *p)
                 } else if (ty == vir::Type::F32 || ty == vir::Type::F64) {
                     bool ng = vir::parse_punctuation_accept(p, '-');
                     vir::ParseToken *f = vir::parse_token_current(p);
-                    char tmp[96];
+                    std::array<char, 96> tmp;
 
                     if (f->kind == vir::VIR_PARSE_TOKEN_ID &&
                         vir::parse_token_is_identifier(f, "bits") &&
@@ -1048,9 +1051,9 @@ static void parse_data_declaration(vir::ParseState *p)
                         if (f->len >= sizeof(tmp))
                             VIR_PARSE_ERROR(p, f,
                                             "floating-point constant too long");
-                        memcpy(tmp, f->string, f->len);
+                        memcpy(tmp.data(), f->string, f->len);
                         tmp[f->len] = 0;
-                        d = strtod(tmp, nullptr);
+                        d = strtod(tmp.data(), nullptr);
                         p->position++;
                         if (ng)
                             d = -d;
@@ -1216,14 +1219,14 @@ static uint32_t parse_operand_read(vir::ParseState *p)
                 o.value = -o.value;
             }
         } else if (n->kind == vir::VIR_PARSE_TOKEN_FLT) {
-            char tmp[96];
+            std::array<char, 96> tmp;
             double d;
 
             if (n->len >= sizeof(tmp))
                 VIR_PARSE_ERROR(p, n, "floating-point constant too long");
-            memcpy(tmp, n->string, n->len);
+            memcpy(tmp.data(), n->string, n->len);
             tmp[n->len] = 0;
-            d = strtod(tmp, nullptr);
+            d = strtod(tmp.data(), nullptr);
             if (neg)
                 d = -d;
             p->position++;

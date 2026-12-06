@@ -20,6 +20,7 @@
  * at a time: preprocessor::next() returns the tokens of text-lines, macros
  * replaced, and executes the directives it meets on the way.
  */
+#include <array>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -137,11 +138,12 @@ void preprocessor::set_translation_time()
     time_t now = ::time(nullptr);
     tm local;
     localtime_r(&now, &local);
-    static constexpr const char *months[] = {"Jan", "Feb", "Mar", "Apr",
-                                             "May", "Jun", "Jul", "Aug",
-                                             "Sep", "Oct", "Nov", "Dec"};
-    snprintf(date, sizeof date, "\"%s %2d %d\"", months[local.tm_mon],
-             local.tm_mday, local.tm_year + 1900);
+    static constexpr auto months =
+        std::to_array<const char *>({"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"});
+    snprintf(date, sizeof date, "\"%s %2d %d\"",
+             months[static_cast<size_t>(local.tm_mon)], local.tm_mday,
+             local.tm_year + 1900);
     snprintf(time_of_day, sizeof time_of_day, "\"%02d:%02d:%02d\"",
              local.tm_hour, local.tm_min, local.tm_sec);
 }

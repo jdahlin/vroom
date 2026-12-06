@@ -12,6 +12,7 @@
  * behavior" makes an expression no core constant expression: each
  * operator checks its own (signed overflow, division by zero, shifts).
  */
+#include <array>
 #include <bit>
 #include <math.h>
 #include "../../cplusplus-internal.h"
@@ -228,11 +229,11 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
 analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
 {
     if (constant_stop == 3 && evaluation_rule_note()) {
-        char text[256];
-        snprintf(text, sizeof text,
+        std::array<char, 256> text;
+        snprintf(text.data(), sizeof text,
                  "the expression is not a constant expression: %s",
                  evaluation_rule_note());
-        return ill_formed(at, text, "expr.const");
+        return ill_formed(at, text.data(), "expr.const");
     }
     if (constant_stop == 3)
         return ill_formed(at,

@@ -405,9 +405,10 @@ static int macro_argument_parse_altmacro(as::Context *a, const char **pp,
         int64_t v;
         if (as::expression_absolute_parse(a, &p, e, &v))
             return -1;
-        char buf[24];
-        int k = snprintf(buf, sizeof buf, "%lld", static_cast<long long>(v));
-        *out = as::text_duplicate(a, buf, static_cast<size_t>(k));
+        std::array<char, 24> buf;
+        int k =
+            snprintf(buf.data(), sizeof buf, "%lld", static_cast<long long>(v));
+        *out = as::text_duplicate(a, buf.data(), static_cast<size_t>(k));
     } else {
         char *o = static_cast<char *>(
             as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
@@ -428,13 +429,14 @@ static int macro_argument_parse_altmacro(as::Context *a, const char **pp,
 
 static char *unsigned_format(char *o, uint32_t v)
 {
-    char tmp[10];
+    std::array<char, 10> tmp;
     int k = 0;
     do
-        tmp[k++] = static_cast<char>('0' + v % 10), v /= 10;
+        tmp[static_cast<size_t>(k++)] = static_cast<char>('0' + v % 10),
+        v /= 10;
     while (v);
     while (k)
-        *o++ = tmp[--k];
+        *o++ = tmp[static_cast<size_t>(--k)];
     return o;
 }
 
@@ -500,7 +502,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
         return as::error_report(a, "expected identifier in '.macro' directive");
     name = keep ? VCC_LITERAL(as::Text, s, (uint32_t)(p - s))
                 : as::text_duplicate(a, s, static_cast<size_t>(p - s));
-    as::MacroParameter ps[64];
+    std::array<as::MacroParameter, 64> ps;
     uint32_t np = 0;
     p = as::whitespace_skip(p, e);
     if (p < e && *p == ',')
@@ -555,7 +557,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     m->name = name;
     m->params = static_cast<as::MacroParameter *>(as::region_alloc(
         &a->definitions, sizeof(as::MacroParameter) * (np ? np : 1)));
-    memcpy(m->params, ps, sizeof(as::MacroParameter) * np);
+    memcpy(m->params, ps.data(), sizeof(as::MacroParameter) * np);
     m->parameter_count = np;
     /* file text outlives the macro (as_snippet_assemble's contract); expansions do not */
     m->body = a->frames[a->frame_count - 1].kind == as::AS_FRAME_FILE
@@ -610,7 +612,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
                        const char *e)
 {
     size_t mark = a->expansion_text.used;
-    as::Text args[64];
+    std::array<as::Text, 64> args;
     std::array<uint8_t, 64> set = {0};
     uint32_t np = m->parameter_count, pi = 0;
     p = as::whitespace_skip(p, e);
@@ -710,9 +712,9 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
     }
     char *o = static_cast<char *>(as::region_alloc(
         &a->expansion_text,
-        as::template_expand_bound(m->body, common::vspan(args, np))));
-    size_t n =
-        as::template_expand(a, o, m->body.text, tt, args, m->invocation_count);
+        as::template_expand_bound(m->body, common::vspan(args.data(), np))));
+    size_t n = as::template_expand(a, o, m->body.text, tt, args.data(),
+                                   m->invocation_count);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
     a->macro_instance_count++;
@@ -768,7 +770,7 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         return as::error_report(a, "expected comma");
     p = as::whitespace_skip(p + 1, e);
     size_t mark = a->expansion_text.used;
-    as::Text vals[1024];
+    std::array<as::Text, 1024> vals;
     uint32_t nv = 0;
     for (;;) {
         if (nv >= 1024)
@@ -795,20 +797,20 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
     if (chars) {
         as::Text v = vals[0];
         nv = 0;
-        as::Text cv[1024];
+        std::array<as::Text, 1024> cv;
         for (uint32_t i = 0; i < v.length && i < 1024; i++)
             cv[nv++] = VCC_LITERAL(as::Text, v.text + i, 1);
-        memcpy(vals, cv, sizeof(as::Text) * nv);
+        memcpy(vals.data(), cv.data(), sizeof(as::Text) * nv);
     }
     size_t tot = 0;
-    for (const auto &val : common::vspan(vals, nv))
+    for (const auto &val : common::vspan(vals.data(), nv))
         tot += as::template_expand_bound(body, common::vspan(&val, 1));
     as::Template t = as::template_compile(a, &a->expansion_text, body,
                                           common::vspan(&par, 1), 1);
     char *o =
         static_cast<char *>(as::region_alloc(&a->expansion_text, tot + 1));
     size_t n = 0;
-    for (const auto &val : common::vspan(vals, nv))
+    for (const auto &val : common::vspan(vals.data(), nv))
         n += as::template_expand(a, o + n, body.text, t, &val, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);

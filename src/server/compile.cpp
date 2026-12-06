@@ -11,6 +11,7 @@
  * PROG.  vccd_compile_fixdep_after is called by vccd_request_handle() for the compile kinds only, and only when the request
  * carries the VCC_FIXDEP_* variables.
  */
+#include <array>
 #include "vccd-internal.h"
 
 namespace vccd
@@ -67,7 +68,7 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
     vccd::diagnostics_job_end(&j, st == 0 || final);
     if (vccd::compile_capture_fd >= 0 &&
         (n = lseek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
-        char buf[1 << 14];
+        std::array<char, 1 << 14> buf;
 
         if (st == 0 || final) {
             to = r->fds[2];
@@ -83,10 +84,11 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
             } else {
                 selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
             }
-            ssize_t k = pread(vccd::compile_capture_fd, buf,
+            ssize_t k = pread(vccd::compile_capture_fd, buf.data(),
                               static_cast<size_t>(selected), o);
 
-            if (k <= 0 || !vccd::fd_write_full(to, buf, static_cast<size_t>(k)))
+            if (k <= 0 ||
+                !vccd::fd_write_full(to, buf.data(), static_cast<size_t>(k)))
                 break;
             o += k;
         }

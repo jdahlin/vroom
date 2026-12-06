@@ -293,12 +293,12 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
         const char *rest = name + sizeof hangul - 1;
         size_t rest_length = n - (sizeof hangul - 1);
         for (uint32_t s = 0; s < 19 * 21 * 28; s++) {
-            char syllable[16];
-            int k = snprintf(syllable, sizeof syllable, "%s%s%s",
+            std::array<char, 16> syllable;
+            int k = snprintf(syllable.data(), sizeof syllable, "%s%s%s",
                              hangul_l[s / (21 * 28)],
                              hangul_v[s % (21 * 28) / 28], hangul_t[s % 28]);
             if (static_cast<size_t>(k) == rest_length &&
-                !memcmp(syllable, rest, rest_length))
+                !memcmp(syllable.data(), rest, rest_length))
                 return 0xAC00 + s;
         }
         return UINT32_MAX;

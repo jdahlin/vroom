@@ -3,6 +3,7 @@
  * and its layout.  Resolving fixups is per CPU (arch/<cpu>/obj/fixup.c),
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
+#include <array>
 #include "common/literal.h"
 #include "objimpl.h"
 
@@ -499,9 +500,9 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
     if (obj::elf_sec(o, f->sec)->type == obj::SHT_NOBITS) {
         obj::elf_error(o, "cannot emit data into NOBITS section '%s'",
                        obj::elf_sec(o, f->sec)->name);
-        static uint8_t sink[1 << 16];
+        static std::array<uint8_t, 1 << 16> sink;
         if (n <= sizeof sink) {
-            return sink;
+            return sink.data();
         } else {
             return static_cast<uint8_t *>(obj::rpush(&o->arena, n, 8));
         }
@@ -773,29 +774,35 @@ void elf_layout(obj::ElfObj *o)
     }
     /* symbols defined as expressions over label differences: in creation order (later ones may use earlier ones) */
     for (ElfExpr *e = o->expr; e; e = e->next) {
-        int64_t v[2];
-        const obj::ElfVal *xv[2] = {&e->x, &e->y};
+        std::array<int64_t, 2> v;
+        std::array<const obj::ElfVal *, 2> xv = {&e->x, &e->y};
         int ok = 1;
         for (int k = 0; k < 2 && ok; k++) {
-            obj::ElfSym *a =
-                            xv[k]->add ? obj::elf_symp(o, xv[k]->add) : nullptr,
-                        *b =
-                            xv[k]->sub ? obj::elf_symp(o, xv[k]->sub) : nullptr;
-            v[k] = xv[k]->c;
+            obj::ElfSym *a = xv[static_cast<size_t>(k)]->add
+                                 ? obj::elf_symp(
+                                       o, xv[static_cast<size_t>(k)]->add)
+                                 : nullptr,
+                        *b = xv[static_cast<size_t>(k)]->sub
+                                 ? obj::elf_symp(
+                                       o, xv[static_cast<size_t>(k)]->sub)
+                                 : nullptr;
+            v[static_cast<size_t>(k)] = xv[static_cast<size_t>(k)]->c;
             if (a) {
                 if (a->flags & obj::ESYM_ABS)
-                    v[k] += static_cast<int64_t>(a->value);
+                    v[static_cast<size_t>(k)] += static_cast<int64_t>(a->value);
                 else if (obj::insec(a) && b && obj::insec(b) &&
                          obj::symsec(o, a) == obj::symsec(o, b))
-                    v[k] += static_cast<int64_t>(obj::symoff(o, a));
+                    v[static_cast<size_t>(k)] +=
+                        static_cast<int64_t>(obj::symoff(o, a));
                 else
                     ok = 0;
             }
             if (b && ok) {
                 if (b->flags & obj::ESYM_ABS)
-                    v[k] -= static_cast<int64_t>(b->value);
+                    v[static_cast<size_t>(k)] -= static_cast<int64_t>(b->value);
                 else if (obj::insec(b) && a)
-                    v[k] -= static_cast<int64_t>(obj::symoff(o, b));
+                    v[static_cast<size_t>(k)] -=
+                        static_cast<int64_t>(obj::symoff(o, b));
                 else
                     ok = 0;
             }

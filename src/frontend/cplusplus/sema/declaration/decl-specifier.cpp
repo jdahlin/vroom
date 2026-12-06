@@ -19,6 +19,7 @@
  *         decl-specifier attribute-specifier-seq_opt
  *         decl-specifier decl-specifier-seq
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -86,10 +87,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         forbidden = {};
     /* [dcl.spec.auto]/6: a placeholder where none is allowed */
     auto placeholder_not_allowed = [&](token_index at) {
-        char text[160];
-        snprintf(text, sizeof text, "a placeholder type shall not be used %s",
-                 forbidden);
-        return ill_formed_at_token(at, text, "dcl.spec.auto");
+        std::array<char, 160> text;
+        snprintf(text.data(), sizeof text,
+                 "a placeholder type shall not be used %s", forbidden);
+        return ill_formed_at_token(at, text.data(), "dcl.spec.auto");
     };
     simple_type_keywords k;
     Qualifiers cv = cv_none;

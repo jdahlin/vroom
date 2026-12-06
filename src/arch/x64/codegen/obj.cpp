@@ -1,5 +1,6 @@
 /* x86 records -> structured assembler operands. Encoding, relocations and
  * branch relaxation belong to the existing assembler, shared with -S input. */
+#include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "../as/operand.h"
@@ -518,7 +519,8 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         case X64_OP_FSUB:
         case X64_OP_FMUL:
         case X64_OP_FDIV: {
-            static const char *const op2[] = {"add", "sub", "mul", "div"};
+            static const auto op2 =
+                std::to_array<const char *const>({"add", "sub", "mul", "div"});
             const char *selected_3;
             if (sz == 4) {
                 selected_3 = "ss";

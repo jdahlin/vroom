@@ -1,5 +1,6 @@
 /* The linker script's statements: assignments, PROVIDE, ASSERT, input and output section descriptions, SECTIONS, PHDRS, VERSION, and ld_script_parse. */
 
+#include <array>
 #include "common/literal.h"
 #include "ld-internal.h"
 
@@ -25,10 +26,11 @@ VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name)
 static ld::Assignment *script_assignment_rest_parse(ld::Context *ctx,
                                                     const char *name)
 {
-    char op[4];
-    int n = ld::script_operator_peek(ctx, op);
-    if (!n || !strchr(op, '=') || !strcmp(op, "==") || !strcmp(op, "<=") ||
-        !strcmp(op, ">=") || !strcmp(op, "!="))
+    std::array<char, 4> op;
+    int n = ld::script_operator_peek(ctx, op.data());
+    if (!n || !strchr(op.data(), '=') || !strcmp(op.data(), "==") ||
+        !strcmp(op.data(), "<=") || !strcmp(op.data(), ">=") ||
+        !strcmp(op.data(), "!="))
         return nullptr;
     ctx->script.cursor += n;
     auto *a =

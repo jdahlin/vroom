@@ -1,4 +1,5 @@
 /* vcc front end: x86 SSE and pcmpstr builtins in ordinary vector lanes; see builtin-table.c for where a builtin's other facts live */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -126,9 +127,9 @@ static const struct x86_cpu_query {
 static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
                                cc::ast_qualified_type t, uint32_t loc)
 {
-    char padded[48] = {};
-    snprintf(padded, sizeof padded - 16, "%s", name);
-    uint32_t id = common::intern_copy(padded, strlen(padded));
+    std::array<char, 48> padded = {};
+    snprintf(padded.data(), sizeof padded - 16, "%s", name);
+    uint32_t id = common::intern_copy(padded.data(), strlen(padded.data()));
     uint32_t s = cc::library_implicit_declare(c, id, loc, t);
     uint32_t n = cc::node_new(c, cc::AST_NODE_VARIABLE, c->syms[s].ty, loc);
     AST_NODE(n)->a = s;
@@ -263,8 +264,8 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     char kind = 'f';
     if (cc::type_is_integer(c, element))
         kind = 'i';
-    char shaped[80];
-    snprintf(shaped, sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
+    std::array<char, 80> shaped;
+    snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
     /* (an integer operation x86-64 has no lane instruction for: lane by
@@ -280,7 +281,7 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
         if (body)
             return body;
     }
-    const cc::Builtin *found = cc::builtin_stencil_named(shaped);
+    const cc::Builtin *found = cc::builtin_stencil_named(shaped.data());
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
        root instruction, as clang's fsqrt; it sets no errno, as the builtin

@@ -12,6 +12,7 @@
  * the token copies are freed: do not keep pointers into them.  The token hash covers kind, spacing
  * flags, location, spelling and the file names (VPP_TOKCOUNT=1 only counts).
  */
+#include <array>
 #include "common/literal.h"
 #include "driver-internal.h"
 #include "common/span.h"
@@ -270,7 +271,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         uint64_t h = 1469598103934665603ull;
         unsigned long n = 0;
         char tmp[1 << 16], line[64];
-        const char *fn[4096];
+        std::array<const char *, 4096> fn;
         size_t nf;
         pp::ptok t;
         const int count_only = getenv("VPP_TOKCOUNT") != nullptr;
@@ -284,7 +285,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         for (;;) {
             const char *sp;
             size_t sl;
-            unsigned char kf[2];
+            std::array<unsigned char, 2> kf;
 
             pp::token_next(p, &t);
             if (t.kind == lex::LEX_TOKEN_EOF)
@@ -295,7 +296,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
             kf[0] = t.kind,
             kf[1] = t.flags & (lex::LEX_TOKEN_FLAG_LINE_START |
                                lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
-            DRIVER_TOKENS_HASH_BYTES(kf, 2);
+            DRIVER_TOKENS_HASH_BYTES(kf.data(), 2);
             DRIVER_TOKENS_HASH_BYTES(
                 &t.loc,
                 4); /* the same in every run: file bases are assigned in order */
@@ -309,7 +310,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                 DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
                                          common::intern_ents[t.id].len);
         }
-        nf = pp::file_names(p, fn, 4096, 0);
+        nf = pp::file_names(p, fn.data(), 4096, 0);
         for (size_t i = 0; i < nf; i++)
             DRIVER_TOKENS_HASH_BYTES(fn[i], strlen(fn[i]) + 1);
 #undef DRIVER_TOKENS_HASH_BYTES

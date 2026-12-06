@@ -3,6 +3,7 @@
  * expression-claims, declarator-claims, declarations and parser-stats,
  * which bench/cxx-parse.py checks with clang; and the parser's selftest.
  */
+#include <array>
 #include <string.h>
 
 #include "../cplusplus-internal.h"
@@ -33,7 +34,7 @@ bool dump_parsing_selftest(common::Buffer *out)
         /* OPTIMIZATION: simd-search.h's searches are their scalar
            definitions, on generated text with NULs inside and 64 after */
         static const char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
-        unsigned char text[330];
+        std::array<unsigned char, 330> text;
         uint32_t state = 1;
         auto random = [&state]() {
             state = state * 1103515245u + 12345u;
@@ -42,17 +43,18 @@ bool dump_parsing_selftest(common::Buffer *out)
         bool same = true;
         for (int round = 0; round < 20000 && same; round++) {
             uint32_t n = random() % 260;
-            for (auto &entry : common::vspan(text, n))
+            for (auto &entry : common::vspan(text.data(), n))
                 entry = static_cast<unsigned char>(
                     alphabet[random() % (sizeof alphabet - 1)]);
-            memset(text + n, 0, 64);
+            memset(text.data() + n, 0, 64);
             if (n && !(random() % 8))
                 text[random() % n] = 0;
             for (int k = 0; k < 5; k++)
                 for (uint32_t at = 0; at <= n; at += 1 + random() % 5)
                     same &=
-                        lex_search(static_cast<lex_stop>(k), text, at) ==
-                        lex_search_scalar(static_cast<lex_stop>(k), text, at);
+                        lex_search(static_cast<lex_stop>(k), text.data(), at) ==
+                        lex_search_scalar(static_cast<lex_stop>(k), text.data(),
+                                          at);
         }
         ok &= parsing_check(out, same, "simd-search.h searches = scalar");
     }

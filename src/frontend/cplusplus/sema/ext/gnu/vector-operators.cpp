@@ -26,6 +26,7 @@
  * the scalar converted to the element type, the node left to code
  * generation, which does the lanes.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -103,15 +104,15 @@ bool semantic_analysis::vector_scalar_fits(const expression_meaning &scalar,
         return constant_representable(scalar, e, fits);
     if (scalar.evaluation != constness::not_constant)
         return false;
-    static const fundamental_type order[] = {fundamental_type::float16,
-                                             fundamental_type::float_,
-                                             fundamental_type::double_};
-    static const unsigned precision[] = {11, 24, 53};
+    static const auto order = std::to_array<const fundamental_type>(
+        {fundamental_type::float16, fundamental_type::float_,
+         fundamental_type::double_});
+    static const auto precision = std::to_array<const unsigned>({11, 24, 53});
     int element_rank = -1, scalar_rank = -1;
     for (int i = 0; i < 3; i++) {
-        if (order[i] == e)
+        if (order[static_cast<size_t>(i)] == e)
             element_rank = i;
-        if (order[i] == s)
+        if (order[static_cast<size_t>(i)] == s)
             scalar_rank = i;
     }
     if (element_rank < 0)
@@ -124,7 +125,8 @@ bool semantic_analysis::vector_scalar_fits(const expression_meaning &scalar,
     }
     if (!fundamental_type_is_integral(s))
         return false;
-    fits = fundamental_type_width(b, s) <= precision[element_rank];
+    fits = fundamental_type_width(b, s) <=
+           precision[static_cast<size_t>(element_rank)];
     return true;
 }
 
@@ -181,11 +183,12 @@ analysis_result semantic_analysis::vector_logical(SyntaxRef n, token_index at,
         return not_supported_because(
             n, "ext.gnu",
             "a logical operator on a vector and an operand of another type");
-    expression_meaning *operands[] = {&left, &right};
-    expression_meaning masks[2];
+    auto operands = std::to_array<expression_meaning *>({&left, &right});
+    std::array<expression_meaning, 2> masks;
     for (int i = 0; i < 2; i++)
         VTRY_SET(r, vector_against_zero(n, at, op_t::EXCLAMATION_EQUAL,
-                                        *operands[i], masks[i]));
+                                        *operands[static_cast<size_t>(i)],
+                                        masks[static_cast<size_t>(i)]));
     op_t combined = op_t::BAR;
     if (op == op_t::AMPERSAND_AMPERSAND)
         combined = op_t::AMPERSAND;

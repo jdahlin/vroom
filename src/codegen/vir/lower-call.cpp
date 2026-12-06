@@ -1222,7 +1222,7 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
                                     const cc::ast_qualified_type *types,
                                     const uint32_t *values, int n)
 {
-    walk_argument args[2];
+    std::array<walk_argument, 2> args;
     uint32_t rpc;
 
     if (n > 2)
@@ -1231,8 +1231,10 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
     bool saved_msabi = e->msabi;
     e->msabi = CODEGEN_IS_WIN64(e->compile_context);
     for (int k = 0; k < n; k++)
-        virbuild_classify(e, types[k], &args[k], false);
-    uint32_t sig = virbuild_call_signature_make(e, args, n, false, rt, &rpc);
+        virbuild_classify(e, types[static_cast<size_t>(k)],
+                          &args[static_cast<size_t>(k)], false);
+    uint32_t sig =
+        virbuild_call_signature_make(e, args.data(), n, false, rt, &rpc);
     uint32_t words[3], count = 0;
     /* Windows x64: a binary128 argument by reference to a copy, a binary128 result through a
        hidden pointer to a 16-byte object (as compiler-rt's helpers for MinGW) */
@@ -1248,7 +1250,8 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
         words[count++] = virbuild_call_slot_pointer(e, result_object.offset);
     }
     for (int k = 0; k < n; k++) {
-        if (!win64 || !virbuild_argument_by_reference(&args[k])) {
+        if (!win64 ||
+            !virbuild_argument_by_reference(&args[static_cast<size_t>(k)])) {
             words[count++] = values[k];
             continue;
         }
@@ -1336,29 +1339,32 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
     }
     /* System V: a variadic call's named 32- or 64-byte vector is on the
        stack, aligned to its size (as virbuild_params) */
-    walk_argument moved[32];
+    std::array<walk_argument, 32> moved;
     if (variadic && virbuild_variadic_wide_vector(e, a, n)) {
         if (n > 32)
             virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
         for (int k = 0; k < n; k++) {
-            moved[k] = a[k];
-            if (moved[k].is_vector && !moved[k].is_in_memory &&
-                moved[k].size > 16) {
-                moved[k].is_in_memory = true;
-                moved[k].eightbyte_count = 0;
-                moved[k].align = static_cast<uint32_t>(moved[k].size);
+            moved[static_cast<size_t>(k)] = a[static_cast<size_t>(k)];
+            if (moved[static_cast<size_t>(k)].is_vector &&
+                !moved[static_cast<size_t>(k)].is_in_memory &&
+                moved[static_cast<size_t>(k)].size > 16) {
+                moved[static_cast<size_t>(k)].is_in_memory = true;
+                moved[static_cast<size_t>(k)].eightbyte_count = 0;
+                moved[static_cast<size_t>(k)].align =
+                    static_cast<uint32_t>(moved[static_cast<size_t>(k)].size);
             }
         }
-        a = moved;
+        a = moved.data();
     }
-    walk_argument lane_arguments[VIRBUILD_LANE_ARGUMENTS_MAX];
-    uint16_t lane[VIRBUILD_LANE_ARGUMENTS_MAX];
+    std::array<walk_argument, VIRBUILD_LANE_ARGUMENTS_MAX> lane_arguments;
+    std::array<uint16_t, VIRBUILD_LANE_ARGUMENTS_MAX> lane;
     bool by_lane = virbuild_has_lanes(a, n);
     if (by_lane) {
-        unsigned m = virbuild_lanes_expand(e, a, n, lane_arguments, lane);
+        unsigned m =
+            virbuild_lanes_expand(e, a, n, lane_arguments.data(), lane.data());
         if (!m)
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-        a = lane_arguments;
+        a = lane_arguments.data();
         n = static_cast<int>(m);
     }
     /* (ms_abi on System V: no stack argument aligned past 16; Windows x64 passes it by
@@ -1411,12 +1417,14 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
     }
     for (int k = 0; k < n; k++) {
         const walk_argument &argument = a[k];
-        if (by_lane && lane[k] != VIRBUILD_NOT_A_LANE) {
+        if (by_lane && lane[static_cast<size_t>(k)] != VIRBUILD_NOT_A_LANE) {
             uint32_t x = virbuild_call_narrow_load(e, argument.slot, 1);
-            if (lane[k])
+            if (lane[static_cast<size_t>(k)])
                 x = virbuild_insn_append(
                     e, vir::Op::Lshr, vir::Type::I64, 0, x,
-                    virbuild_constant_integer(e, vir::Type::I64, lane[k]), 0);
+                    virbuild_constant_integer(e, vir::Type::I64,
+                                              lane[static_cast<size_t>(k)]),
+                    0);
             V->extra[o + 1 + word++] = virbuild_insn_append(
                 e, vir::Op::And, vir::Type::I64, 0, x,
                 virbuild_constant_integer(e, vir::Type::I64, 1), 0);
@@ -1516,7 +1524,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                              .align = 16,
                              .offset = virbuild_walk_slot_temporary(e, 16, 16)};
         virbuild_vector_store(e, v, vir::Type::I64x2, &at);
-        uint32_t lane_values[16];
+        std::array<uint32_t, 16> lane_values;
         int q = virbuild_treg(e);
         for (uint32_t h = 0; h < 2; h++) {
             virbuild_load(e, q, &at, 8, false);
@@ -1531,11 +1539,11 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             at.offset += 8;
         }
         virbuild_tfree(e, q);
-        virbuild_bool_lanes_store(e, lane_values, 16, r->slot);
+        virbuild_bool_lanes_store(e, lane_values.data(), 16, r->slot);
         return codegen_value_constant(0);
     }
     if (bool_kind) {
-        uint32_t lane_values[8];
+        std::array<uint32_t, 8> lane_values;
         for (uint32_t i = 0; i < lanes; i++) {
             if (bool_kind == 2) {
                 lane_values[i] = virbuild_insn_append(
@@ -1552,7 +1560,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                               64 / lanes * i),
                     0);
         }
-        virbuild_bool_lanes_store(e, lane_values, lanes, r->slot);
+        virbuild_bool_lanes_store(e, lane_values.data(), lanes, r->slot);
         return codegen_value_constant(0);
     }
     if (r && !sret &&
@@ -1561,9 +1569,9 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         return codegen_value_constant(0);
     }
     if (r && !sret && r->eightbyte_count) {
-        uint32_t values[8] = {v};
+        std::array<uint32_t, 8> values = {v};
         for (int j = 0; multi && j < r->eightbyte_count; j++)
-            values[j] = virbuild_insn_append(
+            values[static_cast<size_t>(j)] = virbuild_insn_append(
                 e, vir::Op::Proj,
                 virbuild_pass_class_type(
                     virbuild_piece_class(r, static_cast<unsigned>(j))),
@@ -1577,7 +1585,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                     .kind = CODEGEN_LVALUE_FRAME,
                     .align = 8,
                     .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
-                virbuild_vector_store(e, values[j],
+                virbuild_vector_store(e, values[static_cast<size_t>(j)],
                                       virbuild_pass_class_type(pc), &at);
                 continue;
             }
@@ -1585,7 +1593,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                 codegen_lvalue half_at = {
                     .kind = CODEGEN_LVALUE_FRAME,
                     .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
-                codegen::virbuild_half_piece_store(e, values[j], &half_at);
+                codegen::virbuild_half_piece_store(
+                    e, values[static_cast<size_t>(j)], &half_at);
                 continue;
             }
             if (pc == vir::VIR_CLASS_INT) {
@@ -1597,7 +1606,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                 .kind = CODEGEN_LVALUE_FRAME,
                 .align = 8,
                 .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
-            virbuild_register_write(e, q, values[j]);
+            virbuild_register_write(e, q, values[static_cast<size_t>(j)]);
             int size_2;
             uint64_t rem = r->size - 8 * static_cast<uint64_t>(j);
             if (pc == vir::VIR_CLASS_F32) {
@@ -1946,15 +1955,16 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     {
         uint32_t rpc;
 
-        walk_argument lane_arguments[VIRBUILD_LANE_ARGUMENTS_MAX];
-        uint16_t lane[VIRBUILD_LANE_ARGUMENTS_MAX];
+        std::array<walk_argument, VIRBUILD_LANE_ARGUMENTS_MAX> lane_arguments;
+        std::array<uint16_t, VIRBUILD_LANE_ARGUMENTS_MAX> lane;
         const walk_argument *groups = a;
         int count = n;
         if (virbuild_has_lanes(a, n)) {
-            unsigned m = virbuild_lanes_expand(e, a, n, lane_arguments, lane);
+            unsigned m = virbuild_lanes_expand(e, a, n, lane_arguments.data(),
+                                               lane.data());
             if (!m)
                 virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-            groups = lane_arguments;
+            groups = lane_arguments.data();
             count = static_cast<int>(m);
         }
         V->function_signature = virbuild_call_signature_make(

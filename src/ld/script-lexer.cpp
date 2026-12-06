@@ -1,5 +1,6 @@
 /* The linker script's character scanner: skipping, tokens, names and patterns. */
 
+#include <array>
 #include "ld-internal.h"
 
 namespace ld
@@ -79,9 +80,9 @@ VPRIV void script_error_report(ld::Context *ctx, const char *what)
 VPRIV void script_character_expect(ld::Context *ctx, char c)
 {
     if (!ld::script_character_consume(ctx, c)) {
-        char m[32];
-        snprintf(m, sizeof m, "expected '%c'", c);
-        ld::script_error_report(ctx, m);
+        std::array<char, 32> m;
+        snprintf(m.data(), sizeof m, "expected '%c'", c);
+        ld::script_error_report(ctx, m.data());
         ctx->script.cursor = ctx->script.end;
     }
 }

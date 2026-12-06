@@ -1,4 +1,5 @@
 /* x86-64 lowering of VIR: one instruction. */
+#include <array>
 #include <bit>
 
 #include "lowering-internal.h"
@@ -330,8 +331,8 @@ void x64_vir_x87_lower(x64_vir_context *L, const vir::Insn *i, int d, int a,
     case vir::X87Op::Subtract:
     case vir::X87Op::Multiply:
     case vir::X87Op::Divide: {
-        static const int xf[4] = {X64_X87_ADD, X64_X87_SUB, X64_X87_MUL,
-                                  X64_X87_DIV};
+        static std::array<const int, 4> xf = {X64_X87_ADD, X64_X87_SUB,
+                                              X64_X87_MUL, X64_X87_DIV};
         x64_x87(e, X64_X87_LDT, &ma, 10);
         x64_x87(e, X64_X87_LDT, &mb, 10);
         x64_x87(e, xf[std::to_underlying(vir::x87_code(i->c))], nullptr, 0);
@@ -676,9 +677,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     if (i->op == vir::Op::Mul && i->type == vir::Type::I32x4) {
-        char text[600];
+        std::array<char, 600> text;
         snprintf(
-            text, sizeof text,
+            text.data(), sizeof text,
             "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
             "\tpsrldq $4, %%xmm14\n\tpsrldq $4, %%xmm15\n\tpmuludq %%xmm15, "
             "%%xmm14\n\tpshufd $8, %%xmm14, %%xmm14\n"
@@ -687,7 +688,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             "\tpshufd $8, %%xmm%d, %%xmm%d\n\tpunpckldq %%xmm14, %%xmm%d\n",
             a - XMM0, c - XMM0, c - XMM0, a - XMM0, d - XMM0, d - XMM0,
             d - XMM0, d - XMM0, d - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     /* Keep the unscaled signed index in the product's allocated register.
@@ -940,19 +941,19 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Prefetch: {
-        char text[64];
+        std::array<char, 64> text;
 
-        snprintf(text, sizeof text, "\t%s\t(%%%s)\n",
+        snprintf(text.data(), sizeof text, "\t%s\t(%%%s)\n",
                  x64_prefetch_name(static_cast<int>(i->b)),
                  x64_register_names_64[a]);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     case vir::Op::X86Gather: {
         /* the index in a, the base in the second operand's register; into a
            scratch register when the destination is the index (the
            instruction wants the two different) */
-        char text[256];
+        std::array<char, 256> text;
         uint32_t index_size = vir::type_size(L->function->insns[i->a].type);
         char index_letter = 'x', letter = 'y';
         int into = d;
@@ -968,28 +969,28 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (d == a)
             into = XMM0 + 15;
         if (letter == 'z') {
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tkxnorw\t%%k1, %%k1, %%k1\n\tv%s\t(%%%s,%%%cmm%d,%u), "
                      "%%zmm%d{%%k1}\n",
                      name, x64_register_names_64[c], index_letter,
                      x64_vector_index(a), scale, x64_vector_index(into));
         } else {
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tvpcmpeqd\t%%ymm14, %%ymm14, %%ymm14\n\tv%s\t%%ymm14, "
                      "(%%%s,%%%cmm%d,%u), %%ymm%d\n",
                      name, x64_register_names_64[c], index_letter,
                      x64_vector_index(a), scale, x64_vector_index(into));
         }
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         if (into != d) {
             /* (vmovdqa64 is AVX-512's: a ymm copy is AVX's vmovdqa) */
             const char *copy = "vmovdqa";
             if (letter == 'z')
                 copy = "vmovdqa64";
-            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
-                     letter, x64_vector_index(into), letter,
+            snprintf(text.data(), sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n",
+                     copy, letter, x64_vector_index(into), letter,
                      x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         }
         return;
     }
@@ -1015,7 +1016,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (!vir::type_is_vector(i->type) &&
             !vir::type_is_vector(L->function->insns[i->a].type)) {
             /* pext, pdep: three general registers */
-            char text[96];
+            std::array<char, 96> text;
             const char *const *names = x64_register_names_32;
             char suffix = 'l';
 
@@ -1023,60 +1024,60 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 names = x64_register_names_64;
                 suffix = 'q';
             }
-            snprintf(text, sizeof text, "\t%s%c\t%%%s, %%%s, %%%s\n",
+            snprintf(text.data(), sizeof text, "\t%s%c\t%%%s, %%%s, %%%s\n",
                      x64_x86_code_mnemonic(i->c), suffix, names[c], names[a],
                      names[d]);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (!vir::type_is_vector(i->type) &&
             vir::type_size(L->function->insns[i->a].type) == 64) {
             /* a compare of two zmm registers: its mask's bits */
-            char text[128];
+            std::array<char, 128> text;
 
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
                      x64_x86_code_mnemonic(i->c), x64_vector_index(c),
                      x64_vector_index(a), x64_register_names_32[d]);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (!vir::type_is_vector(i->type) &&
             (!strcmp(x64_x86_code_mnemonic(i->c), "ptestz") ||
              !strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))) {
-            char text[128];
+            std::array<char, 128> text;
             const char *cond = "z";
             if (!strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))
                 cond = "c";
 
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tvptest\t%%ymm%d, "
                      "%%ymm%d\n\tset%s\t%%%s\n\tmovzbl\t%%%s, %%%s\n",
                      x64_vector_index(c), x64_vector_index(a), cond,
                      x64_register_names_8[d], x64_register_names_8[d],
                      x64_register_names_32[d]);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (!vir::type_is_vector(i->type)) { /* movmsk: to a general register */
-            char text[64];
+            std::array<char, 64> text;
 
             if (L->function->insns[i->a].type == vir::Type::I64x4)
-                snprintf(text, sizeof text, "\tv%s\t%%ymm%d, %%%s\n",
+                snprintf(text.data(), sizeof text, "\tv%s\t%%ymm%d, %%%s\n",
                          x64_x86_code_mnemonic(i->c), a - XMM0,
                          x64_register_names_32[d]);
             else
-                snprintf(text, sizeof text, "\t%s\t%%xmm%d, %%%s\n",
+                snprintf(text.data(), sizeof text, "\t%s\t%%xmm%d, %%%s\n",
                          x64_x86_code_mnemonic(i->c), a - XMM0,
                          x64_register_names_32[d]);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (vir::type_is_vector(i->type) &&
             vir::type_size(L->function->insns[i->a].type) >
                 vir::type_size(i->type)) {
             /* a half of a wider vector (vextractf128, vextracti64x4) */
-            char text[96];
+            std::array<char, 96> text;
             const char *source = "ymm", *result = "xmm";
 
             if (vir::type_size(L->function->insns[i->a].type) == 64)
@@ -1084,14 +1085,15 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             if (vir::type_size(i->type) == 32)
                 result = "ymm";
             if (i->c & X64_X86_IMMEDIATE)
-                snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d\n",
+                snprintf(text.data(), sizeof text,
+                         "\tv%s\t$%u, %%%s%d, %%%s%d\n",
                          x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, source,
                          x64_vector_index(a), result, x64_vector_index(d));
             else
-                snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+                snprintf(text.data(), sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
                          x64_x86_code_mnemonic(i->c), source,
                          x64_vector_index(a), result, x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (vir::type_is_vector(i->type) && (i->c & X64_X86_IMMEDIATE) &&
@@ -1099,35 +1101,36 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             vir::type_size(L->function->insns[i->b].type) <
                 vir::type_size(i->type)) {
             /* an insert: a narrower vector into a copy of a wider one */
-            char text[128];
+            std::array<char, 128> text;
             const char *narrow = "xmm", *result = "ymm";
 
             if (vir::type_size(L->function->insns[i->b].type) == 32)
                 narrow = "ymm";
             if (vir::type_size(i->type) == 64)
                 result = "zmm";
-            snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d, %%%s%d\n",
+            snprintf(text.data(), sizeof text,
+                     "\tv%s\t$%u, %%%s%d, %%%s%d, %%%s%d\n",
                      x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, narrow,
                      x64_vector_index(c), result, x64_vector_index(a), result,
                      x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (vir::type_is_vector(i->type) &&
             vir::type_size(L->function->insns[i->a].type) <
                 vir::type_size(i->type)) {
             /* a vector of a wider one from a narrower one (vcvtph2ps) */
-            char text[96];
+            std::array<char, 96> text;
             const char *source = "xmm", *result = "ymm";
 
             if (vir::type_size(L->function->insns[i->a].type) == 32)
                 source = "ymm";
             if (vir::type_size(i->type) == 64)
                 result = "zmm";
-            snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+            snprintf(text.data(), sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
                      x64_x86_code_mnemonic(i->c), source, x64_vector_index(a),
                      result, x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (L->vector_load &&
@@ -1530,7 +1533,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::Op::Neg:
     case vir::Op::Not:
         if (vir::type_is_vector(i->type)) {
-            char text[200];
+            std::array<char, 200> text;
             const char *selected_7;
             if (i->op == vir::Op::Neg) {
                 selected_7 = "pxor";
@@ -1545,11 +1548,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             } else {
                 selected_8 = "psubq";
             }
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\t%s %%xmm14, %%xmm14\n\t%s %%xmm%d, %%xmm14\n\tmovaps "
                      "%%xmm14, %%xmm%d\n",
                      selected_7, selected_8, a - XMM0, d - XMM0);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         } else
             x64_record_emit_three_registers(
                 e, i->op == vir::Op::Neg ? X64_OP_NEG : X64_OP_NOT, sz, d, a,
@@ -1644,11 +1647,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Icmp: {
-        static const uint8_t cc[] = {X64_CONDITION_E, X64_CONDITION_NE,
-                                     X64_CONDITION_L, X64_CONDITION_LE,
-                                     X64_CONDITION_G, X64_CONDITION_GE,
-                                     X64_CONDITION_B, X64_CONDITION_BE,
-                                     X64_CONDITION_A, X64_CONDITION_AE};
+        static const auto cc = std::to_array<const uint8_t>(
+            {X64_CONDITION_E, X64_CONDITION_NE, X64_CONDITION_L,
+             X64_CONDITION_LE, X64_CONDITION_G, X64_CONDITION_GE,
+             X64_CONDITION_B, X64_CONDITION_BE, X64_CONDITION_A,
+             X64_CONDITION_AE});
         bool narrow_unsigned = false;
         if (x64_vir_carry_flags_hold(L, v)) {
             uint8_t carry = X64_CONDITION_AE;
@@ -1852,7 +1855,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::Op::Fneg:
     case vir::Op::Fabs: {
         bool wide = vir::type_element(i->type) == vir::Type::F64;
-        char text[240];
+        std::array<char, 240> text;
         int selected_12;
         if (i->op == vir::Op::Fneg) {
             if (wide) {
@@ -1881,40 +1884,40 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             selected_14 = "pand";
         }
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\tpcmpeqd %%xmm14, %%xmm14\n\t%s $%d, %%xmm14\n\t%s %%xmm%d, "
                  "%%xmm14\n\tmovaps %%xmm14, %%xmm%d\n",
                  selected_13, selected_12, selected_14, a - XMM0, d - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     case vir::Op::Fsqrt:
         if (vir::type_is_vector(i->type)) {
-            char text[100];
+            std::array<char, 100> text;
             const char *selected_15;
             if (i->type == vir::Type::F32x4) {
                 selected_15 = "sqrtps";
             } else {
                 selected_15 = "sqrtpd";
             }
-            snprintf(text, sizeof text, "\t%s %%xmm%d, %%xmm%d\n", selected_15,
-                     a - XMM0, d - XMM0);
-            x64_vir_text_append(L, text);
+            snprintf(text.data(), sizeof text, "\t%s %%xmm%d, %%xmm%d\n",
+                     selected_15, a - XMM0, d - XMM0);
+            x64_vir_text_append(L, text.data());
         } else
             x64_record_emit_three_registers(e, X64_OP_FSQRT, sz, d, a,
                                             X64_REGISTER_NONE);
         return;
     case vir::Op::Vs2f:
         if (i->type == vir::Type::F32x4) {
-            char text[100];
-            snprintf(text, sizeof text, "\tcvtdq2ps %%xmm%d, %%xmm%d\n",
+            std::array<char, 100> text;
+            snprintf(text.data(), sizeof text, "\tcvtdq2ps %%xmm%d, %%xmm%d\n",
                      a - XMM0, d - XMM0);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         } else {
-            char text[100];
-            snprintf(text, sizeof text, "\tpshufd $78, %%xmm%d, %%xmm14\n",
-                     a - XMM0);
-            x64_vir_text_append(L, text);
+            std::array<char, 100> text;
+            snprintf(text.data(), sizeof text,
+                     "\tpshufd $78, %%xmm%d, %%xmm14\n", a - XMM0);
+            x64_vir_text_append(L, text.data());
             x64_record_emit_three_registers(
                 e, X64_OP_MOV, 8, L->general_temporary, a, X64_REGISTER_NONE);
             x64_record_emit_three_registers(
@@ -1927,15 +1930,15 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                             L->general_temporary,
                                             X64_REGISTER_NONE)
                 ->shift = 8;
-            snprintf(text, sizeof text, "\tunpcklpd %%xmm15, %%xmm%d\n",
+            snprintf(text.data(), sizeof text, "\tunpcklpd %%xmm15, %%xmm%d\n",
                      d - XMM0);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         }
         return;
     /* the accumulator is the destination; a 256-bit one is computed on zmm,
 	 * whose upper lanes nothing reads */
     case vir::Op::X86Dot: {
-        char text[160];
+        std::array<char, 160> text;
         int third = x64_vir_register_number(p[2]);
         int into = d;
         bool memory = L->vector_load && i->c == L->vector_load;
@@ -1948,21 +1951,21 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
 
             if (i->flags & vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D)
                 blend = "vpblendmd";
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tkmovw\t%%%s, %%k1\n\t%s\t%%zmm%d, %%zmm%d, "
                      "%%zmm%d{%%k1}\n",
                      x64_register_names_32[third], blend, x64_vector_index(c),
                      x64_vector_index(a), x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if (i->flags & vir::VIR_INSN_FLAG_DOT_BLEND) {
             /* the four-operand form writes only its destination */
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tvblendvps\t%%ymm%d, %%ymm%d, %%ymm%d, %%ymm%d\n",
                      x64_vector_index(third), x64_vector_index(c),
                      x64_vector_index(a), x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
         if ((i->flags & vir::VIR_INSN_FLAG_DOT_FMA) &&
@@ -1974,10 +1977,10 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (d != a && (d == c || (!memory && d == third)))
             into = XMM0 + 15;
         if (into != a) {
-            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
-                     letter, x64_vector_index(a), letter,
+            snprintf(text.data(), sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n",
+                     copy, letter, x64_vector_index(a), letter,
                      x64_vector_index(into));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         }
         const char *accumulate = "vpdpbusd";
         /* (the fused multiply-add of a ymm value is the VEX instruction;
@@ -1991,32 +1994,33 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 reg = 'y';
         }
         if (memory)
-            snprintf(text, sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
+            snprintf(text.data(), sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
                      accumulate, L->vector_address, reg, x64_vector_index(c),
                      reg, x64_vector_index(into));
         else
-            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n",
-                     accumulate, reg, x64_vector_index(third), reg,
-                     x64_vector_index(c), reg, x64_vector_index(into));
+            snprintf(text.data(), sizeof text,
+                     "\t%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", accumulate, reg,
+                     x64_vector_index(third), reg, x64_vector_index(c), reg,
+                     x64_vector_index(into));
         L->vector_load = 0;
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         if (into != d) {
-            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
-                     letter, x64_vector_index(into), letter,
+            snprintf(text.data(), sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n",
+                     copy, letter, x64_vector_index(into), letter,
                      x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         }
         return;
     }
     case vir::Op::Vbitsel: {
-        char text[300];
-        snprintf(text, sizeof text,
+        std::array<char, 300> text;
+        snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
                  "\tpand %%xmm%d, %%xmm14\n\tpandn %%xmm%d, %%xmm15\n\tpor "
                  "%%xmm14, %%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
                  a - XMM0, a - XMM0, c - XMM0,
                  x64_vir_register_number(p[2]) - XMM0, d - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     case vir::Op::Vfcmp: {
@@ -2040,17 +2044,17 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             op = "cmppd";
         }
-        char text[300];
-        snprintf(text, sizeof text,
+        std::array<char, 300> text;
+        snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\t%s $%d, %%xmm%d, %%xmm14\n",
                  (swap ? c : a) - XMM0, op, pred, (swap ? a : c) - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         if (cc == 7) {
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tmovaps %%xmm%d, %%xmm15\n\t%s $7, %%xmm%d, "
                      "%%xmm15\n\tpand %%xmm15, %%xmm14\n",
                      a - XMM0, op, c - XMM0);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
         }
         x64_mov(e, d, XMM0 + 14);
         return;
@@ -2063,13 +2067,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             int signed_cc = cc - 4;
             bool swapped = signed_cc == 2 || signed_cc == 5;
             bool inverted = signed_cc == 3 || signed_cc == 5;
-            char text[400];
-            snprintf(text, sizeof text,
+            std::array<char, 400> text;
+            snprintf(text.data(), sizeof text,
                      "\tpcmpeqd %%xmm15, %%xmm15\n\tpslld $31, %%xmm15\n"
                      "\tmovaps %%xmm%d, %%xmm14\n\tpxor %%xmm15, %%xmm14\n"
                      "\tpxor %%xmm%d, %%xmm15\n",
                      a - XMM0, c - XMM0);
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             /* xmm14: a', xmm15: c' */
             if (swapped)
                 x64_vir_text_append(L, "\tpcmpgtd %xmm14, %xmm15\n"
@@ -2083,17 +2087,17 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             return;
         }
         bool swap = cc == 2 || cc == 5, invert = cc == 1 || cc == 3 || cc == 5;
-        char text[260];
+        std::array<char, 260> text;
         const char *selected_16;
         if (cc < 2) {
             selected_16 = "pcmpeqd";
         } else {
             selected_16 = "pcmpgtd";
         }
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\t%s %%xmm%d, %%xmm14\n",
                  (swap ? c : a) - XMM0, selected_16, (swap ? a : c) - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         if (invert)
             x64_vir_text_append(
                 L, "\tpcmpeqd %xmm15, %xmm15\n\tpxor %xmm15, %xmm14\n");
@@ -2101,7 +2105,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Vsplat: {
-        char s[160];
+        std::array<char, 160> s;
         int lane = x64_vir_type_size(vir::type_element(i->type));
         int64_t k;
 
@@ -2109,30 +2113,30 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             char r = 'y';
 
             if (i->type == vir::Type::I64x8) {
-                snprintf(s, sizeof s, "\tvpbroadcastq\t%%%s, %%zmm%d\n",
+                snprintf(s.data(), sizeof s, "\tvpbroadcastq\t%%%s, %%zmm%d\n",
                          x64_register_names_64[a], x64_vector_index(d));
-                x64_vir_text_append(L, s);
+                x64_vir_text_append(L, s.data());
                 return;
             }
             x64_record_emit_three_registers(e, X64_OP_MOV, 8, d, a,
                                             X64_REGISTER_NONE);
-            snprintf(s, sizeof s, "\tvpbroadcastq\t%%xmm%d, %%%cmm%d\n",
+            snprintf(s.data(), sizeof s, "\tvpbroadcastq\t%%xmm%d, %%%cmm%d\n",
                      d - XMM0, r, d - XMM0);
-            x64_vir_text_append(L, s);
+            x64_vir_text_append(L, s.data());
             return;
         }
         if (x64_vir_value_immediate(L->function, i->a, &k) && !k) {
-            snprintf(s, sizeof s, "\tpxor\t%%xmm%d, %%xmm%d\n", d - XMM0,
+            snprintf(s.data(), sizeof s, "\tpxor\t%%xmm%d, %%xmm%d\n", d - XMM0,
                      d - XMM0);
-            x64_vir_text_append(L, s);
+            x64_vir_text_append(L, s.data());
             return;
         }
         x64_record_emit_three_registers(e, X64_OP_MOV, lane, d, a,
                                         X64_REGISTER_NONE);
         if (i->type == vir::Type::I16x8) { /* the low word to all eight */
-            snprintf(s, sizeof s, "\tpshuflw\t$0, %%xmm%d, %%xmm%d\n", d - XMM0,
-                     d - XMM0);
-            x64_vir_text_append(L, s);
+            snprintf(s.data(), sizeof s, "\tpshuflw\t$0, %%xmm%d, %%xmm%d\n",
+                     d - XMM0, d - XMM0);
+            x64_vir_text_append(L, s.data());
         }
         const char *selected_17;
         if (lane == 4) {
@@ -2140,14 +2144,14 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             selected_17 = "shufpd";
         }
-        snprintf(s, sizeof s, "\t%s\t$0, %%xmm%d, %%xmm%d\n", selected_17,
-                 d - XMM0, d - XMM0);
-        x64_vir_text_append(L, s);
+        snprintf(s.data(), sizeof s, "\t%s\t$0, %%xmm%d, %%xmm%d\n",
+                 selected_17, d - XMM0, d - XMM0);
+        x64_vir_text_append(L, s.data());
         return;
     }
     case vir::Op::Vseries: {
         /* Construct the lane numbers with SSE2, without a constant pool. */
-        char s[240];
+        std::array<char, 240> s;
         int64_t selected_18;
         if (i->type == vir::Type::I32x4) {
             selected_18 = 0x0000000100000000LL;
@@ -2167,8 +2171,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64_OP_MOV, 8, (XMM0 + 14),
                                         L->general_temporary,
                                         X64_REGISTER_NONE);
-        snprintf(s, sizeof s, "\tpunpcklqdq\t%%xmm14, %%xmm%d\n", d - XMM0);
-        x64_vir_text_append(L, s);
+        snprintf(s.data(), sizeof s, "\tpunpcklqdq\t%%xmm14, %%xmm%d\n",
+                 d - XMM0);
+        x64_vir_text_append(L, s.data());
         return;
     }
     case vir::Op::Smulhi:
@@ -2207,9 +2212,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Vinsert: {
-        char text[320];
+        std::array<char, 320> text;
         int width = x64_vir_type_size(vir::type_element(i->type));
-        static const unsigned swap32[4] = {228, 225, 198, 39};
+        static std::array<const unsigned, 4> swap32 = {228, 225, 198, 39};
         unsigned perm;
         if (width == 4) {
             perm = swap32[i->c];
@@ -2224,9 +2229,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
 		 * it (the zero extension of an 8-byte load) */
         if (width == 8 && i->c &&
             x64_vir_value_immediate(L->function, i->b, &k) && !k) {
-            snprintf(text, sizeof text, "\tmovq\t%%xmm%d, %%xmm%d\n", a - XMM0,
-                     d - XMM0);
-            x64_vir_text_append(L, text);
+            snprintf(text.data(), sizeof text, "\tmovq\t%%xmm%d, %%xmm%d\n",
+                     a - XMM0, d - XMM0);
+            x64_vir_text_append(L, text.data());
             return;
         }
         /* Save the scalar first: the result may share its register. Swap the
@@ -2239,34 +2244,34 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             selected_22 = "movsd";
         }
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\tpshufd $%u, %%xmm%d, %%xmm15\n\t%s %%xmm14, "
                  "%%xmm15\n\tpshufd $%u, %%xmm15, %%xmm%d\n",
                  perm, a - XMM0, selected_22, perm, d - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     case vir::Op::Vextract: {
-        char text[160];
-        snprintf(text, sizeof text,
+        std::array<char, 160> text;
+        snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\tpsrldq $%d, %%xmm14\n", a - XMM0,
                  static_cast<int>(i->b) * x64_vir_type_size(i->type));
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         x64_record_emit_three_registers(e, X64_OP_MOV,
                                         x64_vir_type_size(i->type), d,
                                         XMM0 + 14, X64_REGISTER_NONE);
         return;
     }
     case vir::Op::Vrev: {
-        char s[160];
-        snprintf(s, sizeof s, "\tpshufd\t$%d, %%xmm%d, %%xmm%d\n",
+        std::array<char, 160> s;
+        snprintf(s.data(), sizeof s, "\tpshufd\t$%d, %%xmm%d, %%xmm%d\n",
                  x64_vir_type_size(vir::type_element(i->type)) == 4 ? 27 : 78,
                  a - XMM0, d - XMM0);
-        x64_vir_text_append(L, s);
+        x64_vir_text_append(L, s.data());
         return;
     }
     case vir::Op::Vreduce: {
-        char s[320];
+        std::array<char, 320> s;
         bool narrow = i->type == vir::Type::I32;
         const char *selected_23;
         if (narrow) {
@@ -2274,10 +2279,10 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             selected_23 = "paddq";
         }
-        snprintf(s, sizeof s,
+        snprintf(s.data(), sizeof s,
                  "\tpshufd\t$78, %%xmm%d, %%xmm14\n\t%s\t%%xmm%d, %%xmm14\n",
                  a - XMM0, selected_23, a - XMM0);
-        x64_vir_text_append(L, s);
+        x64_vir_text_append(L, s.data());
         if (narrow) {
             x64_vir_text_append(
                 L, "\tpshufd\t$177, %xmm14, %xmm15\n\tpaddd\t%xmm15, %xmm14\n");

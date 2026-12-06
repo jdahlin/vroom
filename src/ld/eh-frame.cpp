@@ -1,5 +1,6 @@
 /* Merging .eh_frame input into one output section as lld's EhFrameSection does: CIE/FDE splitting, deduplication and pieces. */
 
+#include <array>
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -309,12 +310,12 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
         }
         {
             /* lld: a zero-length CIE as the terminator glibc expects; the section word aligned */
-            static const uint8_t zero4[4] = {0};
+            static std::array<const uint8_t, 4> zero4 = {0};
             ld::EhFrameRecord t = {.size = 4};
             uint32_t tp = ld::eh_frame_record_section_make(
                 ctx, id->sections.v[first], &t);
 
-            ctx->inputs.sections.v[tp].data = zero4;
+            ctx->inputs.sections.v[tp].data = zero4.data();
             ctx->inputs.sections.v[tp].rela_count = 0;
             VVEC_PUSH(out, tp, ld::region_alloc);
             ctx->inputs.sections.v[out.v[out0]].alignment = 8;

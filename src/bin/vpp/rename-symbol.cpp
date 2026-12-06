@@ -411,16 +411,16 @@ void records_read(job &j, array<record> &into)
             static_cast<char *>(memchr(p, '\n', static_cast<size_t>(end - p)));
         if (!line_end)
             line_end = end;
-        char *field[6];
-        size_t length[6];
+        std::array<char *, 6> field;
+        std::array<size_t, 6> length;
         int n = 0;
         for (char *f = p; n < 6 && f <= line_end;) {
             char *tab = static_cast<char *>(
                 memchr(f, '\t', static_cast<size_t>(line_end - f)));
             if (!tab || n == 5)
                 tab = line_end;
-            field[n] = f;
-            length[n++] = static_cast<size_t>(tab - f);
+            field[static_cast<size_t>(n)] = f;
+            length[static_cast<size_t>(n++)] = static_cast<size_t>(tab - f);
             f = tab + 1;
         }
         p = line_end + 1;
@@ -737,12 +737,12 @@ bool dependencies_hold(const job &j, const char *name, size_t n)
             continue;
         char saved = word[w];
         word[w] = 0;
-        char file[PATH_MAX * 2];
+        std::array<char, PATH_MAX * 2> file;
         if (word[0] == '/')
-            snprintf(file, sizeof file, "%s", word);
+            snprintf(file.data(), sizeof file, "%s", word);
         else
-            snprintf(file, sizeof file, "%s/%s", j.c->directory, word);
-        holds = file_holds(file, name, n);
+            snprintf(file.data(), sizeof file, "%s/%s", j.c->directory, word);
+        holds = file_holds(file.data(), name, n);
         any = true;
         word[w] = saved;
     }
@@ -908,18 +908,18 @@ void selection_read(const options &o, const char *cwd, uint32_t *file,
    two names */
 void jobs_make()
 {
-    char names[512];
-    snprintf(names, sizeof names, "-fcxx-dump-names=%s,%s", state.old_name,
-             state.new_name);
-    const char *names_option = copy_of(names, strlen(names));
+    std::array<char, 512> names;
+    snprintf(names.data(), sizeof names, "-fcxx-dump-names=%s,%s",
+             state.old_name, state.new_name);
+    const char *names_option = copy_of(names.data(), strlen(names.data()));
     for (size_t i = 0; i < state.commands.count; i++) {
         const command &c = state.commands[i];
         job j;
         j.c = &state.commands[i];
         j.argv.append("vpp");
-        char real_file[PATH_MAX];
-        if (!realpath(c.file, real_file))
-            snprintf(real_file, sizeof real_file, "%s", c.file);
+        std::array<char, PATH_MAX> real_file;
+        if (!realpath(c.file, real_file.data()))
+            snprintf(real_file.data(), sizeof real_file, "%s", c.file);
         for (size_t k = 1; k < c.arguments.count; k++) {
             const char *a = c.arguments[k];
             bool with_value;
@@ -933,7 +933,7 @@ void jobs_make()
             snprintf(resolved, sizeof resolved, "%s/%s", c.directory, a);
             if (a[0] != '-' &&
                 (!strcmp(a, c.file) ||
-                 (realpath(resolved, real) && !strcmp(real, real_file))))
+                 (realpath(resolved, real) && !strcmp(real, real_file.data()))))
                 continue;
             j.argv.append(a);
         }
@@ -1156,11 +1156,11 @@ int rename_symbol_main(int argc, char **argv)
     options o = options_read(argc, argv);
     if (o.width > 0)
         port::task_budget_set(o.width);
-    char cwd[PATH_MAX];
-    if (!getcwd(cwd, sizeof cwd))
+    std::array<char, PATH_MAX> cwd;
+    if (!getcwd(cwd.data(), sizeof cwd))
         refuse("no current directory");
     uint32_t selected_file, selected;
-    selection_read(o, cwd, &selected_file, &selected);
+    selection_read(o, cwd.data(), &selected_file, &selected);
     state.commands = commands_read(o.commands);
     jobs_make();
     if (!state.jobs.count)
@@ -1191,11 +1191,11 @@ int rename_symbol_main(int argc, char **argv)
             second_pass_check(state.jobs[k]);
 
     /* 4: the patch */
-    size_t n = strlen(cwd);
+    size_t n = strlen(cwd.data());
     for (size_t i = 0; i < state.edits.count; i++) {
         rename_state::edited &e = state.edits[i];
         const char *label = e.real;
-        if (!strncmp(label, cwd, n) && label[n] == '/')
+        if (!strncmp(label, cwd.data(), n) && label[n] == '/')
             label += n + 1;
         diff_print(label, e.text, e.length, e.updated, e.updated_length);
     }

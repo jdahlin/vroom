@@ -728,20 +728,20 @@ bool ast_builder_library_builtin(const char *name, size_t length,
                                  const char **signature, bool *clang_encoding,
                                  const char **symbol)
 {
-    char full[128];
+    std::array<char, 128> full;
     int enc = 0;
 
     if (length + 11 > sizeof full)
         return false;
-    memcpy(full, name, length);
+    memcpy(full.data(), name, length);
     full[length] = 0;
-    *signature = cc::builtin_library_signature(full, &enc);
+    *signature = cc::builtin_library_signature(full.data(), &enc);
     if (!*signature)
         return false;
     *clang_encoding = enc != 0;
-    memcpy(full, "__builtin_", 10);
-    memcpy(full + 10, name, length);
-    *symbol = cc::library_builtin_symbol(full, length + 10);
+    memcpy(full.data(), "__builtin_", 10);
+    memcpy(full.data() + 10, name, length);
+    *symbol = cc::library_builtin_symbol(full.data(), length + 10);
     return true;
 }
 
@@ -947,7 +947,7 @@ uint32_t ast_builder_shuffle_vector(cc::Context *c, cc::ast_qualified_type t,
                                     uint32_t a, uint32_t b,
                                     const int32_t *indices, uint32_t count)
 {
-    uint32_t items[2 + 64];
+    std::array<uint32_t, 2 + 64> items;
     uint32_t n = 0;
     items[n++] = a;
     items[n++] = b;
@@ -955,7 +955,7 @@ uint32_t ast_builder_shuffle_vector(cc::Context *c, cc::ast_qualified_type t,
         items[n++] = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), indices[i]);
     return cc::ast_builder_node(c, cc::AST_NODE_BUILTIN, t, 0,
-                                cc::ast_builder_list(c, items, n), n,
+                                cc::ast_builder_list(c, items.data(), n), n,
                                 cc::CC_BUILTIN_SHUFFLEVECTOR, 0);
 }
 
@@ -1024,10 +1024,10 @@ uint32_t ast_builder_convert_vector(cc::Context *c, cc::ast_qualified_type t,
 uint32_t ast_builder_atomic_load(cc::Context *c, cc::ast_qualified_type t,
                                  uint32_t pointer, uint32_t order)
 {
-    uint32_t arguments[2] = {pointer, order};
+    std::array<uint32_t, 2> arguments = {pointer, order};
 
     return cc::ast_builder_node(c, cc::AST_NODE_BUILTIN, t, 0,
-                                cc::ast_builder_list(c, arguments, 2), 2,
+                                cc::ast_builder_list(c, arguments.data(), 2), 2,
                                 cc::CC_BUILTIN_ATOMIC_LOAD_N, 0);
 }
 
@@ -1249,14 +1249,14 @@ uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
 uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
                                   uint32_t count)
 {
-    uint32_t items[1 + 64];
+    std::array<uint32_t, 1 + 64> items;
 
     if (count > 64)
         return 0;
     items[0] = count;
     for (uint32_t i = 0; i < count; i++)
         items[1 + i] = types[i];
-    return AST_CATCH_FILTER | cc::ast_builder_list(c, items, 1 + count);
+    return AST_CATCH_FILTER | cc::ast_builder_list(c, items.data(), 1 + count);
 }
 
 bool ast_builder_exceptions_enabled(cc::Context *c)

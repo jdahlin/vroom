@@ -61,7 +61,7 @@ void semantic_analysis::implicit_allocation_functions()
             continue;
         bool allocation = f.kind == allocation_function::new_ ||
                           f.kind == allocation_function::new_array;
-        qualified_type parameters[2] = {pointer, size};
+        std::array<qualified_type, 2> parameters = {pointer, size};
         qualified_type result = v;
         uint32_t count = 1;
         if (allocation) {
@@ -70,7 +70,8 @@ void semantic_analysis::implicit_allocation_functions()
         } else if (f.sized) {
             count = 2;
         }
-        declare_implicit_allocation_function(f.kind, result, parameters, count);
+        declare_implicit_allocation_function(f.kind, result, parameters.data(),
+                                             count);
     }
 }
 
@@ -146,17 +147,17 @@ void semantic_analysis::implicit_aligned_allocation_functions()
         type_table.fundamental(fundamental_type::void_), cv_none);
     qualified_type pointer =
         qualified_type::make(type_table.pointer_to(v), cv_none);
-    qualified_type new_parameters[2] = {size, align};
+    std::array<qualified_type, 2> new_parameters = {size, align};
     declare_implicit_allocation_function(allocation_function::new_, pointer,
-                                         new_parameters, 2);
-    qualified_type delete_parameters[3] = {pointer, align, align};
+                                         new_parameters.data(), 2);
+    std::array<qualified_type, 3> delete_parameters = {pointer, align, align};
     declare_implicit_allocation_function(allocation_function::delete_, v,
-                                         delete_parameters, 2);
+                                         delete_parameters.data(), 2);
     if (tokens.files.behavior.has(language_feature::sized_deallocation)) {
         delete_parameters[1] = size;
         delete_parameters[2] = align;
         declare_implicit_allocation_function(allocation_function::delete_, v,
-                                             delete_parameters, 3);
+                                             delete_parameters.data(), 3);
     }
 }
 

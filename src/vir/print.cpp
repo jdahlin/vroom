@@ -43,12 +43,12 @@ static void print_append(vir::PrintState *p, const char *s)
 __attribute__((format(printf, 2, 3))) static void
 print_append_format(vir::PrintState *p, const char *fmt, ...)
 {
-    char t[512];
+    std::array<char, 512> t;
     va_list ap;
     int n;
 
     va_start(ap, fmt);
-    n = vsnprintf(t, sizeof(t), fmt, ap);
+    n = vsnprintf(t.data(), sizeof(t), fmt, ap);
     va_end(ap);
     unsigned long selected;
     if (n < static_cast<int>(sizeof(t))) {
@@ -56,7 +56,7 @@ print_append_format(vir::PrintState *p, const char *fmt, ...)
     } else {
         selected = sizeof(t) - 1;
     }
-    common::buffer_append(p->buffer, t, selected);
+    common::buffer_append(p->buffer, t.data(), selected);
 }
 
 /* ---------------- numbers and strings ---------------- */
@@ -81,14 +81,14 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
         sprintf(o, "bits:0x%llx", static_cast<unsigned long long>(bits));
     } else {
         int nd = (mbits + 3) / 4;
-        char digs[20];
+        std::array<char, 20> digs;
 
         mant <<= nd * 4 - mbits;
         for (int i = nd - 1; i >= 0; i--, mant >>= 4)
-            digs[i] = "0123456789abcdef"[mant & 15];
-        digs[nd] = 0;
-        while (nd && digs[nd - 1] == '0')
-            digs[--nd] = 0;
+            digs[static_cast<size_t>(i)] = "0123456789abcdef"[mant & 15];
+        digs[static_cast<size_t>(nd)] = 0;
+        while (nd && digs[static_cast<size_t>(nd - 1)] == '0')
+            digs[static_cast<size_t>(--nd)] = 0;
         const char *selected_2;
         if (sign) {
             selected_2 = "-";
@@ -104,7 +104,7 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
         sprintf(o,
                 "%s0x1%s%s"
                 "p%+d",
-                selected_2, selected_3, digs, e - bias);
+                selected_2, selected_3, digs.data(), e - bias);
     }
 }
 
@@ -251,7 +251,7 @@ static void print_constant_append(vir::PrintState *p, const vir::Insn *c)
 {
     uint64_t v = static_cast<uint64_t>(c->b) | static_cast<uint64_t>(c->c)
                                                    << 32;
-    char t[48];
+    std::array<char, 48> t;
 
     switch (c->op) {
     case vir::Op::Iconst:
@@ -265,10 +265,10 @@ static void print_constant_append(vir::PrintState *p, const vir::Insn *c)
         break;
     case vir::Op::Fconst:
         if (c->type == vir::Type::F32)
-            vir::print_hexfloat_format(t, c->b, 8, 23);
+            vir::print_hexfloat_format(t.data(), c->b, 8, 23);
         else
-            vir::print_hexfloat_format(t, v, 11, 52);
-        vir::print_append(p, t);
+            vir::print_hexfloat_format(t.data(), v, 11, 52);
+        vir::print_append(p, t.data());
         break;
     case vir::Op::Symaddr:
         vir::print_symbol_append(p, c->a, static_cast<int64_t>(v));
@@ -485,7 +485,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
 {
     const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     const vir::Function *f = p->function;
-    char t[16];
+    std::array<char, 16> t;
     uint32_t ne = f->extra_count, nop = 0;
 
     vir::print_append(p, "  ");
@@ -500,7 +500,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
     case vir::VIR_FORM_CC:
         vir::print_append_format(
             p, "%s.%s ", oi->name,
-            vir::print_condition_name(in->op, in->flags & 15, t));
+            vir::print_condition_name(in->op, in->flags & 15, t.data()));
         vir::print_operand_append(p, in, 0);
         vir::print_append(p, ", ");
         vir::print_operand_append(p, in, 1);
@@ -983,7 +983,7 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
                                      static_cast<long long>(it->value));
         } else if (vir::item_type(it) == vir::Type::F32 ||
                    vir::item_type(it) == vir::Type::F64) {
-            char t[48];
+            std::array<char, 48> t;
 
             int ebits;
             if (vir::item_type(it) == vir::Type::F32) {
@@ -997,9 +997,9 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
             } else {
                 mbits = 52;
             }
-            vir::print_hexfloat_format(t, it->value, ebits, mbits);
-            vir::print_append_format(p, "%s %s",
-                                     vir::type_name(vir::item_type(it)), t);
+            vir::print_hexfloat_format(t.data(), it->value, ebits, mbits);
+            vir::print_append_format(
+                p, "%s %s", vir::type_name(vir::item_type(it)), t.data());
         } else if (it->symbol) {
             vir::print_append(p, "ptr ");
             vir::print_symbol_append(p, it->symbol - 1,

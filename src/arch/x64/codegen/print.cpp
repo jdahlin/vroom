@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "x64-internal.h"
@@ -107,9 +108,9 @@ VPRIV void x64_two_address_convert(codegen_context *e)
 /* ---------------- printing ---------------- */
 
 /* x64_register_names_*: x64-internal.h */
-static const char *const x64_condition_names[] = {
-    "o", "no", "b", "ae", "e", "ne", "be", "a",
-    "s", "ns", "p", "np", "l", "ge", "le", "g"};
+static const auto x64_condition_names = std::to_array<const char *const>(
+    {"o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l",
+     "ge", "le", "g"});
 
 VPRIV void x64_register_name_append(common::tbuf *b, int r, int sz)
 {
@@ -276,7 +277,7 @@ static void x64_callee_save_access_append(codegen_context *e, common::tbuf *b,
 /* CFA stays rbp+16, but a realigned save slot is addressed through r12. */
 static void x64_callee_save_cfi_append(common::tbuf *b, int r, int64_t off)
 {
-    uint8_t leb[10];
+    std::array<uint8_t, 10> leb;
     unsigned n = 0;
     for (;;) {
         unsigned byte = static_cast<unsigned>(off) & 127;
@@ -288,14 +289,14 @@ static void x64_callee_save_cfi_append(common::tbuf *b, int r, int64_t off)
     }
     /* DW_CFA_expression, register (rbx/r12-r15), length, DW_OP_breg12. */
     /* DWARF's numbering of the general registers */
-    static const uint8_t dwarf[8] = {0, 2, 1, 3, 7, 6, 4, 5};
+    static std::array<const uint8_t, 8> dwarf = {0, 2, 1, 3, 7, 6, 4, 5};
     auto number = static_cast<unsigned>(r);
 
     if (r < 8)
-        number = dwarf[r];
+        number = dwarf[static_cast<size_t>(r)];
     common::vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number,
                                 n + 1);
-    for (auto entry : common::vspan(leb, n))
+    for (auto entry : common::vspan(leb.data(), n))
         common::vtext_format_append(b, ", %u", static_cast<unsigned>(entry));
     common::vtext_char_append(b, '\n');
 }
@@ -315,7 +316,7 @@ static uint64_t x64w_textregs(const char *p, size_t n)
     uint64_t m = 0;
 
     for (size_t k = 0; k + 1 < n; k++) {
-        char nm[8];
+        std::array<char, 8> nm;
         size_t j = 0;
         int r;
 
@@ -328,7 +329,7 @@ static uint64_t x64w_textregs(const char *p, size_t n)
         nm[j] = 0;
         if ((nm[0] == 'y' || nm[0] == 'z') && nm[1] == 'm' && nm[2] == 'm')
             nm[0] = 'x'; /* (a ymm/zmm write changes its xmm) */
-        r = x64_asm_register_find(nm);
+        r = x64_asm_register_find(nm.data());
         if (r >= 0)
             m |= XW_BIT(r);
     }
@@ -542,7 +543,7 @@ static void x64w_indirect(codegen_context *e, common::tbuf *b,
 }
 
 /* R12 first keeps its incoming value at -8(%rbp), as for normal realignment. */
-static const int x64_interrupt_saved_registers[14] = {
+static std::array<const int, 14> x64_interrupt_saved_registers = {
     R12, RAX, RCX, RDX, RBX, RSI, RDI, R8, R9, R10, R11, R13, R14, R15};
 
 /* (an AVX function's go through the text, which is rewritten) */
@@ -1628,7 +1629,8 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
         case X64_OP_FSUB:
         case X64_OP_FMUL:
         case X64_OP_FDIV: {
-            static const char *const fo[] = {"add", "sub", "mul", "div"};
+            static const auto fo =
+                std::to_array<const char *const>({"add", "sub", "mul", "div"});
 
             common::vtext_char_append(b, '\t');
             common::vtext_string_append(b, fo[i->opcode - X64_OP_FADD]);
@@ -1832,7 +1834,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
                                             17 + k);
         common::vtext_string_append(b, "\tleaq\t-112(%rbp), %rsp\n");
         for (int k = 13; k >= 0; k--) {
-            int r = x64_interrupt_saved_registers[k];
+            int r = x64_interrupt_saved_registers[static_cast<size_t>(k)];
             common::vtext_format_append(b, "\tpopq\t%%%s\n",
                                         x64_register_names_64[r]);
             if (cfi)

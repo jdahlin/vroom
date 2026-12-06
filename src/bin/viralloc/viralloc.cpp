@@ -22,6 +22,7 @@
  * with the number of configurations checked.  Exit 0 when everything checks and
  * the output equals the expected part (when there is one), else 1.
  */
+#include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,11 +93,12 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
     vir::SyntheticTarget t;
     vir::AllocOut o;
     vir::AllocOptions opt = {.pool = pool};
-    char err[200];
+    std::array<char, 200> err;
     uint32_t nbad;
 
-    if (!vir::synth_init(&t, r[0], r[1], r[2], r[3], x86, err, sizeof(err))) {
-        common::buffer_format_append(out, "viralloc: %s\n", err);
+    if (!vir::synth_init(&t, r[0], r[1], r[2], r[3], x86, err.data(),
+                         sizeof(err))) {
+        common::buffer_format_append(out, "viralloc: %s\n", err.data());
         return 1;
     }
     if (!vir::alloc(f, lp, &t.registers, &opt, &o)) {
@@ -140,58 +142,58 @@ enum {
     OPT_MUTATE,
     OPT_TIME
 };
-static const common::cmdlib_option viralloc_options[] = {
-    {.id = OPT_REGS,
-     .spelling = "--regs",
-     .metavar = "N,M[,C,D]",
-     .description = "Set register counts.",
-     .attached = false},
-    {.id = OPT_X86,
-     .spelling = "--x86",
-     .metavar = nullptr,
-     .description = "Use the x86 register set.",
-     .attached = false},
-    {.id = OPT_SWEEP,
-     .spelling = "--sweep",
-     .metavar = nullptr,
-     .description = "Check each register count.",
-     .attached = false},
-    {.id = OPT_BLESS,
-     .spelling = "--bless",
-     .metavar = nullptr,
-     .description = "Update the expected dump.",
-     .attached = false},
-    {.id = OPT_QUIET,
-     .spelling = "--quiet",
-     .metavar = nullptr,
-     .description = "Suppress the allocation dump.",
-     .attached = false},
-    {.id = OPT_POOL,
-     .spelling = "--pool",
-     .metavar = "W",
-     .description = "Set the allocation pool size.",
-     .attached = false},
-    {.id = OPT_MUTATE,
-     .spelling = "--mutate",
-     .metavar = "N",
-     .description = "Run checker mutations.",
-     .attached = false},
-    {.id = OPT_TIME,
-     .spelling = "--time",
-     .metavar = "N",
-     .description = "Time repeated allocations.",
-     .attached = false},
-    {.id = 0,
-     .spelling = nullptr,
-     .metavar = nullptr,
-     .description = nullptr,
-     .attached = false}};
+static const auto viralloc_options = std::to_array<const common::cmdlib_option>(
+    {{.id = OPT_REGS,
+      .spelling = "--regs",
+      .metavar = "N,M[,C,D]",
+      .description = "Set register counts.",
+      .attached = false},
+     {.id = OPT_X86,
+      .spelling = "--x86",
+      .metavar = nullptr,
+      .description = "Use the x86 register set.",
+      .attached = false},
+     {.id = OPT_SWEEP,
+      .spelling = "--sweep",
+      .metavar = nullptr,
+      .description = "Check each register count.",
+      .attached = false},
+     {.id = OPT_BLESS,
+      .spelling = "--bless",
+      .metavar = nullptr,
+      .description = "Update the expected dump.",
+      .attached = false},
+     {.id = OPT_QUIET,
+      .spelling = "--quiet",
+      .metavar = nullptr,
+      .description = "Suppress the allocation dump.",
+      .attached = false},
+     {.id = OPT_POOL,
+      .spelling = "--pool",
+      .metavar = "W",
+      .description = "Set the allocation pool size.",
+      .attached = false},
+     {.id = OPT_MUTATE,
+      .spelling = "--mutate",
+      .metavar = "N",
+      .description = "Run checker mutations.",
+      .attached = false},
+     {.id = OPT_TIME,
+      .spelling = "--time",
+      .metavar = "N",
+      .description = "Time repeated allocations.",
+      .attached = false},
+     {.id = 0,
+      .spelling = nullptr,
+      .metavar = nullptr,
+      .description = nullptr,
+      .attached = false}});
 
 int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         common::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
-                                  viralloc_options);
+                                  viralloc_options.data());
         return 0;
     }
 
@@ -207,8 +209,8 @@ int main(int argc, char **argv)
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
-        int option =
-            common::cmdlib_match(viralloc_options, argc - i, argv + i, nullptr);
+        int option = common::cmdlib_match(viralloc_options.data(), argc - i,
+                                          argv + i, nullptr);
         if (option == OPT_REGS) {
             if (!viralloc_registers_parse(argv[++i], regs))
                 goto usage;
@@ -296,7 +298,7 @@ int main(int argc, char **argv)
                 for (uint32_t nf = regs[1]; nf >= 2; nf--)
                     for (uint32_t cs = 0; cs < 3; cs++)
                         for (int xx = 0; xx < 2; xx++) {
-                            uint32_t r[4] = {
+                            std::array<uint32_t, 4> r = {
                                 ni, nf,
                                 cs == 0   ? 0
                                 : cs == 1 ? (ni - 2 < 2 ? ni - 2 : 2)
@@ -305,13 +307,13 @@ int main(int argc, char **argv)
                                 : cs == 1 ? (nf - 2 < 1 ? nf - 2 : 1)
                                           : nf - 2};
                             uint32_t k = viralloc_function_allocate(
-                                &f, &u, &lp, r, xx, pool, &out, false);
+                                &f, &u, &lp, r.data(), xx, pool, &out, false);
 
                             cnt++;
                             fails += k != 0;
                             if (pool == 0 && !k) { /* linear mode too */
                                 k = viralloc_function_allocate(
-                                    &f, &u, &lp, r, xx, 1, &out, false);
+                                    &f, &u, &lp, r.data(), xx, 1, &out, false);
                                 cnt++;
                                 fails += k != 0;
                             }
@@ -326,11 +328,11 @@ int main(int argc, char **argv)
             vir::SyntheticTarget t;
             vir::AllocOut o;
             vir::AllocOptions opt = {.pool = pool};
-            char err[200];
+            std::array<char, 200> err;
             uint32_t caught = 0, tried = 0, seed = 12345;
 
-            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
-                            sizeof(err));
+            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86,
+                            err.data(), sizeof(err));
             for (uint32_t k = 0; k < mut; k++) {
                 common::Buffer m = {.p = nullptr};
                 uint32_t what;
@@ -405,12 +407,12 @@ int main(int argc, char **argv)
             vir::SyntheticTarget t;
             vir::AllocOut o;
             vir::AllocOptions opt = {.pool = pool};
-            char err[200];
+            std::array<char, 200> err;
             double t0, best = 1e30, bestl = 1e30;
             uint32_t nb = 0;
 
-            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
-                            sizeof(err));
+            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86,
+                            err.data(), sizeof(err));
             for (uint32_t k = 0; k < rep; k++) {
                 t0 = viralloc_clock_seconds();
                 vir::loops_build(&f, &lp);

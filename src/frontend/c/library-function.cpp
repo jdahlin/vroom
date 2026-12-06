@@ -1,4 +1,5 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
+#include <array>
 #include "common/literal.h"
 #include "port/cpu.h"
 #include "cc-internal.h"
@@ -219,13 +220,13 @@ _Static_assert(sizeof(cc::library_builtins) / sizeof(cc::library_builtins[0]) <=
 static const struct cc::LibraryBuiltinEntry *
 library_disabled_find(const char *name, size_t len)
 {
-    char full[128];
+    std::array<char, 128> full;
     if (len + 11 > sizeof full)
         return nullptr;
-    memcpy(full, "__builtin_", 10);
-    memcpy(full + 10, name, len);
+    memcpy(full.data(), "__builtin_", 10);
+    memcpy(full.data() + 10, name, len);
     full[len + 10] = 0;
-    return cc::library_builtin_find(full, len + 10);
+    return cc::library_builtin_find(full.data(), len + 10);
 }
 
 void builtin_disable(uint64_t *bits, const char *name)
@@ -342,7 +343,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
 CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
                                                         uint32_t id)
 {
-    char nm[128];
+    std::array<char, 128> nm;
     const char *p;
     cc::ast_qualified_type ret, par[16];
     uint32_t np = 0;
@@ -354,10 +355,10 @@ CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
             static_cast<size_t>(cc::identifier_length(id))) ||
         static_cast<size_t>(cc::identifier_length(id)) >= sizeof nm)
         return 0;
-    memcpy(nm, cc::identifier_string(id),
+    memcpy(nm.data(), cc::identifier_string(id),
            static_cast<size_t>(cc::identifier_length(id)));
-    nm[cc::identifier_length(id)] = 0;
-    if (!(p = cc::builtin_library_signature(nm, &enc)))
+    nm[static_cast<size_t>(cc::identifier_length(id))] = 0;
+    if (!(p = cc::builtin_library_signature(nm.data(), &enc)))
         return 0;
     if (!enc)
         return cc::builtin_signature_function_type(c, p);
@@ -479,12 +480,13 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, pp::diag_record *d,
                                       uint32_t loc, const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
-    char b[96];
+    std::array<char, 96> b;
 
     if (at == UINT32_MAX)
         return;
-    snprintf(b, sizeof b, "#include <%s>\n", hdr);
-    pp::diag_record_fixit_add(c->p, d, at, at, b, pp::DIAG_APPLICABILITY_MAYBE);
+    snprintf(b.data(), sizeof b, "#include <%s>\n", hdr);
+    pp::diag_record_fixit_add(c->p, d, at, at, b.data(),
+                              pp::DIAG_APPLICABILITY_MAYBE);
 }
 
 /*

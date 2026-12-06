@@ -1,4 +1,5 @@
 /* statements.cpp: statements: blocks, declarations, selection, iteration, jumps (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -299,10 +300,10 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
         if (!step_node && cond)
             return cc::ast_builder_node(c, cc::AST_NODE_WHILE, void_type, cond,
                                         body, 0, 0, 0);
-        uint32_t step_body[2] = {step, body};
-        return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type, 0, cond,
-                                    cc::ast_builder_list(c, step_body, 2), 0,
-                                    0);
+        std::array<uint32_t, 2> step_body = {step, body};
+        return cc::ast_builder_node(
+            c, cc::AST_NODE_FOR, void_type, 0, cond,
+            cc::ast_builder_list(c, step_body.data(), 2), 0, 0);
     }
     size_t mark = live.size();
     scope_record r;
@@ -331,9 +332,10 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     }
     destroy(mark + 1, items, at);
     live.resize(mark);
-    uint32_t step_body[2] = {0, block(items)};
+    std::array<uint32_t, 2> step_body = {0, block(items)};
     return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type, 0, 0,
-                                cc::ast_builder_list(c, step_body, 2), 0, 0);
+                                cc::ast_builder_list(c, step_body.data(), 2), 0,
+                                0);
 }
 
 /* whether the glvalue n designates an object or function of static
@@ -973,19 +975,19 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
     }
     uint32_t body = statement(n.a);
     if (built && body) {
-        uint32_t both[2] = {built, body};
-        body = block(both, 2);
+        std::array<uint32_t, 2> both = {built, body};
+        body = block(both.data(), 2);
     }
     array_index_symbol = enclosing;
     if (!body)
         return 0;
-    uint32_t items[2] = {
+    std::array<uint32_t, 2> items = {
         c_declare(c, i),
         counted_loop(i, index_type,
                      cc::ast_builder_integer(c, index_type,
                                              static_cast<int64_t>(n.value)),
                      n.b, body)};
-    return block(items, 2);
+    return block(items.data(), 2);
 }
 
 uint32_t c_lowering::statement(uint32_t index)
@@ -1230,12 +1232,12 @@ uint32_t c_lowering::statement(uint32_t index)
                 initialize_into(at, returned_in_place, t, n.a, true);
             if (!made)
                 return 0;
-            uint32_t stmts[3] = {
+            std::array<uint32_t, 3> stmts = {
                 c_declare(c, at, address_of(result_node(t), pointer_to(t))),
                 c_statement(c, made),
                 cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
                                      result_node(t), 0, 0, 0, 0)};
-            value = statement_expression(t, block(stmts, 3));
+            value = statement_expression(t, block(stmts.data(), 3));
             collected(k, items, after);
             if (!value)
                 return 0;
@@ -1253,11 +1255,11 @@ uint32_t c_lowering::statement(uint32_t index)
                 uint32_t made = initialize_into(temp, node(n.a).type, t, n.a);
                 if (!made)
                     return 0;
-                uint32_t stmts[3] = {
+                std::array<uint32_t, 3> stmts = {
                     c_declare(c, temp), c_statement(c, made),
                     cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
                                          c_variable(c, temp, t), 0, 0, 0, 0)};
-                value = statement_expression(t, block(stmts, 3));
+                value = statement_expression(t, block(stmts.data(), 3));
             } else {
                 value = compound_literal(n.a);
             }

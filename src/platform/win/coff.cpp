@@ -20,6 +20,7 @@
  * by its ".weak.NAME.default[.UNIQUE]" definition; then one .file symbol per .file name.  The header's
  * time stamp is 0.  Names longer than 8 are in the string table, tail-merged as StringTableBuilder does.
  */
+#include <array>
 #include "common/literal.h"
 #include "../../obj/objimpl.h"
 #include "platform/win/coff-format.h"
@@ -201,12 +202,12 @@ void coff_align_common(obj::ElfObj *o, uint32_t sym, unsigned log2_align)
         0);
     uint32_t frag = obj::coff_fragment_latest(o, s);
     obj::ElfSym *y = obj::elf_symp(o, sym);
-    char tail[16];
-    int k = snprintf(tail, sizeof tail, "\",%u", log2_align);
+    std::array<char, 16> tail;
+    int k = snprintf(tail.data(), sizeof tail, "\",%u", log2_align);
     obj::elf_data(o, frag);
     obj::elf_bytes(o, frag, " -aligncomm:\"", 13);
     obj::elf_bytes(o, frag, y->name, y->len);
-    obj::elf_bytes(o, frag, tail, static_cast<size_t>(k));
+    obj::elf_bytes(o, frag, tail.data(), static_cast<size_t>(k));
 }
 
 /* ---- fixups ---- */
@@ -820,9 +821,9 @@ static void coff_section_name(uint8_t *p, const obj::ElfSec *se,
         return;
     }
     if (string_offset <= 9999999) {
-        char t[9];
-        int k = snprintf(t, sizeof t, "/%u", string_offset);
-        memcpy(p, t, static_cast<size_t>(k));
+        std::array<char, 9> t;
+        int k = snprintf(t.data(), sizeof t, "/%u", string_offset);
+        memcpy(p, t.data(), static_cast<size_t>(k));
         return;
     }
     static const char b64[] =

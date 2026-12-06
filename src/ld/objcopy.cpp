@@ -406,16 +406,16 @@ static void objcopy_string_table_finalize(objcopy_string_table *t)
     auto *tmp = static_cast<objcopy_sort_entry *>(
         objcopy_zeroed_alloc(t->count, sizeof(objcopy_sort_entry)));
     for (int sh = 0; sh < 64; sh += 8) {
-        uint32_t cnt[257] = {0};
+        std::array<uint32_t, 257> cnt = {0};
         for (const auto &entry : common::vspan(p, t->count))
             cnt[255 - (entry.key >> sh & 255) + 1]++;
         bool one = false;
         for (int i = 1; i < 257; i++)
-            one |= cnt[i] == t->count;
+            one |= cnt[static_cast<size_t>(i)] == t->count;
         if (one)
             continue;
         for (int i = 0; i < 256; i++)
-            cnt[i + 1] += cnt[i];
+            cnt[static_cast<size_t>(i + 1)] += cnt[static_cast<size_t>(i)];
         for (const auto &entry : common::vspan(p, t->count))
             tmp[cnt[255 - (entry.key >> sh & 255)]++] = entry;
         objcopy_sort_entry *x = p;
@@ -653,9 +653,10 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
 {
     if (!strcmp(path, "/dev/null"))
         return 0;
-    char tmp[4096];
-    snprintf(tmp, sizeof tmp, "%s.vobjcopy-tmp", path);
-    VAUTOCLOSE int fd = openat(dirfd, tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
+    std::array<char, 4096> tmp;
+    snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
+    VAUTOCLOSE int fd =
+        openat(dirfd, tmp.data(), O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return 1;
@@ -676,7 +677,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         off += static_cast<uint64_t>(w);
     }
     /* rename over the target: the input may be the output */
-    if (renameat(dirfd, tmp, dirfd, path)) {
+    if (renameat(dirfd, tmp.data(), dirfd, path)) {
         objcopy_error_report("rename '%s': %s", path, strerror(errno));
         return 1;
     }
@@ -719,11 +720,12 @@ static int objcopy_binary_input(int dirfd)
         }
     }
     base[bl] = 0;
-    static const char *const suf[3] = {"start", "end", "size"};
+    static std::array<const char *const, 3> suf = {"start", "end", "size"};
     VCLEANUP(objcopy_string_table_free)
     objcopy_string_table t = {.entries = nullptr};
     for (int i = 0; i < 3; i++) {
-        snprintf(nm[i], sizeof nm[i], "_binary_%s_%s", base, suf[i]);
+        snprintf(nm[static_cast<size_t>(i)], sizeof nm[static_cast<size_t>(i)],
+                 "_binary_%s_%s", base, suf[static_cast<size_t>(i)]);
         objcopy_string_table_add(&t, nm[i]);
     }
     objcopy_string_table_add(&t, ".strtab");
@@ -748,14 +750,14 @@ static int objcopy_binary_input(int dirfd)
     h->e_shstrndx = 1;
     objcopy_string_table_write(&t, b + stroff);
     auto *y = reinterpret_cast<ld::elf_symbol *>(b + symoff);
-    uint64_t val[3] = {0, dsz, dsz};
+    std::array<uint64_t, 3> val = {0, dsz, dsz};
     for (int i = 0; i < 3; i++)
         y[i + 1] = VCC_LITERAL(
             ld::elf_symbol,
             .st_name = (uint32_t)objcopy_string_table_find(&t, nm[i]),
             .st_info = ld::STB_GLOBAL << 4,
             .st_shndx = (uint16_t)(i == 2 ? ld::SHN_ABS : 3),
-            .st_value = val[i]);
+            .st_value = val[static_cast<size_t>(i)]);
     memcpy(b + datoff, data, dsz);
     auto *sh = reinterpret_cast<ld::elf_section_header *>(b + shoff);
     sh[1] = VCC_LITERAL(ld::elf_section_header,
@@ -944,11 +946,11 @@ static int objcopy_run(int dirfd)
             objcopy_error_report("'%s': %s", objcopy_options.debuglink,
                                  strerror(errno));
         } else {
-            uint8_t buf[65536];
+            std::array<uint8_t, 65536> buf;
             ssize_t r;
 
-            while ((r = read(fd, buf, sizeof buf)) > 0)
-                for (auto entry : common::vspan(buf, r)) {
+            while ((r = read(fd, buf.data(), sizeof buf)) > 0)
+                for (auto entry : common::vspan(buf.data(), r)) {
                     crc ^= entry;
                     for (int b = 0; b < 8; b++)
                         crc = crc >> 1 ^ (0xedb88320 & -(crc & 1));
@@ -1569,7 +1571,7 @@ int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vobjcopy", 0);
     memset(&objcopy_options, 0, sizeof objcopy_options);
-    const char *files[2];
+    std::array<const char *, 2> files;
     int nf = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1650,7 +1652,7 @@ int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
         } else if (a[0] == '-' && a[1]) {
             objcopy_error_report("unsupported option %s", a);
         } else if (nf < 2) {
-            files[nf++] = a;
+            files[static_cast<size_t>(nf++)] = a;
         } else {
             objcopy_error_report("too many file arguments");
         }
@@ -2007,11 +2009,11 @@ static void nm_inputs_collect(int dirfd, const char *path, nm_input **v, int *n)
 {
     VAUTOCLOSE int fd = openat(dirfd, path, O_RDONLY);
     struct stat st;
-    char magic[8];
+    std::array<char, 8> magic;
 
     if (fd < 0 || fstat(fd, &st) < 0 || st.st_size < 8 ||
-        pread(fd, magic, 8, 0) != 8 ||
-        common::archive_format_detect(magic, 8) ==
+        pread(fd, magic.data(), 8, 0) != 8 ||
+        common::archive_format_detect(magic.data(), 8) ==
             common::VARCHIVE_FORMAT_NONE) {
         nm_input_append(
             v, n,
@@ -2031,7 +2033,7 @@ static void nm_inputs_collect(int dirfd, const char *path, nm_input **v, int *n)
     common::archive_cursor_init(&cursor, m.p, m.n);
     for (; common::archive_member_next(&cursor, &member);
          common::archive_cursor_advance(&cursor, &member)) {
-        char name[4096];
+        std::array<char, 4096> name;
 
         if (!member.header_valid || (member.has_data && !member.data_fits)) {
             objcopy_error_report("'%s': truncated or malformed archive", path);
@@ -2052,18 +2054,18 @@ static void nm_inputs_collect(int dirfd, const char *path, nm_input **v, int *n)
         } else {
             selected_2 = "";
         }
-        snprintf(name, sizeof name, "%.*s", selected, selected_2);
+        snprintf(name.data(), sizeof name, "%.*s", selected, selected_2);
         nm_input x = {
-            .label = strdup(name), .is_member = true, .archive = path};
+            .label = strdup(name.data()), .is_member = true, .archive = path};
         if (cursor.thin) {
-            char full[8192];
+            std::array<char, 8192> full;
 
             if (name[0] == '/' || !slash)
-                snprintf(full, sizeof full, "%s", name);
+                snprintf(full.data(), sizeof full, "%s", name.data());
             else
-                snprintf(full, sizeof full, "%.*s/%s",
-                         static_cast<int>(slash - path), path, name);
-            x.path = strdup(full);
+                snprintf(full.data(), sizeof full, "%.*s/%s",
+                         static_cast<int>(slash - path), path, name.data());
+            x.path = strdup(full.data());
         } else {
             x.member_bytes = static_cast<uint8_t *>(
                 objcopy_zeroed_alloc(member.size + 8, 1));

@@ -7,6 +7,7 @@
  * ([basic.link]/1); each declaration is the syntax node that made it, in
  * the order they appeared.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"

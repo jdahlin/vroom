@@ -47,6 +47,7 @@
  * Why: llvm-ar is a ~167 M-instruction process start on macOS (dyld binds
  * libLLVM.dylib), and Kbuild runs it once per directory (~420 times).
  */
+#include <array>
 #include "common/literal.h"
 #include "common/response-files.h"
 #include <stdarg.h>
@@ -112,17 +113,17 @@ struct Request {
 static __attribute__((format(printf, 2, 3))) void
 error_report(utils::Request *q, const char *fmt, ...)
 {
-    char line[4200];
+    std::array<char, 4200> line;
     va_list ap;
     int n;
 
     va_start(ap, fmt);
-    n = vsnprintf(line, sizeof(line), fmt, ap);
+    n = vsnprintf(line.data(), sizeof(line), fmt, ap);
     va_end(ap);
 
     q->failed = true;
     if (q->errfd >= 0 && n > 0)
-        (void)!write(q->errfd, line,
+        (void)!write(q->errfd, line.data(),
                      n < static_cast<int>(sizeof(line))
                          ? static_cast<size_t>(n)
                          : static_cast<int>(sizeof(line)) - 1);
@@ -265,13 +266,13 @@ static char *path_relative(const char *dir, const char *abs)
 
 static uint64_t field_number_parse(const unsigned char *s, size_t n, int base)
 {
-    char b[24];
+    std::array<char, 24> b;
 
     if (n >= sizeof(b))
         n = sizeof(b) - 1;
-    memcpy(b, s, n);
+    memcpy(b.data(), s, n);
     b[n] = 0;
-    return strtoull(b, nullptr, base);
+    return strtoull(b.data(), nullptr, base);
 }
 
 /*
@@ -1017,12 +1018,12 @@ static void symbol_table_header_append(const utils::Request *q,
 
 static void buffer_append_u32_be(common::Buffer *b, uint32_t v)
 {
-    unsigned char c[4] = {static_cast<unsigned char>(v >> 24),
-                          static_cast<unsigned char>(v >> 16),
-                          static_cast<unsigned char>(v >> 8),
-                          static_cast<unsigned char>(v)};
+    std::array<unsigned char, 4> c = {static_cast<unsigned char>(v >> 24),
+                                      static_cast<unsigned char>(v >> 16),
+                                      static_cast<unsigned char>(v >> 8),
+                                      static_cast<unsigned char>(v)};
 
-    common::buffer_append(b, c, 4);
+    common::buffer_append(b, c.data(), 4);
 }
 
 static const char *path_base(const char *p)
@@ -1038,12 +1039,12 @@ static const char *path_base(const char *p)
 
 static void buffer_append_u32_le(common::Buffer *b, uint32_t v)
 {
-    unsigned char c[4] = {static_cast<unsigned char>(v),
-                          static_cast<unsigned char>(v >> 8),
-                          static_cast<unsigned char>(v >> 16),
-                          static_cast<unsigned char>(v >> 24)};
+    std::array<unsigned char, 4> c = {static_cast<unsigned char>(v),
+                                      static_cast<unsigned char>(v >> 8),
+                                      static_cast<unsigned char>(v >> 16),
+                                      static_cast<unsigned char>(v >> 24)};
 
-    common::buffer_append(b, c, 4);
+    common::buffer_append(b, c.data(), 4);
 }
 
 static const char zero_padding[8] = {0};
@@ -1130,10 +1131,11 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
         size_t nl = strlen(bn), npad = (8 - (mpos[i] + 60 + nl) % 8) % 8;
         uint64_t body = nl + npad + l->members[i].size,
                  tail = (8 - (mpos[i] + 60 + body) % 8) % 8;
-        char nm[32];
+        std::array<char, 32> nm;
 
-        snprintf(nm, sizeof nm, "#1/%zu", nl + npad);
-        utils::member_header_append(q, out, nm, &l->members[i], body + tail);
+        snprintf(nm.data(), sizeof nm, "#1/%zu", nl + npad);
+        utils::member_header_append(q, out, nm.data(), &l->members[i],
+                                    body + tail);
         common::buffer_append(out, bn, nl);
         common::buffer_append(out, utils::zero_padding, npad);
         if (!utils::member_map(&l->members[i], &d)) {
@@ -1436,10 +1438,11 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                                             static_cast<uint32_t>(unique));
                 for (auto entry : common::vspan(sorted, unique)) {
                     uint32_t m = syms.symbols[entry].member + 1;
-                    unsigned char c[2] = {static_cast<unsigned char>(m),
-                                          static_cast<unsigned char>(m >> 8)};
+                    std::array<unsigned char, 2> c = {
+                        static_cast<unsigned char>(m),
+                        static_cast<unsigned char>(m >> 8)};
 
-                    common::buffer_append(&out, c, 2);
+                    common::buffer_append(&out, c.data(), 2);
                 }
                 for (auto entry : common::vspan(sorted, unique))
                     common::buffer_append(
@@ -1460,15 +1463,15 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             } else {
                 bn = utils::path_base(l->members[i].name);
             }
-            char nm[24];
+            std::array<char, 24> nm;
 
             if (thin || strlen(bn) >= 16) {
-                snprintf(nm, sizeof(nm), "/%llu",
+                snprintf(nm.data(), sizeof(nm), "/%llu",
                          static_cast<unsigned long long>(name_offset[i]));
             } else {
-                snprintf(nm, sizeof(nm), "%s/", bn);
+                snprintf(nm.data(), sizeof(nm), "%s/", bn);
             }
-            utils::member_header_append(q, &out, nm, &l->members[i],
+            utils::member_header_append(q, &out, nm.data(), &l->members[i],
                                         l->members[i].size);
             if (!thin) {
                 port::FileMapping d;
@@ -1664,10 +1667,11 @@ static int regular_archive_operate(utils::Request *q,
                                 "unsafe member name");
             rc = 1;
         } else {
-            char path[8192];
+            std::array<char, 8192> path;
 
-            snprintf(path, sizeof path, "%s/%s", q->cwd, name);
-            VAUTOCLOSE int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            snprintf(path.data(), sizeof path, "%s/%s", q->cwd, name);
+            VAUTOCLOSE int fd =
+                open(path.data(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
             if (fd < 0 || !utils::fd_write_all(fd, member.data, member.size)) {
                 utils::error_report(q, "ar: error: %s: %s\n", name,

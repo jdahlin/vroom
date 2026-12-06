@@ -1,4 +1,5 @@
 /* The diagnostic record: ids, level names and the builder that fills it. */
+#include <array>
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -55,12 +56,12 @@ _Thread_local const void *diag_report_site_pc;
 _Thread_local const char *
     diag_next_id; /* the next record's id when its format serves several (then NULL) */
 
-static const char *const diag_level_names[] = {"note", "remark", "warning",
-                                               "error", "fatal error"};
+static const auto diag_level_names = std::to_array<const char *const>(
+    {"note", "remark", "warning", "error", "fatal error"});
 
 const char *diag_level_name(int level)
 {
-    return diag_level_names[level];
+    return diag_level_names[static_cast<size_t>(level)];
 }
 
 VPRIV int diag_level_from_name(const char *what)
@@ -120,14 +121,14 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
 {
     auto *d = static_cast<pp::diag_record *>(
         common::arena_alloc(&p->permanent_region, sizeof(pp::diag_record)));
-    char msg[2048];
-    int n = vsnprintf(msg, sizeof(msg), fmt, ap);
+    std::array<char, 2048> msg;
+    int n = vsnprintf(msg.data(), sizeof(msg), fmt, ap);
 
-    if (n > 0 && memchr(msg, '\x01',
+    if (n > 0 && memchr(msg.data(), '\x01',
                         static_cast<size_t>(n) < sizeof(msg)
                             ? static_cast<size_t>(n)
                             : sizeof(msg) - 1)) [[unlikely]]
-        diag_message_vector_suffix_append(msg,
+        diag_message_vector_suffix_append(msg.data(),
                                           sizeof(msg)); /* (the same length) */
     memset(d, 0, sizeof(*d));
     d->level = static_cast<uint8_t>(level);
@@ -149,7 +150,7 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
     } else {
         selected = sizeof(msg) - 1;
     }
-    d->msg = dstr(p, msg, selected);
+    d->msg = dstr(p, msg.data(), selected);
     return d;
 }
 
@@ -208,16 +209,16 @@ void diag_record_art_set(pp::Context *p, pp::diag_record *d, const char *s,
 void diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt,
                           ...)
 {
-    char buf[512];
+    std::array<char, 512> buf;
     va_list ap;
     int n;
 
     va_start(ap, fmt);
-    n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    n = vsnprintf(buf.data(), sizeof(buf), fmt, ap);
     va_end(ap);
     if (n >= 0)
         d->help =
-            dstr(p, buf,
+            dstr(p, buf.data(),
                  static_cast<size_t>(n) < sizeof(buf) ? static_cast<size_t>(n)
                                                       : sizeof(buf) - 1);
 }

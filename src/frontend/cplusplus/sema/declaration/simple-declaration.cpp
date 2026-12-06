@@ -5,6 +5,7 @@
  *         declaration
  *         declaration-seq declaration
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -103,13 +104,13 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
             words++;
             length -= 2;
         }
-        char text[512];
+        std::array<char, 512> text;
         if (length)
-            snprintf(text, sizeof text, "static assertion failed: %.*s",
+            snprintf(text.data(), sizeof text, "static assertion failed: %.*s",
                      static_cast<int>(length), words);
         else
-            snprintf(text, sizeof text, "static assertion failed");
-        return ill_formed(n[2], text, "dcl.pre");
+            snprintf(text.data(), sizeof text, "static assertion failed");
+        return ill_formed(n[2], text.data(), "dcl.pre");
     }
     return analysis_result::well_formed;
 }

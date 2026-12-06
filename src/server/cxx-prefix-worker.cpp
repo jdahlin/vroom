@@ -200,9 +200,9 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
     while (send(s->control, &ready, 1, MSG_NOSIGNAL) < 0 && errno == EINTR)
         ;
     for (;;) {
-        int fd[3];
+        std::array<int, 3> fd;
 
-        if (!cxx_prefix_receive(s->control, &s->message, fd, 3))
+        if (!cxx_prefix_receive(s->control, &s->message, fd.data(), 3))
             _exit(0);
         if (!cxx_prefix_unchanged(s, prefix_files)) {
             /* no more sends; every job queued hears `stale` */
@@ -211,7 +211,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
                 cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_STALE);
                 for (int entry : fd)
                     close(entry);
-            } while (cxx_prefix_receive(s->control, &s->message, fd, 3));
+            } while (cxx_prefix_receive(s->control, &s->message, fd.data(), 3));
             _exit(0);
         }
         pid_t child = fork();
@@ -244,7 +244,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
 VPRIV int cxx_prefix_worker_main(int control)
 {
     static cxx_prefix_server s;
-    static char *strings[8192];
+    static std::array<char *, 8192> strings;
     size_t at = 0, n = 0;
 
     s.control = control;
@@ -267,7 +267,7 @@ VPRIV int cxx_prefix_worker_main(int control)
         strings[n++] = VUNCONST(char *, e);
     }
     strings[n++] = nullptr;
-    char **argv = strings + n;
+    char **argv = strings.data() + n;
     int argc = 0;
 
     while (at < start.length && n < 8190) {
@@ -280,7 +280,7 @@ VPRIV int cxx_prefix_worker_main(int control)
     e.cwd = cwd;
     e.outfd = 1;
     e.errfd = 2;
-    e.envp = strings;
+    e.envp = strings.data();
     e.cxx_boundary = cxx_prefix_serve;
     e.cxx_boundary_context = &s;
     e.cxx_probe = cxx_prefix_probe;
@@ -418,12 +418,12 @@ static void cxx_prefix_describe(int argc, char **argv,
                                 cxx_prefix_message *key,
                                 cxx_prefix_message *start)
 {
-    char here[4096];
+    std::array<char, 4096> here;
     const char *cwd = env->cwd;
 
     if (!cwd) {
-        if (getcwd(here, sizeof here)) {
-            cwd = here;
+        if (getcwd(here.data(), sizeof here)) {
+            cwd = here.data();
         } else {
             cwd = ".";
         }
@@ -476,7 +476,7 @@ static bool cxx_prefix_start(cxx_prefix_worker *w,
     posix_spawnattr_t attributes;
     sigset_t none;
     char name[] = "vccd", option[] = "--cxx-prefix-worker";
-    char *argv[] = {name, option, nullptr};
+    auto argv = std::to_array<char *>({name, option, nullptr});
 
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return false;
@@ -492,7 +492,7 @@ static bool cxx_prefix_start(cxx_prefix_worker *w,
     posix_spawnattr_setsigmask(&attributes, &none);
     posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK);
     error = posix_spawn(&w->process, "/proc/self/exe", &actions, &attributes,
-                        argv, environ);
+                        argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attributes);
     close(pair[1]);
@@ -577,10 +577,10 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
 {
     auto *m = static_cast<cxx_prefix_message *>(
         calloc(1, sizeof(cxx_prefix_message)));
-    int reply[2];
+    std::array<int, 2> reply;
     char status = 0, mask[16];
 
-    if (!m || pipe2(reply, O_CLOEXEC)) {
+    if (!m || pipe2(reply.data(), O_CLOEXEC)) {
         free(m);
         return 0;
     }
@@ -714,13 +714,13 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
         bool again = cxx_prefix_release(&hold, status);
 
         if (status == vccd::CXX_PREFIX_OK) {
-            char buffer[1 << 14];
+            std::array<char, 1 << 14> buffer;
             ssize_t k;
             off_t at = 0;
 
-            while ((k = pread(fileno(diagnostics), buffer, sizeof buffer, at)) >
-                   0) {
-                if (!vccd::fd_write_full(env->errfd, buffer,
+            while ((k = pread(fileno(diagnostics), buffer.data(), sizeof buffer,
+                              at)) > 0) {
+                if (!vccd::fd_write_full(env->errfd, buffer.data(),
                                          static_cast<size_t>(k)))
                     break;
                 at += k;

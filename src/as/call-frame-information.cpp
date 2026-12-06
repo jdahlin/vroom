@@ -7,6 +7,7 @@
  * ranges are label differences that need the final layout.  Errors (an unfinished .cfi_startproc,
  * CFI across sections, more than 8 distinct CIEs, .debug_frame) fail the assembly.  DWARF register
  * numbers follow the object's machine (arm64 or x86-64). */
+#include <array>
 #include "common/literal.h"
 #include "as-internal.h"
 #include "common/span.h"
@@ -37,10 +38,10 @@ enum {
 /* x86-64's DWARF register numbers (the SysV psABI's) */
 static int cfi_register_x64_parse(const char *s, size_t n)
 {
-    static const char *const nm[17] = {"rax", "rdx", "rcx", "rbx", "rsi", "rdi",
-                                       "rbp", "rsp", "r8",  "r9",  "r10", "r11",
-                                       "r12", "r13", "r14", "r15", "rip"};
-    char b[8];
+    static std::array<const char *const, 17> nm = {
+        "rax", "rdx", "rcx", "rbx", "rsi", "rdi", "rbp", "rsp", "r8",
+        "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rip"};
+    std::array<char, 8> b;
 
     if (n >= sizeof b)
         return -1;
@@ -49,11 +50,12 @@ static int cfi_register_x64_parse(const char *s, size_t n)
             as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
     for (int i = 0; i < 17; i++)
-        if (!strcmp(b, nm[i]))
+        if (!strcmp(b.data(), nm[static_cast<size_t>(i)]))
             return i;
-    if (!strncmp(b, "xmm", 3) &&
-        as::char_is_digit(static_cast<unsigned char>(b[3])) && atoi(b + 3) < 16)
-        return 17 + atoi(b + 3);
+    if (!strncmp(b.data(), "xmm", 3) &&
+        as::char_is_digit(static_cast<unsigned char>(b[3])) &&
+        atoi(b.data() + 3) < 16)
+        return 17 + atoi(b.data() + 3);
     return -1;
 }
 

@@ -11,6 +11,7 @@
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */
+#include <array>
 #include "driver-internal.h"
 #include "../frontend/pp/ppdata-predef.inc"
 #define PPDATA_X86_PREDEF
@@ -61,7 +62,7 @@ predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
         {"UINT_FAST64", "l"}, {"UINT_FAST8", "hh"},  {"UINT_LEAST16", "h"},
         {"UINT_LEAST32", ""}, {"UINT_LEAST64", "l"}, {"UINT_LEAST8", "hh"},
     };
-    char b[96];
+    std::array<char, 96> b;
 
     driver::buffer_append_string(
         pre, "#define __CHAR8_TYPE__ unsigned char\n#define "
@@ -77,10 +78,10 @@ predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
             l = entry[1];
         }
 
-        snprintf(b, sizeof(b),
+        snprintf(b.data(), sizeof(b),
                  "#define __%s_FMTB__ \"%sB\"\n#define __%s_FMTb__ \"%sb\"\n",
                  entry[0], l, entry[0], l);
-        driver::buffer_append_string(pre, b);
+        driver::buffer_append_string(pre, b.data());
     }
 }
 
@@ -243,7 +244,7 @@ VPRIV void predef_build(driver::Job *job)
                                      "#define __OPTIMIZE_SIZE__ 1\n");
     if ((job->pie || job->pic) && !job->undefine_predefined &&
         !job->target_win64) { /* Windows: always __PIC__ 2 (the table) */
-        char b[160];
+        std::array<char, 160> b;
         int l;
         if (job->pie) {
             l = job->pie;
@@ -251,13 +252,13 @@ VPRIV void predef_build(driver::Job *job)
             l = job->pic;
         }
 
-        snprintf(b, sizeof(b), "#define __PIC__ %d\n#define __pic__ %d\n", l,
-                 l);
-        driver::buffer_append_string(&job->predefines, b);
+        snprintf(b.data(), sizeof(b),
+                 "#define __PIC__ %d\n#define __pic__ %d\n", l, l);
+        driver::buffer_append_string(&job->predefines, b.data());
         if (job->pie) {
-            snprintf(b, sizeof(b), "#define __PIE__ %d\n#define __pie__ %d\n",
-                     l, l);
-            driver::buffer_append_string(&job->predefines, b);
+            snprintf(b.data(), sizeof(b),
+                     "#define __PIE__ %d\n#define __pie__ %d\n", l, l);
+            driver::buffer_append_string(&job->predefines, b.data());
         }
     }
     if (job->gnu89_inline < 0)
@@ -301,7 +302,7 @@ VPRIV void predef_build(driver::Job *job)
         !job->undefine_predefined) {
         /* clang: MMmmpp (10.x before 10.10: 10mp) */
         unsigned maj = 0, min = 0, pat = 0, vv;
-        char b[320];
+        std::array<char, 320> b;
 
         sscanf(job->macos_minimum_version, "%u.%u.%u", &maj, &min, &pat);
         if (maj == 10 && min < 10) {
@@ -309,13 +310,13 @@ VPRIV void predef_build(driver::Job *job)
         } else {
             vv = maj * 10000 + min * 100 + pat;
         }
-        snprintf(b, sizeof(b),
+        snprintf(b.data(), sizeof(b),
                  "#undef __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__\n"
                  "#define __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ %u\n"
                  "#undef __ENVIRONMENT_OS_VERSION_MIN_REQUIRED__\n#define "
                  "__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__ %u\n",
                  vv, vv);
-        driver::buffer_append_string(&job->predefines, b);
+        driver::buffer_append_string(&job->predefines, b.data());
     }
     if (job->target_x64 && !job->target_win64 && job->short_wchar &&
         !job->undefine_predefined) /* (Windows' wchar_t is 2 bytes already) */

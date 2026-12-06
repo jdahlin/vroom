@@ -1,4 +1,5 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
+#include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include "port/cpu.h"
@@ -181,7 +182,7 @@ void diag_summary_print(pp::Context *p)
     } else {
         fd = 2;
     }
-    char b[192];
+    std::array<char, 192> b;
     int n = 0;
 
     pp::diag_finish(p);
@@ -189,25 +190,26 @@ void diag_summary_print(pp::Context *p)
         p->options->diag_format == pp::DIAG_FORMAT_SARIF)
         return; /* the records say it */
     if (p->warning_count && p->error_count)
-        n = snprintf(b, sizeof(b), "%d warning%s and %d error%s generated.\n",
+        n = snprintf(b.data(), sizeof(b),
+                     "%d warning%s and %d error%s generated.\n",
                      p->warning_count, p->warning_count > 1 ? "s" : "",
                      p->error_count, p->error_count > 1 ? "s" : "");
     else if (p->error_count)
-        n = snprintf(b, sizeof(b), "%d error%s generated.\n", p->error_count,
-                     p->error_count > 1 ? "s" : "");
+        n = snprintf(b.data(), sizeof(b), "%d error%s generated.\n",
+                     p->error_count, p->error_count > 1 ? "s" : "");
     else if (p->warning_count)
-        n = snprintf(b, sizeof(b), "%d warning%s generated.\n",
+        n = snprintf(b.data(), sizeof(b), "%d warning%s generated.\n",
                      p->warning_count, p->warning_count > 1 ? "s" : "");
     if ((p->options->dsink && p->options->dsink->ndup) &&
         n < static_cast<int>(sizeof(b))) [[unlikely]]
-        n += snprintf(b + n, sizeof(b) - static_cast<size_t>(n),
+        n += snprintf(b.data() + n, sizeof(b) - static_cast<size_t>(n),
                       "%u header warning%s left out: printed by another TU of "
                       "this build.\n",
                       p->options->dsink->ndup,
                       p->options->dsink->ndup > 1 ? "s" : "");
     if (n)
         (void)!write(
-            fd, b,
+            fd, b.data(),
             static_cast<size_t>(n < static_cast<int>(sizeof(b))
                                     ? n
                                     : static_cast<int>(sizeof(b)) - 1));
@@ -218,10 +220,11 @@ void diag_summary_print(pp::Context *p)
 static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
 {
     int fd = p->options->errfd ? p->options->errfd : 2, out;
-    char path[4096];
+    std::array<char, 4096> path;
 
     if (f[0] != '/' && p->options->cwd)
-        snprintf(path, sizeof(path), "%s/%s", p->options->cwd, f), f = path;
+        snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
+            f = path.data();
     if ((out = open(f, O_WRONLY | O_CREAT | O_TRUNC, 0644)) >= 0) {
         (void)!write(out, b->p, b->n);
         close(out);

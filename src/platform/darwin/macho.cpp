@@ -25,6 +25,7 @@
  * is written.  vcc -S's Darwin output reaches here through the assembler after
  * apple-dialect-translate.c has turned it into the GNU dialect.
  */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include <stdlib.h>
@@ -128,7 +129,7 @@ struct Mo {
     uint32_t malign[obj::M_N],
         midx[obj::M_N]; /* midx: 1-based Mach-O section number, 0 = absent */
     uint32_t nmsec;
-    MRel *rel[obj::M_N];
+    std::array<MRel *, obj::M_N> rel;
     uint32_t nrel[obj::M_N], reloff[obj::M_N];
     uint32_t *nl;
     uint32_t nnl, nlocal, nextdef, nundef; /* symbol ids in nlist order */
@@ -140,9 +141,10 @@ struct Mo {
     uint8_t *needsym; /* per symbol: a relocation names it */
     char seg[obj::M_N][17],
         sect[obj::M_N][17]; /* per output section: names and flags */
-    uint32_t flags[obj::M_N];
+    std::array<uint32_t, obj::M_N> flags;
     int nuser;
-    int8_t ord[obj::M_N]; /* output sections in file order: zero-fill last */
+    std::array<int8_t, obj::M_N>
+        ord; /* output sections in file order: zero-fill last */
 };
 
 static void *zalloc(obj::ElfObj *o, size_t n)
@@ -210,7 +212,7 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
           {.n = "debug", .v = 0x02000000},
       };
     const char *p = se->name, *e = se->name + se->len, *f[4];
-    size_t fl[4];
+    std::array<size_t, 4> fl;
     int nf = 0;
     if (!memchr(p, ',', se->len))
         return 0;
@@ -228,7 +230,7 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
         const char *t = z;
         while (t > p && t[-1] == ' ')
             t--;
-        f[nf] = p, fl[nf++] = static_cast<size_t>(t - p);
+        f[nf] = p, fl[static_cast<size_t>(nf++)] = static_cast<size_t>(t - p);
         if (!q)
             break;
         p = q + 1;
@@ -283,7 +285,7 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
     for (int k = obj::M_USER; k < obj::M_USER + m->nuser; k++)
         if (strlen(m->seg[k]) == fl[0] && !memcmp(m->seg[k], f[0], fl[0]) &&
             strlen(m->sect[k]) == fl[1] && !memcmp(m->sect[k], f[1], fl[1])) {
-            m->flags[k] |= flags;
+            m->flags[static_cast<size_t>(k)] |= flags;
             return k;
         }
     if (m->nuser == obj::M_N - obj::M_USER) {
@@ -294,7 +296,7 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
     int k = obj::M_USER + m->nuser++;
     memcpy(m->seg[k], f[0], fl[0]);
     memcpy(m->sect[k], f[1], fl[1]);
-    m->flags[k] = flags;
+    m->flags[static_cast<size_t>(k)] = flags;
     return k;
 }
 
@@ -363,10 +365,11 @@ static void addrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr,
                    uint32_t symnum, int pcrel, int len, int ext, int type)
 {
     (void)o;
-    m->rel[ms][m->nrel[ms]++] = VCC_LITERAL(
-        MRel, addr,
-        (symnum & 0xffffff) | (uint32_t)pcrel << 24 | (uint32_t)len << 25 |
-            (uint32_t)ext << 27 | (uint32_t)type << 28);
+    m->rel[static_cast<size_t>(ms)][m->nrel[static_cast<size_t>(ms)]++] =
+        VCC_LITERAL(MRel, addr,
+                    (symnum & 0xffffff) | (uint32_t)pcrel << 24 |
+                        (uint32_t)len << 25 | (uint32_t)ext << 27 |
+                        (uint32_t)type << 28);
 }
 
 static void symrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
@@ -611,7 +614,7 @@ size_t macho_finish(obj::ElfObj *o)
     if (o->has_err)
         return 0;
     /* sections */
-    uint64_t moffs[obj::M_N] = {0};
+    std::array<uint64_t, obj::M_N> moffs = {0};
     for (uint32_t s = 1; s < ns; s++) {
         int k = sec_map(o, m, s);
         m->map[s] = static_cast<int8_t>(k);
@@ -621,27 +624,31 @@ size_t macho_finish(obj::ElfObj *o)
     for (int k = 0; k < obj::M_USER; k++) {
         memcpy(m->seg[k], mtab[k].seg, strlen(mtab[k].seg) + 1);
         memcpy(m->sect[k], mtab[k].sect, strlen(mtab[k].sect) + 1);
-        m->flags[k] = mtab[k].flags;
+        m->flags[static_cast<size_t>(k)] = mtab[static_cast<size_t>(k)].flags;
     }
     {
         /* file order: __text, __const, user __TEXT ones, the fixed data
 		   sections, user data ones, user zero-fill ones, __bss, __thread_bss */
         int no = 0, nu = obj::M_USER + m->nuser;
-        m->ord[no++] = obj::M_TEXT, m->ord[no++] = obj::M_CONST;
+        m->ord[static_cast<size_t>(no++)] = obj::M_TEXT,
+        m->ord[static_cast<size_t>(no++)] = obj::M_CONST;
         for (int k = obj::M_USER; k < nu; k++)
-            if (!is_zerofill(m->flags[k]) && !strcmp(m->seg[k], "__TEXT"))
-                m->ord[no++] = static_cast<int8_t>(k);
+            if (!is_zerofill(m->flags[static_cast<size_t>(k)]) &&
+                !strcmp(m->seg[static_cast<size_t>(k)], "__TEXT"))
+                m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
         for (int k = obj::M_DCONST; k <= obj::M_INIT; k++)
-            m->ord[no++] = static_cast<int8_t>(k);
+            m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
         for (int k = obj::M_USER; k < nu; k++)
-            if (!is_zerofill(m->flags[k]) && strcmp(m->seg[k], "__TEXT"))
-                m->ord[no++] = static_cast<int8_t>(k);
+            if (!is_zerofill(m->flags[static_cast<size_t>(k)]) &&
+                strcmp(m->seg[static_cast<size_t>(k)], "__TEXT"))
+                m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
         for (int k = obj::M_USER; k < nu; k++)
-            if (is_zerofill(m->flags[k]))
-                m->ord[no++] = static_cast<int8_t>(k);
-        m->ord[no++] = obj::M_BSS, m->ord[no++] = obj::M_TBSS;
+            if (is_zerofill(m->flags[static_cast<size_t>(k)]))
+                m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
+        m->ord[static_cast<size_t>(no++)] = obj::M_BSS,
+        m->ord[static_cast<size_t>(no++)] = obj::M_TBSS;
         for (int k = no; k < obj::M_N; k++)
-            m->ord[k] = -1;
+            m->ord[static_cast<size_t>(k)] = -1;
     }
     for (int k = 0; k < obj::M_N; k++) {
         uint64_t off = 0;
@@ -659,14 +666,15 @@ size_t macho_finish(obj::ElfObj *o)
         }
         m->msize[k] = off;
         m->malign[k] = a;
-        moffs[k] = any;
+        moffs[static_cast<size_t>(k)] = any;
     }
     {
         uint64_t addr = 0;
         uint32_t idx = 0;
-        for (int i = 0; i < obj::M_N && m->ord[i] >= 0; i++) {
-            int k = m->ord[i];
-            if (!moffs[k])
+        for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0;
+             i++) {
+            int k = m->ord[static_cast<size_t>(i)];
+            if (!moffs[static_cast<size_t>(k)])
                 continue;
             addr = al(addr, static_cast<uint64_t>(1) << m->malign[k]);
             m->maddr[k] = addr;
@@ -680,17 +688,17 @@ size_t macho_finish(obj::ElfObj *o)
     }
     /* relocation buffers: at most two entries per fixup */
     {
-        uint32_t cnt[obj::M_N] = {0};
+        std::array<uint32_t, obj::M_N> cnt = {0};
         auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[obj::elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
-                cnt[k] += 2;
+                cnt[static_cast<size_t>(k)] += 2;
         }
         for (int k = 0; k < obj::M_N; k++)
-            if (cnt[k])
-                m->rel[k] =
-                    static_cast<MRel *>(zalloc(o, sizeof(MRel) * cnt[k]));
+            if (cnt[static_cast<size_t>(k)])
+                m->rel[static_cast<size_t>(k)] = static_cast<MRel *>(
+                    zalloc(o, sizeof(MRel) * cnt[static_cast<size_t>(k)]));
         if (o->has_err)
             return 0;
     }
@@ -793,11 +801,11 @@ size_t macho_finish(obj::ElfObj *o)
                  24 /* build version */ + 24 /* symtab */ + 80 /* dysymtab */;
     uint64_t off = 32 + m->cmdsize;
     m->dataoff = off;
-    for (int i = 0; i < obj::M_N && m->ord[i] >= 0; i++) {
-        int k = m->ord[i];
+    for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+        int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
-        if (is_zerofill(m->flags[k])) {
+        if (is_zerofill(m->flags[static_cast<size_t>(k)])) {
             m->moff[k] = 0;
             continue;
         }
@@ -871,8 +879,8 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     p32(c + 64, m->nmsec);
     p32(c + 68, 0);
     uint8_t *sh = c + 72;
-    for (int i = 0; i < obj::M_N && m->ord[i] >= 0; i++) {
-        int k = m->ord[i];
+    for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+        int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
         pname(sh, m->sect[k]);
@@ -889,7 +897,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         }
         p32(sh + 56, selected);
         p32(sh + 60, m->nrel[k]);
-        p32(sh + 64, m->flags[k]);
+        p32(sh + 64, m->flags[static_cast<size_t>(k)]);
         sh += 80;
     }
     c = sh;
@@ -931,11 +939,11 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     for (int k = 0; k < obj::M_N; k++) {
         uint8_t *r = b + m->reloff[k];
         for (uint32_t i = 0; i < m->nrel[k]; i++, r += 8) {
-            uint32_t w = m->rel[k][i].word;
+            uint32_t w = m->rel[static_cast<size_t>(k)][i].word;
             if (w >> 27 & 1) /* extern: symnum is a symbol id */
                 w = (w & 0xff000000u) |
                     ((m->nlidx[w & 0xffffff] - 1) & 0xffffff);
-            p32(r, m->rel[k][i].addr);
+            p32(r, m->rel[static_cast<size_t>(k)][i].addr);
             p32(r + 4, w);
         }
     }

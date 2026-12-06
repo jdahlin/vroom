@@ -212,12 +212,12 @@ static long dt_num(const char *a, const char *e)
 static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
                     long size, long al)
 {
-    char t[96];
+    std::array<char, 96> t;
 
     db_s(b, "\t.pushsection\t");
     db_s(b, sec);
-    snprintf(t, sizeof t, "\n\t.p2align\t%ld\n", al);
-    db_s(b, t);
+    snprintf(t.data(), sizeof t, "\n\t.p2align\t%ld\n", al);
+    db_s(b, t.data());
     if (y) {
         dt_operands(b, y, ye);
         db_s(b, ":");
@@ -228,8 +228,8 @@ static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
     } else {
         selected = 1;
     }
-    snprintf(t, sizeof t, "\n\t.zero\t%ld\n\t.popsection", selected);
-    db_s(b, t);
+    snprintf(t.data(), sizeof t, "\n\t.zero\t%ld\n\t.popsection", selected);
+    db_s(b, t.data());
 }
 
 /* Apple's NEON spelling "op.T vA, vB" -> "op vA.T, vB.T" (and vA[i] -> vA.T[i]) */
@@ -245,7 +245,8 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
     d = static_cast<const char *>(memchr(s, '.', static_cast<size_t>(m - s)));
     if (!d) {
         /* "mov d0, v1[1]": the lane size from the scalar register */
-        static const char *const lane[] = {".b", ".h", ".s", ".d"};
+        static const auto lane =
+            std::to_array<const char *const>({".b", ".h", ".s", ".d"});
         const char *r = m, *lb;
 
         while (r < c && (*r == ' ' || *r == '\t'))
@@ -266,7 +267,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
         db_put(&t, "\t", 1);
         db_put(&t, s, static_cast<size_t>(lb - s));
-        db_s(&t, lane[strchr("bhsd", *r) - "bhsd"]);
+        db_s(&t, lane[static_cast<size_t>(strchr("bhsd", *r) - "bhsd")]);
         db_put(&t, lb, static_cast<size_t>(c - lb));
         dt_operands(b, t.p, t.p + t.n);
         free(t.p);
@@ -449,14 +450,14 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
             if (!done && dt_word(s, c, ".comm")) {
                 const char *f[8], *fe[8];
                 int k = dt_fields(s + 5, c, f, fe);
-                char t2[48];
+                std::array<char, 48> t2;
 
                 db_s(&b, "\t.comm\t");
                 dt_operands(&b, f[0], fe[0]);
-                snprintf(t2, sizeof t2, ", %ld, %ld\n",
+                snprintf(t2.data(), sizeof t2, ", %ld, %ld\n",
                          k > 1 ? dt_num(f[1], fe[1]) : 0,
                          1L << (k > 2 ? dt_num(f[2], fe[2]) : 0));
-                db_s(&b, t2);
+                db_s(&b, t2.data());
                 done = true;
             }
             if (!done && dt_word(s, c, ".private_extern")) {

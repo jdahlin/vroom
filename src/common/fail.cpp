@@ -2,6 +2,7 @@
  * How a job, or a tool, stops (common/fail.h): the message, then the job's
  * jump buffer or exit.  The only abort() and exit() of the library.
  */
+#include <array>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,10 +30,10 @@ void job_fail(const char *message)
 
 void job_fail_errno(const char *what)
 {
-    char message[256];
+    std::array<char, 256> message;
 
-    snprintf(message, sizeof(message), "%s: %s", what, strerror(errno));
-    common::job_fail(message);
+    snprintf(message.data(), sizeof(message), "%s: %s", what, strerror(errno));
+    common::job_fail(message.data());
 }
 
 void job_fail_table_full(const char *message)

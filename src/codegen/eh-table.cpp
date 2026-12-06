@@ -6,6 +6,7 @@
  * the way and no catch (...) ends the chain.  [except.handle], Itanium C++ ABI 2.5.3 "Exception
  * Handling"; the encodings are GCC's (DW_EH_PE_pcrel|sdata4, the types indirect).
  */
+#include <array>
 #include "codegen-internal.h"
 #include "vir/vir.h"
 #include "common/span.h"
@@ -34,7 +35,7 @@ namespace codegen
 static uint32_t codegen_eh_filter(codegen_context *e, codegen_eh_lsda *l,
                                   const codegen_eh_chain *k)
 {
-    uint8_t list[CODEGEN_EH_CHAIN_TYPES + 1];
+    std::array<uint8_t, CODEGEN_EH_CHAIN_TYPES + 1> list;
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < k->filter_count; i++)
@@ -42,14 +43,15 @@ static uint32_t codegen_eh_filter(codegen_context *e, codegen_eh_lsda *l,
             static_cast<uint8_t>(codegen_eh_type_index(e, l, k->filter[i]));
     list[n++] = 0;
     for (uint32_t o = 0; o + n <= l->spec_size; o++)
-        if (!memcmp(l->specs + o, list, n) && (o == 0 || !l->specs[o - 1]))
+        if (!memcmp(l->specs + o, list.data(), n) &&
+            (o == 0 || !l->specs[o - 1]))
             return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
     if (l->spec_size + n > sizeof l->specs)
         codegen_fatal_report(e, 0,
                              "too many exception specifications in one "
                              "function");
     uint32_t o = l->spec_size;
-    memcpy(l->specs + o, list, n);
+    memcpy(l->specs + o, list.data(), n);
     l->spec_size += n;
     return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
 }

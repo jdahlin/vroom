@@ -10,6 +10,7 @@
  * kept (files never change under vccd, as for the token cache).  fixdep
  * opens and reads all ~900 headers of a TU every time (~29 ms CPU per TU).
  */
+#include <array>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -102,7 +103,7 @@ static int string_ends_with(const char *s, size_t slen, const char *sub)
  */
 static char *configs_scan(const char *text)
 {
-    utils::Item *seen[FIXDEP_HASH_SIZE] = {nullptr};
+    std::array<utils::Item *, FIXDEP_HASH_SIZE> seen = {nullptr};
     common::Buffer b = {.p = nullptr};
     const char *p = text, *q, *r;
 
@@ -121,15 +122,15 @@ static char *configs_scan(const char *text)
         } else {
             r = q;
         }
-        if (r > p &&
-            !utils::table_contains(p, static_cast<unsigned int>(r - p), seen)) {
+        if (r > p && !utils::table_contains(p, static_cast<unsigned int>(r - p),
+                                            seen.data())) {
             common::buffer_append(&b, p, static_cast<size_t>(r - p));
             common::buffer_append(&b, "\n", 1);
         }
         p = q;
     }
     common::buffer_append(&b, "", 1);
-    utils::table_free(seen);
+    utils::table_free(seen.data());
     return b.p;
 }
 
@@ -173,15 +174,15 @@ struct Job {
 
 static int file_use(utils::Job *j, const char *path)
 {
-    char abs[4096];
+    std::array<char, 4096> abs;
     const lex::File *f;
     const char *names;
 
     if (path[0] != '/' && j->cwd)
-        snprintf(abs, sizeof(abs), "%s/%s", j->cwd, path);
+        snprintf(abs.data(), sizeof(abs), "%s/%s", j->cwd, path);
     else
-        snprintf(abs, sizeof(abs), "%s", path);
-    f = lex::file_get(abs, strlen(abs));
+        snprintf(abs.data(), sizeof(abs), "%s", path);
+    f = lex::file_get(abs.data(), strlen(abs.data()));
     if (!f) {
         snprintf(j->error_message, sizeof(j->error_message),
                  "fixdep: error opening file: %s: %s\n", path,
@@ -206,7 +207,7 @@ static int file_use(utils::Job *j, const char *path)
 
 static int depfile_parse(utils::Job *j, char *p, const char *target)
 {
-    utils::Item *files[FIXDEP_HASH_SIZE] = {nullptr};
+    std::array<utils::Item *, FIXDEP_HASH_SIZE> files = {nullptr};
     bool saw_any_target = false, is_target = true, is_source = false,
          need_parse;
     char *q, saved_c;
@@ -280,7 +281,7 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
             }
         } else if (!utils::file_is_ignored(p, static_cast<size_t>(q - p)) &&
                    !utils::table_contains(p, static_cast<unsigned int>(q - p),
-                                          files)) {
+                                          files.data())) {
             common::buffer_string_append(j->output, "  ");
             common::buffer_string_append(j->output, p);
             common::buffer_string_append(j->output, " \\\n");
@@ -293,7 +294,7 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
         *q = saved_c;
         p = q;
     }
-    utils::table_free(files);
+    utils::table_free(files.data());
     if (rc)
         return rc;
     if (!saw_any_target) {
@@ -345,9 +346,9 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
                const char *cmdline, const char *cmdfile, int errfd)
 {
     char dabs[4096], oabs[4096];
-    utils::Item *configs[FIXDEP_HASH_SIZE] = {nullptr};
+    std::array<utils::Item *, FIXDEP_HASH_SIZE> configs = {nullptr};
     common::Buffer o = {.p = nullptr};
-    utils::Job j = {.cwd = cwd, .output = &o, .configs = configs};
+    utils::Job j = {.cwd = cwd, .output = &o, .configs = configs.data()};
 
     common::
         intern_init(); /* the token cache interns; vsh may run fixdep before any compile */
@@ -366,7 +367,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     common::buffer_string_append(&o, "\n\n");
     rc = utils::depfile_parse(&j, d, target);
     free(d);
-    utils::table_free(configs);
+    utils::table_free(configs.data());
     if (rc) {
         dprintf(errfd, "%s", j.error_message);
         free(o.p);

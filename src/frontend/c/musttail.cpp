@@ -3,6 +3,7 @@
  * returned must be a tail call.  The rules are clang's (SemaStmt's checkMustTailAttr); code
  * generation guarantees the jump or gives an error (codegen/musttail.cpp).
  */
+#include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -64,14 +65,15 @@ static bool musttail_signature_differs(cc::Context *c,
                                        char *note, size_t capacity)
 {
     const cc::ctype *x = AST_TYPE(c, caller), *y = AST_TYPE(c, callee);
-    char expected[256];
+    std::array<char, 256> expected;
 
     if (!cc::musttail_types_similar(c, x->base, y->base)) {
-        snprintf(expected, sizeof expected, "%s", cc::tyname(c, x->base));
+        snprintf(expected.data(), sizeof expected, "%s",
+                 cc::tyname(c, x->base));
         snprintf(note, capacity,
                  "target function has different return type ('%s' expected but "
                  "has '%s')",
-                 expected, cc::tyname(c, y->base));
+                 expected.data(), cc::tyname(c, y->base));
         return true;
     }
     if (x->n != y->n) {
@@ -88,11 +90,11 @@ static bool musttail_signature_differs(cc::Context *c,
         if (cc::musttail_types_similar(c, p, q))
             continue;
         /* (clang's "expected" here is the target's) */
-        snprintf(expected, sizeof expected, "%s", cc::tyname(c, q));
+        snprintf(expected.data(), sizeof expected, "%s", cc::tyname(c, q));
         snprintf(note, capacity,
                  "target function has type mismatch at %u%s parameter "
                  "(expected '%s' but has '%s')",
-                 i + 1, cc::musttail_ordinal_suffix(i + 1), expected,
+                 i + 1, cc::musttail_ordinal_suffix(i + 1), expected.data(),
                  cc::tyname(c, p));
         return true;
     }

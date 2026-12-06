@@ -6,6 +6,7 @@
  * the halves (_Float16, __bf16), an i32 with the bits in its low 16 (the rest
  * zero), whose arithmetic is float's: converted, computed, rounded back, as
  * clang does without FEAT_FP16. */
+#include <array>
 #include "common/literal.h"
 #include "common/softfloat.h"
 #include "../walk/walk.h"
@@ -190,8 +191,8 @@ uint32_t helper_result_test(codegen_context *e, uint32_t r, int op)
 /* x op y on binary128 values as 0 or 1 (false when unordered, but for !=) */
 uint32_t quad_compare(codegen_context *e, int op, uint32_t x, uint32_t y)
 {
-    cc::ast_qualified_type types[2] = {quad_type(), quad_type()};
-    uint32_t values[2] = {x, y};
+    std::array<cc::ast_qualified_type, 2> types = {quad_type(), quad_type()};
+    std::array<uint32_t, 2> values = {x, y};
     cc::ast_qualified_type it = primitive(cc::AST_TYPE_INT);
     int helper, test;
 
@@ -228,9 +229,11 @@ uint32_t quad_compare(codegen_context *e, int op, uint32_t x, uint32_t y)
     default:
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
     }
-    return helper_result_test(
-        e, codegen::virbuild_helper_call(e, helper, it, types, values, 2),
-        test);
+    return helper_result_test(e,
+                              codegen::virbuild_helper_call(e, helper, it,
+                                                            types.data(),
+                                                            values.data(), 2),
+                              test);
 }
 
 /* ---- halves ---- */
@@ -572,10 +575,10 @@ bool x87_convert(codegen_context *e, codegen_value v,
         int helper = CODEGEN_LIBRARY_FLOATUNTIXF;
         if (ik == cc::AST_TYPE_INT128)
             helper = CODEGEN_LIBRARY_FLOATTIXF;
-        uint32_t words[2];
-        codegen::virbuild_wide_unpack(e, v, words);
+        std::array<uint32_t, 2> words;
+        codegen::virbuild_wide_unpack(e, v, words.data());
         codegen_value r =
-            virbuild_wide_helper_call(e, helper, to, from, 1, words);
+            virbuild_wide_helper_call(e, helper, to, from, 1, words.data());
         uint32_t x =
             virbuild_register_read(e, r.register_number, vir::Type::I64x2);
         virbuild_tfree(e, r.register_number);
@@ -681,9 +684,10 @@ VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
     int helper = CODEGEN_LIBRARY_FLOATUNTITF;
     if (fk == cc::AST_TYPE_INT128)
         helper = CODEGEN_LIBRARY_FLOATTITF;
-    uint32_t words[2];
-    virbuild_wide_unpack(e, v, words);
-    codegen_value r = virbuild_wide_helper_call(e, helper, to, from, 1, words);
+    std::array<uint32_t, 2> words;
+    virbuild_wide_unpack(e, v, words.data());
+    codegen_value r =
+        virbuild_wide_helper_call(e, helper, to, from, 1, words.data());
     uint32_t x = virbuild_register_read(e, r.register_number, vir::Type::I64x2);
     virbuild_tfree(e, r.register_number);
     return quad_object(e, x);
@@ -721,13 +725,15 @@ VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
         return x87_binary(e, static_cast<uint32_t>(k), a, b);
     uint32_t x = operand_get(e, s, &a), y = operand_get(e, s, &b);
     if (s == SOFT_QUAD) {
-        static const int helpers[4] = {
+        static std::array<const int, 4> helpers = {
             CODEGEN_LIBRARY_ADDTF3, CODEGEN_LIBRARY_SUBTF3,
             CODEGEN_LIBRARY_MULTF3, CODEGEN_LIBRARY_DIVTF3};
-        cc::ast_qualified_type types[2] = {quad_type(), quad_type()};
-        uint32_t values[2] = {x, y};
-        return quad_object(e, virbuild_helper_call(e, helpers[k], quad_type(),
-                                                   types, values, 2));
+        std::array<cc::ast_qualified_type, 2> types = {quad_type(),
+                                                       quad_type()};
+        std::array<uint32_t, 2> values = {x, y};
+        return quad_object(e, virbuild_helper_call(
+                                  e, helpers[static_cast<size_t>(k)],
+                                  quad_type(), types.data(), values.data(), 2));
     }
     uint32_t v = virbuild_insn_append(
         e, static_cast<vir::Op>(std::to_underlying(vir::Op::Fadd) + k),

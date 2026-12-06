@@ -9,6 +9,7 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -184,7 +185,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
             {.def = "\t.bss\n", .base = ".bss.", .rest = ",\"aw\",@nobits\n"},
         };
         const char *base = nullptr, *rest = nullptr;
-        char nb[16];
+        std::array<char, 16> nb;
 
         for (size_t k = 0; k < sizeof m / sizeof *m && !base; k++)
             if (!strcmp(defsec, m[k].def))
@@ -200,9 +201,9 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
             }
 
             if (cm && n + 2 <= sizeof nb) {
-                memcpy(nb, defsec + 10, n);
+                memcpy(nb.data(), defsec + 10, n);
                 nb[n] = '.', nb[n + 1] = 0;
-                base = nb, rest = cm;
+                base = nb.data(), rest = cm;
             }
         }
         if (base) {

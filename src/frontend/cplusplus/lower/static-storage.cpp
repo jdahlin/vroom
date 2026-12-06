@@ -1,4 +1,5 @@
 /* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -222,15 +223,16 @@ uint32_t c_lowering::destructor_registration(uint32_t d,
                              pointer_to(f), cc::AST_CAST_FUNCTION_DECAY);
     uint32_t handle =
         address_of(c_variable(c, dso_handle, byte), pointer_to(byte));
-    cc::ast_qualified_type parameters[3] = {pointer_to(dt), pointer, pointer};
-    uint32_t arguments[3] = {function, object, handle};
+    std::array<cc::ast_qualified_type, 3> parameters = {pointer_to(dt), pointer,
+                                                        pointer};
+    std::array<uint32_t, 3> arguments = {function, object, handle};
     if (thread_local_var)
         return runtime_call(cxa_thread_atexit, "__cxa_thread_atexit",
                             cc::ast_builder_type_basic(cc::AST_TYPE_INT),
-                            parameters, arguments, 3);
+                            parameters.data(), arguments.data(), 3);
     return runtime_call(cxa_atexit, "__cxa_atexit",
                         cc::ast_builder_type_basic(cc::AST_TYPE_INT),
-                        parameters, arguments, 3);
+                        parameters.data(), arguments.data(), 3);
 }
 
 /*
@@ -763,13 +765,13 @@ bool c_lowering::dynamic_initialization()
     for (uint32_t priority : priorities) {
         owned_buffer prioritized_name;
         common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
-        char digits[6];
+        std::array<char, 6> digits;
         uint32_t rest = priority;
         for (int d = 5; d >= 0; d--) {
-            digits[d] = static_cast<char>('0' + rest % 10);
+            digits[static_cast<size_t>(d)] = static_cast<char>('0' + rest % 10);
             rest /= 10;
         }
-        common::buffer_append(prioritized_name.get(), digits, 6);
+        common::buffer_append(prioritized_name.get(), digits.data(), 6);
         uint32_t function =
             local_function(prioritized_name.data(), prioritized_name.size());
         owned_array<uint32_t> calls;

@@ -1,6 +1,7 @@
 /* __builtin_bit_cast: object representations, without numeric conversions.
  * Constant reads use bounded 128-bit windows. Padding remains unknown rather
  * than becoming a fabricated zero; no buffer proportional to an object size. */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -476,8 +477,8 @@ static bool bit_cast_encode(cc::Context *c, cc::ast_qualified_type t,
         *v = bits;
     } else if (CC_X86_64(c) &&
                AST_TYPE_KIND(c, t) == cc::AST_TYPE_LONG_DOUBLE) {
-        uint8_t b[10];
-        common::softfloat_to_x87(q, b);
+        std::array<uint8_t, 10> b;
+        common::softfloat_to_x87(q, b.data());
         *v = 0;
         for (unsigned i = 0; i < 10; i++)
             *v |= static_cast<u128>(b[i]) << (i * 8);

@@ -9,6 +9,7 @@
  * as_directive_dispatch calls as_directive_coff first for a COFF object (a->object->format); it returns
  * 1 when it took the directive (its result in *rc), 0 to let the common directives run.  The state is
  * the open .def (a->coff_symbol_definition), reset by as_begin. */
+#include <array>
 #include "common/literal.h"
 #include "as-internal.h"
 
@@ -157,11 +158,11 @@ static int coff_section_flags(as::Context *a, const char *s, const char *e,
 
 static int coff_selection(as::Text t)
 {
-    static const char *const names[] = {
-        "one_only",    "discard", "same_size", "same_contents",
-        "associative", "largest", "newest"};
+    static const auto names = std::to_array<const char *const>(
+        {"one_only", "discard", "same_size", "same_contents", "associative",
+         "largest", "newest"});
     for (int i = 0; i < 7; i++)
-        if (as::text_equals(t, names[i]))
+        if (as::text_equals(t, names[static_cast<size_t>(i)]))
             return i + 1; /* IMAGE_COMDAT_SELECT_NODUPLICATES.. */
     return 0;
 }
@@ -427,8 +428,8 @@ static int coff_weak(as::Context *a, const char *p, const char *e,
 static int coff_seh_register(as::Context *a, const char **pp, const char *e,
                              int xmm, unsigned *reg)
 {
-    static const char *const gpr[] = {"rax", "rcx", "rdx", "rbx",
-                                      "rsp", "rbp", "rsi", "rdi"};
+    static const auto gpr = std::to_array<const char *const>(
+        {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
     const char *p = as::whitespace_skip(*pp, e);
     if (p < e && as::char_is_digit(static_cast<unsigned char>(*p))) {
         int64_t v;
@@ -444,7 +445,7 @@ static int coff_seh_register(as::Context *a, const char **pp, const char *e,
     if (p < e && *p == '%')
         p++;
     as::Text t = as::coff_word(p, e);
-    char n[8] = {0};
+    std::array<char, 8> n = {0};
     for (uint32_t i = 0; i < t.length && i < 7; i++)
         n[i] = static_cast<char>(
             as::char_to_lower(static_cast<unsigned char>(t.text[i])));
@@ -452,17 +453,17 @@ static int coff_seh_register(as::Context *a, const char **pp, const char *e,
         cls =
             -1; /* cls 0 a 64-bit GPR, 1 an XMM register, 2 another register */
     for (int i = 0; i < 8; i++)
-        if (!strcmp(n, gpr[i]))
+        if (!strcmp(n.data(), gpr[static_cast<size_t>(i)]))
             r = i, cls = 0;
     if (n[0] == 'r' && as::char_is_digit(static_cast<unsigned char>(n[1]))) {
-        int k = atoi(n + 1);
-        size_t dl = strspn(n + 1, "0123456789");
+        int k = atoi(n.data() + 1);
+        size_t dl = strspn(n.data() + 1, "0123456789");
         if (k >= 8 && k <= 31)
             r = k, cls = n[1 + dl] ? 2 : 0;
     }
-    if (!strncmp(n, "xmm", 3) &&
+    if (!strncmp(n.data(), "xmm", 3) &&
         as::char_is_digit(static_cast<unsigned char>(n[3]))) {
-        int k = atoi(n + 3);
+        int k = atoi(n.data() + 3);
         if (k <= 31)
             r = k, cls = 1;
     }
@@ -726,17 +727,18 @@ VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
         if (q < e &&
             *q ==
                 '"') { /* .file "name": a .file symbol (.file N "name" is DWARF's) */
-            char buf[4096];
+            std::array<char, 4096> buf;
             size_t k;
             if (static_cast<size_t>(e - q) > sizeof buf) {
                 *rc = as::error_report(a, "string too long");
                 return 1;
             }
-            if (as::string_parse(a, &q, e, buf, &k)) {
+            if (as::string_parse(a, &q, e, buf.data(), &k)) {
                 *rc = -1;
                 return 1;
             }
-            obj::coff_file_name(a->object, buf, static_cast<uint32_t>(k));
+            obj::coff_file_name(a->object, buf.data(),
+                                static_cast<uint32_t>(k));
             *rc = 0;
             return 1;
         }

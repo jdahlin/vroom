@@ -1,4 +1,5 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
+#include <array>
 #include "pp-internal.h"
 #include <sys/stat.h>
 #include "frontend/builtin-fold.h"
@@ -349,7 +350,8 @@ int (*builtin_known)(const char *name);
 static __attribute__((noinline, cold)) void
 counter_extension_warn(pp::Context *p, uint32_t loc)
 {
-    static const char *const g[] = {"pedantic", nullptr};
+    static const auto g =
+        std::to_array<const char *const>({"pedantic", nullptr});
     pp::diag_info d = {.what = "warning",
                        .loc = loc,
                        .r = nullptr,
@@ -359,7 +361,7 @@ counter_extension_warn(pp::Context *p, uint32_t loc)
                        .ms = "__COUNTER__",
                        .mlen = 11};
 
-    if (pp::diag_warning_report(p, "c2y-extensions", false, g, &d,
+    if (pp::diag_warning_report(p, "c2y-extensions", false, g.data(), &d,
                                 "'__COUNTER__' is a C2y extension"))
         PP_HEADER_CACHE_REGION_REJECT(p);
 }
@@ -369,7 +371,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
     uint8_t nf = t->flags & (lex::LEX_TOKEN_FLAG_LINE_START |
                              lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
     const pp::pp_context *fc = pp::file_context_current(p);
-    char buf[4096];
+    std::array<char, 4096> buf;
 
     switch (m->builtin) {
     case pp::PP_BUILTIN_LINE:
@@ -473,8 +475,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
         } else {
             __format = "%a %b %e %H:%M:%S %Y";
         }
-        strftime(buf, sizeof(buf), __format, &tm);
-        pp::token_string_make(p, t, buf, strlen(buf));
+        strftime(buf.data(), sizeof(buf), __format, &tm);
+        pp::token_string_make(p, t, buf.data(), strlen(buf.data()));
         break;
     }
     case pp::PP_BUILTIN_PRAGMA: {
@@ -536,7 +538,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
             return 1;
         }
         pp::token_raw_next(p, &r);
-        if (!pp::header_name_read(p, buf, sizeof(buf), &n, &angled, &r)) {
+        if (!pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled,
+                                  &r)) {
             PP_ERROR(p, t->loc, "invalid __has_include argument");
             return 1;
         }
@@ -545,7 +548,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
             PP_ERROR(p, t->loc, "missing ')' after __has_include");
         {
             const lex::File *hf =
-                pp::include_find(p, fc, buf, n, angled,
+                pp::include_find(p, fc, buf.data(), n, angled,
                                  m->builtin == pp::PP_BUILTIN_HAS_INCLUDE_NEXT,
                                  &sd, &path, nullptr);
 
@@ -569,19 +572,19 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
                                   pp::embed_has_query(p, fc, t->loc)));
         break;
     case pp::PP_BUILTIN_IS_IDENTIFIER:
-        if (!pp::feature_argument_read(p, buf, sizeof(buf), t->loc))
+        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc))
             return 1;
         pp::token_number_make(p, t, 1);
         break;
     default:
-        if (!pp::feature_argument_read(p, buf, sizeof(buf), t->loc)) {
+        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc)) {
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }
         pp::token_number_make(
             p, t,
             static_cast<unsigned long long>(
-                pp::feature_query_answer(p, m->builtin, buf, t->loc)));
+                pp::feature_query_answer(p, m->builtin, buf.data(), t->loc)));
         break;
     }
     t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |

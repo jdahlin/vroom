@@ -21,6 +21,7 @@
  * import-keyword, module-keyword and export-keyword are made by phase 4
  * ([lex.pptoken]/4), never here.
  */
+#include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
@@ -71,18 +72,18 @@ struct literal_start {
 static bool find_literal_start(const lexer &l, uint32_t at,
                                literal_start *start)
 {
-    char letters[4];
-    uint32_t positions[4];
+    std::array<char, 4> letters;
+    std::array<uint32_t, 4> positions;
     uint32_t p = at;
     for (int i = 0; i < 4; i++) {
         lexer::translation_character t = l.peek(p);
-        letters[i] = 0;
-        positions[i] = p;
+        letters[static_cast<size_t>(i)] = 0;
+        positions[static_cast<size_t>(i)] = p;
         if (t.extent) {
-            letters[i] = static_cast<char>(t.character);
+            letters[static_cast<size_t>(i)] = static_cast<char>(t.character);
             /* where the character itself is: after any splices before it
                (a quote is never a trigraph) */
-            positions[i] = p + t.extent - 1;
+            positions[static_cast<size_t>(i)] = p + t.extent - 1;
         }
         p += t.extent;
     }
@@ -99,19 +100,23 @@ static bool find_literal_start(const lexer &l, uint32_t at,
     else if (letters[0] == 'L')
         prefix = encoding_prefix::L, i = 1;
     bool raw = false;
-    if (letters[i] == 'R' && letters[i + 1] == '"' && unicode_and_raw)
+    if (letters[static_cast<size_t>(i)] == 'R' &&
+        letters[static_cast<size_t>(i + 1)] == '"' && unicode_and_raw)
         raw = true, i++;
-    if (letters[i] != '"' && letters[i] != '\'')
+    if (letters[static_cast<size_t>(i)] != '"' &&
+        letters[static_cast<size_t>(i)] != '\'')
         return false;
     if (i == 0)
         return false;
-    if (letters[i] == '\'' && prefix == encoding_prefix::u8 &&
+    if (letters[static_cast<size_t>(i)] == '\'' &&
+        prefix == encoding_prefix::u8 &&
         !l.behavior.has(language_feature::utf8_character_literals))
         return false;
     *start = {.prefix = prefix,
               .raw = raw,
-              .quote = static_cast<unsigned char>(letters[i]),
-              .quote_at = positions[i]};
+              .quote =
+                  static_cast<unsigned char>(letters[static_cast<size_t>(i)]),
+              .quote_at = positions[static_cast<size_t>(i)]};
     return true;
 }
 
@@ -371,26 +376,26 @@ preprocessing_token lexer::lex(bool header_name_permitted)
                the program ill-formed once it reaches phase 7; clang says
                why when it is next to an identifier or could only continue
                one */
-            char hex[12];
-            size_t length = format_code_point(code_point, hex);
+            std::array<char, 12> hex;
+            size_t length = format_code_point(code_point, hex.data());
             if (is_identifier_continue(code_point))
                 diagnostics
                         .issue(
                             diagnostic_id::err_character_not_allowed_identifier,
                             start)
-                        .text(hex, length)
+                        .text(hex.data(), length)
                     << 1;
             else if (previous_identifier && previous_end == start)
                 diagnostics
                         .issue(
                             diagnostic_id::err_character_not_allowed_identifier,
                             start)
-                        .text(hex, length)
+                        .text(hex.data(), length)
                     << 0;
             else
                 diagnostics
                     .issue(diagnostic_id::err_character_not_allowed, start)
-                    .text(hex, length);
+                    .text(hex.data(), length);
         }
     }
 

@@ -3,6 +3,7 @@
  * computed over 1 MiB chunks and then over the concatenated chunk hashes):
  * four chunks per NEON lane set on aarch64, plain C elsewhere.
  */
+#include <array>
 #include "common/digest.h"
 #include "common/fail.h"
 #include <string.h>
@@ -19,9 +20,9 @@ static inline uint32_t rd32(const uint8_t *p)
 
 /* ---- BLAKE3 ------------------------------------------------------------- */
 
-static const uint32_t B3IV[8] = {0x6A09E667, 0xBB67AE85, 0x3C6EF372,
-                                 0xA54FF53A, 0x510E527F, 0x9B05688C,
-                                 0x1F83D9AB, 0x5BE0CD19};
+static std::array<const uint32_t, 8> B3IV = {0x6A09E667, 0xBB67AE85, 0x3C6EF372,
+                                             0xA54FF53A, 0x510E527F, 0x9B05688C,
+                                             0x1F83D9AB, 0x5BE0CD19};
 enum { CHUNK_START = 1, CHUNK_END = 2, PARENT = 4, ROOT = 8 };
 
 static inline uint32_t rotr32(uint32_t x, int r)
@@ -50,13 +51,13 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
     for (int i = 0; i < 8; i++)
         v[i] = cv[i];
     for (int i = 0; i < 4; i++)
-        v[8 + i] = B3IV[i];
+        v[8 + i] = B3IV[static_cast<size_t>(i)];
     v[12] = static_cast<uint32_t>(ctr);
     v[13] = static_cast<uint32_t>(ctr >> 32);
     v[14] = blen;
     v[15] = flags;
-    static const uint8_t perm[16] = {2, 6,  3,  10, 7, 0,  4,  13,
-                                     1, 11, 12, 5,  9, 14, 15, 8};
+    static std::array<const uint8_t, 16> perm = {2, 6,  3,  10, 7, 0,  4,  13,
+                                                 1, 11, 12, 5,  9, 14, 15, 8};
     for (int r = 0; r < 7; r++) {
         G(0, 4, 8, 12, m[0], m[1]);
         G(1, 5, 9, 13, m[2], m[3]);
@@ -67,10 +68,10 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
         G(2, 7, 8, 13, m[12], m[13]);
         G(3, 4, 9, 14, m[14], m[15]);
         if (r < 6) {
-            uint32_t t[16];
+            std::array<uint32_t, 16> t;
             for (int i = 0; i < 16; i++)
-                t[i] = m[perm[i]];
-            memcpy(m, t, sizeof t);
+                t[static_cast<size_t>(i)] = m[perm[static_cast<size_t>(i)]];
+            memcpy(m, t.data(), sizeof t);
         }
     }
     for (int i = 0; i < 8; i++) {
@@ -83,8 +84,8 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
 static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
                     uint32_t out[16])
 {
-    uint32_t cv[8];
-    memcpy(cv, B3IV, sizeof cv);
+    std::array<uint32_t, 8> cv;
+    memcpy(cv.data(), B3IV.data(), sizeof cv);
     size_t nblk;
     if (len) {
         nblk = (len + 63) / 64;
@@ -92,31 +93,32 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
         nblk = 1;
     }
     for (size_t b = 0; b < nblk; b++) {
-        uint8_t blk[64] = {0};
+        std::array<uint8_t, 64> blk = {0};
         size_t bl;
         if (len - b * 64 < 64) {
             bl = len - b * 64;
         } else {
             bl = 64;
         }
-        memcpy(blk, in + b * 64, bl);
+        memcpy(blk.data(), in + b * 64, bl);
         uint32_t fl = (b == 0 ? common::CHUNK_START : 0) |
                       (b == nblk - 1 ? common::CHUNK_END : 0);
         if (b == nblk - 1 && root)
             fl |= common::ROOT;
-        b3compress(cv, blk, ctr, static_cast<uint32_t>(bl), fl, out);
-        memcpy(cv, out, sizeof cv);
+        b3compress(cv.data(), blk.data(), ctr, static_cast<uint32_t>(bl), fl,
+                   out);
+        memcpy(cv.data(), out, sizeof cv);
     }
 }
 
 static void b3parent(const uint32_t l[8], const uint32_t r[8], int root,
                      uint32_t out[16])
 {
-    uint8_t blk[64];
-    memcpy(blk, l, 32);
-    memcpy(blk + 32, r, 32);
-    b3compress(B3IV, blk, 0, 64, common::PARENT | (root ? common::ROOT : 0),
-               out);
+    std::array<uint8_t, 64> blk;
+    memcpy(blk.data(), l, 32);
+    memcpy(blk.data() + 32, r, 32);
+    b3compress(B3IV.data(), blk.data(), 0, 64,
+               common::PARENT | (root ? common::ROOT : 0), out);
 }
 
 #ifdef __aarch64__
@@ -300,32 +302,32 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     for (size_t c = 0; c + 1 < nch; c++) {
         b3chunk(in + c * 1024, 1024, c, 0, o);
         uint64_t total = c + 1;
-        uint32_t cv[8];
-        memcpy(cv, o, 32);
+        std::array<uint32_t, 8> cv;
+        memcpy(cv.data(), o, 32);
         while (!(total & 1)) {
-            b3parent(stack[--sp], cv, 0, o);
-            memcpy(cv, o, 32);
+            b3parent(stack[--sp], cv.data(), 0, o);
+            memcpy(cv.data(), o, 32);
             total >>= 1;
         }
-        memcpy(stack[sp++], cv, 32);
+        memcpy(stack[sp++], cv.data(), 32);
     }
     size_t last = len - (nch - 1) * 1024;
     b3chunk(in + (nch - 1) * 1024, last, nch - 1, sp == 0, o);
     while (sp > 0) {
-        uint32_t cv[8];
-        memcpy(cv, o, 32);
+        std::array<uint32_t, 8> cv;
+        memcpy(cv.data(), o, 32);
         sp--;
-        b3parent(stack[sp], cv, sp == 0, o);
+        b3parent(stack[sp], cv.data(), sp == 0, o);
     }
-    uint8_t full[32];
-    memcpy(full, o, 32);
+    std::array<uint8_t, 32> full;
+    memcpy(full.data(), o, 32);
     size_t selected;
     if (outlen > 32) {
         selected = 32;
     } else {
         selected = outlen;
     }
-    memcpy(out, full, selected);
+    memcpy(out, full.data(), selected);
 }
 #endif
 

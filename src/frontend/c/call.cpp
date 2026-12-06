@@ -1,4 +1,5 @@
 /* vcc front end: function calls: argument checks, overload choice at the call, rewrites of library calls */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -68,8 +69,8 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
     cc::ast_qualified_type ft;
     const cc::ctype *f;
     uint32_t n, fmt;
-    cc::ast_qualified_type aty[64];
-    uint32_t atd[64];
+    std::array<cc::ast_qualified_type, 64> aty;
+    std::array<uint32_t, 64> atd;
     bool have_args = false;
     unsigned aflags = 0; /* the arguments' NF_* together */
 
@@ -161,19 +162,19 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
                         "have %u",
                         v, f->n, args.n);
             } else {
-                pp::diag_span r[2] = {
+                std::array<pp::diag_span, 2> r = {
                     cr,
                     {.b = cc::node_range(c, args.v[f->n]).b,
                      .e = cc::node_range(c, args.v[args.n - 1]).e}};
 
                 if (p1)
-                    cc::report(c, "error", r[1].b, r, 2, nullptr, 0,
+                    cc::report(c, "error", r[1].b, r.data(), 2, nullptr, 0,
                                "too many arguments to function call, expected "
                                "single argument '%.*s', have %u arguments",
                                CC_IDENTIFIER(c->syms[p1].name), args.n);
                 else
                     cc::report(
-                        c, "error", r[1].b, r, 2, nullptr, 0,
+                        c, "error", r[1].b, r.data(), 2, nullptr, 0,
                         "too many arguments to function call, expected %u, "
                         "have %u",
                         f->n, args.n);
@@ -275,7 +276,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
         !c->unevaluated)
         cc::call_nonnull_check(c, AST_NODE(callee)->a, ft, args.v, args.n);
     if (fmt)
-        cc::format_check(c, fmt, args.v, aty, atd, args.n);
+        cc::format_check(c, fmt, args.v, aty.data(), atd.data(), args.n);
     if (!c->o->no_builtin &&
         !cc::library_builtin_is_disabled(c->o, "strncmp", 7) && args.n == 3 &&
         AST_NODE(callee)->op == cc::AST_NODE_VARIABLE &&

@@ -14,6 +14,7 @@
  * The table and the entries are job regions (port/job-regions.h) that
  * outlive a job; the hash is CRC32C over 8-byte words (port/crc32c.h).
  */
+#include <array>
 #include "common/literal.h"
 #include "port/crc32c.h"
 #include <atomic>
@@ -117,12 +118,12 @@ static inline int same(const char *a, const char *b, size_t len)
 
 static __attribute__((noreturn, noinline)) void intern_full()
 {
-    char m[96];
+    std::array<char, 96> m;
 
-    snprintf(m, sizeof(m),
+    snprintf(m.data(), sizeof(m),
              "identifier table full (more than %u distinct identifiers)",
              MAX_ENT);
-    common::job_fail_table_full(m);
+    common::job_fail_table_full(m.data());
 }
 
 static common::InternTable *table_new(uint32_t bits)
@@ -292,13 +293,13 @@ uint32_t intern_copy(const char *s, size_t len)
 
 uint32_t intern_cstr(const char *s)
 {
-    char b[80] = {0};
+    std::array<char, 80> b = {0};
     size_t n = strlen(s);
 
     if (n + 16 > sizeof(b))
         VBUG("vintern_cstr: string of 64 bytes or more");
-    memcpy(b, s, n);
-    return common::intern_copy(b, n);
+    memcpy(b.data(), s, n);
+    return common::intern_copy(b.data(), n);
 }
 
 uint32_t intern_count()

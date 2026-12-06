@@ -1,4 +1,5 @@
 /* vcc front end: initializers */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -422,13 +423,13 @@ static void initializer_string_fit_check(cc::Context *c,
                          << (8 * k);
             value = cc::constant_truncate(c, value, from);
             if (cc::constant_truncate(c, value, to) != value) {
-                char text[48];
+                std::array<char, 48> text;
 
-                cc::format_i128(text, sizeof text, value);
+                cc::format_i128(text.data(), sizeof text, value);
                 cc::report_error(c, AST_NODE(s)->loc,
                                  "constexpr initializer evaluates to %s which "
                                  "is not exactly representable in type '%s'",
-                                 text, cc::tyname(c, to));
+                                 text.data(), cc::tyname(c, to));
                 break;
             }
         }
@@ -618,7 +619,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
                                                   bool st, cc::IdList *cursor)
 {
     uint64_t lo, hi;
-    uint32_t path[CC_MEMBER_FIND_DEPTH_MAX];
+    std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
     int depth = 1;
 
     if (cc::token_accept(c, lex::LEX_TOKEN_PERIOD) ||
@@ -640,7 +641,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             cc::next(c);
             return 0;
         }
-        d = cc::member_find(c, AST_TYPE(c, l->ty)->aux, name, path, 0);
+        d = cc::member_find(c, AST_TYPE(c, l->ty)->aux, name, path.data(), 0);
         if (d < 0) {
             cc::report_error(c, cc::tok(c)->loc,
                              "field designator '%.*s' does not refer to any "
@@ -652,7 +653,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
         }
         if (c->field_uses) [[unlikely]]
             cc::field_uses_path_record(c, cc::FU_DESIGNATOR,
-                                       AST_TYPE(c, l->ty)->aux, path, d);
+                                       AST_TYPE(c, l->ty)->aux, path.data(), d);
         cc::next(c);
         depth = d;
         lo = hi = path[0];
@@ -697,7 +698,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
     /* Remember the final selected element at every level. Undesignated
 	 * elements resume there after the entire range has been installed. */
     if (depth > 1) {
-        for (auto entry : common::vspan(path, depth))
+        for (auto entry : common::vspan(path.data(), depth))
             cc::id_list_append(c, cursor, entry);
     } else {
         cc::id_list_append(c, cursor, static_cast<uint32_t>(hi));
@@ -707,9 +708,9 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
         cc::InitializerList *s = l;
 
         for (int i = 0; i < depth - 1; i++)
-            s = cc::initializer_list_child(c, s, path[i]);
+            s = cc::initializer_list_child(c, s, path[static_cast<size_t>(i)]);
         {
-            uint64_t last = path[depth - 1];
+            uint64_t last = path[static_cast<size_t>(depth - 1)];
 
             if (cc::token_is(c, lex::LEX_TOKEN_PERIOD) ||
                 cc::token_is(c, lex::LEX_TOKEN_LEFT_SQUARE)) {

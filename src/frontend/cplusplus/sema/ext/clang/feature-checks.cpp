@@ -198,10 +198,10 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         }
         if (operand.size() > 4 && operand.data()[1] == '-' &&
             operand.data()[2] == 'W') {
-            char group[64];
-            snprintf(group, sizeof group, "%.*s",
+            std::array<char, 64> group;
+            snprintf(group.data(), sizeof group, "%.*s",
                      static_cast<int>(operand.size()) - 4, operand.data() + 3);
-            value = diagnostic_group_exists(group);
+            value = diagnostic_group_exists(group.data());
         }
         break;
     default:

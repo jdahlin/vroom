@@ -1687,11 +1687,11 @@ semantic_analysis::common_type_pair(SyntaxRef id, entity_index base,
        false, let C denote the same type, if any, as
        common_type_t<D1, D2>." */
     if (!(d1 == a) || !(d2 == b)) {
-        qualified_type two[2] = {d1, d2};
+        std::array<qualified_type, 2> two = {d1, d2};
         type_index t = 0;
         substitution_mark mark = mark_substitution();
         substituting++;
-        analysis_result r = template_with_types(id, base, two, 2, t);
+        analysis_result r = template_with_types(id, base, two.data(), 2, t);
         substituting--;
         if (r == analysis_result::ill_formed && undo_substitution(mark))
             return analysis_result::well_formed;

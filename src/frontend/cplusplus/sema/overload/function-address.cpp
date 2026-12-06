@@ -23,6 +23,7 @@
  * parameter of function type by overload_set_sequence, and is resolved
  * for the parameter of the function chosen.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -73,7 +74,7 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
                 return scoped_function_set(overload_qualifiers[i].scope, at,
                                            out);
         /* (A::B::f: the names before it, outermost first) */
-        token_index names[8];
+        std::array<token_index, 8> names;
         size_t count = 0;
         token_index q = at;
         while (is_scope_operator_before(q) &&
@@ -90,7 +91,7 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
             names[i] = names[count - 1 - i];
             names[count - 1 - i] = x;
         }
-        return qualifier_chain_function_set(names, count, at, out);
+        return qualifier_chain_function_set(names.data(), count, at, out);
     }
     out.at = at;
     owned_array<entity_index> declared;
@@ -184,7 +185,7 @@ bool semantic_analysis::named_function_set(SyntaxElement e,
                                           out);
         /* A::B::f: each name looked up in the scope the ones before it
            nominate ([basic.lookup.qual]/1), plain names only */
-        token_index names[8];
+        std::array<token_index, 8> names;
         size_t count = 0;
         for (auto part : NestedNameSpecifier(qual).parts()) {
             if (!part.name.is_identifier() || !part.scoped ||
@@ -192,7 +193,8 @@ bool semantic_analysis::named_function_set(SyntaxElement e,
                 return false;
             names[count++] = part.name.token();
         }
-        return qualifier_chain_function_set(names, count, name[1].token(), out);
+        return qualifier_chain_function_set(names.data(), count,
+                                            name[1].token(), out);
     }
     return false;
 }

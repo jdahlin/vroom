@@ -74,19 +74,19 @@ void x64_vir_pair_access(common::tbuf *rb, bool load, uint32_t d)
         "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
     const char *base =
         names[VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)) & 15];
-    char line[64];
+    std::array<char, 64> line;
 
     for (int half = 0; half < 2; half++) {
         const char *reg = "rax";
         if (half)
             reg = "rdx";
         if (load)
-            snprintf(line, sizeof line, "\tmovq\t%d(%%%s), %%%s\n", 8 * half,
-                     base, reg);
+            snprintf(line.data(), sizeof line, "\tmovq\t%d(%%%s), %%%s\n",
+                     8 * half, base, reg);
         else
-            snprintf(line, sizeof line, "\tmovq\t%%%s, %d(%%%s)\n", reg,
+            snprintf(line.data(), sizeof line, "\tmovq\t%%%s, %d(%%%s)\n", reg,
                      8 * half, base);
-        common::vtext_string_append(rb, line);
+        common::vtext_string_append(rb, line.data());
     }
 }
 

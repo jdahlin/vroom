@@ -1,4 +1,5 @@
 /* vcc front end: #pragma weak, pending names and aliases */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -82,18 +83,18 @@ static const char *pragma_weak_space_skip(const char *s, const char *e)
 static uint32_t pragma_weak_identifier_parse(const char **s, const char *e)
 {
     const char *b = *s, *q = b;
-    char buf[256 + 16] = {0};
+    std::array<char, 256 + 16> buf = {0};
 
     if (q < e && !(*q >= '0' && *q <= '9'))
         while (q < e && cc::pragma_weak_is_identifier_character(*q))
             q++;
     if (q == b || q - b > 256)
         return 0;
-    memcpy(buf, b, static_cast<size_t>(q - b));
+    memcpy(buf.data(), b, static_cast<size_t>(q - b));
     *s = q;
     return common::vintern(
-        buf, static_cast<size_t>(q - b),
-        common::intern_hash(buf, static_cast<size_t>(q - b)));
+        buf.data(), static_cast<size_t>(q - b),
+        common::intern_hash(buf.data(), static_cast<size_t>(q - b)));
 }
 
 static bool pragma_weak_is_function_or_variable(const cc::sym *y)

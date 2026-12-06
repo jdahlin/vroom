@@ -56,8 +56,9 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     auto *op = VALLOCA(a64_asm_operand, nops + 1);
-    uint64_t masks[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
-                         f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
+    std::array<uint64_t, 2> masks = {
+        (1ull << 18) | (1ull << 29) | (1ull << 30),
+        f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
 
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
@@ -226,10 +227,10 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     bool basic = (nops == 0 && a->nclob == 0) || go;
     auto length = static_cast<uint32_t>(rb->n - start);
     if (!basic) {
-        char bytes[sizeof masks];
+        std::array<char, sizeof masks> bytes;
 
-        memcpy(bytes, masks, sizeof masks);
-        common::vtext_append(rb, bytes, sizeof bytes);
+        memcpy(bytes.data(), masks.data(), sizeof masks);
+        common::vtext_append(rb, bytes.data(), sizeof bytes);
     }
     a64_record *rec = a64_record_emit(e, A64_OP_RAW);
     rec->offset = static_cast<int32_t>(start);

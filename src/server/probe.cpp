@@ -10,6 +10,7 @@
  * real (forwarded with the bytes already read).  Answers must stay what clang would say: the table's
  * contents are what the kernel's configuration then enables.
  */
+#include <array>
 #include "vccd-internal.h"
 
 namespace vccd
@@ -135,7 +136,7 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
     if (n > 8192) {
         /* more than a pipe buffer holds: an unlinked temporary file */
         const char *td = getenv("TMPDIR");
-        char path[4096];
+        std::array<char, 4096> path;
 
         const char *selected;
         if (td && *td) {
@@ -143,18 +144,18 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
         } else {
             selected = "/tmp";
         }
-        snprintf(path, sizeof(path), "%s/vccd-stdin.XXXXXX", selected);
-        if ((fd = mkstemp(path)) < 0)
+        snprintf(path.data(), sizeof(path), "%s/vccd-stdin.XXXXXX", selected);
+        if ((fd = mkstemp(path.data())) < 0)
             return 127;
-        unlink(path);
+        unlink(path.data());
         if (!vccd::fd_write_full(fd, src, n) || lseek(fd, 0, SEEK_SET)) {
             close(fd);
             return 127;
         }
     } else {
-        int p[2];
+        std::array<int, 2> p;
 
-        if (pipe(p))
+        if (pipe(p.data()))
             return 127;
         /* a probe source fits in the pipe buffer: write it all, then compile */
         if (!vccd::fd_write_full(p[1], src, n)) {
@@ -219,8 +220,8 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
         }
     }
     if (kind == vccd::VCCD_PROBE_AS || kind == vccd::VCCD_PROBE_SOURCE) {
-        char src[4096];
-        ssize_t len = vccd::probe_stdin_read(r, src, sizeof(src));
+        std::array<char, 4096> src;
+        ssize_t len = vccd::probe_stdin_read(r, src.data(), sizeof(src));
         int ok;
 
         if (len < 0) {
@@ -229,15 +230,16 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
             return 1;
         }
         if (kind == vccd::VCCD_PROBE_AS) {
-            ok = vccd::capabilities_as_source_probe(src,
+            ok = vccd::capabilities_as_source_probe(src.data(),
                                                     static_cast<size_t>(len));
         } else {
-            ok = vccd::capabilities_c_source_probe(src,
+            ok = vccd::capabilities_c_source_probe(src.data(),
                                                    static_cast<size_t>(len));
         }
         if (ok < 0) {
             std::atomic_fetch_add(&vccd::probe_compile_count, 1);
-            return vccd::probe_stdin_compile(r, src, static_cast<size_t>(len));
+            return vccd::probe_stdin_compile(r, src.data(),
+                                             static_cast<size_t>(len));
         }
         if (!ok) {
             vccd::request_message_write(r, "%s: error: %s\n",
@@ -247,14 +249,14 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
     }
     /* produce the (empty) output like a real compile of /dev/null would */
     if (out && strcmp(out, "/dev/null")) {
-        char path[4096];
+        std::array<char, 4096> path;
         int fd;
 
         if (out[0] == '/')
-            snprintf(path, sizeof(path), "%s", out);
+            snprintf(path.data(), sizeof(path), "%s", out);
         else
-            snprintf(path, sizeof(path), "%s/%s", r->cwd, out);
-        fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+            snprintf(path.data(), sizeof(path), "%s/%s", r->cwd, out);
+        fd = open(path.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fd < 0) {
             vccd::request_message_write(
                 r, "%s: error: cannot open output '%s'\n", out);

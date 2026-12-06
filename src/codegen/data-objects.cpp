@@ -12,6 +12,7 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -330,11 +331,11 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     } else {
                         q = static_cast<u128>(ld_of_d(cv.f));
                     }
-                    uint8_t xb[10];
+                    std::array<uint8_t, 10> xb;
                     uint64_t lo;
 
-                    common::softfloat_to_x87(q, xb);
-                    memcpy(&lo, xb, 8);
+                    common::softfloat_to_x87(q, xb.data());
+                    memcpy(&lo, xb.data(), 8);
                     codegen_data_store(e, off, lo, 8);
                     codegen_data_store(e, off + 8,
                                        static_cast<uint64_t>(xb[8]) |

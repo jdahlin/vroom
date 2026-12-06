@@ -126,29 +126,37 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- x87 arithmetic with st registers and integer memory, fcmov ---- */
     if (mn[0] == 'f') {
-        static const char *const ar[4] = {"fadd", "fmul", "fsub", "fdiv"};
-        static const uint8_t base0[4] = {0xc0, 0xc8, 0xe0,
-                                         0xf0}; /* op %st(i), %st */
+        static std::array<const char *const, 4> ar = {"fadd", "fmul", "fsub",
+                                                      "fdiv"};
+        static std::array<const uint8_t, 4> base0 = {0xc0, 0xc8, 0xe0,
+                                                     0xf0}; /* op %st(i), %st */
 
         for (int k = 0; k < 4; k++) {
-            size_t l = strlen(ar[k]);
+            size_t l = strlen(ar[static_cast<size_t>(k)]);
 
-            if (!strncmp(mn, ar[k], l) && mn[l] == 'r' && !mn[l + 1] &&
-                nops == 2 && o[0].cls == as::XR_ST && o[1].cls == as::XR_ST) {
+            if (!strncmp(mn, ar[static_cast<size_t>(k)], l) && mn[l] == 'r' &&
+                !mn[l + 1] && nops == 2 && o[0].cls == as::XR_ST &&
+                o[1].cls == as::XR_ST) {
                 /* fsubr/fdivr %st(i), %st and %st, %st(i) */
                 if (o[1].reg == 0)
-                    return as::x64_x87r(a, 0xd8, base0[k] + 8, o[0].reg);
-                return as::x64_x87r(a, 0xdc, base0[k] + 8, o[1].reg);
+                    return as::x64_x87r(
+                        a, 0xd8, base0[static_cast<size_t>(k)] + 8, o[0].reg);
+                return as::x64_x87r(a, 0xdc, base0[static_cast<size_t>(k)] + 8,
+                                    o[1].reg);
             }
-            if (!strcmp(mn, ar[k]) && nops == 2 && o[0].kind == as::XK_REG &&
-                o[0].cls == as::XR_ST && o[1].cls == as::XR_ST) {
+            if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 2 &&
+                o[0].kind == as::XK_REG && o[0].cls == as::XR_ST &&
+                o[1].cls == as::XR_ST) {
                 if (o[1].reg == 0)
-                    return as::x64_x87r(a, 0xd8, base0[k], o[0].reg);
-                return as::x64_x87r(a, 0xdc, base0[k], o[1].reg);
+                    return as::x64_x87r(a, 0xd8, base0[static_cast<size_t>(k)],
+                                        o[0].reg);
+                return as::x64_x87r(a, 0xdc, base0[static_cast<size_t>(k)],
+                                    o[1].reg);
             }
-            if (!strcmp(mn, ar[k]) && nops == 1 && o[0].kind == as::XK_REG &&
-                o[0].cls == as::XR_ST)
-                return as::x64_x87r(a, 0xd8, base0[k], o[0].reg);
+            if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 1 &&
+                o[0].kind == as::XK_REG && o[0].cls == as::XR_ST)
+                return as::x64_x87r(a, 0xd8, base0[static_cast<size_t>(k)],
+                                    o[0].reg);
         }
         {
             static const struct {

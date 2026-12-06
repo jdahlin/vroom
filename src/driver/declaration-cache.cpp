@@ -22,6 +22,7 @@
  *
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
+#include <array>
 #include <pthread.h>
 #include <atomic>
 #include <stdio.h>
@@ -72,7 +73,8 @@ struct SnapshotArray {
 
 struct Snapshot {
     cc::Context state; /* the scalar state; pointers into the heap as offsets */
-    driver::SnapshotArray arrays[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
+    std::array<driver::SnapshotArray, driver::DRIVER_SNAPSHOT_ARRAY_COUNT>
+        arrays;
 };
 
 struct SnapshotNode {
@@ -362,7 +364,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     const driver::Snapshot *par = driver::snapshot_ancestor_find(n);
     size_t sz[driver::DRIVER_SNAPSHOT_ARRAY_COUNT],
         tot = 0, off[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
-    char *img[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
+    std::array<char *, driver::DRIVER_SNAPSHOT_ARRAY_COUNT> img;
     driver::SnapshotCoder k = {.heap = c->heap,
                                .heap_size =
                                    static_cast<size_t>(c->hp - c->heap),
@@ -395,10 +397,13 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
         size_t m;
 
-        img[a] = driver::snapshot_image_buffer + off[a];
-        memcpy(img[a], driver::snapshot_array_base(c, a, &m), sz[a]);
+        img[static_cast<size_t>(a)] =
+            driver::snapshot_image_buffer + off[static_cast<size_t>(a)];
+        memcpy(img[static_cast<size_t>(a)],
+               driver::snapshot_array_base(c, a, &m),
+               sz[static_cast<size_t>(a)]);
     }
-    driver::snapshot_pointers_translate(&k, img, c, true);
+    driver::snapshot_pointers_translate(&k, img.data(), c, true);
 #define ENC(l) driver::snapshot_location_encode(&k, (l))
     DRIVER_SNAPSHOT_LOCATIONS(img, c, ENC);
 #undef ENC
@@ -419,29 +424,34 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
             size_t np = (sz[a] + DRIVER_SNAPSHOT_PAGE_SIZE - 1) /
                         DRIVER_SNAPSHOT_PAGE_SIZE;
 
-            s->arrays[a].bytes = sz[a];
-            s->arrays[a].pages = static_cast<const char **>(
-                driver::snapshot_allocate((np ? np : 1) * sizeof(char *)));
+            s->arrays[static_cast<size_t>(a)].bytes =
+                sz[static_cast<size_t>(a)];
+            s->arrays[static_cast<size_t>(a)].pages =
+                static_cast<const char **>(
+                    driver::snapshot_allocate((np ? np : 1) * sizeof(char *)));
             own += np * sizeof(char *);
             for (size_t i = 0; i < np; i++) {
                 size_t len = sz[a] - i * DRIVER_SNAPSHOT_PAGE_SIZE <
                                      DRIVER_SNAPSHOT_PAGE_SIZE
                                  ? sz[a] - i * DRIVER_SNAPSHOT_PAGE_SIZE
                                  : DRIVER_SNAPSHOT_PAGE_SIZE;
-                const char *src = img[a] + i * DRIVER_SNAPSHOT_PAGE_SIZE;
+                const char *src =
+                    img[static_cast<size_t>(a)] + i * DRIVER_SNAPSHOT_PAGE_SIZE;
                 char *pg;
 
                 if (par &&
                     i * DRIVER_SNAPSHOT_PAGE_SIZE + len <=
-                        par->arrays[a].bytes &&
-                    !memcmp(par->arrays[a].pages[i], src, len)) {
-                    s->arrays[a].pages[i] = par->arrays[a].pages[i];
+                        par->arrays[static_cast<size_t>(a)].bytes &&
+                    !memcmp(par->arrays[static_cast<size_t>(a)].pages[i], src,
+                            len)) {
+                    s->arrays[static_cast<size_t>(a)].pages[i] =
+                        par->arrays[static_cast<size_t>(a)].pages[i];
                     continue;
                 }
                 pg = static_cast<char *>(
                     driver::snapshot_allocate(DRIVER_SNAPSHOT_PAGE_SIZE));
                 memcpy(pg, src, len);
-                s->arrays[a].pages[i] = pg;
+                s->arrays[static_cast<size_t>(a)].pages[i] = pg;
                 own += DRIVER_SNAPSHOT_PAGE_SIZE;
             }
         }
@@ -460,7 +470,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                                .target_heap = c->heap,
                                .location_base = base,
                                .failed = false};
-    char *img[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
+    std::array<char *, driver::DRIVER_SNAPSHOT_ARRAY_COUNT> img;
 
     /* ASan: the heap past this TU's first allocations is poisoned */
     VASAN_UNPOISON(c->heap,
@@ -474,18 +484,20 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
             to = driver::snapshot_array_base(c, a, &n);
         }
 
-        for (size_t i = 0; i * DRIVER_SNAPSHOT_PAGE_SIZE < s->arrays[a].bytes;
+        for (size_t i = 0; i * DRIVER_SNAPSHOT_PAGE_SIZE <
+                           s->arrays[static_cast<size_t>(a)].bytes;
              i++) {
-            size_t len =
-                s->arrays[a].bytes - i * DRIVER_SNAPSHOT_PAGE_SIZE <
-                        DRIVER_SNAPSHOT_PAGE_SIZE
-                    ? s->arrays[a].bytes - i * DRIVER_SNAPSHOT_PAGE_SIZE
-                    : DRIVER_SNAPSHOT_PAGE_SIZE;
+            size_t len = s->arrays[static_cast<size_t>(a)].bytes -
+                                     i * DRIVER_SNAPSHOT_PAGE_SIZE <
+                                 DRIVER_SNAPSHOT_PAGE_SIZE
+                             ? s->arrays[static_cast<size_t>(a)].bytes -
+                                   i * DRIVER_SNAPSHOT_PAGE_SIZE
+                             : DRIVER_SNAPSHOT_PAGE_SIZE;
 
-            memcpy(to + i * DRIVER_SNAPSHOT_PAGE_SIZE, s->arrays[a].pages[i],
-                   len);
+            memcpy(to + i * DRIVER_SNAPSHOT_PAGE_SIZE,
+                   s->arrays[static_cast<size_t>(a)].pages[i], len);
         }
-        img[a] = to;
+        img[static_cast<size_t>(a)] = to;
     }
     memcpy(c, &s->state, sizeof(*c));
     /* this TU's own: the token state, the arrays, options */
@@ -535,7 +547,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     DRIVER_SNAPSHOT_LOCATIONS(img, c,
                               DEC); /* (first: the tags' f is still coded) */
 #undef DEC
-    driver::snapshot_pointers_translate(&k, img, c, false);
+    driver::snapshot_pointers_translate(&k, img.data(), c, false);
     cc::replay_restored(c);
 }
 

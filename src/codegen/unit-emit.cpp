@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
 #ifdef VCC_WASM
@@ -1147,9 +1148,9 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     auto *mf = static_cast<uint8_t *>(
         port::job_region_acquire(mfr, c->nsym + 64, "emit.mf"));
     bool again = false;
-    codegen_keep K[2];
+    std::array<codegen_keep, 2> K;
 
-    memset(K, 0, sizeof(K));
+    memset(K.data(), 0, sizeof(K));
     for (int i = 1; i < n; i++)
         if (codegen_unit_round_emit(c, o, false, mf, &again, false, nullptr,
                                     nullptr))

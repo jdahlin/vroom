@@ -41,11 +41,11 @@ void archive_cursor_init(common::ArchiveCursor *cursor, const void *bytes,
 /* a decimal field of the header: at most n bytes, as strtoull reads it */
 static uint64_t archive_field_number(const char *field, size_t n)
 {
-    char text[16];
+    std::array<char, 16> text;
 
-    memcpy(text, field, n);
+    memcpy(text.data(), field, n);
     text[n] = 0;
-    return strtoull(text, nullptr, 10);
+    return strtoull(text.data(), nullptr, 10);
 }
 
 static bool archive_name_is_bsd_symbol_table(const char *name, size_t length)

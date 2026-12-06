@@ -1,4 +1,5 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
+#include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
 #include <ctype.h>
@@ -108,13 +109,13 @@ VPRIV void output_newline(pp::Context *p)
 static __attribute__((cold, noinline)) void
 line_marker_write(pp::Context *p, uint32_t line, const char *extra)
 {
-    char b[16];
-    int n = snprintf(b, sizeof(b), "# %u \"", line);
+    std::array<char, 16> b;
+    int n = snprintf(b.data(), sizeof(b), "# %u \"", line);
 
     if (p->output_column || p->directive_on_line)
         pp::output_newline(p);
     for (int i = 0; i < n; i++)
-        pp::output_append_character(p, b[i]);
+        pp::output_append_character(p, b[static_cast<size_t>(i)]);
     for (uint32_t i = 0; i < p->marker_file_name_length;
          i++) { /* llvm's write_escaped */
         auto c = static_cast<unsigned char>(p->marker_file_name[i]);
@@ -661,7 +662,7 @@ pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                     } else if (ch == 'u' || ch == 'U') {
                         /* a universal character name: its UTF-8 bytes */
                         unsigned v = 0, nd = ch == 'u' ? 4 : 8;
-                        unsigned char u8[4];
+                        std::array<unsigned char, 4> u8;
                         int nu;
 
                         for (unsigned k = 0; k < nd; k++, s++) {
@@ -694,20 +695,21 @@ pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                             u8[0] = static_cast<unsigned char>(v);
                         else {
                             for (int k = nu - 1; k > 0; k--, v >>= 6)
-                                u8[k] =
+                                u8[static_cast<size_t>(k)] =
                                     static_cast<unsigned char>(0x80 | (v & 63));
                             u8[0] =
                                 static_cast<unsigned char>((0xf00u >> nu) | v);
                         }
                         for (int k = 0; k < nu - 1; k++) {
                             out[o++] = '\\';
-                            out[o++] =
-                                static_cast<char>('0' + (u8[k] >> 6 & 7));
-                            out[o++] =
-                                static_cast<char>('0' + (u8[k] >> 3 & 7));
-                            out[o++] = static_cast<char>('0' + (u8[k] & 7));
+                            out[o++] = static_cast<char>(
+                                '0' + (u8[static_cast<size_t>(k)] >> 6 & 7));
+                            out[o++] = static_cast<char>(
+                                '0' + (u8[static_cast<size_t>(k)] >> 3 & 7));
+                            out[o++] = static_cast<char>(
+                                '0' + (u8[static_cast<size_t>(k)] & 7));
                         }
-                        ch = u8[nu - 1];
+                        ch = u8[static_cast<size_t>(nu - 1)];
                     }
                     break;
                 }

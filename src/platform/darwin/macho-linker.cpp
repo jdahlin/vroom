@@ -23,6 +23,7 @@
  * loads of symbols defined in the link are relaxed to ADRP+ADD, as ld64
  * does, so local data needs no rebase.
  */
+#include <array>
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
@@ -385,16 +386,18 @@ static uint32_t macho_version_parse(const char *s)
  */
 static bool macho_libsystem_read(macho_context *ctx)
 {
-    char path[1024];
-    snprintf(path, sizeof path, "%s/usr/lib/libSystem.B.tbd",
+    std::array<char, 1024> path;
+    snprintf(path.data(), sizeof path, "%s/usr/lib/libSystem.B.tbd",
              macho_sdk_root_find());
     size_t n;
-    if (!(macho_libsystem_text = macho_file_read(ctx, path, &n))) {
-        macho_error_report(ctx, "cannot read %s: %s", path, strerror(errno));
+    if (!(macho_libsystem_text = macho_file_read(ctx, path.data(), &n))) {
+        macho_error_report(ctx, "cannot read %s: %s", path.data(),
+                           strerror(errno));
         return false;
     }
-    snprintf(path, sizeof path, "%s/SDKSettings.json", macho_sdk_root_find());
-    char *js = macho_file_read(ctx, path, nullptr);
+    snprintf(path.data(), sizeof path, "%s/SDKSettings.json",
+             macho_sdk_root_find());
+    char *js = macho_file_read(ctx, path.data(), nullptr);
     const char *v;
     if (js) {
         v = strstr(js, R"("Version":")");
@@ -941,9 +944,9 @@ static void macho_buffer_append_u16(macho_context *ctx, macho_buffer *b,
 }
 static void macho_buffer_pad(macho_context *ctx, macho_buffer *b, size_t a)
 {
-    static const uint8_t z[16] = {0};
+    static std::array<const uint8_t, 16> z = {0};
     while (b->length % a)
-        macho_buffer_append(ctx, b, z, 1);
+        macho_buffer_append(ctx, b, z.data(), 1);
 }
 
 static int macho_fixup_cmp(const void *a, const void *b)
@@ -1304,18 +1307,19 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* load commands: sizes first */
     const char *dylinker = "/usr/lib/dyld",
                *libsys = "/usr/lib/libSystem.B.dylib";
-    uint32_t nsegsecs[ld::MACHO_SEGMENT_COUNT] = {0};
+    std::array<uint32_t, ld::MACHO_SEGMENT_COUNT> nsegsecs = {0};
     for (auto entry : common::vspan(order, nord))
-        nsegsecs[ctx->output_sections[entry].segment_index]++;
-    bool segpresent[ld::MACHO_SEGMENT_COUNT] = {
+        nsegsecs[static_cast<size_t>(
+            ctx->output_sections[entry].segment_index)]++;
+    std::array<bool, ld::MACHO_SEGMENT_COUNT> segpresent = {
         true, nsegsecs[ld::SEG_DATA_CONST] > 0, nsegsecs[ld::SEG_DATA] > 0,
         true};
     uint32_t nsegs = 1; /* __PAGEZERO */
     uint32_t sizeofcmds = 72;
     for (int s = 0; s < ld::MACHO_SEGMENT_COUNT; s++)
-        if (segpresent[s]) {
+        if (segpresent[static_cast<size_t>(s)]) {
             nsegs++;
-            sizeofcmds += 72 + 80 * nsegsecs[s];
+            sizeofcmds += 72 + 80 * nsegsecs[static_cast<size_t>(s)];
         }
     auto dylinker_sz = static_cast<uint32_t>(
         macho_value_align_up(12 + strlen(dylinker) + 1, 8));
@@ -1362,7 +1366,8 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             segend[seg] = macho_value_align_up(addr, MACHO_PAGE_SIZE);
             segfilesz[seg] = segend[seg] - segstart[seg];
         } else {
-            if (segpresent[seg] && fend > segstart[seg]) {
+            if (segpresent[static_cast<size_t>(seg)] &&
+                fend > segstart[static_cast<size_t>(seg)]) {
                 segfilesz[seg] =
                     macho_value_align_up(fend - segstart[seg], MACHO_PAGE_SIZE);
             } else {
@@ -1376,7 +1381,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                 0; /* no bytes in the file: the next segment starts where this one would have */
         else
             fileoff = segfile[seg] + segfilesz[seg];
-        if (!segpresent[seg]) {
+        if (!segpresent[static_cast<size_t>(seg)]) {
             segend[seg] = segstart[seg];
             addr = segstart[seg];
         }
@@ -1440,7 +1445,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                         1]; /* LC_SEGMENT ordinal of each of our segments */
         uint32_t si = 1;
         for (int s = 0; s < ld::MACHO_SEGMENT_COUNT; s++) {
-            if (segpresent[s]) {
+            if (segpresent[static_cast<size_t>(s)]) {
                 segidx[s] = si++;
             } else {
                 segidx[s] = MACHO_NONE;
@@ -1456,7 +1461,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         for (uint32_t i = 0; i < seg_count; i++)
             macho_buffer_append_u32(ctx, &cf, 0);
         for (int s = ld::SEG_DATA_CONST; s <= ld::SEG_DATA; s++) {
-            if (!segpresent[s])
+            if (!segpresent[static_cast<size_t>(s)])
                 continue;
             uint64_t lo = segstart[s], hi = segend[s];
             uint32_t first = 0;
@@ -1505,9 +1510,9 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         macho_buffer_append(ctx, &cf, names.bytes, names.length);
         free(names.bytes);
         macho_buffer_pad(ctx, &cf, 8);
-        uint32_t hdr[7] = {
+        std::array<uint32_t, 7> hdr = {
             0, starts_off, imports_off, symbols_off, ctx->import_count, 1, 0};
-        memcpy(cf.bytes, hdr, sizeof hdr);
+        memcpy(cf.bytes, hdr.data(), sizeof hdr);
         cf_off = le.length;
         macho_buffer_append(ctx, &le, cf.bytes, cf.length);
         free(cf.bytes);
@@ -1517,16 +1522,16 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     uint64_t ex_off = le.length;
     {
         static const char nm[] = "__mh_execute_header";
-        uint8_t root[2 + sizeof nm + 1];
+        std::array<uint8_t, 2 + sizeof nm + 1> root;
         root[0] = 0;
         root[1] = 1;
-        memcpy(root + 2, nm, sizeof nm);
+        memcpy(root.data() + 2, nm, sizeof nm);
         root[2 + sizeof nm] = static_cast<uint8_t>(
             2 + sizeof nm + 1); /* child offset (uleb, < 128) */
-        macho_buffer_append(ctx, &le, root, sizeof root);
-        uint8_t child[4] = {2, 0, 0,
-                            0}; /* terminal: flags 0, address 0; no children */
-        macho_buffer_append(ctx, &le, child, sizeof child);
+        macho_buffer_append(ctx, &le, root.data(), sizeof root);
+        std::array<uint8_t, 4> child = {
+            2, 0, 0, 0}; /* terminal: flags 0, address 0; no children */
+        macho_buffer_append(ctx, &le, child.data(), sizeof child);
         macho_buffer_pad(ctx, &le, 8);
     }
     uint64_t ex_size = le.length - ex_off;
@@ -1674,15 +1679,15 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     auto *img = static_cast<uint8_t *>(macho_alloc(ctx, filesize));
     macho_buffer lc = {.bytes = nullptr};
     {
-        uint32_t mh[8] = {ld::MH_MAGIC_64,
-                          ld::CPU_ARM64,
-                          0,
-                          ld::MH_EXECUTE,
-                          ncmds,
-                          sizeofcmds,
-                          0x1 | 0x4 | 0x80 | 0x200000,
-                          0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE */
-        macho_buffer_append(ctx, &lc, mh, sizeof mh);
+        std::array<uint32_t, 8> mh = {ld::MH_MAGIC_64,
+                                      ld::CPU_ARM64,
+                                      0,
+                                      ld::MH_EXECUTE,
+                                      ncmds,
+                                      sizeofcmds,
+                                      0x1 | 0x4 | 0x80 | 0x200000,
+                                      0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE */
+        macho_buffer_append(ctx, &lc, mh.data(), sizeof mh);
     }
 #define MACHO_SEGMENT_COMMAND_WRITE(name, vmaddr, vmsize, fo, fs, maxp, initp, \
                                     nsec, fl)                                  \
@@ -1703,10 +1708,10 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     } while (0)
     MACHO_SEGMENT_COMMAND_WRITE("__PAGEZERO", 0, MACHO_IMAGE_BASE, 0, 0, 0, 0,
                                 0, 0);
-    static const char *segnames[ld::MACHO_SEGMENT_COUNT] = {
+    static std::array<const char *, ld::MACHO_SEGMENT_COUNT> segnames = {
         "__TEXT", "__DATA_CONST", "__DATA", "__LINKEDIT"};
     for (int s = 0; s < ld::SEG_LINKEDIT; s++) {
-        if (!segpresent[s])
+        if (!segpresent[static_cast<size_t>(s)])
             continue;
         uint32_t prot;
         if (s == ld::SEG_TEXT) {
@@ -1714,9 +1719,11 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         } else {
             prot = 3;
         }
-        MACHO_SEGMENT_COMMAND_WRITE(segnames[s], segstart[s],
+        MACHO_SEGMENT_COMMAND_WRITE(segnames[static_cast<size_t>(s)],
+                                    segstart[static_cast<size_t>(s)],
                                     segend[s] - segstart[s], segfile[s],
-                                    segfilesz[s], prot, prot, nsegsecs[s],
+                                    segfilesz[static_cast<size_t>(s)], prot,
+                                    prot, nsegsecs[static_cast<size_t>(s)],
                                     s == ld::SEG_DATA_CONST ? 0x10u : 0u);
         for (auto entry : common::vspan(order, nord)) {
             macho_output_section *os = &ctx->output_sections[entry];
@@ -1776,7 +1783,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         ctx, &lc, static_cast<uint32_t>(segfile[ld::SEG_LINKEDIT] + str_off));
     macho_buffer_append_u32(ctx, &lc, static_cast<uint32_t>(str_size));
     {
-        uint32_t d[18] = {
+        std::array<uint32_t, 18> d = {
             ld::LC_DYSYMTAB,
             80,
             0,
@@ -1795,7 +1802,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             nind,
             0,
             0};
-        macho_buffer_append(ctx, &lc, d, sizeof d);
+        macho_buffer_append(ctx, &lc, d.data(), sizeof d);
         macho_buffer_append_u32(ctx, &lc, 0);
         macho_buffer_append_u32(ctx, &lc, 0);
     }
@@ -1936,12 +1943,12 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         uint64_t h1 = common::digest_xxh3(img, code_limit),
                  h2 = common::digest_xxh3(img + code_limit / 2,
                                           code_limit - code_limit / 2);
-        uint8_t u[16];
-        memcpy(u, &h1, 8);
-        memcpy(u + 8, &h2, 8);
+        std::array<uint8_t, 16> u;
+        memcpy(u.data(), &h1, 8);
+        memcpy(u.data() + 8, &h2, 8);
         u[6] = (u[6] & 0x0f) | 0x30; /* name-based UUID */
         u[8] = (u[8] & 0x3f) | 0x80;
-        memcpy(img + uuid_at, u, 16);
+        memcpy(img + uuid_at, u.data(), 16);
     }
     /* ad-hoc linker signature */
     {
@@ -1995,13 +2002,13 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     /* write: a fresh file (a running binary must not be overwritten in place) */
     {
-        char tmp[4096];
-        snprintf(tmp, sizeof tmp, "%s.vld-tmp.%d", out,
+        std::array<char, 4096> tmp;
+        snprintf(tmp.data(), sizeof tmp, "%s.vld-tmp.%d", out,
                  static_cast<int>(getpid()));
-        int fd =
-            openat(dirfd, tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0777);
+        int fd = openat(dirfd, tmp.data(),
+                        O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0777);
         if (fd < 0) {
-            macho_error_report(ctx, "cannot create %s: %s", tmp,
+            macho_error_report(ctx, "cannot create %s: %s", tmp.data(),
                                strerror(errno));
             free(img);
             return macho_link_finish(ctx, inputs, 1);
@@ -2010,7 +2017,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         while (done < filesize) {
             ssize_t w = write(fd, img + done, filesize - done);
             if (w <= 0) {
-                macho_error_report(ctx, "cannot write %s: %s", tmp,
+                macho_error_report(ctx, "cannot write %s: %s", tmp.data(),
                                    strerror(errno));
                 break;
             }
@@ -2018,11 +2025,11 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         }
         close(fd);
         free(img);
-        if (done != filesize || renameat(dirfd, tmp, dirfd, out)) {
+        if (done != filesize || renameat(dirfd, tmp.data(), dirfd, out)) {
             if (done == filesize)
                 macho_error_report(ctx, "cannot rename to %s: %s", out,
                                    strerror(errno));
-            unlinkat(dirfd, tmp, 0);
+            unlinkat(dirfd, tmp.data(), 0);
             return macho_link_finish(ctx, inputs, 1);
         }
     }

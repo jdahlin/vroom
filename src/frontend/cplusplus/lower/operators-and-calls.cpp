@@ -1,4 +1,5 @@
 /* operators-and-calls.cpp: operators, assignments, calls and conditionals (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include <math.h>
@@ -471,9 +472,9 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, cc::ast_qualified_type t,
                     x_type, cc::AST_CAST_INTEGER);
     };
     auto count = [&](const char *name, uint32_t value, int64_t fallback) {
-        uint32_t operands[2] = {value, number(integer, fallback)};
+        std::array<uint32_t, 2> operands = {value, number(integer, fallback)};
         return cc::ast_builder_builtin_call(c, name, strlen(name), integer,
-                                            operands, 2);
+                                            operands.data(), 2);
     };
     auto plus_one = [&](uint32_t value) {
         return binary(value, number(integer, 1), lex::LEX_TOKEN_PLUS, integer);
@@ -1359,7 +1360,7 @@ uint32_t c_lowering::conditional_omitted(const semantic_node &n,
         return 0;
     uint32_t symbol = c_local(c, pointer);
     auto held = [&] { return c_variable(c, symbol, pointer); };
-    uint32_t items[3];
+    std::array<uint32_t, 3> items;
     items[0] = c_declare(c, symbol);
     items[1] =
         c_statement(c, assign(pointer, held(), address_of(first, pointer)));
@@ -1369,7 +1370,8 @@ uint32_t c_lowering::conditional_omitted(const semantic_node &n,
              address_of(second, pointer), 0, 0);
     items[2] = cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, pointer,
                                     selected, 0, 0, 0, 0);
-    return dereference(statement_expression(pointer, block(items, 3)), t);
+    return dereference(statement_expression(pointer, block(items.data(), 3)),
+                       t);
 }
 
 /* [expr.cond] */

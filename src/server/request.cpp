@@ -10,6 +10,7 @@
  * that fails any check closes its fds and is dropped.  `say` writes a message to the client's
  * stderr in the form `TOOL: error: ...`.
  */
+#include <array>
 #include "vccd-internal.h"
 #include "common/span.h"
 
@@ -49,7 +50,7 @@ VPRIV bool fd_write_full(int fd, const char *p, size_t n)
 VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 {
     auto *h = reinterpret_cast<vccd_request_header *>(w->raw);
-    char cbuf[CMSG_SPACE(16 * sizeof(int))] = {0};
+    std::array<char, CMSG_SPACE(16 * sizeof(int))> cbuf = {0};
     iovec iov = {.iov_base = h, .iov_len = sizeof(*h)};
     int nfd = 0, bad = 0;
     msghdr m = {.msg_name = nullptr};
@@ -57,7 +58,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 
     m.msg_iov = &iov;
     m.msg_iovlen = 1;
-    m.msg_control = cbuf;
+    m.msg_control = cbuf.data();
     m.msg_controllen = sizeof(cbuf);
     r->fds[0] = r->fds[1] = r->fds[2] = -1;
     pollfd pf = {.fd = conn, .events = POLLIN, .revents = 0};
@@ -148,11 +149,11 @@ VPRIV bool request_split(char *raw, char **strs, vccd::Request *r)
 VPRIV void request_message_write(const struct vccd::Request *r, const char *fmt,
                                  const char *arg)
 {
-    char line[512];
-    int n = snprintf(line, sizeof(line), fmt, r->tool, arg);
+    std::array<char, 512> line;
+    int n = snprintf(line.data(), sizeof(line), fmt, r->tool, arg);
 
     if (n > 0)
-        (void)!write(r->fds[2], line,
+        (void)!write(r->fds[2], line.data(),
                      n < static_cast<int>(sizeof(line))
                          ? static_cast<size_t>(n)
                          : static_cast<int>(sizeof(line)) - 1);

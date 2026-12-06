@@ -3,6 +3,7 @@
  * operator function, declared as a friend of its class (class/friend.cpp
  * calls defaulted_equality_declared) or as a member.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -496,20 +497,20 @@ analysis_result semantic_analysis::defaulted_equality(
                 continue;
             type = entity_table[member].type;
         }
-        expression_meaning sides[2];
+        std::array<expression_meaning, 2> sides;
         size_t issued = diagnostics.messages.size();
         for (int k = 0; k < 2; k++) {
             analysis_result r = analysis_result::well_formed;
             if (of_class && k == 0)
-                r = this_object(at, sides[k]);
+                r = this_object(at, sides[static_cast<size_t>(k)]);
             else
                 r = named_entity(
                     at, entity_index_in(parameters[static_cast<size_t>(k)]),
-                    sides[k], false);
+                    sides[static_cast<size_t>(k)], false);
             if (r == analysis_result::well_formed && base)
-                r = to_base(at, base, sides[k]);
+                r = to_base(at, base, sides[static_cast<size_t>(k)]);
             else if (r == analysis_result::well_formed)
-                r = member_access(at, member, sides[k]);
+                r = member_access(at, member, sides[static_cast<size_t>(k)]);
             VTRY(r2, r);
         }
         owned_array<uint32_t> *collected = nullptr;

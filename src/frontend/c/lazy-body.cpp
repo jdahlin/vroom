@@ -1,4 +1,5 @@
 /* vcc front end: lazy bodies (see lztok in ccint.h) */
+#include <array>
 #include "common/literal.h"
 #include <atomic>
 
@@ -183,7 +184,7 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
 static void lazy_body_parse(cc::Context *c, uint32_t i)
 {
     cc::LazyFunction *L = &c->lzf[i];
-    pp::ptok tk[4];
+    std::array<pp::ptok, 4> tk;
     int ntk = c->ntk, npack = c->npack;
     uint32_t pack0 = c->pack[0];
     uint64_t packid0 = c->packid[0];
@@ -192,7 +193,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     cc::Declarator d;
 
     L->done = 1;
-    memcpy(tk, c->tk, sizeof(tk));
+    memcpy(tk.data(), c->tk, sizeof(tk));
     memset(&d, 0, sizeof(d));
     d.name = L->name, d.loc = L->loc, d.psyms = L->psyms, d.npsyms = L->npsyms;
     d.plb = L->plb, d.ple = L->ple, d.has_func = true;
@@ -228,7 +229,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     c->lz_wm = 0;
     c->npack = npack;
     c->pack[0] = pack0, c->packid[0] = packid0;
-    memcpy(c->tk, tk, sizeof(tk));
+    memcpy(c->tk, tk.data(), sizeof(tk));
     c->ntk = ntk;
     c->prevloc = prevloc;
     c->prevflags = prevflags;

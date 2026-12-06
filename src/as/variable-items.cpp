@@ -8,6 +8,7 @@
  * layout (the stale offsets MC uses), alignments and LEBs against the live one: this difference is
  * what makes the output byte-identical to clang's, so do not "simplify" it.  The size tree and ranks
  * live in the context's definitions region for the duration of the run. */
+#include <array>
 #include <bit>
 #include "as-internal.h"
 
@@ -201,8 +202,8 @@ static int value_fits_int8(int64_t v)
 
 static int leb128_length(int64_t v, int sgn)
 {
-    uint8_t t[16];
-    as::ByteSpan b = {.p = t, .n = 0};
+    std::array<uint8_t, 16> t;
+    as::ByteSpan b = {.p = t.data(), .n = 0};
     if (sgn)
         as::leb128_signed_append(&b, v);
     else
@@ -216,7 +217,7 @@ static int value_evaluate_in_layout(as::Context *a, as::Value v, int64_t *out,
 {
     int64_t x = v.c, k[2] = {0, 0};
     uint32_t y[2] = {v.add, v.sub}, sc[2] = {0, 0};
-    int rel[2] = {0, 0};
+    std::array<int, 2> rel = {0, 0};
     if (depth > 64)
         return -1;
     for (int i = 0; i < 2; i++) {
@@ -234,7 +235,7 @@ static int value_evaluate_in_layout(as::Context *a, as::Value v, int64_t *out,
                 !obj::elf_expr_op(op, p, q, &k[i]))
                 return -1;
         } else if (!as::symbol_section_offset(a, y[i], &sc[i], &k[i]))
-            rel[i] = 1;
+            rel[static_cast<size_t>(i)] = 1;
         else
             return -1;
     }
@@ -484,8 +485,8 @@ VPRIV void variable_items_finish(as::Context *a)
             v->kind == as::AS_VARIABLE_ITEM_SLEB) {
             int64_t x;
             as::variable_item_evaluate(a, v, &x);
-            uint8_t t[16];
-            as::ByteSpan b = {.p = t, .n = 0};
+            std::array<uint8_t, 16> t;
+            as::ByteSpan b = {.p = t.data(), .n = 0};
             if (v->kind == as::AS_VARIABLE_ITEM_SLEB)
                 as::leb128_signed_append(&b, x);
             else
@@ -506,7 +507,7 @@ VPRIV void variable_items_finish(as::Context *a)
                     t[b.n++] = 0;
                 }
             }
-            memcpy(q, t, pad);
+            memcpy(q, t.data(), pad);
             continue;
         }
         if (!v->code || v->kind == as::AS_VARIABLE_ITEM_SKIP) {

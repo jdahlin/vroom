@@ -118,7 +118,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
 {
     const auto *t = static_cast<const vir::SyntheticTarget *>(ctx);
     const vir::Insn *in = &f->insns[v];
-    uint8_t reg[VIR_REGISTER_CONSTRAINT_MAX];
+    std::array<uint8_t, VIR_REGISTER_CONSTRAINT_MAX> reg;
 
     switch (in->op) {
     case vir::Op::Param: {
@@ -133,7 +133,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
             return;
         }
         n = vir::synth_arguments_assign(
-            t, f, f->signature, reg, VIR_REGISTER_CONSTRAINT_MAX,
+            t, f, f->signature, reg.data(), VIR_REGISTER_CONSTRAINT_MAX,
             VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) <= 256 ? gi
                                                                      : nullptr);
         if (VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) <= 256 &&
@@ -147,7 +147,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
     }
     case vir::Op::Call: {
         uint32_t n = vir::synth_arguments_assign(
-            t, f, in->b, reg, VIR_REGISTER_CONSTRAINT_MAX - 1, nullptr);
+            t, f, in->b, reg.data(), VIR_REGISTER_CONSTRAINT_MAX - 1, nullptr);
 
         x->operand_count = static_cast<uint8_t>(
             n + 1 < VIR_REGISTER_CONSTRAINT_MAX ? n + 1

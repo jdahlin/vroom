@@ -6,6 +6,7 @@
  *       vasm --target=arm64-apple-macos [-o out.o] in.s  (Apple's syntax, a Mach-O object)
  *       vasm --bench N in.s...  (assemble each file N times, report MB/s)
  */
+#include <array>
 #include "as/as.h"
 #include "common/cmdlib.h"
 #ifdef VCC_WASM
@@ -181,7 +182,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 int main(int argc, char **argv)
 {
     const char *out = "a.out", *in = nullptr, *value;
-    static char debug_directory[4096];
+    static std::array<char, 4096> debug_directory;
     int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
     if (mode == OPT_BENCH) {
         int repetitions = atoi(value);
@@ -212,7 +213,7 @@ int main(int argc, char **argv)
             out = argv[++i];
         else if (option == OPT_DEBUG)
             as::debug_directory_set(
-                a, getcwd(debug_directory, sizeof debug_directory));
+                a, getcwd(debug_directory.data(), sizeof debug_directory));
         else if (option == OPT_PRODUCER)
             as::dwarf_producer_set(a, argv[++i]);
         else if (option == OPT_DWARF && value[0] >= '2' && value[0] <= '5' &&

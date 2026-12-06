@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: inline asm in AT&T syntax (for -S) */
+#include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
@@ -89,15 +90,16 @@ VPRIV int x64_asm_register_find(const char *s)
 /* a register's name for an operand of size bytes; h: the high byte (ah ...) */
 static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
 {
-    static const char *const n64[] = {"rax", "rcx", "rdx", "rbx",
-                                      "rsp", "rbp", "rsi", "rdi"};
-    static const char *const n32[] = {"eax", "ecx", "edx", "ebx",
-                                      "esp", "ebp", "esi", "edi"};
-    static const char *const n16[] = {"ax", "cx", "dx", "bx",
-                                      "sp", "bp", "si", "di"};
-    static const char *const n8[] = {"al",  "cl",  "dl",  "bl",
-                                     "spl", "bpl", "sil", "dil"};
-    static const char *const nh[] = {"ah", "ch", "dh", "bh"};
+    static const auto n64 = std::to_array<const char *const>(
+        {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
+    static const auto n32 = std::to_array<const char *const>(
+        {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"});
+    static const auto n16 = std::to_array<const char *const>(
+        {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di"});
+    static const auto n8 = std::to_array<const char *const>(
+        {"al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"});
+    static const auto nh =
+        std::to_array<const char *const>({"ah", "ch", "dh", "bh"});
 
     common::vtext_char_append(b, '%');
     if (r >= XMM0) {
@@ -106,19 +108,19 @@ static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
         return;
     }
     if (h && r < 4) {
-        common::vtext_string_append(b, nh[r]);
+        common::vtext_string_append(b, nh[static_cast<size_t>(r)]);
         return;
     }
     if (r < 8) {
         const char *selected;
         if (size == 8) {
-            selected = n64[r];
+            selected = n64[static_cast<size_t>(r)];
         } else if (size == 4) {
-            selected = n32[r];
+            selected = n32[static_cast<size_t>(r)];
         } else if (size == 2) {
-            selected = n16[r];
+            selected = n16[static_cast<size_t>(r)];
         } else {
-            selected = n8[r];
+            selected = n8[static_cast<size_t>(r)];
         }
         common::vtext_string_append(b, selected);
         return;

@@ -124,8 +124,9 @@ int a64_sysreg(const char *name, size_t len, int write)
     return -1;
 }
 
-static const char *conds[] = {"eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc",
-                              "hi", "ls", "ge", "lt", "gt", "le", "al", "nv"};
+static auto conds = std::to_array<const char *>(
+    {"eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt",
+     "gt", "le", "al", "nv"});
 
 int a64_cond(const char *s, size_t n)
 {
@@ -133,7 +134,8 @@ int a64_cond(const char *s, size_t n)
         return -1;
     char a = static_cast<char>(s[0] | 32), b = static_cast<char>(s[1] | 32);
     for (int i = 0; i < 16; i++)
-        if (conds[i][0] == a && conds[i][1] == b)
+        if (conds[static_cast<size_t>(i)][0] == a &&
+            conds[static_cast<size_t>(i)][1] == b)
             return i;
     if (a == 'c' && b == 's')
         return A64_HS;
@@ -1918,11 +1920,13 @@ static int ldst_reg(const A64Op *r, int load, unsigned *size, unsigned *v,
     return static_cast<int>(*size);
 }
 
-static const uint32_t lo12_reloc[] = {
-    R_AARCH64_LDST8_ABS_LO12_NC,   R_AARCH64_LDST16_ABS_LO12_NC,
-    R_AARCH64_LDST32_ABS_LO12_NC,  R_AARCH64_LDST64_ABS_LO12_NC,
+static const auto lo12_reloc = std::to_array<const uint32_t>({
+    R_AARCH64_LDST8_ABS_LO12_NC,
+    R_AARCH64_LDST16_ABS_LO12_NC,
+    R_AARCH64_LDST32_ABS_LO12_NC,
+    R_AARCH64_LDST64_ABS_LO12_NC,
     R_AARCH64_LDST128_ABS_LO12_NC,
-};
+});
 
 static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                        int scale, unsigned rt, const A64Op *mem,
@@ -2041,7 +2045,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
         if (mem->mod != A64_MOD_LO12 || mem->mode != A64M_OFF || unscaled_only)
             return -1;
         *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn, 0);
-        c->fix->type = lo12_reloc[scale];
+        c->fix->type = lo12_reloc[static_cast<size_t>(scale)];
         c->fix->v = mem->v;
         return 0;
     }
@@ -2338,16 +2342,16 @@ static int k_stx(Ctx *c, const Mn *m)
 
 static int prfop(const char *s, size_t n)
 {
-    static const char *t[] = {"pld", "pli", "pst"};
-    static const char *tg[] = {"l1", "l2", "l3"};
+    static auto t = std::to_array<const char *>({"pld", "pli", "pst"});
+    static auto tg = std::to_array<const char *>({"l1", "l2", "l3"});
     if (n != 9)
         return -1;
     int ty = -1, lv = -1, pol;
     for (int i = 0; i < 3; i++)
-        if (!strncasecmp(s, t[i], 3))
+        if (!strncasecmp(s, t[static_cast<size_t>(i)], 3))
             ty = i;
     for (int i = 0; i < 3; i++)
-        if (!strncasecmp(s + 3, tg[i], 2))
+        if (!strncasecmp(s + 3, tg[static_cast<size_t>(i)], 2))
             lv = i;
     if (!strncasecmp(s + 5, "keep", 4))
         pol = 0;
@@ -2532,13 +2536,14 @@ static int k_exc(Ctx *c, const Mn *m)
 
 static int barrier_opt(const A64Op *o)
 {
-    static const char *t[16] = {
+    static std::array<const char *, 16> t = {
         nullptr, "oshld", "oshst", "osh", nullptr, "nshld", "nshst", "nsh",
         nullptr, "ishld", "ishst", "ish", nullptr, "ld",    "st",    "sy"};
     if (o->kind == A64O_NAME) {
         for (int i = 0; i < 16; i++)
-            if (t[i] && strlen(t[i]) == o->nlen &&
-                !strncasecmp(o->name, t[i], o->nlen))
+            if (t[static_cast<size_t>(i)] &&
+                strlen(t[static_cast<size_t>(i)]) == o->nlen &&
+                !strncasecmp(o->name, t[static_cast<size_t>(i)], o->nlen))
                 return i;
         return -1;
     }
@@ -3456,9 +3461,9 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
     case 6:
     case 7:
     case 8: { /* Rt, [Xn] */
-        static const uint32_t base[] = {0,          0,          0,
-                                        0,          0x08dffc00, 0x089ffc00,
-                                        0x38bfc000, 0x085f7c00, 0x085ffc00};
+        static const auto base =
+            std::to_array<const uint32_t>({0, 0, 0, 0, 0x08dffc00, 0x089ffc00,
+                                           0x38bfc000, 0x085f7c00, 0x085ffc00});
         if (c->n != 2 || !gpr_nosp(&o[0]) || !mem0(&o[1]))
             return 1;
         if (sz < 0) {
@@ -3469,7 +3474,8 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
             }
         } else if (!isw(&o[0]))
             return 1;
-        *c->out = base[cls] | static_cast<uint32_t>(sz) << 30 |
+        *c->out = base[static_cast<size_t>(cls)] |
+                  static_cast<uint32_t>(sz) << 30 |
                   static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
         break;
     }

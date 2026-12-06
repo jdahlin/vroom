@@ -17,6 +17,7 @@
  *
  *   VPP_TIME=1   report the preprocessing time on the error fd
  */
+#include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
 #include "frontend/cplusplus/compile.h"
@@ -62,7 +63,7 @@ VPRIV const char *environment_get(const driver::Environment *env,
 static void source_assemble(driver::Job *job, const driver::Environment *env)
 {
     /* a .s file (or -x assembler): straight to the assembler, as clang */
-    char path[4096];
+    std::array<char, 4096> path;
     const char *msg;
 
     driver::object_state_acquire();
@@ -82,9 +83,9 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     } else {
         selected_2 = "/";
     }
-    snprintf(path, sizeof(path), "%s%s%s", selected, selected_2,
+    snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    VAUTOCLOSE int fd = open(path, O_RDONLY);
+    VAUTOCLOSE int fd = open(path.data(), O_RDONLY);
     struct stat st;
 
     if (fd < 0 || fstat(fd, &st)) {
@@ -111,11 +112,12 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
-    char cwd[4096];
+    std::array<char, 4096> cwd;
 
     as::debug_directory_set(
         driver::assembler,
-        job->debug ? driver::debug_directory(env, cwd, sizeof cwd) : nullptr);
+        job->debug ? driver::debug_directory(env, cwd.data(), sizeof cwd)
+                   : nullptr);
     int selected_3;
     if (job->target_x64) {
         selected_3 = obj::EM_X86_64;
@@ -462,12 +464,12 @@ static void job_compile(driver::Job *job, pp::Context *p,
         dprintf(co.outfd, "L 0 0 %s\n", job->cxx ? "c++" : "c");
     }
 #endif
-    char dbgdir[4096];
+    std::array<char, 4096> dbgdir;
     if (job->debug) {
         if (env->cwd) {
             co.dbg_dir = env->cwd;
         } else {
-            co.dbg_dir = getcwd(dbgdir, sizeof dbgdir);
+            co.dbg_dir = getcwd(dbgdir.data(), sizeof dbgdir);
         }
     }
     if (getenv("VCC_THREADS")) {
@@ -480,14 +482,16 @@ static void job_compile(driver::Job *job, pp::Context *p,
     co.wasm_obj = &driver::wasm_object;
     if ((job->layout_checks || job->emit_assembly == 1) && job->output_file &&
         strcmp(job->output_file, "-")) {
-        char path[4096];
+        std::array<char, 4096> path;
 
         if (job->output_file[0] != '/' && env->cwd)
-            snprintf(path, sizeof(path), "%s/%s", env->cwd, job->output_file);
+            snprintf(path.data(), sizeof(path), "%s/%s", env->cwd,
+                     job->output_file);
         else
-            snprintf(path, sizeof(path), "%s", job->output_file);
-        snprintf(outpath, sizeof(outpath), "%s", path);
-        outrename = driver::output_temporary_name(outtmp, sizeof(outtmp), path);
+            snprintf(path.data(), sizeof(path), "%s", job->output_file);
+        snprintf(outpath, sizeof(outpath), "%s", path.data());
+        outrename =
+            driver::output_temporary_name(outtmp, sizeof(outtmp), path.data());
         fd = open(outtmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
@@ -595,11 +599,11 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
 
         as::include_directory_set(driver::assembler, env->cwd);
         as::dwarf_version_set(driver::assembler, job->dwarf_version);
-        char cwd[4096];
+        std::array<char, 4096> cwd;
 
         as::debug_directory_set(
             driver::assembler,
-            job->debug ? driver::debug_directory(env, cwd, sizeof cwd)
+            job->debug ? driver::debug_directory(env, cwd.data(), sizeof cwd)
                        : nullptr);
         int selected;
         if (job->target_x64) {

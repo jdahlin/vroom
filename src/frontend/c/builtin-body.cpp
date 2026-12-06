@@ -190,7 +190,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
 /* the body's expression, parsed in the scope the caller made */
 static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 {
-    pp::ptok saved[4];
+    std::array<pp::ptok, 4> saved;
     int ntk = c->ntk;
     uint32_t prevloc = c->prevloc, first, n;
     uint8_t prevflags = c->prevflags;
@@ -202,7 +202,7 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
     uint32_t fn = c->fn;
 
     cc::body_tokens_append(c, text, loc, &first);
-    memcpy(saved, c->tk, sizeof saved);
+    memcpy(saved.data(), c->tk, sizeof saved);
     if (!fn) {
         /* the C++ front end lowers with no function being parsed; a statement
            expression wants one */
@@ -230,7 +230,7 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
     c->lzc = lzc;
     c->lze = lze;
     c->lzz = lzz;
-    memcpy(c->tk, saved, sizeof saved);
+    memcpy(c->tk, saved.data(), sizeof saved);
     c->ntk = ntk;
     c->prevloc = prevloc;
     c->prevflags = prevflags;
@@ -360,7 +360,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
         cc::symbol_bind(c, s);
     }
     for (uint32_t i = 0; i < n; i++) {
-        char word[16];
+        std::array<char, 16> word;
         size_t len = 0;
         uint32_t s;
 
@@ -368,12 +368,12 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
             len++;
         if (len >= sizeof word)
             VBUG("a builtin body parameter name is too long");
-        memcpy(word, name, len);
+        memcpy(word.data(), name, len);
         word[len] = 0;
         name += len + (name[len] == ' ');
         s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
-                           common::intern_cstr(word), AST_NODE(value[i])->ty,
-                           loc);
+                           common::intern_cstr(word.data()),
+                           AST_NODE(value[i])->ty, loc);
         c->syms[s].body = value[i];
         cc::symbol_bind(c, s);
     }
@@ -591,7 +591,7 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     const char *u = unsigned_types[bytes];
     unsigned bits = 8 * bytes;
     bool reduce = !strcmp(op, "reduce_mul");
-    char lane[256];
+    std::array<char, 256> lane;
     char *text = static_cast<char *>(malloc(64 * 256 + 256));
     size_t at = 0;
 
@@ -605,41 +605,41 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     for (unsigned i = 0; i < lanes; i++) {
         int w = -1;
         if (reduce)
-            w = snprintf(lane, sizeof lane, " * (%s)__a[%u]", u, i);
+            w = snprintf(lane.data(), sizeof lane, " * (%s)__a[%u]", u, i);
         else if (!strcmp(op, "elementwise_popcount"))
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "__builtin_popcountll((%s)__a[%u]),", u, i);
         else if (!strcmp(op, "elementwise_bitreverse"))
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "__builtin_bitreverse%u((%s)__a[%u]),", bits, u, i);
         else if (!strcmp(op, "elementwise_clzg") && n == 1)
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
                          "%u,",
                          u, i, u, i, 64 - bits, bits);
         else if (!strcmp(op, "elementwise_clzg"))
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
                          "__b[%u],",
                          u, i, u, i, 64 - bits, i);
         else if (!strcmp(op, "elementwise_ctzg") && n == 1)
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : %u,", u,
                          i, u, i, bits);
         else if (!strcmp(op, "elementwise_ctzg"))
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : "
                          "__b[%u],",
                          u, i, u, i, i);
         else if (!strcmp(op, "elementwise_fshl") && n == 3)
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__c[%u] %% %u ? (%s)((%s)__a[%u] << (%s)__c[%u] "
                          "%% %u | (%s)__b[%u] >> (%u - (%s)__c[%u] %% %u)) : "
                          "__a[%u],",
                          u, i, bits, u, u, i, u, i, bits, u, i, bits, u, i,
                          bits, i);
         else if (!strcmp(op, "elementwise_fshr") && n == 3)
-            w = snprintf(lane, sizeof lane,
+            w = snprintf(lane.data(), sizeof lane,
                          "(%s)__c[%u] %% %u ? (%s)((%s)__b[%u] >> (%s)__c[%u] "
                          "%% %u | (%s)__a[%u] << (%u - (%s)__c[%u] %% %u)) : "
                          "__b[%u],",
@@ -649,7 +649,7 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
             free(text);
             return 0;
         }
-        memcpy(text + at, lane, static_cast<size_t>(w));
+        memcpy(text + at, lane.data(), static_cast<size_t>(w));
         at += static_cast<size_t>(w);
     }
     if (reduce) {

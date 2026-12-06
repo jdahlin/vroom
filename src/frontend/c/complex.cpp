@@ -1,4 +1,5 @@
 /* vcc front end: _Complex arithmetic */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -402,8 +403,8 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
         format = 2;
     const char *name = names[op == lex::LEX_TOKEN_SLASH][format];
     uint32_t id = common::intern_cstr(name), s, fn, n;
-    cc::ast_qualified_type params[4] = {et, et, et, et};
-    cc::ast_qualified_type ft = cc::type_function(c, ct, params, 4, 0);
+    std::array<cc::ast_qualified_type, 4> params = {et, et, et, et};
+    cc::ast_qualified_type ft = cc::type_function(c, ct, params.data(), 4, 0);
     cc::IdList args;
 
     s = cc::symbol_new(c, cc::AST_SYMBOL_FUNCTION, id, ft, loc);
@@ -429,7 +430,7 @@ static uint32_t complex_multiply(cc::Context *c, cc::ast_qualified_type ct,
                                  cc::ast_qualified_type et, uint32_t *args,
                                  uint32_t x, uint32_t y, uint32_t loc)
 {
-    u128 q[4];
+    std::array<u128, 4> q;
     int constants = 0;
 
     for (int i = 0; i < 4; i++) {
@@ -438,13 +439,13 @@ static uint32_t complex_multiply(cc::Context *c, cc::ast_qualified_type ct,
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CC_VALUE_FLOAT)
             break;
         if (v.ld)
-            q[i] = v.q;
+            q[static_cast<size_t>(i)] = v.q;
         else
-            q[i] = common::softfloat_of_double(v.f);
+            q[static_cast<size_t>(i)] = common::softfloat_of_double(v.f);
         constants++;
     }
     if (constants == 4)
-        return cc::complex_multiply_constant(c, ct, et, q, loc);
+        return cc::complex_multiply_constant(c, ct, et, q.data(), loc);
 
     uint32_t save_x, save_y;
     x = cc::lowering_save(c, x, &save_x);
@@ -526,8 +527,9 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
          * evaluation and have no helper here */
         if (lc && rc && cc::type_is_float(c, et) && !c->o->fast_math &&
             AST_TYPE_KIND(c, et) != cc::AST_TYPE_FLOAT16) {
-            uint32_t args[4] = {a, b, cr, d};
-            uint32_t result = cc::complex_multiply(c, ct, et, args, x, y, loc);
+            std::array<uint32_t, 4> args = {a, b, cr, d};
+            uint32_t result =
+                cc::complex_multiply(c, ct, et, args.data(), x, y, loc);
 
             return cc::lowering_sequence(c, p1,
                                          cc::lowering_sequence(c, p2, result));
@@ -539,13 +541,14 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
             y = CC_COMPLEX_BINARY(lex::LEX_TOKEN_SLASH, b, cr);
         } else {
             if (cc::type_is_float(c, et)) {
-                uint32_t args[4] = {a, lc ? b : cc::lowering_zero(c, et, loc),
-                                    cr, d};
+                std::array<uint32_t, 4> args = {
+                    a, lc ? b : cc::lowering_zero(c, et, loc), cr, d};
                 uint32_t result =
-                    cc::complex_divide_constant(c, ct, et, args, loc);
+                    cc::complex_divide_constant(c, ct, et, args.data(), loc);
 
                 if (!result)
-                    result = cc::complex_helper_call(c, op, ct, et, args, loc);
+                    result = cc::complex_helper_call(c, op, ct, et, args.data(),
+                                                     loc);
                 return cc::lowering_sequence(
                     c, p1, cc::lowering_sequence(c, p2, result));
             }

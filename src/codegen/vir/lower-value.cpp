@@ -1,4 +1,5 @@
 /* The walker's lowering interface for values: conversions, registers, integer and floating point operations. */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -2158,7 +2159,7 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
-    int r[2];
+    std::array<int, 2> r;
     for (unsigned i = 0; i < 2; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
@@ -2241,7 +2242,7 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         return true;
     };
     /* a name's spelling at this width: ymm 256, zmm 512 */
-    char spelled[64];
+    std::array<char, 64> spelled;
     const char *ymm_or_zmm = "512", *lanes = "64";
     if (bytes == 32) {
         ymm_or_zmm = "256";
@@ -2251,8 +2252,8 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         lanes = "16";
     }
     auto is = [&](const char *pattern) {
-        snprintf(spelled, sizeof spelled, pattern, ymm_or_zmm, lanes);
-        return !strcmp(name, spelled);
+        snprintf(spelled.data(), sizeof spelled, pattern, ymm_or_zmm, lanes);
+        return !strcmp(name, spelled.data());
     };
     const char *mnemonic = nullptr;
     unsigned operands = 2;
@@ -2393,7 +2394,7 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     if (foundation_only &&
         ((fused && select != vir::VIR_INSN_FLAG_DOT_PERMI2PD) || swap_operands))
         return false;
-    int r[3] = {-1, -1, -1};
+    std::array<int, 3> r = {-1, -1, -1};
     for (unsigned i = 0; i < operands; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
@@ -2402,11 +2403,12 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
                         .align = 16,
                         .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
     if (fused) { /* a * b + c: c accumulates */
-        uint32_t value[3];
+        std::array<uint32_t, 3> value;
         for (int i = 0; i < 3; i++)
             if (!select || select == vir::VIR_INSN_FLAG_DOT_PERMI2PD ||
                 i) /* (the mask is a number, not a vector) */
-                value[i] = virbuild_vector_load(e, wide, 8, r[i], 0);
+                value[static_cast<size_t>(i)] = virbuild_vector_load(
+                    e, wide, 8, r[static_cast<size_t>(i)], 0);
         uint32_t sum;
         if (select == vir::VIR_INSN_FLAG_DOT_PERMI2PD) {
             /* (vpermi2pd writes over the indices: they accumulate) */
@@ -2803,9 +2805,9 @@ static codegen_value virbuild_x86_stencil(codegen_context *e, uint32_t n)
     uint32_t words[5] = {
         0, 1, vir_asm_descriptor(0, RDI, codegen::A64_ASM_OPERAND_REGISTER),
         integer, UINT32_MAX};
-    uint32_t values[2] = {1, value};
+    std::array<uint32_t, 2> values = {1, value};
     uint32_t b = virbuild_extra_append(e, words, 5);
-    uint32_t vs = virbuild_extra_append(e, values, 2);
+    uint32_t vs = virbuild_extra_append(e, values.data(), 2);
     virbuild_insn_append(e, vir::Op::Asm, vir::Type::Void, 0,
                          codegen::VIR_ASM_STENCIL | n, b, vs);
     virbuild_store_table_clear(e, false);
@@ -2836,7 +2838,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
             const char *mnemonic = "ptestz";
             if (!strcmp(name, "ia32_ptestc256"))
                 mnemonic = "ptestc";
-            uint32_t value[2];
+            std::array<uint32_t, 2> value;
             for (unsigned i = 0; i < 2; i++) {
                 codegen_value v = virbuild_walk_value_emit(e, arg[i]);
                 int r = virbuild_walk_value_to_register(e, &v);
@@ -2863,7 +2865,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         crossing = x64_x86_crossing_builtin(e, n);
     if (crossing == 8) { /* vpdpbusd */
         const uint32_t *argument = &c->lists[x->b];
-        int r[3];
+        std::array<int, 3> r;
 
         for (unsigned i = 0; i < 3; i++) {
             codegen_value v = virbuild_walk_value_emit(e, argument[i]);
@@ -2875,7 +2877,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                             .align = 16,
                             .offset =
                                 virbuild_walk_slot_temporary(e, bytes, 16)};
-        virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r, &d);
+        virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r.data(), &d);
         for (int entry : r)
             virbuild_tfree(e, entry);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
@@ -2884,7 +2886,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     if ((crossing >= 9 && crossing <= 11) ||
         crossing >= 13) { /* 16 dwords compared to a mask */
         const uint32_t *argument = &c->lists[x->b];
-        uint32_t value[2];
+        std::array<uint32_t, 2> value;
         const char *mnemonic = "pcmpgtd";
 
         if (crossing == 10 || crossing == 13)
@@ -2918,7 +2920,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     if (crossing >= 4 && crossing <= 7) { /* pext, pdep of 4 or 8 bytes */
         const uint32_t *argument = &c->lists[x->b];
         vir::Type type = vir::Type::I32;
-        uint32_t value[2];
+        std::array<uint32_t, 2> value;
         const char *mnemonic = "pext";
 
         if (crossing & 1)
@@ -3089,7 +3091,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         whole_registers = false;
 
     const uint32_t *arg = &c->lists[x->b];
-    int r[2] = {-1, -1};
+    std::array<int, 2> r = {-1, -1};
     for (unsigned i = 0; whole_registers && i < operands; i++) {
         cc::ast_qualified_type at = N(arg[i])->ty;
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
@@ -3113,7 +3115,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                         .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
     /* (an operand's lanes may be another type's: loaded as the result's) */
     virbuild_vector_binary(e, vir::Op::X86, code, type, lane, r[0], r[1], &d);
-    for (auto item : common::vspan(r, operands))
+    for (auto item : common::vspan(r.data(), operands))
         virbuild_tfree(e, item);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)virbuild_laddr(e, &d));
@@ -3817,15 +3819,17 @@ VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
     if (x->aux == cc::CC_BUILTIN_X86_BLENDVB &&
         x86_feature_has(features, X86_FEATURE_SSE41) &&
         codegen::x64_x86_operator_code("pcmpgtb", &greater)) {
-        int r[3];
+        std::array<int, 3> r;
         uint32_t v[3];
         for (int i = 0; i < 3; i++) {
             codegen_value value = virbuild_walk_value_emit(e, arg[i]);
-            r[i] = virbuild_walk_value_to_register(e, &value);
+            r[static_cast<size_t>(i)] =
+                virbuild_walk_value_to_register(e, &value);
         }
         for (int i = 0; i < 3; i++) {
-            v[i] = virbuild_vector_load(e, vir::Type::I64x2, 8, r[i], 0);
-            virbuild_tfree(e, r[i]);
+            v[static_cast<size_t>(i)] = virbuild_vector_load(
+                e, vir::Type::I64x2, 8, r[static_cast<size_t>(i)], 0);
+            virbuild_tfree(e, r[static_cast<size_t>(i)]);
         }
         uint32_t zero = virbuild_insn_append(
             e, vir::Op::Vsplat, vir::Type::I64x2, 0,

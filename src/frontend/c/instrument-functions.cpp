@@ -1,4 +1,5 @@
 /* vcc front end: -finstrument-functions and -pg calls inserted into a body */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -21,15 +22,16 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
         f = 0;
     }
     if (!f || c->syms[f].kind != cc::AST_SYMBOL_FUNCTION) {
-        cc::ast_qualified_type pt[2] = {vp, vp};
+        std::array<cc::ast_qualified_type, 2> pt = {vp, vp};
 
         if (!id)
             id = common::vintern(name, strlen(name),
                                  common::intern_hash(name, strlen(name)));
-        f = cc::symbol_new(
-            c, cc::AST_SYMBOL_FUNCTION, id,
-            cc::type_function(c, cc::type_basic(cc::AST_TYPE_VOID), pt, 2, 0),
-            loc);
+        f = cc::symbol_new(c, cc::AST_SYMBOL_FUNCTION, id,
+                           cc::type_function(c,
+                                             cc::type_basic(cc::AST_TYPE_VOID),
+                                             pt.data(), 2, 0),
+                           loc);
         c->syms[f].sc = cc::AST_STORAGE_EXTERN;
         c->syms[f].flags |= cc::AST_SYMBOL_FLAG_GLOBAL;
     }

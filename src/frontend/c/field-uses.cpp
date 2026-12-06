@@ -2,6 +2,7 @@
    place it resolves a name to a struct or union field (declaration, `.`, `->`, designator,
    offsetof); at the end of the TU the uses of the selected fields are printed, one line
    each, with the bytes a rename has to edit (doc/quality/DESIGN-field-uses.md). */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <errno.h>
@@ -298,7 +299,7 @@ static void fu_owner(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
             snprintf(b + l, n - l, ".%.*s", CC_IDENTIFIER(f->name));
         }
     } else {
-        char w[600];
+        std::array<char, 600> w;
 
         uint32_t selected;
         if (u->defloc[ti]) {
@@ -306,8 +307,8 @@ static void fu_owner(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
         } else {
             selected = r->loc;
         }
-        fu_where(c, selected, w, sizeof w, true);
-        snprintf(b, n, "(anonymous at %s)", w);
+        fu_where(c, selected, w.data(), sizeof w, true);
+        snprintf(b, n, "(anonymous at %s)", w.data());
     }
 }
 
@@ -332,9 +333,10 @@ static void fu_line(cc::Context *c, const char *kind, const fu_use *x,
                     const char *owner, const char *def, const char *field)
 {
     fu *u = c->field_uses;
-    static const char *const roles[] = {"decl", "member", "designator",
-                                        "offsetof"};
-    static const char *const wheres[] = {"file", "macro", "none", "dirty"};
+    static const auto roles = std::to_array<const char *const>(
+        {"decl", "member", "designator", "offsetof"});
+    static const auto wheres =
+        std::to_array<const char *const>({"file", "macro", "none", "dirty"});
     const lex::File *f = nullptr;
     const char *name;
     uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
@@ -349,15 +351,16 @@ static void fu_line(cc::Context *c, const char *kind, const fu_use *x,
                 line++, b = i + 1;
         col = off - b + 1;
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%d\t%s\n", kind,
-                  roles[x->role], owner, field, def, wheres[rc], f->path, off,
-                  line, col,
+                  roles[x->role], owner, field, def,
+                  wheres[static_cast<size_t>(rc)], f->path, off, line, col,
                   cc::identifier_length(c->tags[x->tag].f[x->idx].name),
                   rc == pp::PP_SPELLING_FILE ? "-" : ex);
     } else {
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%.*s\t-1\t%u\t%u\t%d\t%s\n", kind,
-                  roles[x->role], owner, field, def, wheres[rc],
-                  static_cast<int>(nl), name, el, ec,
-                  cc::identifier_length(c->tags[x->tag].f[x->idx].name), ex);
+                  roles[x->role], owner, field, def,
+                  wheres[static_cast<size_t>(rc)], static_cast<int>(nl), name,
+                  el, ec, cc::identifier_length(c->tags[x->tag].f[x->idx].name),
+                  ex);
     }
 }
 
@@ -365,7 +368,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
 {
     fu *u = c->field_uses;
     uint32_t n = c->ntag;
-    char main_name[600];
+    std::array<char, 600> main_name;
 
     u->defloc = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
     u->cont_tag = static_cast<uint32_t *>(malloc((n + 1) * sizeof(uint32_t)));
@@ -378,9 +381,9 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     } else {
         selected = "?";
     }
-    snprintf(main_name, sizeof main_name, "%s", selected);
+    snprintf(main_name.data(), sizeof main_name, "%s", selected);
     if (c->errors || pp::error_count(c->p)) {
-        fu_printf(u, "tu\t%s\terrors\n", main_name);
+        fu_printf(u, "tu\t%s\terrors\n", main_name.data());
         goto out;
     }
     for (const auto &entry : common::vspan(u->defs, u->ndefs))
@@ -404,7 +407,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             }
         }
     }
-    fu_printf(u, "tu\t%s\tok\n", main_name);
+    fu_printf(u, "tu\t%s\tok\n", main_name.data());
     for (const auto &use : common::vspan(u->use, u->nuse)) {
         const fu_use *x = &use;
         uint32_t name = c->tags[x->tag].f[x->idx].name;

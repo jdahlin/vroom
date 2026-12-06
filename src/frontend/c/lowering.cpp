@@ -1,4 +1,5 @@
 /* vcc front end: helpers that lowering of complex, wide atomics and _BitInt casts build AST with */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -142,12 +143,13 @@ CC_PRIVATE uint32_t neg(cc::Context *c, uint32_t n)
 CC_PRIVATE void operands_invalid_report(cc::Context *c, int op, uint32_t l,
                                         uint32_t r, uint32_t loc)
 {
-    pp::diag_span s[2] = {cc::node_range(c, l), cc::node_range(c, r)};
+    std::array<pp::diag_span, 2> s = {cc::node_range(c, l),
+                                      cc::node_range(c, r)};
 
     if ((AST_NODE(l)->flags | AST_NODE(r)->flags) & cc::AST_NODE_FLAG_ERROR)
         return;
     c->dms = cc::punctuator_spelling(op);
-    cc::report(c, "error", loc, s, 2, nullptr, 0,
+    cc::report(c, "error", loc, s.data(), 2, nullptr, 0,
                "invalid operands to binary expression ('%s' and '%s')",
                cc::tyname(c, AST_NODE(l)->ty), cc::tyname(c, AST_NODE(r)->ty));
 }

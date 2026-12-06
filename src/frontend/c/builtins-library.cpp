@@ -412,11 +412,11 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
             return cc::lowering_sequence(c, pre,
                                          cc::conversion_apply(c, end, result));
         }
-        char builtin[32];
+        std::array<char, 32> builtin;
 
-        snprintf(builtin, sizeof builtin, "__builtin_%s", f.name);
-        return cc::ast_builder_builtin_call(c, builtin, strlen(builtin), result,
-                                            args, n);
+        snprintf(builtin.data(), sizeof builtin, "__builtin_%s", f.name);
+        return cc::ast_builder_builtin_call(
+            c, builtin.data(), strlen(builtin.data()), result, args, n);
     }
     return 0;
 }

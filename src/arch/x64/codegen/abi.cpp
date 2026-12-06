@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: the System V ABI: classification, calls,
  * parameters, results, varargs (x64-internal.h).  The walker's entry points
  * dispatch to abi-win64.c when e->msabi says the convention is Microsoft's. */
+#include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
@@ -164,7 +165,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
         return false;
     if (x->kind == cc::AST_TYPE_STRUCT || x->kind == cc::AST_TYPE_UNION) {
         const cc::tag *r = &c->tags[x->aux];
-        int fields[8] = {0};
+        std::array<int, 8> fields = {0};
 
         for (const auto &entry : r->fields_range()) {
             const cc::field *f = &entry;
@@ -185,7 +186,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
                         fields[j] = x64_abi_class_merge(fields[j],
                                                         X64_ABI_CLASS_INTEGER);
                 }
-            } else if (!x64_abi_wide_classes_find(c, f->ty, fo, fields))
+            } else if (!x64_abi_wide_classes_find(c, f->ty, fo, fields.data()))
                 return false;
         }
         if (size > 16) {
@@ -227,8 +228,8 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
                 cls[off / 8 + i], i ? X64_ABI_CLASS_SSE_UP : X64_ABI_CLASS_SSE);
         return true;
     }
-    int leaf[2] = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
-    if (size > 16 || !x64_abi_classes_find(c, t, off % 8, leaf))
+    std::array<int, 2> leaf = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    if (size > 16 || !x64_abi_classes_find(c, t, off % 8, leaf.data()))
         return false;
     for (unsigned i = 0; i < 2 && off / 8 + i < 8; i++)
         cls[off / 8 + i] = x64_abi_class_merge(cls[off / 8 + i], leaf[i]);
@@ -239,10 +240,11 @@ static bool x64_abi_type_is_wide_record(cc::Context *c,
                                         cc::ast_qualified_type t)
 {
     uint64_t size = codegen_type_size(c, t);
-    int cls[8] = {0};
+    std::array<int, 8> cls = {0};
 
     if (!codegen_type_is_record(c, t) || (size != 32 && size != 64) ||
-        !x64_abi_wide_classes_find(c, t, 0, cls) || cls[0] != X64_ABI_CLASS_SSE)
+        !x64_abi_wide_classes_find(c, t, 0, cls.data()) ||
+        cls[0] != X64_ABI_CLASS_SSE)
         return false;
     for (unsigned i = 1; i < size / 8; i++)
         if (cls[i] != X64_ABI_CLASS_SSE_UP)
@@ -269,17 +271,18 @@ VPRIV uint32_t x64_abi_result_registers(codegen_context *e,
             return UINT32_C(1) << XMM0;
         return 0;
     }
-    int cls[2] = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    std::array<int, 2> cls = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
 
-    if (!x64_abi_classes_find(c, t, 0, cls))
+    if (!x64_abi_classes_find(c, t, 0, cls.data()))
         return 0;
-    static const uint8_t general_results[2] = {RAX, RDX};
+    static std::array<const uint8_t, 2> general_results = {RAX, RDX};
     uint32_t registers = 0;
     int general = 0, vector = 0;
 
     for (int word : cls) {
         if (word == X64_ABI_CLASS_INTEGER)
-            registers |= UINT32_C(1) << general_results[general++];
+            registers |= UINT32_C(1)
+                         << general_results[static_cast<size_t>(general++)];
         else if (word == X64_ABI_CLASS_SSE)
             registers |= UINT32_C(1) << (XMM0 + vector++);
     }
@@ -320,7 +323,7 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int cls[2] = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    std::array<int, 2> cls = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
 
     memset(a, 0, sizeof *a);
     a->size = size;
@@ -392,7 +395,7 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */
         return;
     }
-    if (size > 16 || !x64_abi_classes_find(c, t, 0, cls) ||
+    if (size > 16 || !x64_abi_classes_find(c, t, 0, cls.data()) ||
         cls[0] == X64_ABI_CLASS_MEMORY || cls[1] == X64_ABI_CLASS_MEMORY) {
         a->is_in_memory = true;
         return;
@@ -421,7 +424,7 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
         a->eightbyte_count = 0;
     }
     for (int i = 0; i < a->eightbyte_count; i++) {
-        if (cls[i] == X64_ABI_CLASS_SSE) {
+        if (cls[static_cast<size_t>(i)] == X64_ABI_CLASS_SSE) {
             a->classes[i] = WALK_ARGUMENT_SSE;
         } else {
             a->classes[i] = WALK_ARGUMENT_INTEGER;

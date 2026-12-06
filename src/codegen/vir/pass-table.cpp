@@ -24,6 +24,7 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -530,17 +531,17 @@ static bool virbuild_pass_vir_run(codegen_context *e, const virbuild_pass *p)
     vir::PassContext ctx = {.budget = vir::VIR_PASS_BUDGET,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};
-    char err[160];
+    std::array<char, 160> err;
     bool changed =
-        vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err, sizeof err);
+        vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err.data(), sizeof err);
 
     if (vir::is_failed())
         virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
     if (err[0]) {
-        char nm[130];
+        std::array<char, 130> nm;
 
         fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n", p->name,
-                virbuild_function_name(e, nm, sizeof nm), err);
+                virbuild_function_name(e, nm.data(), sizeof nm), err.data());
         virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
     }
     if (ctx.changes && e->unit->vir_statistics)
@@ -579,7 +580,7 @@ struct virbuild_pass_count {
 };
 struct virbuild_pass_tu {
     codegen_unit *E;
-    virbuild_pass_count c[VIRBUILD_PASS_COUNT + 2];
+    std::array<virbuild_pass_count, VIRBUILD_PASS_COUNT + 2> c;
 };
 
 static pthread_mutex_t virbuild_pass_count_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -757,20 +758,20 @@ VPRIV void virbuild_pass_stats_print(codegen_unit *E)
             } else {
                 name = "@lower";
             }
-            char ch[24];
+            std::array<char, 24> ch;
 
             if (i < VIRBUILD_PASS_COUNT && (w->skip >> i & 1))
                 continue;
             if (i < VIRBUILD_PASS_COUNT &&
                 (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN))
-                snprintf(ch, sizeof ch, "-");
+                snprintf(ch.data(), sizeof ch, "-");
             else
-                snprintf(ch, sizeof ch, "%llu",
+                snprintf(ch.data(), sizeof ch, "%llu",
                          static_cast<unsigned long long>(c->changed));
             fprintf(
                 stderr,
                 "vcc vir-pass: pass=%s runs=%llu changed=%s instructions=%llu",
-                name, static_cast<unsigned long long>(c->runs), ch,
+                name, static_cast<unsigned long long>(c->runs), ch.data(),
                 static_cast<unsigned long long>(c->instructions));
             if (i < VIRBUILD_PASS_COUNT &&
                 virbuild_passes[i]

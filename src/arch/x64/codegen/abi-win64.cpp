@@ -15,15 +15,16 @@
  * The callee-saved set (rbx rbp rdi rsi r12-r15 xmm6-xmm15) is print.c's: its prologue saves those
  * the body writes.
  */
+#include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
 
-static const uint8_t x64w_gpr[4] = {RCX, RDX, R8, R9};
+static std::array<const uint8_t, 4> x64w_gpr = {RCX, RDX, R8, R9};
 
 VPRIV int x64w_argreg(int i)
 {
-    return x64w_gpr[i];
+    return x64w_gpr[static_cast<size_t>(i)];
 }
 
 /* the classes: n 1 one 8-byte word in a register (cls WALK_ARGUMENT_INTEGER or WALK_ARGUMENT_SSE); up: returned in xmm0

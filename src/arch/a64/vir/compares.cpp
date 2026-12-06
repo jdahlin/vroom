@@ -1,4 +1,5 @@
 /* arm64 lowering of VIR: compares, their conditions and the branches that read them (cmp, ccmp, cbz, tbz, folds into a branch). */
+#include <array>
 #include <bit>
 
 #include "common/literal.h"
@@ -101,7 +102,7 @@ VPRIV bool a64_vir_compare_chain_lower(a64_vir_context *L, uint32_t b,
 VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L,
                                          const vir::Insn *in, bool isor)
 {
-    static const uint8_t sat[16] = {
+    static std::array<const uint8_t, 16> sat = {
         4, 0, 2, 0, 8, 0, 1, 0,
         2, 0, 0, 8, 0, 4, 0, 0}; /* nzcv satisfying a condition */
     codegen_context *e = L->context;
@@ -152,7 +153,8 @@ VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L,
     }
     w = (imm && k < 0 ? 0x3a400000u : 0x7a400000u) |
         static_cast<unsigned>(x) << 31 | static_cast<unsigned>(selected) << 12 |
-        static_cast<unsigned>(rn & 31) << 5 | sat[selected_2];
+        static_cast<unsigned>(rn & 31) << 5 |
+        sat[static_cast<size_t>(selected_2)];
     if (imm)
         w |= 0x800u | static_cast<unsigned>(k < 0 ? -k : k) << 16;
     else

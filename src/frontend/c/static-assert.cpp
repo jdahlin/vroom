@@ -1,4 +1,5 @@
 /* vcc front end: _Static_assert and the notes of a failed one */
+#include <array>
 #include <ctype.h>
 
 #include "cc-internal.h"
@@ -13,7 +14,7 @@ static __attribute__((cold)) void
 static_assert_layout_note(cc::Context *c, cc::ast_qualified_type t)
 {
     const cc::tag *g = &c->tags[AST_TYPE(c, t)->aux];
-    char b[96];
+    std::array<char, 96> b;
     int npad = 0;
     uint64_t end = 0, sorted = 0;
     bool flex = false, bits = false;
@@ -45,10 +46,10 @@ static_assert_layout_note(cc::Context *c, cc::ast_qualified_type t)
             const cc::field *pf = &g->f[i - 1];
 
             npad++;
-            snprintf(b, sizeof b, "%llu bytes of padding after this",
+            snprintf(b.data(), sizeof b, "%llu bytes of padding after this",
                      static_cast<unsigned long long>(f->off / 8 - end));
-            pp::diag_record_label_add(c->p, d, pf->loc,
-                                      pp::token_end_find(c->p, pf->loc), b);
+            pp::diag_record_label_add(
+                c->p, d, pf->loc, pp::token_end_find(c->p, pf->loc), b.data());
         }
         if (f->bitfield) {
             uint64_t e = (f->off + f->width + 7) / 8;
@@ -60,11 +61,11 @@ static_assert_layout_note(cc::Context *c, cc::ast_qualified_type t)
     }
     if (!(g->flags & cc::AST_RECORD_FLAG_UNION) && g->size > end) {
         npad++;
-        snprintf(b, sizeof b, "%llu bytes of padding at the end",
+        snprintf(b.data(), sizeof b, "%llu bytes of padding at the end",
                  static_cast<unsigned long long>(g->size - end));
         pp::diag_record_label_add(
             c->p, d, g->f[g->nfield - 1].loc,
-            pp::token_end_find(c->p, g->f[g->nfield - 1].loc), b);
+            pp::token_end_find(c->p, g->f[g->nfield - 1].loc), b.data());
     }
     /* the members in decreasing alignment (no bit-fields, no flexible array) */
     if (npad && !bits && !flex && !(g->flags & cc::AST_RECORD_FLAG_UNION) &&
@@ -229,15 +230,15 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
             !(cc::static_assert_is_integer_literal(c, AST_NODE(e)->a) &&
               cc::static_assert_is_integer_literal(
                   c, AST_NODE(e)->b))) { /* clang: nothing to evaluate */
-            pp::diag_span rr[2] = {r, r};
+            std::array<pp::diag_span, 2> rr = {r, r};
             size_t ol;
             const char *op = pp::source_text(
                 c->p, AST_NODE(e)->loc,
                 pp::token_end_find(c->p, AST_NODE(e)->loc), &ol);
 
             if (op)
-                cc::report(c, "note", AST_NODE(e)->loc, rr, 2, nullptr, 0,
-                           "expression evaluates to '%lld %.*s %lld'",
+                cc::report(c, "note", AST_NODE(e)->loc, rr.data(), 2, nullptr,
+                           0, "expression evaluates to '%lld %.*s %lld'",
                            static_cast<long long>(a), static_cast<int>(ol), op,
                            static_cast<long long>(b));
         }
@@ -265,16 +266,16 @@ CC_PRIVATE void static_assert_parse(cc::Context *c)
         size_t k = 0;
 
         while (cc::token_kind_is_string(cc::tok(c)->kind)) {
-            char b[256];
+            std::array<char, 256> b;
             size_t l;
 
-            cc::token_spelling(cc::tok(c), b, sizeof(b));
-            l = strlen(b);
+            cc::token_spelling(cc::tok(c), b.data(), sizeof(b));
+            l = strlen(b.data());
             /* the literal's text without its quotes (escapes as written) */
             if (l >= 2 && b[l - 1] == '"') {
-                const char *q = strchr(b, '"') + 1;
+                const char *q = strchr(b.data(), '"') + 1;
 
-                l = static_cast<size_t>(b + l - 1 - q);
+                l = static_cast<size_t>(b.data() + l - 1 - q);
                 if (k + l < sizeof(msg))
                     memcpy(msg + k, q, l), k += l;
             }

@@ -1,4 +1,5 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
+#include <array>
 #include "common/literal.h"
 #include <ctype.h>
 
@@ -108,11 +109,11 @@ static bool vector_scalar_check(cc::Context *c, uint32_t s,
 /* ext_vector_type swizzles: v.x, v.xyz, v.s01, v.hi/.lo/.even/.odd (clang's OpenCL components) */
 static int swizzle_index(char ch, int set)
 {
-    static const char *const sets[2] = {"xyzw", "rgba"};
-    const char *q = strchr(sets[set], ch);
+    static std::array<const char *const, 2> sets = {"xyzw", "rgba"};
+    const char *q = strchr(sets[static_cast<size_t>(set)], ch);
 
     if (ch && q) {
-        return static_cast<int>(q - sets[set]);
+        return static_cast<int>(q - sets[static_cast<size_t>(set)]);
     } else {
         return -1;
     }
@@ -559,15 +560,16 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
         }
         if (!cc::expression_is_null_pointer_constant(
                 c, selected)) { /* (clang: not for a null pointer constant) */
-            pp::diag_span r[2] = {cc::node_range(c, ra), cc::node_range(c, rb)};
-            char an[256];
+            std::array<pp::diag_span, 2> r = {cc::node_range(c, ra),
+                                              cc::node_range(c, rb)};
+            std::array<char, 256> an;
 
-            snprintf(an, sizeof an, "%s", cc::tyname(c, at));
+            snprintf(an.data(), sizeof an, "%s", cc::tyname(c, at));
             cc::report_warning(c, "conditional-type-mismatch", true, nullptr,
-                               loc, r, 2, nullptr, 0,
+                               loc, r.data(), 2, nullptr, 0,
                                "pointer/integer type mismatch in conditional "
                                "expression ('%s' and '%s')",
-                               an, cc::tyname(c, bt));
+                               an.data(), cc::tyname(c, bt));
         }
         if (pa) {
             t = at;
@@ -636,12 +638,12 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
     int d;
 
     if (!cc::type_is_record(c, bt)) {
-        pp::diag_span r[2] = {
+        std::array<pp::diag_span, 2> r = {
             cc::node_range(c, base),
             {.b = loc, .e = pp::token_end_find(c->p, c->prevloc)}};
 
         cc::report(
-            c, "error", loc, r, 2, nullptr, 0,
+            c, "error", loc, r.data(), 2, nullptr, 0,
             "member reference base type '%s' is not a structure or union",
             cc::tyname(c, bt));
         return cc::node_error_new(c, loc);
@@ -1392,11 +1394,11 @@ CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
     cc::Context *c, uint32_t head, const cc::IdList *args, uint32_t loc)
 {
     uint32_t best = 0, nbest = 0;
-    int br[64];
+    std::array<int, 64> br;
 
     for (uint32_t s = head; s; s = c->syms[s].ovl) {
         const cc::ctype *f = AST_TYPE(c, c->syms[s].ty);
-        int r[64];
+        std::array<int, 64> r;
         bool ok = args->n <= 64 &&
                   (args->n == f->n ||
                    (args->n > f->n && (f->flags & cc::AST_TYPE_FLAG_VARIADIC)));
@@ -1414,14 +1416,14 @@ CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
             continue;
         if (!best) {
             best = s, nbest = 1;
-            memcpy(br, r, args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->n * sizeof(int));
             continue;
         }
         for (uint32_t i = 0; i < args->n; i++)
             better |= r[i]<br[i], worse |= r[i]> br[i];
         if (better && !worse) {
             best = s, nbest = 1;
-            memcpy(br, r, args->n * sizeof(int));
+            memcpy(br.data(), r.data(), args->n * sizeof(int));
         } else if (better == worse) {
             nbest++;
         }
@@ -1530,15 +1532,15 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                 at = AST_NODE(n)->ty, it = AST_NODE(ix)->ty;
             }
             if (!cc::type_is_pointer(c, at) || !cc::type_is_integer(c, it)) {
-                pp::diag_span r4[2] = {cc::node_range(c, n),
-                                       cc::node_range(c, ix)};
+                std::array<pp::diag_span, 2> r4 = {cc::node_range(c, n),
+                                                   cc::node_range(c, ix)};
 
                 if (!cc::type_is_pointer(c, at))
-                    cc::report(c, "error", loc, r4, 2, nullptr, 0,
+                    cc::report(c, "error", loc, r4.data(), 2, nullptr, 0,
                                "subscripted value is not an array, pointer, or "
                                "vector");
                 else
-                    cc::report(c, "error", loc, r4, 2, nullptr, 0,
+                    cc::report(c, "error", loc, r4.data(), 2, nullptr, 0,
                                "array subscript is not an integer");
                 n = cc::node_error_new(c, loc);
                 continue;
@@ -1640,8 +1642,8 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                 cc::next(c);
                 if (cc::type_is_record(c, AST_NODE(n)->ty)) {
                     /* clang: fix-it '.', then go on as if it were there */
-                    pp::diag_span r[2] = {cc::node_range(c, n),
-                                          {.b = loc, .e = loc + 2}};
+                    std::array<pp::diag_span, 2> r = {cc::node_range(c, n),
+                                                      {.b = loc, .e = loc + 2}};
                     pp::diag_fixit fx = {.b = loc,
                                          .e = loc + 2,
                                          .s = ".",
@@ -1649,7 +1651,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
 
                     c->dms = "->";
                     cc::report(
-                        c, "error", loc, r, 2, &fx, 1,
+                        c, "error", loc, r.data(), 2, &fx, 1,
                         "member reference type '%s' is not a pointer; did "
                         "you mean to use '.'?",
                         cc::tyname(c, AST_NODE(n)->ty));

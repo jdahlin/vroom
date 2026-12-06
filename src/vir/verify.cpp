@@ -35,7 +35,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
                         uint32_t ins, const char *fmt, ...)
 {
     va_list ap;
-    char t[300];
+    std::array<char, 300> t;
 
     if (v->error_count++ >= v->error_maximum)
         return;
@@ -47,9 +47,9 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
         common::buffer_format_append(v->output, " b%u", blk);
     common::buffer_format_append(v->output, ": %s: ", rule);
     va_start(ap, fmt);
-    vsnprintf(t, sizeof(t), fmt, ap);
+    vsnprintf(t.data(), sizeof(t), fmt, ap);
     va_end(ap);
-    common::buffer_string_append(v->output, t);
+    common::buffer_string_append(v->output, t.data());
     common::buffer_string_append(v->output, "\n");
 }
 
@@ -689,7 +689,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     if (op == vir::Op::Proj) {
         const vir::Insn *pr = &f->insns[in->a];
         uint32_t n = 0;
-        vir::Type pt[8];
+        std::array<vir::Type, 8> pt;
 
         if (pr->op == vir::Op::Landingpad) {
             /* the exception's address, then the selector (8.8) */
@@ -717,7 +717,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                  "proj: the producer's signature is bad");
                 return;
             }
-            n = vir::verify_group_types(f->extra[off + 1], pt, false);
+            n = vir::verify_group_types(f->extra[off + 1], pt.data(), false);
             if (in->b >= n) {
                 vir::verify_fail(v, "T6", b, i,
                                  "proj: index %u, the result has %u pieces",
@@ -872,16 +872,16 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VIR_GROUP_SRET)
         want[expect++] = vir::Type::Ptr;
     for (uint32_t g = 0; g < ng; g++) {
-        vir::Type pt[8];
-        uint32_t m =
-            vir::verify_group_types(f->extra[off + 3 + 2 * g], pt, false);
+        std::array<vir::Type, 8> pt;
+        uint32_t m = vir::verify_group_types(f->extra[off + 3 + 2 * g],
+                                             pt.data(), false);
 
         if (expect + m > sizeof(want)) {
             vir::verify_fail(v, "A1", b, i,
                              "call: too many argument words for the checker");
             return;
         }
-        for (auto entry : common::vspan(pt, m))
+        for (auto entry : common::vspan(pt.data(), m))
             want[expect++] = entry;
     }
     if (n != expect) {
@@ -910,13 +910,13 @@ static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 {
     vir::Function *f = v->function;
     uint32_t n = f->extra[in->c], m;
-    vir::Type pt[8];
+    std::array<vir::Type, 8> pt;
 
     if (vir::verify_signature_check(f, f->signature)) {
         vir::verify_fail(v, "A2", b, i, "ret: the function's signature is bad");
         return;
     }
-    m = vir::verify_group_types(f->extra[f->signature + 1], pt, false);
+    m = vir::verify_group_types(f->extra[f->signature + 1], pt.data(), false);
     if (n != m) {
         vir::verify_fail(
             v, "A2", b, i,

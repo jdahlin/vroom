@@ -31,7 +31,7 @@ struct virbuild_unroll_loop {
     uint32_t entry_index, latch_index;      /* in the header's predecessors */
     uint32_t block[VIRBUILD_UNROLL_BLOCKS]; /* the header, then the chain */
     uint32_t block_count;
-    uint32_t parameter[VIRBUILD_UNROLL_PARAMETERS];
+    std::array<uint32_t, VIRBUILD_UNROLL_PARAMETERS> parameter;
     uint32_t parameter_count;
     uint32_t counter; /* an index into parameter */
     int64_t first, step;
@@ -218,8 +218,8 @@ uint32_t virbuild_unroll_region(virbuild_context *V,
 bool virbuild_unroll_exit_uses(virbuild_context *V, virbuild_unroll_loop *L)
 {
     /* the blocks only the header's exit reaches */
-    uint32_t after[VIRBUILD_UNROLL_BLOCKS];
-    uint32_t after_count = virbuild_unroll_region(V, L, L->exit, after);
+    std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> after;
+    uint32_t after_count = virbuild_unroll_region(V, L, L->exit, after.data());
 
     if (V->blocks[L->exit].predecessor_count != 1)
         after_count = 0; /* (the exit is reached otherwise too) */
@@ -447,11 +447,12 @@ static void virbuild_unroll_copy(codegen_context *e, virbuild_unroll_loop *L,
             continue;
         vir::Insn in = V->insns[q].insn;
         const vir::OpcodeInfo *info = &vir::opcode_info(in.op);
-        uint32_t *operand[3] = {&in.a, &in.b, &in.c};
+        std::array<uint32_t *, 3> operand = {&in.a, &in.b, &in.c};
 
         for (int k = 0; k < 3; k++)
             if (virbuild_operand_kind_is_value(info->operand_kinds[k]))
-                *operand[k] = virbuild_unroll_value(V, L, *operand[k]);
+                *operand[static_cast<size_t>(k)] = virbuild_unroll_value(
+                    V, L, *operand[static_cast<size_t>(k)]);
         uint32_t copy = virbuild_block_insn_append(e, into, in.op, in.type,
                                                    in.flags, in.a, in.b, in.c);
 
@@ -525,7 +526,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
     uint32_t into = L->entry;
     uint32_t parameter_space[VIRBUILD_UNROLL_BLOCKS]
                             [VIRBUILD_UNROLL_EXIT_VALUES];
-    uint32_t *parameter[VIRBUILD_UNROLL_BLOCKS];
+    std::array<uint32_t *, VIRBUILD_UNROLL_BLOCKS> parameter;
 
     /* an early exit's block: a predecessor per copy, a parameter per loop value it reads */
     for (uint32_t i = 0; i < L->block_count; i++) {
@@ -538,8 +539,9 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
             uint32_t v = L->exit_value[i][j];
             uint32_t p = virbuild_parameter_new(e, x, 0, V->insns[v].insn.type);
 
-            uint32_t operands[VIRBUILD_UNROLL_TRIPS + 1] = {};
-            V->insns[p].insn.b = virbuild_extra_append(e, operands, L->trips);
+            std::array<uint32_t, VIRBUILD_UNROLL_TRIPS + 1> operands = {};
+            V->insns[p].insn.b =
+                virbuild_extra_append(e, operands.data(), L->trips);
             parameter[i][j] = p;
         }
         /* its region's reads of them (not the new parameters') */
@@ -587,8 +589,8 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
         for (uint32_t i = 0; i < blocks; i++) {
             virbuild_unroll_copy(e, L, L->block[i], into);
             if (L->side_exit[i] && trip < L->trips)
-                into =
-                    virbuild_unroll_side_exit(e, L, i, into, trip, parameter);
+                into = virbuild_unroll_side_exit(e, L, i, into, trip,
+                                                 parameter.data());
         }
         if (trip == L->trips)
             break;

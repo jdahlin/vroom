@@ -1,6 +1,7 @@
 /* debug-names.cpp: -g: how a debugger is told a class and an entity's scope: the class's name
    with its template arguments spelled, and the namespaces around it (lower-internal.h;
    doc/PLAN-debuginfo.md D4b) */
+#include <array>
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -80,7 +81,7 @@ void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
 void c_lowering::debug_value_name(qualified_type t, uint64_t value,
                                   common::Buffer *out) const
 {
-    char text[24];
+    std::array<char, 24> text;
     const struct type &r = record(t);
     if (r.kind == type::Kind::fundamental &&
         r.fundamental == fundamental_type::bool_) {
@@ -90,8 +91,8 @@ void c_lowering::debug_value_name(qualified_type t, uint64_t value,
         common::buffer_string_append(out, word);
         return;
     }
-    snprintf(text, sizeof text, "%lld", static_cast<long long>(value));
-    common::buffer_string_append(out, text);
+    snprintf(text.data(), sizeof text, "%lld", static_cast<long long>(value));
+    common::buffer_string_append(out, text.data());
 }
 
 /* a template argument's type; "?" for the kinds not spelled yet */

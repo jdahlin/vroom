@@ -16,6 +16,7 @@
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
  * nothing a user needs and are not in vccd's capability table.
  */
+#include <array>
 #include "common/literal.h"
 #include "driver-internal.h"
 
@@ -133,12 +134,15 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
 /* what the job's level and options turn on */
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
-    bool on[cc::CC_OPTIMIZATION_COUNT];
+    std::array<bool, cc::CC_OPTIMIZATION_COUNT> on;
     for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++) {
         if (job->optimization[i]) {
-            on[i] = job->optimization[i] > 0;
+            on[static_cast<size_t>(i)] =
+                job->optimization[static_cast<size_t>(i)] > 0;
         } else {
-            on[i] = job->optimization_level >= driver::optimizations[i].level;
+            on[static_cast<size_t>(i)] =
+                job->optimization_level >=
+                driver::optimizations[static_cast<size_t>(i)].level;
         }
     }
     cc::Optimizations result = {

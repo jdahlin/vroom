@@ -8,6 +8,7 @@
  * types) is an equal index.  cv-qualification is not in the record
  * (qualified_type).
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
@@ -28,20 +29,21 @@ uint32_t types::hash(const type &t,
                      checked_span<const qualified_type> parameters) const
 {
     /* the record's members as words: its padding is not part of the type */
-    uint32_t key[10] = {static_cast<uint32_t>(t.kind),
-                        static_cast<uint32_t>(t.fundamental),
-                        static_cast<uint32_t>(t.non_throwing) << 2 |
-                            static_cast<uint32_t>(t.variadic) << 1 |
-                            static_cast<uint32_t>(t.bound_known),
-                        t.operand.bits,
-                        t.entity.index(),
-                        static_cast<uint32_t>(t.bound),
-                        static_cast<uint32_t>(t.bound >> 32),
-                        t.parameter_count,
-                        static_cast<uint32_t>(t.function_cv.raw()) << 8 |
-                            static_cast<uint32_t>(t.function_ref),
-                        t.variable_bound};
-    uint32_t h = common::hash_string(object_bytes(key), sizeof key);
+    std::array<uint32_t, 10> key = {static_cast<uint32_t>(t.kind),
+                                    static_cast<uint32_t>(t.fundamental),
+                                    static_cast<uint32_t>(t.non_throwing) << 2 |
+                                        static_cast<uint32_t>(t.variadic) << 1 |
+                                        static_cast<uint32_t>(t.bound_known),
+                                    t.operand.bits,
+                                    t.entity.index(),
+                                    static_cast<uint32_t>(t.bound),
+                                    static_cast<uint32_t>(t.bound >> 32),
+                                    t.parameter_count,
+                                    static_cast<uint32_t>(t.function_cv.raw())
+                                            << 8 |
+                                        static_cast<uint32_t>(t.function_ref),
+                                    t.variable_bound};
+    uint32_t h = common::hash_string(object_bytes(key.data()), sizeof key);
     if (t.parameter_count)
         h ^= common::hash_string(object_bytes(parameters.data()),
                                  t.parameter_count * sizeof parameters[0]);

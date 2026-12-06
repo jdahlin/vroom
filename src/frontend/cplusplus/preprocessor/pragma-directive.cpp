@@ -111,9 +111,9 @@ void preprocessor::layout_pragma_directive(const preprocessing_token *t,
     /* the packing a number token sets */
     auto packing = [&](const preprocessing_token &n) -> uint8_t {
         for (unsigned value = 1; value <= 16; value *= 2) {
-            char spelled[4];
-            snprintf(spelled, sizeof spelled, "%u", value);
-            if (punctuator_is(files, n, spelled))
+            std::array<char, 4> spelled;
+            snprintf(spelled.data(), sizeof spelled, "%u", value);
+            if (punctuator_is(files, n, spelled.data()))
                 return static_cast<uint8_t>(value);
         }
         return 255;

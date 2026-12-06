@@ -1,4 +1,5 @@
 /* Macro backtraces: a location inside an expansion, its notes and the fix-it mapped out of a macro. */
+#include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
 #include "common/buffer.h"
@@ -582,9 +583,9 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
                                const pp::diag_record_span *os, int nos,
                                bool rng)
 {
-    pp::ExpansionFrame fr[64];
-    int budget = 4096, n = pp::expansion_chain_build(p, m, ms, mlen, before, fr,
-                                                     0, 64, &budget);
+    std::array<pp::ExpansionFrame, 64> fr;
+    int budget = 4096, n = pp::expansion_chain_build(p, m, ms, mlen, before,
+                                                     fr.data(), 0, 64, &budget);
     int lim = p->options->macro_bt_limit ? p->options->macro_bt_limit : 6,
         head = n, tail = 0;
 
@@ -609,11 +610,15 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
             i = n - tail;
         }
         k = pp::diag_record_begin(
-            p, pp::DIAG_LEVEL_NOTE, fr[i].loc, "expanded from macro '%.*s'",
-            static_cast<int>(common::intern_ents[fr[i].m->name].len),
-            common::intern_ents[fr[i].m->name].s);
+            p, pp::DIAG_LEVEL_NOTE, fr[static_cast<size_t>(i)].loc,
+            "expanded from macro '%.*s'",
+            static_cast<int>(
+                common::intern_ents[fr[static_cast<size_t>(i)].m->name].len),
+            common::intern_ents[fr[static_cast<size_t>(i)].m->name].s);
         if (rng) /* (clang: the diagnostic's own ranges mapped into the macro) */
-            pp::diag_record_label_add(p, k, fr[i].loc, fr[i].loc + fr[i].len,
+            pp::diag_record_label_add(p, k, fr[static_cast<size_t>(i)].loc,
+                                      fr[static_cast<size_t>(i)].loc +
+                                          fr[static_cast<size_t>(i)].len,
                                       nullptr);
         k->id = "note_macro_expansion_here";
         pp::diag_record_note_insert(top, after, k), after = k;
@@ -621,7 +626,7 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
             pp::expansion_argument_spans(p, k, &fr[0], before, os, nos);
         if (i == n - 1)
             pp::expansion_help_build(
-                p, k, fr, n,
+                p, k, fr.data(), n,
                 before); /* (vcc's text and JSON; clang's text has no help) */
     }
 }
@@ -675,7 +680,7 @@ VPRIV void expansion_notes_adjust(pp::Context *p, pp::diag_record *top,
     uint32_t b, ee;
     bool any = false;
 
-    pp::diag_record_span os[8];
+    std::array<pp::diag_record_span, 8> os;
     int nos = 0;
     bool had = d->nspan > 0; /* (ranges of its own, before the invocation's) */
 
@@ -687,7 +692,7 @@ VPRIV void expansion_notes_adjust(pp::Context *p, pp::diag_record *top,
         d->nspan = 8;
     for (uint32_t i = 0; i < d->nspan; i++)
         if (d->span[i].b > b && d->span[i].b < ee) /* (in an argument) */
-            os[nos++] = d->span[i];
+            os[static_cast<size_t>(nos++)] = d->span[i];
     for (uint32_t i = 0; i < d->nspan; i++) {
         if (d->span[i].b >= b && d->span[i].b <= ee)
             d->span[i].b = b, d->span[i].e = ee;
@@ -696,7 +701,8 @@ VPRIV void expansion_notes_adjust(pp::Context *p, pp::diag_record *top,
     if (!any && (isalnum(static_cast<unsigned char>(d->ms[0])) ||
                  d->ms[0] == '_')) /* (clang: a name has a range, '{' not) */
         pp::diag_record_label_add(p, d, b, ee, nullptr);
-    pp::expansion_note_add(p, top, d, xm, b, d->ms, d->mlen, os, nos, had);
+    pp::expansion_note_add(p, top, d, xm, b, d->ms, d->mlen, os.data(), nos,
+                           had);
 }
 
 } // namespace pp

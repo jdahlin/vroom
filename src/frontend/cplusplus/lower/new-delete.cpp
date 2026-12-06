@@ -1,4 +1,5 @@
 /* new-delete.cpp: new and delete: allocation, initialization, array cookies, deallocation (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -149,7 +150,7 @@ uint32_t c_lowering::zero_elements(qualified_type element, uint32_t first,
                     "in it",
                     at);
     cc::ast_qualified_type v = pointer_to(void_type);
-    cc::ast_qualified_type parameters[3] = {
+    std::array<cc::ast_qualified_type, 3> parameters = {
         v, cc::ast_builder_type_basic(cc::AST_TYPE_INT), size};
     uint32_t bytes =
         make(cc::AST_NODE_BINARY, size, c_variable(c, count, size),
@@ -157,11 +158,11 @@ uint32_t c_lowering::zero_elements(qualified_type element, uint32_t first,
                  c, size, static_cast<int64_t>(analysis.size_of_type(element))),
              0, lex::LEX_TOKEN_STAR, 0);
     cc::ast_qualified_type pointer = pointer_to(type(element, at));
-    uint32_t arguments[3] = {
+    std::array<uint32_t, 3> arguments = {
         cast(c_variable(c, first, pointer), v, cc::AST_CAST_POINTER_TO_POINTER),
         cc::ast_builder_integer(c, parameters[1], 0), bytes};
-    uint32_t call =
-        runtime_call(memset_function, "memset", v, parameters, arguments, 3);
+    uint32_t call = runtime_call(memset_function, "memset", v,
+                                 parameters.data(), arguments.data(), 3);
     if (!call)
         return 0;
     return cast(call, void_type, cc::AST_CAST_VOID);
@@ -373,7 +374,7 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
     uint32_t symbol = held_value(n.a, t, items);
     if (!symbol)
         return 0;
-    uint32_t body[2];
+    std::array<uint32_t, 2> body;
     uint32_t count = 0;
     uint32_t destroyed = 0, deallocated = 0;
     auto variable = [&] { return c_variable(c, symbol, t); };
@@ -389,7 +390,7 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
         uint32_t call = make(cc::AST_NODE_CALL, void_type, callee,
                              cc::ast_builder_list(c, &argument, 1), 1, 0, 0);
         body[0] = c_statement(c, call);
-        items.append(if_statement(truth(variable()), block(body, 1), 0));
+        items.append(if_statement(truth(variable()), block(body.data(), 1), 0));
         return statement_expression(void_type, block(items));
     }
     /* [expr.delete]/7: freed when the destructor throws too */
@@ -414,7 +415,7 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
     } else if (destroyed)
         body[count++] = c_statement(c, destroyed);
     body[count++] = c_statement(c, deallocated);
-    items.append(if_statement(truth(variable()), block(body, count), 0));
+    items.append(if_statement(truth(variable()), block(body.data(), count), 0));
     return statement_expression(void_type, block(items));
 }
 

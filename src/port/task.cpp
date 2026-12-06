@@ -17,6 +17,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* sched_getaffinity, CPU_COUNT */
 #endif
+#include <array>
 #include "common/literal.h"
 #include <pthread.h>
 #include <sched.h>
@@ -75,7 +76,7 @@ static pthread_cond_t idle_jobs =
     PTHREAD_COND_INITIALIZER; /* no job queued or running */
 static port::TaskLoop *open_loops;
 static port::TaskThread *idle_top;
-static port::TaskThread *threads[VTASK_MAX_THREADS];
+static std::array<port::TaskThread *, VTASK_MAX_THREADS> threads;
 static int nthreads, budget, running, blocked, nidle, jobs_running;
 static unsigned long nwakes, njobs;
 static port::TaskJob *jobq;
@@ -99,26 +100,27 @@ static int cgroup_quota()
     long long q = -1, p = 0;
 
     if ((f = fopen("/sys/fs/cgroup/cpu.max", "r"))) {
-        char word[32];
+        std::array<char, 32> word;
 
-        if (fscanf(f, "%31s %lld", word, &p) == 2 && strcmp(word, "max"))
-            q = atoll(word);
+        if (fscanf(f, "%31s %lld", word.data(), &p) == 2 &&
+            strcmp(word.data(), "max"))
+            q = atoll(word.data());
         fclose(f);
     } else {
         static const char *const dirs[] = {"/sys/fs/cgroup/cpu",
                                            "/sys/fs/cgroup/cpu,cpuacct"};
 
         for (size_t d = 0; d < sizeof dirs / sizeof *dirs && q < 0; d++) {
-            char path[96];
+            std::array<char, 96> path;
 
-            snprintf(path, sizeof path, "%s/cpu.cfs_quota_us", dirs[d]);
-            if (!(f = fopen(path, "r")))
+            snprintf(path.data(), sizeof path, "%s/cpu.cfs_quota_us", dirs[d]);
+            if (!(f = fopen(path.data(), "r")))
                 continue;
             if (fscanf(f, "%lld", &q) != 1)
                 q = -1;
             fclose(f);
-            snprintf(path, sizeof path, "%s/cpu.cfs_period_us", dirs[d]);
-            if ((f = fopen(path, "r"))) {
+            snprintf(path.data(), sizeof path, "%s/cpu.cfs_period_us", dirs[d]);
+            if ((f = fopen(path.data(), "r"))) {
                 if (fscanf(f, "%lld", &p) != 1)
                     p = 0;
                 fclose(f);
@@ -287,7 +289,7 @@ static port::TaskThread *thread_create_locked()
         return nullptr;
     }
     pthread_attr_destroy(&at);
-    threads[nthreads++] = t;
+    threads[static_cast<size_t>(nthreads++)] = t;
     return t;
 }
 

@@ -200,12 +200,12 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
     if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AST_NODE_FLOAT_NUMBER) {
         /* a long double constant: its x87 bytes in a slot */
         u128 q;
-        uint8_t bytes[10];
-        uint64_t image[2] = {0, 0};
+        std::array<uint8_t, 10> bytes;
+        std::array<uint64_t, 2> image = {0, 0};
 
         memcpy(&q, &c->fpool[N(en)->a + 1], sizeof q);
-        common::softfloat_to_x87(q, bytes);
-        memcpy(image, bytes, sizeof bytes);
+        common::softfloat_to_x87(q, bytes.data());
+        memcpy(image.data(), bytes.data(), sizeof bytes);
         l = {.kind = CODEGEN_LVALUE_FRAME,
              .align = 16,
              .offset = virbuild_walk_slot_permanent(e, 16, 16)};
@@ -216,8 +216,9 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
             half.offset += 8 * k;
             virbuild_register_write(
                 e, r,
-                virbuild_constant_integer(e, vir::Type::I64,
-                                          static_cast<int64_t>(image[k])));
+                virbuild_constant_integer(
+                    e, vir::Type::I64,
+                    static_cast<int64_t>(image[static_cast<size_t>(k)])));
             virbuild_store(e, r, &half, 8);
             virbuild_tfree(e, r);
         }

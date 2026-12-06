@@ -1,4 +1,5 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
+#include <array>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
@@ -278,14 +279,16 @@ static void a64_jump_tables_expand(codegen_context *e, uint32_t fid)
             uint32_t target = e->jump_table_labels[j->first_entry + n];
 
             if (raw) {
-                char b[64];
-                int len = snprintf(b, sizeof b, "\t.word\t.LBB%x_%x-.LBB%x_%x",
-                                   fid, target, fid, j->table_label);
+                std::array<char, 64> b;
+                int len =
+                    snprintf(b.data(), sizeof b, "\t.word\t.LBB%x_%x-.LBB%x_%x",
+                             fid, target, fid, j->table_label);
 
                 o[6 + n] = VCC_LITERAL(a64_record, .opcode = A64_OP_RAW,
                                        .offset = (int32_t)e->raw.n,
                                        .reference = (uint32_t)len);
-                common::vtext_append(&e->raw, b, static_cast<size_t>(len));
+                common::vtext_append(&e->raw, b.data(),
+                                     static_cast<size_t>(len));
             } else {
                 o[6 + n] = VCC_LITERAL(a64_record, .opcode = A64_OP_JTE,
                                        .offset = (int32_t)target,

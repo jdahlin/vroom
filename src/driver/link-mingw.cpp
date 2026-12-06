@@ -130,18 +130,18 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         snprintf(path, cap, "%s", v);
         return true;
     }
-    char self[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+    std::array<char, PATH_MAX> self;
+    ssize_t n = readlink("/proc/self/exe", self.data(), sizeof self - 1);
 
     if (n <= 0)
         return false;
-    self[n] = 0;
-    char *slash = strrchr(self, '/');
+    self[static_cast<size_t>(n)] = 0;
+    char *slash = strrchr(self.data(), '/');
 
     if (!slash)
         return false;
     *slash = 0;
-    snprintf(path, cap, "%s/vccrt/libvccrt.a", self);
+    snprintf(path, cap, "%s/vccrt/libvccrt.a", self.data());
     return access(path, R_OK) == 0;
 }
 
@@ -205,10 +205,10 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                 "(the MinGW-w64 headers, CRT and import libraries)\n");
         return 1;
     }
-    char rt[PATH_MAX];
+    std::array<char, PATH_MAX> rt;
 
     if (!nostdlib && !nodefaultlibs &&
-        !driver::mingw_runtime_find(env, rt, sizeof rt)) {
+        !driver::mingw_runtime_find(env, rt.data(), sizeof rt)) {
         dprintf(errfd,
                 "vcc: error: libvccrt.a not found (bench/vccbuild.py vccrt, "
                 "or VCC_VCCRT=PATH)\n");
@@ -375,7 +375,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             if (threads)
                 lav[nl++] = "-lmingwthrd";
             lav[nl++] = "-lmingw32";
-            lav[nl++] = rt;
+            lav[nl++] = rt.data();
             lav[nl++] = "-lmoldname";
             lav[nl++] = "-lmingwex";
             lav[nl++] = "-lmsvcrt";
@@ -404,9 +404,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     if (!status)
         status = link(nl, lav, ctx);
     for (auto &entry : common::vspan(tmp, ntmp)) {
-        char path[PATH_MAX + 64];
+        std::array<char, PATH_MAX + 64> path;
 
-        unlink(driver::path_resolve(env->cwd, entry, path, sizeof path));
+        unlink(driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
     }
 done:
     for (auto entry : common::vspan(wl, nwl))

@@ -12,6 +12,7 @@
  *   lextest core LIST             single thread, files pre-mapped and
  *                                 touched: pure lexing speed of one core
  */
+#include <array>
 #include "common/cmdlib.h"
 #include <pthread.h>
 #ifdef __APPLE__
@@ -62,10 +63,11 @@ static void lextest_stringify(const char *s, size_t n)
 
 static int lextest_dump(const char *arg)
 {
-    char path[4096] = {0}; /* padded: lex_file_get reads path[len + 7] */
+    std::array<char, 4096> path = {
+        0}; /* padded: lex_file_get reads path[len + 7] */
     const lex::File *f;
     if (strlen(arg) < sizeof(path) - 8) {
-        f = lex::file_get(strcpy(path, arg), strlen(arg));
+        f = lex::file_get(strcpy(path.data(), arg), strlen(arg));
     } else {
         f = nullptr;
     }
@@ -73,7 +75,7 @@ static int lextest_dump(const char *arg)
     char *buf;
 
     if (!f) {
-        fprintf(stderr, "lextest: cannot read %s\n", path);
+        fprintf(stderr, "lextest: cannot read %s\n", path.data());
         return 1;
     }
     buf = static_cast<char *>(malloc(f->size + 1));
@@ -107,20 +109,20 @@ static size_t lextest_repetitions =
     1;                       /* bench -r: uncached, every file reps times */
 static int lextest_prefetch; /* bench -p: lex_file_prefetch() all files first */
 static std::atomic<uint64_t> lextest_total_bytes, lextest_total_tokens;
-static double lextest_cpu_time[256];
+static std::array<double, 256> lextest_cpu_time;
 
 static void lextest_list_read(const char *list)
 {
     FILE *fp = fopen(list, "r");
-    char line[4096];
+    std::array<char, 4096> line;
     size_t cap = 0;
 
     if (!fp) {
         perror(list);
         exit(1);
     }
-    while (fgets(line, sizeof(line), fp)) {
-        size_t n = strcspn(line, "\n");
+    while (fgets(line.data(), sizeof(line), fp)) {
+        size_t n = strcspn(line.data(), "\n");
 
         if (!n)
             continue;
@@ -139,7 +141,7 @@ static void lextest_list_read(const char *list)
         lextest_path_lengths[lextest_path_count] = n;
         lextest_paths[lextest_path_count] = static_cast<char *>(
             calloc(1, n + 8)); /* lex_file_get hashes by words: path[n + 7] */
-        memcpy(lextest_paths[lextest_path_count++], line, n);
+        memcpy(lextest_paths[lextest_path_count++], line.data(), n);
     }
     fclose(fp);
 }
@@ -172,7 +174,8 @@ static void *lextest_worker(void *arg)
             t += f->ntok;
         }
     }
-    lextest_cpu_time[id] = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - c0;
+    lextest_cpu_time[static_cast<size_t>(id)] =
+        lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - c0;
     std::atomic_fetch_add(&lextest_total_bytes, b);
     std::atomic_fetch_add(&lextest_total_tokens, t);
     return nullptr;
@@ -180,7 +183,7 @@ static void *lextest_worker(void *arg)
 
 static int lextest_bench(int nthr, const char *list)
 {
-    pthread_t th[256];
+    std::array<pthread_t, 256> th;
     double t0, wall, cpu = 0;
 
     lextest_list_read(list);
@@ -189,13 +192,13 @@ static int lextest_bench(int nthr, const char *list)
         for (size_t i = 0; i < lextest_path_count; i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
-        pthread_create(&th[i], nullptr, lextest_worker,
+        pthread_create(&th[static_cast<size_t>(i)], nullptr, lextest_worker,
                        reinterpret_cast<void *>(static_cast<intptr_t>(i)));
-    for (auto entry : common::vspan(th, nthr))
+    for (auto entry : common::vspan(th.data(), nthr))
         pthread_join(entry, nullptr);
     wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
     for (int i = 0; i < nthr; i++)
-        cpu += lextest_cpu_time[i];
+        cpu += lextest_cpu_time[static_cast<size_t>(i)];
     printf("%zu files, %.1f MB, %.2f M tokens, %u identifiers\n",
            lextest_path_count, lextest_total_bytes / 1e6,
            lextest_total_tokens / 1e6, common::intern_count());

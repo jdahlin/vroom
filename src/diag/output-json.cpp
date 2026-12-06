@@ -45,9 +45,9 @@ VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n)
         auto c = static_cast<unsigned char>(s[i]);
 
         if (c == '"' || c == '\\') {
-            char e[2] = {'\\', static_cast<char>(c)};
+            std::array<char, 2> e = {'\\', static_cast<char>(c)};
 
-            common::buffer_append(b, e, 2);
+            common::buffer_append(b, e.data(), 2);
         } else if (c == '\n')
             common::buffer_string_append(b, "\\n");
         else if (c == '\t')

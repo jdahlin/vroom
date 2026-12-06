@@ -8,6 +8,7 @@
  * `native`, which here is an Apple core) has LSE.  The result becomes a predefined macro and the code
  * generator's atomics choice, so a wrong answer changes generated code, not just a macro.
  */
+#include <array>
 #include "driver-internal.h"
 
 namespace driver
@@ -35,17 +36,18 @@ VPRIV int target_lse_detect(const char *v, bool cpu)
         if (n >= 7 && !strncmp(v, "armv8-r", 7))
             lse = 0;
     } else {
-        static const char *const old[] = {
-            "generic",    "cortex-a35",  "cortex-a53",  "cortex-a57",
-            "cortex-a72", "cortex-a73",  "thunderx",    "thunderxt88",
-            "xgene1",     "exynos-m3",   "cyclone",     "apple-a7",
-            "apple-a8",   "apple-a9",    "apple-a10",   "falkor",
-            "kryo",       "thunderxt81", "thunderxt83", "cortex-r82",
-            nullptr};
+        static const auto old = std::to_array<const char *const>(
+            {"generic",    "cortex-a35",  "cortex-a53",  "cortex-a57",
+             "cortex-a72", "cortex-a73",  "thunderx",    "thunderxt88",
+             "xgene1",     "exynos-m3",   "cyclone",     "apple-a7",
+             "apple-a8",   "apple-a9",    "apple-a10",   "falkor",
+             "kryo",       "thunderxt81", "thunderxt83", "cortex-r82",
+             nullptr});
 
         lse = 1; /* native here is an Apple core */
-        for (int i = 0; old[i]; i++)
-            if (strlen(old[i]) == n && !strncmp(v, old[i], n))
+        for (int i = 0; old[static_cast<size_t>(i)]; i++)
+            if (strlen(old[static_cast<size_t>(i)]) == n &&
+                !strncmp(v, old[static_cast<size_t>(i)], n))
                 lse = 0;
     }
     for (const char *p = plus; p; p = strchr(p + 1, '+')) {

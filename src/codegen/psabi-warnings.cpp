@@ -14,6 +14,7 @@
  * C++'s lowered AST has no source locations: the lowering notes them
  * (ast-builder.h), a site without one is silent, and the report is C++'s.
  */
+#include <array>
 #include "codegen-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -59,15 +60,15 @@ static void codegen_psabi_report_built(codegen_psabi *P, uint32_t loc,
 {
     cc::Context *c = P->c;
     const cc::ctype *vector = T(c, t);
-    char text[238];
+    std::array<char, 238> text;
 
-    snprintf(text, sizeof text,
+    snprintf(text.data(), sizeof text,
              "AVX vector %s of type '%s' (vector of %u '%s' values) without "
              "'%s' enabled changes the ABI",
              what, cc::type_diagnostic_name(c, t),
              static_cast<unsigned>(vector->n),
              cc::type_diagnostic_name(c, vector->base), feature);
-    if (c->psabi_report(c->psabi_context, loc, text))
+    if (c->psabi_report(c->psabi_context, loc, text.data()))
         P->errors++;
 }
 

@@ -1,4 +1,5 @@
 /* vcc front end: struct, union and enum bodies */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -381,10 +382,10 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
                                 "enumeration types with a fixed underlying "
                                 "type are a C23 extension");
         else {
-            static const char *const compat_groups[] = {
-                "pre-c23-compat-pedantic", nullptr};
-            cc::report_warning(c, "pre-c23-compat", false, compat_groups, loc,
-                               nullptr, 0, nullptr, 0,
+            static const auto compat_groups = std::to_array<const char *const>(
+                {"pre-c23-compat-pedantic", nullptr});
+            cc::report_warning(c, "pre-c23-compat", false, compat_groups.data(),
+                               loc, nullptr, 0, nullptr, 0,
                                "enumeration types with a fixed underlying type "
                                "are incompatible with C standards before C23");
         }
@@ -452,12 +453,12 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
                                      "underlying type '%s'",
                                      cc::tyname(c, fixed));
                 else {
-                    char b[48];
-                    cc::format_i128(b, sizeof b, v);
+                    std::array<char, 48> b;
+                    cc::format_i128(b.data(), sizeof b, v);
                     cc::report_error(c, loc2,
                                      "enumerator value %s is not representable "
                                      "in underlying type '%s'",
-                                     b, cc::tyname(c, fixed));
+                                     b.data(), cc::tyname(c, fixed));
                 }
             }
         }
@@ -486,15 +487,15 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
         }
         if (!fixed && (v < INT32_MIN || v > INT32_MAX) && c->o->std != 23)
             [[unlikely]] {
-            char b[48];
+            std::array<char, 48> b;
 
-            cc::format_i128(b, sizeof b, v);
+            cc::format_i128(b.data(), sizeof b, v);
             CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,
                                 loc2,
                                 "enumerator value which exceeds the range of "
                                 "'int' is a C23 extension "
                                 "(%s is too %s)",
-                                b, v < 0 ? "small" : "large");
+                                b.data(), v < 0 ? "small" : "large");
         }
         s = cc::symbol_new(c, cc::AST_SYMBOL_ENUMERATOR, name,
                            fixed ? AST_QUALIFIED_TYPE(c->tags[ti].ty, 0)

@@ -18,6 +18,7 @@
  * two properties.  An extended character written in UTF-8 is, by
  * [lex.phases]/1.1, the universal-character-name that designates it.
  */
+#include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
@@ -161,28 +162,28 @@ bool lexer::accept_extended_identifier_character(uint32_t code_point,
                                                  bool first, source_location at,
                                                  bool written_in_utf8)
 {
-    char hex[12];
+    std::array<char, 12> hex;
     if (identifier_character_allowed(*this, code_point, first)) {
         if (code_point >= 0x80 && !in_xid_ranges(code_point, first)) {
-            size_t n = format_code_point(code_point, hex);
+            size_t n = format_code_point(code_point, hex.data());
             diagnostics.issue(diagnostic_id::ext_mathematical_notation, at)
-                .text(hex, n);
+                .text(hex.data(), n);
         }
         if (written_in_utf8)
             for (const homoglyph &h : homoglyphs)
                 if (h.code_point == code_point) {
-                    size_t n = format_code_point(code_point, hex);
+                    size_t n = format_code_point(code_point, hex.data());
                     if (h.looks_like)
                         diagnostics
                             .issue(diagnostic_id::warn_utf8_symbol_homoglyph,
                                    at)
-                            .text(hex, n)
+                            .text(hex.data(), n)
                             .text(&h.looks_like, 1);
                     else
                         diagnostics
                             .issue(diagnostic_id::warn_utf8_symbol_zero_width,
                                    at)
-                            .text(hex, n);
+                            .text(hex.data(), n);
                 }
         return true;
     }

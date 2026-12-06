@@ -1,4 +1,5 @@
 /* values.cpp: values: reads, constants, string literals, conversions (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
 
@@ -111,7 +112,7 @@ uint32_t c_lowering::object(uint32_t n)
     cc::ast_qualified_type pointer = pointer_to(t);
     uint32_t symbol = c_local(c, pointer);
     auto variable = [&] { return c_variable(c, symbol, pointer); };
-    uint32_t items[4];
+    std::array<uint32_t, 4> items;
     items[0] = c_declare(c, symbol);
     items[1] =
         c_statement(c, assign(pointer, variable(), address_of(left, pointer)));
@@ -121,7 +122,7 @@ uint32_t c_lowering::object(uint32_t n)
     items[2] = c_statement(c, made);
     items[3] = cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, pointer,
                                     variable(), 0, 0, 0, 0);
-    uint32_t address = statement_expression(pointer, block(items, 4));
+    uint32_t address = statement_expression(pointer, block(items.data(), 4));
     return dereference(address, t);
 }
 
@@ -384,7 +385,7 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             make_cstr(func_text.data(), func_text.size(), cchar_p);
         cc::ast_qualified_type uint_t =
             cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
-        uint32_t values[4] = {
+        std::array<uint32_t, 4> values = {
             file_expr,
             func_expr,
             cc::ast_builder_integer(c, uint_t, p.line),
@@ -397,8 +398,9 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             c, cc::AST_SYMBOL_VARIABLE, sym_name.data(), sym_name.size(),
             impl_t, cc::AST_STORAGE_STATIC, 0, 0);
         cc::ast_builder_toplevel(c, s);
-        uint32_t init = make(cc::AST_NODE_INITIALIZER, impl_t, 0,
-                             cc::ast_builder_list(c, values, 4), 4, 0, 0);
+        uint32_t init =
+            make(cc::AST_NODE_INITIALIZER, impl_t, 0,
+                 cc::ast_builder_list(c, values.data(), 4), 4, 0, 0);
         cc::ast_builder_symbol_body(c, s, init);
         cc::ast_builder_symbol_flags_add(
             c, s, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
@@ -575,12 +577,12 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         uint32_t operand = expression(n.a);
         if (!src_ti || !dst_ti || !operand)
             return 0;
-        cc::ast_qualified_type params[4] = {vp, vp, vp, ptrdiff};
-        uint32_t args[4] = {cast(operand, vp, cc::AST_CAST_POINTER_TO_POINTER),
-                            src_ti, dst_ti,
-                            cc::ast_builder_integer(c, ptrdiff, -1)};
+        std::array<cc::ast_qualified_type, 4> params = {vp, vp, vp, ptrdiff};
+        std::array<uint32_t, 4> args = {
+            cast(operand, vp, cc::AST_CAST_POINTER_TO_POINTER), src_ti, dst_ti,
+            cc::ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
-                                     params, args, 4);
+                                     params.data(), args.data(), 4);
         cc::ast_qualified_type result = ast_unqualified_type(t);
         uint32_t found = full_expression_temporary(result);
         uint32_t set =
@@ -634,11 +636,11 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         if (!src_ti || !dst_ti)
             return 0;
         uint32_t sub = cast(read_again(r), vp, cc::AST_CAST_POINTER_TO_POINTER);
-        cc::ast_qualified_type params[4] = {vp, vp, vp, ptrdiff};
-        uint32_t args[4] = {sub, src_ti, dst_ti,
-                            cc::ast_builder_integer(c, ptrdiff, -1)};
+        std::array<cc::ast_qualified_type, 4> params = {vp, vp, vp, ptrdiff};
+        std::array<uint32_t, 4> args = {
+            sub, src_ti, dst_ti, cc::ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
-                                     params, args, 4);
+                                     params.data(), args.data(), 4);
         uint32_t null_src =
             cast(cc::ast_builder_integer(c, ptrdiff, 0),
                  type(node(n.a).type, n.at), cc::AST_CAST_INTEGER_TO_POINTER);

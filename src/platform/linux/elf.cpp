@@ -18,6 +18,7 @@
  * the way StringTableBuilder does (strings sorted by reversed spelling,
  * descending; a string that ends the previous one shares its bytes).
  */
+#include <array>
 #include "common/literal.h"
 #include "../../obj/objimpl.h"
 #include "common/string-table.h"
@@ -408,8 +409,9 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     Out *w = static_cast<Out *>(o->fin);
     uint32_t ns = o->nsec;
     memset(b, 0, w->size);
-    static const uint8_t ident[16] = {0x7f, 'E', 'L', 'F', 2, 1, 1, 0};
-    memcpy(b, ident, 16);
+    static std::array<const uint8_t, 16> ident = {0x7f, 'E', 'L', 'F',
+                                                  2,    1,   1,   0};
+    memcpy(b, ident.data(), 16);
     p16(b + 16, 1);
     p16(b + 18, o->machine);
     p32(b + 20, 1);

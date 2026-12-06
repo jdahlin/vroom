@@ -1,4 +1,5 @@
 /* scopes.cpp: scopes: the destruction of objects, element loops, constructed flags, temporaries constructed (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -39,10 +40,10 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
                              {}, at);
             if (!call)
                 continue;
-            uint32_t items[2] = {c_statement(c, call),
-                                 c_statement(c, guard_clear(r.guard))};
+            std::array<uint32_t, 2> items = {
+                c_statement(c, call), c_statement(c, guard_clear(r.guard))};
             out.append(if_statement(truth(c_variable(c, r.guard, vp)),
-                                    block(items, 2), 0));
+                                    block(items.data(), 2), 0));
             continue;
         }
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
@@ -148,11 +149,11 @@ uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
     if (built_type != qualified_type() && guarded)
         built = partial_array_cleanup(built_type, at, temporaries);
     if (built.guard) {
-        uint32_t both[2] = {
+        std::array<uint32_t, 2> both = {
             c_statement(c, partial_array_set(built, first,
                                              c_variable(c, i, index_type))),
             body};
-        body = block(both, 2);
+        body = block(both.data(), 2);
     }
     owned_array<uint32_t> items;
     items.append(c_declare(c, i));
@@ -185,10 +186,10 @@ uint32_t c_lowering::counted_loop(uint32_t i, cc::ast_qualified_type t,
                     lex::LEX_TOKEN_LESS, 0);
         step = make(cc::AST_NODE_POST_INCREMENT, t, index(), 0, 0, 0, 0);
     }
-    uint32_t step_body[2] = {step, body};
-    return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type,
-                                c_statement(c, init), cond,
-                                cc::ast_builder_list(c, step_body, 2), 0, 0);
+    std::array<uint32_t, 2> step_body = {step, body};
+    return cc::ast_builder_node(
+        c, cc::AST_NODE_FOR, void_type, c_statement(c, init), cond,
+        cc::ast_builder_list(c, step_body.data(), 2), 0, 0);
 }
 
 bool c_lowering::leaving_objects() const
@@ -268,11 +269,11 @@ uint32_t c_lowering::construct(const semantic_node &n)
     uint32_t call = construct_at(n, object, 0, n.at);
     if (!call)
         return 0;
-    uint32_t statements[3] = {
+    std::array<uint32_t, 3> statements = {
         c_declare(c, temporary), c_statement(c, call),
         cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
                              c_variable(c, temporary, t), 0, 0, 0, 0)};
-    return statement_expression(t, block(statements, 3));
+    return statement_expression(t, block(statements.data(), 3));
 }
 
 } // namespace cplusplus::lowering

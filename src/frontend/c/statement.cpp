@@ -323,12 +323,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
     /* r8-r31, and their d, w and b parts */
     if (s[0] != 'r')
         return false;
-    char part[8] = {0};
+    std::array<char, 8> part = {0};
     size_t n = strlen(s);
     if (n > 2 && n < sizeof part &&
         (s[n - 1] == 'd' || s[n - 1] == 'w' || s[n - 1] == 'b')) {
-        memcpy(part, s, n - 1);
-        s = part;
+        memcpy(part.data(), s, n - 1);
+        s = part.data();
     }
     return asm_register_numbered(s, "r", 31) && strcmp(s, "r0") != 0 &&
            !(s[1] >= '0' && s[1] <= '7' && !s[2]);
@@ -1313,15 +1313,15 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                        cc::type_is_void(c, AST_NODE(e)->ty) &&
                        !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {
                 pp::diag_span r = cc::node_range(c, e);
-                char f[256];
+                std::array<char, 256> f;
 
                 snprintf(
-                    f, sizeof f, "%s",
+                    f.data(), sizeof f, "%s",
                     cc::tyname(c, AST_NODE(e)->ty)); /* tyname: one buffer */
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "returning '%s' from a function with incompatible "
                            "result type '%s'",
-                           f, cc::tyname(c, rt));
+                           f.data(), cc::tyname(c, rt));
             } else if (cc::type_is_void(c, rt) &&
                        !cc::type_is_void(c, AST_NODE(e)->ty) && c->fn &&
                        !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {

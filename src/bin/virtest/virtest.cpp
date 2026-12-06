@@ -20,6 +20,7 @@
  * --bless rewrites the part after `; ---` with what was printed.
  * --equiv (interpreter, step V1's second half) is not implemented.
  */
+#include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -98,7 +99,7 @@ static int virtest_selftest()
         VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
         0};
     uint32_t sym, p, c5, c9, c7, a, b, cond, l[2];
-    uint8_t cnt[64];
+    std::array<uint8_t, 64> cnt;
 
 #define VIRTEST_CHECK(c)                                                       \
     do {                                                                       \
@@ -175,7 +176,7 @@ static int virtest_selftest()
     VIRTEST_CHECK(
         vir::block_dominates(&f, 0, 1) && vir::block_dominates(&f, 0, 2) &&
         !vir::block_dominates(&f, 1, 2) && vir::block_dominates(&f, 1, 1));
-    vir::uses_count(&f, cnt);
+    vir::uses_count(&f, cnt.data());
     VIRTEST_CHECK(cnt[4] == 2 && cnt[5] == 1 && cnt[6] == 2 && cnt[7] == 1 &&
                   cnt[1] == 1 && cnt[2] == 1 && cnt[3] == 1);
     /* Target-independent demand facts: a return's width must propagate through
@@ -211,7 +212,7 @@ static int virtest_selftest()
     VIRTEST_CHECK(vir::canon(&f) && f.insn_count < sizeof cnt);
     ver.n = 0;
     VIRTEST_CHECK(vir::verify(&f, &u, &ver, 5) == 0);
-    vir::demand_low32_compute(&f, false, cnt);
+    vir::demand_low32_compute(&f, false, cnt.data());
     for (uint32_t i = f.constant_count; i < f.insn_count; i++) {
         if (f.insns[i].op == vir::Op::Bparam || f.insns[i].op == vir::Op::Ext)
             VIRTEST_CHECK(!cnt[i]);
@@ -219,7 +220,7 @@ static int virtest_selftest()
             VIRTEST_CHECK(vir::value_possible_bits(&f, i, 8) == 0xf0 &&
                           vir::value_possible_bits(&f, i, 0) == UINT32_MAX);
     }
-    vir::demand_low32_compute(&f, true, cnt);
+    vir::demand_low32_compute(&f, true, cnt.data());
     for (uint32_t i = f.constant_count; i < f.insn_count; i++)
         if (f.insns[i].op == vir::Op::Bparam || f.insns[i].op == vir::Op::Ext)
             VIRTEST_CHECK(cnt[i]);
@@ -286,24 +287,25 @@ static int virtest_selftest()
         vir::Function g = {
             .insns = ins, .insn_count = 3, .blocks = blk, .block_count = 3};
         vir::Loops lp = {.loops = nullptr};
-        uint32_t rotation[3] = {VIR_BLOCK_NONE, VIR_BLOCK_NONE, VIR_BLOCK_NONE};
+        std::array<uint32_t, 3> rotation = {VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+                                            VIR_BLOCK_NONE};
         VIRTEST_CHECK(
-            vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
+            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
+        VIRTEST_CHECK(!vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2,
+                                             0, false));
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, false));
-        VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 2, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 2, true));
         blk[0].flags = vir::VIR_BLOCK_FLAG_COLD;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         blk[0].flags = 0;
         blk[1].flags = vir::VIR_BLOCK_FLAG_ADDR;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         blk[1].flags = 0;
         ins[0].op = vir::Op::Call;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation, 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
     }
     /* No-overflow widening is a shared proof, independent of hardware scales. */
     {
@@ -346,7 +348,7 @@ static int virtest_selftest()
                                     "}\n";
         uint32_t k5, k9, pp, a1, b1, c1, dropped;
         vir::PassContext pc = {.budget = vir::VIR_PASS_BUDGET, .checked = true};
-        char perr[200];
+        std::array<char, 200> perr;
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
 
         vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
@@ -402,7 +404,8 @@ static int virtest_selftest()
         VIRTEST_CHECK(vir::function_compact(&f) == 0);
         /* the registry's row, with the check of `keeps` */
         VIRTEST_CHECK(cp && cp->run &&
-                      vir::pass_run(&f, cp, &pc, perr, sizeof perr) == false &&
+                      vir::pass_run(&f, cp, &pc, perr.data(), sizeof perr) ==
+                          false &&
                       !perr[0]);
         VIRTEST_CHECK(vir::pass_find("no-such-pass", 12) == nullptr);
         /* a pass that claims it keeps the dominators and changes them is reported by name */
@@ -418,8 +421,8 @@ static int virtest_selftest()
                 1; /* what a pass that moved a block without invalidating would leave */
             VIRTEST_CHECK(vir::dominators_build(&f) &&
                           f.valid == (vir::VIR_VALID_CFG | vir::VIR_VALID_DOM));
-            vir::pass_run(&f, &lie, &pc, perr, sizeof perr);
-            VIRTEST_CHECK(perr[0] && strstr(perr, "dom"));
+            vir::pass_run(&f, &lie, &pc, perr.data(), sizeof perr);
+            VIRTEST_CHECK(perr[0] && strstr(perr.data(), "dom"));
             f.blocks[0].preorder_last -= 1;
         }
     }
@@ -580,7 +583,7 @@ int main(int argc, char **argv)
 
     bool verify = true, bless = false, dom = false, changes = false;
     const char *path = nullptr, *cli_passes = nullptr;
-    step steps[MAX_STEPS];
+    std::array<step, MAX_STEPS> steps;
     uint32_t nsteps = 0;
     common::Buffer chg = {
         .p = nullptr}; /* the `; pass ...` lines of CHANGES: yes */
@@ -647,7 +650,7 @@ int main(int argc, char **argv)
         if (e - i > 0 && l[0] != ';' && l[0] != '\r')
             break;
         if (e - i >= 10 && !memcmp(l, "; PASSES:", 9)) {
-            if (!add_steps(steps, &nsteps, l + 9, e - i - 9, path, &ver))
+            if (!add_steps(steps.data(), &nsteps, l + 9, e - i - 9, path, &ver))
                 goto done;
         } else if (e - i >= 11 && !memcmp(l, "; CHANGES:", 10)) {
             changes =
@@ -680,7 +683,7 @@ int main(int argc, char **argv)
     }
     if (cli_passes) { /* overrides the file's list */
         nsteps = 0;
-        if (!add_steps(steps, &nsteps, cli_passes, strlen(cli_passes),
+        if (!add_steps(steps.data(), &nsteps, cli_passes, strlen(cli_passes),
                        "--passes", &ver))
             goto done;
     }
@@ -696,7 +699,7 @@ int main(int argc, char **argv)
         uint32_t before = nbad;
 
         vir::function_load(&f, &u, i);
-        for (const auto &entry : common::vspan(steps, nsteps)) {
+        for (const auto &entry : common::vspan(steps.data(), nsteps)) {
             const vir::PassInfo *p = entry.pass;
 
             if (!p) {
@@ -715,7 +718,7 @@ int main(int argc, char **argv)
                 vir::PassContext ctx = {.unit = &u,
                                         .budget = vir::VIR_PASS_BUDGET,
                                         .checked = true};
-                char msg[200];
+                std::array<char, 200> msg;
                 bool changed;
                 common::Buffer rep = {.p = nullptr};
                 uint32_t nv = 0;
@@ -728,7 +731,7 @@ int main(int argc, char **argv)
                         break;
                     known = true;
                 }
-                changed = vir::pass_run(&f, p, &ctx, msg, sizeof msg);
+                changed = vir::pass_run(&f, p, &ctx, msg.data(), sizeof msg);
                 vir::function_store(&u, i, &f);
                 if (changes)
                     common::buffer_format_append(
@@ -740,7 +743,7 @@ int main(int argc, char **argv)
                 if (msg[0]) {
                     common::buffer_format_append(&ver, "@%s: after %s: %s\n",
                                                  vir::function_name(&u, &f),
-                                                 p->name, msg);
+                                                 p->name, msg.data());
                     nbad++;
                     free(rep.p);
                     break;

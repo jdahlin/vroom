@@ -9,6 +9,7 @@
  * frame-larger-than, larger-than and format take a value (`-Wfoo=5` is unknown).  The job ends with
  * status 1 and clang's message on its error fd.
  */
+#include <array>
 #include "driver-internal.h"
 #include "common/span.h"
 
@@ -32,7 +33,7 @@ VPRIV int warning_groups_check(driver::Job *job)
                 strict = true;
         for (int i = 0; strict && i < job->warning_argument_count; i++) {
             const char *w = job->warning_arguments[i] + 2;
-            char name[128];
+            std::array<char, 128> name;
             size_t n;
             bool found = false;
 
@@ -49,13 +50,15 @@ VPRIV int warning_groups_check(driver::Job *job)
             n = strcspn(w, "=");
             if (!n || n >= sizeof name)
                 continue;
-            memcpy(name, w, n);
+            memcpy(name.data(), w, n);
             name[n] = 0;
             for (size_t k = 0; k < sizeof wgroups / sizeof *wgroups && !found;
                  k++)
-                found = !strcmp(wgroups[k], name);
-            if (found && w[n] == '=' && strcmp(name, "frame-larger-than") &&
-                strcmp(name, "larger-than") && strcmp(name, "format"))
+                found = !strcmp(wgroups[k], name.data());
+            if (found && w[n] == '=' &&
+                strcmp(name.data(), "frame-larger-than") &&
+                strcmp(name.data(), "larger-than") &&
+                strcmp(name.data(), "format"))
                 found =
                     false; /* (clang takes a value for these only: -Wimplicit-fallthrough=5 is unknown) */
             if (!found) {

@@ -6,6 +6,7 @@
  * Split from declared-templates.cpp, which has [temp.pre]'s declarations of
  * templates and what the kinds share.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../../parser/template/declared-templates.h"
@@ -949,18 +950,18 @@ analysis_result semantic_analysis::member_definition_of_template(
                     "a member class template's member with a non-type or "
                     "template parameter");
             /* (class U, or an unnamed class: no name) */
-            uint32_t names[2] = {0, 0};
-            SyntaxRef both[2] = {a, b};
+            std::array<uint32_t, 2> names = {0, 0};
+            std::array<SyntaxRef, 2> both = {a, b};
             for (int k = 0; k < 2; k++) {
-                token_index f = both[k].first_token();
-                if (both[k].end_token() - f == 1)
+                token_index f = both[static_cast<size_t>(k)].first_token();
+                if (both[static_cast<size_t>(k)].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != token_kind::identifier)
                     return not_supported_because(
                         n, "temp.mem",
                         "a member class template parameter of an unhandled "
                         "form");
-                names[k] = tokens.identifier(f + 1);
+                names[static_cast<size_t>(k)] = tokens.identifier(f + 1);
             }
             uint32_t a_name = names[0], b_name = names[1];
             if (a_name == b_name)

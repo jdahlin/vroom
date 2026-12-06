@@ -829,7 +829,7 @@ static inline unsigned xz(const xf *f, int r)
     if (r == ZR) {
         return 0;
     } else if (r < 31) {
-        return f->z[r];
+        return f->z[static_cast<size_t>(r)];
     } else {
         return static_cast<unsigned int>(XU);
     }
@@ -2241,7 +2241,7 @@ static bool fbytes(codegen_context *e, uint32_t j, int r, int s, int sz,
 static void fbswap(codegen_context *e, uint32_t k)
 {
     a64_record *in = e->records, *i = &in[k];
-    fbyte b[FB_MAX];
+    std::array<fbyte, FB_MAX> b;
     uint32_t ch[FB_CHAIN], first = k, lastld = 0;
     int nb = 0, nch = 0, n, lg, w = i->size ? 64 : 32;
     int64_t lo = INT64_MAX;
@@ -2251,8 +2251,8 @@ static void fbswap(codegen_context *e, uint32_t k)
     if (i->opcode != A64_OP_ORR || i->condition || i->rd >= 29 ||
         i->rn == i->rm || i->rn >= 31 || i->rm >= 31)
         return;
-    if (!fbytes(e, k, i->rn, 0, i->size, b, &nb, ch, &nch) ||
-        !fbytes(e, k, i->rm, i->shift, i->size, b, &nb, ch, &nch))
+    if (!fbytes(e, k, i->rn, 0, i->size, b.data(), &nb, ch, &nch) ||
+        !fbytes(e, k, i->rm, i->shift, i->size, b.data(), &nb, ch, &nch))
         return;
     n = nb;
     if (n != 2 && n != 4 && n != 8)
@@ -2266,7 +2266,7 @@ static void fbswap(codegen_context *e, uint32_t k)
     } else {
         lg = 3;
     }
-    for (const auto &entry : common::vspan(b, n)) {
+    for (const auto &entry : common::vspan(b.data(), n)) {
         if (entry.base != b[0].base)
             return;
         if (entry.off < lo) {
@@ -2279,7 +2279,7 @@ static void fbswap(codegen_context *e, uint32_t k)
             lastld = entry.at;
         }
     }
-    for (const auto &entry : common::vspan(b, n)) {
+    for (const auto &entry : common::vspan(b.data(), n)) {
         int64_t x = entry.off - lo;
 
         if (x < 0 || x >= n || (seen & (1u << x)))
@@ -2294,7 +2294,7 @@ static void fbswap(codegen_context *e, uint32_t k)
 	 * (nothing when it fills the register; into w, ldrsb's bits above 31 are zero) */
     int sgn = 0;
 
-    for (const auto &entry : common::vspan(b, n))
+    for (const auto &entry : common::vspan(b.data(), n))
         if (entry.sgn) {
             if (entry.sh != 8 * (n - 1) || (i->size && entry.sgn == 2))
                 return;
@@ -2662,7 +2662,7 @@ VPRIV void rp_print(codegen_unit *E)
             fprintf(stderr,
                     "vcc rec-pass: path=vir pass=%s runs=%llu changed=%llu "
                     "removed=%llu added=%llu\n",
-                    rp_names[p], r, ch, rm, ad);
+                    rp_names[static_cast<size_t>(p)], r, ch, rm, ad);
     }
 }
 

@@ -7,6 +7,7 @@
  * lets `printf ... | xargs TOOL` become one TOOL call with the words
  * appended.
  */
+#include <array>
 #include "common/literal.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -540,11 +541,11 @@ static bool shell_fd_write_all(int fd, const char *p, size_t n)
 static void shell_error_report(int fd, const char *a, const char *b,
                                const char *c)
 {
-    char line[1024];
-    int n = snprintf(line, sizeof(line), "%s%s%s\n", a, b, c);
+    std::array<char, 1024> line;
+    int n = snprintf(line.data(), sizeof(line), "%s%s%s\n", a, b, c);
 
     if (n > 0)
-        (void)utils::shell_fd_write_all(fd, line,
+        (void)utils::shell_fd_write_all(fd, line.data(),
                                         n < static_cast<int>(sizeof(line))
                                             ? static_cast<size_t>(n)
                                             : static_cast<int>(sizeof(line)) -
@@ -572,7 +573,7 @@ static bool path_is_directory(int dir, const char *p)
 /* mkdir -p: the whole path, then each missing parent from the top (mode 0777 & ~umask) */
 static bool directories_create(int dir, const char *path)
 {
-    char buf[4096];
+    std::array<char, 4096> buf;
     size_t n = strlen(path), i;
 
     if (mkdirat(dir, path, 0777) == 0 ||
@@ -580,15 +581,15 @@ static bool directories_create(int dir, const char *path)
         return true;
     if (errno != ENOENT || n >= sizeof(buf))
         return false;
-    memcpy(buf, path, n + 1);
+    memcpy(buf.data(), path, n + 1);
     for (i = 1; i <= n; i++) {
         if (buf[i] != '/' && buf[i])
             continue;
         if (buf[i - 1] == '/')
             continue; /* a//b */
         buf[i] = 0;
-        if (mkdirat(dir, buf, 0777) < 0 &&
-            !(errno == EEXIST && utils::path_is_directory(dir, buf)))
+        if (mkdirat(dir, buf.data(), 0777) < 0 &&
+            !(errno == EEXIST && utils::path_is_directory(dir, buf.data())))
             return false;
         buf[i] = path[i];
     }

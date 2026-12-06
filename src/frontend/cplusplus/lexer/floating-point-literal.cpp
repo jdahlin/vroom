@@ -6,6 +6,7 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
+#include <array>
 #include <bit>
 #include "frontend/cplusplus/c-headers.h"
 
@@ -169,7 +170,7 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
      * for a decimal-floating-point-literal and s x 2^e for a
      * hexadecimal-floating-point-literal."
      */
-    char significand_and_exponent[512];
+    std::array<char, 512> significand_and_exponent;
     size_t n = 0;
     bool nonzero = false;
     bool in_exponent = false;
@@ -201,30 +202,31 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
      * roundTiesToEven), and, as clang, only warns out of range.
      */
     floating_point_format f = format_of(behavior, out.type);
-    unsigned __int128 bits = round_to_format(significand_and_exponent, n, f);
+    unsigned __int128 bits =
+        round_to_format(significand_and_exponent.data(), n, f);
     /* the literal has no sign: its bits are its magnitude */
     unsigned __int128 infinity =
         static_cast<unsigned __int128>(f.maximum_exponent) << f.fraction_bits;
-    char type_name[32];
-    int type_length = snprintf(type_name, sizeof type_name, "'%s'",
+    std::array<char, 32> type_name;
+    int type_length = snprintf(type_name.data(), sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
     if (bits == infinity)
         diagnostics.issue(diagnostic_id::warn_float_overflow, out.location)
-                .text(type_name, static_cast<size_t>(type_length))
+                .text(type_name.data(), static_cast<size_t>(type_length))
             << f.maximum;
     else if (bits == 0 && nonzero)
         diagnostics.issue(diagnostic_id::warn_float_underflow, out.location)
-                .text(type_name, static_cast<size_t>(type_length))
+                .text(type_name.data(), static_cast<size_t>(type_length))
             << f.minimum;
     literal_value &v = add_value(out);
     if (out.type == fundamental_type::long_double) {
         uint64_t narrow = static_cast<uint64_t>(
-            round_to_format(significand_and_exponent, n,
+            round_to_format(significand_and_exponent.data(), n,
                             format_of(behavior, fundamental_type::double_)));
         auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(
-                significand_and_exponent, n,
+                significand_and_exponent.data(), n,
                 behavior.long_double_fraction_bits)) {
             v.long_double_bits = narrow;
             v.long_double_in_double = true;

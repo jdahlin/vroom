@@ -61,12 +61,12 @@ uint32_t c_lowering::throw_expression(const semantic_node &n)
         function = cast(make(cc::AST_NODE_VARIABLE, f, d, 0, 0, 0, 0),
                         pointer_to(f), cc::AST_CAST_FUNCTION_DECAY);
     }
-    cc::ast_qualified_type parameters[3] = {vp, vp, pointer_to(dt)};
-    uint32_t arguments[3] = {
+    std::array<cc::ast_qualified_type, 3> parameters = {vp, vp, pointer_to(dt)};
+    std::array<uint32_t, 3> arguments = {
         cast(c_variable(c, p, pointer), vp, cc::AST_CAST_POINTER_TO_POINTER),
         info, function};
     uint32_t thrown = runtime_call(cxa_throw, "__cxa_throw", void_type,
-                                   parameters, arguments, 3);
+                                   parameters.data(), arguments.data(), 3);
     if (!thrown)
         return 0;
     items.append(c_statement(c, thrown));
@@ -185,9 +185,10 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
                                       void_type, nullptr, nullptr, 0);
     if (!begun || !terminate)
         return fail("a call of std::terminate", at);
-    uint32_t handled[2] = {c_statement(c, begun), c_statement(c, terminate)};
+    std::array<uint32_t, 2> handled = {c_statement(c, begun),
+                                       c_statement(c, terminate)};
     cc::ast_builder_catch all = {};
-    all.body = block(handled, 2);
+    all.body = block(handled.data(), 2);
     uint32_t guarded = cc::ast_builder_try(c, block_node, exception, &all, 1);
     return block(&guarded, 1);
 }
@@ -841,14 +842,14 @@ uint32_t c_lowering::guarded_array_destruction(uint32_t lvalue,
     uint32_t call = special_call(destructor, address_of(one, ep), {}, at);
     if (!call)
         return 0;
-    uint32_t body[2] = {
+    std::array<uint32_t, 2> body = {
         c_statement(c, partial_array_set(partial, c_variable(c, first, ep),
                                          c_variable(c, i, index_type))),
         c_statement(c, call)};
     items.append(counted_loop(
         i, index_type,
         cc::ast_builder_integer(c, index_type, static_cast<int64_t>(count)),
-        true, block(body, 2)));
+        true, block(body.data(), 2)));
     items.append(c_statement(c, guard_clear(partial.guard)));
     return block(items);
 }

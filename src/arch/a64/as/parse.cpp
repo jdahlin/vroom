@@ -7,6 +7,7 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "../../../as/as-internal.h"
@@ -67,17 +68,18 @@ static int parse_regnum(const char *s, size_t n, int max)
 
 static int arrangement(const char *s, size_t n)
 {
-    char b[8];
+    std::array<char, 8> b;
     if (n >= sizeof b)
         return -1;
     for (size_t i = 0; i < n; i++)
         b[i] = static_cast<char>(
             as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
-    static const char *t[] = {"",   "8b", "16b", "4h", "8h", "2s", "4s", "1d",
-                              "2d", "1q", "b",   "h",  "s",  "d",  "q"};
+    static auto t = std::to_array<const char *>({"", "8b", "16b", "4h", "8h",
+                                                 "2s", "4s", "1d", "2d", "1q",
+                                                 "b", "h", "s", "d", "q"});
     for (int i = 1; i < 15; i++)
-        if (!strcmp(b, t[i]))
+        if (!strcmp(b.data(), t[static_cast<size_t>(i)]))
             return i;
     return -1;
 }
@@ -100,12 +102,12 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         bn = n;
     }
     if (depth < 4 && reg_alias(a, s, bn, &al)) {
-        char buf[64];
+        std::array<char, 64> buf;
         if (al.length + (n - bn) >= sizeof buf)
             return 0;
-        memcpy(buf, al.text, al.length);
-        memcpy(buf + al.length, s + bn, n - bn);
-        return parse_reg(a, buf, al.length + (n - bn), op, depth + 1);
+        memcpy(buf.data(), al.text, al.length);
+        memcpy(buf.data() + al.length, s + bn, n - bn);
+        return parse_reg(a, buf.data(), al.length + (n - bn), op, depth + 1);
     }
     char c =
         static_cast<char>(as::char_to_lower(static_cast<unsigned char>(s[0])));
@@ -686,7 +688,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     const char *p0 = p;
     const char *s = p;
     p += wn;
-    char mn[32];
+    std::array<char, 32> mn;
     size_t mlen = wn;
     if (mlen >= sizeof mn)
         return as::error_report(a, "invalid instruction mnemonic");
@@ -694,8 +696,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         mn[i] = static_cast<char>(
             as::char_to_lower(static_cast<unsigned char>(s[i])));
     mn[mlen] = 0;
-    int names = names_ops(mn, mlen);
-    A64Op ops[AS_OPERANDS_MAX];
+    int names = names_ops(mn.data(), mlen);
+    std::array<A64Op, AS_OPERANDS_MAX> ops;
     int nop = 0;
     uint32_t w;
     const char *msg = nullptr;
@@ -703,7 +705,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     fx.type = 0;
     p = as::whitespace_skip(p, e);
     /* SME ldr/str za[Wv, #imm], [Xn{, #imm, mul vl}] */
-    if (mlen == 3 && (!memcmp(mn, "ldr", 3) || !memcmp(mn, "str", 3)) &&
+    if (mlen == 3 &&
+        (!memcmp(mn.data(), "ldr", 3) || !memcmp(mn.data(), "str", 3)) &&
         e - p > 3 && (p[0] | 32) == 'z' && (p[1] | 32) == 'a' && p[2] == '[') {
         char buf[96], tail[16] = "";
         unsigned v, i1, n, i2 = 0;
@@ -732,7 +735,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     while (p < e) {
         if (nop >= AS_OPERANDS_MAX)
             return as::error_report(a, "too many operands");
-        A64Op *op = &ops[nop++];
+        A64Op *op = &ops[static_cast<size_t>(nop++)];
         memset(op, 0, sizeof *op);
         char c = *p;
         if (c == '[') {
@@ -813,7 +816,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
             auto tn = static_cast<size_t>(p - t);
             int k;
             const char *q = as::whitespace_skip(p, e);
-            if (parse_reg(a, t, tn, op, 0) && label_pos(mn, mlen, nop, op)) {
+            if (parse_reg(a, t, tn, op, 0) &&
+                label_pos(mn.data(), mlen, nop, op)) {
                 /* a symbol named like a register (v1, x1, q0): adr/adrp take
 				 * it as the symbol, branches an SVE name (z3, p1: LLVM) and,
 				 * beyond LLVM, any register name (a C function d1 or x1) */
@@ -914,7 +918,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     }
     /* ldr Rt, =expr: movz if it fits, else a constant-pool entry */
     if (nop == 2 && ops[1].kind == A64O_IMM && ops[1].hash == 2 &&
-        !strcmp(mn, "ldr") && ops[0].kind == A64O_REG) {
+        !strcmp(mn.data(), "ldr") && ops[0].kind == A64O_REG) {
         int x = ops[0].cls == A64_X;
         if (!ops[1].hassym) {
             auto imm = static_cast<uint64_t>(ops[1].imm);
@@ -924,7 +928,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 imm >>= 16;
             }
             if (sh <= maxsh && imm <= 0xffff) {
-                memcpy(mn, "movz", 5);
+                memcpy(mn.data(), "movz", 5);
                 mlen = 4;
                 ops[1].imm = static_cast<int64_t>(imm);
                 ops[1].v.c = static_cast<int64_t>(imm);
@@ -953,7 +957,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         ops[1].imm = 0;
     }
 enc:;
-    if (a64_asm(mn, mlen, ops, nop, &w, &fx, &msg)) {
+    if (a64_asm(mn.data(), mlen, ops.data(), nop, &w, &fx, &msg)) {
         if (as::trace_level != 2) {
             const char *selected;
             if (msg) {
@@ -961,7 +965,7 @@ enc:;
             } else {
                 selected = "invalid instruction";
             }
-            return as::error_report(a, "%s: %s", mn, selected);
+            return as::error_report(a, "%s: %s", mn.data(), selected);
         }
         /* --trace-all: report and go on (finding every unsupported form at once) */
         const char *selected_2;

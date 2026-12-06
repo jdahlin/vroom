@@ -257,14 +257,14 @@ VPRIV void patch_reserved(ld::Context *ctx)
         } else if (i == 2)
             v = ld::input_section_address(ctx, ctx->output.dynamic_section, 0);
         else if (i <= 8) {
-            char sn[32];
+            std::array<char, 32> sn;
             const char *u =
                 strchr(n + 2, '_'); /* "__init_array_start": ".init_array" */
             auto l = static_cast<size_t>(strrchr(n, '_') - (n + 2));
 
             (void)u;
-            snprintf(sn, sizeof sn, ".%.*s", static_cast<int>(l), n + 2);
-            uint32_t o = ld::osec_named(ctx, sn);
+            snprintf(sn.data(), sizeof sn, ".%.*s", static_cast<int>(l), n + 2);
+            uint32_t o = ld::osec_named(ctx, sn.data());
 
             if (o != LD_NONE)
                 v = ctx->script.sections.v[o].address +
@@ -326,7 +326,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
     uint32_t type = static_cast<uint32_t>(rl->r_info), symi = rl->r_info >> 32;
     ld::GlobalSymbol *s = ld::dyn_imported(ctx, o, symi);
     bool wr = is->flags & ld::SHF_WRITE;
-    char where[512];
+    std::array<char, 512> where;
 
     if (!(is->flags & ld::SHF_ALLOC))
         return 0;
@@ -371,7 +371,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         case R_X86_64_DTPOFF64:
         case R_X86_64_TPOFF32:
         case R_X86_64_TPOFF64:
-            ld::reloc_where(ctx, o, is, rl, where, sizeof where);
+            ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
             ld::error_report(
                 ctx,
                 "%s: TLS relocation %u against %s, defined in a shared object, "
@@ -390,13 +390,13 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
     if (type == R_X86_64_64) {
         if (wr)
             return 1; /* R_X86_64_RELATIVE */
-        ld::reloc_where(ctx, o, is, rl, where, sizeof where);
+        ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
         ld::error_report(ctx,
                          "%s: relocation R_X86_64_64 cannot be used in a "
                          "read-only section of a PIE; recompile with -fPIC",
                          where);
     } else if (type == R_X86_64_32 || type == R_X86_64_32S) {
-        ld::reloc_where(ctx, o, is, rl, where, sizeof where);
+        ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
         const char *selected;
         if (type == R_X86_64_32S) {
             selected = "S";

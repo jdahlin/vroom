@@ -61,7 +61,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
 {
     char *storage = static_cast<char *>(malloc(1 << 20));
     common::Buffer o;
-    char rn[512];
+    std::array<char, 512> rn;
 
     if (!storage)
         common::out_of_memory();
@@ -78,7 +78,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
 
             if (!s || static_cast<uint32_t>(c->syms[s].val) != i)
                 continue;
-            snprintf(rn, sizeof(rn), "%s %.*s",
+            snprintf(rn.data(), sizeof(rn), "%s %.*s",
                      k == cc::AST_TYPE_STRUCT  ? "struct"
                      : k == cc::AST_TYPE_UNION ? "union"
                                                : "enum",
@@ -89,15 +89,17 @@ CC_PRIVATE void layout_check(cc::Context *c)
             if (!s || c->syms[s].kind != cc::AST_SYMBOL_TYPEDEF ||
                 AST_QUALIFIED_TYPE_INDEX(c->syms[s].ty) != r->ty)
                 continue;
-            snprintf(rn, sizeof(rn), "%.*s", CC_IDENTIFIER(r->typedef_name));
+            snprintf(rn.data(), sizeof(rn), "%.*s",
+                     CC_IDENTIFIER(r->typedef_name));
         } else {
             continue;
         }
-        common::buffer_format_append(
-            &o,
-            "_Static_assert(sizeof(%s) == %llu && "
-            "_Alignof(%s) == %u, \"vcc\");\n",
-            rn, static_cast<unsigned long long>(r->size), rn, r->align);
+        common::buffer_format_append(&o,
+                                     "_Static_assert(sizeof(%s) == %llu && "
+                                     "_Alignof(%s) == %u, \"vcc\");\n",
+                                     rn.data(),
+                                     static_cast<unsigned long long>(r->size),
+                                     rn.data(), r->align);
         if (k == cc::AST_TYPE_ENUM) {
             const char *bn =
                 cc::type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
@@ -107,10 +109,10 @@ CC_PRIVATE void layout_check(cc::Context *c)
                     &o,
                     "_Static_assert(__builtin_types_"
                     "compatible_p(%s, %s), \"vcc\");\n",
-                    rn, bn);
+                    rn.data(), bn);
             continue;
         }
-        cc::layout_check_fields(c, &o, rn, i, 0, "");
+        cc::layout_check_fields(c, &o, rn.data(), i, 0, "");
     }
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         const cc::sym *s = &c->syms[c->toplevel[i]];
@@ -137,11 +139,11 @@ CC_PRIVATE void layout_check(cc::Context *c)
              s->kind == cc::AST_SYMBOL_FUNCTION) &&
             !(s->kind == cc::AST_SYMBOL_FUNCTION &&
               x86_header_builtin(c, s->name))) {
-            char b_bytes[4096];
+            std::array<char, 4096> b_bytes;
             common::Buffer b;
             bool ok = true;
 
-            common::buffer_fixed(&b, b_bytes, sizeof(b_bytes));
+            common::buffer_fixed(&b, b_bytes.data(), sizeof(b_bytes));
             cc::type_spell(c, s->ty, "", &b, &ok);
             if (ok)
                 common::buffer_format_append(

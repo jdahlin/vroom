@@ -1,6 +1,7 @@
 /* Linux libatomic fallback for objects wider than the native atomic access.
  * The runtime ABI takes a byte count and pointers, independently of the C
  * value's register/aggregate ABI. Hidden buffers include atomic tail padding. */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -27,11 +28,11 @@ static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
                                      cc::ast_qualified_type result,
                                      cc::IdList *args, uint32_t loc)
 {
-    cc::ast_qualified_type params[6];
+    std::array<cc::ast_qualified_type, 6> params;
     for (uint32_t i = 0; i < args->n; i++)
         params[i] = AST_NODE(args->v[i])->ty;
     cc::ast_qualified_type ft =
-        cc::type_function(c, result, params, args->n, 0);
+        cc::type_function(c, result, params.data(), args->n, 0);
     uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_FUNCTION,
                                 common::intern_cstr(name), ft, loc);
     c->syms[s].sc = cc::AST_STORAGE_EXTERN;
@@ -296,7 +297,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
     cc::IdList body, args;
     cc::id_list_init(&body);
     cc::id_list_init(&args);
-    uint32_t a[6];
+    std::array<uint32_t, 6> a;
     for (uint32_t i = 0; i < input->n; i++)
         a[i] = cc::atomic_wide_value_save(c, &body,
                                           cc::node_rvalue(c, input->v[i]), loc);
@@ -337,10 +338,10 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
         bool post = id < cc::CC_BUILTIN_ATOMIC_ADD_FETCH;
         int k = id - (post ? cc::CC_BUILTIN_ATOMIC_FETCH_ADD
                            : cc::CC_BUILTIN_ATOMIC_ADD_FETCH);
-        static const int ops[] = {
-            lex::LEX_TOKEN_PLUS,      lex::LEX_TOKEN_MINUS,
-            lex::LEX_TOKEN_AMPERSAND, lex::LEX_TOKEN_PIPE,
-            lex::LEX_TOKEN_CARET,     lex::LEX_TOKEN_AMPERSAND};
+        static const auto ops = std::to_array<const int>(
+            {lex::LEX_TOKEN_PLUS, lex::LEX_TOKEN_MINUS,
+             lex::LEX_TOKEN_AMPERSAND, lex::LEX_TOKEN_PIPE,
+             lex::LEX_TOKEN_CARET, lex::LEX_TOKEN_AMPERSAND});
         uint32_t old = cc::atomic_wide_buffer_new(c, &body, t, loc),
                  desired = cc::atomic_wide_buffer_new(c, &body, t, loc);
         cc::id_list_append(c, &args, a[0]);
@@ -356,7 +357,8 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
             loc);
         uint32_t value;
         if (k < 6) {
-            value = cc::binary_build(c, ops[k], cc::node_rvalue(c, old),
+            value = cc::binary_build(c, ops[static_cast<size_t>(k)],
+                                     cc::node_rvalue(c, old),
                                      cc::node_rvalue(c, a[1]), loc);
             if (k == 5)
                 value =
@@ -425,7 +427,9 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
                 selected = 1;
             }
             cc::atomic_wide_statement_append(
-                c, &body, cc::assignment_build(c, 0, tmp, a[selected], loc),
+                c, &body,
+                cc::assignment_build(c, 0, tmp,
+                                     a[static_cast<size_t>(selected)], loc),
                 loc);
         }
         if (id == cc::CC_BUILTIN_ATOMIC_LOAD_N ||
@@ -464,7 +468,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
         cc::id_list_append(c, &args,
                            cc::atomic_wide_address_build(c, tmp, loc));
         for (int i = 3; i < 6; i++)
-            cc::id_list_append(c, &args, a[i]);
+            cc::id_list_append(c, &args, a[static_cast<size_t>(i)]);
     } else {
         for (uint32_t i = 1; i < input->n; i++)
             cc::id_list_append(c, &args, a[i]);

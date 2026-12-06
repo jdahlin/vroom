@@ -1,4 +1,5 @@
 /* vcc front end: warnings of the expression parsers: division and shift, tautological compares, integer overflow, self-assignment */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -264,7 +265,7 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     const cc::node *y = AST_NODE(n);
     const char *what;
     bool fn = false, eq = op == lex::LEX_TOKEN_EQUAL_EQUAL;
-    char nm[160];
+    std::array<char, 160> nm;
     size_t nl = 0;
     pp::diag_span xr, nr = cc::node_range(c, nul);
     pp::diag_record *d;
@@ -294,7 +295,7 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     } else {
         return;
     }
-    cc::expression_operand_name(c, n, nm, sizeof nm, &nl);
+    cc::expression_operand_name(c, n, nm.data(), sizeof nm, &nl);
     if (!nl)
         return;
     xr = cc::node_range(c, n), at = AST_NODE(n)->loc;
@@ -318,8 +319,8 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     }
     d = cc::report_warning_begin(
         c, "tautological-pointer-compare", true, nullptr, at,
-        "comparison of %s'%s' %s to a null pointer is always %s", what, nm,
-        selected, selected_2);
+        "comparison of %s'%s' %s to a null pointer is always %s", what,
+        nm.data(), selected, selected_2);
     if (d) {
         pp::diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
         pp::diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
@@ -343,7 +344,8 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
                                               pp::DIAG_APPLICABILITY_MAYBE);
             }
         } else {
-            pp::diag_record_help_set(c->p, d, "%s'%s' is never null", what, nm);
+            pp::diag_record_help_set(c->p, d, "%s'%s' is never null", what,
+                                     nm.data());
         }
         pp::diag_record_emit(c->p, d);
     }
@@ -363,7 +365,7 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
     i128 lo, hi;
     uint64_t w;
     bool above, res;
-    char vs[48];
+    std::array<char, 48> vs;
     pp::diag_span orr = cc::node_range(c, os),
                   kr = cc::node_range(c, cc::node_without_implicit(c, k));
     pp::diag_record *d;
@@ -415,12 +417,12 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
         res = !above;
         break;
     }
-    cc::format_i128(vs, sizeof vs, v.i);
+    cc::format_i128(vs.data(), sizeof vs, v.i);
     d = cc::report_warning_begin(
         c, "tautological-constant-out-of-range-compare", true, nullptr, loc,
         "result of comparison of constant %s with "
         "expression of type '%s' is always %s",
-        vs, cc::tyname(c, ot), res ? "true" : "false");
+        vs.data(), cc::tyname(c, ot), res ? "true" : "false");
     if (!d)
         return;
     if (nk)

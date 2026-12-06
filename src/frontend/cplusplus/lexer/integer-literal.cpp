@@ -8,6 +8,7 @@
  *         decimal-literal integer-suffix_opt
  *         hexadecimal-literal integer-suffix_opt
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -39,14 +40,14 @@ fundamental_type first_type_in_list(const implementation_defined_behavior &b,
                                     const lexer::pp_number_analysis &a,
                                     uint64_t value, bool *represented)
 {
-    static constexpr fundamental_type types[] = {
+    static constexpr auto types = std::to_array<fundamental_type>({
         fundamental_type::int_,
         fundamental_type::unsigned_int,
         fundamental_type::long_int,
         fundamental_type::unsigned_long_int,
         fundamental_type::long_long_int,
         fundamental_type::unsigned_long_long_int,
-    };
+    });
     bool decimal = a.base == 10;
     *represented = true;
     int first = 0;
@@ -55,7 +56,7 @@ fundamental_type first_type_in_list(const implementation_defined_behavior &b,
     else if (a.long_suffix)
         first = 2;
     for (int i = first; i < 6; i++) {
-        fundamental_type t = types[i];
+        fundamental_type t = types[static_cast<size_t>(i)];
         bool is_signed = fundamental_type_is_signed(b, t);
         /* a u suffix allows only the unsigned types; without one a decimal
            literal only the signed ones */

@@ -14,6 +14,7 @@
  * including the initialization of a function parameter, the initialization
  * of a return value, or when an initializer follows a declarator."
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -3737,12 +3738,12 @@ analysis_result semantic_analysis::designator_elements(
                           "object of class type",
                           "dcl.init.aggr");
     const implementation_defined_behavior &behavior = tokens.files.behavior;
-    uint64_t bounds[2] = {0, 0};
+    std::array<uint64_t, 2> bounds = {0, 0};
     uint32_t operands = 1;
     uint32_t index = 1;
     if (designator.size() > 4)
         operands = 2;
-    for (auto &entry : common::vspan(bounds, operands)) {
+    for (auto &entry : common::vspan(bounds.data(), operands)) {
         expression_meaning e;
         VTRY(r, expression(designator[index], e));
         VTRY_SET(r, operand_value(at, e));

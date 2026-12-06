@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: recording what a region reads and writes while it runs */
+#include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -269,14 +270,14 @@ VPRIV void header_cache_child_attach(pp::Context *p,
                                      const pp::HeaderCacheEntry *e)
 {
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheExclusionRun xs[PP_HEADER_CACHE_LEVEL_MAX + 1];
+    std::array<pp::HeaderCacheExclusionRun, PP_HEADER_CACHE_LEVEL_MAX + 1> xs;
     uint32_t x0 = r->child_exclusion_count, n, w = 0;
 
     if (r->child_count >= PP_HEADER_CACHE_CHILD_MAX) {
         PP_HEADER_CACHE_REGION_REJECT(p);
         return;
     }
-    pp::header_cache_child_exclusions_collect(p, e, xs, 0);
+    pp::header_cache_child_exclusions_collect(p, e, xs.data(), 0);
     n = r->child_exclusion_count - x0;
     if (n > 1) {
         qsort(r->child_exclusions + x0, n, sizeof(uint32_t),

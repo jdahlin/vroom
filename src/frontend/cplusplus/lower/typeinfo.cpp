@@ -1,4 +1,5 @@
 /* typeinfo.cpp: the std::type_info objects of [abi:rtti] (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -403,12 +404,13 @@ bool c_lowering::fundamental_typeinfos()
     static const char *const codes[] = {
         "Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
         "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"};
-    static const char *const forms[] = {"", "P", "PK"};
-    static const char *const library_names[] = {"__fundamental_type_info",
-                                                "__pointer_type_info",
-                                                "__pointer_type_info"};
-    static const uint32_t lengths[] = {2, 4, 4};
-    static const uint32_t qualifier_bits[] = {0, 0, pointer_const};
+    static const auto forms = std::to_array<const char *const>({"", "P", "PK"});
+    static const auto library_names = std::to_array<const char *const>(
+        {"__fundamental_type_info", "__pointer_type_info",
+         "__pointer_type_info"});
+    static const auto lengths = std::to_array<const uint32_t>({2, 4, 4});
+    static const auto qualifier_bits =
+        std::to_array<const uint32_t>({0, 0, pointer_const});
     cc::ast_qualified_type vp = pointer_to(void_type);
     cc::ast_qualified_type element = cc::ast_builder_type_qualified(
         c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
@@ -423,15 +425,15 @@ bool c_lowering::fundamental_typeinfos()
             for (int form = 0; form < 3; form++) {
                 if ((pass == 0) != (form == 0))
                     continue;
-                const char *prefix = forms[form];
+                const char *prefix = forms[static_cast<size_t>(form)];
                 owned_buffer text;
                 common::buffer_string_append(text.get(), prefix);
                 common::buffer_string_append(text.get(), code);
                 owned_buffer id;
                 common::buffer_string_append(id.get(), "_ZTI");
                 common::buffer_string_append(id.get(), text.data());
-                cc::ast_qualified_type array =
-                    cc::ast_builder_type_array(c, vp, lengths[form], true);
+                cc::ast_qualified_type array = cc::ast_builder_type_array(
+                    c, vp, lengths[static_cast<size_t>(form)], true);
                 uint32_t s = cc::ast_builder_symbol(
                     c, cc::AST_SYMBOL_VARIABLE, id.data(), id.size(), array,
                     cc::AST_STORAGE_NONE, flags, 0);
@@ -465,16 +467,17 @@ bool c_lowering::fundamental_typeinfos()
                     runs.append(index);
                     runs.append(value);
                 };
-                uint32_t library_vtable =
-                    typeinfo_class_vtable(library_names[form]);
+                uint32_t library_vtable = typeinfo_class_vtable(
+                    library_names[static_cast<size_t>(form)]);
                 entry(0, cast(element_address(library_vtable, vtable_array, 2),
                               vp, cc::AST_CAST_POINTER_TO_POINTER));
                 entry(1, string_symbol_pointer(ns, string_type, element));
                 if (form != 0) {
-                    entry(2, cast(cc::ast_builder_integer(
-                                      c, cc::ast_builder_type_ptrdiff(c),
-                                      qualifier_bits[form]),
-                                  vp, cc::AST_CAST_INTEGER_TO_POINTER));
+                    entry(2,
+                          cast(cc::ast_builder_integer(
+                                   c, cc::ast_builder_type_ptrdiff(c),
+                                   qualifier_bits[static_cast<size_t>(form)]),
+                               vp, cc::AST_CAST_INTEGER_TO_POINTER));
                     /* the pointee's object, the plain type's, made in the
                        first pass */
                     uint32_t base = plain_objects[at];

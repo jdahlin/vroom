@@ -1,4 +1,5 @@
 /* Clang's text style: colours, include stack, snippet and the text of a record. */
+#include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
@@ -57,21 +58,22 @@ VPRIV int diag_location_presumed(const pp::Context *p, uint32_t loc,
 VPRIV void diag_include_stack_render(pp::Context *p, common::Buffer *b,
                                      const pp::FileEntry *e)
 {
-    const pp::FileEntry *chain[64];
+    std::array<const pp::FileEntry *, 64> chain;
     int n = 0;
 
     for (const pp::FileEntry *x = e; x && x->included_from && n < 64;) {
         const pp::FileEntry *y = pp::location_file_entry(p, x->included_from);
 
-        chain[n++] = x;
+        chain[static_cast<size_t>(n++)] = x;
         x = y;
     }
     for (int i = n; i-- > 0;) {
         const char *name;
         uint32_t nl, line, col;
 
-        if (pp::diag_location_presumed(p, chain[i]->included_from, &name, &nl,
-                                       &line, &col))
+        if (pp::diag_location_presumed(
+                p, chain[static_cast<size_t>(i)]->included_from, &name, &nl,
+                &line, &col))
             common::buffer_format_append(b, "In file included from %.*s:%u:\n",
                                          static_cast<int>(nl), name, line);
     }
@@ -103,11 +105,12 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
                                      common::Buffer *cl)
 {
     const char *s = e->lex_file->src;
-    char num[16];
-    auto nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line));
+    std::array<char, 16> num;
+    auto nd =
+        static_cast<uint32_t>(snprintf(num.data(), sizeof(num), "%u", line));
 
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
-    common::buffer_string_append(b, num);
+    common::buffer_string_append(b, num.data());
     common::buffer_string_append(b, " | ");
     for (uint32_t i = ls, col = 0; i < le; i++) {
         if (s[i] == '\t') {
@@ -220,7 +223,7 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
     const char *s = e->lex_file->src;
     uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
              line, width, nd;
-    char num[16];
+    std::array<char, 16> num;
     common::Buffer cl = {.p = nullptr}, fl = {.p = nullptr};
     bool anyfix = false;
     uint32_t l0,
@@ -233,7 +236,8 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
     if (le > ls && s[le - 1] == '\r')
         le--;
     line = pp::location_line(p, d->loc);
-    nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line + 16));
+    nd = static_cast<uint32_t>(
+        snprintf(num.data(), sizeof(num), "%u", line + 16));
     if (nd > 4) {
         width = nd;
     } else {

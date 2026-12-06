@@ -7,6 +7,7 @@
  * Also prints the shared caches' statistics and the process's CPU time and peak RSS.  Adding a
  * counter means adding it to the format and to the extern list in vccd-internal.h.
  */
+#include <array>
 #include "vccd-internal.h"
 
 namespace vccd
@@ -40,13 +41,13 @@ VPRIV void counters_print()
             std::atomic_load(&vccd::recipe_declined_count),
             std::atomic_load(&vccd::flush_count));
     { /* the shared caches, as vpp --batch prints them */
-        char hs[512];
+        std::array<char, 512> hs;
         rusage ru;
 
-        pp::header_cache_statistics_format(hs, sizeof(hs));
-        fprintf(stderr, "vccd: %s\n", hs);
-        driver::declaration_cache_statistics_format(hs, sizeof(hs));
-        fprintf(stderr, "vccd: %s\n", hs);
+        pp::header_cache_statistics_format(hs.data(), sizeof(hs));
+        fprintf(stderr, "vccd: %s\n", hs.data());
+        driver::declaration_cache_statistics_format(hs.data(), sizeof(hs));
+        fprintf(stderr, "vccd: %s\n", hs.data());
         getrusage(RUSAGE_SELF, &ru);
         fprintf(stderr, "vccd: cpu user %.2f s sys %.2f s, max rss %.0f MB\n",
                 ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6,

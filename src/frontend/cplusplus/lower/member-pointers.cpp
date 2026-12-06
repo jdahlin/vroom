@@ -1,4 +1,5 @@
 /* member-pointers.cpp: pointers to members: their representation, conversions, comparisons, calls (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -20,16 +21,17 @@ cc::ast_qualified_type c_lowering::member_function_pointer_type()
 {
     if (member_function_pair)
         return member_function_pair;
-    cc::ast_qualified_type fields[2] = {pointer_to(void_type),
-                                        cc::ast_builder_type_ptrdiff(c)};
-    const char *names[2] = {"ptr", "adj"};
-    size_t lengths[2] = {3, 3};
-    uint32_t aligned[2] = {0, 0};
-    uint8_t packed[2] = {0, 0};
-    int32_t widths[2] = {-1, -1};
+    std::array<cc::ast_qualified_type, 2> fields = {
+        pointer_to(void_type), cc::ast_builder_type_ptrdiff(c)};
+    std::array<const char *, 2> names = {"ptr", "adj"};
+    std::array<size_t, 2> lengths = {3, 3};
+    std::array<uint32_t, 2> aligned = {0, 0};
+    std::array<uint8_t, 2> packed = {0, 0};
+    std::array<int32_t, 2> widths = {-1, -1};
     member_function_pair = cc::ast_builder_type_record(c, "", 0, false);
-    cc::ast_builder_type_record_complete(c, member_function_pair, fields, names,
-                                         lengths, aligned, packed, widths, 2);
+    cc::ast_builder_type_record_complete(
+        c, member_function_pair, fields.data(), names.data(), lengths.data(),
+        aligned.data(), packed.data(), widths.data(), 2);
     return member_function_pair;
 }
 
@@ -98,9 +100,9 @@ uint32_t c_lowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
                                                 token_index at)
 {
     cc::ast_qualified_type t = member_function_pointer_type();
-    uint32_t values[2] = {ptr, adj};
+    std::array<uint32_t, 2> values = {ptr, adj};
     uint32_t init = make(cc::AST_NODE_INITIALIZER, t, 0,
-                         cc::ast_builder_list(c, values, 2), 2, 0, 0);
+                         cc::ast_builder_list(c, values.data(), 2), 2, 0, 0);
     if (!in_function)
         return init;
     return compound_literal_of(init, t);

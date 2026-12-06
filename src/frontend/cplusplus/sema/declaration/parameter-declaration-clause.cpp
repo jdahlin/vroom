@@ -6,6 +6,7 @@
  *         ( parameter-declaration-clause ) cv-qualifier-seq_opt
  *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -325,12 +326,13 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                that is not a member function's */
             {
                 auto r = not_supported(parameters, "dcl.fct");
-                char text[96];
+                std::array<char, 96> text;
                 const char *what = "a token";
                 if (c.is_node())
                     what = syntax_kind_name(c.kind());
-                snprintf(text, sizeof text, "after the parameters: %s", what);
-                last_unsupported_detail(text, strlen(text));
+                snprintf(text.data(), sizeof text, "after the parameters: %s",
+                         what);
+                last_unsupported_detail(text.data(), strlen(text.data()));
                 return r;
             }
         }
@@ -930,10 +932,11 @@ bool semantic_analysis::abbreviated_clause(
 
 uint32_t semantic_analysis::invented_parameter_name(SyntaxRef seq) const
 {
-    char spelling[24];
-    int length =
-        snprintf(spelling, sizeof spelling, "auto:%u", seq.index().index());
-    return tokens.pp.identifier(spelling, static_cast<size_t>(length)) + 1;
+    std::array<char, 24> spelling;
+    int length = snprintf(spelling.data(), sizeof spelling, "auto:%u",
+                          seq.index().index());
+    return tokens.pp.identifier(spelling.data(), static_cast<size_t>(length)) +
+           1;
 }
 
 bool semantic_analysis::invented_pack(SyntaxRef seq) const

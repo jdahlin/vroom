@@ -15,6 +15,7 @@
  * seen), each non-temporary label there a DW_TAG_label, and the end adds .debug_info, .debug_abbrev,
  * .debug_aranges and (several sections, DWARF 3 and later) .debug_ranges or .debug_rnglists.  Its
  * sections are .text and, on ELF, every allocated executable one named by .section. */
+#include <array>
 #include "common/literal.h"
 #include "as-internal.h"
 #include "common/span.h"
@@ -112,7 +113,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
                        : VCC_LITERAL(as::Text, "", 0),
              name = two ? VCC_LITERAL(as::Text, b2, (uint32_t)l2)
                         : VCC_LITERAL(as::Text, b1, (uint32_t)l1);
-    uint8_t md5[16];
+    std::array<uint8_t, 16> md5;
     int hasmd5 = 0;
     for (;;) {
         p = as::whitespace_skip(p, e);
@@ -149,7 +150,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
                             static_cast<unsigned char>(s[2 * i + 1])) -
                         'a' + 10;
                 }
-                md5[i] = static_cast<uint8_t>(h << 4 | l);
+                md5[static_cast<size_t>(i)] = static_cast<uint8_t>(h << 4 | l);
             }
             hasmd5 = 1;
         } else
@@ -223,7 +224,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
     f->is_set = 1;
     f->has_md5 = static_cast<uint8_t>(hasmd5);
     if (hasmd5)
-        memcpy(f->md5, md5, 16);
+        memcpy(f->md5, md5.data(), 16);
     /* (a directory split from the name goes in MC's list of the others: never entry 0) */
     /* (version 4: the compilation directory is no entry of MC's list, a directory equal to it gets one) */
     if (n == 0 || !dir.length) {
@@ -429,10 +430,10 @@ VPRIV void dwarf_line_finish(as::Context *a)
     }
     for (uint32_t i = 1; i < a->dwarf_file_count; i++)
         if (!a->dwarf_files[i].is_set) {
-            char m[64];
-            snprintf(m, sizeof m,
+            std::array<char, 64> m;
+            snprintf(m.data(), sizeof m,
                      "unassigned file number: %u for .file directives", i);
-            as::error_report(a, "%s", m);
+            as::error_report(a, "%s", m.data());
             return;
         }
     /* (COFF: MC's "dr" sections, 1-aligned) */
@@ -689,7 +690,7 @@ program:;
 /* RFC 1321's MD5: the root file's checksum in a DWARF 5 line table (cc1as hashes its input) */
 static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
 {
-    static const uint32_t K[64] = {
+    static std::array<const uint32_t, 64> K = {
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a,
         0xa8304613, 0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be,
         0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
@@ -701,32 +702,37 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
         0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
         0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
         0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
-    static const uint8_t R[16] = {7, 12, 17, 22, 5, 9,  14, 20,
-                                  4, 11, 16, 23, 6, 10, 15, 21};
-    uint32_t h[4] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476};
+    static std::array<const uint8_t, 16> R = {7, 12, 17, 22, 5, 9,  14, 20,
+                                              4, 11, 16, 23, 6, 10, 15, 21};
+    std::array<uint32_t, 4> h = {0x67452301, 0xefcdab89, 0x98badcfe,
+                                 0x10325476};
     for (size_t off = 0;; off += 64) {
-        uint8_t blk[64];
-        uint32_t w[16];
+        std::array<uint8_t, 64> blk;
+        std::array<uint32_t, 16> w;
         int last = off + 64 >= len + 9;
         for (int i = 0; i < 64; i++) {
             size_t k = off + static_cast<size_t>(i);
             if (k < len) {
-                blk[i] = msg[k];
+                blk[static_cast<size_t>(i)] = msg[k];
             } else if (k == len) {
-                blk[i] = 0x80;
+                blk[static_cast<size_t>(i)] = 0x80;
             } else {
-                blk[i] = 0;
+                blk[static_cast<size_t>(i)] = 0;
             }
         }
         if (last) /* the last block: the length in bits */
             for (int i = 0; i < 8; i++)
-                blk[56 + i] = static_cast<uint8_t>(
+                blk[static_cast<size_t>(56 + i)] = static_cast<uint8_t>(
                     (static_cast<uint64_t>(len) * 8) >> (8 * i));
         for (int i = 0; i < 16; i++)
-            w[i] = static_cast<uint32_t>(blk[4 * i]) |
-                   static_cast<uint32_t>(blk[4 * i + 1]) << 8 |
-                   static_cast<uint32_t>(blk[4 * i + 2]) << 16 |
-                   static_cast<uint32_t>(blk[4 * i + 3]) << 24;
+            w[static_cast<size_t>(i)] =
+                static_cast<uint32_t>(blk[static_cast<size_t>(4 * i)]) |
+                static_cast<uint32_t>(blk[static_cast<size_t>(4 * i + 1)])
+                    << 8 |
+                static_cast<uint32_t>(blk[static_cast<size_t>(4 * i + 2)])
+                    << 16 |
+                static_cast<uint32_t>(blk[static_cast<size_t>(4 * i + 3)])
+                    << 24;
         uint32_t A = h[0], B = h[1], C = h[2], D = h[3];
         for (int i = 0; i < 64; i++) {
             uint32_t F, g;
@@ -739,11 +745,11 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
                 F = B ^ C ^ D, g = static_cast<uint32_t>(3 * i + 5) & 15;
             else
                 F = C ^ (B | ~D), g = static_cast<uint32_t>(7 * i) & 15;
-            F += A + K[i] + w[g];
+            F += A + K[static_cast<size_t>(i)] + w[g];
             A = D;
             D = C;
             C = B;
-            uint8_t r = R[(i >> 4) * 4 + (i & 3)];
+            uint8_t r = R[static_cast<size_t>((i >> 4) * 4 + (i & 3))];
             B += F << r | F >> (32 - r);
         }
         h[0] += A;
@@ -754,7 +760,8 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
             break;
     }
     for (int i = 0; i < 16; i++)
-        out[i] = static_cast<uint8_t>(h[i / 4] >> (8 * (i % 4)));
+        out[i] = static_cast<uint8_t>(h[static_cast<size_t>(i / 4)] >>
+                                      (8 * (i % 4)));
 }
 
 /* `.file N ["dir"] "name" [md5 0x...]` as the source would have written it, for the generated table */
@@ -845,9 +852,9 @@ VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
         as::region_alloc(&a->definitions, sizeof *a->gen_names * 16));
     a->gen_name_capacity = 16;
     if (a->dwarf_version >= 5) {
-        uint8_t md5[16];
-        as::md5(reinterpret_cast<const uint8_t *>(text), len, md5);
-        as::gen_file_register(a, 0, a->debug_directory, name, md5);
+        std::array<uint8_t, 16> md5;
+        as::md5(reinterpret_cast<const uint8_t *>(text), len, md5.data());
+        as::gen_file_register(a, 0, a->debug_directory, name, md5.data());
         a->gen_file = 0;
     } else { /* (file 1 at the first instruction or label: MC's enabledGenDwarfForAssembly) */
         a->gen_names[0] =

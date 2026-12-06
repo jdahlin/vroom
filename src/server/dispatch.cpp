@@ -11,6 +11,7 @@
  * forwarded: a request vcc cannot do fails, with vcc's diagnostics.  A
  * compile that succeeded gets the fixdep step (vccd_compile_fixdep_after) in vccd_request_handle().
  */
+#include <array>
 #include "common/attributes.h"
 #include "vccd-internal.h"
 #include "common/span.h"
@@ -147,18 +148,19 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         /* the target triple normalized as clang: arch-os-env gets the vendor "unknown" */
         const char *t = r->argv[1] + 9, *d1 = strchr(t, '-'),
                    *d2 = d1 ? strchr(d1 + 1, '-') : nullptr;
-        char line[512];
+        std::array<char, 512> line;
         int n;
 
         *kind = "cc-print";
         std::atomic_fetch_add(&vccd::probe_count, 1);
         if (d2 && !strchr(d2 + 1, '-') && !strncmp(d1 + 1, "linux", 5))
-            n = snprintf(line, sizeof line, "%.*s-unknown%s\n",
+            n = snprintf(line.data(), sizeof line, "%.*s-unknown%s\n",
                          static_cast<int>(d1 - t), t, d1);
         else
-            n = snprintf(line, sizeof line, "%s\n", t);
+            n = snprintf(line.data(), sizeof line, "%s\n", t);
         if (n >= 0 && n < static_cast<int>(sizeof line) &&
-            vccd::fd_write_full(r->fds[1], line, static_cast<size_t>(n))) {
+            vccd::fd_write_full(r->fds[1], line.data(),
+                                static_cast<size_t>(n))) {
             return 0;
         } else {
             return 1;
@@ -166,7 +168,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
     }
     if (r->argc == 2 && !strncmp(r->argv[1], "-print-file-name=", 17)) {
         const char *name = r->argv[1] + 17;
-        char line[4096];
+        std::array<char, 4096> line;
         int n;
 
         *kind = "cc-print";
@@ -177,9 +179,10 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         } else {
             selected_2 = vccd::capabilities_resource_include;
         }
-        n = snprintf(line, sizeof(line), "%s\n", selected_2);
+        n = snprintf(line.data(), sizeof(line), "%s\n", selected_2);
         if (n >= 0 && n < static_cast<int>(sizeof(line)) &&
-            vccd::fd_write_full(r->fds[1], line, static_cast<size_t>(n))) {
+            vccd::fd_write_full(r->fds[1], line.data(),
+                                static_cast<size_t>(n))) {
             return 0;
         } else {
             return 1;
@@ -218,10 +221,10 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
     }
     probe = vccd::probe_kind_classify(r);
     if (probe) {
-        static const char *const names[] = {"", "cc-probe", "as-probe",
-                                            "src-probe", "link-probe"};
+        static const auto names = std::to_array<const char *const>(
+            {"", "cc-probe", "as-probe", "src-probe", "link-probe"});
 
-        *kind = names[probe];
+        *kind = names[static_cast<size_t>(probe)];
         std::atomic_fetch_add(&vccd::probe_count, 1);
         return vccd::probe_cc_answer(r, probe);
     }

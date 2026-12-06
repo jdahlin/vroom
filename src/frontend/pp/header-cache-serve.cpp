@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
+#include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -289,7 +290,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                                       const pp::HeaderCacheKey *k,
                                       const pp::HeaderCacheEntry *e)
 {
-    char b[512];
+    std::array<char, 512> b;
     int n = 0;
 
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
@@ -302,20 +303,20 @@ static void header_cache_miss_explain(const pp::Context *p,
         } else {
             selected = "undef/def";
         }
-        n = snprintf(b, sizeof(b), "hc-miss %s: guard %.*s %s\n", k->spath,
-                     static_cast<int>(d->len), d->s, selected);
+        n = snprintf(b.data(), sizeof(b), "hc-miss %s: guard %.*s %s\n",
+                     k->spath, static_cast<int>(d->len), d->s, selected);
     }
     for (uint32_t i = 0; i < e->once_mark_count && !n; i++)
         if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
             static_cast<bool>(e->once_marks[i].was_present))
-            n = snprintf(b, sizeof(b), "hc-miss %s: once %s\n", k->spath,
+            n = snprintf(b.data(), sizeof(b), "hc-miss %s: once %s\n", k->spath,
                          e->once_marks[i].f->path);
     PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
     if (!n && pp::macro_table_get(p, *x)) {
         const common::vident *d = &common::intern_ents[*x];
 
-        n = snprintf(b, sizeof(b), "hc-miss %s: %.*s undef/def\n", k->spath,
-                     static_cast<int>(d->len), d->s);
+        n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
+                     k->spath, static_cast<int>(d->len), d->s);
     }
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, x)
     {
@@ -338,15 +339,15 @@ static void header_cache_miss_explain(const pp::Context *p,
             } else {
                 selected_3 = "val";
             }
-            n = snprintf(b, sizeof(b), "hc-miss %s: %.*s %s/%s\n", k->spath,
-                         static_cast<int>(d->len), d->s, selected_3,
+            n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s %s/%s\n",
+                         k->spath, static_cast<int>(d->len), d->s, selected_3,
                          selected_2);
         }
     }
     if (!n)
-        n = snprintf(b, sizeof(b),
+        n = snprintf(b.data(), sizeof(b),
                      "hc-miss %s: counter name or a child entry\n", k->spath);
-    (void)!write(2, b, static_cast<size_t>(n));
+    (void)!write(2, b.data(), static_cast<size_t>(n));
 }
 
 /* replay a matching entry for this #include; true if done */

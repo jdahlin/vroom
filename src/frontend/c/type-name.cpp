@@ -1,4 +1,5 @@
 /* vcc front end: types spelled as clang does in diagnostics, and as C for the layout checks */
+#include <array>
 #include "cc-internal.h"
 #include "common/buffer.h"
 
@@ -118,16 +119,16 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
     }
     case cc::AST_TYPE_ARRAY: {
         SPELLING(in);
-        char n[32];
+        std::array<char, 32> n;
 
         common::buffer_string_append(&in, inner);
         if (x->flags & (cc::AST_TYPE_FLAG_INCOMPLETE | cc::AST_TYPE_FLAG_VLA))
             common::buffer_string_append(&in, "[]");
         else {
             snprintf(
-                n, sizeof(n), "[%llu]",
+                n.data(), sizeof(n), "[%llu]",
                 static_cast<unsigned long long>(cc::type_array_length(c, t)));
-            common::buffer_string_append(&in, n);
+            common::buffer_string_append(&in, n.data());
         }
         cc::type_spell(
             c,
@@ -169,7 +170,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
     case cc::AST_TYPE_VECTOR: {
         /* clang without the typedef: __attribute__((__vector_size__(4 * sizeof(int)))) int */
         SPELLING(el);
-        char n[96];
+        std::array<char, 96> n;
         uint32_t td = 0;
 
         cc::type_spell(c, x->base, "", &el, ok);
@@ -189,8 +190,8 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
                 common::buffer_string_append(&b, " ");
                 common::buffer_string_append(&b, inner);
             } else { /* \x01: the diagnostic printer closes the quote before it */
-                snprintf(n, sizeof(n), "\x01(vector of %u '", x->n);
-                common::buffer_string_append(&b, n);
+                snprintf(n.data(), sizeof(n), "\x01(vector of %u '", x->n);
+                common::buffer_string_append(&b, n.data());
                 common::buffer_append(&b, el.p, el.n);
                 common::buffer_string_append(&b, "' values)");
             }
@@ -198,10 +199,11 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
             *ok = false;
             return;
         }
-        snprintf(n, sizeof(n), "__attribute__((__vector_size__(%llu * sizeof(",
+        snprintf(n.data(), sizeof(n),
+                 "__attribute__((__vector_size__(%llu * sizeof(",
                  static_cast<unsigned long long>(cc::type_size(c, t) /
                                                  cc::type_size(c, x->base)));
-        common::buffer_string_append(&b, n);
+        common::buffer_string_append(&b, n.data());
         common::buffer_append(&b, el.p, el.n);
         common::buffer_string_append(&b, ")))) ");
         common::buffer_append(&b, el.p, el.n);
@@ -243,7 +245,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
     case cc::AST_TYPE_UNION:
     case cc::AST_TYPE_ENUM: {
         const cc::tag *r = &c->tags[x->aux];
-        char nb[256];
+        std::array<char, 256> nb;
 
         if (x->aux == c->valist_tag && c->valist_tag) {
             common::buffer_string_append(&b, AST_TYPE_KIND(c, c->t_valist) ==
@@ -255,20 +257,21 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
 
             if (!s || static_cast<uint32_t>(c->syms[s].val) != x->aux)
                 *ok = false;
-            snprintf(nb, sizeof(nb), "%s %.*s",
+            snprintf(nb.data(), sizeof(nb), "%s %.*s",
                      x->kind == cc::AST_TYPE_STRUCT  ? "struct"
                      : x->kind == cc::AST_TYPE_UNION ? "union"
                                                      : "enum",
                      CC_IDENTIFIER(r->name));
-            common::buffer_string_append(&b, nb);
+            common::buffer_string_append(&b, nb.data());
         } else if (r->typedef_name) {
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
             if (!s || c->syms[s].kind != cc::AST_SYMBOL_TYPEDEF ||
                 AST_TYPE(c, c->syms[s].ty)->canon != AST_TYPE(c, t)->canon)
                 *ok = false;
-            snprintf(nb, sizeof(nb), "%.*s", CC_IDENTIFIER(r->typedef_name));
-            common::buffer_string_append(&b, nb);
+            snprintf(nb.data(), sizeof(nb), "%.*s",
+                     CC_IDENTIFIER(r->typedef_name));
+            common::buffer_string_append(&b, nb.data());
         } else {
             *ok = false;
         }
@@ -279,11 +282,11 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
 
         if (cc::type_kind_is_integer(x->kind) && x->n &&
             !(x->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
-            char bn[64];
+            std::array<char, 64> bn;
 
-            snprintf(bn, sizeof(bn), "%s_BitInt(%u)",
+            snprintf(bn.data(), sizeof(bn), "%s_BitInt(%u)",
                      cc::type_is_signed(c, t) ? "" : "unsigned ", x->n);
-            common::buffer_string_append(&b, bn);
+            common::buffer_string_append(&b, bn.data());
             break;
         }
 

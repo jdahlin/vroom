@@ -215,7 +215,7 @@ VPRIV const char *x64_prefetch_name(int kind)
     static const char *const names[] = {
         "prefetchnta", "prefetcht2", "prefetcht1", "prefetcht0", "prefetchw"};
 
-    return names[kind];
+    return names[static_cast<size_t>(kind)];
 }
 
 /* ---- shuffles: a __builtin_shufflevector of two 16-byte vectors, as the 16
@@ -551,16 +551,16 @@ static const auto x64_stencil_fixups = std::to_array<const uint32_t>({
 #undef X86_STENCIL_FIXUPS
 });
 
-static const uint64_t x64_stencil_words[] = {
+static const auto x64_stencil_words = std::to_array<const uint64_t>({
 #define X86_STENCIL_WORDS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_WORDS
-};
+});
 
 static const uint8_t *x64_stencil_bytes()
 {
     return static_cast<const uint8_t *>(
-        static_cast<const void *>(x64_stencil_words));
+        static_cast<const void *>(x64_stencil_words.data()));
 }
 
 /* whether the target has the features: names joined by ',' (all of) and '|'
@@ -578,12 +578,12 @@ static bool x64_stencil_features(codegen_context *e, const char *&p,
             if (*p == ')')
                 p++;
         } else {
-            char name[32];
+            std::array<char, 32> name;
             size_t n = strcspn(p, ",|()");
             if (n && n < sizeof name) {
-                memcpy(name, p, n);
+                memcpy(name.data(), p, n);
                 name[n] = 0;
-                int bit = x86_feature_find(name);
+                int bit = x86_feature_find(name.data());
                 one = bit >= 0 &&
                       x86_feature_has(have, static_cast<unsigned>(bit));
             }
@@ -736,7 +736,7 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
     const x64_instruction *in = x64_instruction_select(e, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned operands = x->c - 1;
-    char text[160];
+    std::array<char, 160> text;
     unsigned immediate = 0;
 
     if (x64_instruction_has_control(in)) {
@@ -750,11 +750,11 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
         immediate = static_cast<unsigned>(value.i & 0xff);
     }
     if (in->form == LOAD) {
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\tmovq\t16(%%rdi), %%rax\n\t%s\t(%%rax), "
                  "%%xmm1\n",
                  in->mnemonic);
-        common::vtext_string_append(rb, text);
+        common::vtext_string_append(rb, text.data());
     } else {
         static std::array<const char *const, 3> loads = {
             "\tmovdqu\t16(%rdi), %xmm1\n", "\tmovdqu\t32(%rdi), %xmm2\n",
@@ -766,25 +766,27 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
     switch (in->form) {
     case BINARY:
     case COMPARE:
-        snprintf(text, sizeof text, "\t%s\t%%xmm2, %%xmm1\n", in->mnemonic);
+        snprintf(text.data(), sizeof text, "\t%s\t%%xmm2, %%xmm1\n",
+                 in->mnemonic);
         break;
     case UNARY:
-        snprintf(text, sizeof text, "\t%s\t%%xmm1, %%xmm1\n", in->mnemonic);
+        snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %%xmm1\n",
+                 in->mnemonic);
         break;
     case BINARY_CONTROL:
-        snprintf(text, sizeof text, "\t%s\t$%u, %%xmm2, %%xmm1\n", in->mnemonic,
-                 immediate);
+        snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm2, %%xmm1\n",
+                 in->mnemonic, immediate);
         break;
     case UNARY_CONTROL:
-        snprintf(text, sizeof text, "\t%s\t$%u, %%xmm1, %%xmm1\n", in->mnemonic,
-                 immediate);
+        snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm1, %%xmm1\n",
+                 in->mnemonic, immediate);
         break;
     case BINARY_XMM0:
-        snprintf(text, sizeof text, "\t%s\t%%xmm0, %%xmm2, %%xmm1\n",
+        snprintf(text.data(), sizeof text, "\t%s\t%%xmm0, %%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
     case COMPARE_SWAPPED:
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\t%s\t%%xmm1, %%xmm2\n\tmovdqa\t%%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
@@ -794,7 +796,7 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
     case PTEST:
         break;
     }
-    common::vtext_string_append(rb, text);
+    common::vtext_string_append(rb, text.data());
     char kind = in->signature[0];
     if (kind == 'i' || kind == 'u' || kind == 'w' || kind == 'W') {
         const char *ax = "%eax";
@@ -804,20 +806,21 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
             mov = "movq";
         }
         if (in->form == TO_GENERAL) {
-            snprintf(text, sizeof text, "\t%s\t%%xmm1, %s\n", in->mnemonic, ax);
+            snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %s\n",
+                     in->mnemonic, ax);
         } else if (in->form == PTEST) {
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tptest\t%%xmm2, %%xmm1\n\t%s\t%%al\n\tandl\t$255, "
                      "%%eax\n",
                      in->mnemonic);
         } else {
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tpslld\t$31, %%xmm1\n\tpsrld\t$31, %%xmm1\n\tmovd\t"
                      "%%xmm1, %%eax\n");
         }
-        common::vtext_string_append(rb, text);
-        snprintf(text, sizeof text, "\t%s\t%s, (%%rdi)", mov, ax);
-        common::vtext_string_append(rb, text);
+        common::vtext_string_append(rb, text.data());
+        snprintf(text.data(), sizeof text, "\t%s\t%s, (%%rdi)", mov, ax);
+        common::vtext_string_append(rb, text.data());
     } else if (kind != 'v') {
         common::vtext_string_append(rb, "\tmovdqu\t%xmm1, (%rdi)");
     }
@@ -1316,11 +1319,11 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
         fn = e->walk_state->inline_call->function;
     if (x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)) {
         /* bit gather and scatter: on general registers */
-        static const char *const bits[] = {"ia32_pext_si", "ia32_pext_di",
-                                           "ia32_pdep_si", "ia32_pdep_di"};
+        static const auto bits = std::to_array<const char *const>(
+            {"ia32_pext_si", "ia32_pext_di", "ia32_pdep_si", "ia32_pdep_di"});
 
         for (int i = 0; i < 4; i++)
-            if (!strcmp(name, bits[i]))
+            if (!strcmp(name, bits[static_cast<size_t>(i)]))
                 return 4 + i;
     }
     /* (the width is the built function's; an intrinsic's own target names

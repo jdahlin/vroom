@@ -1,4 +1,5 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 #include <math.h>
@@ -668,7 +669,7 @@ static uint32_t vector_widen_half_build(cc::Context *c,
         other = cc::vector_op(c, lex::LEX_TOKEN_CARET, from,
                               cc::node_rvalue(c, held),
                               cc::node_rvalue(c, held), loc);
-    int picked[16];
+    std::array<int, 16> picked;
 
     for (uint32_t i = 0; i < lanes; i++) {
         picked[2 * i] = static_cast<int>(i);
@@ -676,8 +677,9 @@ static uint32_t vector_widen_half_build(cc::Context *c,
         if (zero)
             picked[2 * i + 1] = static_cast<int>(2 * lanes + i);
     }
-    uint32_t mixed = cc::vector_pick(c, from, cc::node_rvalue(c, held), other,
-                                     common::vspan(picked, 2 * lanes), loc);
+    uint32_t mixed =
+        cc::vector_pick(c, from, cc::node_rvalue(c, held), other,
+                        common::vspan(picked.data(), 2 * lanes), loc);
     if (!zero) { /* each wide lane holds its narrow one twice: shift one out */
         cc::ast_qualified_type shorts = cc::type_basic(cc::AST_TYPE_SHORT);
 
@@ -906,7 +908,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         cc::type_vector(c, cc::type_basic(cc::AST_TYPE_CHAR), 16);
     cc::ast_qualified_type it = cc::type_basic(cc::AST_TYPE_INT);
     i128 imm = 0;
-    int idx[16];
+    std::array<int, 16> idx;
     if (!strcmp(name, "emms")) {
         *out = cc::cast_insert(c, cc::node_integer_new(c, 0, it, loc),
                                cc::type_basic(cc::AST_TYPE_VOID),
@@ -986,7 +988,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         *out = cc::lowering_sequence(
             c, pre,
             cc::vector_pick(c, rt, cc::node_rvalue(c, v), cc::node_rvalue(c, v),
-                            common::vspan(idx, n), loc));
+                            common::vspan(idx.data(), n), loc));
         return true;
     }
     if (!strcmp(name, "pslldqi128_byteshift") ||
@@ -1011,9 +1013,9 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             }
             /* index 0..15: the zero vector (first operand), 16..31: the data */
             if (from >= 0 && from < 16) {
-                idx[i] = 16 + static_cast<int>(from);
+                idx[static_cast<size_t>(i)] = 16 + static_cast<int>(from);
             } else {
-                idx[i] = 0;
+                idx[static_cast<size_t>(i)] = 0;
             }
         }
         uint32_t pre = 0;
@@ -1051,14 +1053,14 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
                                  &one),
             pair, &pre, loc);
         for (int i = 0; i < 4; i++)
-            idx[i] = i;
+            idx[static_cast<size_t>(i)] = i;
         uint32_t zero = cc::vector_op(c, lex::LEX_TOKEN_CARET, pair,
                                       cc::node_rvalue(c, narrowed),
                                       cc::node_rvalue(c, narrowed), loc);
         *out = cc::lowering_sequence(
             c, pre,
             cc::vector_pick(c, rt, cc::node_rvalue(c, narrowed), zero,
-                            common::vspan(idx, 4), loc));
+                            common::vspan(idx.data(), 4), loc));
         return true;
     }
     if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {

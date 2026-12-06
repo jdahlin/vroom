@@ -1,4 +1,5 @@
 /* The warning state: `#pragma diagnostic`, the -W options and each warning's level. */
+#include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include "port/cpu.h"
@@ -34,7 +35,8 @@ static void diag_pragma_state_push(pp::Context *p, uint32_t st, uint32_t loc)
 VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
                               uint32_t loc)
 {
-    static const char *const acts[] = {"ignored", "warning", "error", "fatal"};
+    static const auto acts = std::to_array<const char *const>(
+        {"ignored", "warning", "error", "fatal"});
     size_t n;
     int act = 0;
 
@@ -55,7 +57,8 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
         return;
     }
     for (int i = 0; i < 4; i++)
-        if (strlen(acts[i]) == n && !memcmp(q, acts[i], n)) {
+        if (strlen(acts[static_cast<size_t>(i)]) == n &&
+            !memcmp(q, acts[static_cast<size_t>(i)], n)) {
             if (i < 2) {
                 act = i + 1;
             } else {

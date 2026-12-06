@@ -1503,11 +1503,11 @@ CC_PRIVATE const cc::Builtin *builtin_table_get()
 }
 const char *builtin_name_get(int64_t i)
 {
-    return cc::builtin_table[i].name;
+    return cc::builtin_table[static_cast<size_t>(i)].name;
 }
 int builtin_library_kind(int64_t i)
 {
-    return cc::builtin_table[i].flags >> 1;
+    return cc::builtin_table[static_cast<size_t>(i)].flags >> 1;
 }
 
 /* A fortified call (CC_LIBRARY_KIND_CHECKED builtin bi, na arguments, the object size last, the length before it) whose
@@ -1530,19 +1530,19 @@ int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
 /* __builtin___X_chk -> __builtin_X (fortified call with the object size dropped), -1: none */
 int64_t builtin_unchecked(int64_t i)
 {
-    const char *n = cc::builtin_table[i].name;
+    const char *n = cc::builtin_table[static_cast<size_t>(i)].name;
     size_t len = strlen(n);
-    char b[64];
+    std::array<char, 64> b;
 
     if (strncmp(n, "__builtin___", 12) || len < 16 || len - 4 >= sizeof b ||
         strcmp(n + len - 4, "_chk"))
         return -1;
-    memcpy(b, "__builtin_", 10);
-    memcpy(b + 10, n + 12, len - 16);
+    memcpy(b.data(), "__builtin_", 10);
+    memcpy(b.data() + 10, n + 12, len - 16);
     b[len - 6] = 0;
-    for (int64_t j = 0; cc::builtin_table[j].name; j++)
+    for (int64_t j = 0; cc::builtin_table[static_cast<size_t>(j)].name; j++)
         if (cc::builtin_table[j].id == cc::CC_BUILTIN_LIBRARY &&
-            !strcmp(cc::builtin_table[j].name, b))
+            !strcmp(cc::builtin_table[j].name, b.data()))
             return j;
     return -1;
 }
@@ -1552,21 +1552,21 @@ int64_t builtin_unchecked(int64_t i)
  * Builtins.def's (1); NULL: not one */
 const char *builtin_library_signature(const char *name, int *clang_enc)
 {
-    char b[128];
+    std::array<char, 128> b;
     size_t n = strlen(name);
 
     if (n + 11 > sizeof b)
         return nullptr;
-    memcpy(b, "__builtin_", 10);
-    memcpy(b + 10, name, n + 1);
+    memcpy(b.data(), "__builtin_", 10);
+    memcpy(b.data() + 10, name, n + 1);
     for (uint32_t i = 0; cc::builtin_table[i].name; i++)
         if (cc::builtin_table[i].id == cc::CC_BUILTIN_LIBRARY &&
-            !strcmp(cc::builtin_table[i].name, b)) {
+            !strcmp(cc::builtin_table[i].name, b.data())) {
             *clang_enc = 0;
             return cc::builtin_table[i].sig;
         }
     *clang_enc = 1;
-    return cc::library_builtin_signature(b);
+    return cc::library_builtin_signature(b.data());
 }
 
 CC_PRIVATE cc::ast_qualified_type builtin_signature_type(cc::Context *c,
@@ -1677,7 +1677,7 @@ CC_PRIVATE cc::ast_qualified_type builtin_signature_next(cc::Context *c,
 CC_PRIVATE cc::ast_qualified_type
 builtin_signature_function_type(cc::Context *c, const char *sig)
 {
-    cc::ast_qualified_type par[16];
+    std::array<cc::ast_qualified_type, 16> par;
     uint32_t n = 0;
     int fl = 0;
 
@@ -1690,7 +1690,7 @@ builtin_signature_function_type(cc::Context *c, const char *sig)
         }
         par[n++] = cc::builtin_signature_next(c, &s);
     }
-    return cc::type_function(c, result, par, n, fl);
+    return cc::type_function(c, result, par.data(), n, fl);
 }
 
 CC_PRIVATE cc::ast_qualified_type builtin_type(cc::Context *c,

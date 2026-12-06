@@ -3,6 +3,7 @@
  * plain C, no dependency; the linker and the header cache key must reproduce
  * it bit for bit.
  */
+#include <array>
 #include <bit>
 #include "common/digest.h"
 #include <string.h>
@@ -147,26 +148,28 @@ uint64_t digest_xxh3(const void *data, size_t len)
         acc += mix16(in + len - 16, s + 136 - 17);
         return xavalanche(acc);
     }
-    uint64_t acc[8] = {P32_3, P64_1, P64_2, P64_3, P64_4, P32_2, P64_5, P32_1};
+    std::array<uint64_t, 8> acc = {P32_3, P64_1, P64_2, P64_3,
+                                   P64_4, P32_2, P64_5, P32_1};
     const size_t nps = (192 - 64) / 8, blen = 64 * nps, nb = (len - 1) / blen;
     for (size_t b = 0; b < nb; b++) {
         for (size_t i = 0; i < nps; i++)
-            acc512(acc, in + b * blen + i * 64, s + i * 8);
+            acc512(acc.data(), in + b * blen + i * 64, s + i * 8);
         for (int i = 0; i < 8; i++) {
-            uint64_t a = acc[i];
+            uint64_t a = acc[static_cast<size_t>(i)];
             a ^= a >> 47;
             a ^= rd64(s + 128 + 8 * i);
-            acc[i] = a * P32_1;
+            acc[static_cast<size_t>(i)] = a * P32_1;
         }
     }
     size_t ns = ((len - 1) - blen * nb) / 64;
     for (size_t i = 0; i < ns; i++)
-        acc512(acc, in + nb * blen + i * 64, s + i * 8);
-    acc512(acc, in + len - 64, s + 192 - 64 - 7);
+        acc512(acc.data(), in + nb * blen + i * 64, s + i * 8);
+    acc512(acc.data(), in + len - 64, s + 192 - 64 - 7);
     uint64_t r = len * P64_1;
     for (int i = 0; i < 4; i++)
-        r += fold64(acc[2 * i] ^ rd64(s + 11 + 16 * i),
-                    acc[2 * i + 1] ^ rd64(s + 11 + 16 * i + 8));
+        r += fold64(acc[static_cast<size_t>(2 * i)] ^ rd64(s + 11 + 16 * i),
+                    acc[static_cast<size_t>(2 * i + 1)] ^
+                        rd64(s + 11 + 16 * i + 8));
     return xavalanche(r);
 }
 

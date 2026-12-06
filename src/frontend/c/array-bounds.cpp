@@ -46,26 +46,26 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
                              u ? "\xe2\x94\x90" : "+"},
                             {u ? "\xe2\x94\x94" : "+", u ? "\xe2\x94\xb4" : "+",
                              u ? "\xe2\x94\x98" : "+"}};
-    long long cell[8];
-    bool dots[8] = {false};
+    std::array<long long, 8> cell;
+    std::array<bool, 8> dots = {false};
     int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0, ll;
     char buf[2048], t[160];
     cc::ArrayBoundsArt a = {.s = buf, .n = 0, .cap = sizeof buf};
 
     if (i < 0)
-        gap = i < -1, oob = nc, cell[nc++] = i;
+        gap = i < -1, oob = nc, cell[static_cast<size_t>(nc++)] = i;
     for (long long k = 0; k < n && k < 4;
          k++, nc++) { /* [0] [1] [2] [3], or [0] [1] ... [n-1] */
-        dots[nc] = n > 4 && k == 2;
+        dots[static_cast<size_t>(nc)] = n > 4 && k == 2;
         if (n > 4 && k == 3) {
-            cell[nc] = n - 1;
+            cell[static_cast<size_t>(nc)] = n - 1;
         } else {
-            cell[nc] = k;
+            cell[static_cast<size_t>(nc)] = k;
         }
     }
     if (i >= n)
-        gap = i > n, oob = nc, cell[nc++] = i;
-    for (auto entry : common::vspan(cell, nc)) {
+        gap = i > n, oob = nc, cell[static_cast<size_t>(nc++)] = i;
+    for (auto entry : common::vspan(cell.data(), nc)) {
         int l = snprintf(t, sizeof t, "[%lld]", entry) + 2;
 
         if (l > w) {
@@ -101,10 +101,11 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
                 ab = col;
             if (row == 1) {
                 int l;
-                if (dots[k]) {
+                if (dots[static_cast<size_t>(k)]) {
                     l = snprintf(t, sizeof t, "...");
                 } else {
-                    l = snprintf(t, sizeof t, "[%lld]", cell[k]);
+                    l = snprintf(t, sizeof t, "[%lld]",
+                                 cell[static_cast<size_t>(k)]);
                 }
 
                 if (first)

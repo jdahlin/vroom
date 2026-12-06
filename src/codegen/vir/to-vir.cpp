@@ -1,4 +1,5 @@
 /* The pre-IR emitted as VIR instructions. */
+#include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -42,12 +43,13 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
     vir::Function *f = &V->f;
     vir::Insn in = V->insns[i].insn;
     const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
-    uint32_t w[3] = {in.a, in.b, in.c};
+    std::array<uint32_t, 3> w = {in.a, in.b, in.c};
 
     for (int k = 0; k < 3; k++)
         if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
             !(in.op == vir::Op::Brif && k > 0))
-            w[k] = virbuild_to_vir_value(e, w[k]);
+            w[static_cast<size_t>(k)] =
+                virbuild_to_vir_value(e, w[static_cast<size_t>(k)]);
     switch (in.op) {
     case vir::Op::Call:
     case vir::Op::Invoke: {
@@ -78,11 +80,11 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         uint32_t o = vir::extra_add(f, &V->extra[in.b], 2 + no);
 
         for (uint32_t k = 0; k < ni; k++) {
-            uint32_t pair[2] = {
+            std::array<uint32_t, 2> pair = {
                 V->extra[in.b + 2 + no + k],
                 virbuild_to_vir_value(e, V->extra[in.c + 1 + k])};
 
-            vir::extra_add(f, pair, 2);
+            vir::extra_add(f, pair.data(), 2);
         }
         vir::extra_add(f, &V->extra[in.b + 2 + no + ni], 2);
         w[1] = o;

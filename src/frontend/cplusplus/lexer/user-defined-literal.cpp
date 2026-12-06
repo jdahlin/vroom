@@ -2,6 +2,7 @@
  * user-defined-literal.cpp: [lex.ext] User-defined literals: the ud-suffix
  * after a literal.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -67,15 +68,16 @@ uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
         bool library = false;
         if (token.kind == preprocessing_token_kind::string_literal &&
             behavior.has(language_feature::library_ud_suffixes)) {
-            char suffix[4];
+            std::array<char, 4> suffix;
             uint32_t length = 0, q = at;
             for (;;) {
                 translation_character c = peek(q);
                 if (!c.extent ||
                     !(is_nondigit(c.character) || is_digit(c.character) ||
                       (c.character == '$' && behavior.dollar_in_identifier))) {
-                    library = is_valid_ud_suffix(behavior, suffix, length) ||
-                              (length == 2 && !memcmp(suffix, "sv", 2));
+                    library =
+                        is_valid_ud_suffix(behavior, suffix.data(), length) ||
+                        (length == 2 && !memcmp(suffix.data(), "sv", 2));
                     break;
                 }
                 if (length == 3)

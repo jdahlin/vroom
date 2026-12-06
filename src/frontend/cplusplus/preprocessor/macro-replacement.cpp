@@ -22,6 +22,7 @@
  *         # define identifier lparen identifier ... ) replacement-list new-line
  *         # define identifier lparen identifier-list , identifier ... ) replacement-list new-line
  */
+#include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
@@ -84,7 +85,7 @@ namespace
 
 void append_utf8(common::Buffer *out, uint32_t c)
 {
-    unsigned char b[4];
+    std::array<unsigned char, 4> b;
     size_t n;
     if (c < 0x80)
         b[0] = static_cast<unsigned char>(c), n = 1;
@@ -100,7 +101,7 @@ void append_utf8(common::Buffer *out, uint32_t c)
         b[1] = static_cast<unsigned char>(0x80 | (c >> 12 & 0x3F)),
         b[2] = static_cast<unsigned char>(0x80 | (c >> 6 & 0x3F)),
         b[3] = static_cast<unsigned char>(0x80 | (c & 0x3F)), n = 4;
-    common::buffer_append(out, b, n);
+    common::buffer_append(out, b.data(), n);
 }
 
 /* the value of a hexadecimal digit */

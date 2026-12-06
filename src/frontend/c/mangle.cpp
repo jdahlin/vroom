@@ -179,12 +179,12 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     using itanium::terminal;
     const cc::sym *y = &c->syms[s];
     const cc::ctype *f = AST_TYPE(c, y->ty);
-    char storage[512];
+    std::array<char, 512> storage;
     common::Buffer b;
     uint32_t si;
     char *keep;
 
-    common::buffer_fixed(&b, storage, sizeof(storage));
+    common::buffer_fixed(&b, storage.data(), sizeof(storage));
     b.flags |= common::VBUFFER_STICKY;
     cc::Mangler m(&b);
     m.out.write(terminal::underscore_Z_mangled_name);

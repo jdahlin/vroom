@@ -114,18 +114,18 @@ static void report_macro_notes_take(cc::Context *c, pp::diag_record *d)
 /* the spelling of punctuator kind k ("" for others) */
 CC_PRIVATE const char *punctuator_spelling(int k)
 {
-    static const char *const s[] = {
+    static const auto s = std::to_array<const char *const>({
         "[",   "]", "(",  ")",  "{",   "}",  ".",  "...", "&",  "&&",
         "&=",  "*", "*=", "+",  "++",  "+=", "-",  "->",  "--", "-=",
         "~",   "!", "!=", "/",  "/=",  "%",  "%=", "<",   "<<", "<=",
         "<<=", ">", ">>", ">=", ">>=", "^",  "^=", "|",   "||", "|=",
         "?",   ":", "::", ";",  "=",   "==", ",",  "#",   "##",
-    };
+    });
     _Static_assert(sizeof(s) / sizeof(s[0]) ==
                        lex::LEX_TOKEN_KIND_COUNT - lex::LEX_TOKEN_LEFT_SQUARE,
                    "punctuators");
     if (k >= lex::LEX_TOKEN_LEFT_SQUARE && k < lex::LEX_TOKEN_KIND_COUNT) {
-        return s[k - lex::LEX_TOKEN_LEFT_SQUARE];
+        return s[static_cast<size_t>(k - lex::LEX_TOKEN_LEFT_SQUARE)];
     } else {
         return "";
     }

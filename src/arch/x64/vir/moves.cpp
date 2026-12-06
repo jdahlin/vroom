@@ -1,5 +1,6 @@
 /* x86-64 lowering of VIR: register names and sizes, constants, the allocator's edits, edge copies, labels and jumps. */
 
+#include <array>
 #include "lowering-internal.h"
 
 VPRIV int x64_vir_register_number(uint8_t r)
@@ -47,7 +48,7 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
 {
     if (!L->map)
         return;
-    char text[384];
+    std::array<char, 384> text;
     if (!begin) {
         x64_vir_text_append(L, "\t# vl-end\n");
         return;
@@ -72,7 +73,7 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
     if (v)
         type_text = vir::type_name(L->function->insns[v].type);
     snprintf(
-        text, sizeof text,
+        text.data(), sizeof text,
         "\t# vl-site id=%u bit=%u b=%u pos=%u v=%u dst=%u src=%u to=%u "
         "param=%u slot=%u off=%lld op=%s ty=%s bits=%llu\n",
         L->site++, bit, b, pos, v, dst, src, to, param, slot,
@@ -82,7 +83,7 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
             v && v < L->function->constant_count
                 ? x64_vir_constant_bits(&L->function->insns[v])
                 : 0));
-    x64_vir_text_append(L, text);
+    x64_vir_text_append(L, text.data());
 }
 VPRIV void vx_probe(x64_vir_context *L, unsigned bit)
 {
@@ -120,13 +121,13 @@ VPRIV void x64_vir_x86_emit(x64_vir_context *L, uint32_t code, int d, int a,
     int source = b;
 
     if (code & X64_X86_SHIFT) {
-        char text[96];
+        std::array<char, 96> text;
         if (d != a)
             x64_record_emit_three_registers(L->context, X64_OP_MOV, 16, d, a,
                                             X64_REGISTER_NONE);
-        snprintf(text, sizeof text, "\t%s\t$%u, %%xmm%d\n", mnemonic,
+        snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm%d\n", mnemonic,
                  code >> 16 & 0xff, d - XMM0);
-        x64_vir_text_append(L, text);
+        x64_vir_text_append(L, text.data());
         return;
     }
     if (code & X64_X86_UNARY)
@@ -143,7 +144,7 @@ VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
                                  const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
-    char text[128];
+    std::array<char, 128> text;
     char r = 'y';
 
     if (type == vir::Type::I64x8) {
@@ -161,22 +162,22 @@ VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
 
             if (mnemonic[strlen(mnemonic) - 1] == 's')
                 lane = 'd';
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tv%s\t$%u, %%zmm%d, %%zmm%d, %%k1\n"
                      "\tvpmovm2%c\t%%k1, %%zmm%d\n",
                      mnemonic, code >> 16 & 0xff, x64_vector_index(b),
                      x64_vector_index(a), lane, x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         } else if (!strncmp(mnemonic, "pcmp", 4)) {
             /* AVX-512 compares into a mask register: its bits back to lanes
              * (k1 holds nothing across instructions here) */
-            snprintf(text, sizeof text,
+            snprintf(text.data(), sizeof text,
                      "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n"
                      "\tvpmovm2%c\t%%k1, %%zmm%d\n",
                      mnemonic, x64_vector_index(b), x64_vector_index(a),
                      mnemonic[strlen(mnemonic) - 1], x64_vector_index(d));
-            x64_vir_text_append(L, text);
+            x64_vir_text_append(L, text.data());
             return;
         }
     }
@@ -185,35 +186,39 @@ VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
     if (!(code & (X64_X86_SHIFT | X64_X86_UNARY | X64_X86_IMMEDIATE)) &&
         x64_x86_shift_immediate_code(code, 0, &immediate))
         /* a shift by a count: the count in an xmm register */
-        snprintf(text, sizeof text, "\tv%s\t%%xmm%d, %%%cmm%d, %%%cmm%d\n",
-                 mnemonic, x64_vector_index(b), r, x64_vector_index(a), r,
+        snprintf(text.data(), sizeof text,
+                 "\tv%s\t%%xmm%d, %%%cmm%d, %%%cmm%d\n", mnemonic,
+                 x64_vector_index(b), r, x64_vector_index(a), r,
                  x64_vector_index(d));
     else if (code & X64_X86_SHIFT)
-        snprintf(text, sizeof text, "\tv%s\t$%u, %%%cmm%d, %%%cmm%d\n",
+        snprintf(text.data(), sizeof text, "\tv%s\t$%u, %%%cmm%d, %%%cmm%d\n",
                  mnemonic, code >> 16 & 0xff, r, x64_vector_index(a), r,
                  x64_vector_index(d));
     else if (code & X64_X86_UNARY) {
         if (code & X64_X86_IMMEDIATE)
-            snprintf(text, sizeof text, "\tv%s\t$%u, %%%cmm%d, %%%cmm%d\n",
-                     mnemonic, code >> 16 & 0xff, r, x64_vector_index(a), r,
+            snprintf(text.data(), sizeof text,
+                     "\tv%s\t$%u, %%%cmm%d, %%%cmm%d\n", mnemonic,
+                     code >> 16 & 0xff, r, x64_vector_index(a), r,
                      x64_vector_index(d));
         else
-            snprintf(text, sizeof text, "\tv%s\t%%%cmm%d, %%%cmm%d\n", mnemonic,
-                     r, x64_vector_index(a), r, x64_vector_index(d));
+            snprintf(text.data(), sizeof text, "\tv%s\t%%%cmm%d, %%%cmm%d\n",
+                     mnemonic, r, x64_vector_index(a), r, x64_vector_index(d));
     } else if (code & X64_X86_IMMEDIATE) {
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "\tv%s\t$%u, %%%cmm%d, %%%cmm%d, %%%cmm%d\n", mnemonic,
                  code >> 16 & 0xff, r, x64_vector_index(b), r,
                  x64_vector_index(a), r, x64_vector_index(d));
     } else if (memory) {
-        snprintf(text, sizeof text, "\tv%s\t%s, %%%cmm%d, %%%cmm%d\n", mnemonic,
-                 memory, r, x64_vector_index(a), r, x64_vector_index(d));
+        snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d, %%%cmm%d\n",
+                 mnemonic, memory, r, x64_vector_index(a), r,
+                 x64_vector_index(d));
     } else {
-        snprintf(text, sizeof text, "\tv%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n",
-                 mnemonic, r, x64_vector_index(b), r, x64_vector_index(a), r,
+        snprintf(text.data(), sizeof text,
+                 "\tv%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", mnemonic, r,
+                 x64_vector_index(b), r, x64_vector_index(a), r,
                  x64_vector_index(d));
     }
-    x64_vir_text_append(L, text);
+    x64_vir_text_append(L, text.data());
 }
 
 VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,

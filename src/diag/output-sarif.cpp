@@ -1,4 +1,5 @@
 /* SARIF 2.1 output. */
+#include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
@@ -263,7 +264,7 @@ noloc:
 
 VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
 {
-    const char *rules[512];
+    std::array<const char *, 512> rules;
     uint32_t nr = 0;
 
     for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
@@ -330,7 +331,7 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
     }
     common::buffer_string_append(b, "]}],\"results\":[");
     for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
-        diag_sarif_result_append(p, b, d, rules, nr);
+        diag_sarif_result_append(p, b, d, rules.data(), nr);
         if (d->next)
             common::buffer_string_append(b, ",");
     }

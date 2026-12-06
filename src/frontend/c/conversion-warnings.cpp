@@ -1,4 +1,5 @@
 /* vcc front end: the errors and warnings of implicit conversions, in clang's words */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -722,16 +723,17 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
                  "%lld to %lld",
                  cc::tyname(c, from), cc::tyname(c, to),
                  static_cast<long long>(v), static_cast<long long>(t));
-        char vs[48];
+        std::array<char, 48> vs;
 
-        snprintf(vs, sizeof vs, "%lld",
+        snprintf(vs.data(), sizeof vs, "%lld",
                  static_cast<long long>(
                      v)); /* (clang: "expanded from macro" at the constant) */
         if (deferred && c->fn && !c->defer_rt) {
             pp::diag_next_id = "warn_impcast_integer_precision_constant";
             cc::report_runtime_defer(
                 c, "constant-conversion", cc::warning_group_conversion, at, r,
-                2, vs, static_cast<uint32_t>(strlen(vs)), "%s", msg);
+                2, vs.data(), static_cast<uint32_t>(strlen(vs.data())), "%s",
+                msg);
             pp::diag_next_id = nullptr;
             return;
         }
@@ -747,8 +749,8 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
             if (d) {
                 pp::diag_record_label_add(c->p, d, r[0].b, r[0].e, nullptr);
                 pp::diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
-                pp::diag_record_macro_set(d, vs,
-                                          static_cast<uint32_t>(strlen(vs)));
+                pp::diag_record_macro_set(
+                    d, vs.data(), static_cast<uint32_t>(strlen(vs.data())));
                 pp::diag_record_emit(c->p, d);
             }
         }
@@ -860,12 +862,14 @@ CC_PRIVATE void format_i128(char *b, size_t n, i128 v)
     }
 
     do
-        t[k++] = static_cast<char>('0' + static_cast<int>(u % 10)), u /= 10;
+        t[static_cast<size_t>(k++)] =
+            static_cast<char>('0' + static_cast<int>(u % 10)),
+        u /= 10;
     while (u);
     if (v < 0)
-        t[k++] = '-';
+        t[static_cast<size_t>(k++)] = '-';
     for (int i = 0; i < k && static_cast<size_t>(i) + 1 < n; i++)
-        b[i] = t[k - 1 - i];
+        b[i] = t[static_cast<size_t>(k - 1 - i)];
     size_t selected;
     if (static_cast<size_t>(k) < n) {
         selected = static_cast<size_t>(k);

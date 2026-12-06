@@ -10,6 +10,7 @@
  * A "derived" expression has the parameter's address or one inside its object; a "rooted" lvalue
  * is an object (part) that a derived expression points to.
  */
+#include <array>
 #include "../codegen-internal.h"
 #include "common/span.h"
 
@@ -154,7 +155,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
         return em_borrow_ok(B, x->a);
     case cc::AST_NODE_INDEX:
     case cc::AST_NODE_BINARY: {
-        uint32_t side[2] = {x->a, x->b};
+        std::array<uint32_t, 2> side = {x->a, x->b};
 
         for (auto entry : side) {
             bool inside =
@@ -170,7 +171,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
     }
     case cc::AST_NODE_CONDITIONAL:
     case cc::AST_NODE_COMMA: {
-        uint32_t side[2] = {x->b, x->c};
+        std::array<uint32_t, 2> side = {x->b, x->c};
         int sides = 2;
 
         if (x->op == cc::AST_NODE_COMMA)
@@ -180,7 +181,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
         if (x->op == cc::AST_NODE_CONDITIONAL &&
             (!x->b || !em_borrow_ok(B, x->a)))
             return false;
-        for (auto item : common::vspan(side, sides)) {
+        for (auto item : common::vspan(side.data(), sides)) {
             bool inside =
                 em_borrow_derived(B, item) || em_borrow_rooted(B, item);
 

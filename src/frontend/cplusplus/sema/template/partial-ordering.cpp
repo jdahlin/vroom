@@ -1249,9 +1249,9 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
         unknown = true;
         return false;
     }
-    const uint32_t firsts[2] = {ss.first_pattern, tt.first_pattern};
+    std::array<const uint32_t, 2> firsts = {ss.first_pattern, tt.first_pattern};
     for (uint32_t i = 0; i < ss.pattern_count; i++)
-        for (auto first : common::vspan(firsts, 2)) {
+        for (auto first : common::vspan(firsts.data(), 2)) {
             const template_argument a = template_arguments[first + i];
             if (a.kind == template_argument::kind_t::pack) {
                 if (a.count == UINT32_MAX) {

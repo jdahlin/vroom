@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
+#include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -264,11 +265,12 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
         std::atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != nullptr,
                                    std::memory_order_relaxed);
     if (pub) {
-        char b[600];
-        int n = snprintf(b, sizeof(b), "hc-pub %s %zu %zu %zu %zu %zu %zu\n",
-                         k->spath, rd, dl, on, fe, tx, sg);
+        std::array<char, 600> b;
+        int n =
+            snprintf(b.data(), sizeof(b), "hc-pub %s %zu %zu %zu %zu %zu %zu\n",
+                     k->spath, rd, dl, on, fe, tx, sg);
 
-        (void)!write(2, b, static_cast<size_t>(n));
+        (void)!write(2, b.data(), static_cast<size_t>(n));
     }
 }
 
@@ -539,15 +541,15 @@ VPRIV void header_cache_region_end(pp::Context *p)
         std::atomic_fetch_add_explicit(&pp::header_cache_statistics.uncacheable,
                                        1, std::memory_order_relaxed);
         if (getenv("VPP_HC_DEBUG")) {
-            char b[512];
-            int n = snprintf(b, sizeof(b),
+            std::array<char, 512> b;
+            int n = snprintf(b.data(), sizeof(b),
                              "hc-bad %s: line %d errors %d warns %d nlm %u\n",
                              k->spath, r->uncacheable_line,
                              p->error_count - L->errors_at_start,
                              p->warning_count - L->warnings_at_start,
                              p->line_mark_count - L->line_marks_at_start);
 
-            (void)!write(2, b, static_cast<size_t>(n));
+            (void)!write(2, b.data(), static_cast<size_t>(n));
         }
     } else {
         sz = (r->touch_count - L->touches_at_start) * 16 +

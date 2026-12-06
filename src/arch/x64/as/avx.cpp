@@ -1205,24 +1205,24 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 g->kind = as::XK_MEM;
             if (q && g->kind != as::XK_REG &&
                 tox) { /* vmovq m64, xmm: f3 0f 7e */
-                uint8_t o2[2] = {0x0f, 0x7e};
-                return as::x64_emit_form(a,
-                                         F(.rep = 0xf3, .op = o2, .nop = 2,
-                                           .reg = x->reg, .rm = g, .vex = 1));
+                std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
+                return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
+                                              .nop = 2, .reg = x->reg, .rm = g,
+                                              .vex = 1));
             }
             if (q && g->kind != as::XK_REG &&
                 !tox) { /* vmovq xmm, m64: 66 0f d6 */
-                uint8_t o2[2] = {0x0f, 0xd6};
-                return as::x64_emit_form(a,
-                                         F(.opsz16 = 1, .op = o2, .nop = 2,
-                                           .reg = x->reg, .rm = g, .vex = 1));
+                std::array<uint8_t, 2> o2 = {0x0f, 0xd6};
+                return as::x64_emit_form(a, F(.opsz16 = 1, .op = o2.data(),
+                                              .nop = 2, .reg = x->reg, .rm = g,
+                                              .vex = 1));
             }
             if (q && g->kind == as::XK_REG &&
                 g->cls == as::XR_XMM) { /* vmovq xmm, xmm: f3 0f 7e */
-                uint8_t o2[2] = {0x0f, 0x7e};
-                return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2, .nop = 2,
-                                              .reg = o[1].reg, .rm = &o[0],
-                                              .vex = 1));
+                std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
+                return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
+                                              .nop = 2, .reg = o[1].reg,
+                                              .rm = &o[0], .vex = 1));
             }
             return as::x64_emit_form(a,
                                      F(.w = q, .opsz16 = 1, .op = ops, .nop = 2,
@@ -2956,8 +2956,8 @@ static bool x64_is_plain_mask(const as::XOp *o)
  * and back (93) */
 static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
 {
-    uint8_t opcode[2] = {0x0f, 0x90};
-    as::XForm f = F(.op = opcode, .nop = 2, .vex = 1);
+    std::array<uint8_t, 2> opcode = {0x0f, 0x90};
+    as::XForm f = F(.op = opcode.data(), .nop = 2, .vex = 1);
     as::XOp *source = &o[0], *to = &o[1];
 
     if (!x64_mask_size(letter, &f))
@@ -3037,8 +3037,8 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
         return as::X64_NEXT;
     if (n == 2 && length == 5 && !strncmp(mn, "kmov", 4))
         return x64_mask_move(a, mn[4], o);
-    uint8_t opcode[2] = {0x0f, 0};
-    as::XForm f = F(.op = opcode, .nop = 2, .vex = 1);
+    std::array<uint8_t, 2> opcode = {0x0f, 0};
+    as::XForm f = F(.op = opcode.data(), .nop = 2, .vex = 1);
     int operands = 0;
 
     for (const auto &unpack : unpacks)
@@ -3132,8 +3132,8 @@ static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
     for (const struct X64Evex &in : x64_evex_instructions) {
         if (strcmp(mn, in.name))
             continue;
-        uint8_t bytes[] = {0x0f, 0x38, in.opcode};
-        as::XForm f = F(.w = in.w, .opsz16 = in.prefix == 1, .op = bytes,
+        auto bytes = std::to_array<uint8_t>({0x0f, 0x38, in.opcode});
+        as::XForm f = F(.w = in.w, .opsz16 = in.prefix == 1, .op = bytes.data(),
                         .nop = 3, .tuple = in.tuple, .vex = 1);
 
         if (in.map == 3)
@@ -3181,12 +3181,12 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
                 return as::X64_NEXT;
             char name[16] = "vpcmp";
             strcat(name, element);
-            as::XOp operands[4] = {};
+            std::array<as::XOp, 4> operands = {};
             operands[0].kind = as::XK_IMM;
             operands[0].v.c = p.predicate;
             for (int i = 0; i < n; i++)
-                operands[i + 1] = o[i];
-            return x64_evex_table(a, name, operands, n + 1);
+                operands[static_cast<size_t>(i + 1)] = o[i];
+            return x64_evex_table(a, name, operands.data(), n + 1);
         }
     }
     return as::X64_NEXT;

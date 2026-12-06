@@ -1,4 +1,5 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -235,7 +236,7 @@ CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::node *sw)
 {
     const cc::node *x = AST_NODE(sw->a);
     const cc::tag *g;
-    i128 v[256];
+    std::array<i128, 256> v;
     uint32_t nv = 0;
 
     while (x->op == cc::AST_NODE_CAST)
@@ -245,7 +246,7 @@ CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::node *sw)
     g = &c->tags[AST_TYPE(c, x->ty)->aux];
     if (!g->nenum)
         return false;
-    cc::switch_case_values(c, sw->b, v, &nv, 256);
+    cc::switch_case_values(c, sw->b, v.data(), &nv, 256);
     if (nv > 256)
         return false;
     for (uint32_t i = 0; i < g->nenum; i++) {
@@ -431,7 +432,7 @@ static void return_path_step_add(cc::Context *c, cc::ReturnPath *P, uint32_t b,
         P->fail = true;
         return;
     }
-    s = &P->st[P->n++];
+    s = &P->st[static_cast<size_t>(P->n++)];
     s->b = b, s->e = e, s->what = what, s->tb = s->te = 0;
     if (q) {
         pp::diag_span r = cc::node_range(c, q);
@@ -690,7 +691,7 @@ static void return_path_report(cc::Context *c, uint32_t body,
                                uint32_t rbrace, const cc::sym *y)
 {
     cc::ReturnPath P = {.f = f};
-    char buf[160];
+    std::array<char, 160> buf;
     int i;
 
     f->sw = false;
@@ -699,27 +700,27 @@ static void return_path_report(cc::Context *c, uint32_t body,
     qsort(P.st, static_cast<size_t>(P.n), sizeof P.st[0],
           cc::return_path_step_compare);
     for (i = 0; i < P.n; i++) {
-        const cc::ReturnPathStep *s = &P.st[i];
+        const cc::ReturnPathStep *s = &P.st[static_cast<size_t>(i)];
 
         if (s->te > s->tb) {
             size_t len;
             const char *t = pp::source_text(c->p, s->tb, s->te, &len);
 
             if (t && len <= 48 && !memchr(t, '\n', len))
-                snprintf(buf, sizeof buf, "(%d) '%.*s' %s", i + 1,
+                snprintf(buf.data(), sizeof buf, "(%d) '%.*s' %s", i + 1,
                          static_cast<int>(len), t, s->what);
             else
-                snprintf(buf, sizeof buf, "(%d) the condition %s", i + 1,
+                snprintf(buf.data(), sizeof buf, "(%d) the condition %s", i + 1,
                          s->what);
-            pp::diag_record_label_add(c->p, d, s->tb, s->te, buf);
+            pp::diag_record_label_add(c->p, d, s->tb, s->te, buf.data());
         } else {
-            snprintf(buf, sizeof buf, "(%d) %s", i + 1, s->what);
-            pp::diag_record_label_add(c->p, d, s->b, s->e, buf);
+            snprintf(buf.data(), sizeof buf, "(%d) %s", i + 1, s->what);
+            pp::diag_record_label_add(c->p, d, s->b, s->e, buf.data());
         }
     }
-    snprintf(buf, sizeof buf, "(%d) '%.*s' ends here without a return", i + 1,
-             CC_IDENTIFIER(y->name));
-    pp::diag_record_label_add(c->p, d, rbrace, rbrace + 1, buf);
+    snprintf(buf.data(), sizeof buf, "(%d) '%.*s' ends here without a return",
+             i + 1, CC_IDENTIFIER(y->name));
+    pp::diag_record_label_add(c->p, d, rbrace, rbrace + 1, buf.data());
 }
 
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control

@@ -38,6 +38,7 @@
  * lambda-expression ([expr.prim.lambda.capture]); /5's classes with
  * anonymous union members or virtual bases; C++26's constexpr.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -252,13 +253,13 @@ analysis_result semantic_analysis::tuple_trait_member(
         return not_supported_because(
             n, "dcl.struct.bind",
             "a std tuple trait with unexpected parameters");
-    template_argument a[2];
+    std::array<template_argument, 2> a;
     if (indexed) {
         VTRY_SET(r, index_argument(n, ct, i, a[0]));
     }
     a[count - 1].type = type;
     entity_index c = 0;
-    VTRY_SET(r, instantiate_class(n, ct, a, count, c));
+    VTRY_SET(r, instantiate_class(n, ct, a.data(), count, c));
     require_complete(c);
     if (entity_table[c].kind != entity::Kind::class_type ||
         !entity_table[c].details().size)

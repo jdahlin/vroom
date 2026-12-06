@@ -1,4 +1,5 @@
 /* virtual-bases.cpp: virtual bases, this adjustments, thunks, deleting destructors, structor variants (lower-internal.h) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -413,11 +414,11 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
         uint32_t into = store(result, ft.operand, result_node(result), call);
         if (!into)
             return false;
-        uint32_t held[2] = {c_statement(c, into),
-                            cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION,
-                                                 result, result_node(result), 0,
-                                                 0, 0, 0)};
-        uint32_t value = statement_expression(result, block(held, 2));
+        std::array<uint32_t, 2> held = {
+            c_statement(c, into),
+            cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, result,
+                                 result_node(result), 0, 0, 0, 0)};
+        uint32_t value = statement_expression(result, block(held.data(), 2));
         if (!value)
             return false;
         statement_node = cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
@@ -466,7 +467,7 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
     uint32_t p = c_local(c, self);
     cc::ast_builder_symbol_flags_add(c, p, cc::AST_SYMBOL_FLAG_PARAMETER);
     auto self_value = [&] { return c_variable(c, p, self); };
-    uint32_t statements[2];
+    std::array<uint32_t, 2> statements;
     statements[0] = special_call(e, self_value(), {}, at);
     if (!statements[0])
         return false;
@@ -479,7 +480,7 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
     cc::ast_qualified_type function = entity_type(f, at);
     checked_span<const qualified_type> types = analysis.type_table.parameters(
         analysis.entity_table[f].type.unqualified());
-    uint32_t arguments[2];
+    std::array<uint32_t, 2> arguments;
     uint32_t count = 1;
     arguments[0] = cast(self_value(), parameter_type(types[0], at),
                         cc::AST_CAST_POINTER_TO_POINTER);
@@ -494,9 +495,9 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
              pointer_to(function), cc::AST_CAST_FUNCTION_DECAY);
     uint32_t call =
         make(cc::AST_NODE_CALL, void_type, callee,
-             cc::ast_builder_list(c, arguments, count), count, 0, 0);
+             cc::ast_builder_list(c, arguments.data(), count), count, 0, 0);
     statements[1] = c_statement(c, call);
-    uint32_t body = block(statements, 2);
+    uint32_t body = block(statements.data(), 2);
     struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
     b.a = cc::ast_builder_list(c, &p, 1);
     b.aux = 1;
@@ -587,14 +588,15 @@ bool c_lowering::complete_variant(entity_index e)
     structor_variant = 3;
     structor_class = k;
     structor_this = entity_index_in(items[0]);
-    uint32_t statements[2] = {c_statement(c, call), statement(body.c)};
+    std::array<uint32_t, 2> statements = {c_statement(c, call),
+                                          statement(body.c)};
     in_function = false;
     structor_variant = 0;
     structor_class = 0;
     structor_this = 0;
     if (failure.what)
         return false;
-    uint32_t block_node = block(statements, 2);
+    uint32_t block_node = block(statements.data(), 2);
     struct cc::node &b = cc::ast_builder_ast(c)->nodes[block_node];
     b.a = cc::ast_builder_list(c, &self, 1);
     b.aux = 1;
