@@ -560,12 +560,13 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
        [meta.const.eval]/1's std::is_constant_evaluated, true "if and only
        if evaluation of the call occurs within the evaluation of an
        expression or conversion that is manifestly constant-evaluated"; no
-       library function: the evaluator answers true, lowering false */
+       library function: the evaluator answers true, lowering false; as
+       clang's builtins, noexcept */
     static const char evaluated[] = "__builtin_is_constant_evaluated";
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
                                builtin_scalar(fundamental_type::bool_), {},
-                               false, GnuFlag::is_constant_evaluated);
+                               false, GnuFlag::is_constant_evaluated, true);
     /* [ext:clang_builtin_functions] coroutine handle builtins */
     if (length >= 15 && !memcmp(spelling, "__builtin_coro_", 15)) {
         qualified_type void_t = builtin_scalar(fundamental_type::void_);

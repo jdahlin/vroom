@@ -2435,6 +2435,42 @@ analysis_result semantic_analysis::declare_with_initializer(
             }
         }
     }
+    /* [expr.const]/2, /14: the initializer of a const variable of
+       integral or enumeration type that analysis did not fold is
+       manifestly constant-evaluated, the try at constant initialization
+       (std::is_constant_evaluated() is true in it); a value is that, else
+       the initialization is dynamic, [impl.clang] whose value clang still
+       emits as data when it folds (is_constant_evaluated() false there) */
+    if (!s.constexpr_ && !constinit_here && value.node &&
+        value.evaluation == constness::unknown &&
+        cv_of(type_table, type) == cv_const &&
+        (is_integral(type) ||
+         type_table[type.unqualified()].kind == type::Kind::enumeration)) {
+        constant_value v;
+        constness c = evaluate_value(value.node, v, true);
+        uint32_t written = value.node;
+        if (c == constness::not_constant) {
+            value.evaluation = constness::not_constant;
+            entity_table[declared_entity].unusable_initializer =
+                refuted_by_rule(written);
+            if (function_state.active ||
+                evaluate_value(written, v, false) != constness::constant)
+                v = constant_value();
+        }
+        if ((c == constness::constant || c == constness::not_constant) &&
+            v.kind == constant_value::Kind::integer) {
+            expression_meaning folded;
+            folded.type = semantics[written].type;
+            folded.category = value_category::prvalue;
+            evaluated_meaning(folded, v);
+            value.node = expression_node(semantic_node::Kind::constant, folded,
+                                         semantics[written].at);
+            if (c == constness::constant) {
+                value.evaluation = constness::constant;
+                value.value = folded.value;
+            }
+        }
+    }
     if (!s.constexpr_ && !constinit_here)
         constant_construction(declared_entity, type, value);
     /* (a value not folded, a 128-bit one, is lowered as written, with the
@@ -2492,6 +2528,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        expression is not constant-initialized, so not usable (/3) */
     if (!s.constexpr_ && value.evaluation == constness::not_constant &&
         type.cv().has(cv_const) && value.node &&
+        semantics[value.node].kind != semantic_node::Kind::constant &&
         (is_integral(type) ||
          type_table[type.unqualified()].kind == type::Kind::enumeration) &&
         refuted_by_rule(value.node))

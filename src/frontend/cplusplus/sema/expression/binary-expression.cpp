@@ -821,6 +821,21 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
  * expression is the value of the second expression, otherwise that of the
  * third expression."
  */
+/* [expr.cond]/1: a conditional whose condition analysis did not fold:
+   only the operand the condition chooses is evaluated, so the other's not
+   being constant does not decide (std::is_constant_evaluated() ? 4 :
+   dummy, evaluated where it is manifestly constant-evaluated) */
+static constness unchosen_constness(const expression_meaning &c,
+                                    const expression_meaning &e2,
+                                    const expression_meaning &e3)
+{
+    if (c.evaluation == constness::not_constant ||
+        (e2.evaluation == constness::not_constant &&
+         e3.evaluation == constness::not_constant))
+        return constness::not_constant;
+    return constness::unknown;
+}
+
 analysis_result semantic_analysis::conditional(SyntaxRef n,
                                                expression_meaning &m)
 {
@@ -1224,11 +1239,7 @@ analysis_result semantic_analysis::conditional_operands(
                 m.evaluation = chosen.evaluation;
                 m.entity = chosen.entity;
             } else {
-                m.evaluation = combined_constness(
-                    c.evaluation,
-                    combined_constness(e2.evaluation, e3.evaluation));
-                if (m.evaluation == constness::constant)
-                    m.evaluation = constness::unknown;
+                m.evaluation = unchosen_constness(c, e2, e3);
             }
             m.node = expression_node(semantic_node::Kind::conditional, m,
                                      n.first_token(), c.node, e2.node);
@@ -1256,10 +1267,7 @@ analysis_result semantic_analysis::conditional_operands(
             m.evaluation = chosen.evaluation;
             m.entity = chosen.entity;
         } else {
-            m.evaluation = combined_constness(
-                c.evaluation, combined_constness(e2.evaluation, e3.evaluation));
-            if (m.evaluation == constness::constant)
-                m.evaluation = constness::unknown;
+            m.evaluation = unchosen_constness(c, e2, e3);
         }
         m.node = expression_node(semantic_node::Kind::conditional, m,
                                  n.first_token(), c.node, e2.node);
@@ -1379,10 +1387,7 @@ analysis_result semantic_analysis::conditional_operands(
         m.evaluation = chosen.evaluation;
         m.value = chosen.value;
     } else {
-        m.evaluation = combined_constness(
-            c.evaluation, combined_constness(e2.evaluation, e3.evaluation));
-        if (m.evaluation == constness::constant)
-            m.evaluation = constness::unknown;
+        m.evaluation = unchosen_constness(c, e2, e3);
     }
     /* clang folds the arm a __builtin_constant_p condition chooses (the
        evaluator's conditional): not decided here */
