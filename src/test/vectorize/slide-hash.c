@@ -2,9 +2,9 @@
  * zlib's slide_hash (deflate.c): clang vectorizes it with a saturating
  * subtraction.  Three shapes, from the easiest to zlib's own.
  *
- * XFAIL: up_for
- * XFAIL: down_for
- * XFAIL: down_do
+ * VECTOR: up_for
+ * VECTOR: down_for
+ * VECTOR: down_do
  */
 typedef unsigned short u16;
 
