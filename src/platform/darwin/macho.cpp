@@ -88,18 +88,32 @@ static const struct {
     const char *seg, *sect;
     uint32_t flags;
 } mtab[obj::M_USER] = {
-    [obj::M_TEXT] = {"__TEXT", "__text",
-                     obj::S_ATTR_PURE_INSTRUCTIONS |
-                         obj::S_ATTR_SOME_INSTRUCTIONS},
-    [obj::M_CONST] = {"__TEXT", "__const", obj::S_REGULAR},
-    [obj::M_DCONST] = {"__DATA", "__const", obj::S_REGULAR},
-    [obj::M_DATA] = {"__DATA", "__data", obj::S_REGULAR},
-    [obj::M_TLV] = {"__DATA", "__thread_vars", obj::S_THREAD_LOCAL_VARIABLES},
-    [obj::M_TDATA] = {"__DATA", "__thread_data", obj::S_THREAD_LOCAL_REGULAR},
-    [obj::M_INIT] = {"__DATA", "__mod_init_func",
-                     obj::S_MOD_INIT_FUNC_POINTERS},
-    [obj::M_BSS] = {"__DATA", "__bss", obj::S_ZEROFILL},
-    [obj::M_TBSS] = {"__DATA", "__thread_bss", obj::S_THREAD_LOCAL_ZEROFILL},
+    [obj::M_TEXT] = {.seg = "__TEXT",
+                     .sect = "__text",
+                     .flags = obj::S_ATTR_PURE_INSTRUCTIONS |
+                              obj::S_ATTR_SOME_INSTRUCTIONS},
+    [obj::M_CONST] = {.seg = "__TEXT",
+                      .sect = "__const",
+                      .flags = obj::S_REGULAR},
+    [obj::M_DCONST] = {.seg = "__DATA",
+                       .sect = "__const",
+                       .flags = obj::S_REGULAR},
+    [obj::M_DATA] = {.seg = "__DATA",
+                     .sect = "__data",
+                     .flags = obj::S_REGULAR},
+    [obj::M_TLV] = {.seg = "__DATA",
+                    .sect = "__thread_vars",
+                    .flags = obj::S_THREAD_LOCAL_VARIABLES},
+    [obj::M_TDATA] = {.seg = "__DATA",
+                      .sect = "__thread_data",
+                      .flags = obj::S_THREAD_LOCAL_REGULAR},
+    [obj::M_INIT] = {.seg = "__DATA",
+                     .sect = "__mod_init_func",
+                     .flags = obj::S_MOD_INIT_FUNC_POINTERS},
+    [obj::M_BSS] = {.seg = "__DATA", .sect = "__bss", .flags = obj::S_ZEROFILL},
+    [obj::M_TBSS] = {.seg = "__DATA",
+                     .sect = "__thread_bss",
+                     .flags = obj::S_THREAD_LOCAL_ZEROFILL},
 };
 
 struct MRel {
@@ -172,28 +186,28 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
         uint32_t v;
     } types[] =
         {
-            {"regular", 0},
-            {"zerofill", 1},
-            {"cstring_literals", 2},
-            {"4byte_literals", 3},
-            {"8byte_literals", 4},
-            {"literal_pointers", 5},
-            {"mod_init_funcs", 9},
-            {"mod_term_funcs", 10},
-            {"coalesced", 11},
-            {"16byte_literals", 14},
-            {"thread_local_regular", 0x11},
-            {"thread_local_zerofill", 0x12},
-            {"thread_local_variables", 0x13},
+            {.n = "regular", .v = 0},
+            {.n = "zerofill", .v = 1},
+            {.n = "cstring_literals", .v = 2},
+            {.n = "4byte_literals", .v = 3},
+            {.n = "8byte_literals", .v = 4},
+            {.n = "literal_pointers", .v = 5},
+            {.n = "mod_init_funcs", .v = 9},
+            {.n = "mod_term_funcs", .v = 10},
+            {.n = "coalesced", .v = 11},
+            {.n = "16byte_literals", .v = 14},
+            {.n = "thread_local_regular", .v = 0x11},
+            {.n = "thread_local_zerofill", .v = 0x12},
+            {.n = "thread_local_variables", .v = 0x13},
         },
       attrs[] = {
-          {"pure_instructions", 0x80000000u},
-          {"no_toc", 0x40000000},
-          {"strip_static_syms", 0x20000000},
-          {"no_dead_strip", 0x10000000},
-          {"live_support", 0x08000000},
-          {"self_modifying_code", 0x04000000},
-          {"debug", 0x02000000},
+          {.n = "pure_instructions", .v = 0x80000000u},
+          {.n = "no_toc", .v = 0x40000000},
+          {.n = "strip_static_syms", .v = 0x20000000},
+          {.n = "no_dead_strip", .v = 0x10000000},
+          {.n = "live_support", .v = 0x08000000},
+          {.n = "self_modifying_code", .v = 0x04000000},
+          {.n = "debug", .v = 0x02000000},
       };
     const char *p = se->name, *e = se->name + se->len, *f[4];
     size_t fl[4];
@@ -308,7 +322,7 @@ static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
         return obj::M_DATA;
     if (pfx(se, ".rodata")) {
         /* pointers need rebasing: __DATA,__const */
-        obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next)
             for (uint32_t i = obj::elf_frag(o, f)->fix_head; i; i = fx[i].next)
                 if (is_reloc_word(fx[i].type) && fx[i].v.add &&
@@ -390,7 +404,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     if (ms < 0)
         return; /* dropped section */
     uint64_t P = m->vaddr[f->sec] + f->base + x->off;
-    uint32_t raddr = static_cast<uint32_t>(P - m->maddr[ms]);
+    auto raddr = static_cast<uint32_t>(P - m->maddr[ms]);
     uint32_t aid = x->v.add, bid = x->v.sub;
     obj::ElfSym *a = aid ? obj::elf_symp(o, aid) : nullptr,
                 *b = bid ? obj::elf_symp(o, bid) : nullptr;
@@ -667,7 +681,7 @@ size_t macho_finish(obj::ElfObj *o)
     /* relocation buffers: at most two entries per fixup */
     {
         uint32_t cnt[obj::M_N] = {0};
-        obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[obj::elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
@@ -681,7 +695,7 @@ size_t macho_finish(obj::ElfObj *o)
             return 0;
     }
     {
-        obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
         resolve(o, m, &fx[i]);
     }

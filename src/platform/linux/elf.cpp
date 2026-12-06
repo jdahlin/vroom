@@ -109,7 +109,7 @@ static void build_strtab(obj::ElfObj *o, Out *w, common::StringRef *v,
                          uint32_t n)
 {
     uint32_t size = common::string_table_layout(v, n, 1);
-    uint8_t *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
+    auto *t = static_cast<uint8_t *>(obj::rpush(&o->arena, size, 8));
 
     t[0] = 0;
     common::string_table_fill(t, v, n, 0);
@@ -137,7 +137,7 @@ size_t elf_finish(obj::ElfObj *o)
     /* fixups, in layout order */
     w->rel = static_cast<Rel *>(
         obj::rpush(&o->arena, sizeof(Rel) * (o->nfix + 1), 8));
-    obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     obj::elf_resolve(o, w, &fx[i]);
     return elf_finish_tail(o, w);
@@ -184,7 +184,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         obj::rpush(&o->arena, sizeof(uint32_t) * o->nsym * 2, 8));
     uint32_t *glob = w->symtab + o->nsym;
     uint32_t nl = 0, ng = 0;
-    uint32_t *rl = reinterpret_cast<uint32_t *>(o->regs.base);
+    auto *rl = reinterpret_cast<uint32_t *>(o->regs.base);
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t i = rl[r];
         obj::ElfSym *y = obj::elf_symp(o, i);
@@ -269,12 +269,12 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     }
     /* strings */
     uint32_t nstr = 0, cap = w->nsymtab + 2 * ns + 4;
-    common::StringRef *sv = static_cast<common::StringRef *>(
+    auto *sv = static_cast<common::StringRef *>(
         obj::rpush(&o->arena, sizeof(common::StringRef) * cap, 8));
     w->secname = static_cast<uint32_t *>(
         obj::rpush(&o->arena, sizeof(uint32_t) * ns * 2, 8));
     w->relaname = w->secname + ns;
-    uint32_t *symname = static_cast<uint32_t *>(
+    auto *symname = static_cast<uint32_t *>(
         obj::rpush(&o->arena, sizeof(uint32_t) * (w->nsymtab + 1), 8));
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
@@ -558,7 +558,7 @@ int elf_write_file(obj::ElfObj *o, const char *path)
     size_t n = obj::elf_finish(o);
     if (!n)
         return -1;
-    uint8_t *b = static_cast<uint8_t *>(obj::rpush(&o->arena, n, 16));
+    auto *b = static_cast<uint8_t *>(obj::rpush(&o->arena, n, 16));
     obj::elf_emit(o, b);
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) {

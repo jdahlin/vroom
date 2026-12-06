@@ -204,7 +204,7 @@ static void pe_export_add(const ld::pe_export *e)
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
 static void pe_export_parse(const char *spec, bool from_directive)
 {
-    ld::pe_export e = {nullptr};
+    ld::pe_export e = {.name = nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
     size_t selected;
@@ -328,7 +328,7 @@ static void pe_def_file_read(const char *path)
             pe_error("%s: unknown directive: %s", path, tok[0]);
             continue;
         }
-        ld::pe_export e = {nullptr};
+        ld::pe_export e = {.name = nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
         if (k + 1 < nt && !strcmp(tok[k], "=")) {

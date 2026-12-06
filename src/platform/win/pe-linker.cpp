@@ -81,7 +81,7 @@ struct pe_arena_block {
 };
 static pe_arena_block *pe_arena;
 
-static __attribute__((noreturn)) void pe_oom(void)
+static __attribute__((noreturn)) void pe_oom()
 {
     fputs("vlink: out of memory\n", stderr);
     exit(1);
@@ -97,8 +97,8 @@ static void *pe_alloc(size_t n)
         } else {
             cap = (1u << 20);
         }
-        pe_arena_block *b =
-            static_cast<pe_arena_block *>(malloc(sizeof *b + 16 + cap));
+        auto *b = static_cast<pe_arena_block *>(
+            malloc(sizeof(pe_arena_block) + 16 + cap));
         if (!b)
             pe_oom();
         b->next = pe_arena;
@@ -112,7 +112,7 @@ static void *pe_alloc(size_t n)
     return p;
 }
 
-static void pe_arena_free(void)
+static void pe_arena_free()
 {
     while (pe_arena) {
         pe_arena_block *n = pe_arena->next;
@@ -255,7 +255,7 @@ namespace ld
 
 /* ---------------- entry ---------------- */
 
-static void pe_state_reset(void)
+static void pe_state_reset()
 {
     for (uint32_t i = 0; i < pe_object_count; i++)
         free(pe_objects[i]->chunks);

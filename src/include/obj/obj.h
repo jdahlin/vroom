@@ -207,7 +207,7 @@ struct ElfObj {
         coff; /* COFF: .file names, SEH frames (platform/win), in the arena; 0 after elf_reset */
 };
 
-obj::ElfObj *elf_new(void);
+obj::ElfObj *elf_new();
 void elf_reset(obj::ElfObj *o);
 enum { EM_X86_64 = 62, EM_AARCH64 = 183 };
 static inline void elf_set_machine(obj::ElfObj *o, int m)

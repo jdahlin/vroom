@@ -139,7 +139,7 @@ static void pe_auto_export(void)
         if (!pe_should_export(s))
             continue;
         pe_gc_root_add(s);
-        ld::pe_export e = {nullptr};
+        ld::pe_export e = {.name = nullptr};
         e.name = e.symbol_name = s->name;
         e.sym = s;
         if (!(s->chunk->chars & IMAGE_SCN_MEM_EXECUTE))

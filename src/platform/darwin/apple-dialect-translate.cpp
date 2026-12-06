@@ -55,20 +55,23 @@ static void dt_section(DBuf *b, const char *p, const char *e)
     static const struct {
         const char *m, *elf;
     } t[] = {
-        {"__TEXT,__text", "\t.text\n"},
-        {"__TEXT,__cstring",
-         "\t.section\t.rodata.str1.1,\"aMS\",@progbits,1\n"},
-        {"__TEXT,__const", "\t.section\t.rodata,\"a\",@progbits\n"},
-        {"__DATA,__const", "\t.section\t.rodata,\"a\",@progbits\n"},
-        {"__DATA,__data", "\t.data\n"},
-        {"__DATA,__bss", "\t.bss\n"},
-        {"__DATA,__mod_init_func",
-         "\t.section\t.init_array,\"aw\",@init_array\n"},
-        {"__DATA,__mod_term_func",
-         "\t.section\t.fini_array,\"aw\",@fini_array\n"},
-        {"__DATA,__thread_vars", "\t.section\t.tlv,\"aw\",@progbits\n"},
-        {"__DATA,__thread_data", "\t.section\t.tdata,\"awT\",@progbits\n"},
-        {"__DATA,__thread_bss", "\t.section\t.tbss,\"awT\",@nobits\n"},
+        {.m = "__TEXT,__text", .elf = "\t.text\n"},
+        {.m = "__TEXT,__cstring",
+         .elf = "\t.section\t.rodata.str1.1,\"aMS\",@progbits,1\n"},
+        {.m = "__TEXT,__const", .elf = "\t.section\t.rodata,\"a\",@progbits\n"},
+        {.m = "__DATA,__const", .elf = "\t.section\t.rodata,\"a\",@progbits\n"},
+        {.m = "__DATA,__data", .elf = "\t.data\n"},
+        {.m = "__DATA,__bss", .elf = "\t.bss\n"},
+        {.m = "__DATA,__mod_init_func",
+         .elf = "\t.section\t.init_array,\"aw\",@init_array\n"},
+        {.m = "__DATA,__mod_term_func",
+         .elf = "\t.section\t.fini_array,\"aw\",@fini_array\n"},
+        {.m = "__DATA,__thread_vars",
+         .elf = "\t.section\t.tlv,\"aw\",@progbits\n"},
+        {.m = "__DATA,__thread_data",
+         .elf = "\t.section\t.tdata,\"awT\",@progbits\n"},
+        {.m = "__DATA,__thread_bss",
+         .elf = "\t.section\t.tbss,\"awT\",@nobits\n"},
     };
     const char *q = p;
     int commas = 0;
@@ -120,12 +123,12 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
     static const struct {
         const char *spec, *mod;
     } sp[] = {
-        {"GOTPAGEOFF", ":got_lo12:"},
-        {"GOTPAGE", ":got:"},
-        {"TLVPPAGEOFF", ":vcc_tlvp_lo12:"},
-        {"TLVPPAGE", ":vcc_tlvp:"},
-        {"PAGEOFF", ":lo12:"},
-        {"PAGE", ""},
+        {.spec = "GOTPAGEOFF", .mod = ":got_lo12:"},
+        {.spec = "GOTPAGE", .mod = ":got:"},
+        {.spec = "TLVPPAGEOFF", .mod = ":vcc_tlvp_lo12:"},
+        {.spec = "TLVPPAGE", .mod = ":vcc_tlvp:"},
+        {.spec = "PAGEOFF", .mod = ":lo12:"},
+        {.spec = "PAGE", .mod = ""},
     };
     bool quote = false;
 
@@ -258,7 +261,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
             v--;
         if (v == lb || v == r || (v[-1] != 'v' && v[-1] != 'V'))
             return false;
-        DBuf t = {nullptr};
+        DBuf t = {.p = nullptr};
 
         db_put(&t, "\t", 1);
         db_put(&t, s, static_cast<size_t>(lb - s));
@@ -272,35 +275,59 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         (!(d[1] >= '0' && d[1] <= '9') &&
          !(m - d == 2 && strchr("bhsdq", d[1]))))
         return false;
-    DBuf t = {nullptr};
+    DBuf t = {.p = nullptr};
     /* operands after the first: widening and narrowing ops name the destination's arrangement */
     static const struct {
         const char *op, *t, *src;
     } wide[] = {
-        {"sshll", ".2d", ".2s"},   {"sshll", ".4s", ".4h"},
-        {"sshll", ".8h", ".8b"},   {"ushll", ".2d", ".2s"},
-        {"ushll", ".4s", ".4h"},   {"ushll", ".8h", ".8b"},
-        {"sxtl", ".2d", ".2s"},    {"sxtl", ".4s", ".4h"},
-        {"sxtl", ".8h", ".8b"},    {"uxtl", ".2d", ".2s"},
-        {"uxtl", ".4s", ".4h"},    {"uxtl", ".8h", ".8b"},
-        {"sshll2", ".2d", ".4s"},  {"sshll2", ".4s", ".8h"},
-        {"sshll2", ".8h", ".16b"}, {"ushll2", ".2d", ".4s"},
-        {"ushll2", ".4s", ".8h"},  {"ushll2", ".8h", ".16b"},
-        {"sxtl2", ".2d", ".4s"},   {"sxtl2", ".4s", ".8h"},
-        {"sxtl2", ".8h", ".16b"},  {"uxtl2", ".2d", ".4s"},
-        {"uxtl2", ".4s", ".8h"},   {"uxtl2", ".8h", ".16b"},
-        {"uaddlp", ".8h", ".16b"}, {"uaddlp", ".4s", ".8h"},
-        {"uaddlp", ".2d", ".4s"},  {"uaddlp", ".4h", ".8b"},
-        {"uaddlp", ".2s", ".4h"},  {"uaddlp", ".1d", ".2s"},
-        {"saddlp", ".8h", ".16b"}, {"saddlp", ".4s", ".8h"},
-        {"saddlp", ".2d", ".4s"},  {"saddlp", ".4h", ".8b"},
-        {"saddlp", ".2s", ".4h"},  {"saddlp", ".1d", ".2s"},
-        {"uadalp", ".8h", ".16b"}, {"uadalp", ".4s", ".8h"},
-        {"uadalp", ".2d", ".4s"},  {"sadalp", ".8h", ".16b"},
-        {"sadalp", ".4s", ".8h"},  {"sadalp", ".2d", ".4s"},
-        {"xtn", ".8b", ".8h"},     {"xtn", ".4h", ".4s"},
-        {"xtn", ".2s", ".2d"},     {"xtn2", ".16b", ".8h"},
-        {"xtn2", ".8h", ".4s"},    {"xtn2", ".4s", ".2d"},
+        {.op = "sshll", .t = ".2d", .src = ".2s"},
+        {.op = "sshll", .t = ".4s", .src = ".4h"},
+        {.op = "sshll", .t = ".8h", .src = ".8b"},
+        {.op = "ushll", .t = ".2d", .src = ".2s"},
+        {.op = "ushll", .t = ".4s", .src = ".4h"},
+        {.op = "ushll", .t = ".8h", .src = ".8b"},
+        {.op = "sxtl", .t = ".2d", .src = ".2s"},
+        {.op = "sxtl", .t = ".4s", .src = ".4h"},
+        {.op = "sxtl", .t = ".8h", .src = ".8b"},
+        {.op = "uxtl", .t = ".2d", .src = ".2s"},
+        {.op = "uxtl", .t = ".4s", .src = ".4h"},
+        {.op = "uxtl", .t = ".8h", .src = ".8b"},
+        {.op = "sshll2", .t = ".2d", .src = ".4s"},
+        {.op = "sshll2", .t = ".4s", .src = ".8h"},
+        {.op = "sshll2", .t = ".8h", .src = ".16b"},
+        {.op = "ushll2", .t = ".2d", .src = ".4s"},
+        {.op = "ushll2", .t = ".4s", .src = ".8h"},
+        {.op = "ushll2", .t = ".8h", .src = ".16b"},
+        {.op = "sxtl2", .t = ".2d", .src = ".4s"},
+        {.op = "sxtl2", .t = ".4s", .src = ".8h"},
+        {.op = "sxtl2", .t = ".8h", .src = ".16b"},
+        {.op = "uxtl2", .t = ".2d", .src = ".4s"},
+        {.op = "uxtl2", .t = ".4s", .src = ".8h"},
+        {.op = "uxtl2", .t = ".8h", .src = ".16b"},
+        {.op = "uaddlp", .t = ".8h", .src = ".16b"},
+        {.op = "uaddlp", .t = ".4s", .src = ".8h"},
+        {.op = "uaddlp", .t = ".2d", .src = ".4s"},
+        {.op = "uaddlp", .t = ".4h", .src = ".8b"},
+        {.op = "uaddlp", .t = ".2s", .src = ".4h"},
+        {.op = "uaddlp", .t = ".1d", .src = ".2s"},
+        {.op = "saddlp", .t = ".8h", .src = ".16b"},
+        {.op = "saddlp", .t = ".4s", .src = ".8h"},
+        {.op = "saddlp", .t = ".2d", .src = ".4s"},
+        {.op = "saddlp", .t = ".4h", .src = ".8b"},
+        {.op = "saddlp", .t = ".2s", .src = ".4h"},
+        {.op = "saddlp", .t = ".1d", .src = ".2s"},
+        {.op = "uadalp", .t = ".8h", .src = ".16b"},
+        {.op = "uadalp", .t = ".4s", .src = ".8h"},
+        {.op = "uadalp", .t = ".2d", .src = ".4s"},
+        {.op = "sadalp", .t = ".8h", .src = ".16b"},
+        {.op = "sadalp", .t = ".4s", .src = ".8h"},
+        {.op = "sadalp", .t = ".2d", .src = ".4s"},
+        {.op = "xtn", .t = ".8b", .src = ".8h"},
+        {.op = "xtn", .t = ".4h", .src = ".4s"},
+        {.op = "xtn", .t = ".2s", .src = ".2d"},
+        {.op = "xtn2", .t = ".16b", .src = ".8h"},
+        {.op = "xtn2", .t = ".8h", .src = ".4s"},
+        {.op = "xtn2", .t = ".4s", .src = ".2d"},
     };
     const char *src = nullptr;
     int nv = 0;
@@ -341,7 +368,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
 char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 {
-    DBuf b = {nullptr};
+    DBuf b = {.p = nullptr};
     static const char *const drop[] = {
         ".build_version",
         ".macosx_version_min",

@@ -27,9 +27,9 @@ void elf_error(obj::ElfObj *o, const char *fmt, ...)
     va_end(ap);
 }
 
-obj::ElfObj *elf_new(void)
+obj::ElfObj *elf_new()
 {
-    obj::ElfObj *o = static_cast<obj::ElfObj *>(obj::reserve(sizeof *o));
+    auto *o = static_cast<obj::ElfObj *>(obj::reserve(sizeof(obj::ElfObj)));
     o->arena.base = static_cast<uint8_t *>(obj::reserve(ARENA_CAP));
     o->arena.cap = ARENA_CAP;
     common::region_asan_start(&o->arena); /* (used: 0, a fresh mapping) */
@@ -115,8 +115,8 @@ static const char *copyname(obj::ElfObj *o, const char *s, uint32_t n)
 static uint32_t newsym(obj::ElfObj *o, const char *name, uint32_t len,
                        uint32_t h)
 {
-    obj::ElfSym *y =
-        static_cast<obj::ElfSym *>(obj::rpush(&o->syms, sizeof *y, 8));
+    auto *y = static_cast<obj::ElfSym *>(
+        obj::rpush(&o->syms, sizeof(obj::ElfSym), 8));
     memset(y, 0, sizeof *y);
     y->name = copyname(o, name, len);
     y->len = len;
@@ -127,8 +127,7 @@ static uint32_t newsym(obj::ElfObj *o, const char *name, uint32_t len,
 static void hgrow(obj::ElfObj *o)
 {
     uint32_t nm = o->hmask * 2 + 1;
-    uint32_t *t =
-        static_cast<uint32_t *>(obj::rpush(&o->arena, (nm + 1) * 4, 64));
+    auto *t = static_cast<uint32_t *>(obj::rpush(&o->arena, (nm + 1) * 4, 64));
     memset(t, 0, (nm + 1) * 4);
     for (uint32_t i = 0; i <= o->hmask; i++) {
         uint32_t s = o->htab[i];
@@ -217,7 +216,7 @@ struct ElfExpr {
 void elf_expr_sym(obj::ElfObj *o, uint32_t s, int op, obj::ElfVal x,
                   obj::ElfVal y)
 {
-    ElfExpr *e = static_cast<ElfExpr *>(obj::rpush(&o->arena, sizeof *e, 8));
+    auto *e = static_cast<ElfExpr *>(obj::rpush(&o->arena, sizeof(ElfExpr), 8));
 
     *e = VCC_LITERAL(ElfExpr, s, op, x, y, 0);
     if (!o->expr_tail)
@@ -421,8 +420,8 @@ uint32_t elf_section_create(obj::ElfObj *o, const char *name, uint32_t len,
                             uint32_t group)
 {
     uint32_t i = o->nsec++;
-    obj::ElfSec *s =
-        static_cast<obj::ElfSec *>(obj::rpush(&o->secs, sizeof *s, 8));
+    auto *s = static_cast<obj::ElfSec *>(
+        obj::rpush(&o->secs, sizeof(obj::ElfSec), 8));
     (void)s;
     s = obj::elf_sec(o, i);
     memset(s, 0, sizeof *s);
@@ -517,8 +516,8 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
         cap = 1u << 20;
     if (cap < n)
         cap = n;
-    obj::ElfChunk *c = static_cast<obj::ElfChunk *>(
-        obj::rpush(&o->arena, sizeof *c + cap, 16));
+    auto *c = static_cast<obj::ElfChunk *>(
+        obj::rpush(&o->arena, sizeof(obj::ElfChunk) + cap, 16));
     c->next = nullptr;
     c->used = static_cast<uint32_t>(n);
     c->cap = static_cast<uint32_t>(cap);
@@ -668,8 +667,8 @@ void elf_data_slow(obj::ElfObj *o, uint32_t frag)
 void elf_fixup_value(obj::ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
                      uint32_t type, const obj::ElfVal *v)
 {
-    obj::ElfFix *x =
-        static_cast<obj::ElfFix *>(obj::rpush(&o->fixes, sizeof *x, 8));
+    auto *x = static_cast<obj::ElfFix *>(
+        obj::rpush(&o->fixes, sizeof(obj::ElfFix), 8));
     uint32_t id = o->nfix++;
     x->frag = frag;
     x->next = 0;
