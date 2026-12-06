@@ -376,7 +376,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                 ctx,
                 "%s: TLS relocation %u against %s, defined in a shared object, "
                 "is not supported",
-                where, type,
+                where.data(), type,
                 ld::global_name(ctx,
                                 o->global_slots[symi - o->first_global_index]));
             return 0;
@@ -394,7 +394,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         ld::error_report(ctx,
                          "%s: relocation R_X86_64_64 cannot be used in a "
                          "read-only section of a PIE; recompile with -fPIC",
-                         where);
+                         where.data());
     } else if (type == R_X86_64_32 || type == R_X86_64_32S) {
         ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
         const char *selected;
@@ -407,7 +407,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
             ctx,
             "%s: relocation R_X86_64_32%s cannot be used against a "
             "local address in a PIE; recompile with -fPIC",
-            where, selected);
+            where.data(), selected);
     }
     return 0;
 }

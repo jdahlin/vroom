@@ -840,7 +840,7 @@ class source_files
     size_t scratch_space = 0;
     uint32_t scratch_capacity = 0;
     entry conversion; /* an empty file: its lexer converts any file's tokens */
-    RoundedLiterals rounded_literals; /* its floating-point literals' cache */
+    RoundedLiterals rounded_literals{}; /* its floating-point literals' cache */
     source_location next_base = 1;
     struct system_marker {
         source_location from = 0;

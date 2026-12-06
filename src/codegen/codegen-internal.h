@@ -1374,7 +1374,7 @@ static inline int codegen_memory_function_kind(codegen_context *e, uint32_t s,
         !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
         codegen_symbol_attributes(c, s)->asmname)
         return 0;
-    for (unsigned long disabled_builtin : e->unit->options->disabled_builtins)
+    for (uint64_t disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return 0;
     return CODEGEN_IDENTIFIER_IS(y->name, "memcpy") ? cc::CC_LIBRARY_KIND_MEMCPY

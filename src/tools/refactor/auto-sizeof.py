@@ -17,7 +17,7 @@ def fix_decl(m):
     v, t = m['v'], m['t'] + m['stars'][1:]
     # a later declarator of the same declaration (`auto *a = ..., *b = ...;`)
     init = DECL.sub(fix_decl, m['init'] + ';')[:-1]
-    init = re.sub(rf'sizeof\s*\(\s*\*{v}\s*\)|sizeof\s*\*{v}\b', f'sizeof({t})', init)
+    init = re.sub(rf'sizeof\s*\(\s*\*{v}\s*\)|sizeof\s*\*{v}\b(?!\s*(?:->|\.|\[))', f'sizeof({t})', init)
     return m.group(0)[:m.start('init') - m.start()] + init + ';'
 
 
@@ -78,7 +78,14 @@ def main():
             text = f.read()
         diff = subprocess.run(['git', 'diff', '-U0', '--', name], cwd=top, capture_output=True, text=True,
                               check=True).stdout
-        removed = {m['v']: m['decl'].strip() for m in REMOVED.finditer(diff)}
+        # (a name removed twice in one file is ambiguous: left alone)
+        removed, seen = {}, set()
+        for m in REMOVED.finditer(diff):
+            if m['v'] in seen:
+                removed.pop(m['v'], None)
+                continue
+            seen.add(m['v'])
+            removed[m['v']] = m['decl'].strip()
         new = fix(text, removed)
         if new != text:
             with open(path, 'w') as f:
