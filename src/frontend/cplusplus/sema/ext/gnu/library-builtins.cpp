@@ -1704,12 +1704,28 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
     if (c != constness::constant)
         return constness::unknown;
     if (which == 1) {
-        if (x.kind != constant_value::Kind::integer &&
-            x.kind != constant_value::Kind::floating)
+        /* [impl.clang] a pointer is constant when it is null, the start
+           of a string literal or a std::type_info object (as GCC), another
+           address not (&x: 0) */
+        bool constant_pointer = false;
+        if (x.kind == constant_value::Kind::pointer) {
+            constant_pointer = !x.count || (x.literal && !x.offset);
+            if (x.count && !(x.first & element_place) &&
+                x.first < state.objects.size() &&
+                state.objects[x.first].entity &&
+                entity_table[state.objects[x.first].entity]
+                    .details()
+                    .typeinfo_of)
+                constant_pointer = true;
+        } else if (x.kind != constant_value::Kind::integer &&
+                   x.kind != constant_value::Kind::floating) {
             return constness::unknown;
+        }
         v = constant_value();
         v.kind = constant_value::Kind::integer;
         v.integer = 1;
+        if (x.kind == constant_value::Kind::pointer && !constant_pointer)
+            v.integer = 0;
         return constness::constant;
     }
     bool free = false;

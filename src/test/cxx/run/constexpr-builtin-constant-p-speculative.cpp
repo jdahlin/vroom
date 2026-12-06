@@ -30,6 +30,12 @@ template <class T> constexpr bool folds(T t)
     return __builtin_constant_p(((void)(__INTPTR_TYPE__)&t, t));
 }
 static_assert(folds(1) && folds(1.0), "");
+// a pointer: null or a string literal's start is constant, another not
+int x;
+static_assert(__builtin_constant_p(nullptr), "");
+static_assert(__builtin_constant_p(static_cast<int *>(nullptr)), "");
+static_assert(__builtin_constant_p("foo"), "");
+static_assert(!__builtin_constant_p(&x), "");
 
 int main(int argc, char **)
 {
