@@ -721,9 +721,19 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
                           "conversion is not narrowing",
                           "dcl.array");
     /* an array too large for the address space: clang's error, by size */
-    if (value > (UINT64_C(1) << 40))
-        return not_supported_because(at, "dcl.array",
-                                     "an array bound too large");
+    /* [dcl.array]/1, [implimits]: the whole array, element size times
+       bound, is an object the implementation must be able to size: clang
+       rejects 2^61 bytes and more, where the product would wrap */
+    /* (the element's size is asked for a bound of 2^24 or more only: a
+       small array of a class template's specialization is not to
+       instantiate it here, [temp.inst]/6) */
+    bool too_large = value >= (static_cast<__int128>(1) << 61);
+    if (!too_large && value >= (1 << 24))
+        too_large = value * static_cast<__int128>(size_of_type(type)) >=
+                    (static_cast<__int128>(1) << 61);
+    if (too_large)
+        return ill_formed(bound, "an array of this many bytes is too large",
+                          "dcl.array");
     /* "N shall be greater than zero": zero is clang's extension */
     if (!value) {
         VTRY_SET(r, extension_used(diagnostic_id::sema_zero_length_array,

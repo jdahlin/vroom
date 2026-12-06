@@ -1,0 +1,1 @@
+cxx_array_total_size.cpp:3:17: error: an array of this many bytes is too large ([dcl.array])
