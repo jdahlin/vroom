@@ -1098,6 +1098,7 @@ analysis_result semantic_analysis::cast(SyntaxRef n, expression_meaning &m)
         return not_supported_because(
             n, "expr.cast",
             "a cast expression not of the form (type-id) expression");
+    placeholder_forbidden = "in a cast";
     VTRY_VALUE(to, type_id(n[1]));
     /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
        operand's value is only passed on */

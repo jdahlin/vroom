@@ -80,6 +80,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        contexts analysed allow it (placeholder_allowed) */
     bool allow_placeholder = placeholder_allowed && !parameter;
     placeholder_allowed = false;
+    const char *forbidden = placeholder_forbidden;
+    placeholder_forbidden = {};
+    if (allow_placeholder)
+        forbidden = {};
+    /* [dcl.spec.auto]/6: a placeholder where none is allowed */
+    auto placeholder_not_allowed = [&](token_index at) {
+        char text[160];
+        snprintf(text, sizeof text, "a placeholder type shall not be used %s",
+                 forbidden);
+        return ill_formed_at_token(at, text, "dcl.spec.auto");
+    };
     simple_type_keywords k;
     Qualifiers cv = cv_none;
     unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
@@ -338,6 +349,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     bool decltype_auto =
                         !c[last].is_token() ||
                         c[last].keyword() != standard_keyword::auto_;
+                    if (!allow_placeholder && forbidden)
+                        return placeholder_not_allowed(c[last].first_token());
                     if (!allow_placeholder ||
                         !tokens.files.behavior.has(
                             language_feature::return_type_deduction))
@@ -687,6 +700,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             }
             /* [dcl.spec.auto]/1: a placeholder-type-specifier; where the
                context does not take one, the detail says which */
+            if (!allow_placeholder && forbidden)
+                return placeholder_not_allowed(t);
             if (!allow_placeholder) {
                 const char *context = "in a declaration that takes none";
                 if (parameter)

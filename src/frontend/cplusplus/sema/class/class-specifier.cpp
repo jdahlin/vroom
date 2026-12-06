@@ -2384,7 +2384,8 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
     }
 
     /* [dcl.fct]/18: an abbreviated member function template */
-    if (node.is(syntax_kind::function_definition) &&
+    if (node.is(syntax_kind::function_definition,
+                syntax_kind::member_declaration) &&
         abbreviated_function(node)) {
         entity_index top = entity_table[c].enclosing;
         while (top && entity_table[top].kind == entity::Kind::class_type)

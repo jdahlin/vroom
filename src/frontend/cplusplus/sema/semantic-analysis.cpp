@@ -506,15 +506,27 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
     return Declaration(n).visit(Overloaded{
         [&](FunctionDefinition f) {
             /* [dcl.fct]/18: an abbreviated function template */
-            if (abbreviated_function(f) && !out_of_class_member(f))
+            if (abbreviated_function(f) && !out_of_class_member(f)) {
+                /* [temp.mem]/1: a member of a class that is no template
+                   defined outside it (int S::m(auto) {...}) */
+                if (SyntaxRef nested = out_of_class_nested(f))
+                    if (entity_index c = plain_class_nominated(nested))
+                        return define_plain_member_template(f, f, c);
                 return function_template_definition(f, f);
+            }
             /* (a declaration of the translation unit's own, not a
                template's specialization or member) */
             function_definition_postponable = true;
             return function_definition(f);
         },
         [&](TemplateDeclaration t) { return template_declaration(t); },
-        [&](SimpleDeclaration d) { return simple_declaration(d); },
+        [&](SimpleDeclaration d) {
+            /* [dcl.fct]/22: an abbreviated function template's declaration
+               (void f(auto);) */
+            if (abbreviated_function(d) && !out_of_class_member(d))
+                return function_template_definition(d, d);
+            return simple_declaration(d);
+        },
         [&](AliasDeclaration a) { return alias_declaration(a); },
         [&](StaticAssertDeclaration a) { return static_assert_declaration(a); },
         [&](EmptyDeclaration e) { return empty_declaration(e); },

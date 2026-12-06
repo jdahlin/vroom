@@ -742,6 +742,7 @@ semantic_analysis::dynamic_exception_types(SyntaxRef n, bool member,
         }
         if (!c.is(syntax_kind::type_id))
             continue;
+        placeholder_forbidden = "in an exception specification";
         VTRY_VALUE(type, type_id(c));
         types.append(type.unqualified().index());
         qualified_type base = type;
@@ -829,7 +830,8 @@ bool semantic_analysis::abbreviated_parameters(
             return true;
         d = d[1];
     }
-    if (!d.function_definition() && !d.simple_declaration())
+    if (!d.is(syntax_kind::function_definition, syntax_kind::simple_declaration,
+              syntax_kind::member_declaration))
         return true;
     /* the parameters-and-qualifiers of the function the declarator
        declares (not those of a function type in its return type) */

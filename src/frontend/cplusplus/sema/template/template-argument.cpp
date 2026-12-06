@@ -1246,6 +1246,7 @@ analysis_result semantic_analysis::template_argument_for(
             return ill_formed(at,
                               "a type template argument that is not a type-id",
                               "temp.arg");
+        placeholder_forbidden = "in a template argument";
         return type_id(written).into(out.type);
     }
     if (written.is(syntax_kind::type_id))

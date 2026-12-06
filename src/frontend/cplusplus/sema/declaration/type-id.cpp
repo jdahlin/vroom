@@ -68,6 +68,19 @@ analysis_result semantic_analysis::array_element_alignment(
     return analysis_result::well_formed;
 }
 
+/* whether an abstract declarator has a trailing-return-type ([dcl.decl]/5) */
+bool semantic_analysis::has_trailing_return_type(SyntaxElement d) const
+{
+    if (d.is_token())
+        return false;
+    if (d.is(syntax_kind::trailing_return_type))
+        return true;
+    for (SyntaxElement c : d.elements())
+        if (has_trailing_return_type(c))
+            return true;
+    return false;
+}
+
 Analysed<qualified_type>
 semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
 {
@@ -82,10 +95,15 @@ semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
     if (expansion && count == 2 && n[1].is(preprocessing_op_or_punc::ELLIPSIS))
         count = 1;
     specified s;
+    const char *forbidden = placeholder_forbidden;
+    placeholder_forbidden = {};
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator
        with a trailing-return-type, in a type-id too (auto(*)() -> void) */
-    if (count == 2 && n[1].is(syntax_kind::abstract_declarator))
+    if (count == 2 && n[1].is(syntax_kind::abstract_declarator) &&
+        (!forbidden || has_trailing_return_type(n[1])))
         placeholder_allowed = true;
+    if (!placeholder_allowed)
+        placeholder_forbidden = forbidden;
     VTRY(r, decl_specifier_seq(n.type_specifier_seq(), s, false));
     if (!s.has_type)
         return not_supported_because(n, "dcl.name",

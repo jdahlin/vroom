@@ -421,7 +421,8 @@ analysis_result semantic_analysis::template_head_parameters(
 {
     /* [dcl.fct]/18: an abbreviated function template without a
        template-head, its parameters all invented */
-    if (n.is(syntax_kind::function_definition)) {
+    if (n.is(syntax_kind::function_definition, syntax_kind::simple_declaration,
+             syntax_kind::member_declaration)) {
         if (!abbreviated_parameters(n, parameters) || parameters.empty())
             return not_supported_because(
                 n, "temp.variadic",

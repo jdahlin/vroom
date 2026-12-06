@@ -183,8 +183,11 @@ semantic_analysis::alias_type(AliasDeclaration n, bool may_define)
     specified s;
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator with a
        trailing-return-type in an alias-declaration (using f = auto (*)() -> R) */
-    if (id.size() == 2 && id[1].is(syntax_kind::abstract_declarator))
+    if (id.size() == 2 && id[1].is(syntax_kind::abstract_declarator) &&
+        has_trailing_return_type(id[1]))
         placeholder_allowed = true;
+    else
+        placeholder_forbidden = "in an alias-declaration";
     /* [ext:clang_ext_vector_type] also after the type-specifier */
     s.ext_vector.allowed =
         tokens.files.behavior.has(extension::clang_ext_vector_type);

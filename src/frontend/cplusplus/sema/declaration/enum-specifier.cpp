@@ -194,6 +194,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base of an unexpected shape");
         specified s;
+        placeholder_forbidden = "in an enum-base";
         VTRY(r, decl_specifier_seq(base[1], s, true));
         /* [dcl.enum]/2: "The type-specifier-seq of an enum-base shall name
            an integral type; any cv-qualification is ignored." */

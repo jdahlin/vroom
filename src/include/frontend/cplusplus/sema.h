@@ -4518,6 +4518,13 @@ class semantic_analysis
        placeholder-type-specifier (a variable's or function's declaration);
        decl_specifier_seq clears it */
     bool placeholder_allowed = false;
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a
+       context not explicitly allowed in this subclause is ill-formed": the
+       context the decl-specifier-seq analysed next is in, when it is one
+       that never allows one (a cast's type-id, sizeof's, a template
+       argument, an enum-base); decl_specifier_seq clears it */
+    const char *placeholder_forbidden{};
+    bool has_trailing_return_type(SyntaxElement d) const;
     /* a declarator's declaration whose type has a placeholder (placeholder),
        or a function's: what [dcl.spec.auto] allows of it */
     analysis_result placeholder_declaration(SyntaxRef declaration,
