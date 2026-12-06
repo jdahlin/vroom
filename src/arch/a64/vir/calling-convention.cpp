@@ -482,6 +482,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 /* the operations whose operands the allocator must place where the lowering wants them:
    a constant table, since every lowering thread hands it to the allocator */
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const uint8_t a64_vir_operand_fixes[256] = {
     [std::to_underlying(vir::Op::Param)] = 1,
     [std::to_underlying(vir::Op::Asm)] = 1,

@@ -9,6 +9,7 @@
 
 /* Operand constraints indexed by the record's byte-sized opcode. */
 enum { X64_TIED = 1, X64_TIED_COMMUTATIVE };
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const uint8_t x64_two_address_kind[256] = {
     [X64_OP_ADD] = X64_TIED_COMMUTATIVE,
     [X64_OP_SUB] = X64_TIED,
@@ -689,6 +690,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const char *const alu[] = {
         [X64_OP_ADD] = "add",  [X64_OP_SUB] = "sub",  [X64_OP_AND] = "and",
         [X64_OP_OR] = "or",    [X64_OP_XOR] = "xor",  [X64_OP_IMUL] = "imul",
@@ -1042,10 +1044,12 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
                 break;
             }
             {
+                // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
                 static const char *const sx[] = {[1] = "\tmovsbq\t",
                                                  [2] = "\tmovswq\t",
                                                  [4] = "\tmovslq\t",
                                                  [8] = "\tmovq\t"};
+                // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
                 static const char *const zx[] = {[1] = "\tmovzbl\t",
                                                  [2] = "\tmovzwl\t",
                                                  [4] = "\tmovl\t",
@@ -1602,8 +1606,10 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_EXT: {
+            // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
             static const char *const sx[] = {
                 [1] = "\tmovsbq\t", [2] = "\tmovswq\t", [4] = "\tmovslq\t"};
+            // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
             static const char *const zx[] = {
                 [1] = "\tmovzbl\t", [2] = "\tmovzwl\t", [4] = "\tmovl\t"};
 
@@ -1757,6 +1763,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_X87: {
+            // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
             static const char *const xn[] = {
                 [X64_X87_LDT] = "fldt",
                 [X64_X87_STPT] = "fstpt",

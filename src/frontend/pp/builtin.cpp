@@ -211,6 +211,7 @@ static bool convention_not_had(const pp::Context *p, const char *name)
 static int feature_query_answer(pp::Context *p, int b, const char *name,
                                 uint32_t loc)
 {
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const char *const q[] = {
         [pp::PP_BUILTIN_HAS_ATTRIBUTE] = "__has_attribute",
         [pp::PP_BUILTIN_HAS_BUILTIN] = "__has_builtin",
@@ -249,6 +250,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     if (p->options->cxx && (p->options->target == pp::PP_LINUX_X86_64 ||
                             p->options->target == pp::PP_LINUX_AARCH64)) {
         /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const int col[27] = {[11] = 1, [14] = 2, [17] = 3,
                                     [20] = 4, [23] = 5, [26] = 6};
         int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],

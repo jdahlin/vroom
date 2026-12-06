@@ -162,6 +162,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_ANDS:
     case A64_OP_BIC:
     case A64_OP_ORN: {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const uint8_t opc[] = {[A64_OP_AND] = 0, [A64_OP_ORR] = 1,
                                       [A64_OP_EOR] = 2, [A64_OP_ANDS] = 3,
                                       [A64_OP_BIC] = 0, [A64_OP_ORN] = 1};
@@ -178,6 +179,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_SBC:
     case A64_OP_ADCS:
     case A64_OP_SBCS: {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const uint32_t b[] = {[A64_OP_ADC] = 0x1a000000,
                                      [A64_OP_SBC] = 0x5a000000,
                                      [A64_OP_ADCS] = 0x3a000000,
@@ -240,6 +242,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_ORRI:
     case A64_OP_EORI:
     case A64_OP_ANDSI: {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const uint8_t opc[] = {[A64_OP_ANDI] = 0,
                                       [A64_OP_ORRI] = 1,
                                       [A64_OP_EORI] = 2,
@@ -280,6 +283,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_LSLV:
     case A64_OP_LSRV:
     case A64_OP_ASRV: {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const uint8_t opc[] = {[A64_OP_SDIV] = 3,
                                       [A64_OP_UDIV] = 2,
                                       [A64_OP_LSLV] = 8,

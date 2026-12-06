@@ -179,6 +179,7 @@ VPRIV void predef_build(driver::Job *job)
             "__STDC_VERSION__ 201710L\n");
     else if (!job->undefine_predefined && job->standard) {
         /* the tables are for -std=gnu11 (the kernel's); other standards as clang predefines them */
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const char *const ver[] = {[89] = nullptr,
                                           [99] = "199901L",
                                           [11] = "201112L",

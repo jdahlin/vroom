@@ -201,6 +201,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
     uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
     const auto *in = reinterpret_cast<const record *>(p + 8);
     const record *end = in + (n - 8) / sizeof *in;
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const enum as::X64Op integer_op[] = {
         [X64_OP_ADD] = as::X64O_ADD, [X64_OP_ADDI] = as::X64O_ADD,
         [X64_OP_SUB] = as::X64O_SUB, [X64_OP_SUBI] = as::X64O_SUB,
@@ -209,6 +210,7 @@ VPRIV int x64_function_commit(codegen_commit_context *R, const char *p,
         [X64_OP_XOR] = as::X64O_XOR, [X64_OP_XORI] = as::X64O_XOR,
         [X64_OP_ADC] = as::X64O_ADC, [X64_OP_SBB] = as::X64O_SBB,
     };
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const char *const shift[] = {
         [X64_OP_SHLI] = "shl", [X64_OP_SHRI] = "shr", [X64_OP_SARI] = "sar",
         [X64_OP_SHL] = "shl",  [X64_OP_SHR] = "shr",  [X64_OP_SAR] = "sar",

@@ -143,6 +143,7 @@ static void a64_print_memory(common::tbuf *b, const a64_record *i)
     common::vtext_string_append(b, "]\n");
 }
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const char a64_alu_names[][8] = {
     [A64_OP_ADD] = "add",     [A64_OP_SUB] = "sub",
     [A64_OP_ADDS] = "adds",   [A64_OP_SUBS] = "subs",

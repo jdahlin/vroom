@@ -78,6 +78,7 @@ enum {
     CC_ATTRIBUTE_COUNT
 };
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const char *const attribute_names[cc::CC_ATTRIBUTE_COUNT] = {
     [cc::CC_ATTRIBUTE_INTERRUPT] = "interrupt",
     [cc::CC_ATTRIBUTE_MS_STRUCT] = "ms_struct",

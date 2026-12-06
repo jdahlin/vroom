@@ -1351,6 +1351,7 @@ static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
 
 static inline bool token_starts_postfix(uint8_t kind)
 {
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const uint8_t starts[256] = {
         [lex::LEX_TOKEN_LEFT_SQUARE] = 1, [lex::LEX_TOKEN_LEFT_PAREN] = 1,
         [lex::LEX_TOKEN_PERIOD] = 1,      [lex::LEX_TOKEN_ARROW] = 1,

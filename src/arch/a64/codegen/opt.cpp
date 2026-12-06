@@ -2577,6 +2577,7 @@ static void copies(codegen_context *e)
             backward(e, k);
 }
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 /* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
 
 static const char *const rp_names[A64_RECORD_PASS_COUNT] = {

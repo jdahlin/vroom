@@ -20,6 +20,7 @@ VPRIV void a64_unreachable_remove(codegen_context *e)
 	 * resumable (__debugtrap and __arm_trap), so it does not end a region.
 	 */
 #define A64_NEXT(op) [op] = RECORD_FLOW_NEXT
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const uint8_t flow[A64_OP_STF + 1] = {
         [A64_OP_B] = RECORD_FLOW_STOP,
         [A64_OP_RET] = RECORD_FLOW_STOP,

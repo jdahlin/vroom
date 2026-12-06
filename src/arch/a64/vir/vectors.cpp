@@ -119,6 +119,7 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor: {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static const uint32_t op[] = {
             [std::to_underlying(vir::Op::Add)] = 0x4ea08400u,
             [std::to_underlying(vir::Op::Sub)] = 0x6ea08400u,

@@ -84,6 +84,7 @@ VPRIV void frame_pop(as::Context *a)
 }
 
 /* bytes as_statement_next must look at: newline, ';', comments, strings */
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const uint8_t statement_stop_table[256] = {
     ['\n'] = 1, [';'] = 1, ['/'] = 1, ['"'] = 1};
 

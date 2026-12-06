@@ -8,6 +8,7 @@ namespace ld
 
 /* ---------------- script parser ---------------- */
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 const uint8_t script_character_classes[256] = {
     [0] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END |
           ld::LD_CHARACTER_IDENTIFIER,

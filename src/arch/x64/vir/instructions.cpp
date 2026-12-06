@@ -449,6 +449,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     int a = n ? x64_vir_register_number(p[0]) : X64_REGISTER_NONE,
         c = n > 1 ? x64_vir_register_number(p[1]) : X64_REGISTER_NONE;
     int sz = x64_vir_type_size(i->type);
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const uint8_t alu[vir::op_count] = {
         [std::to_underlying(vir::Op::Add)] = X64_OP_ADD,
         [std::to_underlying(vir::Op::Ptradd)] = X64_OP_ADD,
@@ -770,6 +771,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     if (alu[std::to_underlying(i->op)]) {
         if (n > 1 && p[1] == vir::VIR_REGISTER_NONE &&
             !vir::register_class(i->type)) {
+            // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
             static const uint8_t immop[vir::op_count] = {
                 [std::to_underlying(vir::Op::Add)] = X64_OP_ADDI,
                 [std::to_underlying(vir::Op::Ptradd)] = X64_OP_ADDI,

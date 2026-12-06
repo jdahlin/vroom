@@ -305,6 +305,7 @@ enum {
     AS_CHAR_BLANK = 32,
     AS_CHAR_OPERAND_START = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const uint8_t char_class[256] = {
     ['0' ... '9'] = as::AS_CHAR_DIGIT | as::AS_CHAR_HEX |
                     as::AS_CHAR_IDENTIFIER | as::AS_CHAR_OPERAND_START,

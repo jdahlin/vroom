@@ -6,6 +6,7 @@
 namespace cc
 {
 
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 const cc::BasicTypeLayout basic_types[cc::AST_TYPE_POINTER] = {
     [cc::AST_TYPE_VOID] = {.size = 1, .align = 1},
     [cc::AST_TYPE_BOOL] = {.size = 1, .align = 1},

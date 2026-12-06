@@ -17,6 +17,7 @@ namespace cc
 /* the number of arguments the builtin's node has (the orders included) */
 static int atomic_arguments(int id)
 {
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const uint8_t nargs[] = {
         [cc::CC_BUILTIN_ATOMIC_LOAD_N - cc::CC_BUILTIN_ATOMIC_LOAD_N] = 2,
         [cc::CC_BUILTIN_ATOMIC_STORE_N - cc::CC_BUILTIN_ATOMIC_LOAD_N] = 3,
