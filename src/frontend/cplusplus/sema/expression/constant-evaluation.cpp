@@ -2718,6 +2718,21 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         return pointed_place(state, moved, object);
     }
     case semantic_node::Kind::assignment: {
+        /* [dcl.init.string]: an array member initialized by a string
+           literal (a mem-initializer or a default member initializer) */
+        if (x.d && semantics[x.b].kind == semantic_node::Kind::string_literal &&
+            type_table[semantics[x.a].type.unqualified()].kind ==
+                type::Kind::array) {
+            state.writing++;
+            c = evaluate_object(state, x.a, object);
+            state.writing--;
+            if (c != constness::constant)
+                return c;
+            if (!(object & element_place) && state.objects[object].opaque)
+                return CONST_UNKNOWN;
+            return evaluate_initialization(state, semantics[x.a].type, x.b,
+                                           false, object);
+        }
         /* [expr.ass]/1 (C++17): the right operand is sequenced before the
            left (not an initialization the analysis wrote as one, x.d) */
         constant_value y;
