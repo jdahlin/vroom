@@ -602,7 +602,9 @@ bool semantic_analysis::postpone_inline_definition(SyntaxRef n, entity_index f)
         !is_namespace(current_scope) ||
         (x.gnu_flags &
          (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) ||
-        in_main_file(n.first_token()))
+        in_main_file(n.first_token()) ||
+        /* (a refactoring reads every body that is the project's) */
+        (analyse_all_templates && !in_system_header(n.first_token())))
         return false;
     x.defined = false;
     x.member_body_deferred = true;

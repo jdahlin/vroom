@@ -1133,7 +1133,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         bool ordinary = false;
         if (!templated) {
             if (body.function_definition().function_body().defaulted() ||
-                in_main_file(body.first_token()))
+                in_main_file(body.first_token()) ||
+                (analyse_all_templates &&
+                 !in_system_header(body.first_token())))
                 return false;
             for (entity_index e = c; e; e = entity_table[e].enclosing)
                 if (entity_table[e].kind == entity::Kind::function)
