@@ -1679,7 +1679,9 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
     state.folding = outer_folding;
     /* (its temporaries' destructors run within it: a destructor that is
        not constexpr makes it 0, as clang's evaluation of the operand) */
-    if (which == 1 && c == constness::constant && is_value(x))
+    if (which == 1 && c == constness::constant &&
+        (x.kind == constant_value::Kind::integer ||
+         x.kind == constant_value::Kind::floating))
         c = end_full_expression(state, destructions, c, x);
     state.speculative_objects = outer_objects;
     state.speculative_elements = outer_elements;

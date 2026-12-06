@@ -643,7 +643,7 @@ analysis_result semantic_analysis::closure_member(token_index t,
     m = object;
     m.evaluation = constness::not_constant;
     /* (a capture by reference designates the entity it captured, whose
-       address the evaluator may compare: &i != nullptr) */
+       address the evaluator may compare against a null pointer) */
     if (entity_table[member].captures_object)
         m.evaluation = constness::unknown;
     return analysis_result::well_formed;
