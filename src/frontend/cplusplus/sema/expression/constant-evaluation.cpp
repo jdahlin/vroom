@@ -2970,25 +2970,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                                   x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;
-        uint32_t count = static_cast<uint32_t>(text.size()) + 1;
-        constant_value a;
-        a.kind = constant_value::Kind::array;
-        a.first = static_cast<uint32_t>(state.elements.size());
-        a.count = count;
-        for (uint32_t i = 0; i < count; i++) {
-            uint32_t u = 0;
-            if (i < text.size())
-                u = static_cast<uint8_t>(text.data()[i]);
-            state.elements.append(value_of(fundamental_type::char_, u));
-            state.element_read_only.append(1);
-        }
-        constant_evaluation::object o;
-        o.read_only = true;
-        o.literal = true;
-        o.value = a;
-        object = static_cast<uint32_t>(state.objects.size());
-        append_object(state, o);
-        pin_objects(state);
+        object = text_object(state, text.data(), text.size());
         return constness::constant;
     }
     case semantic_node::Kind::string_literal: {
@@ -3960,6 +3942,82 @@ constness semantic_analysis::offset_pointer(const constant_value &p, __int128 n,
 /* [conv.array]/1: "An lvalue or rvalue of type 'array of N T' ... can be
    converted to a prvalue of type 'pointer to T'.  The result is a pointer
    to the first element of the array." */
+/* [lex.string]/9: a string literal object of the text's chars and the
+   terminating zero, read-only */
+uint32_t semantic_analysis::text_object(constant_evaluation &state,
+                                        const char *text, size_t size)
+{
+    uint32_t count = static_cast<uint32_t>(size) + 1;
+    constant_value a;
+    a.kind = constant_value::Kind::array;
+    a.first = static_cast<uint32_t>(state.elements.size());
+    a.count = count;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t u = 0;
+        if (i < size)
+            u = static_cast<uint8_t>(text[i]);
+        state.elements.append(value_of(fundamental_type::char_, u));
+        state.element_read_only.append(1);
+    }
+    constant_evaluation::object o;
+    o.read_only = true;
+    o.literal = true;
+    o.value = a;
+    auto object = static_cast<uint32_t>(state.objects.size());
+    append_object(state, o);
+    pin_objects(state);
+    return object;
+}
+
+/* [ext:clang_source_location] the place is the call's inside a default
+   argument, else where the builtin is written (as the lowering's) */
+constness semantic_analysis::evaluate_source_location(
+    constant_evaluation &state, const semantic_node &x, constant_value &v)
+{
+    token_index at = x.at;
+    entity_index function = x.entity_b();
+    if (state.call_site_at) {
+        at = state.call_site_at;
+        function = state.call_site_function;
+    }
+    source_position p = tokens.position(at);
+    auto which = static_cast<source_location_builtin>(x.op);
+    if (which == source_location_builtin::line ||
+        which == source_location_builtin::column) {
+        fundamental_type t = evaluated_type(x.type);
+        if (t == fundamental_type::none)
+            return CONST_UNKNOWN;
+        uint64_t n = p.column;
+        if (which == source_location_builtin::line)
+            n = p.line;
+        v = value_of(t, n);
+        return constness::constant;
+    }
+    owned_buffer text;
+    if (which == source_location_builtin::function) {
+        if (function && entity_table[function].name) {
+            size_t length = 0;
+            const char *name = tokens.pp.identifier_spelling(
+                entity_table[function].name - 1, &length);
+            common::buffer_append(text.get(), name, length);
+        }
+    } else if (which == source_location_builtin::object) {
+        return CONST_UNKNOWN;
+    } else {
+        const char *name = "";
+        if (p.file_name)
+            name = p.file_name;
+        const char *slash = strrchr(name, '/');
+        if (which == source_location_builtin::file_name && slash)
+            name = slash + 1;
+        common::buffer_string_append(text.get(), name);
+    }
+    if (text.size() + 1 > constant_full_expression_limit)
+        return CONST_UNKNOWN;
+    return first_element_pointer(
+        state, text_object(state, text.data(), text.size()), v);
+}
+
 constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
                                                     uint32_t node,
                                                     constant_value &v)
@@ -4013,6 +4071,14 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
         }
         return CONST_UNKNOWN;
     }
+    return first_element_pointer(state, array, v);
+}
+
+/* [conv.array]: the pointer to the first element of the array object */
+constness semantic_analysis::first_element_pointer(constant_evaluation &state,
+                                                   uint32_t array,
+                                                   constant_value &v)
+{
     const constant_value a = place_value(state, array);
     if (a.kind != constant_value::Kind::array || !a.count)
         return CONST_UNKNOWN;
@@ -5598,6 +5664,22 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             place_value(state, place) = constant_value();
         return c;
     }
+    /* [dcl.fct.default]/5: the argument's builtins are those of the call
+       (the outermost one's, as the lowering's) */
+    case semantic_node::Kind::default_argument: {
+        token_index outer_at = state.call_site_at;
+        entity_index outer_function = state.call_site_function;
+        if (!outer_at) {
+            state.call_site_at = x.at;
+            state.call_site_function = x.entity_b();
+        }
+        constness argument = evaluate_node(state, x.a, v);
+        state.call_site_at = outer_at;
+        state.call_site_function = outer_function;
+        return argument;
+    }
+    case semantic_node::Kind::source_location:
+        return evaluate_source_location(state, x, v);
     case semantic_node::Kind::constant:
         /* A null pointer constant of pointer type (e.g. a function pointer
            non-type template parameter defaulted to a null pointer). */
@@ -6633,6 +6715,11 @@ constness semantic_analysis::evaluate_invocation(
     state.depth++;
     entity_index caller_function = state.function;
     state.function = f;
+    /* (the body's own default arguments have their own call sites) */
+    token_index caller_call_site = state.call_site_at;
+    entity_index caller_call_site_function = state.call_site_function;
+    state.call_site_at = {};
+    state.call_site_function = {};
     /* [class.cdtor]/4: the object whose constructor or destructor runs */
     bool constructs = false;
     if ((entity_table[f].special == entity::SpecialMember::constructor ||
@@ -6668,6 +6755,8 @@ constness semantic_analysis::evaluate_invocation(
         state.constructing.resize(state.constructing.size() - 1);
     state.depth--;
     state.function = caller_function;
+    state.call_site_at = caller_call_site;
+    state.call_site_function = caller_call_site_function;
     state.frame = caller;
     state.temporaries_ok = caller_temporaries;
     state.writing = caller_writing;

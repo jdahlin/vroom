@@ -5847,6 +5847,10 @@ class semantic_analysis
             bool typed = false;
         };
         owned_array<construction> constructing;
+        /* [dcl.fct.default]/5: the call whose default argument is
+           evaluated, for the source_location builtins in it */
+        token_index call_site_at{};
+        entity_index call_site_function{};
         /* [ext:clang_vla] clang's folding of a bound that is no constant
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
@@ -6200,6 +6204,14 @@ class semantic_analysis
     /* [conv.array]: the pointer to the first element of the array glvalue */
     constness evaluate_array_pointer(constant_evaluation &state, uint32_t node,
                                      constant_value &v);
+    constness first_element_pointer(constant_evaluation &state, uint32_t array,
+                                    constant_value &v);
+    /* [lex.string]/9: a read-only char array object of text and its zero */
+    uint32_t text_object(constant_evaluation &state, const char *text,
+                         size_t size);
+    constness evaluate_source_location(constant_evaluation &state,
+                                       const semantic_node &x,
+                                       constant_value &v);
     /* [expr.add]/4: p moved by n elements */
     constness offset_pointer(const constant_value &p, __int128 n,
                              constant_value &moved) const;

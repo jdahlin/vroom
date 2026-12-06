@@ -3511,6 +3511,11 @@ SemaCXX/sizeless-1.cpp:315 -Wall -Wno-deprecated-builtins -Wno-unused-but-set-va
 SemaCXX/sizeless-1.cpp:327 -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++11
 SemaCXX/sizeless-1.cpp:327 -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++17
 SemaCXX/sizeless-1.cpp:327 -Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=gnu++17
+SemaCXX/source_location.cpp:345 -std=c++1z
+SemaCXX/source_location.cpp:345 -std=c++1z -fms-extensions -DMS -fms-compatibility
+SemaCXX/source_location.cpp:345 -std=c++2a -DUSE_CONSTEVAL
+SemaCXX/source_location.cpp:345 -std=c++2a -fms-extensions -DMS -DUSE_CONSTEVAL -fms-compatibility
+SemaCXX/source_location.cpp:345 -std=c++2b -DUSE_CONSTEVAL -DPAREN_INIT
 SemaCXX/source_location_err.cpp:25 -std=c++1z -DTEST=1
 SemaCXX/source_location_err.cpp:37 -std=c++1z -DTEST=2
 SemaCXX/source_location_err.cpp:51 -std=c++1z -DTEST=3

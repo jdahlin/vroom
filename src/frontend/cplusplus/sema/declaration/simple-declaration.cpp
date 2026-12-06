@@ -1131,11 +1131,15 @@ analysis_result semantic_analysis::default_initialize_variable(
                     entity_table[k].details().default_arguments)
                 written = true;
         if (constexpr_variable && entity_table[e].automatic && !written &&
-            !default_initializers_name_nothing(record))
+            !default_initializers_name_nothing(record)) {
+            /* (a constexpr variable not known to be unusable) */
+            entity_table[e].usable = constness::unknown;
+            entity_table[e].constexpr_ = true;
             return not_supported_because(
                 declaration, "dcl.init",
                 "a constexpr local default-initialized by an implicit "
                 "constructor");
+        }
         /* [basic.start.static]/2: constant initialization for a static
            variable default-initialized by a constexpr constructor */
         if ((!entity_table[e].automatic || constexpr_variable) && value.node) {

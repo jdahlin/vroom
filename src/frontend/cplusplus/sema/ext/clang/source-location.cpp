@@ -197,8 +197,13 @@ uint32_t semantic_analysis::bind_call_site(uint32_t node, token_index call)
         return node;
     if (call_site_depth)
         call_site_nodes++;
+    /* (a builtin used through it, as one written there: in a default
+       member initializer the place is the constructor's) */
+    source_location_uses++;
     semantic_node bound = semantics[node];
     bound.at = call;
+    if (!call_site_depth && source_location_at)
+        bound.at = source_location_at;
     bound.set_entity_b(function_state.function);
     return semantics.add(bound);
 }
