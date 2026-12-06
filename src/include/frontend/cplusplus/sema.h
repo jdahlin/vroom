@@ -6233,6 +6233,8 @@ class semantic_analysis
                             const constant_value &p, uint32_t &place) const;
     /* [expr.add], [expr.rel], [expr.eq]: a binary operator with a pointer
        operand */
+    bool place_in_object(const constant_evaluation &state, uint32_t place,
+                         uint32_t &root, uint64_t &offset) const;
     bool weak_address(const constant_evaluation &state,
                       const constant_value &pointer) const;
     constness evaluate_pointer_binary(constant_evaluation &state, uint32_t node,

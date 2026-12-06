@@ -1224,6 +1224,22 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
                 through_pointer = true;
                 break;
             }
+        } else if (r.kind == semantic_node::Kind::indirection) {
+            /* a cast to a reference type ([expr.cast]/4), *(T *)&x: the
+               object x, or its base subobject; through another pointer
+               the evaluation decides */
+            uint32_t q = r.a;
+            while (q && semantics[q].kind == semantic_node::Kind::conversion &&
+                   (static_cast<conversion_kind>(semantics[q].op) ==
+                        conversion_kind::derived_to_base ||
+                    static_cast<conversion_kind>(semantics[q].op) ==
+                        conversion_kind::qualification_cast))
+                q = semantics[q].a;
+            if (!q || semantics[q].kind != semantic_node::Kind::address) {
+                through_pointer = true;
+                break;
+            }
+            root = semantics[q].a;
         } else if (r.kind == semantic_node::Kind::call &&
                    r.category != value_category::prvalue) {
             /* [expr.call]/14: a call of a function that returns a
@@ -2536,6 +2552,13 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return CONST_NOT_CONSTANT_NOTE(
                     rule_note::read_non_constexpr_variable);
             }
+            /* (a reference member designates what it is bound to, which
+               the object's unknown value holds) */
+            type::Kind member_kind =
+                type_table[entity_table[x.entity_b()].type.unqualified()].kind;
+            if (member_kind == type::Kind::lvalue_reference ||
+                member_kind == type::Kind::rvalue_reference)
+                return CONST_UNKNOWN;
             /* [expr.const]/13: the address of a member of a static object */
             expression_meaning address;
             address.type =
@@ -4336,6 +4359,55 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
     return constness::constant;
 }
 
+/* the object of the evaluation a place is in (an element place: the
+   object whose value holds it, through the class values holding it) and
+   its byte offset there; false where that is not known (an array
+   element, a virtual base, a value held in two places) */
+bool semantic_analysis::place_in_object(const constant_evaluation &state,
+                                        uint32_t place, uint32_t &root,
+                                        uint64_t &offset) const
+{
+    offset = 0;
+    for (uint32_t steps = 0; steps < 64; steps++) {
+        if (!(place & element_place)) {
+            root = place;
+            return place < state.objects.size();
+        }
+        uint32_t element = place & ~element_place;
+        uint32_t containers = 0, parent = 0;
+        constant_value held;
+        auto consider = [&](const constant_value &v, uint32_t at) {
+            if ((v.kind == constant_value::Kind::class_object ||
+                 v.kind == constant_value::Kind::union_object ||
+                 v.kind == constant_value::Kind::array) &&
+                v.first <= element && element - v.first < v.count) {
+                containers++;
+                parent = at;
+                held = v;
+            }
+        };
+        for (uint32_t i = 0; i < state.objects.size(); i++)
+            consider(state.objects[i].value, i);
+        for (uint32_t i = 0; i < state.elements.size(); i++)
+            consider(state.elements[i], element_place | i);
+        if (containers != 1)
+            return false;
+        if (held.kind == constant_value::Kind::array)
+            return false;
+        if (held.kind == constant_value::Kind::class_object) {
+            const entity &k = entity_table[held.designator];
+            const entity &m =
+                entity_table[class_members[k.first_member +
+                                           (element - held.first)]];
+            if (m.virtual_base || m.bit_field)
+                return false;
+            offset += m.details().offset;
+        }
+        place = parent;
+    }
+    return false;
+}
+
 /* [ext:gnu_attributes] a pointer to a weak function or variable, whose
    address is null when no definition is linked */
 bool semantic_analysis::weak_address(const constant_evaluation &state,
@@ -4560,8 +4632,22 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         else if (p.offset > q.offset)
             order = 1;
     } else if (!p.extent && !q.extent && equality) {
-        if (p.first != q.first)
+        /* [expr.eq]/3.3: a subobject of an object of the evaluation (a
+           base class subobject, a member) is at the object's address
+           plus its offset, which another subobject or the object itself
+           may share */
+        if (p.first != q.first) {
             order = 1;
+            if ((p.first & element_place) || (q.first & element_place)) {
+                std::array<uint32_t, 2> roots = {};
+                std::array<uint64_t, 2> offsets = {};
+                if (!place_in_object(state, p.first, roots[0], offsets[0]) ||
+                    !place_in_object(state, q.first, roots[1], offsets[1]))
+                    return CONST_UNKNOWN;
+                if (roots[0] == roots[1] && offsets[0] == offsets[1])
+                    order = 0;
+            }
+        }
     } else if (relational && !p.extent && !q.extent &&
                !(p.first & element_place) && !(q.first & element_place) &&
                p.first != q.first && !state.potential) {
@@ -4629,6 +4715,28 @@ constness semantic_analysis::static_part_order(const constant_evaluation &state,
     while (i > 1 && j > 1 && chains[0][i - 2] == chains[1][j - 2]) {
         i--;
         j--;
+    }
+    /* [expr.eq]/3.3: two pointers to subobjects of one object compare
+       equal when they represent the same address: [impl.clang] the
+       offsets of the subobjects in the object they share, as its layout
+       has them (an array element's or a virtual base's: not known) */
+    if (!relational) {
+        std::array<uint64_t, 2> offsets = {};
+        std::array<size_t, 2> depths = {i, j};
+        for (size_t c = 0; c < 2; c++)
+            for (size_t k = 0; k + 1 < depths[c]; k++) {
+                uint32_t key = state.objects[chains[c][k]].part_key.index();
+                if (key >= opaque_element_key)
+                    return CONST_UNKNOWN;
+                const entity &m = entity_table[entity_index(key)];
+                if (m.bit_field || m.virtual_base)
+                    return CONST_UNKNOWN;
+                offsets[c] += m.details().offset;
+            }
+        order = 0;
+        if (offsets[0] != offsets[1])
+            order = 1;
+        return constness::constant;
     }
     /* (one a part of the other: the same address or not, as the layout
        says) */
