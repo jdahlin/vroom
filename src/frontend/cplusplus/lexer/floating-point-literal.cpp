@@ -52,8 +52,41 @@ floating_point_format format_of(const implementation_defined_behavior &b,
  * format (a subnormal), so it is parsed again at exactly that many, then
  * moved into the format, which no longer rounds.
  */
+unsigned __int128 round_to_format_exactly(const char *s, size_t n,
+                                          const floating_point_format &f);
+
+/* OPTIMIZATION: headers repeat the same literals (1.0, 0.5, 1e-6); the last
+   rounding of each short spelling and format is kept per thread, so most
+   literals skip the exact decimal conversion */
+struct RoundedLiteral {
+    unsigned __int128 bits;
+    int fraction_bits;
+    uint8_t length;
+    char spelling[47];
+};
+thread_local RoundedLiteral rounded_literals[256];
+
 unsigned __int128 round_to_format(const char *s, size_t n,
                                   const floating_point_format &f)
+{
+    if (n > sizeof rounded_literals[0].spelling)
+        return round_to_format_exactly(s, n, f);
+    uint32_t h = static_cast<uint32_t>(f.fraction_bits) * 0x9E3779B1u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ static_cast<unsigned char>(s[i])) * 0x01000193u;
+    RoundedLiteral &r = rounded_literals[h >> 24];
+    if (r.length == n && r.fraction_bits == f.fraction_bits &&
+        !memcmp(r.spelling, s, n))
+        return r.bits;
+    r.bits = round_to_format_exactly(s, n, f);
+    r.fraction_bits = f.fraction_bits;
+    r.length = static_cast<uint8_t>(n);
+    memcpy(r.spelling, s, n);
+    return r.bits;
+}
+
+unsigned __int128 round_to_format_exactly(const char *s, size_t n,
+                                          const floating_point_format &f)
 {
     unsigned __int128 wide =
         common::softfloat_parse_with_precision(s, n, f.fraction_bits);
