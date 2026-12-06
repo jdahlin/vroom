@@ -93,7 +93,7 @@ static int recipe_tool_run(void *ctx, char **argv, char **assign,
         bool dup = false;
 
         for (char **a = assign; *a && !dup; a++) {
-            size_t n = static_cast<size_t>(strchr(*a, '=') - *a + 1);
+            auto n = static_cast<size_t>(strchr(*a, '=') - *a + 1);
 
             dup = !strncmp(*e, *a, n);
         }
@@ -136,8 +136,10 @@ static int recipe_fixdep_run(void *ctx, const char *dep, const char *target,
 VPRIV int recipe_run(const struct vccd::Request *r)
 {
     vccd::RecipeContext ctx = {r};
-    utils::Callbacks ops = {&ctx, vccd::recipe_is_tool, vccd::recipe_tool_run,
-                            vccd::recipe_fixdep_run};
+    utils::Callbacks ops = {.ctx = &ctx,
+                            .is_tool = vccd::recipe_is_tool,
+                            .run_tool = vccd::recipe_tool_run,
+                            .fixdep = vccd::recipe_fixdep_run};
 
     if (r->argc != 3 || (strcmp(r->argv[1], "-c") && strcmp(r->argv[1], "-ec")))
         return SHELL_DECLINE;

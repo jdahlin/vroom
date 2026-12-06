@@ -114,7 +114,7 @@ static void cxx_prefix_stat(cxx_prefix_file *f)
 
 static void cxx_prefix_probe(void *context, const char *path)
 {
-    cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
+    auto *s = static_cast<cxx_prefix_server *>(context);
 
     if (s->count == s->capacity) {
         if (s->capacity) {
@@ -158,7 +158,7 @@ static bool cxx_prefix_receive(int fd, cxx_prefix_message *m, int *descriptors,
                                int want)
 {
     char control[CMSG_SPACE(3 * sizeof(int))];
-    iovec v = {m->data, sizeof m->data};
+    iovec v = {.iov_base = m->data, .iov_len = sizeof m->data};
     msghdr h = {};
     ssize_t n;
 
@@ -191,7 +191,7 @@ static void cxx_prefix_answer(int fd, char status)
 /* at the stop: a child per job; returns in the child only */
 static void cxx_prefix_serve(void *context, driver::Files *files)
 {
-    cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
+    auto *s = static_cast<cxx_prefix_server *>(context);
     /* (the child's own probes come after these) */
     size_t prefix_files = s->count;
     char ready = 'r';
@@ -573,8 +573,8 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
 static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
                            int outfd, int errfd)
 {
-    cxx_prefix_message *m =
-        static_cast<cxx_prefix_message *>(calloc(1, sizeof *m));
+    auto *m = static_cast<cxx_prefix_message *>(
+        calloc(1, sizeof(cxx_prefix_message)));
     int reply[2];
     char status = 0, mask[16];
 
@@ -611,7 +611,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
 
     int descriptors[3] = {outfd, errfd, reply[1]};
     char control[CMSG_SPACE(sizeof descriptors)] = {};
-    iovec v = {m->data, m->length};
+    iovec v = {.iov_base = m->data, .iov_len = m->length};
     msghdr h = {};
 
     h.msg_iov = &v;
@@ -687,8 +687,8 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
 
     if (env->errfd < 0 || !cxx_prefix_job_read(argc, argv, &j))
         return -1;
-    cxx_prefix_message *key =
-        static_cast<cxx_prefix_message *>(calloc(2, sizeof *key));
+    auto *key = static_cast<cxx_prefix_message *>(
+        calloc(2, sizeof(cxx_prefix_message)));
 
     if (!key)
         return -1;

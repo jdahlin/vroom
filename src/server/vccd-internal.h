@@ -151,13 +151,13 @@ VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
                            const char **kind);
 VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
                                         const char *skip);
-VPRIV void generation_restart(void);
+VPRIV void generation_restart();
 VPRIV __attribute__((noreturn)) void server_drain_exit(int ls,
                                                        const char *sock);
 VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status);
 VPRIV int generation_enter(uint32_t pgrp);
-VPRIV int generation_mismatch_enter(void);
-VPRIV void generation_leave(void);
+VPRIV int generation_mismatch_enter();
+VPRIV void generation_leave();
 VPRIV int request_handle(const struct vccd::Request *r, const char **kind);
 VPRIV int host_program_compile(const struct vccd::Request *r);
 VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
@@ -167,13 +167,13 @@ VPRIV int probe_ld_answer(const struct vccd::Request *r);
 VPRIV int linker_run(const struct vccd::Request *r);
 VPRIV void request_log(const struct vccd::Request *r, const char *kind,
                        int status, double t0);
-VPRIV double clock_milliseconds(void);
+VPRIV double clock_milliseconds();
 VPRIV int objcopy_run(const struct vccd::Request *r, bool nm);
-VPRIV void accept_park(void);
-VPRIV void counters_print(void);
-VPRIV int queue_pop(void);
+VPRIV void accept_park();
+VPRIV void counters_print();
+VPRIV int queue_pop();
 VPRIV bool queue_push(int fd);
-VPRIV int queue_pop_try(void);
+VPRIV int queue_pop_try();
 VPRIV void worker_pool_job(void *arg);
 VPRIV bool fd_read_full(int fd, char *p, size_t n);
 VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r);

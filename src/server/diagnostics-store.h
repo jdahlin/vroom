@@ -33,7 +33,7 @@ void diagnostics_job_begin(vccd::DiagnosticsJob *j, const char *cwd,
    that failed (the TU goes to clang) removes them */
 void diagnostics_job_end(vccd::DiagnosticsJob *j, int ok);
 /* a new build (make's process group changed): the dedup set starts empty */
-void diagnostics_build_new(void);
+void diagnostics_build_new();
 /* vcc --vccd-diagnostics[=summary|json]: the answer to fd */
 int diagnostics_query(const char *what, int fd, int errfd);
 

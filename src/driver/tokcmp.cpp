@@ -32,11 +32,11 @@ namespace driver
 /* the tokens of a file (whole, zero padded), lexed */
 static lex::File tokens_lex_string(const char *s, size_t n)
 {
-    lex::File f = {nullptr};
+    lex::File f = {.path = nullptr};
     char *src =
         static_cast<char *>(mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
                                  MAP_PRIVATE | MAP_ANON, -1, 0));
-    lex::Token *tok = static_cast<lex::Token *>(
+    auto *tok = static_cast<lex::Token *>(
         mmap(nullptr, (n + 2) * sizeof(lex::Token), PROT_READ | PROT_WRITE,
              MAP_PRIVATE | MAP_ANON, -1, 0));
     size_t sn = lex::scratch_size(n) + 4096;
@@ -111,7 +111,7 @@ static uint64_t tokens_hash(const lex::File *f)
     size_t cap = static_cast<size_t>(f->size) +
                  static_cast<size_t>(f->ntok) * 5 + 64,
            n = 0;
-    unsigned char *b = static_cast<unsigned char *>(mmap(
+    auto *b = static_cast<unsigned char *>(mmap(
         nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
     uint64_t h;
 
@@ -125,7 +125,7 @@ static uint64_t tokens_hash(const lex::File *f)
         b[n] = static_cast<unsigned char>(t->kind);
         l = driver::tokens_spelling_get(f, t,
                                         reinterpret_cast<char *>(b) + n + 5);
-        uint32_t length = static_cast<uint32_t>(l);
+        auto length = static_cast<uint32_t>(l);
         memcpy(b + n + 1, &length, sizeof length);
         n += 5 + l;
     }

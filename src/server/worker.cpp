@@ -20,7 +20,7 @@ namespace vccd
 {
 
 /* the request buffers of this thread: mmap'ed once, kept for its life */
-static vccd::Worker *worker_buffers_get(void)
+static vccd::Worker *worker_buffers_get()
 {
     static _Thread_local vccd::Worker w;
 
@@ -54,8 +54,7 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     got = vccd::request_receive(w, conn, &r);
     port::task_blocking_end();
     if (got) {
-        vccd_request_header *h =
-            reinterpret_cast<vccd_request_header *>(w->raw);
+        auto *h = reinterpret_cast<vccd_request_header *>(w->raw);
 
         bool mismatch = h->build_id && vccd::self_build_id &&
                         h->build_id != vccd::self_build_id;
@@ -67,7 +66,8 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
         }
 
         if (mismatch && !g0) {
-            status = (int32_t)VCCD_STATUS_MISMATCH, kind = "mismatch";
+            status = static_cast<int32_t>(VCCD_STATUS_MISMATCH),
+            kind = "mismatch";
         } else {
             /* a diagnostics query belongs to no build: it must not end the one it asks about */
             bool q =
@@ -83,7 +83,8 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
             }
             port::task_blocking_end();
             if (g) {
-                status = (int32_t)VCCD_STATUS_RETRY, kind = "retry";
+                status = static_cast<int32_t>(VCCD_STATUS_RETRY),
+                kind = "retry";
                 if (g ==
                     2) { /* answer first: the exec drops every fd we hold */
                     (void)vccd::fd_write_full(conn,

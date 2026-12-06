@@ -144,7 +144,7 @@ static bool diagnostics_key_is_seen(pp::diag_sink *s, uint64_t key)
         } else {
             nc = 1024;
         }
-        uint64_t *n = static_cast<uint64_t *>(calloc(nc, sizeof(*n)));
+        auto *n = static_cast<uint64_t *>(calloc(nc, sizeof(uint64_t)));
 
         if (!n)
             abort();
@@ -192,7 +192,7 @@ static void diagnostics_json_string_append(vccd::DiagnosticsJob *j,
 {
     vccd::diagnostics_json_append(j, "\"", 1);
     for (; *s; s++) {
-        unsigned char c = static_cast<unsigned char>(*s);
+        auto c = static_cast<unsigned char>(*s);
         char e[8];
 
         if (c == '"' || c == '\\')
@@ -211,9 +211,10 @@ static void diagnostics_json_string_append(vccd::DiagnosticsJob *j,
 static void diagnostics_record_add(pp::diag_sink *s,
                                    const pp::diag_sink_record *r)
 {
-    vccd::DiagnosticsJob *j = reinterpret_cast<vccd::DiagnosticsJob *>(s);
-    vccd::DiagnosticsRecord d = {static_cast<unsigned char>(r->level), nullptr,
-                                 nullptr};
+    auto *j = reinterpret_cast<vccd::DiagnosticsJob *>(s);
+    vccd::DiagnosticsRecord d = {.level = static_cast<unsigned char>(r->level),
+                                 .flag = nullptr,
+                                 .path = nullptr};
 
     {
         VLOCK(vccd::diagnostics_lock);
@@ -327,7 +328,7 @@ void diagnostics_job_end(vccd::DiagnosticsJob *j, int ok)
     memset(j, 0, sizeof(*j));
 }
 
-void diagnostics_build_new(void)
+void diagnostics_build_new()
 {
     VLOCK(vccd::diagnostics_lock);
     if (vccd::diagnostics_dedup_keys)
@@ -369,9 +370,8 @@ static void diagnostics_key_count_add(vccd::DiagnosticsKeyCount **v,
 
 static int diagnostics_key_compare(const void *a, const void *b)
 {
-    const vccd::DiagnosticsKeyCount
-        *x = static_cast<const vccd::DiagnosticsKeyCount *>(a),
-        *y = static_cast<const vccd::DiagnosticsKeyCount *>(b);
+    const auto *x = static_cast<const vccd::DiagnosticsKeyCount *>(a),
+               *y = static_cast<const vccd::DiagnosticsKeyCount *>(b);
     unsigned tx = x->counts[0] + x->counts[1], ty = y->counts[0] + y->counts[1];
 
     if (tx != ty) {

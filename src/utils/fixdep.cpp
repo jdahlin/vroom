@@ -103,7 +103,7 @@ static int string_ends_with(const char *s, size_t slen, const char *sub)
 static char *configs_scan(const char *text)
 {
     utils::Item *seen[FIXDEP_HASH_SIZE] = {nullptr};
-    common::Buffer b = {nullptr};
+    common::Buffer b = {.p = nullptr};
     const char *p = text, *q, *r;
 
     while ((p = strstr(p, "CONFIG_"))) {
@@ -346,7 +346,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
 {
     char dabs[4096], oabs[4096];
     utils::Item *configs[FIXDEP_HASH_SIZE] = {nullptr};
-    common::Buffer o = {nullptr};
+    common::Buffer o = {.p = nullptr};
     utils::Job j = {.cwd = cwd, .output = &o, .configs = configs};
 
     common::

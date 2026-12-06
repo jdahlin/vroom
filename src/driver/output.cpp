@@ -49,9 +49,10 @@ _Thread_local int client_connection = -1;
 
 /* the client closed its end (it was killed, or make was interrupted): the
  * request is all it sends, so anything readable now is the EOF */
-VPRIV bool client_is_gone(void)
+VPRIV bool client_is_gone()
 {
-    pollfd pf = {driver::client_connection, POLLIN, 0};
+    pollfd pf = {
+        .fd = driver::client_connection, .events = POLLIN, .revents = 0};
     char c;
 
     return driver::client_connection >= 0 && poll(&pf, 1, 0) == 1 &&
@@ -126,7 +127,7 @@ std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
 _Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
 
-VPRIV unsigned long long clock_nanoseconds(void)
+VPRIV unsigned long long clock_nanoseconds()
 {
     timespec ts;
 
@@ -155,7 +156,7 @@ static struct ObjectState {
 static _Thread_local driver::ObjectState *object_state_current;
 static pthread_mutex_t object_state_lock = PTHREAD_MUTEX_INITIALIZER;
 
-VPRIV void object_state_acquire(void)
+VPRIV void object_state_acquire()
 {
     driver::ObjectState *s;
 
@@ -179,7 +180,7 @@ VPRIV void object_state_acquire(void)
     driver::object_buffer = s->buffer;
 }
 
-VPRIV void object_state_release(void)
+VPRIV void object_state_release()
 {
     driver::ObjectState *s = driver::object_state_current;
 

@@ -175,16 +175,16 @@ VPRIV void buffer_append_define(driver::Buffer *b, const char *d);
 VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
                                size_t cap);
 VPRIV int output_write_all(int fd, const char *p, size_t n);
-VPRIV bool client_is_gone(void);
+VPRIV bool client_is_gone();
 VPRIV void output_mode_set(int fd);
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f);
 VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
                             size_t n, int errfd);
 VPRIV int output_write(const char *cwd, const char *out, int outfd,
                        const char *s, size_t n, int errfd);
-VPRIV unsigned long long clock_nanoseconds(void);
-VPRIV void object_state_acquire(void);
-VPRIV void object_state_release(void);
+VPRIV unsigned long long clock_nanoseconds();
+VPRIV void object_state_acquire();
+VPRIV void object_state_release();
 VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
                        int macho);
 VPRIV const char *object_name(const char *main_file, char *buf, size_t cap);

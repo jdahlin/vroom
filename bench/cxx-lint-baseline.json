@@ -1380,33 +1380,25 @@
   "src/codegen/unit-emit.cpp": 5,
   "src/codegen/vir/build-attempt.cpp": 7,
   "src/common/intern.cpp": 1,
-  "src/driver/declaration-cache.cpp": 3,
   "src/frontend/c/declaration-coverage.cpp": 2,
   "src/frontend/c/lazy-body.cpp": 3,
   "src/frontend/cplusplus/sema/class/class-specifier.cpp": 2,
   "src/frontend/cplusplus/sema/exception/noexcept-specifier.cpp": 1,
   "src/frontend/pp/header-cache-statistics.cpp": 9,
   "src/platform/win/pe-layout.cpp": 1,
-  "src/port/reserve.cpp": 1,
-  "src/server/build-generation.cpp": 1,
-  "src/server/worker.cpp": 2,
-  "src/utils/ar.cpp": 1
+  "src/port/reserve.cpp": 1
  },
  "modernize-loop-convert": {
   "src/arch/a64/as/sve.inc": 3,
   "src/arch/x64/codegen/print.cpp": 1,
   "src/common/archive-reader.cpp": 1,
   "src/driver/link-mingw.cpp": 1,
-  "src/driver/x86-predefines.h": 3,
   "src/include/arch/x64/x86features.h": 3,
   "src/include/frontend/builtin-fold.h": 1,
   "src/include/port/x86native.h": 2,
   "src/platform/win/pe-layout.cpp": 3,
   "src/platform/win/pe-options.cpp": 2,
   "src/platform/win/pe-resolve.cpp": 2
- },
- "modernize-raw-string-literal": {
-  "src/server/capabilities.cpp": 3
  },
  "modernize-redundant-void-arg": {
   "src/bin/vasm/vasm.cpp": 1,
@@ -1416,10 +1408,6 @@
   "src/bin/vpp/vpp.cpp": 1,
   "src/common/fail.cpp": 1,
   "src/common/intern.cpp": 5,
-  "src/driver/declaration-cache.cpp": 1,
-  "src/driver/driver-internal.h": 4,
-  "src/driver/job.cpp": 1,
-  "src/driver/output.cpp": 4,
   "src/include/common/fail.h": 1,
   "src/include/common/intern.h": 3,
   "src/include/common/softfloat.h": 1,
@@ -1437,15 +1425,7 @@
   "src/port/job-regions.cpp": 2,
   "src/port/reserve.cpp": 2,
   "src/port/stack-guard.cpp": 2,
-  "src/port/task.cpp": 17,
-  "src/server/build-generation.cpp": 6,
-  "src/server/counters.cpp": 1,
-  "src/server/diagnostics-store.cpp": 1,
-  "src/server/diagnostics-store.h": 1,
-  "src/server/request.cpp": 1,
-  "src/server/vccd-internal.h": 8,
-  "src/server/work-queue.cpp": 2,
-  "src/server/worker.cpp": 1
+  "src/port/task.cpp": 17
  },
  "modernize-return-braced-init-list": {
   "src/include/frontend/cplusplus/syntax-views.inc": 11
@@ -1460,10 +1440,7 @@
   "src/common/digest-sha256.cpp": 1,
   "src/common/intern.cpp": 2,
   "src/common/response-files.cpp": 1,
-  "src/driver/declaration-cache.cpp": 3,
-  "src/driver/job.cpp": 2,
   "src/driver/link-mingw.cpp": 2,
-  "src/driver/tokcmp.cpp": 3,
   "src/include/common/bigint.h": 2,
   "src/include/common/softfloat.h": 1,
   "src/include/common/string-index.h": 1,
@@ -1477,22 +1454,12 @@
   "src/platform/win/pe-resolve.cpp": 1,
   "src/platform/win/pe-write.cpp": 5,
   "src/port/reserve.cpp": 5,
-  "src/port/task.cpp": 2,
-  "src/server/build-generation.cpp": 1,
-  "src/server/cxx-prefix-worker.cpp": 4,
-  "src/server/diagnostics-store.cpp": 4,
-  "src/server/host-programs.cpp": 1,
-  "src/server/recipe.cpp": 1,
-  "src/server/request.cpp": 2,
-  "src/server/worker.cpp": 1,
-  "src/utils/ar.cpp": 6,
-  "src/utils/shell.cpp": 2
+  "src/port/task.cpp": 2
  },
  "modernize-use-bool-literals": {
   "src/include/port/x86native.h": 1,
   "src/port/job-regions.cpp": 1,
-  "src/port/reserve.cpp": 1,
-  "src/utils/ar.cpp": 2
+  "src/port/reserve.cpp": 1
  },
  "modernize-use-designated-initializers": {
   "src/arch/a64/a64sysreg.inc": 1624,
@@ -1505,13 +1472,7 @@
   "src/bin/virtest/virtest.cpp": 16,
   "src/bin/vpp/rename-symbol.cpp": 1,
   "src/bin/vpp/vpp.cpp": 10,
-  "src/driver/cmdline.cpp": 45,
-  "src/driver/declaration-cache.cpp": 2,
   "src/driver/explain.inc": 12,
-  "src/driver/job.cpp": 3,
-  "src/driver/optimization.cpp": 1,
-  "src/driver/output.cpp": 1,
-  "src/driver/tokcmp.cpp": 1,
   "src/driver/x86macros-data.inc": 359,
   "src/frontend/c/attrnames.inc": 646,
   "src/frontend/c/fmttab.inc": 700,
@@ -1535,16 +1496,7 @@
   "src/platform/win/pe-options.cpp": 42,
   "src/platform/win/pe-resolve.cpp": 2,
   "src/platform/win/pe-write.cpp": 1,
-  "src/port/task.cpp": 1,
-  "src/server/capabilities.cpp": 15,
-  "src/server/cxx-prefix-worker.cpp": 2,
-  "src/server/diagnostics-store.cpp": 1,
-  "src/server/recipe.cpp": 1,
-  "src/server/request.cpp": 3,
-  "src/server/vccd.cpp": 8,
-  "src/utils/ar.cpp": 12,
-  "src/utils/fixdep.cpp": 2,
-  "src/utils/shell.cpp": 2
+  "src/port/task.cpp": 1
  },
  "modernize-use-nullptr": {
   "src/frontend/cplusplus/abi/itanium/layout.cpp": 1,

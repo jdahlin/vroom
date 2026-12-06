@@ -16,7 +16,7 @@ std::atomic<unsigned long> probe_count, probe_compile_count, forward_count,
     spawn_count, preprocess_count, compile_count, failure_count, fallback_count,
     archive_count, link_count, host_count, objcopy_count, recipe_count,
     recipe_declined_count;
-VPRIV void counters_print(void)
+VPRIV void counters_print()
 {
     fprintf(stderr,
             "vccd: %lu probes (%lu compiled), %lu -E, %lu compiled by vcc, %lu "

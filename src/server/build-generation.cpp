@@ -49,7 +49,7 @@ const char *socket_path;
 std::atomic<int> generation_restart_pending;
 
 /* resident memory in MB */
-static size_t generation_resident_megabytes(void)
+static size_t generation_resident_megabytes()
 {
 #ifdef __APPLE__
     struct mach_task_basic_info ti;
@@ -81,7 +81,7 @@ static size_t generation_resident_megabytes(void)
  * vccd_generation_restart_is_due() decides (vccd_generation_enter, idle); the worker that saw it answers its
  * own request and calls vccd_generation_restart(), which returns only if exec fails.
  */
-static bool generation_restart_is_due(void)
+static bool generation_restart_is_due()
 {
     const char *e = getenv("VCC_RESTART_MB");
     size_t lim;
@@ -99,7 +99,7 @@ static bool generation_restart_is_due(void)
    wait in the kernel's backlog for the new process) */
 static std::atomic<int> accept_parked;
 
-VPRIV void accept_park(void)
+VPRIV void accept_park()
 {
     if (!std::atomic_load(&vccd::generation_restart_pending))
         return;
@@ -111,7 +111,7 @@ VPRIV void accept_park(void)
     std::atomic_store(&vccd::accept_parked, 0);
 }
 
-VPRIV void generation_restart(void)
+VPRIV void generation_restart()
 {
     while (!std::atomic_load(&vccd::accept_parked))
         usleep(1000);
@@ -123,7 +123,7 @@ VPRIV void generation_restart(void)
             while (vccd::queue_head !=
                    vccd::queue_tail) { /* still queued: never read */
                 int c = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
-                int32_t st = (int32_t)VCCD_STATUS_RETRY;
+                auto st = static_cast<int32_t>(VCCD_STATUS_RETRY);
 
                 (void)!write(c, &st, sizeof(st));
                 close(c);
@@ -171,7 +171,7 @@ VPRIV void generation_restart(void)
    shim sends the request again: no stale socket to clean up by hand.  1: the
    restart is under way; 2: answer RETRY, then restart; 0: busy or not
    restartable, answer VCCD_STATUS_MISMATCH. */
-VPRIV int generation_mismatch_enter(void)
+VPRIV int generation_mismatch_enter()
 {
     VLOCK(vccd::generation_lock);
     if (std::atomic_load(&vccd::generation_restart_pending))
@@ -240,7 +240,7 @@ VPRIV int generation_enter(uint32_t pgrp)
     return 0;
 }
 
-VPRIV void generation_leave(void)
+VPRIV void generation_leave()
 {
     VLOCK(vccd::generation_lock);
     vccd::generation_running_count--;

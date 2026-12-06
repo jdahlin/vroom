@@ -141,8 +141,8 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
     char **lav = static_cast<char **>(
         malloc((static_cast<size_t>(r->argc) + 20) * sizeof(char *)));
     using temp_path = char[sizeof("/tmp/vcc-host-XXXXXX")];
-    temp_path *tmp = static_cast<temp_path *>(
-        calloc(static_cast<size_t>(nsrc), sizeof(*tmp)));
+    auto *tmp = static_cast<temp_path *>(
+        calloc(static_cast<size_t>(nsrc), sizeof(temp_path)));
     int status = 0, nc = 1, nl = 3, ntmp = 0, source_slot = 0;
 
     if (!cav || !lav || (nsrc && !tmp)) {

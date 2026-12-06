@@ -137,8 +137,8 @@ static bool member_list_push(utils::MemberList *l, utils::Member m)
         } else {
             cap = 256;
         }
-        utils::Member *p =
-            static_cast<utils::Member *>(realloc(l->members, cap * sizeof(*p)));
+        auto *p = static_cast<utils::Member *>(
+            realloc(l->members, cap * sizeof(utils::Member)));
 
         if (!p)
             return false;
@@ -300,7 +300,7 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
             /* the symbol table, the names */
         } else if (member.name_kind == common::VARCHIVE_NAME_LONG &&
                    cursor.long_names) {
-            utils::Member m = {nullptr};
+            utils::Member m = {.name = nullptr};
             VAUTOFREE char *nm = nullptr;
 
             if (!member.name || !member.name_length ||
@@ -356,7 +356,7 @@ static bool member_file_add(utils::Request *q, const char *path,
 {
     VAUTOFREE char *abs = utils::path_normalize(q->cwd, path);
     struct stat st;
-    VAUTOUNMAP port::FileMapping d = {nullptr};
+    VAUTOUNMAP port::FileMapping d = {.p = nullptr};
     bool ok;
 
     if (!abs)
@@ -374,14 +374,14 @@ static bool member_file_add(utils::Request *q, const char *path,
                             "a regular archive cannot go into a thin one");
         ok = false;
     } else {
-        utils::Member m = {utils::path_relative(q->directory, abs),
-                           abs,
-                           static_cast<uint32_t>(st.st_mode & 07777),
-                           static_cast<uint64_t>(st.st_size),
-                           nullptr,
-                           (int64_t)st.st_mtime,
-                           static_cast<uint64_t>(st.st_uid),
-                           static_cast<uint64_t>(st.st_gid)};
+        utils::Member m = {.name = utils::path_relative(q->directory, abs),
+                           .absolute_name = abs,
+                           .mode = static_cast<uint32_t>(st.st_mode & 07777),
+                           .size = static_cast<uint64_t>(st.st_size),
+                           .data = nullptr,
+                           .mtime = static_cast<int64_t>(st.st_mtime),
+                           .uid = static_cast<uint64_t>(st.st_uid),
+                           .gid = static_cast<uint64_t>(st.st_gid)};
 
         ok = m.name && utils::member_list_push(l, m);
         if (ok)
@@ -449,8 +449,8 @@ static void symbol_add(utils::SymbolTable *t, uint32_t member,
         } else {
             cap = 1024;
         }
-        utils::Symbol *p =
-            static_cast<utils::Symbol *>(realloc(t->symbols, cap * sizeof(*p)));
+        auto *p = static_cast<utils::Symbol *>(
+            realloc(t->symbols, cap * sizeof(utils::Symbol)));
 
         if (!p) {
             t->failed = true;
@@ -1062,8 +1062,8 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
 {
     VCLEANUP(ar_symbol_table_finish)
     utils::SymbolTable syms = {.names = VBUFFER_STICKY_INIT};
-    VAUTOFREE uint64_t *mpos =
-        static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
+    VAUTOFREE auto *mpos =
+        static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
     uint64_t pos, symsize = 0, total;
     port::FileMapping d;
 
@@ -1236,8 +1236,7 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
             uint64_t h = 1469598103934665603ull;
             size_t k;
 
-            for (const unsigned char *c =
-                     reinterpret_cast<const unsigned char *>(nm);
+            for (const auto *c = reinterpret_cast<const unsigned char *>(nm);
                  *c; c++)
                 h = (h ^ *c) * 1099511628211ull;
             for (k = h & (slots - 1); slot[k] != SIZE_MAX;
@@ -1331,8 +1330,8 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
     }
     common::buffer_append(&out, selected, 8);
     if (l->count || symtab) {
-        VAUTOFREE uint64_t *mpos =
-            static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
+        VAUTOFREE auto *mpos =
+            static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
 
         if (!mpos)
             return false;
@@ -1577,8 +1576,7 @@ static bool regular_archive_read(utils::Request *q, const port::FileMapping *d,
     common::archive_cursor_init(&cursor, d->p, d->n);
     for (; common::archive_member_next(&cursor, &member);
          common::archive_cursor_advance(&cursor, &member), index++) {
-        const unsigned char *h =
-            reinterpret_cast<const unsigned char *>(member.header);
+        const auto *h = reinterpret_cast<const unsigned char *>(member.header);
         bool linker_member =
             member.kind == common::VARCHIVE_MEMBER_SYMBOL_TABLE &&
             h[0] == '/' && h[1] == ' ';
@@ -1601,15 +1599,16 @@ static bool regular_archive_read(utils::Request *q, const port::FileMapping *d,
             goto bad;
         snprintf(name, sizeof name, "%.*s",
                  static_cast<int>(member.name_length), member.name);
-        utils::Member m = {
-            strdup(name),
-            nullptr,
-            static_cast<uint32_t>(utils::field_number_parse(h + 40, 8, 8)),
-            member.size,
-            member.data,
-            static_cast<int64_t>(utils::field_number_parse(h + 16, 12, 10)),
-            utils::field_number_parse(h + 28, 6, 10),
-            utils::field_number_parse(h + 34, 6, 10)};
+        utils::Member m = {.name = strdup(name),
+                           .absolute_name = nullptr,
+                           .mode = static_cast<uint32_t>(
+                               utils::field_number_parse(h + 40, 8, 8)),
+                           .size = member.size,
+                           .data = member.data,
+                           .mtime = static_cast<int64_t>(
+                               utils::field_number_parse(h + 16, 12, 10)),
+                           .uid = utils::field_number_parse(h + 28, 6, 10),
+                           .gid = utils::field_number_parse(h + 34, 6, 10)};
 
         if (!m.name || !utils::member_list_push(l, m)) {
             free(m.name);
@@ -1633,13 +1632,13 @@ static int regular_archive_operate(utils::Request *q,
                                    const char *shown, char op, char **files,
                                    int nfiles)
 {
-    MLIST utils::MemberList l = {nullptr};
+    MLIST utils::MemberList l = {.members = nullptr};
     VAUTOFREE bool *found =
         static_cast<bool *>(calloc(static_cast<size_t>(nfiles) + 1, 1));
     SBUF common::Buffer out = VBUFFER_STICKY_INIT;
     int rc = 0;
 
-    utils::OldFormat format = {0};
+    utils::OldFormat format = {.bsd = false};
 
     if (!found || !utils::regular_archive_read(q, d, shown, &l, &format))
         return 1;
@@ -1706,11 +1705,13 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     VAUTOFREE char *archive_abs = nullptr;
     VAUTOFREE char **files = nullptr;
     int nfiles = 0, i, rc = 1;
-    MLIST utils::MemberList old = {nullptr}, res = {nullptr}, moved = {nullptr};
+    MLIST utils::MemberList old = {.members = nullptr},
+                            res = {.members = nullptr},
+                            moved = {.members = nullptr};
     struct stat st;
-    VAUTOUNMAP port::FileMapping d = {nullptr};
+    VAUTOUNMAP port::FileMapping d = {.p = nullptr};
     bool have_old = false, regular_old = false;
-    utils::OldFormat format = {0};
+    utils::OldFormat format = {.bsd = false};
     utils::Kind kind = utils::AR_KIND_GNU;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
@@ -1953,7 +1954,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                 used[match] = true;
             } else {
                 /* r: the new file takes the old member's place */
-                utils::MemberList nw = {nullptr};
+                utils::MemberList nw = {.members = nullptr};
 
                 used[match] = true;
                 if (!utils::member_file_add(&q, files[match], &nw)) {

@@ -42,7 +42,7 @@ static const struct {
     const char *alias;
     int row;
 } optimization_aliases[] = {
-    {"tree-vectorize", driver::DRIVER_OPT_vectorize},
+    {.alias = "tree-vectorize", .row = driver::DRIVER_OPT_vectorize},
 };
 
 /* the level of -O<s>: clang's reading (-O is -O1, a number above 3 is 3) */

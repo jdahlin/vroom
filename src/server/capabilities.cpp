@@ -220,25 +220,25 @@ struct CapabilitiesProbeSource {
 };
 
 static const struct vccd::CapabilitiesProbeSource capabilities_as_sources[] = {
-	{ "1:\n.inst 0\n.rept . - 1b\n\nnop\n.endr", true },		/* arm64 Kconfig (negated) */
-	{ ".cfi_startproc\n.cfi_negate_ra_state\n.cfi_endproc", true },	/* AS_HAS_CFI_NEGATE_RA_STATE */
-	{ ".arch armv8.5-a+memtag\nstgm xzr,[x0]", true },			/* ARM64_AS_HAS_MTE */
-	{ ".arch_extension mops", true },					/* AS_HAS_MOPS */
-	{ ".arch_extension lsui", true },					/* AS_HAS_LSUI */
-	{ ".arch_extension sme", true },					/* AS_HAS_SME */
-	{ ".uleb128 .Lexpr_end4 - .Lexpr_start3\n.Lexpr_start3:\n.Lexpr_end4:", true }, /* AS_HAS_NON_CONST_ULEB128 */
-	{ nullptr, false }
+	{ .src="1:\n.inst 0\n.rept . - 1b\n\nnop\n.endr", .ok=true },		/* arm64 Kconfig (negated) */
+	{ .src=".cfi_startproc\n.cfi_negate_ra_state\n.cfi_endproc", .ok=true },	/* AS_HAS_CFI_NEGATE_RA_STATE */
+	{ .src=".arch armv8.5-a+memtag\nstgm xzr,[x0]", .ok=true },			/* ARM64_AS_HAS_MTE */
+	{ .src=".arch_extension mops", .ok=true },					/* AS_HAS_MOPS */
+	{ .src=".arch_extension lsui", .ok=true },					/* AS_HAS_LSUI */
+	{ .src=".arch_extension sme", .ok=true },					/* AS_HAS_SME */
+	{ .src=".uleb128 .Lexpr_end4 - .Lexpr_start3\n.Lexpr_start3:\n.Lexpr_end4:", .ok=true }, /* AS_HAS_NON_CONST_ULEB128 */
+	{ .src=nullptr, .ok=false }
 };
 
 static const struct vccd::CapabilitiesProbeSource capabilities_c_sources[] = {
 	/* arm64 Makefile: "K" takes a 32-bit logical immediate, 0xffffffff is not one */
-	{ "int main(void) { asm volatile(\"and w0, w0, %w0\" :: \"K\" (4294967295)); return 0; }", false },
-	{ "__attribute__((no_profile_instrument_function)) int x();", true },
-	{ "char tag[][4] __attribute__((__nonstring__)) = { };", true },
-	{ "int foo(int *x) { asm goto (\".long (%l[bar]) - .\": \"+m\"(*x) ::: bar); return *x; bar: return 0; }", true },
-	{ "int foo(int x) { asm goto (\"\": \"=r\"(x) ::: bar); return x; bar: return 0; }", true },
-	{ "void foo(void) { asm inline (\"\"); }", true },
-	{ nullptr, false }
+	{ .src=R"(int main(void) { asm volatile("and w0, w0, %w0" :: "K" (4294967295)); return 0; })", .ok=false },
+	{ .src="__attribute__((no_profile_instrument_function)) int x();", .ok=true },
+	{ .src="char tag[][4] __attribute__((__nonstring__)) = { };", .ok=true },
+	{ .src=R"(int foo(int *x) { asm goto (".long (%l[bar]) - .": "+m"(*x) ::: bar); return *x; bar: return 0; })", .ok=true },
+	{ .src=R"(int foo(int x) { asm goto ("": "=r"(x) ::: bar); return x; bar: return 0; })", .ok=true },
+	{ .src="void foo(void) { asm inline (\"\"); }", .ok=true },
+	{ .src=nullptr, .ok=false }
 };
 
 static int capabilities_probe_lookup(const struct vccd::CapabilitiesProbeSource *t, const char *src, size_t n)

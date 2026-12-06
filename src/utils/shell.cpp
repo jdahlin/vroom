@@ -53,8 +53,8 @@ static bool token_push(utils::TokenList *v, int kind, bool assign, char *s)
         } else {
             cap = 64;
         }
-        utils::Token *t = static_cast<utils::Token *>(
-            realloc(v->tokens, static_cast<size_t>(cap) * sizeof(*t)));
+        auto *t = static_cast<utils::Token *>(realloc(
+            v->tokens, static_cast<size_t>(cap) * sizeof(utils::Token)));
 
         if (!t)
             return false;
@@ -220,8 +220,8 @@ static utils::Command *script_command_add(utils::Script *sc)
         } else {
             cap = 16;
         }
-        utils::Command *c = static_cast<utils::Command *>(
-            realloc(sc->commands, static_cast<size_t>(cap) * sizeof(*c)));
+        auto *c = static_cast<utils::Command *>(realloc(
+            sc->commands, static_cast<size_t>(cap) * sizeof(utils::Command)));
 
         if (!c)
             return nullptr;
@@ -699,8 +699,8 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
 int shell_run(const char *cwd, const char *script, bool errexit,
               const int fds[3], const struct utils::Callbacks *ops)
 {
-    utils::TokenList v = {nullptr};
-    utils::Script sc = {nullptr};
+    utils::TokenList v = {.tokens = nullptr};
+    utils::Script sc = {.commands = nullptr};
     int st = SHELL_DECLINE, i;
 
     if (utils::tokenize(script, &v) && utils::script_parse(&v, &sc, ops))

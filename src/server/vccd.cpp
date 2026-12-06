@@ -80,15 +80,41 @@ static bool peer_is_us(int c)
 
 enum { OPT_SOCK = 1, OPT_LISTEN_FD, OPT_LD, OPT_LLD, OPT_J, OPT_SHARED_POOL };
 static const common::cmdlib_option options[] = {
-    {vccd::OPT_SOCK, "--sock", "PATH", "Listen on a Unix socket.", false},
-    {vccd::OPT_LISTEN_FD, "--listen-fd", "FD", "Use an inherited listener.",
-     false},
-    {vccd::OPT_LD, "--ld", "PROG", "Run an external linker.", false},
-    {vccd::OPT_LLD, "--lld", "PROG", "Alias for --ld.", false},
-    {vccd::OPT_J, "-j", "N", "Set the worker count.", false},
-    {vccd::OPT_SHARED_POOL, "--shared-pool", nullptr,
-     "Share workers across jobs.", false},
-    {0, nullptr, nullptr, nullptr, false}};
+    {.id = vccd::OPT_SOCK,
+     .spelling = "--sock",
+     .metavar = "PATH",
+     .description = "Listen on a Unix socket.",
+     .attached = false},
+    {.id = vccd::OPT_LISTEN_FD,
+     .spelling = "--listen-fd",
+     .metavar = "FD",
+     .description = "Use an inherited listener.",
+     .attached = false},
+    {.id = vccd::OPT_LD,
+     .spelling = "--ld",
+     .metavar = "PROG",
+     .description = "Run an external linker.",
+     .attached = false},
+    {.id = vccd::OPT_LLD,
+     .spelling = "--lld",
+     .metavar = "PROG",
+     .description = "Alias for --ld.",
+     .attached = false},
+    {.id = vccd::OPT_J,
+     .spelling = "-j",
+     .metavar = "N",
+     .description = "Set the worker count.",
+     .attached = false},
+    {.id = vccd::OPT_SHARED_POOL,
+     .spelling = "--shared-pool",
+     .metavar = nullptr,
+     .description = "Share workers across jobs.",
+     .attached = false},
+    {.id = 0,
+     .spelling = nullptr,
+     .metavar = nullptr,
+     .description = nullptr,
+     .attached = false}};
 
 } // namespace vccd
 int main(int argc, char **argv)
@@ -310,7 +336,7 @@ listening:
             fcntl(c, F_SETFD, FD_CLOEXEC);
             { /* the shim sends its request right after connecting: a client that
 				   stays silent frees its worker instead of holding it */
-                timeval tv = {2, 0};
+                timeval tv = {.tv_sec = 2, .tv_usec = 0};
 
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             }

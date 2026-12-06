@@ -276,11 +276,11 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
 static void snapshot_pointers_translate(driver::SnapshotCoder *k, char **img,
                                         const cc::Context *c, bool enc)
 {
-    cc::tag *tg =
+    auto *tg =
         reinterpret_cast<cc::tag *>(img[driver::DRIVER_SNAPSHOT_ARRAY_TAGS]);
     cstr *st =
         reinterpret_cast<cstr *>(img[driver::DRIVER_SNAPSHOT_ARRAY_STRINGS]);
-    ast_asm_statement *as = reinterpret_cast<ast_asm_statement *>(
+    auto *as = reinterpret_cast<ast_asm_statement *>(
         img[driver::DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS]);
 
 #define P(x)                                                                   \
@@ -363,8 +363,12 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     size_t sz[driver::DRIVER_SNAPSHOT_ARRAY_COUNT],
         tot = 0, off[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
     char *img[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
-    driver::SnapshotCoder k = {c->heap, static_cast<size_t>(c->hp - c->heap),
-                               nullptr, base, false};
+    driver::SnapshotCoder k = {.heap = c->heap,
+                               .heap_size =
+                                   static_cast<size_t>(c->hp - c->heap),
+                               .target_heap = nullptr,
+                               .location_base = base,
+                               .failed = false};
     driver::Snapshot *s;
 
     for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
@@ -451,7 +455,11 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                              uint32_t base)
 {
     cc::Context keep = *c;
-    driver::SnapshotCoder k = {nullptr, 0, c->heap, base, false};
+    driver::SnapshotCoder k = {.heap = nullptr,
+                               .heap_size = 0,
+                               .target_heap = c->heap,
+                               .location_base = base,
+                               .failed = false};
     char *img[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
 
     /* ASan: the heap past this TU's first allocations is poisoned */
@@ -537,7 +545,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
    of them key the trie, plus emit (code generation keeps more per decl) */
 static uint64_t snapshot_options_signature(const cc::Options *o)
 {
-    const unsigned char *p = reinterpret_cast<const unsigned char *>(o);
+    const auto *p = reinterpret_cast<const unsigned char *>(o);
     uint64_t h = 1469598103934665603ull;
 
     for (size_t i = 0; i < offsetof(cc::Options, outfd); i++)
@@ -594,12 +602,12 @@ static driver::SnapshotNode *snapshot_node_child(driver::SnapshotNode *n,
 
 /* ---------------- per TU ---------------- */
 
-static void snapshot_environment_read(void)
+static void snapshot_environment_read()
 {
     const char *m = getenv("VCC_DC_MAX_MB");
 
     std::atomic_store(&driver::snapshot_memory_limit,
-                      (uint64_t)(m ? atoll(m) : 256) << 20);
+                      static_cast<uint64_t>(m ? atoll(m) : 256) << 20);
     driver::snapshot_disabled = getenv("VCC_NODC") != nullptr;
 }
 
@@ -743,15 +751,18 @@ void declaration_cache_boundary_slow(cc::Context *c)
 
 void declaration_cache_statistics_format(char *buf, size_t n)
 {
-    snprintf(buf, n,
-             "decl cache: %lu restores, %lu regions (%.1f M tokens) skipped, "
-             "%lu snapshots, %.1f MB",
-             std::atomic_load(&driver::snapshot_restore_count),
-             std::atomic_load(&driver::snapshot_region_count),
-             (double)std::atomic_load(&driver::snapshot_tokens_skipped) / 1e6,
-             std::atomic_load(&driver::snapshot_take_count),
-             (double)std::atomic_load(&driver::snapshot_memory_used) /
-                 (1 << 20));
+    snprintf(
+        buf, n,
+        "decl cache: %lu restores, %lu regions (%.1f M tokens) skipped, "
+        "%lu snapshots, %.1f MB",
+        std::atomic_load(&driver::snapshot_restore_count),
+        std::atomic_load(&driver::snapshot_region_count),
+        static_cast<double>(
+            std::atomic_load(&driver::snapshot_tokens_skipped)) /
+            1e6,
+        std::atomic_load(&driver::snapshot_take_count),
+        static_cast<double>(std::atomic_load(&driver::snapshot_memory_used)) /
+            (1 << 20));
 }
 
 } // namespace driver

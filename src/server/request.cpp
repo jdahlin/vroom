@@ -48,11 +48,11 @@ VPRIV bool fd_write_full(int fd, const char *p, size_t n)
 
 VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 {
-    vccd_request_header *h = reinterpret_cast<vccd_request_header *>(w->raw);
+    auto *h = reinterpret_cast<vccd_request_header *>(w->raw);
     char cbuf[CMSG_SPACE(16 * sizeof(int))] = {0};
-    iovec iov = {h, sizeof(*h)};
+    iovec iov = {.iov_base = h, .iov_len = sizeof(*h)};
     int nfd = 0, bad = 0;
-    msghdr m = {nullptr};
+    msghdr m = {.msg_name = nullptr};
     cmsghdr *c;
 
     m.msg_iov = &iov;
@@ -60,7 +60,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
     m.msg_control = cbuf;
     m.msg_controllen = sizeof(cbuf);
     r->fds[0] = r->fds[1] = r->fds[2] = -1;
-    pollfd pf = {conn, POLLIN, 0};
+    pollfd pf = {.fd = conn, .events = POLLIN, .revents = 0};
     /* the shim sends right after connecting: a silent client frees the worker
 	   (macOS: SO_RCVTIMEO does not bound recvmsg with MSG_WAITALL) */
     ssize_t got;
@@ -115,7 +115,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 /* the strings of a request in raw (header + payload): cwd, argv..., envp... */
 VPRIV bool request_split(char *raw, char **strs, vccd::Request *r)
 {
-    vccd_request_header *h = reinterpret_cast<vccd_request_header *>(raw);
+    auto *h = reinterpret_cast<vccd_request_header *>(raw);
     size_t off, i, n;
 
     r->raw = raw;
@@ -157,7 +157,7 @@ VPRIV void request_message_write(const struct vccd::Request *r, const char *fmt,
                          ? static_cast<size_t>(n)
                          : static_cast<int>(sizeof(line)) - 1);
 }
-VPRIV double clock_milliseconds(void)
+VPRIV double clock_milliseconds()
 {
     timespec ts;
 

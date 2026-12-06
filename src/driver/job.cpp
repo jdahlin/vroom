@@ -36,7 +36,7 @@ static const char *debug_directory(const driver::Environment *env, char *buf,
     }
 }
 
-static double clock_seconds(void)
+static double clock_seconds()
 {
     timespec ts;
 
@@ -130,7 +130,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         selected_4 = obj::OBJ_ELF;
     }
     obj::set_format(driver::object, selected_4);
-    size_t tn = static_cast<size_t>(got);
+    auto tn = static_cast<size_t>(got);
 
     if (job->darwin) {
         /* Apple's dialect, then the Mach-O writer */
@@ -275,10 +275,12 @@ struct CxxBoundary {
 
 static void cxx_boundary_reached(void *context, const char **path)
 {
-    driver::CxxBoundary *b = static_cast<driver::CxxBoundary *>(context);
+    auto *b = static_cast<driver::CxxBoundary *>(context);
 
-    driver::Files f = {b->job->main_file, b->job->output_file, b->job->depfile,
-                       b->job->depfile_target};
+    driver::Files f = {.main_file = b->job->main_file,
+                       .output_file = b->job->output_file,
+                       .depfile = b->job->depfile,
+                       .depfile_target = b->job->depfile_target};
 
     b->env->cxx_boundary(b->env->cxx_boundary_context, &f);
     if (strcmp(f.main_file, b->job->main_file))
@@ -325,7 +327,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
-    driver::CxxBoundary boundary = {job, env, p};
+    driver::CxxBoundary boundary = {.job = job, .env = env, .p = p};
     o.probe = env->cxx_probe;
     o.probe_context = env->cxx_probe_context;
     if (env->cxx_boundary && !job->debug) {
@@ -550,7 +552,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
 static void job_preprocess(driver::Job *job, pp::Context *p,
                            const driver::Environment *env)
 {
-    driver::Buffer o = {nullptr};
+    driver::Buffer o = {.data = nullptr};
 
     {
         const char *s;

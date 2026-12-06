@@ -34,21 +34,18 @@ static inline void x86_feature_predefines_append(driver::Buffer *pre,
                                                  x86_features features,
                                                  const char *cpu)
 {
-    for (unsigned i = 0;
-         i < sizeof(x86_feature_macros) / sizeof(*x86_feature_macros); i++) {
-        driver::x86_macro_line_append(pre, x86_feature_macros[i].name, nullptr);
-        if (x86_features_subset(x86_feature_macros[i].required, features))
-            driver::x86_macro_line_append(pre, x86_feature_macros[i].name,
-                                          x86_feature_macros[i].value);
+    for (const auto &x86_feature_macro : x86_feature_macros) {
+        driver::x86_macro_line_append(pre, x86_feature_macro.name, nullptr);
+        if (x86_features_subset(x86_feature_macro.required, features))
+            driver::x86_macro_line_append(pre, x86_feature_macro.name,
+                                          x86_feature_macro.value);
     }
-    for (unsigned i = 0;
-         i < sizeof(x86_cpu_macro_names) / sizeof(*x86_cpu_macro_names); i++)
-        driver::x86_macro_line_append(pre, x86_cpu_macro_names[i], nullptr);
-    for (unsigned i = 0; i < sizeof(x86_cpu_macros) / sizeof(*x86_cpu_macros);
-         i++)
-        if (!strcmp(cpu, x86_cpu_macros[i].cpu))
-            driver::x86_macro_line_append(pre, x86_cpu_macros[i].name,
-                                          x86_cpu_macros[i].value);
+    for (auto x86_cpu_macro_name : x86_cpu_macro_names)
+        driver::x86_macro_line_append(pre, x86_cpu_macro_name, nullptr);
+    for (const auto &x86_cpu_macro : x86_cpu_macros)
+        if (!strcmp(cpu, x86_cpu_macro.cpu))
+            driver::x86_macro_line_append(pre, x86_cpu_macro.name,
+                                          x86_cpu_macro.value);
 }
 
 } // namespace driver

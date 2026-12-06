@@ -33,7 +33,7 @@ VPRIV bool queue_push(int fd)
     return false;
 }
 std::atomic<int> active_count;
-VPRIV int queue_pop(void)
+VPRIV int queue_pop()
 {
     int fd;
 
@@ -49,7 +49,7 @@ VPRIV int queue_pop(void)
 
 /* the shared pool's jobs: one socket each, or -1 when a restart already
    answered the queued ones */
-VPRIV int queue_pop_try(void)
+VPRIV int queue_pop_try()
 {
     VLOCK(vccd::queue_lock);
     if (vccd::queue_head == vccd::queue_tail)
