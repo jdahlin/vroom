@@ -3214,7 +3214,7 @@ analysis_result semantic_analysis::member_declarator(
                                        "dcl.spec.auto");
         if (!tokens.files.behavior.has(
                 language_feature::return_type_deduction) ||
-            m.conversion_function || m.destructor || m.literal_operator ||
+            m.destructor || m.literal_operator ||
             (m.operator_function && m.allocation != allocation_function::none))
             return not_supported_because(
                 declaration, "dcl.spec.auto",

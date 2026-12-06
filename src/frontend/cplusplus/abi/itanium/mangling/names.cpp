@@ -394,6 +394,10 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
                     .type_table[analysis.entity_table[tmpl].type.unqualified()]
                     .operand);
         }
+        /* [abi:mangle.qualified-type]: operator auto's type as declared,
+           Da (the entity's has the deduced type, [dcl.spec.auto]/13) */
+        if (x.details().declared_returns.unqualified())
+            return type(x.details().declared_returns);
         return type(analysis.type_table[x.type.unqualified()].operand);
     }
     if (x.kind == entity::Kind::function && x.name) {

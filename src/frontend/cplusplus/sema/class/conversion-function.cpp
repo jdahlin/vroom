@@ -181,7 +181,19 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
         }
     }
     qualified_type type;
+    /* [dcl.spec.auto]/3: "The placeholder type can appear with a function
+       declarator in the ... conversion-function-id": its type deduced
+       from the body's return statements as auto f()'s (/4) */
+    placeholder_allowed = true;
     VTRY(r, conversion_type(id, type));
+    /* [dcl.type.class.deduct]/2: a placeholder for a deduced class type
+       is no conversion-type-id's (clang: "argument deduction not allowed
+       in conversion function type") */
+    if (placeholder_class_template(type))
+        return ill_formed(id,
+                          "a placeholder for a deduced class type shall not "
+                          "be a conversion-type-id",
+                          "dcl.type.class.deduct");
     s.type = type;
     s.has_type = true;
     return member_declarators(c, n, s, access, first, bodies);
@@ -753,6 +765,13 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
     for (entity_index f : candidates) {
         const entity &x = entity_table[f];
         expression_meaning value = conversion_function_result(f);
+        /* [dcl.spec.auto]/11: operator auto whose return type is not
+           deduced yet (defined later, outside the class): its use is
+           ill-formed, which is not claimed here */
+        if (contains_placeholder(value.type)) {
+            unknown = true;
+            return {};
+        }
         /* explicit: the type itself or a qualification conversion to it */
         if (x.explicit_ &&
             (!direct ||

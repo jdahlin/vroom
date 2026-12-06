@@ -41,3 +41,13 @@ auto (*k)() -> int = Fn;      // pointer to function returning int
 auto (*e())() -> int;        // function returning pointer to function returning int
 auto p = 0, (*r)() -> int = Fn; // expected-error{{declaration with trailing return type must be the only declaration in its group}}
 void callg() { g(Fn); }
+
+// [class.conv.fct]: a conversion function's deduced type; no deduced class
+// type there ([dcl.type.class.deduct]/2)
+template <class T> struct Box { Box(T); }; // expected-note{{template is declared here}}
+struct Conv {
+  int v;
+  operator auto() const { return v; }
+  operator Box() { return Box(0); } // expected-error{{argument deduction not allowed in conversion function type}}
+};
+int conv_use(Conv c) { return c; }
