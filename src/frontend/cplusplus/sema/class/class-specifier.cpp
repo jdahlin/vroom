@@ -75,7 +75,8 @@ const char *semantic_analysis::local_class_rule(entity_index c) const
 {
     for (entity_index s = entity_table[c].enclosing; s;
          s = entity_table[s].enclosing)
-        if (!is_namespace(s) && entity_table[s].kind != entity::Kind::class_type)
+        if (!is_namespace(s) &&
+            entity_table[s].kind != entity::Kind::class_type)
             return "class.local";
     return nullptr;
 }
@@ -3333,7 +3334,8 @@ analysis_result semantic_analysis::member_declarator(
        are overloaded with this function: it heads the name's chain, and
        keeps their held name */
     entity_index templates = 0;
-    if (prior && is_function && entity_table[prior].kind == entity::Kind::none &&
+    if (prior && is_function &&
+        entity_table[prior].kind == entity::Kind::none &&
         entity_table[prior].enclosing == c &&
         member_function_template_of(prior) && !m.destructor) {
         templates = prior;

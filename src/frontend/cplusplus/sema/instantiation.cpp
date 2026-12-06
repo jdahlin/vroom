@@ -2424,7 +2424,8 @@ bool semantic_analysis::specialization_dependent_value(entity_index e,
     const template_argument &a =
         specialization_template_argument(e, i, element);
     return a.kind == template_argument::kind_t::value && a.template_entity &&
-           entity_table[a.template_entity].kind == entity::Kind::dependent_value;
+           entity_table[a.template_entity].kind ==
+               entity::Kind::dependent_value;
 }
 
 bool semantic_analysis::dependent_parameter_type(entity_index t, uint32_t i,

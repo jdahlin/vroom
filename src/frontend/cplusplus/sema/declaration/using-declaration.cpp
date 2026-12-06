@@ -945,7 +945,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
        region also apply to using-declarations." Two functions are overloads; a
        class or enumeration and a variable or function hide one another; a
        typedef-name may name the same type */
-    if (kind == entity::Kind::function && prior_kind == entity::Kind::function) {
+    if (kind == entity::Kind::function &&
+        prior_kind == entity::Kind::function) {
         if (is_namespace(scope)) {
             if (entity_table[prior].enclosing != scope)
                 return using_join_chains(n, t, scope, name, prior, e);
