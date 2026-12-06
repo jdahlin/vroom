@@ -2166,6 +2166,9 @@ uint32_t semantic_analysis::unknown_referent_object(constant_evaluation &state,
     o.entity = e;
     o.opaque = true;
     o.outside = true;
+    /* [expr.const]/5.16: its lifetime did not begin within the
+       evaluation, so it is not modified */
+    o.read_only = true;
     o.unknown_referent = true;
     auto object = static_cast<uint32_t>(state.objects.size());
     append_object(state, o);
@@ -2540,7 +2543,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (weak && !scalar_variable)
             return CONST_UNKNOWN;
         if (x.a && e.kind == entity::Kind::variable && e.name && !e.automatic &&
-            scalar_variable && !(e.constexpr_ && e.definition)) {
+            scalar_variable && !(e.constexpr_ && e.definition && !weak)) {
             for (size_t i = 0; i < state.objects.size(); i++)
                 if (state.objects[i].entity == x.entity_a() &&
                     !state.objects[i].frame) {
@@ -3623,7 +3626,8 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         }
         if (e.usable == constness::unknown)
             return CONST_UNKNOWN_HELD(e);
-        if (e.usable == constness::not_constant) {
+        if (e.usable == constness::not_constant ||
+            e.gnu_flags.has(GnuFlag::weak)) {
             constness refused = unusable_variable_read(e, state.potential);
             if (refused == constness::not_constant)
                 return refused;

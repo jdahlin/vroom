@@ -2581,6 +2581,9 @@ analysis_result semantic_analysis::declare_with_initializer(
         e.usable = value.evaluation;
         e.value = value.value;
         e.constexpr_ = s.constexpr_;
+        /* (a constexpr one's too, whose initializer is still checked) */
+        if (e.gnu_flags.has(GnuFlag::weak) && e.usable == constness::constant)
+            e.usable = constness::not_constant;
     }
     /* [expr.const]/3: a variable of reference type is potentially-constant
        too; bound to a variable of static storage duration, its
