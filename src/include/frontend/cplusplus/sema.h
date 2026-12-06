@@ -3896,6 +3896,9 @@ class semantic_analysis
                                        const owned_array<uint32_t> &parameters,
                                        uint32_t &block);
     entity_index implicit_member_equality(entity_index c, entity_index fn);
+    entity_index defaulted_comparison_class(entity_index f);
+    analysis_result defaulted_comparison_signature(SyntaxRef n, entity_index f,
+                                                   entity_index c);
     entity_index declare_friend_equality(entity_index c, SyntaxRef definition,
                                          entity_index f);
     void withdraw_friend_equality(entity_index c, entity_index f);

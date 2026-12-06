@@ -630,4 +630,92 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
                                 entity_table[c].type.unqualified(), cv_const);
 }
 
+/*
+ * [class.compare.default]/1: the class C whose comparison operator
+ * function f is (==, != or <=>): C when f is a member of C, the class of
+ * f's first parameter (const C& or C) when f is a friend of it; 0 for
+ * another function.
+ */
+entity_index semantic_analysis::defaulted_comparison_class(entity_index f)
+{
+    const entity &e = entity_table[f];
+    if (e.name != operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) &&
+        e.name != operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
+        e.name != operator_name(preprocessing_op_or_punc::SPACESHIP))
+        return {};
+    if (entity_table[e.enclosing].kind == entity::Kind::class_type)
+        return e.enclosing;
+    auto parameters = type_table.parameters(e.type.unqualified());
+    if (parameters.size() != 2)
+        return {};
+    qualified_type t = parameters[0];
+    if (type_table[t.unqualified()].kind == type::Kind::lvalue_reference)
+        t = type_table[t.unqualified()].operand;
+    const struct type &k = type_table[t.unqualified()];
+    if (k.kind != type::Kind::class_type)
+        return {};
+    entity_index c = k.entity;
+    if (friend_naming(f, [&](entity_index granting) { return granting == c; }))
+        return c;
+    return {};
+}
+
+/*
+ * [class.compare.default]/1: "A defaulted comparison operator function
+ * ([over.binary]) for some class C shall be a non-template function that
+ * is a non-static member or friend of C and is either a non-static const
+ * non-volatile member of C having one parameter of type const C& and
+ * either no ref-qualifier or the ref-qualifier &, or a friend of C having
+ * either two parameters of type const C& or two parameters of type C";
+ * [class.eq]/1: == has the declared return type bool.  Of f, defaulted
+ * outside its class c (n).
+ */
+analysis_result
+semantic_analysis::defaulted_comparison_signature(SyntaxRef n, entity_index f,
+                                                  entity_index c)
+{
+    const entity &e = entity_table[f];
+    const struct type &t = type_table[e.type.unqualified()];
+    auto parameters = type_table.parameters(e.type.unqualified());
+    for (qualified_type p : parameters)
+        if (depends_on_template_parameter(p))
+            return not_supported_because(
+                n, "class.compare.default",
+                "a defaulted comparison of a template's member");
+    if (e.explicit_object)
+        return not_supported_because(
+            n, "class.compare.default",
+            "a defaulted comparison with an explicit object parameter");
+    qualified_type self =
+        qualified_type::make(entity_table[c].type.unqualified(), cv_none);
+    qualified_type by_reference = qualified_type::make(
+        type_table.lvalue_reference_to(
+            qualified_type::make(self.unqualified(), cv_const)),
+        cv_none);
+    bool member = e.enclosing == c;
+    bool fits = false;
+    if (member)
+        fits = parameters.size() == 1 && parameters[0] == by_reference &&
+               e.member_cv == cv_const &&
+               (e.member_ref == RefQualifier::none ||
+                e.member_ref == RefQualifier::lvalue);
+    else
+        fits = parameters.size() == 2 && parameters[0] == parameters[1] &&
+               (parameters[0] == by_reference || parameters[0] == self);
+    if (!fits)
+        return ill_formed(n,
+                          "a defaulted comparison operator function shall "
+                          "be a const member with one parameter of type "
+                          "const C& or a friend with two parameters of type "
+                          "const C& or C",
+                          "class.compare.default");
+    if (e.name != operator_name(preprocessing_op_or_punc::SPACESHIP) &&
+        fundamental_of(t.operand) != fundamental_type::bool_)
+        return ill_formed(n,
+                          "a defaulted equality operator function shall "
+                          "have the declared return type bool",
+                          "class.eq");
+    return analysis_result::well_formed;
+}
+
 } // namespace cplusplus

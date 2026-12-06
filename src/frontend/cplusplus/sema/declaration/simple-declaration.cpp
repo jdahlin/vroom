@@ -549,8 +549,34 @@ semantic_analysis::function_definition(FunctionDefinition definition)
     auto body = definition.function_body();
     if (body.deleted())
         return deleted_definition(n, f);
-    if (body.defaulted())
+    if (body.defaulted()) {
+        /* [class.compare.default]/1: a comparison operator function of
+           class C defaulted outside it: a member of C, or a friend of C
+           whose first parameter is const C& or C */
+        if (entity_index c = defaulted_comparison_class(f)) {
+            VTRY(signature, defaulted_comparison_signature(n, f, c));
+            scoped_value<entity_index> compared(defaulted_comparison, c);
+            last_declared = f;
+            /* (inline only as declared: [dcl.fct.def.default]/5's
+               definition outside the class is not implicitly inline) */
+            bool declared_inline = entity_table[f].inline_;
+            analysis_result defined = analyse_function_body(n, body);
+            entity_table[f].inline_ = declared_inline;
+            return defined;
+        }
+        /* [class.compare.default]/1: "a friend of C" when not a member */
+        const entity &e = entity_table[f];
+        if (entity_table[e.enclosing].kind != entity::Kind::class_type &&
+            (e.name == operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) ||
+             e.name ==
+                 operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL) ||
+             e.name == operator_name(preprocessing_op_or_punc::SPACESHIP)))
+            return ill_formed(n,
+                              "a defaulted comparison operator function "
+                              "shall be a member or a friend of its class",
+                              "class.compare.default");
         return defaulted_assignment_definition(n, f);
+    }
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
