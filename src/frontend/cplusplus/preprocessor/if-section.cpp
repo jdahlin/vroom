@@ -154,31 +154,49 @@ struct binary_operator {
 };
 
 constexpr binary_operator binary_operators[] = {
-    {preprocessing_op_or_punc::STAR, BinaryLevel::multiplicative_expression},
-    {preprocessing_op_or_punc::SLASH, BinaryLevel::multiplicative_expression},
-    {preprocessing_op_or_punc::PERCENT, BinaryLevel::multiplicative_expression},
-    {preprocessing_op_or_punc::PLUS, BinaryLevel::additive_expression},
-    {preprocessing_op_or_punc::MINUS, BinaryLevel::additive_expression},
-    {preprocessing_op_or_punc::LESS_LESS, BinaryLevel::shift_expression},
-    {preprocessing_op_or_punc::GREATER_GREATER, BinaryLevel::shift_expression},
-    {preprocessing_op_or_punc::LESS, BinaryLevel::relational_expression},
-    {preprocessing_op_or_punc::GREATER, BinaryLevel::relational_expression},
-    {preprocessing_op_or_punc::LESS_EQUAL, BinaryLevel::relational_expression},
-    {preprocessing_op_or_punc::GREATER_EQUAL,
-     BinaryLevel::relational_expression},
-    {preprocessing_op_or_punc::EQUAL_EQUAL, BinaryLevel::equality_expression},
-    {preprocessing_op_or_punc::EXCLAMATION_EQUAL,
-     BinaryLevel::equality_expression},
-    {preprocessing_op_or_punc::AMPERSAND, BinaryLevel::and_expression},
-    {preprocessing_op_or_punc::CARET, BinaryLevel::exclusive_or_expression},
-    {preprocessing_op_or_punc::BAR, BinaryLevel::inclusive_or_expression},
-    {preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
-     BinaryLevel::logical_and_expression},
-    {preprocessing_op_or_punc::BAR_BAR, BinaryLevel::logical_or_expression},
-    {preprocessing_op_or_punc::QUESTION, BinaryLevel::conditional_expression},
-    {preprocessing_op_or_punc::COMMA, BinaryLevel::comma_expression},
-    {preprocessing_op_or_punc::COLON, BinaryLevel::colon},
-    {preprocessing_op_or_punc::RIGHT_PARENTHESIS, BinaryLevel::ends_expression},
+    {.op = preprocessing_op_or_punc::STAR,
+     .level = BinaryLevel::multiplicative_expression},
+    {.op = preprocessing_op_or_punc::SLASH,
+     .level = BinaryLevel::multiplicative_expression},
+    {.op = preprocessing_op_or_punc::PERCENT,
+     .level = BinaryLevel::multiplicative_expression},
+    {.op = preprocessing_op_or_punc::PLUS,
+     .level = BinaryLevel::additive_expression},
+    {.op = preprocessing_op_or_punc::MINUS,
+     .level = BinaryLevel::additive_expression},
+    {.op = preprocessing_op_or_punc::LESS_LESS,
+     .level = BinaryLevel::shift_expression},
+    {.op = preprocessing_op_or_punc::GREATER_GREATER,
+     .level = BinaryLevel::shift_expression},
+    {.op = preprocessing_op_or_punc::LESS,
+     .level = BinaryLevel::relational_expression},
+    {.op = preprocessing_op_or_punc::GREATER,
+     .level = BinaryLevel::relational_expression},
+    {.op = preprocessing_op_or_punc::LESS_EQUAL,
+     .level = BinaryLevel::relational_expression},
+    {.op = preprocessing_op_or_punc::GREATER_EQUAL,
+     .level = BinaryLevel::relational_expression},
+    {.op = preprocessing_op_or_punc::EQUAL_EQUAL,
+     .level = BinaryLevel::equality_expression},
+    {.op = preprocessing_op_or_punc::EXCLAMATION_EQUAL,
+     .level = BinaryLevel::equality_expression},
+    {.op = preprocessing_op_or_punc::AMPERSAND,
+     .level = BinaryLevel::and_expression},
+    {.op = preprocessing_op_or_punc::CARET,
+     .level = BinaryLevel::exclusive_or_expression},
+    {.op = preprocessing_op_or_punc::BAR,
+     .level = BinaryLevel::inclusive_or_expression},
+    {.op = preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+     .level = BinaryLevel::logical_and_expression},
+    {.op = preprocessing_op_or_punc::BAR_BAR,
+     .level = BinaryLevel::logical_or_expression},
+    {.op = preprocessing_op_or_punc::QUESTION,
+     .level = BinaryLevel::conditional_expression},
+    {.op = preprocessing_op_or_punc::COMMA,
+     .level = BinaryLevel::comma_expression},
+    {.op = preprocessing_op_or_punc::COLON, .level = BinaryLevel::colon},
+    {.op = preprocessing_op_or_punc::RIGHT_PARENTHESIS,
+     .level = BinaryLevel::ends_expression},
 };
 
 /* the level of the binary operator a token is (alternative tokens too) */
@@ -545,8 +563,8 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
         }
         uint64_t result = 0;
         bool overflow = false;
-        int64_t a = static_cast<int64_t>(left.bits),
-                b = static_cast<int64_t>(right.bits);
+        auto a = static_cast<int64_t>(left.bits),
+             b = static_cast<int64_t>(right.bits);
         switch (o) {
         case op::PERCENT:
             if (right.bits == 0) {
@@ -780,7 +798,7 @@ bool preprocessor::evaluate_expression(const preprocessing_token *tokens,
     size_t depth = contexts.size();
     push_tokens(tokens, count, -1, true);
     in_condition++;
-    expression_reader r{*this, preprocessing_token()};
+    expression_reader r{.p = *this, .token = preprocessing_token()};
     r.advance();
     value v;
     bool ok = evaluate_value(*this, r, v, true);
@@ -894,7 +912,9 @@ void preprocessor::directive_if(const preprocessing_token &name,
         in.guard_conditional = static_cast<uint32_t>(conditionals.size());
     } else if (in.guard_state == 1)
         in.guard_state = 4;
-    conditionals.append({name.location, condition, false});
+    conditionals.append({.location = name.location,
+                         .group_taken = condition,
+                         .else_seen = false});
     if (!condition)
         skip_group();
 }
@@ -1303,11 +1323,15 @@ int64_t cpp_attribute_value(const implementation_defined_behavior &b,
         const char *name;
         int64_t value;
     } table18[] = {
-        {"carries_dependency", 200809}, {"deprecated", 201309},
-        {"fallthrough", 201603},        {"likely", 201803},
-        {"maybe_unused", 201603},       {"no_unique_address", 201803},
-        {"nodiscard", 201907},          {"noreturn", 200809},
-        {"unlikely", 201803},
+        {.name = "carries_dependency", .value = 200809},
+        {.name = "deprecated", .value = 201309},
+        {.name = "fallthrough", .value = 201603},
+        {.name = "likely", .value = 201803},
+        {.name = "maybe_unused", .value = 201603},
+        {.name = "no_unique_address", .value = 201803},
+        {.name = "nodiscard", .value = 201907},
+        {.name = "noreturn", .value = 200809},
+        {.name = "unlikely", .value = 201803},
     };
     /* [impl.clang] __name__ is name, in an attribute-token and in its
        attribute-namespace (__gnu__::__const__ is gnu::const; clang's

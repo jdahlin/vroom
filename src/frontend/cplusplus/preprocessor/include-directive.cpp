@@ -256,15 +256,15 @@ void preprocessor::directive_include(const preprocessing_token &name,
             if (o.device == static_cast<uint64_t>(st.st_dev) &&
                 o.inode == static_cast<uint64_t>(st.st_ino))
                 return;
-    entered_files.append(
-        {static_cast<uint64_t>(st.st_dev), static_cast<uint64_t>(st.st_ino)});
+    entered_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                          .inode = static_cast<uint64_t>(st.st_ino)});
     /* OPTIMIZATION: the multiple-include guard; a file it skips was opened
        before, so an #import of it is recorded as if entered */
     if (identified && guard_skips(static_cast<uint64_t>(st.st_dev),
                                   static_cast<uint64_t>(st.st_ino))) {
         if (kind == directive_kind::import)
-            once_files.append({static_cast<uint64_t>(st.st_dev),
-                               static_cast<uint64_t>(st.st_ino)});
+            once_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                               .inode = static_cast<uint64_t>(st.st_ino)});
         return;
     }
     source_files::entry *file = files.open(path.data());
@@ -274,12 +274,17 @@ void preprocessor::directive_include(const preprocessing_token &name,
         return;
     }
     if (kind == directive_kind::import) /* [ext.clang]: included once */
-        once_files.append({static_cast<uint64_t>(st.st_dev),
-                           static_cast<uint64_t>(st.st_ino)});
+        once_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                           .inode = static_cast<uint64_t>(st.st_ino)});
     file->system_header = system;
-    inclusions.append({file, directory,
-                       static_cast<uint32_t>(conditionals.size()),
-                       name.location, system, false, preprocessing_token()});
+    inclusions.append(
+        {.file = file,
+         .directory = directory,
+         .conditional_depth = static_cast<uint32_t>(conditionals.size()),
+         .included_at = name.location,
+         .system_header = system,
+         .has_lookahead = false,
+         .lookahead = preprocessing_token()});
     inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;
@@ -323,7 +328,8 @@ void preprocessor::guard_end_of_file()
 {
     inclusion &in = inclusions.back();
     if (in.guard_state == 3)
-        guarded_files.append({in.device, in.inode, in.guard_name});
+        guarded_files.append(
+            {.device = in.device, .inode = in.inode, .name = in.guard_name});
 }
 
 bool preprocessor::guard_skips(uint64_t device, uint64_t inode)
@@ -339,8 +345,8 @@ void preprocessor::include_once()
 {
     struct stat st;
     if (stat_file(inclusions.back().file->name.c_str(), &st) == 0)
-        once_files.append({static_cast<uint64_t>(st.st_dev),
-                           static_cast<uint64_t>(st.st_ino)});
+        once_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                           .inode = static_cast<uint64_t>(st.st_ino)});
 }
 
 } // namespace cplusplus

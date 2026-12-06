@@ -280,8 +280,12 @@ void preprocessor::substitute(const preprocessing_token &name,
                               owned_array<preprocessing_token> &out)
 {
     (void)name;
-    substitution s{m,     arguments,      tokens, m.first_element + m.length,
-                   false, variadic_elided};
+    substitution s{.m = m,
+                   .arguments = arguments,
+                   .tokens = tokens,
+                   .end = m.first_element + m.length,
+                   .next_space = false,
+                   .variadic_elided = variadic_elided};
     substitute_range(s, m.first_element, out);
     /* [impl.clang] white space no token took goes to the token after an
        empty replacement */

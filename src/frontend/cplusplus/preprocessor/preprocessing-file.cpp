@@ -57,21 +57,21 @@ directive_kind find_directive(const implementation_defined_behavior &b,
         const char *name;
         directive_kind kind;
     } names[] = {
-        {"include", directive_kind::include},
-        {"define", directive_kind::define},
-        {"undef", directive_kind::undef},
-        {"line", directive_kind::line},
-        {"error", directive_kind::error},
-        {"warning", directive_kind::warning},
-        {"pragma", directive_kind::pragma},
-        {"if", directive_kind::if_},
-        {"ifdef", directive_kind::ifdef},
-        {"ifndef", directive_kind::ifndef},
-        {"elif", directive_kind::elif},
-        {"elifdef", directive_kind::elifdef},
-        {"elifndef", directive_kind::elifndef},
-        {"else", directive_kind::else_},
-        {"endif", directive_kind::endif},
+        {.name = "include", .kind = directive_kind::include},
+        {.name = "define", .kind = directive_kind::define},
+        {.name = "undef", .kind = directive_kind::undef},
+        {.name = "line", .kind = directive_kind::line},
+        {.name = "error", .kind = directive_kind::error},
+        {.name = "warning", .kind = directive_kind::warning},
+        {.name = "pragma", .kind = directive_kind::pragma},
+        {.name = "if", .kind = directive_kind::if_},
+        {.name = "ifdef", .kind = directive_kind::ifdef},
+        {.name = "ifndef", .kind = directive_kind::ifndef},
+        {.name = "elif", .kind = directive_kind::elif},
+        {.name = "elifdef", .kind = directive_kind::elifdef},
+        {.name = "elifndef", .kind = directive_kind::elifndef},
+        {.name = "else", .kind = directive_kind::else_},
+        {.name = "endif", .kind = directive_kind::endif},
     };
     for (const auto &d : names)
         if (strlen(d.name) == n && !memcmp(d.name, s, n))
@@ -83,12 +83,21 @@ directive_kind find_directive(const implementation_defined_behavior &b,
         directive_kind kind;
         extension e;
     } extended[] = {
-        {"include_next", directive_kind::include_next,
-         extension::gnu_include_next},
-        {"ident", directive_kind::ident, extension::gnu_ident_directive},
-        {"sccs", directive_kind::ident, extension::gnu_ident_directive},
-        {"import", directive_kind::import, extension::clang_import_directive},
-        {"embed", directive_kind::embed, extension::clang_embed},
+        {.name = "include_next",
+         .kind = directive_kind::include_next,
+         .e = extension::gnu_include_next},
+        {.name = "ident",
+         .kind = directive_kind::ident,
+         .e = extension::gnu_ident_directive},
+        {.name = "sccs",
+         .kind = directive_kind::ident,
+         .e = extension::gnu_ident_directive},
+        {.name = "import",
+         .kind = directive_kind::import,
+         .e = extension::clang_import_directive},
+        {.name = "embed",
+         .kind = directive_kind::embed,
+         .e = extension::clang_embed},
     };
     for (const auto &d : extended)
         if (strlen(d.name) == n && !memcmp(d.name, s, n) && b.has(d.e))
@@ -101,7 +110,13 @@ directive_kind find_directive(const implementation_defined_behavior &b,
 void preprocessor::execute_definitions(source_files::entry &file)
 {
     inclusions.clear();
-    inclusions.append({&file, -1, 0, 0, false, false, preprocessing_token()});
+    inclusions.append({.file = &file,
+                       .directory = -1,
+                       .conditional_depth = 0,
+                       .included_at = 0,
+                       .system_header = false,
+                       .has_lookahead = false,
+                       .lookahead = preprocessing_token()});
     for (preprocessing_token t = next();
          t.kind != preprocessing_token_kind::end_of_file; t = next())
         ;
@@ -164,18 +179,33 @@ bool preprocessor::start(const char *path)
         /* the main file's place on the stack: include depths are the same */
         source_files::entry &pending =
             files.add_text("<main file pending>", "", 0, false);
-        inclusions.append(
-            {&pending, -1, 0, 0, false, false, preprocessing_token()});
+        inclusions.append({.file = &pending,
+                           .directory = -1,
+                           .conditional_depth = 0,
+                           .included_at = 0,
+                           .system_header = false,
+                           .has_lookahead = false,
+                           .lookahead = preprocessing_token()});
         main_pending = true;
     } else {
-        inclusions.append(
-            {nullptr, -1, 0, 0, false, false, preprocessing_token()});
+        inclusions.append({.file = nullptr,
+                           .directory = -1,
+                           .conditional_depth = 0,
+                           .included_at = 0,
+                           .system_header = false,
+                           .has_lookahead = false,
+                           .lookahead = preprocessing_token()});
         if (!enter_main(path))
             return false;
     }
     if (command_line_file)
-        inclusions.append(
-            {command_line_file, -1, 0, 0, false, false, preprocessing_token()});
+        inclusions.append({.file = command_line_file,
+                           .directory = -1,
+                           .conditional_depth = 0,
+                           .included_at = 0,
+                           .system_header = false,
+                           .has_lookahead = false,
+                           .lookahead = preprocessing_token()});
 
     set_translation_time();
     started = true;
@@ -190,9 +220,15 @@ bool preprocessor::enter_main(const char *path)
     main_file->main = true;
     struct stat st;
     if (stat_file(path, &st) == 0)
-        entered_files.append({static_cast<uint64_t>(st.st_dev),
-                              static_cast<uint64_t>(st.st_ino)});
-    inclusions[0] = {main_file, -1, 0, 0, false, false, preprocessing_token()};
+        entered_files.append({.device = static_cast<uint64_t>(st.st_dev),
+                              .inode = static_cast<uint64_t>(st.st_ino)});
+    inclusions[0] = {.file = main_file,
+                     .directory = -1,
+                     .conditional_depth = 0,
+                     .included_at = 0,
+                     .system_header = false,
+                     .has_lookahead = false,
+                     .lookahead = preprocessing_token()};
     if (main_pending) /* (a server's stop may be long ago) */
         set_translation_time();
     main_pending = false;
@@ -281,7 +317,13 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
             if (left == main_file)
                 warn_unused_macros();
             /* the end of the main file stays the end */
-            inclusions.append({main_file, -1, 0, 0, false, true, t});
+            inclusions.append({.file = main_file,
+                               .directory = -1,
+                               .conditional_depth = 0,
+                               .included_at = 0,
+                               .system_header = false,
+                               .has_lookahead = true,
+                               .lookahead = t});
         }
         return t;
     }

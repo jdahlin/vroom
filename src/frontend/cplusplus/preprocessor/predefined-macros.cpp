@@ -99,13 +99,27 @@ void preprocessor::define_dynamic_macros()
         dynamic_macro dynamic;
         bool function_like;
     } dynamic[] = {
-        {"__FILE__", dynamic_macro::file, false},
-        {"__LINE__", dynamic_macro::line, false},
-        {"__DATE__", dynamic_macro::date, false},
-        {"__TIME__", dynamic_macro::time, false},
-        {"_Pragma", dynamic_macro::pragma_operator, false},
-        {"__has_include", dynamic_macro::has_include, true},
-        {"__has_cpp_attribute", dynamic_macro::has_cpp_attribute, true},
+        {.name = "__FILE__",
+         .dynamic = dynamic_macro::file,
+         .function_like = false},
+        {.name = "__LINE__",
+         .dynamic = dynamic_macro::line,
+         .function_like = false},
+        {.name = "__DATE__",
+         .dynamic = dynamic_macro::date,
+         .function_like = false},
+        {.name = "__TIME__",
+         .dynamic = dynamic_macro::time,
+         .function_like = false},
+        {.name = "_Pragma",
+         .dynamic = dynamic_macro::pragma_operator,
+         .function_like = false},
+        {.name = "__has_include",
+         .dynamic = dynamic_macro::has_include,
+         .function_like = true},
+        {.name = "__has_cpp_attribute",
+         .dynamic = dynamic_macro::has_cpp_attribute,
+         .function_like = true},
     };
     for (const auto &d : dynamic)
         define_dynamic(d.name, d.dynamic, d.function_like);

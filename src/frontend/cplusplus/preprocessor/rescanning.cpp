@@ -32,12 +32,16 @@ namespace cplusplus
 void preprocessor::push_tokens(const preprocessing_token *tokens, size_t count,
                                int32_t macro, bool barrier)
 {
-    uint32_t begin = static_cast<uint32_t>(context_tokens.size());
+    auto begin = static_cast<uint32_t>(context_tokens.size());
     preprocessing_token *to = context_tokens.extend(count);
     for (size_t i = 0; i < count; i++)
         to[i] = tokens[i];
-    contexts.append({begin, begin + static_cast<uint32_t>(count), begin, macro,
-                     barrier, false});
+    contexts.append({.begin = begin,
+                     .end = begin + static_cast<uint32_t>(count),
+                     .next = begin,
+                     .macro = macro,
+                     .barrier = barrier,
+                     .trailing_space = false});
     if (macro >= 0)
         macros[static_cast<size_t>(macro)].being_replaced = true;
 }

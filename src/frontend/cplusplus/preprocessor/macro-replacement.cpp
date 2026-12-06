@@ -375,7 +375,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         return found;
     };
     for (; !is_end(t); t = directive_token(), first = false) {
-        replacement_element e{t, -1};
+        replacement_element e{.token = t, .parameter = -1};
         if (first)
             e.token.after_white_space = false;
         e.token.at_start_of_line = false;
@@ -408,7 +408,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                     skip_rest_of_directive();
                     return;
                 }
-                e = {t, -1};
+                e = {.token = t, .parameter = -1};
                 e.token.at_start_of_line = false;
                 elements.append(e);
                 va_opt_depth = 0;
@@ -469,7 +469,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
             }
             if (is_va_opt) {
                 /* the next iteration reads the __VA_OPT__ itself */
-                elements.append({t, -1});
+                elements.append({.token = t, .parameter = -1});
                 elements[elements.size() - 1].token.at_start_of_line = false;
                 t = directive_token();
                 if (!is_operator(t,
@@ -481,13 +481,13 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                     skip_rest_of_directive();
                     return;
                 }
-                elements.append({t, -1});
+                elements.append({.token = t, .parameter = -1});
                 elements[elements.size() - 1].token.at_start_of_line = false;
                 va_opt_depth = 0;
                 va_opt_start = elements.size();
                 continue;
             }
-            e = {t, parameter};
+            e = {.token = t, .parameter = parameter};
             e.token.at_start_of_line = false;
         }
         elements.append(e);
@@ -556,7 +556,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         diagnostic_severity s =
             diagnostics.severity_now(diagnostic_id::pp_macro_not_used);
         if (s != diagnostic_severity::ignored)
-            unused_candidates.append({index, s});
+            unused_candidates.append({.macro = index, .severity = s});
     }
 }
 
@@ -733,7 +733,7 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
                                      preprocessing_token *right_parenthesis)
 {
     unsigned depth = 0;
-    uint32_t begin = static_cast<uint32_t>(tokens.size());
+    auto begin = static_cast<uint32_t>(tokens.size());
     variadic_elided = false;
     collecting_arguments++;
     for (;;) {
@@ -751,16 +751,20 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
             depth++;
         else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
             if (depth-- == 0) {
-                arguments.append(
-                    {begin, static_cast<uint32_t>(tokens.size()), -1, -1});
+                arguments.append({.begin = begin,
+                                  .end = static_cast<uint32_t>(tokens.size()),
+                                  .expanded_begin = -1,
+                                  .expanded_end = -1});
                 *right_parenthesis = t;
                 break;
             }
         } else if (is_operator(t, preprocessing_op_or_punc::COMMA) &&
                    depth == 0 &&
                    !(m.variadic && arguments.size() + 1 >= m.parameter_count)) {
-            arguments.append(
-                {begin, static_cast<uint32_t>(tokens.size()), -1, -1});
+            arguments.append({.begin = begin,
+                              .end = static_cast<uint32_t>(tokens.size()),
+                              .expanded_begin = -1,
+                              .expanded_end = -1});
             begin = static_cast<uint32_t>(tokens.size());
             continue;
         }
@@ -811,8 +815,11 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
                 diagnostics.issue(
                     diagnostic_id::warn_cxx17_compat_missing_varargs_arg,
                     right_parenthesis->location);
-            uint32_t at = static_cast<uint32_t>(tokens.size());
-            arguments.append({at, at, -1, -1});
+            auto at = static_cast<uint32_t>(tokens.size());
+            arguments.append({.begin = at,
+                              .end = at,
+                              .expanded_begin = -1,
+                              .expanded_end = -1});
             variadic_elided = true;
         } else {
             diagnostics.issue(diagnostic_id::err_too_few_args_in_macro_invoc,
