@@ -220,7 +220,11 @@ void preprocessor::define_after_prefix(const char *text, size_t length)
         files.add_text("<command line>", text, length, false);
     execute_definitions(file);
     /* the main file's place on the stack, as start() leaves it */
-    inclusions.append({nullptr, -1, 0, 0, false, false, preprocessing_token()});
+    source_files::entry &pending =
+        files.add_text("<main file pending>", "", 0, false);
+    inclusions.append(
+        {&pending, -1, 0, 0, false, false, preprocessing_token()});
+    main_pending = true;
 }
 
 bool preprocessor::enter_main(const char *path)
