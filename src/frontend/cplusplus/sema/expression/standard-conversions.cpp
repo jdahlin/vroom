@@ -99,7 +99,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     if (m.evaluation == constness::NotConstant)
         address = constness::NotConstant;
     ConversionKind kind = ConversionKind::LvalueToRvalue;
-    if (record.kind == type::Kind::array) {
+    if (record.kind == type::Kind::Array) {
         kind = ConversionKind::ArrayToPointer;
         /* [conv.array]/1: "An lvalue or rvalue of type "array of N T" or
            "array of unknown bound of T" can be converted to a prvalue of
@@ -125,7 +125,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
         if (m.evaluation == constness::NotConstant)
             read = constness::NotConstant;
         else if (m.entity &&
-                 entity_table[m.entity].kind == entity::Kind::variable) {
+                 entity_table[m.entity].kind == entity::Kind::Variable) {
             /* [expr.const]/5.8: "an lvalue-to-rvalue conversion unless it
                is applied to a non-volatile glvalue that refers to an object
                that is usable in constant expressions" */
@@ -149,7 +149,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     m.entity = 0;
     /* the pointer a string literal converts to keeps the literal: C++03's
        conversion to a pointer to non-const characters needs it */
-    if (record.kind != type::Kind::array)
+    if (record.kind != type::Kind::Array)
         m.string_literal = 0;
     m.zero_literal = false;
     return AnalysisResult::WellFormed;
@@ -715,7 +715,7 @@ bool SemanticAnalysis::similar(QualifiedType a, QualifiedType b) const
     const struct type y = type_table[b.unqualified()];
     if (same_pointer_level(x, y))
         return similar(x.operand, y.operand);
-    if (x.kind == type::Kind::array && y.kind == type::Kind::array) {
+    if (x.kind == type::Kind::Array && y.kind == type::Kind::Array) {
         /* [ext:clang_vla] two variable length array types are different
            ([impl.clang] even of the same bound expression) */
         if (x.variable_bound || y.variable_bound)
@@ -831,12 +831,12 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
     for (;;) {
         Qualifiers cvf = f.cv(), cvt = t.cv();
         for (QualifiedType e = f;
-             type_table[e.unqualified()].kind == type::Kind::array;) {
+             type_table[e.unqualified()].kind == type::Kind::Array;) {
             e = type_table[e.unqualified()].operand;
             cvf |= e.cv();
         }
         for (QualifiedType e = t;
-             type_table[e.unqualified()].kind == type::Kind::array;) {
+             type_table[e.unqualified()].kind == type::Kind::Array;) {
             e = type_table[e.unqualified()].operand;
             cvt |= e.cv();
         }
@@ -846,8 +846,8 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
         const struct type pt = type_table[t.unqualified()];
         bool level_differs = cvf != cvt, leaf = false;
         if (same_pointer_level(pf, pt)) {
-        } else if (pf.kind == type::Kind::array &&
-                   pt.kind == type::Kind::array) {
+        } else if (pf.kind == type::Kind::Array &&
+                   pt.kind == type::Kind::Array) {
             if (pf.bound_known && pt.bound_known && pf.bound != pt.bound)
                 return false;
             /* [ext:clang_vla] (one variable bound: the same array) */

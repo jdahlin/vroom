@@ -74,7 +74,7 @@ uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
     if (node(init).kind == SemanticNode::Kind::initializer_list &&
-        record(t).kind == type::Kind::array)
+        record(t).kind == type::Kind::Array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
     return initialize_into(s, t, u, init);
@@ -487,7 +487,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::variable || !x.cxx_thread_local ||
+    if (x.kind != entity::Kind::Variable || !x.cxx_thread_local ||
         x.automatic || enclosing_function(e))
         return false;
     QualifiedType object;

@@ -110,7 +110,7 @@ EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
         expansion_element < entity_table[e].member_count)
         e = pack_elements[entity_table[e].value + expansion_element];
     if (!e || filter == LookupFilter::Any ||
-        entity_table[e].kind == entity::Kind::none)
+        entity_table[e].kind == entity::Kind::None)
         return e;
     entity::Kind kind = entity_table[e].kind;
     bool is_type = kind == entity::Kind::ClassType ||
@@ -189,7 +189,7 @@ void SemanticAnalysis::note_unknown_scope(EntityIndex scope)
    noted for the declaration analysed */
 EntityIndex SemanticAnalysis::make_held_name(uint32_t name, EntityIndex scope)
 {
-    EntityIndex held = entity_table.make(entity::Kind::none, name, scope);
+    EntityIndex held = entity_table.make(entity::Kind::None, name, scope);
     entity_table[held].held_by_template = true;
     note_held(held);
     return held;
@@ -267,7 +267,7 @@ bool SemanticAnalysis::named_by_elaborated_specifier(uint32_t name,
     /* OPTIMIZATION: the tokens are scanned once, as far as asked */
     for (TokenIndex t = elaborated_scanned; t + 2 < end; t++) {
         elaborated_scanned = t + 1;
-        if (tokens[t].kind != TokenKind::keyword)
+        if (tokens[t].kind != TokenKind::Keyword)
             continue;
         StandardKeyword key = syntax_parser.keyword_of(tokens[t]);
         if (key != StandardKeyword::class_ && key != StandardKeyword::struct_ &&
@@ -302,7 +302,7 @@ bool SemanticAnalysis::named_by_elaborated_specifier(uint32_t name,
 void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
                                   EntityIndex in) const
 {
-    if (entity_table[e].kind == entity::Kind::none) {
+    if (entity_table[e].kind == entity::Kind::None) {
         r.unknown = true;
         if (!r.unknown_entity) {
             r.unknown_entity = e;
@@ -967,11 +967,11 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 for (uint32_t k = first; k < end; k++) {
                     const TemplateArgument a =
                         specialization_template_argument(c, i, k);
-                    if (a.kind == TemplateArgument::KindT::type) {
+                    if (a.kind == TemplateArgument::KindT::Type) {
                         /* (one analysis cannot follow adds nothing) */
                         associated_with(a.type, classes, namespaces, false);
                     } else if (a.kind ==
-                               TemplateArgument::KindT::template_name) {
+                               TemplateArgument::KindT::TemplateName) {
                         EntityIndex named = entity_index_in(a.value);
                         EntityIndex in = entity_table[named].enclosing;
                         if (in &&
@@ -1051,7 +1051,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         return true;
     }
     case type::Kind::Pointer:
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
     case type::Kind::BlockPointer:
@@ -1145,7 +1145,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
            function template's, is no other) */
         if (!e || e == known)
             continue;
-        if (entity_table[e].kind == entity::Kind::none) {
+        if (entity_table[e].kind == entity::Kind::None) {
             /* (4.2): a class or alias template's name (std::hash, beside a
                call of another hash) is ignored */
             if (!function_template_of(e) &&

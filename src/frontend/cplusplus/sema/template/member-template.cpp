@@ -571,7 +571,7 @@ void SemanticAnalysis::introduce_member_templates(EntityIndex c,
     EntityIndex held = entity_table[head].details().member_templates;
     if (!held) {
         held =
-            entity_table.make(entity::Kind::none, entity_table[head].name, c);
+            entity_table.make(entity::Kind::None, entity_table[head].name, c);
         entity_table[held].held_by_template = true;
         entity_table.set(entity_table[head], &EntityDetails::member_templates,
                          held);
@@ -599,7 +599,7 @@ __attribute__((noinline)) AnalysisResult SemanticAnalysis::explicit_object_body(
 {
     for (TokenIndex t = body.first_token(); t < body.end_token(); t++) {
         const Token &k = tokens[t];
-        if (k.kind == TokenKind::keyword &&
+        if (k.kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(k) == StandardKeyword::this_)
             return not_supported_because(
                 n, "class.mfct.non.static",

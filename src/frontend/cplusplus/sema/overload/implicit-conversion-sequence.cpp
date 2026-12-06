@@ -75,14 +75,14 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        drops the cv-qualifiers of a non-class type */
     QualifiedType from = QualifiedType::make(a.type.unqualified(), cv_none);
     const struct type source = type_table[from.unqualified()];
-    if (source.kind == type::Kind::array)
+    if (source.kind == type::Kind::Array)
         from =
             QualifiedType::make(type_table.pointer_to(source.operand), cv_none);
     else if (source.kind == type::Kind::Function)
         from = QualifiedType::make(type_table.pointer_to(a.type), cv_none);
     const struct type f = type_table[from.unqualified()];
     const struct type t = type_table[to.unqualified()];
-    if (f.kind == type::Kind::none || t.kind == type::Kind::none)
+    if (f.kind == type::Kind::None || t.kind == type::Kind::None)
         return of_form(Sequence::Form::Unknown);
     if (from.unqualified() == to.unqualified())
         return s;
@@ -355,7 +355,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
     }
     /* [conv.ptr]: an object pointer and a function pointer have no standard
        conversion between them (both function pointers were handled above) */
-    if (fp.kind == type::Kind::none || tp.kind == type::Kind::none)
+    if (fp.kind == type::Kind::None || tp.kind == type::Kind::None)
         return of_form(Sequence::Form::Unknown);
     return of_form(Sequence::Form::Bad);
 }
@@ -572,7 +572,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
             s.base_to = c1;
             return s;
         }
-    } else if (y.kind == type::Kind::none) {
+    } else if (y.kind == type::Kind::None) {
         return of_form(Sequence::Form::Unknown);
     }
     /* [over.match.copy]/1.2: the conversion functions of the argument's
@@ -807,7 +807,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
             c2 = y.entity;
         if ((c1 && entity_table[c1].kind != entity::Kind::ClassType) ||
             (c2 && entity_table[c2].kind != entity::Kind::ClassType) ||
-            x.kind == type::Kind::none || y.kind == type::Kind::none)
+            x.kind == type::Kind::None || y.kind == type::Kind::None)
             return of_form(Sequence::Form::Unknown);
         bool ambiguous = false;
         /* a base needs the complete derived class; the same class is
@@ -954,7 +954,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
                    and template of c2 yielding a class, there is none
                    (gmock's ElementsAreMatcher, whose operator Matcher<T>()
                    is all it has, to const T (&)[N]) */
-                if (functions && !c1 && x.kind != type::Kind::none &&
+                if (functions && !c1 && x.kind != type::Kind::None &&
                     conversion_functions_yield_classes(c2))
                     functions = false;
                 /* [dcl.init.ref]/5.3.2 and /5.4: a const or rvalue
@@ -1040,7 +1040,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
             lvalue = false;
         }
     } else {
-        if (x.kind == type::Kind::none || y.kind == type::Kind::none)
+        if (x.kind == type::Kind::None || y.kind == type::Kind::None)
             return of_form(Sequence::Form::Unknown);
         bool compatible = reference_compatible(t1, t2);
         bool ambiguous = false;
@@ -1063,7 +1063,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
             /* (nor does one from an array of another type: [dcl.init.general]
                copy-initializes no array from an array; llvm's
                ArrayRef<uint16_t[3]>(const T &) from uint16_t[2][3]) */
-            if (x.kind == type::Kind::array && y.kind != type::Kind::none)
+            if (x.kind == type::Kind::Array && y.kind != type::Kind::None)
                 return of_form(Sequence::Form::Bad);
             /* /5.4.2: "the initializer expression is implicitly converted
                to a prvalue of type "cv1 T1".  The temporary materialization

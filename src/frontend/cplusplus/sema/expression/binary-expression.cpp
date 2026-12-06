@@ -201,7 +201,7 @@ bool SemanticAnalysis::composite_multilevel(QualifiedType x, QualifiedType y,
         py = type_table[py.unqualified()].operand;
     }
     if (px.unqualified() != py.unqualified() ||
-        type_table[px.unqualified()].kind == type::Kind::array)
+        type_table[px.unqualified()].kind == type::Kind::Array)
         return false;
     for (size_t k = 0; k < depth; k++)
         cu[k] = cx[k] | cy[k];
@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
         /* (a function type U too [impl.clang]: the example's pb == pl,
            [expr.eq]/4 Example 2; a function type has no cv) */
         else if (x.operand.unqualified() != y.operand.unqualified() ||
-                 u == type::Kind::array)
+                 u == type::Kind::Array)
             return not_supported_because(
                 at, "expr.type",
                 "member pointers to different or array member types");
@@ -298,7 +298,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                 x.cv() | y.cv());
             composite = QualifiedType::make(type_table.pointer_to(v), cv_none);
         } else if (x.unqualified() == y.unqualified() &&
-                   type_table[x.unqualified()].kind != type::Kind::array) {
+                   type_table[x.unqualified()].kind != type::Kind::Array) {
             QualifiedType c =
                 QualifiedType::make(x.unqualified(), x.cv() | y.cv());
             composite = QualifiedType::make(type_table.pointer_to(c), cv_none);
@@ -721,7 +721,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             return false;
         QualifiedType pointee = type_table[x.type.unqualified()].operand;
         QualifiedType element = pointee;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         const struct type &last = type_table[element.unqualified()];
         /* [temp.inst]/2: a specialization is completed where its size is
@@ -996,7 +996,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
            function type: it does not apply /4.3.3's array-to-pointer and
            function-to-pointer conversions to the target (conditional-expr.cpp:
            String and "" convert only one way) */
-        if (target.kind == type::Kind::array ||
+        if (target.kind == type::Kind::Array ||
             target.kind == type::Kind::Function)
             return AnalysisResult::WellFormed;
         ExpressionMeaning decayed = to;
@@ -1117,7 +1117,7 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
             QualifiedType to;
             if (pt.kind == type::Kind::Pointer)
                 to = QualifiedType::make(other_type.unqualified(), cv_none);
-            else if (pt.kind == type::Kind::array)
+            else if (pt.kind == type::Kind::Array)
                 to = QualifiedType::make(type_table.pointer_to(pt.operand),
                                          cv_none);
             if (to.unqualified()) {

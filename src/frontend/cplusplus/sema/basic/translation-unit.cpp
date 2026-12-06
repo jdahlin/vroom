@@ -20,7 +20,7 @@ namespace cplusplus
 Qualifiers cv_of(const Types &table, QualifiedType t)
 {
     const type &record = table[t.unqualified()];
-    if (record.kind == type::Kind::array)
+    if (record.kind == type::Kind::Array)
         return cv_of(table, record.operand);
     return t.cv();
 }
@@ -33,7 +33,7 @@ bool differ_in_major_bound(const Types &table, QualifiedType a, QualifiedType b)
 {
     const type &x = table[a.unqualified()];
     const type &y = table[b.unqualified()];
-    return x.kind == type::Kind::array && y.kind == type::Kind::array &&
+    return x.kind == type::Kind::Array && y.kind == type::Kind::Array &&
            x.operand == y.operand && x.bound_known != y.bound_known;
 }
 } // namespace
@@ -75,7 +75,7 @@ bool SemanticAnalysis::specialization_visible(EntityIndex e) const
 {
     const entity &x = entity_table[e];
     return (x.kind == entity::Kind::Function ||
-            x.kind == entity::Kind::variable) &&
+            x.kind == entity::Kind::Variable) &&
            x.instantiation && x.linkage_of_name == entity::Linkage::Internal &&
            !instantiations.at_index(x.instantiation.index())
                 .explicit_specialization &&
@@ -107,9 +107,9 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
 {
     UnitLocalQuery query(*this);
     switch (a.kind) {
-    case TemplateArgument::KindT::type:
+    case TemplateArgument::KindT::Type:
         return type_without_external_linkage(a.type, true, true);
-    case TemplateArgument::KindT::value:
+    case TemplateArgument::KindT::Value:
         if (a.template_entity || !a.value)
             return false;
         if (type_table[a.type.unqualified()].kind !=
@@ -123,7 +123,7 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
                translation unit defines, neither inline nor a
                specialization: clang keeps the specialization to this
                unit) */
-            if (entity_table[named].kind == entity::Kind::variable &&
+            if (entity_table[named].kind == entity::Kind::Variable &&
                 !entity_table[named].automatic) {
                 EntityIndex owner = enclosing_function(entity_table, named);
                 if (owner && !entity_table[owner].instantiation &&
@@ -136,7 +136,7 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
                        entity::Linkage::Internal ||
                    unit_local(named);
         }
-    case TemplateArgument::KindT::template_name: {
+    case TemplateArgument::KindT::TemplateName: {
         if (a.template_entity)
             return false;
         EntityIndex named = entity_index_in(a.value);
@@ -303,7 +303,7 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
         return false;
     }
     case type::Kind::Pointer:
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
     case type::Kind::BlockPointer:
@@ -391,7 +391,7 @@ bool SemanticAnalysis::const_default_constructible(EntityIndex c) const
             return false;
         }
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind != type::Kind::ClassType ||
             !const_default_constructible(type_table[t.unqualified()].entity))
@@ -426,7 +426,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (kind != entity::Kind::TypedefName) {
         VTRY(r, misplaced_function_qualifiers(declaration, type, false));
     }
-    if (variable_instantiating && kind == entity::Kind::variable)
+    if (variable_instantiating && kind == entity::Kind::Variable)
         return declare_variable_specialization(declaration, type, s,
                                                declared_entity);
     if (instantiating && kind == entity::Kind::Function)
@@ -478,7 +478,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         EntityIndex beside_template = 0;
         EntityIndex holder = entity_table.find(scope, name);
         if (kind == entity::Kind::Function && holder &&
-            entity_table[holder].kind == entity::Kind::none &&
+            entity_table[holder].kind == entity::Kind::None &&
             entity_table[holder].held_by_template)
             for (const TemplateNameFunction &x : template_name_functions)
                 if (x.name == holder &&
@@ -541,7 +541,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            whose name was not bound: this declaration is of that entity, and
            binds the name */
         if (!prior && is_namespace(scope) &&
-            (kind == entity::Kind::Function || kind == entity::Kind::variable))
+            (kind == entity::Kind::Function || kind == entity::Kind::Variable))
             for (EntityIndex e : block_declared)
                 if (entity_table[e].enclosing == scope &&
                     entity_table[e].name == name &&
@@ -572,10 +572,10 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            both declarations denote the same entity" (a global variable of
            C language linkage is the variable this one redeclares) */
         if (c_language && scope && is_namespace(scope) &&
-            (kind == entity::Kind::Function || kind == entity::Kind::variable))
+            (kind == entity::Kind::Function || kind == entity::Kind::Variable))
             if (EntityIndex g = entity_table.find(0, name))
-                if (entity_table[g].kind == entity::Kind::variable &&
-                    !(kind == entity::Kind::variable &&
+                if (entity_table[g].kind == entity::Kind::Variable &&
+                    !(kind == entity::Kind::Variable &&
                       entity_table[g].c_language_linkage))
                     return ill_formed_at_token(
                         id,
@@ -584,7 +584,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         "global scope",
                         "dcl.link");
         if (!prior && c_language && is_namespace(scope) &&
-            (kind == entity::Kind::Function || kind == entity::Kind::variable))
+            (kind == entity::Kind::Function || kind == entity::Kind::Variable))
             if (EntityIndex e = entity_table.find_c_linkage(name, kind)) {
                 const entity &x = entity_table[e];
                 /* [impl.clang] the library function a builtin declares
@@ -622,7 +622,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (prior && !qualified && entity_table.bound_by_using(scope, name)) {
         if (c_language && is_namespace(scope) &&
             kind == entity::Kind::Function &&
-            entity_table[prior].kind == entity::Kind::none &&
+            entity_table[prior].kind == entity::Kind::None &&
             entity_table[prior].held_by_template &&
             function_template_of(prior)) {
             if (EntityIndex e = entity_table.find_c_linkage(name, kind)) {
@@ -656,8 +656,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [basic.scope.declarative]/4: a variable or function beside the
            enumerator a using-declaration introduced: not the same entity,
            not all functions */
-        if (entity_table[prior].kind == entity::Kind::enumerator &&
-            (kind == entity::Kind::variable || kind == entity::Kind::Function))
+        if (entity_table[prior].kind == entity::Kind::Enumerator &&
+            (kind == entity::Kind::Variable || kind == entity::Kind::Function))
             return ill_formed_at_token(id,
                                        "a declaration conflicts with the "
                                        "target of a using-declaration in its "
@@ -668,7 +668,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             conflict != AnalysisResult::WellFormed)
             return conflict;
         bool join = kind == entity::Kind::Function && is_namespace(scope) &&
-                    entity_table[prior].kind == entity::Kind::none &&
+                    entity_table[prior].kind == entity::Kind::None &&
                     entity_table[prior].held_by_template &&
                     function_template_of(prior);
         if (join) {
@@ -695,7 +695,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 "a declaration conflicting with a name introduced elsewhere");
         if (entity_table[prior].enclosing != scope) {
             EntityIndex held =
-                entity_table.make(entity::Kind::none, name, scope);
+                entity_table.make(entity::Kind::None, name, scope);
             entity_table[held].held_by_template = true;
             for (size_t i = 0, k = function_templates.size(); i < k; i++)
                 if (function_templates.at_index(i).name == prior) {
@@ -755,7 +755,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* a block-scope declaration of a function, or of a variable with
            extern: it declares a member of the namespace ([basic.link]/6) */
         if (kind == entity::Kind::Function ||
-            (s.extern_ && kind == entity::Kind::variable)) {
+            (s.extern_ && kind == entity::Kind::Variable)) {
             if (hides)
                 return not_supported_because(declaration, "basic.scope.hiding",
                                              "a block function or extern that "
@@ -771,16 +771,16 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     /* [dcl.array]/8: "if there is a preceding declaration of the entity in
        the same scope in which the bound was specified, an omitted array
        bound is taken to be the same as in that earlier declaration" */
-    if (prior && kind == entity::Kind::variable &&
+    if (prior && kind == entity::Kind::Variable &&
         entity_table[prior].kind == kind &&
-        type_table[type.unqualified()].kind == type::Kind::array &&
+        type_table[type.unqualified()].kind == type::Kind::Array &&
         !type_table[type.unqualified()].bound_known &&
         differ_in_major_bound(type_table, entity_table[prior].type, type))
         type = entity_table[prior].type;
     const struct type record = type_table[type.unqualified()];
     bool is_reference = record.kind == type::Kind::LvalueReference ||
                         record.kind == type::Kind::RvalueReference;
-    if (kind == entity::Kind::variable) {
+    if (kind == entity::Kind::Variable) {
         /* [basic.def]/2: a declaration is a definition unless "it
            contains the extern specifier ... and neither an initializer nor
            a function-body" */
@@ -813,7 +813,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            object shall not be an incomplete type" */
         if (definition && !initialized &&
             (is_void ||
-             (record.kind == type::Kind::array && !record.bound_known)))
+             (record.kind == type::Kind::Array && !record.bound_known)))
             return ill_formed_at_token(id,
                                        "in the definition of an object, the "
                                        "type of that object shall not be an "
@@ -898,7 +898,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            const-default-constructible class type or array thereof." */
         bool user_default = false;
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         if (type_table[element.unqualified()].kind == type::Kind::ClassType)
             user_default = const_default_constructible(
@@ -946,7 +946,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         }
     }
     if (kind != entity::Kind::Function && s.inline_ &&
-        kind != entity::Kind::variable)
+        kind != entity::Kind::Variable)
         return not_supported_because(
             declaration, "dcl.inline",
             "inline on a declaration of neither a function nor a variable");
@@ -968,7 +968,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        the extern specifier "for the purpose of determining the linkage of
        the declared name", so a const variable of it keeps external
        linkage */
-    bool const_object = kind == entity::Kind::variable && cv.has(cv_const) &&
+    bool const_object = kind == entity::Kind::Variable && cv.has(cv_const) &&
                         !cv.has(cv_volatile) && !s.extern_ && !s.inline_ &&
                         !linkage_without_braces;
     if (block)
@@ -998,7 +998,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        a declaration of one of them with the same parameters redeclares it */
     EntityIndex held_name = 0;
     if (prior && kind == entity::Kind::Function && !qualified &&
-        entity_table[prior].kind == entity::Kind::none &&
+        entity_table[prior].kind == entity::Kind::None &&
         entity_table[prior].held_by_template &&
         entity_table[prior].enclosing == scope && (!c_language || joined_set)) {
         /* (only while a usable template holds it) */
@@ -1102,7 +1102,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         entity &e = entity_table[prior];
         /* declared by a declaration not analysed (hold_names): the
            detail names the reason, which --why follows to that declaration */
-        if (e.kind == entity::Kind::none) {
+        if (e.kind == entity::Kind::None) {
             AnalysisResult refused =
                 not_supported(declaration, "basic.scope.declarative");
             if (e.details().held_by == EntityDetails::HeldCause::Refused)
@@ -1268,7 +1268,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         if (definition)
             e.defined = true;
         /* the bound a later declaration gives an array */
-        if (type_table[type.unqualified()].kind == type::Kind::array &&
+        if (type_table[type.unqualified()].kind == type::Kind::Array &&
             type_table[type.unqualified()].bound_known)
             e.type = type;
         entity_table.add_declaration(prior, declaration);
@@ -1281,7 +1281,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            variable of its type is [basic.link]/8's "entity with no
            linkage" type's, which [impl.clang] clang gives internal linkage */
         bool unnamed_type = false;
-        if (kind == entity::Kind::variable &&
+        if (kind == entity::Kind::Variable &&
             implied == entity::Linkage::External &&
             unnamed_class_object(type)) {
             implied = entity::Linkage::Internal;
@@ -1290,7 +1290,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [impl.clang] a function or variable whose type is made of a
            class or enumeration of an unnamed namespace cannot be named in
            another translation unit: its symbol is local */
-        if ((kind == entity::Kind::variable ||
+        if ((kind == entity::Kind::Variable ||
              kind == entity::Kind::Function) &&
             implied == entity::Linkage::External && !c_language &&
             type_without_external_linkage(type)) {
@@ -1519,7 +1519,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         return not_supported_because(
             declaration, "basic.link",
             "a constexpr or cv-qualified block declaration with linkage");
-    if (kind == entity::Kind::variable) {
+    if (kind == entity::Kind::Variable) {
         const struct type &record = type_table[type.unqualified()];
         if (record.kind == type::Kind::ClassType &&
             entity_table[record.entity].kind != entity::Kind::ClassType)
@@ -1602,7 +1602,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     EntityIndex here = entity_table.find(block, name);
     if (here) {
         const entity &x = entity_table[here];
-        if (x.kind == entity::Kind::none ||
+        if (x.kind == entity::Kind::None ||
             entity_table.bound_by_using(block, name))
             return not_supported_because(declaration, "basic.scope.declarative",
                                          "a block declaration over an "
@@ -1625,7 +1625,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (visible.entity) {
         const entity &x = entity_table[visible.entity];
         bool has_linkage = (x.kind == entity::Kind::Function ||
-                            x.kind == entity::Kind::variable) &&
+                            x.kind == entity::Kind::Variable) &&
                            is_namespace(x.enclosing);
         if (has_linkage && x.enclosing == space) {
             /* found there, or through a block's declaration of it; not
@@ -1799,7 +1799,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
         prior = 0;
     if (prior) {
         const entity &e = entity_table[prior];
-        if (e.kind == entity::Kind::none)
+        if (e.kind == entity::Kind::None)
             return not_supported_because(declaration, "basic.scope.declarative",
                                          "a local redeclaration of a name from "
                                          "an unanalysed declaration");
@@ -1860,7 +1860,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
             if (other)
                 conflicts = outer;
         }
-        if (other && entity_table[other].kind == entity::Kind::none)
+        if (other && entity_table[other].kind == entity::Kind::None)
             return not_supported_because(
                 declaration, "basic.scope.block",
                 "a local name conflicting with an unanalysed declaration");
@@ -1895,12 +1895,12 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     entity_table[e].argument_bound =
         argument_named && argument_bound_type(type);
     entity_table[e].linkage_of_name = entity::Linkage::None;
-    entity_table[e].defined = kind == entity::Kind::variable;
+    entity_table[e].defined = kind == entity::Kind::Variable;
     /* [basic.stc.auto]/1: "Variables that belong to a block or parameter
        scope and are not explicitly declared static, thread_local, or
        extern have automatic storage duration." */
     entity_table[e].automatic =
-        kind == entity::Kind::variable && !s.static_ && !s.c11_thread_local;
+        kind == entity::Kind::Variable && !s.static_ && !s.c11_thread_local;
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
     declared_entity = e;

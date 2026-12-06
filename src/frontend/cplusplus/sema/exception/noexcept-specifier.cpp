@@ -92,7 +92,7 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) == op;
     };
     auto is_noexcept = [&](TokenIndex t) {
-        return tokens[t].kind == TokenKind::keyword &&
+        return tokens[t].kind == TokenKind::Keyword &&
                syntax_parser.keyword_of(tokens[t]) ==
                    StandardKeyword::noexcept_;
     };
@@ -210,7 +210,7 @@ bool SemanticAnalysis::names_template_or_scope(TokenIndex t) const
     /* [temp.local]/6: the name of a template-parameter in a member
        template's head (class _And = _And, typename T>) is no member */
     if (t > defining_members_first && t + 1 < defining_members_end &&
-        tokens[t - 1].kind == TokenKind::keyword &&
+        tokens[t - 1].kind == TokenKind::Keyword &&
         (syntax_parser.keyword_of(tokens[t - 1]) == StandardKeyword::class_ ||
          syntax_parser.keyword_of(tokens[t - 1]) ==
              StandardKeyword::typename_) &&
@@ -350,7 +350,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         /* ... nor can a data member declared before */
         if (d &&
             (kind == entity::Kind::TypedefName ||
-             kind == entity::Kind::variable) &&
+             kind == entity::Kind::Variable) &&
             entity_table.declaration(d).node.first_token() < first)
             continue;
         if (d &&
@@ -433,7 +433,7 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        EntityIndex e = entity_table.make(entity::Kind::variable, name, scope);
+        EntityIndex e = entity_table.make(entity::Kind::Variable, name, scope);
         entity_table[e].type = parameter.type;
         entity_table[e].automatic = true;
         if (parameter.pack_name) {

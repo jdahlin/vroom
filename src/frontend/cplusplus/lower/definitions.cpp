@@ -315,7 +315,7 @@ bool CLowering::function_definition(EntityIndex e)
         if (!definition_body(e, base, 2))
             return false;
         for (EntityIndex i : before)
-            if (analysis.entity_table[i].kind == entity::Kind::variable &&
+            if (analysis.entity_table[i].kind == entity::Kind::Variable &&
                 analysis.entity_table[i].automatic)
                 symbols[i] = 0;
         /* ([temp.explicit]/10: an explicit instantiation definition's
@@ -590,7 +590,7 @@ bool CLowering::translation_unit()
             continue;
         const entity &x = analysis.entity_table[d.entity];
         if (x.kind != entity::Kind::Function &&
-            x.kind != entity::Kind::variable)
+            x.kind != entity::Kind::Variable)
             continue;
         if (x.automatic || enclosing_function(d.entity))
             continue;
@@ -600,7 +600,7 @@ bool CLowering::translation_unit()
         if (d.entity.index() < analysis.prefix_entities && analysis.prefix_lazy)
             continue;
         if (x.enclosing &&
-            analysis.entity_table[x.enclosing].kind == entity::Kind::none)
+            analysis.entity_table[x.enclosing].kind == entity::Kind::None)
             continue;
         /* a function with a placeholder return type never defined: its
            name is in no expression ([dcl.spec.auto]/11), so it needs no
@@ -665,7 +665,7 @@ bool CLowering::translation_unit()
     OwnedArray<uint32_t, EntityIndex> defining_name;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
         const DeclaredName &d = analysis.declared_names[i];
-        if (!d.entity || d.kind != entity::Kind::variable)
+        if (!d.entity || d.kind != entity::Kind::Variable)
             continue;
         const entity &x = analysis.entity_table[d.entity];
         /* (an instantiated or inline one's initialization is unordered
@@ -694,7 +694,7 @@ bool CLowering::translation_unit()
             x.deleted)
             continue;
         if (x.enclosing &&
-            analysis.entity_table[x.enclosing].kind == entity::Kind::none)
+            analysis.entity_table[x.enclosing].kind == entity::Kind::None)
             continue;
         /* [temp.explicit]/11: an explicit instantiation declaration's
            specialization is defined in another translation unit (clang
@@ -710,7 +710,7 @@ bool CLowering::translation_unit()
         if (x.kind == entity::Kind::Function) {
             if (!function_definition_or_drop(d.entity))
                 return false;
-        } else if (x.kind == entity::Kind::variable) {
+        } else if (x.kind == entity::Kind::Variable) {
             if (!variable_definition(d.entity))
                 return false;
         }

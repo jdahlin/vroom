@@ -313,7 +313,7 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
             mark = "&&";
         const type &to = a.type_table[r.operand.unqualified()];
         bool wrap =
-            to.kind == type::Kind::array || to.kind == type::Kind::Function;
+            to.kind == type::Kind::Array || to.kind == type::Kind::Function;
         if (wrap)
             append(next, "(");
         append(next, mark);
@@ -334,7 +334,7 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         spell_type(a, r.operand, next, out);
         return;
     }
-    case type::Kind::array:
+    case type::Kind::Array:
         common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "[");
         if (r.bound_known)

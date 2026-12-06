@@ -236,11 +236,11 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             tp = template_parameter_entities[first];
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity::Kind::none &&
+            entity_table[tp].kind == entity::Kind::None &&
             fundamental_of(entity_table[tp].type) == FundamentalType::char_;
         bool class_nttp =
             tp && !template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity::Kind::none &&
+            entity_table[tp].kind == entity::Kind::None &&
             (type_table[entity_table[tp].type.unqualified()].kind ==
                  type::Kind::ClassType ||
              type_table[entity_table[tp].type.unqualified()].kind ==
@@ -651,7 +651,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     record.name = held;
     bool overload = (!local.empty() || !functions.empty()) && own &&
                     held == prior &&
-                    entity_table[held].kind == entity::Kind::none;
+                    entity_table[held].kind == entity::Kind::None;
     if (overload)
         for (EntityIndex f : functions) {
             TemplateNameFunction x;
@@ -662,7 +662,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     for (TemplateRef g : local)
         function_templates[g].unusable = !overload;
     if (!overload && (!held || held.index() < before ||
-                      entity_table[held].kind != entity::Kind::none)) {
+                      entity_table[held].kind != entity::Kind::None)) {
         record.unusable = true;
         for (FunctionTemplate &other : function_templates)
             if (other.name == held)

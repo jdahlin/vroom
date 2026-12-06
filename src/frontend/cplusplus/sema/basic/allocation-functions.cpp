@@ -200,7 +200,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
-    if (found && entity_table[found].kind == entity::Kind::none &&
+    if (found && entity_table[found].kind == entity::Kind::None &&
         entity_table[found].held_by_template) {
         OwnedArray<EntityIndex> functions;
         inline_set_functions(found, functions);
@@ -220,11 +220,11 @@ uint32_t SemanticAnalysis::allocation_names_spelled()
     size_t end = tokens.made();
     for (size_t i = 0; i + 1 < end; i++) {
         const Token &t = tokens[TokenIndex{static_cast<uint32_t>(i)}];
-        if (t.kind != TokenKind::keyword ||
+        if (t.kind != TokenKind::Keyword ||
             syntax_parser.keyword_of(t) != StandardKeyword::operator_)
             continue;
         const Token &next = tokens[TokenIndex{static_cast<uint32_t>(i + 1)}];
-        if (next.kind == TokenKind::keyword &&
+        if (next.kind == TokenKind::Keyword &&
             (syntax_parser.keyword_of(next) == StandardKeyword::new_ ||
              syntax_parser.keyword_of(next) == StandardKeyword::delete_))
             count++;

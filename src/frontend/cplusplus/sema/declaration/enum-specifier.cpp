@@ -487,7 +487,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                         kind == type::Kind::TemplateParameter ||
                         kind == type::Kind::Placeholder ||
                         kind == type::Kind::PackExpansion ||
-                        kind == type::Kind::none ||
+                        kind == type::Kind::None ||
                         (kind == type::Kind::Enumeration &&
                          !scoped_enumeration(m.type)))
                         return not_supported_because(

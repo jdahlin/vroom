@@ -398,7 +398,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        one too */
     bool array = static_cast<bool>(bound);
     uint64_t known_count = 0;
-    if (!array && type_table[type.unqualified()].kind == type::Kind::array) {
+    if (!array && type_table[type.unqualified()].kind == type::Kind::Array) {
         const struct type &a = type_table[type.unqualified()];
         if (!a.bound_known)
             /* /8: the bound from the new-initializer */
@@ -421,14 +421,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
                           "expr.new");
-    if (allocated.kind == type::Kind::array) {
+    if (allocated.kind == type::Kind::Array) {
         /* [expr.new]/6: a multidimensional array new (e.g. new Uint32By256[4])
            with a known inner bound, scalar element type, and no initializer
            needs only the byte allocation. */
         QualifiedType inner = type;
         bool bounded_scalar = i >= count;
         while (bounded_scalar &&
-               type_table[inner.unqualified()].kind == type::Kind::array) {
+               type_table[inner.unqualified()].kind == type::Kind::Array) {
             const struct type &a = type_table[inner.unqualified()];
             if (!a.bound_known)
                 bounded_scalar = false;

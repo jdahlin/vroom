@@ -52,12 +52,12 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
             i++;
         /* (an identifier label: a goto into the try-block is the function
            definition's check, [except.handle]/2) */
-        if (i < n.size() && tokens[n[i].token()].kind == TokenKind::keyword &&
+        if (i < n.size() && tokens[n[i].token()].kind == TokenKind::Keyword &&
             !switched)
             return true;
     }
     if (n.size() && n[0].is_token() &&
-        tokens[n[0].token()].kind == TokenKind::keyword &&
+        tokens[n[0].token()].kind == TokenKind::Keyword &&
         syntax_parser.keyword_of(tokens[n[0].token()]) ==
             StandardKeyword::switch_)
         switched = true;

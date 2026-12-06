@@ -651,7 +651,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        type's parameters or of a specialization's arguments is a
        non-deduced context ([temp.deduct.type]/5.7): not judged */
     for (const TemplateArgument &a : arguments)
-        if (a.kind == TemplateArgument::KindT::type &&
+        if (a.kind == TemplateArgument::KindT::Type &&
             pack_expansion_not_last(a.type))
             return not_supported_because(
                 n, "temp.deduct.type",
@@ -695,8 +695,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                 entity_table[template_parameter_entities[first + i]];
             const entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
-            if (mine.kind == entity::Kind::none &&
-                theirs.kind == entity::Kind::none &&
+            if (mine.kind == entity::Kind::None &&
+                theirs.kind == entity::Kind::None &&
                 contains_placeholder(mine.type) &&
                 contains_placeholder(theirs.type) &&
                 !(mine.type == theirs.type)) {
@@ -988,7 +988,7 @@ bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
         for (uint32_t i = 0; i < count; i++) {
             const TemplateArgument &a =
                 specialization_template_argument(r.entity, i);
-            if (a.kind == TemplateArgument::KindT::type &&
+            if (a.kind == TemplateArgument::KindT::Type &&
                 pack_expansion_not_last(a.type, depth + 1))
                 return true;
             if (a.kind != TemplateArgument::KindT::Pack)
@@ -1014,7 +1014,7 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
 {
     if (x.kind != y.kind)
         return false;
-    if (x.kind == TemplateArgument::KindT::type)
+    if (x.kind == TemplateArgument::KindT::Type)
         return deduce_type(x.type, y.type, d, set, true);
     if (!x.template_entity)
         return x == y;
@@ -1190,7 +1190,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
             for (uint32_t j = 0; j < s.pattern_count; j++) {
                 const TemplateArgument &a =
                     template_arguments[s.first_pattern + j];
-                if (a.kind == TemplateArgument::KindT::template_name &&
+                if (a.kind == TemplateArgument::KindT::TemplateName &&
                     a.template_entity == parameter)
                     direct = true;
             }

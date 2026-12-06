@@ -148,7 +148,7 @@ void CLowering::gather_enumerators()
     for (auto i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
         const entity &y = analysis.entity_table[EntityIndex(i)];
-        if (y.kind != entity::Kind::enumerator ||
+        if (y.kind != entity::Kind::Enumerator ||
             record(y.type).kind != type::Kind::Enumeration)
             continue;
         EntityIndex of = record(y.type).entity;
@@ -209,7 +209,7 @@ cc::AstQualifiedType CLowering::debug_type(QualifiedType t, TokenIndex at)
         if (made)
             made = cc::ast_builder_type_pointer(c, made);
         break;
-    case type::Kind::array:
+    case type::Kind::Array:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_array(c, made, r.bound, r.bound_known);

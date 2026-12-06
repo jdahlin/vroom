@@ -925,9 +925,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             if (m.enclosing != c)
                 continue;
             const struct type &t = type_table[m.type.unqualified()];
-            if (m.kind == entity::Kind::variable && !m.nonstatic_member) {
+            if (m.kind == entity::Kind::Variable && !m.nonstatic_member) {
                 QualifiedType u = m.type;
-                while (type_table[u.unqualified()].kind == type::Kind::array)
+                while (type_table[u.unqualified()].kind == type::Kind::Array)
                     u = type_table[u.unqualified()].operand;
                 if (u.unqualified() == self)
                     return not_supported_because(

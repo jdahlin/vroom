@@ -83,7 +83,7 @@ bool SemanticAnalysis::contains_placeholder(
     case type::Kind::Pointer:
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::Function:
     case type::Kind::PointerToMember:
         return contains_placeholder(r.operand, decltype_auto, named_concept);
@@ -110,7 +110,7 @@ QualifiedType SemanticAnalysis::replace_placeholder(QualifiedType t,
     case type::Kind::RvalueReference:
         return reference_to(replace_placeholder(r.operand, by),
                             r.kind == type::Kind::RvalueReference);
-    case type::Kind::array:
+    case type::Kind::Array:
         return QualifiedType::make(
             array_with_element(r, replace_placeholder(r.operand, by)), t.cv());
     case type::Kind::Function:
@@ -154,7 +154,7 @@ QualifiedType SemanticAnalysis::placeholder_part_of(QualifiedType p,
     case type::Kind::RvalueReference:
         return reference_to(placeholder_part_of(rp.operand, ra.operand),
                             ra.kind == type::Kind::RvalueReference);
-    case type::Kind::array:
+    case type::Kind::Array:
         return QualifiedType::make(
             array_with_element(ra, placeholder_part_of(rp.operand, ra.operand)),
             a.cv());
@@ -199,7 +199,7 @@ AnalysisResult SemanticAnalysis::deduced_type_supported(SyntaxRef at,
                                                         QualifiedType t)
 {
     const struct type record = type_table[t.unqualified()];
-    if (record.kind == type::Kind::array ||
+    if (record.kind == type::Kind::Array ||
         record.kind == type::Kind::Function ||
         (record.kind == type::Kind::Fundamental &&
          record.fundamental == FundamentalType::void_))
@@ -233,7 +233,7 @@ bool SemanticAnalysis::other_function_of_placeholder(EntityIndex prior,
                 return false;
         return true;
     }
-    if (first.kind == entity::Kind::none && first.held_by_template &&
+    if (first.kind == entity::Kind::None && first.held_by_template &&
         first.enclosing == scope) {
         for (const TemplateNameFunction &x : template_name_functions)
             if (x.name == prior &&
@@ -319,7 +319,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return AnalysisResult::WellFormed;
     /* [temp.expl.spec], [temp.spec.partial]: a variable template's
        specialization declares its template-id, not the name again */
-    if (m.template_id && kind == entity::Kind::variable)
+    if (m.template_id && kind == entity::Kind::Variable)
         return AnalysisResult::WellFormed;
     EntityIndex scope = current_scope;
     if (m.qualifier)
@@ -389,7 +389,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");
-    if (kind == entity::Kind::variable && !initialized)
+    if (kind == entity::Kind::Variable && !initialized)
         return ill_formed_at_token(m.id,
                                    "the decl-specifier-seq shall be followed "
                                    "by one or more declarators, each of which "
@@ -419,7 +419,7 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
     if (!m.qualifier && !m.qualified_namespace) {
         EntityIndex prior =
             entity_table.find(current_scope, tokens.identifier(m.id));
-        if (!prior || entity_table[prior].kind != entity::Kind::variable)
+        if (!prior || entity_table[prior].kind != entity::Kind::Variable)
             return AnalysisResult::WellFormed;
     }
     SyntaxElement clause;
@@ -465,7 +465,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     EntityIndex named_concept = 0;
     contains_placeholder(declared, decltype_auto, named_concept);
     const struct type argument = type_table[e.type.unqualified()];
-    if (argument.kind == type::Kind::none ||
+    if (argument.kind == type::Kind::None ||
         argument.kind == type::Kind::Placeholder ||
         argument.kind == type::Kind::Dependent)
         return not_supported_because(at, "dcl.type.auto.deduct",
@@ -606,7 +606,7 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
             if (r.kind != type::Kind::Pointer &&
                 r.kind != type::Kind::LvalueReference &&
                 r.kind != type::Kind::RvalueReference &&
-                r.kind != type::Kind::array)
+                r.kind != type::Kind::Array)
                 break;
             inner = r.operand;
         }
@@ -708,7 +708,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
         return AnalysisResult::WellFormed;
     for (TokenIndex t = current_declaration.first_token();
          t < braced.first_token(); t++)
-        if (tokens[t].kind == TokenKind::keyword &&
+        if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::decltype_)
             return ill_formed(
                 braced,
@@ -746,7 +746,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
         QualifiedType decayed =
             QualifiedType::make(m.type.unqualified(), cv_none);
         /* [temp.deduct.call]/2: an array or function argument's pointer */
-        if (of.kind == type::Kind::array)
+        if (of.kind == type::Kind::Array)
             decayed =
                 QualifiedType::make(type_table.pointer_to(of.operand), cv_none);
         else if (of.kind == type::Kind::Function)
@@ -783,7 +783,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
                           "is ill-formed",
                           "dcl.init.list");
     TemplateArgument argument;
-    argument.kind = TemplateArgument::KindT::type;
+    argument.kind = TemplateArgument::KindT::Type;
     argument.type = element;
     EntityIndex c = 0;
     VTRY(made, instantiate_class(current_declaration, list_template, &argument,
@@ -1056,7 +1056,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
     }
     const entity &x2 = entity_table[e];
     bool undeduced = false;
-    if (x2.kind == entity::Kind::variable)
+    if (x2.kind == entity::Kind::Variable)
         undeduced = e == deducing_variable;
     else if (x2.kind == entity::Kind::Function)
         undeduced = !x2.defined ||
@@ -1073,7 +1073,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
             body_failures[x2.details().unsupported_body - 1]);
     if (!undeduced) {
         const entity &after = entity_table[e];
-        if (after.kind == entity::Kind::variable)
+        if (after.kind == entity::Kind::Variable)
             return not_supported_because(
                 current_declaration, "dcl.spec.auto",
                 "a variable whose placeholder type is not deduced "
@@ -1281,7 +1281,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
     /* [dcl.fct]/11: "Functions shall not have a return type of type array
        or function" */
     type::Kind k = type_table[returned.unqualified()].kind;
-    if (k == type::Kind::array || k == type::Kind::Function)
+    if (k == type::Kind::Array || k == type::Kind::Function)
         return ill_formed(n,
                           "functions shall not have a return type of type "
                           "array or function",

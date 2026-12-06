@@ -21,7 +21,7 @@ namespace cplusplus
 bool ItaniumMangler::anonymous_union_variable(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::variable || x.name == 0)
+    if (x.kind != entity::Kind::Variable || x.name == 0)
         return false;
     const struct type &t = analysis.type_table[x.type.unqualified()];
     return t.kind == type::Kind::ClassType &&
@@ -31,10 +31,10 @@ bool ItaniumMangler::anonymous_union_variable(EntityIndex e) const
 bool ItaniumMangler::mangled_name(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind == entity::Kind::none)
+    if (x.kind == entity::Kind::None)
         return refuse("an entity the analysis no longer knows (its name "
                       "held by a declaration it did not analyse)");
-    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::Function)
+    if (x.kind != entity::Kind::Variable && x.kind != entity::Kind::Function)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)
         return typeinfo_name(x.details().typeinfo_of);
@@ -45,7 +45,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
     /* (a structured binding declaration's variable e: its bindings'
        names, unqualified_name_without_tags) */
     bool binding =
-        x.kind == entity::Kind::variable && x.details().binding_count;
+        x.kind == entity::Kind::Variable && x.details().binding_count;
     if (!x.name && x.special == entity::SpecialMember::None && !binding)
         return false;
     size_t length = 0;
@@ -60,7 +60,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
     /* [impl.clang]: a variable of the global namespace with internal
        linkage is mangled all the same (_ZL1x), so that it cannot collide
        with an extern "C" name of the translation unit; GCC writes x */
-    bool internal_variable = x.kind == entity::Kind::variable &&
+    bool internal_variable = x.kind == entity::Kind::Variable &&
                              x.linkage_of_name == entity::Linkage::Internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
@@ -73,11 +73,11 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
        namespace scopes refer to the same function": its symbol is its
        name in any namespace, and so a variable's */
     /* (a variable template's specialization is mangled, _Z2piIdE) */
-    bool specialization = x.kind == entity::Kind::variable && x.instantiation;
+    bool specialization = x.kind == entity::Kind::Variable && x.instantiation;
     if (x.c_language_linkage ||
         (global && !internal_variable && !anonymous_union && !specialization &&
          !binding &&
-         ((x.kind == entity::Kind::variable && !has_abi_tag(e)) || is_main))) {
+         ((x.kind == entity::Kind::Variable && !has_abi_tag(e)) || is_main))) {
         enc.unmangled(identifier, length);
         return true;
     }
@@ -97,7 +97,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
     if ((x.kind == entity::Kind::Function ||
-         x.kind == entity::Kind::variable) &&
+         x.kind == entity::Kind::Variable) &&
         x.instantiation)
         return encoding_of_specialization(e);
     /* [impl.clang] a function whose symbol is not mangled (C language
@@ -114,7 +114,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
     }
     if (!name(e))
         return false;
-    if (x.kind == entity::Kind::variable)
+    if (x.kind == entity::Kind::Variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;
@@ -183,7 +183,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         const entity &x = table[e];
         bool member = table[scope].kind == entity::Kind::ClassType &&
                       (x.kind == entity::Kind::Function ||
-                       x.kind == entity::Kind::variable);
+                       x.kind == entity::Kind::Variable);
         if (table[scope].kind != entity::Kind::NamespaceEntity && !member)
             return false;
         /* (a member of a local class: its function scope first, as
@@ -250,7 +250,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     if (local)
         local_class_discriminator(local_class, local);
     /* a variable template's specialization: <data name> */
-    if (table[e].kind == entity::Kind::variable)
+    if (table[e].kind == entity::Kind::Variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;

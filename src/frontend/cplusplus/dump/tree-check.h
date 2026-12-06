@@ -85,7 +85,7 @@ struct TreeChecker {
             analysis.type_table[node.type.unqualified()];
         /* (an array's list temporary too) */
         return record.kind == type::Kind::ClassType ||
-               record.kind == type::Kind::array;
+               record.kind == type::Kind::Array;
     }
 
     bool is_bool(QualifiedType t) const
@@ -214,7 +214,7 @@ struct TreeChecker {
                 node.a && node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
-                        .kind == type::Kind::array;
+                        .kind == type::Kind::Array;
             if (!array_bit_cast &&
                 node.op !=
                     static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&

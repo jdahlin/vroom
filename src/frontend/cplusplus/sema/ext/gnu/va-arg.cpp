@@ -23,7 +23,7 @@ bool SemanticAnalysis::is_va_list(QualifiedType t, Qualifiers &cv) const
     if (fundamental_of(t) == FundamentalType::builtin_va_list)
         return true;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type::Kind::array && r.kind != type::Kind::Pointer)
+    if (r.kind != type::Kind::Array && r.kind != type::Kind::Pointer)
         return false;
     if (fundamental_of(r.operand) != FundamentalType::builtin_va_list_tag)
         return false;

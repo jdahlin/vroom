@@ -30,7 +30,7 @@ bool SemanticAnalysis::constexpr_member_redeclaration(
     if (!m.qualifier || !is_class_entity(m.qualifier))
         return false;
     EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
-    return e && entity_table[e].kind == entity::Kind::variable &&
+    return e && entity_table[e].kind == entity::Kind::Variable &&
            entity_table[e].constexpr_;
 }
 
@@ -44,7 +44,7 @@ bool SemanticAnalysis::member_initialized_in_class(
     if (!m.qualifier || !is_class_entity(m.qualifier))
         return false;
     EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
-    if (!e || entity_table[e].kind != entity::Kind::variable ||
+    if (!e || entity_table[e].kind != entity::Kind::Variable ||
         entity_table[e].nonstatic_member)
         return false;
     return entity_table[e].initializer_declared &&
@@ -1069,7 +1069,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                                                       InitializedValue &value)
 {
     QualifiedType element = type;
-    while (type_table[element.unqualified()].kind == type::Kind::array)
+    while (type_table[element.unqualified()].kind == type::Kind::Array)
         element = type_table[element.unqualified()].operand;
     const type::Kind kind = type_table[type.unqualified()].kind;
     const type::Kind element_kind = type_table[element.unqualified()].kind;
@@ -1243,7 +1243,7 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
         return;
     /* one construction, or an array's list of them */
     const SemanticNode::Kind made = semantics[value.node].kind;
-    const bool array = type_table[type.unqualified()].kind == type::Kind::array;
+    const bool array = type_table[type.unqualified()].kind == type::Kind::Array;
     if (made != SemanticNode::Kind::construct &&
         !(array && made == SemanticNode::Kind::initializer_list))
         return;
@@ -1378,7 +1378,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         asked = m.alignas_suffix_value;
     if (asked) {
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         const struct type &record = type_table[element.unqualified()];
         uint64_t natural = 0;
@@ -1635,18 +1635,18 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        array." */
     if (in_condition &&
         (type_table[type.unqualified()].kind == type::Kind::Function ||
-         type_table[type.unqualified()].kind == type::Kind::array))
+         type_table[type.unqualified()].kind == type::Kind::Array))
         return ill_formed_at_token(m.id,
                                    "the declarator of a condition shall not "
                                    "specify a function or an array",
                                    "stmt.pre");
-    entity::Kind kind = entity::Kind::variable;
+    entity::Kind kind = entity::Kind::Variable;
     if (s.typedef_)
         kind = entity::Kind::TypedefName;
     else if (type_table[type.unqualified()].kind == type::Kind::Function)
         kind = entity::Kind::Function;
     bool placeholder = contains_placeholder(type);
-    if (placeholder && kind == entity::Kind::variable && initialized) {
+    if (placeholder && kind == entity::Kind::Variable && initialized) {
         VTRY(pr, redeclared_placeholder_variable(declaration, m, init, type,
                                                  placeholder));
     }
@@ -1671,7 +1671,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     bool require_constant_initialization =
         gnu_flags.has(GnuFlag::RequireConstantInitialization);
     if (require_constant_initialization &&
-        (kind != entity::Kind::variable || m.qualified_namespace ||
+        (kind != entity::Kind::Variable || m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
@@ -1681,7 +1681,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        to a declaration of a variable with static or thread storage
        duration." */
     if (s.constinit_ &&
-        (kind != entity::Kind::variable ||
+        (kind != entity::Kind::Variable ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return ill_formed(declaration,
                           "the constinit specifier shall be applied only to "
@@ -1708,12 +1708,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         (constexpr_member_redeclaration(m) || member_initialized_in_class(m));
     if (redundant && s.constexpr_)
         type = add_cv(type, cv_const);
-    if (s.constexpr_ && kind == entity::Kind::variable && !redundant) {
+    if (s.constexpr_ && kind == entity::Kind::Variable && !redundant) {
         /* [dcl.constexpr]/10: "A constexpr specifier used in an object
            declaration declares the object as const.  Such an object shall
            have literal type and shall be initialized." */
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         const struct type record = type_table[element.unqualified()];
         if (record.kind == type::Kind::ClassType &&
@@ -1722,7 +1722,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                        "a constexpr object shall have "
                                        "literal type",
                                        "dcl.constexpr");
-        if (record.kind == type::Kind::none)
+        if (record.kind == type::Kind::None)
             return not_supported_because(declaration, "basic.types",
                                          "an object whose type is unknown");
         /* an object of class type default-initialized: its default
@@ -1771,7 +1771,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                        "dcl.constexpr");
         type = add_cv(type, cv_const);
     }
-    if (initialized && kind != entity::Kind::variable)
+    if (initialized && kind != entity::Kind::Variable)
         /* an initializer for a typedef-name or a function: a rule not found
            yet */
         return not_supported_because(
@@ -1785,7 +1785,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             (referred.kind == type::Kind::LvalueReference ||
              referred.kind == type::Kind::RvalueReference) &&
             type_table[referred.operand.unqualified()].kind ==
-                type::Kind::array &&
+                type::Kind::Array &&
             !type_table[referred.operand.unqualified()].bound_known)
             return not_supported_because(
                 declaration, "dcl.init.ref",
@@ -1809,7 +1809,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         redeclared.outermost = current_declaration;
         redeclared.entity = declared_entity;
         redeclared.id = m.id;
-        redeclared.kind = entity::Kind::variable;
+        redeclared.kind = entity::Kind::Variable;
         redeclared.type = type;
         redeclared.claimable = declarations_claimable;
         if (!entity_table[m.qualifier].instantiation)
@@ -1831,7 +1831,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r == AnalysisResult::WellFormed)
             current_scope = m.qualifier;
         if (r == AnalysisResult::WellFormed && s.constexpr_ && !s.inline_ &&
-            kind == entity::Kind::variable &&
+            kind == entity::Kind::Variable &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
             weak_static_members.append(declared_entity);
     } else {
@@ -1873,13 +1873,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        evaluated to unknown, or the declaration is refused after this) is
        refused for this declaration: the evaluator names it
        (entity::holder) */
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         declared_entity && initialized)
         entity_table[declared_entity].holder = declaration;
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         declared_entity && initialized)
         entity_table[declared_entity].initializer_declared = true;
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         (s.constinit_ || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
            declaration of a variable, it shall be applied to the
@@ -1922,7 +1922,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return ill_formed(declaration,
                               "init_priority applies only to variables",
                               "ext.gnu");
-        if (x.kind != entity::Kind::variable || x.automatic ||
+        if (x.kind != entity::Kind::Variable || x.automatic ||
             !is_namespace(x.enclosing) || !element_class(x.type))
             /* (clang: "can only use 'init_priority' attribute on
                file-scope definitions of objects of class type") */
@@ -1966,7 +1966,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                          "attribute not alone on a function");
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             EntityIndex k = element_class(x.type);
-            if (x.kind != entity::Kind::variable || !x.automatic ||
+            if (x.kind != entity::Kind::Variable || !x.automatic ||
                 (k && !trivial_class(k)) ||
                 !gnu_cleanup_takes_pointer(cleanup_function))
                 return not_supported_because(
@@ -1997,7 +1997,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        storage" (at block scope, static too) */
     if (r == AnalysisResult::WellFormed && s.c11_thread_local) {
         entity &x = entity_table[declared_entity];
-        if (x.kind != entity::Kind::variable)
+        if (x.kind != entity::Kind::Variable)
             return ill_formed(declaration,
                               "_Thread_local applies only to a variable",
                               "ext.clang");
@@ -2016,7 +2016,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         x.cxx_thread_local |= s.cxx_thread_local;
     }
     if (r == AnalysisResult::WellFormed && !s.c11_thread_local &&
-        kind == entity::Kind::variable && declared_entity &&
+        kind == entity::Kind::Variable && declared_entity &&
         entity_table[declared_entity].c11_thread_local &&
         !specialization_declares_member && !variable_instantiating)
         return thread_local_mismatch(declaration);
@@ -2028,7 +2028,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return not_supported_because(declaration, "ext.gnu",
                                          "a register variable in a register");
         if (!at_block_scope() ||
-            entity_table[declared_entity].kind != entity::Kind::variable)
+            entity_table[declared_entity].kind != entity::Kind::Variable)
             return ill_formed(declaration,
                               "register applies only to variables of block "
                               "scope and function parameters",
@@ -2041,7 +2041,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity &x = entity_table[declared_entity];
         if (s.typedef_ || x.automatic || m.qualifier || m.qualified_namespace ||
             (x.kind != entity::Kind::Function &&
-             x.kind != entity::Kind::variable))
+             x.kind != entity::Kind::Variable))
             return not_supported_because(declaration, "ext.gnu",
                                          "an asm label on this declaration");
         if (x.details().asm_label &&
@@ -2053,29 +2053,29 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     /* [dcl.array]/8: the bound of an earlier declaration (declare took it)
        is the one the initializer fills */
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
-        type_table[type.unqualified()].kind == type::Kind::array &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
+        type_table[type.unqualified()].kind == type::Kind::Array &&
         !type_table[type.unqualified()].bound_known) {
         QualifiedType known = entity_table[declared_entity].type;
         const struct type &k = type_table[known.unqualified()];
-        if (k.kind == type::Kind::array && k.bound_known)
+        if (k.kind == type::Kind::Array && k.bound_known)
             type = known;
     }
     /* [dcl.link]/1: "All functions and variables whose names have external
        linkage ... have a language linkage"; /5: the linkage-specification's
        ([dcl.link]/6: a later declaration without one keeps it) */
     if (r == AnalysisResult::WellFormed && c_language && !at_block_scope() &&
-        (kind == entity::Kind::Function || kind == entity::Kind::variable) &&
+        (kind == entity::Kind::Function || kind == entity::Kind::Variable) &&
         !(kind == entity::Kind::Function &&
           s.gnu_flags.has(GnuFlag::Overloadable)) &&
         entity_table[declared_entity].linkage_of_name !=
             entity::Linkage::Internal)
         entity_table.give_c_linkage(declared_entity);
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         entity_table[declared_entity].defined)
         require_destructor_definition(type);
     /* [ext:clang_vla] a variable length array is an automatic variable's */
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         variable_length_array(type) && !entity_table[declared_entity].automatic)
         return not_supported_because(
             declaration, "dcl.array",
@@ -2083,7 +2083,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* the declaration statement's variables (statement), and a typedef
        whose variable length array bound is evaluated there */
     if (r == AnalysisResult::WellFormed && function_state.active &&
-        (kind == entity::Kind::variable ||
+        (kind == entity::Kind::Variable ||
          (kind == entity::Kind::TypedefName && has_variable_bound(type))) &&
         declared_in_scope == current_scope &&
         !is_namespace(entity_table[declared_entity].enclosing))
@@ -2091,7 +2091,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */
-    if (r == AnalysisResult::WellFormed && kind == entity::Kind::variable &&
+    if (r == AnalysisResult::WellFormed && kind == entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_ &&
         !entity_table[declared_entity].nonstatic_member) {
         EntityIndex record = element_class(element_type(type));
@@ -2113,7 +2113,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     bool default_constructed = false;
     if (r == AnalysisResult::WellFormed && !initialized &&
-        !initialized_in_class && kind == entity::Kind::variable &&
+        !initialized_in_class && kind == entity::Kind::Variable &&
         entity_table[declared_entity].defined && !s.extern_) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
@@ -2198,7 +2198,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     {
         const struct type t = type_table[type.unqualified()];
         entity_table[declared_entity].bound_unknown =
-            t.kind == type::Kind::array && !t.bound_known;
+            t.kind == type::Kind::Array && !t.bound_known;
     }
     uint32_t calls_before = constexpr_calls;
     /* [dcl.constexpr]/10: a constexpr variable of scalar type at namespace
@@ -2256,7 +2256,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (s.constexpr_ && value.node &&
         value.evaluation == constness::NotConstant) {
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         if (type_table[element.unqualified()].kind == type::Kind::ClassType)
             value.evaluation = constness::Unknown;
@@ -2329,7 +2329,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         /* (an array: the evaluator runs its initialization element by
            element, whatever the element type) */
@@ -2519,7 +2519,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     const struct type record = type_table[type.unqualified()];
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
-    if (record.kind == type::Kind::array && !record.bound_known)
+    if (record.kind == type::Kind::Array && !record.bound_known)
         return ill_formed_at_token(m.id,
                                    "in the definition of an object, the type "
                                    "of that object shall not be an "
@@ -2552,7 +2552,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            operators: the evaluator has no rules for it, so whether it is a
            constant is not known */
         QualifiedType lanes = type;
-        while (type_table[lanes.unqualified()].kind == type::Kind::array)
+        while (type_table[lanes.unqualified()].kind == type::Kind::Array)
             lanes = type_table[lanes.unqualified()].operand;
         if (is_vector_kind(type_table[lanes.unqualified()].kind))
             return not_supported_because(declaration, "expr.const",
@@ -2622,7 +2622,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (bound && semantics[bound].kind == SemanticNode::Kind::entity) {
             EntityIndex referent = semantics[bound].entity_a();
             const entity &r2 = entity_table[referent];
-            if (r2.kind == entity::Kind::variable && !r2.automatic &&
+            if (r2.kind == entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&
                 type_table[r2.type.unqualified()].kind !=
                     type::Kind::LvalueReference &&

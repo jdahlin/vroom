@@ -416,7 +416,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
        class definition refused): the friend is that class by its name,
        and the class granting friendship is not lost with it */
     if (found.unknown && !found.ambiguous && !local && !found.entity && later &&
-        entity_table[later].kind == entity::Kind::none &&
+        entity_table[later].kind == entity::Kind::None &&
         !entity_table[later].held_by_template) {
         befriend_by_name(c, space, name);
         return AnalysisResult::WellFormed;
@@ -770,7 +770,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     bool using_bound = entity_table.bound_by_using(space, name);
     EntityIndex prior = entity_table.find(space, name);
     bool templates_held = prior &&
-                          entity_table[prior].kind == entity::Kind::none &&
+                          entity_table[prior].kind == entity::Kind::None &&
                           entity_table[prior].held_by_template;
     bool conflicting = false;
     if (using_bound && templates_held) {
@@ -794,7 +794,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (using_bound && entity_table[prior].enclosing != space)
         prior = EntityIndex();
     if (prior) {
-        if (entity_table[prior].kind == entity::Kind::none &&
+        if (entity_table[prior].kind == entity::Kind::None &&
             entity_table[prior].held_by_template &&
             entity_table[prior].enclosing == space) {
             /* [temp.over]/1: the name is held by a function template of
@@ -1277,7 +1277,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
        namespace's non-template function of its type */
     EntityIndex held = found.unknown_entity;
     if (found.unknown && !found.ambiguous && held &&
-        entity_table[held].kind == entity::Kind::none &&
+        entity_table[held].kind == entity::Kind::None &&
         entity_table[held].held_by_template &&
         entity_table[held].enclosing == scope) {
         OwnedArray<EntityIndex> functions;

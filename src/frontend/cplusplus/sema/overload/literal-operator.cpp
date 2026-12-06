@@ -386,7 +386,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 if (entry == '\'')
                     continue;
                 TemplateArgument ch;
-                ch.kind = TemplateArgument::KindT::value;
+                ch.kind = TemplateArgument::KindT::Value;
                 ch.type = char_type;
                 ch.value =
                     static_cast<uint64_t>(static_cast<unsigned char>(entry));

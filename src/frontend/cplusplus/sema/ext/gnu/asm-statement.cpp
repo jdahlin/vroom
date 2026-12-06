@@ -128,7 +128,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                 n, "ext.gnu", "a bit-field as an asm output operand");
     } else {
         type::Kind k = type_table[m.type.unqualified()].kind;
-        if (k == type::Kind::array || k == type::Kind::Function)
+        if (k == type::Kind::Array || k == type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
     built = expression_node(SemanticNode::Kind::gnu_asm_operand, m, constraint,

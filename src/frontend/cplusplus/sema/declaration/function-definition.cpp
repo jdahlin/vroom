@@ -145,7 +145,7 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
                 i + 1 < body &&
                 tokens[i + 1].kind == TokenKind::OperatorOrPunctuator &&
                 tokens[i + 1].op_or_punc == PreprocessingOpOrPunc::LEFT_BRACKET;
-        else if (k.kind == TokenKind::keyword)
+        else if (k.kind == TokenKind::Keyword)
             attributes = syntax_parser.extension_keyword_of(k) ==
                          ExtensionKeyword::Attribute;
     }
@@ -279,7 +279,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        reported as ill-formed uses (a mem-initializer-id, a private member)
        for what is only the class not analysed */
     if (entity_table[f].nonstatic_member &&
-        entity_table[entity_table[f].enclosing].kind == entity::Kind::none)
+        entity_table[entity_table[f].enclosing].kind == entity::Kind::None)
         return not_supported_because(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
@@ -760,7 +760,7 @@ EntityIndex SemanticAnalysis::make_automatic_variable(EntityIndex scope,
                                                       uint32_t name,
                                                       QualifiedType type)
 {
-    EntityIndex v = entity_table.make(entity::Kind::variable, name, scope);
+    EntityIndex v = entity_table.make(entity::Kind::Variable, name, scope);
     entity_table[v].type = type;
     entity_table[v].defined = true;
     entity_table[v].automatic = true;

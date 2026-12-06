@@ -47,7 +47,7 @@ bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
         if (!s)
             break;
     }
-    if (!target || analysis.entity_table[target].kind != entity::Kind::variable)
+    if (!target || analysis.entity_table[target].kind != entity::Kind::Variable)
         return false;
     EntityIndex of = analysis.entity_table[target].enclosing;
     if (of && analysis.entity_table[of].kind == entity::Kind::ClassType &&

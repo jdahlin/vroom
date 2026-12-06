@@ -181,7 +181,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         }
         if (e) {
             const entity &prior = entity_table[e];
-            if (prior.kind == entity::Kind::none)
+            if (prior.kind == entity::Kind::None)
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "a namespace name held by an unanalysed declaration");
@@ -388,7 +388,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     uint32_t alias_name = tokens.identifier(alias);
     EntityIndex prior = entity_table.find(scope, alias_name);
     if (prior) {
-        if (entity_table[prior].kind == entity::Kind::none)
+        if (entity_table[prior].kind == entity::Kind::None)
             return not_supported_because(
                 n, "basic.scope.declarative",
                 "an alias name held by an unanalysed declaration");

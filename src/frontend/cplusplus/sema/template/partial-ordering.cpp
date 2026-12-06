@@ -115,7 +115,7 @@ bool SemanticAnalysis::may_name_template(QualifiedType t, EntityIndex tt) const
     for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
         const TemplateArgument &a =
             specialization_template_argument(r.entity, i);
-        if (a.kind != TemplateArgument::KindT::type ||
+        if (a.kind != TemplateArgument::KindT::Type ||
             may_name_template(a.type, tt))
             return true;
     }
@@ -146,10 +146,10 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                (a non-deduced context, [temp.deduct.type]/5.3) */
             auto comparable = [&](const TemplateArgument &y) {
                 /* (a template: deduced or compared by its name) */
-                if (y.kind == TemplateArgument::KindT::type ||
-                    y.kind == TemplateArgument::KindT::template_name)
+                if (y.kind == TemplateArgument::KindT::Type ||
+                    y.kind == TemplateArgument::KindT::TemplateName)
                     return true;
-                if (y.kind != TemplateArgument::KindT::value)
+                if (y.kind != TemplateArgument::KindT::Value)
                     return false;
                 if (!y.template_entity)
                     return true;
@@ -220,7 +220,7 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
         return orderable(r.operand, packs, pack_argument, value_kinds);
-    case type::Kind::array:
+    case type::Kind::Array:
         return (r.bound_known || r.entity) &&
                orderable(r.operand, packs, pack_argument, value_kinds);
     case type::Kind::Function: {
@@ -1258,19 +1258,19 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                        OperandType::kRegOut, operands...> beside <index,
                        operand, operands...>); an expression of
                        parameters is not ordered */
-                    if (e.kind == TemplateArgument::KindT::value) {
+                    if (e.kind == TemplateArgument::KindT::Value) {
                         if (e.template_entity &&
                             entity_table[e.template_entity].kind ==
                                 entity::Kind::DependentValue)
                             unknown = true;
                         continue;
                     }
-                    if (e.kind != TemplateArgument::KindT::template_name &&
-                        (e.kind != TemplateArgument::KindT::type ||
+                    if (e.kind != TemplateArgument::KindT::TemplateName &&
+                        (e.kind != TemplateArgument::KindT::Type ||
                          !orderable(e.type, false)))
                         unknown = true;
                 }
-            } else if (a.kind == TemplateArgument::KindT::type &&
+            } else if (a.kind == TemplateArgument::KindT::Type &&
                        !orderable(a.type, false) &&
                        !dependent_member_type(a.type)) {
                 unknown = true;
@@ -1301,7 +1301,7 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                 return false;
             continue;
         }
-        if (x.kind == TemplateArgument::KindT::type) {
+        if (x.kind == TemplateArgument::KindT::Type) {
             if (dependent_member_type(x.type)) {
                 /* (two of them, whose conditions differ, are not told
                    apart by this: not ordered) */

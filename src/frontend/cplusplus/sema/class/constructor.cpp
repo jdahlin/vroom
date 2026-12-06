@@ -358,7 +358,7 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
         const entity &c = entity_table[t.entity];
         if (c.union_ || n.count != c.member_count)
             return false;
-    } else if (t.kind != type::Kind::array || n.count != t.bound) {
+    } else if (t.kind != type::Kind::Array || n.count != t.bound) {
         return false;
     }
     CheckedSpan<const uint32_t> items = semantics.items(n.first);
@@ -374,16 +374,16 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
         if (item.kind == SemanticNode::Kind::construct && !item.a)
             continue;
         const struct type &of = type_table[item.type.unqualified()];
-        if (of.kind != type::Kind::ClassType && of.kind != type::Kind::array)
+        if (of.kind != type::Kind::ClassType && of.kind != type::Kind::Array)
             continue;
         if (of.kind == type::Kind::ClassType && trivial_class(of.entity))
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
-        if (of.kind == type::Kind::array &&
+        if (of.kind == type::Kind::Array &&
             item.kind == SemanticNode::Kind::zero) {
             const struct type *e = &of;
-            while (e->kind == type::Kind::array)
+            while (e->kind == type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
             if (e->kind != type::Kind::ClassType || trivial_class(e->entity))
                 continue;
@@ -410,13 +410,13 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
                                                uint32_t &statement)
 {
     const struct type &record = type_table[entity_table[m].type.unqualified()];
-    if (record.kind != type::Kind::array || !record.bound_known ||
+    if (record.kind != type::Kind::Array || !record.bound_known ||
         !record.bound)
         return AnalysisResult::WellFormed;
     /* an array of arrays' elements as one sequence ([dcl.array]/6) */
     QualifiedType et = record.operand;
     uint64_t bound = record.bound;
-    while (type_table[et.unqualified()].kind == type::Kind::array) {
+    while (type_table[et.unqualified()].kind == type::Kind::Array) {
         const struct type &inner = type_table[et.unqualified()];
         if (!inner.bound_known || !inner.bound)
             return AnalysisResult::WellFormed;
@@ -474,7 +474,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                 variant_designated = true;
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex m = class_members[first + i];
-        if (entity_table[m].kind != entity::Kind::variable ||
+        if (entity_table[m].kind != entity::Kind::Variable ||
             !entity_table[m].nonstatic_member)
             continue;
         const struct type record =
@@ -1591,7 +1591,7 @@ bool SemanticAnalysis::copy_argument_candidate(
         return false;
     const struct type &t = type_table[arguments[0].type.unqualified()];
     if (t.kind == type::Kind::Fundamental || t.kind == type::Kind::Pointer ||
-        t.kind == type::Kind::Enumeration || t.kind == type::Kind::array ||
+        t.kind == type::Kind::Enumeration || t.kind == type::Kind::Array ||
         t.kind == type::Kind::Function || t.kind == type::Kind::PointerToMember)
         return false;
     /* anything else not analysed is taken as a candidate */
@@ -1718,7 +1718,7 @@ AnalysisResult SemanticAnalysis::construct(
        deleted copy takes no part for a class that is no aggregate */
     bool listed =
         arguments.size() == 1 &&
-        type_table[arguments[0].type.unqualified()].kind == type::Kind::none &&
+        type_table[arguments[0].type.unqualified()].kind == type::Kind::None &&
         !is_aggregate(c);
     /* [over.ics.rank]/3.2.3: an rvalue binds a constructor template's
        forwarding reference better than the deleted X(const X&), which then
@@ -2367,9 +2367,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                             "class.base.init");
                 }
             }
-            if (!e || entity_table[e].kind != entity::Kind::variable ||
+            if (!e || entity_table[e].kind != entity::Kind::Variable ||
                 !entity_table[e].nonstatic_member) {
-                if (e && entity_table[e].kind == entity::Kind::none)
+                if (e && entity_table[e].kind == entity::Kind::None)
                     return not_supported_because(
                         item, "over",
                         "a mem-initializer naming a member whose declaration "
@@ -2427,10 +2427,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                by a braced-init-list, using the ordinary array rules. */
             /* [dcl.init]/17: or by () where value-initialization of the
                elements is zero-initialization (they are no classes) */
-            if (record.kind == type::Kind::array && !written.braced_list()) {
+            if (record.kind == type::Kind::Array && !written.braced_list()) {
                 QualifiedType element = type;
                 while (type_table[element.unqualified()].kind ==
-                       type::Kind::array)
+                       type::Kind::Array)
                     element = type_table[element.unqualified()].operand;
                 if (!written || written.list ||
                     type_table[element.unqualified()].kind ==
@@ -3088,7 +3088,7 @@ bool SemanticAnalysis::flattened_array(QualifiedType type, uint64_t &count,
 {
     count = 1;
     element = type;
-    while (type_table[element.unqualified()].kind == type::Kind::array) {
+    while (type_table[element.unqualified()].kind == type::Kind::Array) {
         const struct type &r = type_table[element.unqualified()];
         if (!r.bound_known || !r.bound)
             return false;
@@ -3128,7 +3128,7 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
         if (m.base_subobject)
             continue;
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == type::Kind::ClassType)
             out.append(type_table[t.unqualified()].entity);
@@ -3257,10 +3257,10 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         const entity &m = entity_table[member_index];
         QualifiedType t = m.type;
         const struct type &ar = type_table[t.unqualified()];
-        if (ar.kind != type::Kind::array)
+        if (ar.kind != type::Kind::Array)
             continue;
         bool all_dims_known = true;
-        while (type_table[t.unqualified()].kind == type::Kind::array) {
+        while (type_table[t.unqualified()].kind == type::Kind::Array) {
             const struct type &dim = type_table[t.unqualified()];
             if (!dim.bound_known || dim.bound == 0)
                 all_dims_known = false;
@@ -3467,7 +3467,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             if (mj.base_subobject || element_class(mj.type) != k)
                 continue;
             QualifiedType t = mj.type;
-            while (type_table[t.unqualified()].kind == type::Kind::array)
+            while (type_table[t.unqualified()].kind == type::Kind::Array)
                 t = type_table[t.unqualified()].operand;
             if (t.cv().has(cv_const))
                 const_member = true;
@@ -3689,7 +3689,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        reference type makes the defaulted copy constructor deleted */
     for (EntityIndex member_index : members_of(c)) {
         const entity &m = entity_table[member_index];
-        if (m.kind == entity::Kind::variable && m.nonstatic_member &&
+        if (m.kind == entity::Kind::Variable && m.nonstatic_member &&
             type_table[m.type.unqualified()].kind ==
                 type::Kind::RvalueReference)
             copy_deleted = true;
@@ -4620,13 +4620,13 @@ uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
         /* an array of arrays' elements as one sequence ([dcl.array]/6) */
         QualifiedType et = r.operand;
         uint64_t bound = r.bound;
-        while (r.kind == type::Kind::array &&
-               type_table[et.unqualified()].kind == type::Kind::array) {
+        while (r.kind == type::Kind::Array &&
+               type_table[et.unqualified()].kind == type::Kind::Array) {
             const struct type &inner = type_table[et.unqualified()];
             bound *= inner.bound;
             et = inner.operand;
         }
-        if (r.kind == type::Kind::array && r.bound_known && bound > 0 &&
+        if (r.kind == type::Kind::Array && r.bound_known && bound > 0 &&
             type_table[et.unqualified()].kind == type::Kind::ClassType &&
             entity_table[type_table[et.unqualified()].entity]
                 .details()

@@ -136,13 +136,13 @@ const char *template_name_names(const entity &e)
         return "names a class that is not a template";
     case entity::Kind::Function:
         return "names a function";
-    case entity::Kind::variable:
+    case entity::Kind::Variable:
         return "names a variable";
     case entity::Kind::TypedefName:
         return "names a typedef-name";
     case entity::Kind::Enumeration:
         return "names an enumeration";
-    case entity::Kind::enumerator:
+    case entity::Kind::Enumerator:
         return "names an enumerator";
     case entity::Kind::NamespaceEntity:
         return "names a namespace";
@@ -289,7 +289,7 @@ bool SemanticAnalysis::argument_bound_type(QualifiedType t) const
         x = &type_table[x->operand.unqualified()];
     switch (x->kind) {
     case type::Kind::Pointer:
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::Function:
     case type::Kind::PointerToMember:
         return false;
@@ -709,14 +709,14 @@ void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
         const entity &x = entity_table[p];
         TemplateArgument a;
         if (x.kind == entity::Kind::TemplateEntity) {
-            a.kind = TemplateArgument::KindT::template_name;
+            a.kind = TemplateArgument::KindT::TemplateName;
             a.template_entity = p;
             a.value = i;
         } else if (x.kind == entity::Kind::TypedefName) {
             a.type = x.type;
         } else {
             /* a non-type parameter: its position */
-            a.kind = TemplateArgument::KindT::value;
+            a.kind = TemplateArgument::KindT::Value;
             a.type = x.type;
             a.template_entity = p;
             a.value = i;

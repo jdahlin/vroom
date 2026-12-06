@@ -142,7 +142,7 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
            elements is trivially copyable (std::bit_cast of a char array:
            V8's heap snapshot generator) */
         while (side == 1 &&
-               type_table[t.unqualified()].kind == type::Kind::array &&
+               type_table[t.unqualified()].kind == type::Kind::Array &&
                type_table[t.unqualified()].bound_known)
             t = type_table[t.unqualified()].operand;
         const struct type &x = type_table[t.unqualified()];
@@ -180,7 +180,7 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
                           "bit.cast");
     /* (an array operand is its object, not a pointer to its first
        element: [bit.cast]/2 its object representation) */
-    if (type_table[m.type.unqualified()].kind != type::Kind::array)
+    if (type_table[m.type.unqualified()].kind != type::Kind::Array)
         VTRY_SET(r, operand_value(n, m));
     uint64_t value = 0;
     if (pointer)

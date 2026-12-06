@@ -76,7 +76,7 @@ SemanticAnalysis::parameter_refusal_reason(QualifiedType t,
         return "parameter type pointer to member";
     case type::Kind::RvalueReference:
         return "parameter type rvalue reference";
-    case type::Kind::array:
+    case type::Kind::Array:
         return "parameter type array";
     case type::Kind::Function:
         return "parameter type function";
@@ -138,8 +138,8 @@ entity::Kind SemanticAnalysis::value_argument_entity_kind(QualifiedType t) const
     if (address_parameter_type(t) || r.kind == type::Kind::PointerToMember ||
         (r.kind == type::Kind::Fundamental &&
          r.fundamental == FundamentalType::std_nullptr_t))
-        return entity::Kind::none;
-    return entity::Kind::enumerator;
+        return entity::Kind::None;
+    return entity::Kind::Enumerator;
 }
 
 /* the parameter's name in scope as its argument: [temp.arg.type]'s type,
@@ -158,7 +158,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
         for (uint32_t k = 0; k < a.count; k++) {
             const TemplateArgument x = pack_arguments[a.value + k];
             EntityIndex e = 0;
-            if (x.kind == TemplateArgument::KindT::value && x.template_entity &&
+            if (x.kind == TemplateArgument::KindT::Value && x.template_entity &&
                 x.count != UINT32_MAX) {
                 /* a value-dependent element: the parameter it names, as
                    for an argument that is no pack (InState<kFrom> through
@@ -167,22 +167,22 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
                 elements.append(x.template_entity);
                 continue;
             }
-            if (x.kind == TemplateArgument::KindT::value &&
+            if (x.kind == TemplateArgument::KindT::Value &&
                 type_table[x.type.unqualified()].kind ==
                     type::Kind::ClassType) {
                 elements.append(entity_index_in(x.value));
                 continue;
-            } else if (x.kind == TemplateArgument::KindT::value) {
+            } else if (x.kind == TemplateArgument::KindT::Value) {
                 e = entity_table.make(value_argument_entity_kind(x.type), name,
                                       scope);
                 entity_table[e].value = x.value;
-            } else if (x.kind == TemplateArgument::KindT::type) {
+            } else if (x.kind == TemplateArgument::KindT::Type) {
                 e = entity_table.make(entity::Kind::TypedefName, name, scope);
-            } else if (x.kind == TemplateArgument::KindT::template_name &&
+            } else if (x.kind == TemplateArgument::KindT::TemplateName &&
                        x.template_entity) {
                 elements.append(x.template_entity);
                 continue;
-            } else if (x.kind == TemplateArgument::KindT::template_name) {
+            } else if (x.kind == TemplateArgument::KindT::TemplateName) {
                 /* [temp.arg.template]/1: the class or alias template's
                    name, as a parameter's that is no pack */
                 if (EntityIndex named = template_name_of_argument(x))
@@ -218,7 +218,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
         entity_table.bind(scope, name, a.template_entity);
         return;
     }
-    if (a.kind == TemplateArgument::KindT::template_name) {
+    if (a.kind == TemplateArgument::KindT::TemplateName) {
         /* [temp.arg.template]: the class or alias template's name */
         if (EntityIndex named = template_name_of_argument(a)) {
             entity_table.bind(scope, name, named);
@@ -230,13 +230,13 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
     }
     EntityIndex e = 0;
     const struct type &at = type_table[a.type.unqualified()];
-    if (a.kind == TemplateArgument::KindT::value &&
+    if (a.kind == TemplateArgument::KindT::Value &&
         at.kind == type::Kind::ClassType) {
         /* [temp.param]/8: the name denotes the template parameter object */
         entity_table.bind(scope, name, entity_index_in(a.value));
         return;
     }
-    if (a.kind == TemplateArgument::KindT::value) {
+    if (a.kind == TemplateArgument::KindT::Value) {
         e = entity_table.make(value_argument_entity_kind(a.type), name, scope);
         entity_table[e].value = a.value;
     } else {
@@ -296,7 +296,7 @@ EntityIndex SemanticAnalysis::argument_scope(
         uint64_t instead = 0;
         if (!forwarded.empty())
             instead = forwarded[i].index();
-        if (a.kind == TemplateArgument::KindT::template_name)
+        if (a.kind == TemplateArgument::KindT::TemplateName)
             shared = false;
         argument_scope_keys.append(static_cast<uint64_t>(a.kind) |
                                    static_cast<uint64_t>(a.count) << 8);
@@ -963,7 +963,7 @@ EntityIndex SemanticAnalysis::static_member_value_entity(EntityIndex c,
     size_t unsupported_before = unsupported.size();
     LookupResult x = lookup_qualified(c, name, LookupFilter::Any);
     unsupported.resize(unsupported_before);
-    if (!x.entity || entity_table[x.entity].kind != entity::Kind::variable ||
+    if (!x.entity || entity_table[x.entity].kind != entity::Kind::Variable ||
         entity_table[x.entity].nonstatic_member)
         return e;
     EntityIndex member = 0;
@@ -1031,13 +1031,13 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
         return 0;
     const entity &named = entity_table[e];
     /* (or an alias template's parameter bound to such an argument) */
-    if ((named.kind == entity::Kind::none && named.template_record &&
+    if ((named.kind == entity::Kind::None && named.template_record &&
          !named.held_by_template) ||
         is_template_template_parameter(e) ||
         named.kind == entity::Kind::DependentValue ||
         bound_pack_is_dependent(e))
         return e;
-    if (named.kind != entity::Kind::none &&
+    if (named.kind != entity::Kind::None &&
         depends_on_template_parameter(named.type))
         return e;
     return 0;
@@ -1183,7 +1183,7 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
     /* [temp.param]/8: "A non-type template-parameter of type 'array of T'
        or 'function type T' is adjusted to be of type 'pointer to T'." */
     const struct type &adjusted = type_table[type.unqualified()];
-    if (adjusted.kind == type::Kind::array)
+    if (adjusted.kind == type::Kind::Array)
         type = QualifiedType::make(type_table.pointer_to(adjusted.operand),
                                    cv_none);
     else if (adjusted.kind == type::Kind::Function)
@@ -1270,7 +1270,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         to, entity_table[p].enclosing, ft.first_parameter);
     if (typed_by != UINT32_MAX) {
         if (!before || typed_by >= position ||
-            before[typed_by].kind != TemplateArgument::KindT::type)
+            before[typed_by].kind != TemplateArgument::KindT::Type)
             return not_supported_because(
                 at, "temp.arg.nontype",
                 "a parameter typed by a type parameter with no argument yet");
@@ -1317,13 +1317,13 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 if (!named)
                     named = x.unknown_entity;
                 names_parameter =
-                    named && entity_table[named].kind == entity::Kind::none &&
+                    named && entity_table[named].kind == entity::Kind::None &&
                     entity_table[named].template_record;
-                if (named && entity_table[named].kind == entity::Kind::none &&
+                if (named && entity_table[named].kind == entity::Kind::None &&
                     entity_table[named].template_record &&
                     !entity_table[named].held_by_template &&
                     entity_table[named].type == to) {
-                    out.kind = TemplateArgument::KindT::value;
+                    out.kind = TemplateArgument::KindT::Value;
                     out.type = to;
                     out.template_entity = named;
                     out.value = entity_table[named].value;
@@ -1340,7 +1340,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                   "specialized non-type argument depends on a "
                                   "parameter of the specialization",
                                   "temp.class.spec");
-            out.kind = TemplateArgument::KindT::value;
+            out.kind = TemplateArgument::KindT::Value;
             out.type = to;
             out.template_entity = dependent_value_entity(written);
             out.value = UINT32_MAX;
@@ -1380,7 +1380,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         EntityIndex named = x.entity;
         if (!named)
             named = x.unknown_entity;
-        if (named && entity_table[named].kind == entity::Kind::none &&
+        if (named && entity_table[named].kind == entity::Kind::None &&
             entity_table[named].template_record &&
             !entity_table[named].held_by_template) {
             if (placeholder_to)
@@ -1441,7 +1441,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     at, "temp.arg.nontype",
                     "a non-type parameter used as an argument of another type");
             if (!converted) {
-                out.kind = TemplateArgument::KindT::value;
+                out.kind = TemplateArgument::KindT::Value;
                 out.type = to;
                 /* (what the deduction compares with the argument's type) */
                 /* (an unscoped enumeration's: the integral parameter's
@@ -1459,7 +1459,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            argument (enable_if_t<is_integral<T>::value, int>): that
            argument */
         if (named && entity_table[named].kind == entity::Kind::DependentValue) {
-            out.kind = TemplateArgument::KindT::value;
+            out.kind = TemplateArgument::KindT::Value;
             out.type = to;
             out.template_entity = named;
             out.value = UINT32_MAX;
@@ -1467,7 +1467,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         }
         /* in an instantiation, a pointer, reference or std::nullptr_t
            parameter's name (bind_template_argument): its argument */
-        if (named && entity_table[named].kind == entity::Kind::none &&
+        if (named && entity_table[named].kind == entity::Kind::None &&
             !entity_table[named].instantiation &&
             !entity_table[named].template_record &&
             entity_table[named].defined &&
@@ -1475,7 +1475,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
             if (placeholder_to)
                 to = QualifiedType::make(entity_table[named].type.unqualified(),
                                          cv_none);
-            out.kind = TemplateArgument::KindT::value;
+            out.kind = TemplateArgument::KindT::Value;
             out.type = to;
             out.value = entity_table[named].value;
             return AnalysisResult::WellFormed;
@@ -1503,7 +1503,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
             if (tokens[t].kind != TokenKind::Identifier ||
                 !dependent_entity_named(t, first))
                 continue;
-            out.kind = TemplateArgument::KindT::value;
+            out.kind = TemplateArgument::KindT::Value;
             out.type = to;
             out.template_entity = dependent_value_entity(written);
             out.value = UINT32_MAX;
@@ -1534,7 +1534,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                (decltype(n) of const int n is int here) */
             deduced = QualifiedType::make(deduced.unqualified(), cv_none);
         } else if (mr.kind == type::Kind::Function ||
-                   mr.kind == type::Kind::array)
+                   mr.kind == type::Kind::Array)
             deduced = decayed(deduced);
         else
             deduced = QualifiedType::make(deduced.unqualified(), cv_none);
@@ -1610,7 +1610,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if ((is_integral(to) ||
          type_table[to.unqualified()].kind == type::Kind::Enumeration) &&
         alias_argument_kept(written)) {
-        out.kind = TemplateArgument::KindT::value;
+        out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         out.template_entity = dependent_value_entity(written);
         out.value = UINT32_MAX;
@@ -1636,7 +1636,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 at, "temp.dep.constexpr",
                 "a dependent argument for a non-integral, non-enumeration "
                 "parameter");
-        out.kind = TemplateArgument::KindT::value;
+        out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         out.template_entity = dependent_value_entity(written);
         out.value = UINT32_MAX;
@@ -1680,7 +1680,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     "a std::nullptr_t argument that is not a constant "
                     "expression");
         }
-        out.kind = TemplateArgument::KindT::value;
+        out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         return AnalysisResult::WellFormed;
     }
@@ -1729,7 +1729,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
             return not_supported_because(
                 at, "temp.arg.nontype",
                 "an enumeration argument that is not a constant expression");
-        out.kind = TemplateArgument::KindT::value;
+        out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         out.value = m.value;
         return AnalysisResult::WellFormed;
@@ -1816,7 +1816,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (!constant)
         return not_supported_because(at, "temp.arg.nontype",
                                      "argument is not constant");
-    out.kind = TemplateArgument::KindT::value;
+    out.kind = TemplateArgument::KindT::Value;
     out.type = to;
     out.value = m.value;
     return AnalysisResult::WellFormed;
@@ -1840,7 +1840,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
 {
     const struct type r = type_table[to.unqualified()];
     bool reference = r.kind == type::Kind::LvalueReference;
-    out.kind = TemplateArgument::KindT::value;
+    out.kind = TemplateArgument::KindT::Value;
     out.type = to;
     if (!reference && written.is_token() &&
         written.keyword() == StandardKeyword::nullptr_)
@@ -1942,7 +1942,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        declared in a block (V8's static constexpr char replacement[] in a
        function, the argument of CopyEscapedRaw<replacement>) */
     bool local_static =
-        x.kind == entity::Kind::variable && !x.automatic &&
+        x.kind == entity::Kind::Variable && !x.automatic &&
         !x.cxx_thread_local && x.enclosing && !is_namespace(x.enclosing) &&
         entity_table[x.enclosing].kind != entity::Kind::ClassType;
     /* [impl.clang] (of a function that is no specialization and not
@@ -1963,7 +1963,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        with the translation unit's other needed members */
     if (static_member && x.kind == entity::Kind::Function && !unevaluated)
         mark_needed(e);
-    if ((x.kind != entity::Kind::variable &&
+    if ((x.kind != entity::Kind::Variable &&
          x.kind != entity::Kind::Function) ||
         (x.instantiation && x.kind != entity::Kind::Function) ||
         (x.details().next_overload && !selected) ||
@@ -2002,7 +2002,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         same = xr.kind != type::Kind::LvalueReference &&
                xr.kind != type::Kind::RvalueReference &&
                fits(r.operand, x.type);
-    else if (xr.kind == type::Kind::array)
+    else if (xr.kind == type::Kind::Array)
         same = fits(r.operand, xr.operand);
     else if (xr.kind == type::Kind::Function)
         same = fits(r.operand, x.type);
@@ -2017,7 +2017,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         if (reference || address_of)
             no_conversion = xr.kind != type::Kind::LvalueReference &&
                             xr.kind != type::Kind::RvalueReference;
-        else if (xr.kind == type::Kind::array ||
+        else if (xr.kind == type::Kind::Array ||
                  xr.kind == type::Kind::Function)
             no_conversion = true;
         else if (xr.kind == type::Kind::Enumeration)
@@ -2055,7 +2055,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                                                          SyntaxElement written,
                                                          TemplateArgument &out)
 {
-    out.kind = TemplateArgument::KindT::value;
+    out.kind = TemplateArgument::KindT::Value;
     out.type = to;
     if (written.is_token() && written.keyword() == StandardKeyword::nullptr_)
         return AnalysisResult::WellFormed;
@@ -2068,7 +2068,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                            written.size() == 2 &&
                            written[0].is(PreprocessingOpOrPunc::AMPERSAND);
     if (!written_address && m.entity &&
-        entity_table[m.entity].kind == entity::Kind::variable &&
+        entity_table[m.entity].kind == entity::Kind::Variable &&
         entity_table[m.entity].constexpr_ &&
         entity_table[m.entity].definition) {
         value_node = entity_table[m.entity].definition;
@@ -2099,7 +2099,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         semantics[value_node].kind == SemanticNode::Kind::member_pointer)
         e = semantics[value_node].entity_a();
     if (!e ||
-        (entity_table[e].kind != entity::Kind::variable &&
+        (entity_table[e].kind != entity::Kind::Variable &&
          entity_table[e].kind != entity::Kind::Function) ||
         (entity_table[e].instantiation &&
          entity_table[e].kind != entity::Kind::Function) ||
@@ -2143,7 +2143,7 @@ bool SemanticAnalysis::template_parameters_match(const FunctionTemplate &wanted,
                                                      j]];
         if (x.kind != y.kind)
             return false;
-        if (x.kind == entity::Kind::none) {
+        if (x.kind == entity::Kind::None) {
             /* [temp.arg.template]/3: R's parameter is at least as
                specialized as A's: a plain auto (template<auto n>) accepts
                any type of R's */
@@ -2266,7 +2266,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         }
     }
     /* (a fundamental type's keyword: void) */
-    if (name.is_token() && tokens[name.token()].kind == TokenKind::keyword)
+    if (name.is_token() && tokens[name.token()].kind == TokenKind::Keyword)
         return not_a_template_name(at);
     if (name.is(SyntaxKind::simple_template_id))
         return not_a_template_name(at);
@@ -2340,7 +2340,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                               "it",
                               "temp.arg.template");
     }
-    out.kind = TemplateArgument::KindT::template_name;
+    out.kind = TemplateArgument::KindT::TemplateName;
     if (given.is_parameter) {
         out.template_entity = given.entity;
         out.value = entity_table[given.entity].value;

@@ -525,7 +525,7 @@ class CLowering
         enum class Kind : uint8_t {
             Object,
             Loop,
-            switch_,
+            Switch,
             Subobjects,
             /* a base or member the constructor has constructed: its
                guard, cleared when the constructor is left normally

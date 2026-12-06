@@ -41,7 +41,7 @@ uint64_t SemanticAnalysis::pointer_size() const
    LP64), 0 if t is not a complete object type analysis knows the size of */
 bool SemanticAnalysis::no_bytes_type(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == type::Kind::array &&
+    while (type_table[t.unqualified()].kind == type::Kind::Array &&
            type_table[t.unqualified()].bound_known)
         t = type_table[t.unqualified()].operand;
     const struct type &record = type_table[t.unqualified()];
@@ -112,7 +112,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return ext_vector_layout(record, false);
     case type::Kind::Vector:
         return vector_layout(record, false);
-    case type::Kind::array:
+    case type::Kind::Array:
         if (!record.bound_known || record.variable_bound)
             return 0;
         return record.bound * size_of_type(record.operand);
@@ -138,7 +138,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
 bool SemanticAnalysis::variable_length_array(QualifiedType t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::array && r.variable_bound;
+    return r.kind == type::Kind::Array && r.variable_bound;
 }
 
 bool SemanticAnalysis::has_variable_bound(QualifiedType t) const
@@ -146,7 +146,7 @@ bool SemanticAnalysis::has_variable_bound(QualifiedType t) const
     for (;;) {
         const struct type &r = type_table[t.unqualified()];
         switch (r.kind) {
-        case type::Kind::array:
+        case type::Kind::Array:
             if (r.variable_bound)
                 return true;
             t = r.operand;
@@ -215,7 +215,7 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return vector_layout(record, true);
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
-    case type::Kind::array:
+    case type::Kind::Array:
         return alignment_of_type(record.operand);
     case type::Kind::ClassType:
         return entity_table[record.entity].details().alignment;
@@ -288,7 +288,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::member)
             field = semantics[e.node].entity_b();
-        if (field && entity_table[field].kind == entity::Kind::variable &&
+        if (field && entity_table[field].kind == entity::Kind::Variable &&
             entity_table[field].nonstatic_member) {
             const entity &f = entity_table[field];
             bool packed = f.gnu_flags.has(GnuFlag::Packed);
@@ -303,7 +303,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::entity) {
             EntityIndex v = semantics[e.node].entity_a();
-            if (v && entity_table[v].kind == entity::Kind::variable &&
+            if (v && entity_table[v].kind == entity::Kind::Variable &&
                 !entity_table[v].nonstatic_member &&
                 entity_table[v].details().alignment)
                 typedef_alignment = entity_table[v].details().alignment;
@@ -392,10 +392,10 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
             bool no_pack =
                 x.kind == entity::Kind::ClassType ||
                 x.kind == entity::Kind::Enumeration ||
-                x.kind == entity::Kind::enumerator ||
+                x.kind == entity::Kind::Enumerator ||
                 x.kind == entity::Kind::Function ||
                 x.kind == entity::Kind::NamespaceEntity ||
-                (x.kind == entity::Kind::variable && is_namespace(x.enclosing));
+                (x.kind == entity::Kind::Variable && is_namespace(x.enclosing));
             if (no_pack)
                 return ill_formed(n,
                                   "the identifier in a sizeof... expression "
@@ -445,7 +445,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         t = type_table[t.unqualified()].operand;
     /* an array: its element's, an unknown bound only for alignof ("or an
        array thereof") */
-    while (type_table[t.unqualified()].kind == type::Kind::array) {
+    while (type_table[t.unqualified()].kind == type::Kind::Array) {
         if (!type_table[t.unqualified()].bound_known && !alignment)
             return ill_formed(n, incomplete, subclause);
         t = type_table[t.unqualified()].operand;
@@ -483,7 +483,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
     case type::Kind::Dependent:
     case type::Kind::PackExpansion:
     case type::Kind::Placeholder:
-    case type::Kind::none:
+    case type::Kind::None:
         /* [temp.dep.constexpr]/2: value-dependent (or, a placeholder, not
            yet a type): the operand of a template's own declaration */
         return not_supported_because(
@@ -630,7 +630,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             n, "expr.unary",
             "a unary expression without a leading operator or keyword");
     const Token &op = tokens[n[0].token()];
-    if (op.kind == TokenKind::keyword) {
+    if (op.kind == TokenKind::Keyword) {
         StandardKeyword kw = syntax_parser.keyword_of(op);
         if (kw == StandardKeyword::sizeof_)
             return size_of(n, false, m);
@@ -898,7 +898,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
 {
     const entity &x = entity_table[e];
     EntityIndex c = x.enclosing;
-    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::Function)
+    if (x.kind != entity::Kind::Variable && x.kind != entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");

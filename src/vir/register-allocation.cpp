@@ -117,9 +117,9 @@ static void alloc_thread_arrays_init()
 
         if (oi->name)
             for (int k = 0; k < 3; k++)
-                if ((oi->operand_kinds[k] >= vir::VIR_OPERAND_KIND_T &&
-                     oi->operand_kinds[k] <= vir::VIR_OPERAND_KIND_BITC) ||
-                    oi->operand_kinds[k] == vir::VIR_OPERAND_KIND_CONSTV)
+                if ((oi->operand_kinds[k] >= vir::VirOperandKindT &&
+                     oi->operand_kinds[k] <= vir::VirOperandKindBitc) ||
+                    oi->operand_kinds[k] == vir::VirOperandKindConstv)
                     m |= 1u << k;
         if (vir::op_is_call(op) || op == vir::Op::Ret || op == vir::Op::Br ||
             op == vir::Op::Asm || op == vir::Op::Asmgoto)

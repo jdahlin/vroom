@@ -170,7 +170,7 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
 {
     const Entities &table = analysis.entity_table;
     const entity &x = table[e];
-    if (x.kind != entity::Kind::variable || x.automatic)
+    if (x.kind != entity::Kind::Variable || x.automatic)
         return false;
     if (!local_name_scope(function))
         return false;
@@ -182,7 +182,7 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
         earlier = analysis.local_entity_ordinals[e.index()] - 1;
     } else {
         for (EntityIndex other{function.index() + 1}; other < e; other++)
-            if (table[other].kind == entity::Kind::variable &&
+            if (table[other].kind == entity::Kind::Variable &&
                 !table[other].automatic && table[other].name == x.name &&
                 table[other].enclosing &&
                 table[table[other].enclosing].kind ==

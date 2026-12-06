@@ -67,7 +67,7 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
         instantiations[entity_table[c].instantiation];
     if (inst.argument_count < 1 ||
         template_arguments[inst.first_argument].kind !=
-            TemplateArgument::KindT::type)
+            TemplateArgument::KindT::Type)
         return false;
     element = template_arguments[inst.first_argument].type;
     return true;
@@ -90,7 +90,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     if (t.kind == type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
             return true;
-    } else if (t.kind == type::Kind::array) {
+    } else if (t.kind == type::Kind::Array) {
         element = t.operand;
     } else {
         return true;
@@ -119,7 +119,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
                 return false;
         return true;
     }
-    if (type_table[element.unqualified()].kind != type::Kind::array)
+    if (type_table[element.unqualified()].kind != type::Kind::Array)
         return true;
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
@@ -597,7 +597,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                        [basic.type.qualifier]/3) */
                     QualifiedType referred = tr.operand;
                     if (type_table[referred.unqualified()].kind ==
-                        type::Kind::array)
+                        type::Kind::Array)
                         referred = type_table[referred.unqualified()].operand;
                     if (tr.kind == type::Kind::RvalueReference ||
                         (tr.kind == type::Kind::LvalueReference &&
@@ -732,7 +732,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                             a.user_defined_if_viable = true;
                         }
                     } else if (type_table[list_target.unqualified()].kind ==
-                               type::Kind::array) {
+                               type::Kind::Array) {
                         a = list_array_sequence(written_arguments.value()[k],
                                                 list_target, user_defined,
                                                 argument);

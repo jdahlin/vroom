@@ -352,7 +352,7 @@ enum {
     VirFunctionFlagEh =
         128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 };
-enum class Target : uint32_t { None, X86_64Linux, A64Linux, A64Darwin };
+enum class Target : uint32_t { None, X8664linux, A64Linux, A64Darwin };
 inline constexpr uint32_t target_count = 4;
 
 #define VIR_BLOCK_NONE 0xffffffffu
@@ -595,34 +595,34 @@ enum { /* result type sets */
        VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,
        VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf
 };
-enum {                        /* operand kinds (a, b, c) */
-       VIR_OPERAND_KIND_NONE, /* must be 0 */
-       VIR_OPERAND_KIND_T,    /* a value of the result's type */
-       VIR_OPERAND_KIND_I,    /* a value, i32 or i64 */
-       VIR_OPERAND_KIND_I32,
-       VIR_OPERAND_KIND_I64,
-       VIR_OPERAND_KIND_PTR,
-       VIR_OPERAND_KIND_F32,
-       VIR_OPERAND_KIND_F64,
-       VIR_OPERAND_KIND_F,   /* a value, f32 or f64 */
-       VIR_OPERAND_KIND_ANY, /* a value of any type but void and multi */
-       VIR_OPERAND_KIND_X,   /* icmp: i32, i64 or ptr, both the same */
-       VIR_OPERAND_KIND_FP,  /* fcmp: f32 or f64, both the same */
-       VIR_OPERAND_KIND_VI, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
-       VIR_OPERAND_KIND_VF, /* the float vector with the result's lane width (vfcmp) */
-       VIR_OPERAND_KIND_ELEM, /* a value of the result's lane type (vsplat) */
-       VIR_OPERAND_KIND_VRED, /* the integer vector whose lanes have the result's type (vreduce) */
-       VIR_OPERAND_KIND_VLANES, /* vector whose element type is the scalar result */
-       VIR_OPERAND_KIND_MULTI, /* a value of type multi (proj) */
-       VIR_OPERAND_KIND_BITC, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
-       VIR_OPERAND_KIND_IMM, /* an immediate */
-       VIR_OPERAND_KIND_BLK, /* a block id */
-       VIR_OPERAND_KIND_EXT, /* an extra offset */
-       VIR_OPERAND_KIND_SIG, /* an extra offset of a signature (call) */
-       VIR_OPERAND_KIND_GRP, /* an extra offset of one argument group (va_arg) */
-       VIR_OPERAND_KIND_TPL,    /* an asm template id */
-       VIR_OPERAND_KIND_SYMREF, /* a unit symbol (tlsaddr) */
-       VIR_OPERAND_KIND_CONSTV /* a value that must be an iconst (memcpy, memset size) */
+enum {                     /* operand kinds (a, b, c) */
+       VirOperandKindNone, /* must be 0 */
+       VirOperandKindT,    /* a value of the result's type */
+       VirOperandKindI,    /* a value, i32 or i64 */
+       VirOperandKindI32,
+       VirOperandKindI64,
+       VirOperandKindPtr,
+       VirOperandKindF32,
+       VirOperandKindF64,
+       VirOperandKindF,   /* a value, f32 or f64 */
+       VirOperandKindAny, /* a value of any type but void and multi */
+       VirOperandKindX,   /* icmp: i32, i64 or ptr, both the same */
+       VirOperandKindFp,  /* fcmp: f32 or f64, both the same */
+       VirOperandKindVi, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
+       VirOperandKindVf, /* the float vector with the result's lane width (vfcmp) */
+       VirOperandKindElem, /* a value of the result's lane type (vsplat) */
+       VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
+       VirOperandKindVlanes, /* vector whose element type is the scalar result */
+       VirOperandKindMulti,  /* a value of type multi (proj) */
+       VirOperandKindBitc, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
+       VirOperandKindImm, /* an immediate */
+       VirOperandKindBlk, /* a block id */
+       VirOperandKindExt, /* an extra offset */
+       VirOperandKindSig, /* an extra offset of a signature (call) */
+       VirOperandKindGrp, /* an extra offset of one argument group (va_arg) */
+       VirOperandKindTpl, /* an asm template id */
+       VirOperandKindSymref, /* a unit symbol (tlsaddr) */
+       VirOperandKindConstv /* a value that must be an iconst (memcpy, memset size) */
 };
 enum { /* effects, 7.3 */
        VirEffectP = 1,

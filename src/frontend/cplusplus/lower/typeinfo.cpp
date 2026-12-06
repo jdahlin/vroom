@@ -83,7 +83,7 @@ bool CLowering::typeinfo_internal(TypeIndex t) const
                x.linkage_of_name == entity::Linkage::None;
     }
     case type::Kind::Pointer:
-    case type::Kind::array:
+    case type::Kind::Array:
         return typeinfo_internal(r.operand.unqualified());
     case type::Kind::PointerToMember:
         return typeinfo_internal(r.operand.unqualified()) ||
@@ -195,7 +195,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     case type::Kind::Function:
         library = "__function_type_info";
         break;
-    case type::Kind::array:
+    case type::Kind::Array:
         library = "__array_type_info";
         break;
     case type::Kind::Pointer:

@@ -119,9 +119,9 @@ struct type {
     /* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
        compound type */
     enum class Kind : uint8_t {
-        none,
+        None,
         Fundamental,
-        array,           /* [dcl.array] */
+        Array,           /* [dcl.array] */
         Function,        /* [dcl.fct] */
         Pointer,         /* [dcl.ptr] */
         LvalueReference, /* [dcl.ref] */
@@ -157,7 +157,7 @@ struct type {
         Vector,
     };
 
-    Kind kind = Kind::none;
+    Kind kind = Kind::None;
     /* kind fundamental: which */
     FundamentalType fundamental = FundamentalType::none;
     /* function: [dcl.fct]/2 "the parameter-declaration-clause terminates
@@ -604,10 +604,10 @@ struct EnableIfTerm {
         /* the operator op, of one or two operands */
         PrefixOperator,
         BinaryOperator,
-        conditional,
+        Conditional,
         /* a call: its function (an external term), then argument_end's
            arguments */
-        call,
+        Call,
         ArgumentEnd,
         /* the function's parameter at value (from 1) */
         Parameter,
@@ -984,11 +984,11 @@ struct entity {
     enum class SpecialMember : uint8_t { None, Constructor, Destructor };
 
     enum class Kind : uint8_t {
-        none,
-        variable, /* an object or a reference: [basic.pre]/6 */
+        None,
+        Variable, /* an object or a reference: [basic.pre]/6 */
         StructuredBinding,
         Function,
-        enumerator,
+        Enumerator,
         ClassType,
         Enumeration,
         TypedefName, /* [dcl.typedef]: no entity of its own in the standard's
@@ -1095,7 +1095,7 @@ struct entity {
        function_template record (semantic_analysis::function_templates)
        plus one */
     TemplateRef template_record;
-    Kind kind = Kind::none;
+    Kind kind = Kind::None;
     Linkage linkage_of_name = Linkage::None;
     /* [expr.const]/4: a variable usable in constant expressions: whether
        it is (constant, with its value as expression_meaning keeps one),
@@ -1862,7 +1862,7 @@ struct DeclaredName {
     SyntaxRef outermost = 0;
     EntityIndex entity = 0;
     TokenIndex id = 0;
-    entity::Kind kind = entity::Kind::none;
+    entity::Kind kind = entity::Kind::None;
     QualifiedType type;
     /* whether a claim can be placed just after the declaration: not for a
        declaration in a condition or init-statement */
@@ -1878,13 +1878,13 @@ struct ConstantValue {
        are the shapes [basic.types] objects have, which the evaluator answers
        unsupported ([expr.const]) for until it models them. */
     enum class Kind : uint8_t {
-        none,
+        None,
         /* [basic.fundamental]/11, up to 128 bits */
         Integer,
         /* [basic.fundamental]/12: float and double as binary64; long double
            as binary128 (softfloat.h), not filled yet */
         Floating,
-        long_double,
+        LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address
            and an offset in it: designator is the entity, offset bytes */
         Pointer,
@@ -1892,15 +1892,15 @@ struct ConstantValue {
         Lvalue,
         /* [dcl.array]: elements, [class.mem]: members, [class.union]: the
            active member: values in constant_evaluation::elements */
-        array,
+        Array,
         ClassObject,
         UnionObject,
         /* [basic.compound]/1.8: a pointer to a member: designator is the
            member, 0 for the null member pointer value */
-        member_pointer,
+        MemberPointer,
     };
 
-    Kind kind = Kind::none;
+    Kind kind = Kind::None;
     unsigned __int128 integer = 0;
     double floating = 0;
     /* pointer and lvalue: the entity designated, 0 for a null pointer;
@@ -2651,7 +2651,7 @@ class SemanticAnalysis
     /* t, or the innermost element type of an array t ([dcl.array]) */
     QualifiedType element_type(QualifiedType t) const
     {
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         return t;
     }
@@ -4258,7 +4258,7 @@ class SemanticAnalysis
     /* [dcl.ref]/6: the type lvalue (rvalue) reference to type, a reference
        type collapsing; type is not cv void */
     QualifiedType reference_to(QualifiedType type, bool rvalue);
-    /* the array type array (a record of type::Kind::array) is with its
+    /* the array type array (a record of type::Kind::Array) is with its
        element type replaced by element (its bound kept) */
     TypeIndex array_with_element(const struct type &array,
                                  QualifiedType element);
@@ -7446,17 +7446,17 @@ class SemanticAnalysis
            template's own declaration a non-type template-parameter,
            template_entity, whose position value is) or a template */
         enum class KindT : uint8_t {
-            type,
-            value,
+            Type,
+            Value,
             /* [temp.arg.template]/1: a class template, its entity in
                value; in a template's own declaration a template
                template-parameter, template_entity (its position value) */
-            template_name,
+            TemplateName,
             /* [temp.variadic]/1's template parameter pack's argument: its
                count elements pack_arguments[value .. + count), the same
                elements always at the same place (make_pack) */
             Pack
-        } kind = KindT::type;
+        } kind = KindT::Type;
         QualifiedType type;
         uint64_t value = 0;
         EntityIndex template_entity = 0;
@@ -9657,13 +9657,13 @@ class SemanticAnalysis
                                          uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).kind ==
-               TemplateArgument::KindT::type;
+               TemplateArgument::KindT::Type;
     }
     bool specialization_argument_is_value(EntityIndex e, uint32_t i,
                                           uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).kind ==
-               TemplateArgument::KindT::value;
+               TemplateArgument::KindT::Value;
     }
     uint64_t specialization_argument_value(EntityIndex e, uint32_t i,
                                            uint32_t element = 0) const

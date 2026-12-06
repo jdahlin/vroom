@@ -294,7 +294,7 @@ uint32_t CLowering::expression(uint32_t index)
             return static_array(n.a);
         if (collecting && !static_glvalue &&
             node(n.a).kind == SemanticNode::Kind::initializer_list &&
-            record(node(n.a).type).kind == type::Kind::array &&
+            record(node(n.a).type).kind == type::Kind::Array &&
             element_destructor(node(n.a).type, element))
             return array_temporary(n.a);
         return compound_literal(n.a);

@@ -61,7 +61,7 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
        destructor */
     for (EntityIndex member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         EntityIndex owner = c;
@@ -75,7 +75,7 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
         const entity &u = entity_table[owner];
         for (EntityIndex member_index_index : members_of(u)) {
             const entity &v = entity_table[member_index_index];
-            if (v.kind != entity::Kind::variable || !v.nonstatic_member ||
+            if (v.kind != entity::Kind::Variable || !v.nonstatic_member ||
                 v.base_subobject)
                 continue;
             EntityIndex vk = element_class(v.type);
@@ -137,7 +137,7 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
         bool has_nontrivial = false;
         for (EntityIndex member_index : members_of(x)) {
             const entity &m = entity_table[member_index];
-            if (m.kind != entity::Kind::variable || !m.nonstatic_member)
+            if (m.kind != entity::Kind::Variable || !m.nonstatic_member)
                 continue;
             if (m.details().default_initializer)
                 has_default_init = true;
@@ -158,7 +158,7 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
     }
     for (EntityIndex member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
             m.details().default_initializer || (m.bit_field && !m.name))
             continue;
         QualifiedType t = m.type;
@@ -166,7 +166,7 @@ bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
         if (k == type::Kind::LvalueReference ||
             k == type::Kind::RvalueReference)
             return true;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (cv_of(type_table, m.type).has(cv_const) &&
             type_table[t.unqualified()].kind != type::Kind::ClassType)
@@ -235,7 +235,7 @@ bool SemanticAnalysis::inheriting_constructor_deleted(EntityIndex c,
     }
     for (uint32_t i = 0; i < member_count; i++) {
         const entity &m = entity_table[class_members[first_member + i]];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject || m.details().default_initializer ||
             (m.bit_field && !m.name) || entity_table[c].union_)
             continue;
@@ -244,7 +244,7 @@ bool SemanticAnalysis::inheriting_constructor_deleted(EntityIndex c,
         if (k == type::Kind::LvalueReference ||
             k == type::Kind::RvalueReference)
             return true;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == type::Kind::ClassType)
             classes.append(type_table[t.unqualified()].entity);

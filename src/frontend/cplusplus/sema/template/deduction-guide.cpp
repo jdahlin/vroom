@@ -349,10 +349,10 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         EntityIndex pe = template_parameter_entities[first + i];
         TemplateArgument a;
         if (entity_table[pe].kind == entity::Kind::TypedefName) {
-            a.kind = TemplateArgument::KindT::type;
+            a.kind = TemplateArgument::KindT::Type;
             a.type = entity_table[pe].type;
         } else {
-            a.kind = TemplateArgument::KindT::value;
+            a.kind = TemplateArgument::KindT::Value;
             a.type = entity_table[pe].type;
             a.template_entity = pe;
             a.value = i;
@@ -475,7 +475,7 @@ bool SemanticAnalysis::guide_parameter_names_no_member(
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             EntityIndex p = template_parameter_entities[ft.first_parameter + i];
             if (entity_table[p].name != tokens.identifier(t + 1) ||
-                arguments[i].kind != TemplateArgument::KindT::type)
+                arguments[i].kind != TemplateArgument::KindT::Type)
                 continue;
             const struct type &a = type_table[arguments[i].type.unqualified()];
             if (a.kind == type::Kind::Fundamental ||

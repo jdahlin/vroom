@@ -386,7 +386,7 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     /* [abi:mangling-type] <type> ::= <substitution> */
     if (substitution(t, member_class))
         return true;
-    bool qualified = t.cv() && r.kind != type::Kind::array;
+    bool qualified = t.cv() && r.kind != type::Kind::Array;
     if (!qualified && r.kind == type::Kind::Dependent &&
         analysis.entity_table[r.entity].kind == entity::Kind::DependentWritten)
         return type_of_written(t, member_class);
@@ -425,7 +425,7 @@ bool ItaniumMangler::type_alternative(QualifiedType t, EntityIndex member_class)
 {
     const struct type &r = record(t);
     /* [abi:mangling-type] <type> ::= <qualified-type> */
-    if (t.cv() && r.kind != type::Kind::array)
+    if (t.cv() && r.kind != type::Kind::Array)
         return cv_qualified_type(t);
     switch (r.kind) {
     /* [abi:mangling-type] <type> ::= P <type> */
@@ -470,7 +470,7 @@ bool ItaniumMangler::type_alternative(QualifiedType t, EntityIndex member_class)
     case type::Kind::Function:
         /* [abi:mangling-type] <type> ::= <function-type> */
         return function_type(t);
-    case type::Kind::array:
+    case type::Kind::Array:
         /* [abi:mangling-type] <type> ::= <array-type> */
         return array_type(t);
     case type::Kind::ClassType:

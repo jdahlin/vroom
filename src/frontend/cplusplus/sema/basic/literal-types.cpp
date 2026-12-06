@@ -47,7 +47,7 @@ constness SemanticAnalysis::literal_type(QualifiedType t) const
 {
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type::Kind::array:
+    case type::Kind::Array:
         return literal_type(record.operand);
     case type::Kind::ClassType:
         return literal_class(record.entity);
@@ -119,7 +119,7 @@ constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
     bool union_initialized = false;
     for (EntityIndex member : members_of(x)) {
         const entity &m = entity_table[member];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.details().default_initializer) {
@@ -127,7 +127,7 @@ constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
             continue;
         }
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         const struct type &mk = type_table[t.unqualified()];
         if (mk.kind == type::Kind::ClassType) {
@@ -240,7 +240,7 @@ constness SemanticAnalysis::literal_class(EntityIndex c) const
         !tokens.files.behavior.has(LanguageFeature::constexpr_destructors)) {
         for (EntityIndex member_index : members_of(x)) {
             QualifiedType m = entity_table[member_index].type;
-            while (type_table[m.unqualified()].kind == type::Kind::array)
+            while (type_table[m.unqualified()].kind == type::Kind::Array)
                 m = type_table[m.unqualified()].operand;
             const struct type &mk = type_table[m.unqualified()];
             if (mk.kind == type::Kind::ClassType && destroys(mk.entity))

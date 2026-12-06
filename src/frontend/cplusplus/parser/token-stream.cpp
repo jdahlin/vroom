@@ -145,7 +145,7 @@ void TokenStream::make_more(TokenIndex i)
             if (made.kind == TokenKind::Invalid &&
                 first.kind == PreprocessingTokenKind::PpNumber)
                 files.diagnostics.discard_since(issued);
-            if (made.kind == TokenKind::keyword && made.keyword >= 0 &&
+            if (made.kind == TokenKind::Keyword && made.keyword >= 0 &&
                 static_cast<size_t>(made.keyword) <
                     revertible_keywords.size() &&
                 revertible_keywords[static_cast<size_t>(made.keyword)]) {

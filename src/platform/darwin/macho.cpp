@@ -77,7 +77,7 @@ enum {
     MBss,
     MTbss,
     MUser,
-    MN = obj::MUser + 32
+    MnCount = obj::MUser + 32
 };
 static const struct {
     const char *seg, *sect;
@@ -117,13 +117,14 @@ struct MRel {
 struct Mo {
     int8_t *map;     /* per ELF section: M_* or -1 */
     uint64_t *vaddr; /* per ELF section: address in the object */
-    uint64_t maddr[obj::MN], msize[obj::MN], moff[obj::MN];
-    uint32_t malign[obj::MN],
-        midx[obj::MN]; /* midx: 1-based Mach-O section number, 0 = absent */
+    uint64_t maddr[obj::MnCount], msize[obj::MnCount], moff[obj::MnCount];
+    uint32_t malign[obj::MnCount],
+        midx[obj::
+                 MnCount]; /* midx: 1-based Mach-O section number, 0 = absent */
     uint32_t nmsec;
-    std::array<MRel *, obj::MN> rel;
-    std::array<uint32_t, obj::MN> nrel;
-    std::array<uint32_t, obj::MN> reloff;
+    std::array<MRel *, obj::MnCount> rel;
+    std::array<uint32_t, obj::MnCount> nrel;
+    std::array<uint32_t, obj::MnCount> reloff;
     uint32_t *nl;
     uint32_t nnl, nlocal, nextdef, nundef; /* symbol ids in nlist order */
     uint32_t *nlidx;                       /* per symbol: nlist index + 1 */
@@ -132,11 +133,11 @@ struct Mo {
     uint32_t *strx; /* per symbol */
     uint64_t cmdsize, dataoff, symoff, stroff, size;
     uint8_t *needsym; /* per symbol: a relocation names it */
-    char seg[obj::MN][17],
-        sect[obj::MN][17]; /* per output section: names and flags */
-    std::array<uint32_t, obj::MN> flags;
+    char seg[obj::MnCount][17],
+        sect[obj::MnCount][17]; /* per output section: names and flags */
+    std::array<uint32_t, obj::MnCount> flags;
     int nuser;
-    std::array<int8_t, obj::MN>
+    std::array<int8_t, obj::MnCount>
         ord; /* output sections in file order: zero-fill last */
 };
 
@@ -281,9 +282,9 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
             m->flags[static_cast<size_t>(k)] |= flags;
             return k;
         }
-    if (m->nuser == obj::MN - obj::MUser) {
+    if (m->nuser == obj::MnCount - obj::MUser) {
         obj::elf_error(o, "Mach-O: more than %d section(\"...\") sections",
-                       obj::MN - obj::MUser);
+                       obj::MnCount - obj::MUser);
         return -1;
     }
     int k = obj::MUser + m->nuser++;
@@ -602,7 +603,7 @@ size_t macho_finish(obj::ElfObj *o)
     if (o->has_err)
         return 0;
     /* sections */
-    std::array<uint64_t, obj::MN> moffs = {0};
+    std::array<uint64_t, obj::MnCount> moffs = {0};
     for (uint32_t s = 1; s < ns; s++) {
         int k = sec_map(o, m, s);
         m->map[s] = static_cast<int8_t>(k);
@@ -635,10 +636,10 @@ size_t macho_finish(obj::ElfObj *o)
                 m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
         m->ord[static_cast<size_t>(no++)] = obj::MBss,
         m->ord[static_cast<size_t>(no++)] = obj::MTbss;
-        for (int k = no; k < obj::MN; k++)
+        for (int k = no; k < obj::MnCount; k++)
             m->ord[static_cast<size_t>(k)] = -1;
     }
-    for (int k = 0; k < obj::MN; k++) {
+    for (int k = 0; k < obj::MnCount; k++) {
         uint64_t off = 0;
         uint32_t a = 0, any = 0;
         for (uint32_t s = 1; s < ns; s++) {
@@ -659,7 +660,7 @@ size_t macho_finish(obj::ElfObj *o)
     {
         uint64_t addr = 0;
         uint32_t idx = 0;
-        for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0;
+        for (int i = 0; i < obj::MnCount && m->ord[static_cast<size_t>(i)] >= 0;
              i++) {
             int k = m->ord[static_cast<size_t>(i)];
             if (!moffs[static_cast<size_t>(k)])
@@ -676,14 +677,14 @@ size_t macho_finish(obj::ElfObj *o)
     }
     /* relocation buffers: at most two entries per fixup */
     {
-        std::array<uint32_t, obj::MN> cnt = {0};
+        std::array<uint32_t, obj::MnCount> cnt = {0};
         auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[obj::elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
                 cnt[static_cast<size_t>(k)] += 2;
         }
-        for (int k = 0; k < obj::MN; k++)
+        for (int k = 0; k < obj::MnCount; k++)
             if (cnt[static_cast<size_t>(k)])
                 m->rel[static_cast<size_t>(k)] = static_cast<MRel *>(
                     zalloc(o, sizeof(MRel) * cnt[static_cast<size_t>(k)]));
@@ -789,7 +790,8 @@ size_t macho_finish(obj::ElfObj *o)
                  24 /* build version */ + 24 /* symtab */ + 80 /* dysymtab */;
     uint64_t off = 32 + m->cmdsize;
     m->dataoff = off;
-    for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+    for (int i = 0; i < obj::MnCount && m->ord[static_cast<size_t>(i)] >= 0;
+         i++) {
         int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
@@ -802,7 +804,7 @@ size_t macho_finish(obj::ElfObj *o)
         off += m->msize[static_cast<size_t>(k)];
     }
     off = al(off, 8);
-    for (int k = 0; k < obj::MN; k++) {
+    for (int k = 0; k < obj::MnCount; k++) {
         if (!m->nrel[static_cast<size_t>(k)])
             continue;
         m->reloff[static_cast<size_t>(k)] = static_cast<uint32_t>(off);
@@ -838,7 +840,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     uint64_t vmsize = 0, fileend = m->dataoff;
 
     memset(b, 0, m->size);
-    for (int k = 0; k < obj::MN; k++)
+    for (int k = 0; k < obj::MnCount; k++)
         if (m->midx[k]) {
             if (m->maddr[static_cast<size_t>(k)] + m->msize[k] > vmsize)
                 vmsize = m->maddr[static_cast<size_t>(k)] + m->msize[k];
@@ -868,7 +870,8 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     p32(c + 64, m->nmsec);
     p32(c + 68, 0);
     uint8_t *sh = c + 72;
-    for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+    for (int i = 0; i < obj::MnCount && m->ord[static_cast<size_t>(i)] >= 0;
+         i++) {
         int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
@@ -927,7 +930,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
                                         (m->vaddr[s] - m->maddr[k]));
     }
     /* relocations: symbol ids -> nlist indices */
-    for (int k = 0; k < obj::MN; k++) {
+    for (int k = 0; k < obj::MnCount; k++) {
         uint8_t *r = b + m->reloff[static_cast<size_t>(k)];
         for (uint32_t i = 0; i < m->nrel[static_cast<size_t>(k)]; i++, r += 8) {
             uint32_t w = m->rel[static_cast<size_t>(k)][i].word;

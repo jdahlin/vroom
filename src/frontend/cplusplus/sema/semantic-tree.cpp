@@ -53,7 +53,7 @@ uint32_t SemanticTree::list(CheckedSpan<const uint32_t> items)
 
 void SemanticAnalysis::require_destructor_definition(QualifiedType type)
 {
-    while (type_table[type.unqualified()].kind == type::Kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::Array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
     if (object.kind != type::Kind::ClassType)
@@ -218,7 +218,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = entity_index_in(b);
         else if ((kind == SemanticNode::Kind::entity) && a &&
                  entity_table[entity_index_in(a)].kind ==
-                     entity::Kind::variable)
+                     entity::Kind::Variable)
             function = entity_index_in(a);
         if (function) {
             if (!instantiation_depth &&
@@ -254,7 +254,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             default_argument_needed.append(function);
         if (m.category == ValueCategory::Prvalue) {
             QualifiedType object = m.type;
-            while (type_table[object.unqualified()].kind == type::Kind::array)
+            while (type_table[object.unqualified()].kind == type::Kind::Array)
                 object = type_table[object.unqualified()].operand;
             /* [expr.call]/7: a prvalue's type is complete (its class
                instantiated, its destructor declared) */

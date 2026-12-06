@@ -359,8 +359,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                     template_parameter_entities[ft.first_parameter + i];
                 bool same_non_type =
                     entity_table[x.template_entity].kind ==
-                        entity::Kind::none &&
-                    entity_table[parameter].kind == entity::Kind::none &&
+                        entity::Kind::None &&
+                    entity_table[parameter].kind == entity::Kind::None &&
                     (entity_table[x.template_entity].type ==
                          entity_table[parameter].type ||
                      contains_placeholder(entity_table[parameter].type));

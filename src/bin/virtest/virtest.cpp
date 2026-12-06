@@ -116,17 +116,17 @@ static int virtest_selftest()
     } while (0)
     vir::unit_init(&u);
     u.version = 1;
-    u.target = vir::Target::X86_64Linux;
+    u.target = vir::Target::X8664linux;
     sym = vir::unit_symbol_intern(&u, "f", 1);
     u.symbols[sym].kind = vir::SymbolKind::Function;
     vir::unit_signature_words_intern(&u, sg.data(), 5);
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());
     f.signature = vir::extra_add(&f, sg.data(), 5);
     VIRTEST_CHECK(
         vir::insn_add(&f, vir::Op::Nop, vir::Type::Void, 0, 0, 0, 0) == 0 &&
         vir::is_failed()); /* no block is open */
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     f.signature = vir::extra_add(&f, sg.data(), 5);
     VIRTEST_CHECK(!vir::is_failed() && f.signature == 1);
     vir::block_add(&f, 0);
@@ -187,7 +187,7 @@ static int virtest_selftest()
                   cnt[1] == 1 && cnt[2] == 1 && cnt[3] == 1);
     /* Target-independent demand facts: a return's width must propagate through
 	 * a loop parameter and its back edge. Constants/shift masks have no ABI. */
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     f.signature = vir::extra_add(&f, sg.data(), 5);
     vir::block_add(&f, 0);
     p = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
@@ -357,7 +357,7 @@ static int virtest_selftest()
         std::array<char, 200> perr;
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
 
-        vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+        vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
         f.signature = vir::extra_add(&f, sg.data(), 5);
         vir::block_add(&f, 0);
         pp = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
@@ -432,17 +432,17 @@ static int virtest_selftest()
         }
     }
     /* the limit of the constant table: the 2^23+1st constant fails, and the next function starts clean */
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     for (uint32_t i = 0; i <= VIR_MAX_CONST; i++)
         if (!vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, i, 0))
             break;
     VIRTEST_CHECK(vir::is_failed());
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     VIRTEST_CHECK(
         !vir::is_failed() &&
         vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, 0, 0) == 1);
     /* a block takes 65 535 parameters; one more fails instead of wrapping the 16-bit count */
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     vir::block_add(&f, 0);
     for (uint32_t i = 0; i < VIR_MAX_BPARAM; i++)
         vir::insn_add(&f, vir::Op::Bparam, vir::Type::I64, 0, 0, 0, 0);
@@ -451,7 +451,7 @@ static int virtest_selftest()
     VIRTEST_CHECK(
         vir::insn_add(&f, vir::Op::Bparam, vir::Type::I64, 0, 0, 0, 0) == 0 &&
         vir::is_failed() && f.blocks[0].parameter_count == VIR_MAX_BPARAM);
-    vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());
 #undef VIRTEST_CHECK
     vir::unit_free(&u);

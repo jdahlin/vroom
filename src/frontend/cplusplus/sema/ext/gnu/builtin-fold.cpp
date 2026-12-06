@@ -452,7 +452,7 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
         number = 3;
         break;
     case type::Kind::Pointer:
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::Function:
         number = 5;
         break;

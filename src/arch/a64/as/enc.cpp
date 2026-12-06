@@ -315,7 +315,7 @@ enum {
     KBfm,
     KBfi,
     KAdr,
-    KB,
+    KindB,
     KBcond,
     KCbz,
     KTbz,
@@ -424,7 +424,7 @@ static const auto mns = std::to_array<const Mn>({
     {.name = "autibz", .k = KFixed, .base = 0xd50323df, .x = 0},
     {.name = "autiza", .k = KPac, .base = 0xdac133e0, .x = 1},
     {.name = "autizb", .k = KPac, .base = 0xdac137e0, .x = 1},
-    {.name = "b", .k = KB, .base = 0x14000000, .x = RAarch64Jump26},
+    {.name = "b", .k = KindB, .base = 0x14000000, .x = RAarch64Jump26},
     {.name = "bcax", .k = KSha512, .base = 0xce200000, .x = 3},
     {.name = "bfc", .k = KIalias, .base = 0, .x = 5},
     {.name = "bfi", .k = KBfi, .base = 1, .x = 0},
@@ -434,7 +434,7 @@ static const auto mns = std::to_array<const Mn>({
     {.name = "bics", .k = KLogic, .base = 3, .x = 1},
     {.name = "bif", .k = KV3, .base = 0x2ee01c00, .x = 0},
     {.name = "bit", .k = KV3, .base = 0x2ea01c00, .x = 0},
-    {.name = "bl", .k = KB, .base = 0x94000000, .x = RAarch64Call26},
+    {.name = "bl", .k = KindB, .base = 0x94000000, .x = RAarch64Call26},
     {.name = "blr", .k = KBr, .base = 0xd63f0000, .x = 0},
     {.name = "blraa", .k = KPac, .base = 0xd73f0800, .x = 4},
     {.name = "blraaz", .k = KPac, .base = 0xd63f081f, .x = 2},
@@ -5237,7 +5237,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_extr(&c, m);
     case KAdr:
         return k_adr(&c, m);
-    case KB:
+    case KindB:
         return k_b(&c, m);
     case KCbz:
         return k_cbz(&c, m);

@@ -12,7 +12,7 @@ namespace cplusplus
 {
 
 using EnumIndex = EntityIndexOf<entity::Kind::Enumeration>;
-using EnumeratorIndex = EntityIndexOf<entity::Kind::enumerator>;
+using EnumeratorIndex = EntityIndexOf<entity::Kind::Enumerator>;
 
 namespace sema
 {

@@ -1159,7 +1159,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         if (out_of_class_variable_member(o.definition, var_name)) {
             EntityIndex mv = entity_table.find(x.specialization,
                                                tokens.identifier(var_name));
-            if (mv && entity_table[mv].kind == entity::Kind::variable &&
+            if (mv && entity_table[mv].kind == entity::Kind::Variable &&
                 entity_table[mv].details().explicitly_instantiated ==
                     EntityDetails::InstantiationKind::Specialization)
                 return AnalysisResult::WellFormed;
@@ -1336,7 +1336,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                         o.declaration, recorded, refusals_before);
             }
             EntityIndex v = entity_table.find(holder, tokens.identifier(name));
-            if (v && entity_table[v].kind == entity::Kind::variable &&
+            if (v && entity_table[v].kind == entity::Kind::Variable &&
                 (declared_by(v, o.definition) || declared_by(v, o.declaration)))
                 defined = v;
             if (!defined)

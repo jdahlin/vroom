@@ -20,7 +20,7 @@ ItaniumMangler::written_object_binding(SyntaxElement name) const
         const auto &b = analysis.written_bindings[written_first + i];
         if (b.identifier == id && b.specialization &&
             analysis.entity_table[b.specialization].kind !=
-                entity::Kind::enumerator &&
+                entity::Kind::Enumerator &&
             analysis.entity_table[b.specialization].kind !=
                 entity::Kind::Pack &&
             analysis.entity_table[b.specialization].kind !=
@@ -42,7 +42,7 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
         if (b.identifier == id && b.specialization &&
             b.element == pack_element &&
             analysis.entity_table[b.specialization].kind ==
-                entity::Kind::enumerator)
+                entity::Kind::Enumerator)
             return &b;
     }
     return nullptr;
@@ -92,7 +92,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
             entity::Kind kind = analysis.entity_table[b.specialization].kind;
             if (kind == entity::Kind::Pack) {
                 found = true;
-            } else if (kind == entity::Kind::enumerator) {
+            } else if (kind == entity::Kind::Enumerator) {
                 found = true;
                 if (b.element + 1 > count)
                     count = b.element + 1;
@@ -376,8 +376,8 @@ bool ItaniumMangler::written_argument_is_primary(SyntaxElement a) const
     if (!named)
         return false;
     const entity &x = analysis.entity_table[named];
-    return x.kind == entity::Kind::enumerator ||
-           (x.kind == entity::Kind::variable && !x.nonstatic_member);
+    return x.kind == entity::Kind::Enumerator ||
+           (x.kind == entity::Kind::Variable && !x.nonstatic_member);
 }
 
 /* the <template-args> of template-id id written in a dependent expression:
@@ -556,7 +556,7 @@ bool ItaniumMangler::expression_of_written_forms(SyntaxElement expression)
     };
     for (auto f : forms) {
         Form r = (this->*f)(expression);
-        if (r != Form::none)
+        if (r != Form::None)
             return r == Form::Mangled;
     }
     return false;
@@ -568,7 +568,7 @@ ItaniumMangler::fold_of_written_expression(SyntaxElement expression)
 {
     if (expression.is(SyntaxKind::fold_expression))
         return written_form(fold_of_written(expression));
-    return Form::none;
+    return Form::None;
 }
 
 ItaniumMangler::Form
@@ -599,7 +599,7 @@ ItaniumMangler::vendor_type_trait_of_written(SyntaxElement expression)
         enc.write(Terminal::E_end);
         return written_form(true);
     }
-    return Form::none;
+    return Form::None;
 }
 
 ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
@@ -612,7 +612,7 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
        [impl.clang] the parameter's position alone, T_ or T <n> _, at any
        depth */
     if (!expression.is(SyntaxKind::unary_expression))
-        return Form::none;
+        return Form::None;
     UnaryOperation unary(expression);
     if (UnaryOperationSizeofPack of = unary.sizeof_pack()) {
         /* (a pack an alias template's instantiation bound: [impl.clang]
@@ -704,7 +704,7 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
             enc.write(Terminal::az_alignof_expression);
         return written_form(expression_of_written(operand));
     }
-    return Form::none;
+    return Form::None;
 }
 
 ItaniumMangler::Form
@@ -747,7 +747,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
                        "resolve (clang's L _Z <encoding> E)"));
         return written_form(true);
     }
-    return Form::none;
+    return Form::None;
 }
 
 /* [abi:expressions] cv <type>'s operands: one expression, or _
@@ -921,7 +921,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             return written_form(true);
         }
     }
-    return Form::none;
+    return Form::None;
 }
 
 /* [impl.clang] T{} of a class whose default constructor has parameters
@@ -976,7 +976,7 @@ ItaniumMangler::prefix_operator_of_written(SyntaxElement expression)
             return written_form(expression_of_written(prefix.operand()));
         }
     }
-    return Form::none;
+    return Form::None;
 }
 
 /* [abi:expressions] the conditional, comma and binary operators, and parentheses, which are not mangled */
@@ -1026,7 +1026,7 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
     if (parenthesized)
         return written_form(expression_of_written(parenthesized.expression()));
 
-    return Form::none;
+    return Form::None;
 }
 
 ItaniumMangler::Form
@@ -1228,10 +1228,10 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                 target = analysis.namespace_member(
                     scope, analysis.token_identifier(member.token()));
             if (target &&
-                analysis.entity_table[target].kind == entity::Kind::enumerator)
+                analysis.entity_table[target].kind == entity::Kind::Enumerator)
                 return written_form(expr_primary_of_enumerator(target));
             if (target &&
-                analysis.entity_table[target].kind == entity::Kind::variable) {
+                analysis.entity_table[target].kind == entity::Kind::Variable) {
                 if (!expr_primary_external(target))
                     return written_form(false);
                 return written_form(true);
@@ -1249,7 +1249,7 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                name an inline namespace of ns holds); ::ns::f with gs */
             if (scope && all_namespaces &&
                 (!target || analysis.entity_table[target].kind !=
-                                entity::Kind::variable)) {
+                                entity::Kind::Variable)) {
                 if (global)
                     enc.write(Terminal::gs_global_scope);
                 enc.write(Terminal::sr_unresolved_scope);
@@ -1318,7 +1318,7 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
         return written_form(false);
     }
 
-    return Form::none;
+    return Form::None;
 }
 
 /* [abi:mangle.template-param] a non-type template parameter named in an
@@ -1340,7 +1340,7 @@ ItaniumMangler::Form
 ItaniumMangler::postfix_of_written(SyntaxElement expression)
 {
     if (!expression.is(SyntaxKind::postfix_expression))
-        return Form::none;
+        return Form::None;
     /* [abi:expressions] f(args): cl <expression> <expression>* E */
     WrittenCallParts call = parenthesized_of(expression);
     if (SyntaxElement base = call.head) {
@@ -1392,14 +1392,14 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
     /* [abi:expressions] e1[e2]: ix <expression> <expression> */
     if (PostfixOperationSubscript subscript = operation.subscript()) {
         if (!subscript.index())
-            return Form::none;
+            return Form::None;
         enc.write(ItaniumOperator::ix_subscript);
         return written_form(expression_of_written(subscript.operand()) &&
                             expression_of_written(subscript.index()));
     }
     PostfixOperationMemberAccess access = operation.member_access();
     if (!access)
-        return Form::none;
+        return Form::None;
     SyntaxElement member = access.member();
     auto member_access = [&] {
         if (access.op().is(PreprocessingOpOrPunc::DOT))
@@ -1411,7 +1411,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
     if (access.template_keyword()) {
         SimpleTemplateIdTemplateId id = template_id_written(member);
         if (!id)
-            return Form::none;
+            return Form::None;
         if (!id.name().is_identifier())
             return written_form(false);
         member_access();
@@ -1430,7 +1430,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
         if (id.is_array_form() ||
             symbol.is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
             symbol.is(PreprocessingOpOrPunc::LEFT_BRACKET))
-            return Form::none;
+            return Form::None;
         ItaniumOperator named = operator_written(symbol, 2);
         if (named == ItaniumOperator::None ||
             operator_written(symbol, 1) != ItaniumOperator::None)
@@ -1448,7 +1448,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
             expression_of_written(access.object()) &&
             source_name(analysis.token_identifier(member.token())));
     }
-    return Form::none;
+    return Form::None;
 }
 
 /* [abi:expressions] an <expression> that is one token: a function parameter, a template parameter, an object or enumerator named, a literal */
@@ -1504,7 +1504,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             analysis.entity_table[encoding_template].enclosing,
             analysis.token_identifier(expression.token()));
         if (member && analysis.entity_table[member].nonstatic_member &&
-            analysis.entity_table[member].kind == entity::Kind::variable) {
+            analysis.entity_table[member].kind == entity::Kind::Variable) {
             enc.write(Terminal::dt_member_access);
             enc.write(ItaniumOperator::de_dereference);
             enc.write(Terminal::fpT_this_parameter);
@@ -1523,13 +1523,13 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             analysis.entity_table[encoding_template].enclosing,
             expression.token());
         if (named &&
-            analysis.entity_table[named].kind == entity::Kind::enumerator)
+            analysis.entity_table[named].kind == entity::Kind::Enumerator)
             return written_form(expr_primary_of_enumerator(named));
         /* [abi:expressions] a variable of a namespace or a static member of
            the template's scope, named in a dependent expression: its
            <expr-primary>, L _Z <encoding> E (a constant k: L_ZL1kE) */
         if (named &&
-            analysis.entity_table[named].kind == entity::Kind::variable &&
+            analysis.entity_table[named].kind == entity::Kind::Variable &&
             !analysis.entity_table[named].nonstatic_member)
             return written_form(expr_primary_external(named));
     }

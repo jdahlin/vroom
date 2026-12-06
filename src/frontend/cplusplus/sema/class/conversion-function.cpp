@@ -701,7 +701,7 @@ bool SemanticAnalysis::conversion_template_explicit(TemplateRef g)
     SyntaxRef d = function_templates[g].declaration;
     for (TokenIndex t = d.first_token(); t + 1 < d.end_token(); t++) {
         StandardKeyword k = StandardKeyword::None;
-        if (tokens[t].kind == TokenKind::keyword)
+        if (tokens[t].kind == TokenKind::Keyword)
             k = syntax_parser.keyword_of(tokens[t]);
         if (k == StandardKeyword::operator_)
             break;

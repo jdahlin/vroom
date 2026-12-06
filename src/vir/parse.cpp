@@ -1630,7 +1630,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     case vir::VirFormAtom:
         vir::parse_memory_suffix(p, ot, sfx, sl, &in, false, false);
         for (uint32_t k = 0;
-             k < 3 && oi->operand_kinds[k] != vir::VIR_OPERAND_KIND_NONE; k++) {
+             k < 3 && oi->operand_kinds[k] != vir::VirOperandKindNone; k++) {
             uint32_t v;
 
             if (k)
@@ -2042,13 +2042,13 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         for (uint32_t k = 0; k < 3; k++) {
             uint32_t kd = oi->operand_kinds[k], v = 0;
 
-            if (kd == vir::VIR_OPERAND_KIND_NONE)
+            if (kd == vir::VirOperandKindNone)
                 continue;
             if (nop++)
                 vir::parse_punctuation_expect(p, ',');
-            if (kd == vir::VIR_OPERAND_KIND_IMM)
+            if (kd == vir::VirOperandKindImm)
                 v = vir::parse_unsigned_expect(p, "the immediate", UINT32_MAX);
-            else if (kd == vir::VIR_OPERAND_KIND_BLK)
+            else if (kd == vir::VirOperandKindBlk)
                 v = vir::parse_field_block(p, k);
             else
                 v = vir::parse_field_value(p, k);

@@ -479,7 +479,7 @@ bool fundamental_type_is_signed(const ImplementationDefinedBehavior &behavior,
    literals, operators, and other separators." */
 enum class TokenKind : uint8_t {
     Identifier,
-    keyword,
+    Keyword,
     Literal,
     OperatorOrPunctuator,
     /* [lex.pptoken]/1 is violated: the preprocessing token has none of the forms */

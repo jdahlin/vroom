@@ -1231,7 +1231,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
             "__builtin_get_vtable_pointer of a dependent argument");
     const struct type &tk = type_table[t.unqualified()];
     QualifiedType pointee;
-    if (tk.kind == type::Kind::Pointer || tk.kind == type::Kind::array)
+    if (tk.kind == type::Kind::Pointer || tk.kind == type::Kind::Array)
         pointee = tk.operand;
     else
         return ill_formed(n,
@@ -1439,7 +1439,7 @@ constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
         uint64_t base = alignment_of_type(whole);
         if (entity_table[e].details().alignment > base)
             base = entity_table[e].details().alignment;
-        if (type_table[whole.unqualified()].kind == type::Kind::array &&
+        if (type_table[whole.unqualified()].kind == type::Kind::Array &&
             x86_64_target() && size_of_type(whole) >= 16 && base < 16)
             base = 16;
         if (!base)

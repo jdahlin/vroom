@@ -112,7 +112,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
 
 ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
 {
-    if (t.kind != TokenKind::keyword || t.keyword < 0 ||
+    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= extension_kinds.size())
         return ExtensionKeyword::None;
     /* __fp16 is a type of its own that promotes to float, which is not
@@ -151,7 +151,7 @@ bool Parser::at_expression_extension_keyword()
 
 StandardKeyword Parser::keyword_of(const Token &t) const
 {
-    if (t.kind != TokenKind::keyword || t.keyword < 0 ||
+    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= keyword_kinds.size())
         return StandardKeyword::None;
     return keyword_kinds[static_cast<size_t>(t.keyword)];
@@ -672,7 +672,7 @@ NodeIndex Parser::unparsed_declaration()
             } else if (is_operator(t, PreprocessingOpOrPunc::COLON)) {
                 if (parameters && !equal)
                     mem_initializers = true;
-            } else if (t.kind == TokenKind::keyword) {
+            } else if (t.kind == TokenKind::Keyword) {
                 if (keyword_of(t) == StandardKeyword::class_ ||
                     keyword_of(t) == StandardKeyword::struct_ ||
                     keyword_of(t) == StandardKeyword::union_ ||

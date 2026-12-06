@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
     EntityIndex e = found.entity;
     if (!e && found.unknown_entity) {
         const entity &ue = entity_table[found.unknown_entity];
-        if (ue.kind == entity::Kind::none && ue.argument_bound &&
+        if (ue.kind == entity::Kind::None && ue.argument_bound &&
             type_table[ue.type.unqualified()].kind ==
                 type::Kind::PointerToMember) {
             m.type = ue.type;
@@ -109,7 +109,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         }
         /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
            of the null pointer value ([basic.fundamental]) */
-        if (ue.kind == entity::Kind::none && ue.argument_bound &&
+        if (ue.kind == entity::Kind::None && ue.argument_bound &&
             fundamental_of(ue.type) == FundamentalType::std_nullptr_t) {
             m.type = QualifiedType::make(ue.type.unqualified(), cv_none);
             m.category = ValueCategory::Prvalue;
@@ -118,7 +118,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
-        if (ue.kind == entity::Kind::none && ue.argument_bound &&
+        if (ue.kind == entity::Kind::None && ue.argument_bound &&
             address_parameter_type(ue.type))
             return address_parameter(t, found.unknown_entity, m);
     }
@@ -248,7 +248,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     }
     /* (an array argument's pointer is to its first element, unless the
        parameter points to the array) */
-    if (declared.kind == type::Kind::array &&
+    if (declared.kind == type::Kind::Array &&
         !similar(record.operand, object)) {
         VTRY(r, operand_value(current_declaration, m));
     } else {
@@ -267,7 +267,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                               ExpressionMeaning &m,
                                               bool record_use)
 {
-    if (entity_table[e].kind == entity::Kind::none)
+    if (entity_table[e].kind == entity::Kind::None)
         return not_supported_because(
             current_declaration,
             unknown_name_subclause(e, "basic.lookup.unqual"),
@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
          chosen) &&
         record_use)
         used(t, e);
-    if (entity_table[e].kind == entity::Kind::enumerator)
+    if (entity_table[e].kind == entity::Kind::Enumerator)
         return enumerator_value(t, e, m);
     if (contains_placeholder(entity_table[e].type)) {
         VTRY(r, undeduced_use(t, e));
@@ -299,7 +299,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return structured_binding_use(t, e, m);
     complete_static_member_array(e);
     const entity &x = entity_table[e];
-    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::Function)
+    if (x.kind != entity::Kind::Variable && x.kind != entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.prim.id",
             "a name that is not a variable or function used as an expression");
@@ -320,7 +320,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         ((!x.details().next_overload && t != overloaded_callee) || chosen)) {
         VTRY(r, deleted_use(t, e));
     }
-    if (x.kind == entity::Kind::variable) {
+    if (x.kind == entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, e));
     }
     if (x.nonstatic_member)
@@ -561,7 +561,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
         EntityIndex e = entity_table.find(c, name);
-        if (!e || entity_table[e].kind != entity::Kind::enumerator) {
+        if (!e || entity_table[e].kind != entity::Kind::Enumerator) {
             /* (incomplete without a fixed underlying type: in its own
                enumerator-list, where the enumerators declared so far are
                all bound, [basic.scope.pdecl]/7) */
@@ -673,7 +673,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind != entity::Kind::Function ||
         !entity_table[e].details().next_overload || t == overloaded_callee)
         used(t, e);
-    if (entity_table[e].kind == entity::Kind::enumerator) {
+    if (entity_table[e].kind == entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
         EntityIndex through = 0;
@@ -968,7 +968,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                    "id-expression (a dependent type name "
                                    "needs typename)",
                                    "temp.res");
-    if (x.kind != entity::Kind::Function && x.kind != entity::Kind::variable)
+    if (x.kind != entity::Kind::Function && x.kind != entity::Kind::Variable)
         return not_supported_because(
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");

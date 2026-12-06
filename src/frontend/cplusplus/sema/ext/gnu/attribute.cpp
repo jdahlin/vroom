@@ -1179,7 +1179,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
         term.op = e[0];
         operands[count++] = e[1];
     } else if (e.is(SyntaxKind::conditional_expression) && e.size() == 5) {
-        term.kind = EnableIfTerm::Kind::conditional;
+        term.kind = EnableIfTerm::Kind::Conditional;
         boolean_operands = 1;
         operands[count++] = e[0];
         operands[count++] = e[2];
@@ -1226,7 +1226,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             term.kind = EnableIfTerm::Kind::Parameter;
             term.value = position;
         } else if (m.entity &&
-                   (entity_table[m.entity].kind == entity::Kind::variable ||
+                   (entity_table[m.entity].kind == entity::Kind::Variable ||
                     entity_table[m.entity].kind == entity::Kind::Function)) {
             term.kind = EnableIfTerm::Kind::External;
             term.entity = m.entity;
@@ -1276,13 +1276,13 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
             entity_table[semantics[named].entity_a()].kind ==
                 entity::Kind::Function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
-            term.kind = EnableIfTerm::Kind::call;
+            term.kind = EnableIfTerm::Kind::Call;
             callee.kind = EnableIfTerm::Kind::External;
             callee.entity = semantics[named].entity_a();
         }
     }
     enable_if_terms.append(term);
-    if (term.kind != EnableIfTerm::Kind::call)
+    if (term.kind != EnableIfTerm::Kind::Call)
         return AnalysisResult::WellFormed;
     enable_if_terms.append(callee);
     if (!e[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {

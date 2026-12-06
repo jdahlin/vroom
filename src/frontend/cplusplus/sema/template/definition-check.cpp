@@ -75,7 +75,7 @@ void SemanticAnalysis::nontype_parameter_value_uses(
             !specifiers.size())
             return false;
         for (SyntaxElement s : specifiers.elements())
-            if (!s.is_token() || tokens[s.token()].kind != TokenKind::keyword ||
+            if (!s.is_token() || tokens[s.token()].kind != TokenKind::Keyword ||
                 is_keyword(s, StandardKeyword::const_))
                 return false;
         return true;
@@ -271,7 +271,7 @@ bool SemanticAnalysis::may_declare(SyntaxRef body, uint32_t name) const
                          PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
                          PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
                     tokens[before].kind == TokenKind::Identifier ||
-                    tokens[before].kind == TokenKind::keyword)
+                    tokens[before].kind == TokenKind::Keyword)
                     return true;
             }
             continue;
@@ -369,7 +369,7 @@ void SemanticAnalysis::dependent_template_name_without_template(
         if (is(before, PreprocessingOpOrPunc::DOT) ||
             is(before, PreprocessingOpOrPunc::ARROW) ||
             is(before, PreprocessingOpOrPunc::COLON_COLON) ||
-            (tokens[before].kind == TokenKind::keyword &&
+            (tokens[before].kind == TokenKind::Keyword &&
              syntax_parser.keyword_of(tokens[before]) ==
                  StandardKeyword::typename_))
             continue;
@@ -860,7 +860,7 @@ void SemanticAnalysis::value_parameter_names(
         if (template_parameter_is_pack(first_parameter + i))
             continue;
         EntityIndex p = template_parameter_entities[first_parameter + i];
-        if (!p || entity_table[p].kind != entity::Kind::none)
+        if (!p || entity_table[p].kind != entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
         case type::Kind::Fundamental:

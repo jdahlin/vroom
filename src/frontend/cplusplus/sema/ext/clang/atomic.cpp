@@ -39,7 +39,7 @@ AnalysisResult SemanticAnalysis::clang_atomic_type(SyntaxRef n,
 {
     VTRY_VALUE(value, type_id(n[2]));
     type::Kind k = type_table[value.unqualified()].kind;
-    if (value.cv() || k == type::Kind::array || k == type::Kind::Function ||
+    if (value.cv() || k == type::Kind::Array || k == type::Kind::Function ||
         k == type::Kind::Atomic || k == type::Kind::LvalueReference ||
         k == type::Kind::RvalueReference)
         return ill_formed(n,

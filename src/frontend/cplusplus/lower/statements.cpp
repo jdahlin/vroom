@@ -145,7 +145,7 @@ void CLowering::initialized_declaration(const SemanticNode &n,
            apart) */
         QualifiedType t = declared.type;
         while (record(t).kind == type::Kind::Pointer ||
-               record(t).kind == type::Kind::array ||
+               record(t).kind == type::Kind::Array ||
                record(t).kind == type::Kind::LvalueReference ||
                record(t).kind == type::Kind::RvalueReference)
             t = record(t).operand;
@@ -291,7 +291,7 @@ uint32_t CLowering::loop_body(uint32_t n, bool is_switch)
     ScopeRecord r;
     r.kind = ScopeRecord::Kind::Loop;
     if (is_switch)
-        r.kind = ScopeRecord::Kind::switch_;
+        r.kind = ScopeRecord::Kind::Switch;
     live.append(r);
     uint32_t s = statement(n);
     live.resize(mark);
@@ -377,7 +377,7 @@ uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
 uint32_t CLowering::constant_reference_referent(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
+    if (x.kind != entity::Kind::Variable || !is_reference(x.type) ||
         !x.definition)
         return 0;
     /* [basic.start.static]/3: a reference of static storage duration, bound
@@ -404,12 +404,12 @@ bool CLowering::static_lvalue(uint32_t n) const
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
             return constant_reference_referent(x.entity_a()) != 0 ||
-                   (e.kind == entity::Kind::variable && !e.automatic &&
+                   (e.kind == entity::Kind::Variable && !e.automatic &&
                     !e.c11_thread_local && !e.nonstatic_member &&
                     e.definition && constant_extended_temporary(e.definition));
         /* (a thread's object has no address the linker resolves) */
         return e.kind == entity::Kind::Function ||
-               (e.kind == entity::Kind::variable && !e.automatic &&
+               (e.kind == entity::Kind::Variable && !e.automatic &&
                 !e.nonstatic_member && !e.c11_thread_local);
     }
     case SemanticNode::Kind::member:
@@ -463,7 +463,7 @@ bool CLowering::address_constant(uint32_t n) const
         case ConversionKind::LvalueToRvalue:
             if (node(x.a).kind == SemanticNode::Kind::entity) {
                 const entity &e = analysis.entity_table[node(x.a).entity_a()];
-                if (e.kind == entity::Kind::variable && e.constexpr_ &&
+                if (e.kind == entity::Kind::Variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
                     return true;
             }
@@ -526,7 +526,7 @@ bool CLowering::nonnull_address(uint32_t n) const
     if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::Weak))
         return false;
     return e.kind == entity::Kind::Function ||
-           (e.kind == entity::Kind::variable && !e.automatic &&
+           (e.kind == entity::Kind::Variable && !e.automatic &&
             !e.nonstatic_member);
 }
 

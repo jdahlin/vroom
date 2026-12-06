@@ -322,7 +322,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
                                            "a direct base class of a derived "
                                            "class more than once",
                                            "class.mi");
-        EntityIndex e = entity_table.make(entity::Kind::variable, 0, c);
+        EntityIndex e = entity_table.make(entity::Kind::Variable, 0, c);
         entity_table[e].type = entity_table[base].type;
         entity_table[e].nonstatic_member = true;
         entity_table[e].base_subobject = true;
@@ -391,7 +391,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         EntityIndex v = direct[k];
         if (!v) {
             /* an indirect virtual base: a subobject entity of its own */
-            v = entity_table.make(entity::Kind::variable, 0, c);
+            v = entity_table.make(entity::Kind::Variable, 0, c);
             entity_table[v].type = entity_table[order[k]].type;
             entity_table[v].nonstatic_member = true;
             entity_table[v].base_subobject = true;
@@ -772,9 +772,9 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
         /* (a member function template the class declares, held by its
            name, is a declaration of its own: LLVM's PassManagerInternal.h
            Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
-        bool own_template = d.kind == entity::Kind::none && !designated &&
+        bool own_template = d.kind == entity::Kind::None && !designated &&
                             member_function_template_of(e);
-        if (designated || (d.kind == entity::Kind::none && !own_template) ||
+        if (designated || (d.kind == entity::Kind::None && !own_template) ||
             d.kind == entity::Kind::TypedefName ||
             (d.kind == entity::Kind::ClassType && d.instantiation))
             unsure = true;

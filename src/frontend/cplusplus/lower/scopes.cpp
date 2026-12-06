@@ -202,7 +202,7 @@ size_t CLowering::leaving(bool is_break) const
 {
     for (size_t i = live.size(); i-- > 0;)
         if (live[i].kind == ScopeRecord::Kind::Loop ||
-            (is_break && live[i].kind == ScopeRecord::Kind::switch_))
+            (is_break && live[i].kind == ScopeRecord::Kind::Switch))
             return i + 1;
     return 0;
 }

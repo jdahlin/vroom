@@ -54,7 +54,7 @@ AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
     if (m.bit_field_width)
         return not_supported_because(n, "class.bit", "typeof of a bit-field");
     const struct type record = type_table[m.type.unqualified()];
-    if (record.kind == type::Kind::none ||
+    if (record.kind == type::Kind::None ||
         record.kind == type::Kind::Placeholder ||
         record.kind == type::Kind::Dependent)
         return not_supported_because(n, "ext.gnu",

@@ -147,7 +147,7 @@ TypeIndex Types::rvalue_reference_to(QualifiedType referred)
 TypeIndex Types::array_of(QualifiedType element, uint64_t bound)
 {
     type t;
-    t.kind = type::Kind::array;
+    t.kind = type::Kind::Array;
     t.operand = element;
     t.bound_known = true;
     t.bound = bound;
@@ -161,7 +161,7 @@ TypeIndex Types::array_of_parameter_bound(QualifiedType element,
                                           uint64_t expression)
 {
     type t;
-    t.kind = type::Kind::array;
+    t.kind = type::Kind::Array;
     t.operand = element;
     t.bound_known = true;
     t.entity = EntityIndex{parameter};
@@ -174,7 +174,7 @@ TypeIndex Types::array_of_parameter_bound(QualifiedType element,
 TypeIndex Types::array_of_variable_bound(QualifiedType element, uint32_t node)
 {
     type t;
-    t.kind = type::Kind::array;
+    t.kind = type::Kind::Array;
     t.operand = element;
     t.bound_known = true;
     t.bound = ~static_cast<uint64_t>(0);
@@ -186,7 +186,7 @@ TypeIndex Types::array_of_variable_bound(QualifiedType element, uint32_t node)
 TypeIndex Types::array_of_unknown_bound_of(QualifiedType element)
 {
     type t;
-    t.kind = type::Kind::array;
+    t.kind = type::Kind::Array;
     t.operand = element;
     return intern(t, {});
 }

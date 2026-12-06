@@ -364,7 +364,7 @@ bool Parser::at_attribute_identifier(unsigned ahead)
     const Token &t = peek(ahead);
     if (t.kind == TokenKind::Identifier)
         return true;
-    if (t.kind != TokenKind::keyword && t.kind != TokenKind::Literal &&
+    if (t.kind != TokenKind::Keyword && t.kind != TokenKind::Literal &&
         t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     OwnedBuffer spelling;

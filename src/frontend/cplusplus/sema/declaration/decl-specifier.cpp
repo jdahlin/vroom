@@ -182,9 +182,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 uint32_t name = tokens.identifier(t.token());
                 EntityIndex found = entity_table.find(current_scope, name);
                 if (found) {
-                    entity_table[found].kind = entity::Kind::none;
+                    entity_table[found].kind = entity::Kind::None;
                 } else {
-                    found = entity_table.make(entity::Kind::none, name,
+                    found = entity_table.make(entity::Kind::None, name,
                                               current_scope);
                     entity_table.bind(current_scope, name, found);
                 }
@@ -957,7 +957,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
        type"); other cv-qualifiers stay on the atomic type */
     if (atomic_qualifier && type) {
         type::Kind k2 = type_table[type].kind;
-        if (k2 == type::Kind::array || k2 == type::Kind::Function ||
+        if (k2 == type::Kind::Array || k2 == type::Kind::Function ||
             k2 == type::Kind::Atomic)
             return ill_formed(seq,
                               "_Atomic cannot be applied to an array, "
@@ -1120,9 +1120,9 @@ AnalysisResult SemanticAnalysis::named_member_type(
        typename-specifier or type-name names a type; a variable, function
        or enumerator found is ill-formed (in a substitution, a deduction
        failure: [temp.deduct]/11.3) */
-    if (e && (entity_table[e].kind == entity::Kind::variable ||
+    if (e && (entity_table[e].kind == entity::Kind::Variable ||
               entity_table[e].kind == entity::Kind::Function ||
-              entity_table[e].kind == entity::Kind::enumerator))
+              entity_table[e].kind == entity::Kind::Enumerator))
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
     if (allow_placeholder && e && class_template_for_deduction(e)) {

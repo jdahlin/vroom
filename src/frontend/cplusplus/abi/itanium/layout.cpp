@@ -47,7 +47,7 @@ uint64_t align_up(uint64_t n, uint64_t alignment)
 EntityIndex class_of_component(const SemanticAnalysis &a, const entity &m)
 {
     QualifiedType t = m.type;
-    while (a.type_table[t.unqualified()].kind == type::Kind::array)
+    while (a.type_table[t.unqualified()].kind == type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
     if (a.type_table[t.unqualified()].kind != type::Kind::ClassType)
         return 0;

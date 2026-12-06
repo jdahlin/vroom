@@ -420,17 +420,17 @@ VPRIV bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes)
 /* ---- builtins that are one instruction (frontend/x86-instructions.inc) */
 
 enum X64Form {
-    BINARY,         /* op b, a */
-    UNARY,          /* op a, a */
-    BINARY_CONTROL, /* op $k, b, a */
-    UNARY_CONTROL,  /* op $k, a, a */
-    BINARY_XMM0,    /* op b, a with the third operand in xmm0 */
-    Shift,          /* op count, a: the count in an xmm */
-    LOAD,           /* op (p), a */
-    TO_GENERAL,     /* op a, r */
-    COMPARE,        /* the mask's lowest bit of cmp b, a */
-    COMPARE_SWAPPED,
-    PTEST /* ptest b, a, then the mnemonic's condition */
+    Binary,        /* op b, a */
+    Unary,         /* op a, a */
+    BinaryControl, /* op $k, b, a */
+    UnaryControl,  /* op $k, a, a */
+    BinaryXmm0,    /* op b, a with the third operand in xmm0 */
+    Shift,         /* op count, a: the count in an xmm */
+    Load,          /* op (p), a */
+    ToGeneral,     /* op a, r */
+    Compare,       /* the mask's lowest bit of cmp b, a */
+    CompareSwapped,
+    Ptest /* ptest b, a, then the mnemonic's condition */
 };
 
 struct X64Instruction {
@@ -719,7 +719,7 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
 
 static bool x64_instruction_has_control(const X64Instruction *in)
 {
-    return in->form == BINARY_CONTROL || in->form == UNARY_CONTROL;
+    return in->form == BinaryControl || in->form == UnaryControl;
 }
 
 /* the instruction of builtin call n on the block at rdi (the result at 0,
@@ -746,7 +746,7 @@ static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
                                  in->name);
         immediate = static_cast<unsigned>(value.i & 0xff);
     }
-    if (in->form == LOAD) {
+    if (in->form == Load) {
         snprintf(text.data(), sizeof text,
                  "\tmovq\t16(%%rdi), %%rax\n\t%s\t(%%rax), "
                  "%%xmm1\n",
@@ -761,36 +761,36 @@ static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
     }
     text[0] = 0;
     switch (in->form) {
-    case BINARY:
-    case COMPARE:
+    case Binary:
+    case Compare:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
-    case UNARY:
+    case Unary:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %%xmm1\n",
                  in->mnemonic);
         break;
-    case BINARY_CONTROL:
+    case BinaryControl:
         snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm2, %%xmm1\n",
                  in->mnemonic, immediate);
         break;
-    case UNARY_CONTROL:
+    case UnaryControl:
         snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm1, %%xmm1\n",
                  in->mnemonic, immediate);
         break;
-    case BINARY_XMM0:
+    case BinaryXmm0:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm0, %%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
-    case COMPARE_SWAPPED:
+    case CompareSwapped:
         snprintf(text.data(), sizeof text,
                  "\t%s\t%%xmm1, %%xmm2\n\tmovdqa\t%%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
     case Shift:
-    case LOAD:
-    case TO_GENERAL:
-    case PTEST:
+    case Load:
+    case ToGeneral:
+    case Ptest:
         break;
     }
     common::vtext_string_append(rb, text.data());
@@ -802,10 +802,10 @@ static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
             ax = "%rax";
             mov = "movq";
         }
-        if (in->form == TO_GENERAL) {
+        if (in->form == ToGeneral) {
             snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %s\n",
                      in->mnemonic, ax);
-        } else if (in->form == PTEST) {
+        } else if (in->form == Ptest) {
             snprintf(text.data(), sizeof text,
                      "\tptest\t%%xmm2, %%xmm1\n\t%s\t%%al\n\tandl\t$255, "
                      "%%eax\n",
@@ -1212,31 +1212,31 @@ VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
     *code = row | X64X86Table;
     *operands = count;
     switch (in->form) {
-    case BINARY:
+    case Binary:
         return true;
-    case UNARY:
+    case Unary:
         *code |= X64X86Unary;
         return true;
-    case BINARY_CONTROL:
-    case UNARY_CONTROL: {
+    case BinaryControl:
+    case UnaryControl: {
         cc::Value value;
         if (!x64_x86_constant_argument(e, arg[count - 1], &value))
             return false;
         *code |= X64X86Immediate | static_cast<uint32_t>(value.i & 0xff) << 16;
-        if (in->form == UNARY_CONTROL)
+        if (in->form == UnaryControl)
             *code |= X64X86Unary;
         *operands = count - 1;
         return true;
     }
-    case TO_GENERAL: /* (movmsk: the x86 operation with a scalar result) */
+    case ToGeneral: /* (movmsk: the x86 operation with a scalar result) */
         *code |= X64X86Unary;
         return true;
-    case BINARY_XMM0:
+    case BinaryXmm0:
     case Shift:
-    case LOAD:
-    case COMPARE:
-    case COMPARE_SWAPPED:
-    case PTEST:
+    case Load:
+    case Compare:
+    case CompareSwapped:
+    case Ptest:
         break;
     }
     return false;

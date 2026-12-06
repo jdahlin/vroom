@@ -547,12 +547,12 @@ bool SemanticAnalysis::casts_away_constness(QualifiedType from,
         /* [basic.type.qualifier]/3: "An array type whose elements are
            cv-qualified is also considered to have the same
            cv-qualifications as its elements." */
-        while (type_table[a.unqualified()].kind == type::Kind::array) {
+        while (type_table[a.unqualified()].kind == type::Kind::Array) {
             a = type_table[a.unqualified()].operand;
             cva |= a.cv();
             *unknown = *unknown || !first;
         }
-        while (type_table[b.unqualified()].kind == type::Kind::array) {
+        while (type_table[b.unqualified()].kind == type::Kind::Array) {
             b = type_table[b.unqualified()].operand;
             cvb |= b.cv();
             *unknown = *unknown || !first;
@@ -633,7 +633,7 @@ AnalysisResult SemanticAnalysis::pointer_conversion(SyntaxRef at,
        as its elements." */
     auto qualifiers = [&](QualifiedType t) {
         Qualifiers cv = t.cv();
-        while (type_table[t.unqualified()].kind == type::Kind::array) {
+        while (type_table[t.unqualified()].kind == type::Kind::Array) {
             t = type_table[t.unqualified()].operand;
             cv |= t.cv();
         }
@@ -1031,7 +1031,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         /* (an array reference adding to its elements' qualifiers binds
            the array itself) */
         bool adds_qualifiers =
-            into.kind == type::Kind::array && from.kind == type::Kind::array &&
+            into.kind == type::Kind::Array && from.kind == type::Kind::Array &&
             into.operand.unqualified() == from.operand.unqualified() &&
             into.bound_known == from.bound_known && into.bound == from.bound &&
             !from.operand.cv().without(into.operand.cv());
@@ -1045,14 +1045,14 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             converted_temporary = true;
         }
         if (!converted_temporary && !related && !same &&
-            kinds == CastKind::Static && into.kind == type::Kind::array &&
+            kinds == CastKind::Static && into.kind == type::Kind::Array &&
             from.kind == type::Kind::ClassType)
             /* (no array is initialized from an object of class type) */
             return ill_formed(at, "a static_cast of a class to an array",
                               "expr.static.cast");
         if (!converted_temporary && !related && !same &&
-            kinds == CastKind::Static && into.kind == type::Kind::array &&
-            from.kind == type::Kind::array &&
+            kinds == CastKind::Static && into.kind == type::Kind::Array &&
+            from.kind == type::Kind::Array &&
             into.operand.unqualified() == from.operand.unqualified() &&
             (from.operand.cv().without(into.operand.cv())))
             return ill_formed(at, "a static_cast that casts away constness",

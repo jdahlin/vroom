@@ -47,7 +47,7 @@ bool SemanticAnalysis::structural_class(EntityIndex c) const
 
 bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == type::Kind::array)
+    while (type_table[t.unqualified()].kind == type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     if (type_table[t.unqualified()].kind == type::Kind::ClassType)
         return structural_class(type_table[t.unqualified()].entity);
@@ -104,7 +104,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
             at, "temp.arg.nontype",
             "a class argument with a subobject value of an unhandled kind");
     EntityIndex object = template_parameter_object(type, node);
-    out.kind = TemplateArgument::KindT::value;
+    out.kind = TemplateArgument::KindT::Value;
     out.type = type;
     out.value = object.index();
     return r;
@@ -122,11 +122,11 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     m.type = QualifiedType::make(type.unqualified(), cv_none);
     m.evaluation = constness::Constant;
     if (record.kind == type::Kind::ClassType ||
-        record.kind == type::Kind::array) {
+        record.kind == type::Kind::Array) {
         OwnedArray<uint32_t> items;
         EntityIndex active = 0;
-        if (record.kind == type::Kind::array) {
-            if (v.kind != ConstantValue::Kind::array)
+        if (record.kind == type::Kind::Array) {
+            if (v.kind != ConstantValue::Kind::Array)
                 return 0;
             for (uint32_t i = 0; i < v.count; i++) {
                 uint32_t item = parameter_object_node(
@@ -167,7 +167,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         return node;
     }
     if (record.kind == type::Kind::PointerToMember) {
-        if (v.kind != ConstantValue::Kind::member_pointer)
+        if (v.kind != ConstantValue::Kind::MemberPointer)
             return 0;
         if (v.designator)
             return expression_node(SemanticNode::Kind::member_pointer, m, at,
@@ -251,7 +251,7 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    EntityIndex e = entity_table.make(entity::Kind::variable, 0, 0);
+    EntityIndex e = entity_table.make(entity::Kind::Variable, 0, 0);
     entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;
@@ -305,7 +305,7 @@ bool SemanticAnalysis::specialization_parameter_object(EntityIndex e,
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     object = 0;
-    if (a.kind != TemplateArgument::KindT::value || a.template_entity ||
+    if (a.kind != TemplateArgument::KindT::Value || a.template_entity ||
         !a.value ||
         type_table[a.type.unqualified()].kind != type::Kind::ClassType)
         return false;

@@ -151,15 +151,15 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
     EntityIndex hidden_by_enumerator = {};
     if (conflict) {
         entity::Kind kind = entities[conflict].kind;
-        if (kind == entity::Kind::none)
+        if (kind == entity::Kind::None)
             return analysis->not_supported_because(
                 n, "basic.scope.declarative",
                 "an enumerator name held by an unanalysed declaration");
         /* [basic.scope.declarative]/4: "Given a set of declarations in a
            single declarative region, each of which specifies the same
            unqualified name, they shall all refer to the same entity" */
-        if (kind == entity::Kind::enumerator ||
-            kind == entity::Kind::variable || kind == entity::Kind::Function)
+        if (kind == entity::Kind::Enumerator ||
+            kind == entity::Kind::Variable || kind == entity::Kind::Function)
             return analysis->ill_formed_at_token(at,
                                                  "the enumerator's name is "
                                                  "declared in the scope "
@@ -177,7 +177,7 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
         hidden_by_enumerator = conflict;
     }
     EntityIndex made =
-        entities.make(entity::Kind::enumerator, name, enumerator_scope);
+        entities.make(entity::Kind::Enumerator, name, enumerator_scope);
     struct entity &y = entities[made];
     /* "If the underlying type is fixed, the type of each enumerator prior to
        the closing brace is the underlying type" */
@@ -223,7 +223,7 @@ AnalysisResult Enum::introduce_enumerators(SyntaxRef n, EntityIndex scope) const
         const entity &x = entity_table[en];
         /* (an unscoped enumeration's enumerators are declared in the
            scope that encloses it, [basic.scope.enum]/1: they have its type) */
-        if (x.kind != entity::Kind::enumerator ||
+        if (x.kind != entity::Kind::Enumerator ||
             (x.enclosing != enumeration && x.type.unqualified() != own))
             continue;
         EntityIndex prior = entity_table.find(scope, x.name);
@@ -242,12 +242,12 @@ AnalysisResult Enum::introduce_enumerators(SyntaxRef n, EntityIndex scope) const
         /* (the same enumeration's enumerator, held by another entity of
            it: an explicit specialization's member enumeration, named
            through a base's typedef in V8's regexp BytecodeOperands) */
-        if (prior && entity_table[prior].kind == entity::Kind::enumerator &&
+        if (prior && entity_table[prior].kind == entity::Kind::Enumerator &&
             entity_table[prior].type.unqualified() == own) {
             any = true;
             continue;
         }
-        if (prior && entity_table[prior].kind == entity::Kind::enumerator &&
+        if (prior && entity_table[prior].kind == entity::Kind::Enumerator &&
             entity_table[prior].enclosing != enumeration)
             return analysis->ill_formed(
                 n,
@@ -403,8 +403,8 @@ SemanticAnalysis::find_prior_declaration(EntityIndex scope, uint32_t name)
     EntityIndex prior = entity_table.find(scope, name);
     entity::Kind kind = entity_table[prior].kind;
     if (prior && entity_table[prior].enclosing == scope &&
-        (kind == entity::Kind::variable || kind == entity::Kind::Function ||
-         kind == entity::Kind::enumerator)) {
+        (kind == entity::Kind::Variable || kind == entity::Kind::Function ||
+         kind == entity::Kind::Enumerator)) {
         found.hider = prior;
         prior = entity_table[prior].details().hidden_type;
     }
@@ -461,7 +461,7 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
             known = named == type::Kind::Fundamental ||
                     named == type::Kind::ClassType ||
                     named == type::Kind::Pointer ||
-                    named == type::Kind::array ||
+                    named == type::Kind::Array ||
                     named == type::Kind::Function ||
                     named == type::Kind::LvalueReference ||
                     named == type::Kind::RvalueReference ||

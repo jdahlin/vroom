@@ -59,7 +59,7 @@ QualifiedType compared_pointer_type(Types &table, QualifiedType t)
     const struct type r = table[t.unqualified()];
     if (r.kind == type::Kind::Pointer)
         return QualifiedType::make(t.unqualified(), cv_none);
-    if (r.kind == type::Kind::array)
+    if (r.kind == type::Kind::Array)
         return QualifiedType::make(table.pointer_to(r.operand), cv_none);
     return {};
 }
@@ -357,7 +357,7 @@ bool SemanticAnalysis::subscript_has_no_builtin(QualifiedType object,
     const struct type &o = type_table[object.unqualified()];
     type::Kind other = type_table[index.unqualified()].kind;
     if (o.kind != type::Kind::ClassType || other == type::Kind::ClassType ||
-        other == type::Kind::Pointer || other == type::Kind::array)
+        other == type::Kind::Pointer || other == type::Kind::Array)
         return false;
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(o.entity, functions, templates))
@@ -366,7 +366,7 @@ bool SemanticAnalysis::subscript_has_no_builtin(QualifiedType object,
         type::Kind k =
             type_table[conversion_function_result(f).type.unqualified()].kind;
         if (!entity_table[f].explicit_ &&
-            (k == type::Kind::Pointer || k == type::Kind::array))
+            (k == type::Kind::Pointer || k == type::Kind::Array))
             return false;
     }
     return true;
@@ -940,7 +940,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     instantiations[entity_table[e.entity].instantiation];
                 for (uint32_t i = 0; i < q.argument_count; i++)
                     if (template_arguments[q.first_argument + i].kind ==
-                        TemplateArgument::KindT::type)
+                        TemplateArgument::KindT::Type)
                         types.append(
                             template_arguments[q.first_argument + i].type);
                 continue;

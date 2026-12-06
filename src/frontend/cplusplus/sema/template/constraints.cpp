@@ -179,7 +179,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                                      "a suitable parameter list");
     OwnedArray<TemplateArgument> arguments;
     TemplateArgument first;
-    first.kind = TemplateArgument::KindT::type;
+    first.kind = TemplateArgument::KindT::Type;
     first.type = u;
     arguments.append(first);
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
@@ -787,7 +787,7 @@ SemanticAnalysis::constraint_own_value_parameter(EntityIndex t,
     const struct FunctionTemplate &f = function_templates[ft];
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         EntityIndex pe = template_parameter_entities[f.first_parameter + k];
-        if (entity_table[pe].kind == entity::Kind::none &&
+        if (entity_table[pe].kind == entity::Kind::None &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -1020,8 +1020,8 @@ bool SemanticAnalysis::partial_pattern_argument(EntityIndex c, uint32_t i,
     const TemplateArgument &a = template_arguments[partial.first_pattern + i];
     type = a.type;
     value = a.value;
-    is_value = a.kind == TemplateArgument::KindT::value;
-    return a.kind == TemplateArgument::KindT::type ||
+    is_value = a.kind == TemplateArgument::KindT::Value;
+    return a.kind == TemplateArgument::KindT::Type ||
            (is_value && !a.template_entity);
 }
 
@@ -1596,7 +1596,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 continue;
             const TemplateArgument &written =
                 specialization_template_argument(r.entity, j);
-            if (written.kind != TemplateArgument::KindT::type)
+            if (written.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct type &w = type_table[written.type.unqualified()];
             if (w.kind != type::Kind::TemplateParameter)
@@ -1606,7 +1606,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 template_parameter_entities[ft.first_parameter + k] != w.entity)
                 continue;
             const TemplateArgument &a = values[static_cast<uint32_t>(k)];
-            if (a.kind != TemplateArgument::KindT::type ||
+            if (a.kind != TemplateArgument::KindT::Type ||
                 depends_on_template_parameter(a.type))
                 continue;
             ScopedValue<EntityIndex> saved_scope(current_scope, scope);

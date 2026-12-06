@@ -211,7 +211,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [dcl.fct]/11: "Functions shall not have a return type of type array or
        function" */
     type::Kind returned = type_table[type.unqualified()].kind;
-    if (returned == type::Kind::array || returned == type::Kind::Function) {
+    if (returned == type::Kind::Array || returned == type::Kind::Function) {
         /* a qualified function type is the more specific rule's */
         VTRY(r, misplaced_function_qualifiers(parameters, type, false));
         return ill_formed(parameters,
@@ -246,7 +246,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             if (parameters.lambda_declarator() &&
                 (c.decl_specifier_seq() || c.trailing_return_type() ||
                  (c.is_token() &&
-                  tokens[c.token()].kind == TokenKind::keyword)))
+                  tokens[c.token()].kind == TokenKind::Keyword)))
                 continue;
             /* [ext:gnu_attributes] after the parameters: the
                declarator's (declarator takes them) */
@@ -487,7 +487,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack expanding to void");
-                if (element.kind == type::Kind::array)
+                if (element.kind == type::Kind::Array)
                     t = QualifiedType::make(
                         type_table.pointer_to(element.operand), cv_none);
                 else if (element.kind == type::Kind::Function)
@@ -600,7 +600,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
         }
-        if (record.kind == type::Kind::array)
+        if (record.kind == type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
                                     cv_none);
         else if (record.kind == type::Kind::Function)

@@ -24,7 +24,7 @@ bool Parser::cast_expression_follows()
     const Token &t = peek();
     if (t.kind == TokenKind::Identifier || t.literal != LiteralKind::None)
         return true;
-    if (t.kind == TokenKind::keyword) {
+    if (t.kind == TokenKind::Keyword) {
         switch (keyword_of(t)) {
         case StandardKeyword::this_:
         case StandardKeyword::sizeof_:

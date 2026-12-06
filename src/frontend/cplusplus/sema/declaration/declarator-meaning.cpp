@@ -36,7 +36,7 @@ QualifiedType SemanticAnalysis::add_cv(QualifiedType t, Qualifiers cv)
     case type::Kind::RvalueReference:
     case type::Kind::Function:
         return t;
-    case type::Kind::array:
+    case type::Kind::Array:
         return QualifiedType::make(
             array_with_element(record, add_cv(record.operand, cv)), cv_none);
     default:
@@ -313,7 +313,7 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (named && entity_table[named].kind == entity::Kind::none &&
+    if (named && entity_table[named].kind == entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
         return named;
@@ -557,7 +557,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     if (element.kind == type::Kind::LvalueReference ||
         element.kind == type::Kind::RvalueReference ||
         element.kind == type::Kind::Function ||
-        (element.kind == type::Kind::array && !element.bound_known) ||
+        (element.kind == type::Kind::Array && !element.bound_known) ||
         (element.kind == type::Kind::Fundamental &&
          element.fundamental == FundamentalType::void_))
         return ill_formed(at, rule, "dcl.array");
@@ -640,7 +640,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     const struct type of_bound = type_table[m.type.unqualified()];
     if (of_bound.kind == type::Kind::Enumeration ||
         of_bound.kind == type::Kind::ClassType ||
-        of_bound.kind == type::Kind::none)
+        of_bound.kind == type::Kind::None)
         return not_supported_because(
             at, "expr.const", "an array bound of enumeration or class type");
     if (!is_integral(m.type))
@@ -686,7 +686,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
             read && semantics[read].kind == SemanticNode::Kind::entity &&
             semantics[read].a &&
             entity_table[semantics[read].entity_a()].kind ==
-                entity::Kind::variable &&
+                entity::Kind::Variable &&
             entity_table[semantics[read].entity_a()].automatic &&
             !entity_table[semantics[read].entity_a()].constexpr_;
         if (constant_required && !instantiation_depth &&
@@ -767,7 +767,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
             if (read.kind != SemanticNode::Kind::entity || !read.a)
                 return true;
             const entity &v = entity_table[read.entity_a()];
-            return v.kind != entity::Kind::variable || v.automatic ||
+            return v.kind != entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
@@ -966,7 +966,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                 uint32_t name = tokens.identifier(c.token());
                 EntityIndex found = entity_table.find(current_scope, name);
                 if (!found) {
-                    EntityIndex e = entity_table.make(entity::Kind::none, name,
+                    EntityIndex e = entity_table.make(entity::Kind::None, name,
                                                       current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
@@ -994,7 +994,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
        not known from now on */
     for (TokenIndex t = declaration.first_token(); t < declaration.end_token();
          t++)
-        if (tokens[t].kind == TokenKind::keyword &&
+        if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::operator_) {
             operators_held = true;
             if (!operators_held_at) {
@@ -1448,7 +1448,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
             EntityIndex e =
-                entity_table.make(entity::Kind::none, name, current_scope);
+                entity_table.make(entity::Kind::None, name, current_scope);
             entity_table.bind(current_scope, name, e);
             continue;
         }
@@ -1463,7 +1463,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                elaborated-type-specifier would find, behind it
                ([basic.scope.hiding]/2) */
             EntityIndex e =
-                entity_table.make(entity::Kind::none, name, current_scope);
+                entity_table.make(entity::Kind::None, name, current_scope);
             entity_table[e].held_by_template = by_template;
             note_held(e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
@@ -1478,7 +1478,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             if (!declared_by(found, declaration) &&
                 !(hold_ill_formed &&
                   entity_table[found].kind == entity::Kind::Function)) {
-                entity_table[found].kind = entity::Kind::none;
+                entity_table[found].kind = entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
                 note_held(found);
@@ -1492,7 +1492,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             continue;
         }
         EntityIndex e =
-            entity_table.make(entity::Kind::none, name, current_scope);
+            entity_table.make(entity::Kind::None, name, current_scope);
         entity_table[e].held_by_template = by_template;
         note_held(e);
         entity_table.bind(current_scope, name, e);

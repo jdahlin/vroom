@@ -217,7 +217,7 @@ bool CLowering::zeroed_in_place(const SemanticNode &x,
 {
     return x.kind == SemanticNode::Kind::zero &&
            (record(object_type).kind == type::Kind::ClassType ||
-            record(object_type).kind == type::Kind::array) &&
+            record(object_type).kind == type::Kind::Array) &&
            !holds_data_member_pointer(object_type);
 }
 
@@ -395,7 +395,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
                 stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
-        if (record(object_type).kind == type::Kind::array) {
+        if (record(object_type).kind == type::Kind::Array) {
             QualifiedType et = record(object_type).operand;
             cc::AstQualifiedType elem_t = type(et, x.at);
             cc::AstQualifiedType ptr_t = pointer_to(elem_t);
@@ -628,7 +628,7 @@ EntityIndex CLowering::element_destructor(QualifiedType type,
 bool CLowering::has_mutable_subobject(QualifiedType type) const
 {
     QualifiedType object = type;
-    while (record(object).kind == type::Kind::array)
+    while (record(object).kind == type::Kind::Array)
         object = record(object).operand;
     if (record(object).kind != type::Kind::ClassType)
         return false;
@@ -779,7 +779,7 @@ EntityIndex CLowering::returned_variable(uint32_t operand) const
     if (named.kind != SemanticNode::Kind::entity)
         return 0;
     const entity &x = analysis.entity_table[named.entity_a()];
-    if (x.kind != entity::Kind::variable || !x.automatic ||
+    if (x.kind != entity::Kind::Variable || !x.automatic ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         analysis.entity_table[x.enclosing].parameter_scope)
         return 0;
@@ -1005,7 +1005,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
         return address_of(held, pointer);
     }
     QualifiedType element;
-    if (record(bound.type).kind == type::Kind::array &&
+    if (record(bound.type).kind == type::Kind::Array &&
         element_destructor(bound.type, element)) {
         /* [class.temporary]/4: an array whose elements have destructors,
            destroyed as one object */
@@ -1033,7 +1033,7 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
 {
     const SemanticNode &bound = node(n.a);
     QualifiedType element;
-    if (record(bound.type).kind == type::Kind::array &&
+    if (record(bound.type).kind == type::Kind::Array &&
         element_destructor(bound.type, element))
         return fail("a static reference to an array temporary with "
                     "destructors",
@@ -1116,7 +1116,7 @@ bool CLowering::constant_extended_temporary(uint32_t binding) const
         analysis.entity_table[r.entity].details().destructor)
         return false;
     QualifiedType element;
-    if (r.kind == type::Kind::array && element_destructor(bound.type, element))
+    if (r.kind == type::Kind::Array && element_destructor(bound.type, element))
         return false;
     return constant_initializer(prvalue);
 }
@@ -1223,7 +1223,7 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e, uint32_t binding)
 uint32_t CLowering::extended_temporary_object(EntityIndex e)
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
+    if (x.kind != entity::Kind::Variable || !is_reference(x.type) ||
         x.automatic || x.c11_thread_local || x.nonstatic_member ||
         !x.definition || !constant_extended_temporary(x.definition))
         return 0;

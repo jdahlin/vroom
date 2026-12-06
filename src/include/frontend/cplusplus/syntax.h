@@ -899,7 +899,7 @@ inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
         return c.is_identifier();
     case SyntaxPatternItem::What::AnyKeyword:
         return c.is_token() &&
-               syntax_ambient->tokens[c.token()].kind == TokenKind::keyword;
+               syntax_ambient->tokens[c.token()].kind == TokenKind::Keyword;
     case SyntaxPatternItem::What::PunctuatorAny:
         return c.is_token() && syntax_ambient->tokens[c.token()].kind ==
                                    TokenKind::OperatorOrPunctuator;

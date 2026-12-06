@@ -98,7 +98,7 @@ bool dump_analysis_selftest(common::Buffer *out)
     {
         Entities e;
         EntityIndex n = e.make(entity::Kind::NamespaceEntity, 7, 0);
-        EntityIndex x = e.make(entity::Kind::variable, 8, n);
+        EntityIndex x = e.make(entity::Kind::Variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
@@ -223,7 +223,7 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
-        if (record.kind == type::Kind::array && !record.bound_known)
+        if (record.kind == type::Kind::Array && !record.bound_known)
             common::buffer_string_append(out, "[]");
         common::buffer_string_append(out, "\t");
         tokens.spelling(d.id, out);
@@ -381,9 +381,9 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             continue;
         const entity &e = analysis.entity_table[d.entity];
         if (e.kind != entity::Kind::Function &&
-            e.kind != entity::Kind::variable)
+            e.kind != entity::Kind::Variable)
             continue;
-        if (e.kind == entity::Kind::variable && e.automatic)
+        if (e.kind == entity::Kind::Variable && e.automatic)
             continue;
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)
@@ -478,13 +478,13 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             continue;
         const char *kind = "other";
         switch (analysis.entity_table[u.entity].kind) {
-        case entity::Kind::variable:
+        case entity::Kind::Variable:
             kind = "variable";
             break;
         case entity::Kind::Function:
             kind = "function";
             break;
-        case entity::Kind::enumerator:
+        case entity::Kind::Enumerator:
             kind = "enumerator";
             break;
         case entity::Kind::ClassType:
@@ -533,13 +533,13 @@ static const char *binding_kind(const entity &x, entity::Kind k)
     if (k == entity::Kind::ClassType && x.union_)
         return "union";
     switch (k) {
-    case entity::Kind::variable:
+    case entity::Kind::Variable:
         return "variable";
     case entity::Kind::StructuredBinding:
         return "binding";
     case entity::Kind::Function:
         return "function";
-    case entity::Kind::enumerator:
+    case entity::Kind::Enumerator:
         return "enumerator";
     case entity::Kind::ClassType:
         return "class";
@@ -612,7 +612,7 @@ static bool binding_is_type(const SemanticAnalysis &analysis, EntityIndex e)
     case entity::Kind::ClassType:
     case entity::Kind::Enumeration:
     case entity::Kind::TypedefName:
-    case entity::Kind::enumerator:
+    case entity::Kind::Enumerator:
         return true;
     case entity::Kind::TemplateEntity:
         return analysis.is_type_template(e);
@@ -795,7 +795,7 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
 static bool binding_is_enumerator(const SemanticAnalysis &analysis,
                                   EntityIndex e)
 {
-    return e && analysis.entity_table[e].kind == entity::Kind::enumerator;
+    return e && analysis.entity_table[e].kind == entity::Kind::Enumerator;
 }
 
 static void dump_bindings(const SemanticAnalysis &analysis,

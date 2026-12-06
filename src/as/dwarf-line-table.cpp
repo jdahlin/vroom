@@ -339,7 +339,12 @@ VPRIV void dwarf_row_emit(as::Context *a)
 static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
                                  int end)
 {
-    enum { Base = -5, Range = 14, OPB = 13, Maxsp = (255 - OPB) / Range };
+    enum {
+        Base = -5,
+        Range = 14,
+        OpcodeBase = 13,
+        Maxsp = (255 - OpcodeBase) / Range
+    };
     if (end) {
         if (ad == Maxsp)
             b->p[b->n++] = 8;
@@ -365,7 +370,7 @@ static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
         b->p[b->n++] = 1;
         return;
     }
-    t += OPB;
+    t += OpcodeBase;
     if (ad < 256 + Maxsp) {
         uint64_t op = t + ad * Range;
         if (op <= 255) {

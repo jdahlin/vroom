@@ -85,7 +85,7 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
         return false;
     }
     const struct type record = type_table[m.type.unqualified()];
-    if (record.kind == type::Kind::none ||
+    if (record.kind == type::Kind::None ||
         record.kind == type::Kind::Placeholder ||
         record.kind == type::Kind::Dependent)
         return false;
@@ -140,7 +140,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
         EntityIndex named = found.entity;
         if (!named && !found.ambiguous)
             named = found.unknown_entity;
-        if (named && entity_table[named].kind == entity::Kind::none &&
+        if (named && entity_table[named].kind == entity::Kind::None &&
             !entity_table[named].held_by_template &&
             entity_table[named].type.unqualified() &&
             !contains_placeholder(entity_table[named].type) &&
@@ -256,17 +256,17 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
             return true;
         /* (an instantiation's pointer or reference parameter is its
            argument, [temp.dep.expr]) */
-        if (k == entity::Kind::none && entity_table[e].argument_bound &&
+        if (k == entity::Kind::None && entity_table[e].argument_bound &&
             address_parameter_type(entity_table[e].type) &&
             !depends_on_template_parameter(entity_table[e].type))
             continue;
-        if ((k == entity::Kind::none &&
+        if ((k == entity::Kind::None &&
              (entity_table[e].template_record ||
               (entity_table[e].argument_bound &&
                depends_on_template_parameter(entity_table[e].type)))) ||
             is_template_template_parameter(e))
             return true;
-        if ((k == entity::Kind::variable || k == entity::Kind::TypedefName) &&
+        if ((k == entity::Kind::Variable || k == entity::Kind::TypedefName) &&
             depends_on_template_parameter(entity_table[e].type))
             return true;
     }
@@ -302,7 +302,7 @@ bool SemanticAnalysis::value_pack(EntityIndex pack) const
 {
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         EntityIndex a = pack_elements[entity_table[pack].value + i];
-        if (!a || entity_table[a].kind != entity::Kind::enumerator)
+        if (!a || entity_table[a].kind != entity::Kind::Enumerator)
             return false;
     }
     return true;
@@ -969,7 +969,7 @@ void SemanticAnalysis::collect_written_bindings(
         /* a non-type parameter an alias template bound to a value
            (enumerator_value's), which mangling spells as its value
            ([impl.clang] Impl<N + 1> of N = 3: plLi3ELi1E) */
-        if (e && entity_table[e].kind == entity::Kind::enumerator &&
+        if (e && entity_table[e].kind == entity::Kind::Enumerator &&
             entity_table[e].argument_bound) {
             WrittenBinding b;
             b.identifier = id;
@@ -1000,7 +1000,7 @@ void SemanticAnalysis::collect_written_bindings(
            (specialization) */
         if (x.unknown_entity) {
             const entity &u = entity_table[x.unknown_entity];
-            if (u.kind == entity::Kind::none && u.argument_bound && u.value &&
+            if (u.kind == entity::Kind::None && u.argument_bound && u.value &&
                 address_parameter_type(u.type)) {
                 WrittenBinding b;
                 b.identifier = id;

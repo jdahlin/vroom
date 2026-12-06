@@ -785,7 +785,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     bool defining_argument = false;
     if (!require_complete_class) {
         for (auto &argument : common::vspan(arguments, count)) {
-            if (argument.kind != TemplateArgument::KindT::type)
+            if (argument.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct type &arg = type_table[argument.type.unqualified()];
             if (arg.kind != type::Kind::ClassType ||
@@ -1041,7 +1041,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
                 template_arguments[record.first_argument + i];
             /* (one made incomplete by an argument still being defined stays
                so: the argument's definition ends first) */
-            if (a.kind == TemplateArgument::KindT::type) {
+            if (a.kind == TemplateArgument::KindT::Type) {
                 const struct type &arg = type_table[a.type.unqualified()];
                 if (arg.kind == type::Kind::ClassType &&
                     entity_table[arg.entity].kind == entity::Kind::ClassType &&
@@ -1081,7 +1081,7 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
     for (uint32_t i = 0; i < record.argument_count; i++) {
         const TemplateArgument &a =
             template_arguments[record.first_argument + i];
-        if (a.kind != TemplateArgument::KindT::type)
+        if (a.kind != TemplateArgument::KindT::Type)
             continue;
         const struct type &t = type_table[a.type.unqualified()];
         if (t.kind == type::Kind::ClassType &&
@@ -1492,7 +1492,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         if (name)
             v = entity_table.find(instantiations.at_index(index).specialization,
                                   tokens.identifier(name));
-        if (v && entity_table[v].kind == entity::Kind::variable &&
+        if (v && entity_table[v].kind == entity::Kind::Variable &&
             entity_table[v].details().explicitly_instantiated ==
                 EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
@@ -1501,7 +1501,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
            not, and waits for its use, when its nested class is complete
            (libc++abi's AbstractManglingParser<Derived, ...>::Ops[] with
            Derived being defined) */
-        if (v && entity_table[v].kind == entity::Kind::variable &&
+        if (v && entity_table[v].kind == entity::Kind::Variable &&
             (entity_table[v].constexpr_ ||
              (cv_of(type_table, entity_table[v].type).has(cv_const) &&
               (is_integral(entity_table[v].type) ||
@@ -1617,11 +1617,11 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
    definition): a member e of such a type, its waiting definition made now */
 void SemanticAnalysis::complete_static_member_array(EntityIndex e)
 {
-    if (!e || entity_table[e].kind != entity::Kind::variable ||
+    if (!e || entity_table[e].kind != entity::Kind::Variable ||
         entity_table[e].nonstatic_member)
         return;
     const struct type &array = type_table[entity_table[e].type.unqualified()];
-    if (array.kind != type::Kind::array || array.bound_known)
+    if (array.kind != type::Kind::Array || array.bound_known)
         return;
     EntityIndex c = entity_table[e].enclosing;
     if (!c || entity_table[c].kind != entity::Kind::ClassType ||
@@ -1776,7 +1776,7 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
             for (uint32_t k = 0; k < c.size(); k++)
                 if (!c[k].is_token() &&
                     c[k].first_token() + 1 == c[k].end_token() &&
-                    tokens[c[k].first_token()].kind == TokenKind::keyword &&
+                    tokens[c[k].first_token()].kind == TokenKind::Keyword &&
                     this->syntax_parser.keyword_of(
                         tokens[c[k].first_token()]) == StandardKeyword::void_)
                     return -1;
@@ -1838,7 +1838,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* (a constructor, destructor or operator is found by no such name here:
        defined with the unit) */
     if (!first || (entity_table[first].kind != entity::Kind::Function &&
-                   entity_table[first].kind != entity::Kind::variable))
+                   entity_table[first].kind != entity::Kind::Variable))
         return true;
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
@@ -1933,7 +1933,7 @@ bool SemanticAnalysis::explicit_instantiation_takes_verdict(
    member).  Whether its destructor became needed */
 bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
 {
-    while (type_table[type.unqualified()].kind == type::Kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::Array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
     if (object.kind != type::Kind::ClassType)
@@ -1977,7 +1977,7 @@ bool SemanticAnalysis::emitted_functions_needed()
        round of instantiate_pending walked every entity) */
     for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
         entity::Kind k = entity_table[EntityIndex{i}].kind;
-        if (k == entity::Kind::Function || k == entity::Kind::variable)
+        if (k == entity::Kind::Function || k == entity::Kind::Variable)
             emitted_candidates.append(EntityIndex{i});
     }
     if (emitted_scanned < entity_table.size())
@@ -1991,7 +1991,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         entity &x = entity_table[f];
         if (x.kind != entity::Kind::Function || !x.member_definition_needed)
             emitted_candidates[kept++] = f;
-        if (x.kind == entity::Kind::variable && x.defined &&
+        if (x.kind == entity::Kind::Variable && x.defined &&
             !x.nonstatic_member && !x.automatic && x.enclosing &&
             entity_table[x.enclosing].kind == entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
@@ -2375,7 +2375,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
     EntityIndex e =
-        entity_table.make(entity::Kind::variable, t.name, t.enclosing);
+        entity_table.make(entity::Kind::Variable, t.name, t.enclosing);
     entity_table[e].type = type;
     entity_table[e].linkage_of_name = t.linkage_of_name;
     if (s.static_ || type_without_external_linkage(type))
@@ -2403,7 +2403,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     d.outermost = current_declaration;
     d.entity = e;
     d.id = 0;
-    d.kind = entity::Kind::variable;
+    d.kind = entity::Kind::Variable;
     d.type = type;
     d.claimable = false;
     declared_names.append(d);
@@ -2436,7 +2436,7 @@ bool SemanticAnalysis::specialization_value(EntityIndex e, uint32_t i,
     magnitude = a.value;
     negative = false;
     parameter = 0;
-    if (a.kind != TemplateArgument::KindT::value)
+    if (a.kind != TemplateArgument::KindT::Value)
         return false;
     /* (a value-dependent expression: not mangled yet) */
     if (a.template_entity &&
@@ -2459,7 +2459,7 @@ bool SemanticAnalysis::specialization_dependent_value(EntityIndex e, uint32_t i,
                                                       uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
-    return a.kind == TemplateArgument::KindT::value && a.template_entity &&
+    return a.kind == TemplateArgument::KindT::Value && a.template_entity &&
            entity_table[a.template_entity].kind == entity::Kind::DependentValue;
 }
 
@@ -2479,7 +2479,7 @@ bool SemanticAnalysis::dependent_parameter_type(EntityIndex t, uint32_t i,
            "Tn" "Da" ([dcl.type.auto.deduct]/2) */
         bool placeholder =
             type_table[p.type.unqualified()].kind == type::Kind::Placeholder;
-        if (p.kind != entity::Kind::none ||
+        if (p.kind != entity::Kind::None ||
             !(placeholder || depends_on_template_parameter(p.type)))
             return false;
         type = p.type;
@@ -2514,7 +2514,7 @@ bool SemanticAnalysis::specialization_template_name(EntityIndex e, uint32_t i,
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     named = 0;
     parameter = 0;
-    if (a.kind != TemplateArgument::KindT::template_name)
+    if (a.kind != TemplateArgument::KindT::TemplateName)
         return false;
     named = entity_index_in(a.value);
     if (a.template_entity) {
@@ -2532,7 +2532,7 @@ bool SemanticAnalysis::specialization_address(EntityIndex e, uint32_t i,
     const TemplateArgument &a = specialization_template_argument(e, i, element);
     object = 0;
     reference = false;
-    if (a.kind != TemplateArgument::KindT::value || a.template_entity ||
+    if (a.kind != TemplateArgument::KindT::Value || a.template_entity ||
         !a.value || !address_parameter_type(a.type))
         return false;
     object = entity_index_in(a.value);

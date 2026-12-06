@@ -148,7 +148,7 @@ bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
     const entity &k = entity_table[c];
     for (EntityIndex member_index : members_of(k)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member)
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];
         if (t.kind == type::Kind::ClassType &&
@@ -177,7 +177,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
 {
     /* the data member's name is a use of it, for vref's bindings */
     if (keep_instantiation_uses && at &&
-        entity_table[e].kind == entity::Kind::variable &&
+        entity_table[e].kind == entity::Kind::Variable &&
         latest_use(at) == name_uses.size())
         used(at, e);
     /* E1.E2 names no structured binding, whatever E1 does */
@@ -202,7 +202,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        a constant expression's evaluation only (constant_only) is, and one
        in an unevaluated operand, which makes no temporary ([expr.context]/1) */
     if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
-        (entity_table[e].kind != entity::Kind::variable ||
+        (entity_table[e].kind != entity::Kind::Variable ||
          !entity_table[e].nonstatic_member ||
          entity_table[e].enclosing != object_class ||
          (semantics[m.node].kind == SemanticNode::Kind::zero &&
@@ -260,7 +260,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
            base members, [class.access.base]/5) */
         VTRY(r, to_base(at, x.enclosing, m, false, true));
     }
-    if (x.kind == entity::Kind::variable && x.nonstatic_member) {
+    if (x.kind == entity::Kind::Variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
            of E1 is "cq1 vq1 X", and the type of E2 is "cq2 vq2 T", the
            expression designates the corresponding member subobject of the
@@ -277,7 +277,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         ExpressionMeaning result;
         result.type = QualifiedType::make(x.type.unqualified(), cv);
         /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
-        if (type_table[x.type.unqualified()].kind == type::Kind::array)
+        if (type_table[x.type.unqualified()].kind == type::Kind::Array)
             result.type = add_cv(x.type, object_cv);
         result.category = ValueCategory::Xvalue;
         if (m.category == ValueCategory::Lvalue)
@@ -384,8 +384,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         m = result;
         return AnalysisResult::WellFormed;
     }
-    if ((x.kind == entity::Kind::variable || x.kind == entity::Kind::Function ||
-         x.kind == entity::Kind::enumerator) &&
+    if ((x.kind == entity::Kind::Variable || x.kind == entity::Kind::Function ||
+         x.kind == entity::Kind::Enumerator) &&
         !x.nonstatic_member && !x.details().next_overload) {
         /* [expr.ref]/6.1: "If E2 is a static data member and the type of E2
            is T, then E1.E2 is an lvalue; the expression designates the named
@@ -400,7 +400,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* [impl.clang] with -fms-compatibility, clang takes a member enumerator named
            through an object that is no constant as a constant (s->E in an
            array bound): not analysed */
-        if (x.kind == entity::Kind::enumerator &&
+        if (x.kind == entity::Kind::Enumerator &&
             object_evaluation != constness::Constant &&
             tokens.files.behavior.microsoft_compatibility)
             return not_supported_because(current_declaration, "expr.ref",
@@ -463,7 +463,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
-        unevaluated && entity_table[e].kind == entity::Kind::variable &&
+        unevaluated && entity_table[e].kind == entity::Kind::Variable &&
         entity_table[e].nonstatic_member) {
         /* (C++11's N2253 allows a non-static data member in an unevaluated
            operand; before it clang's "invalid use of non-static data
@@ -532,7 +532,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            operand": a data member of an enclosing class named in a member
            function of the nested one, evaluated, is none of them */
         if (function_state.this_entity && !of_current && !unevaluated &&
-            entity_table[e].kind == entity::Kind::variable &&
+            entity_table[e].kind == entity::Kind::Variable &&
             entity_table[e].nonstatic_member && cls &&
             !entity_table[cls].details().lambda &&
             lexically_enclosed_in(cls, member_of))
@@ -750,7 +750,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     if (object.kind != type::Kind::ClassType) {
         if (fundamental_of(m.type) == FundamentalType::none &&
             object.kind != type::Kind::Pointer &&
-            object.kind != type::Kind::array &&
+            object.kind != type::Kind::Array &&
             object.kind != type::Kind::Function &&
             object.kind != type::Kind::Enumeration)
             return not_supported_because(
@@ -780,7 +780,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             LookupResult found = lookup_qualified(
                 qscope.entity, tokens.identifier(name), LookupFilter::Any);
             if (!found.entity || found.ambiguous || found.unknown ||
-                entity_table[found.entity].kind != entity::Kind::enumerator)
+                entity_table[found.entity].kind != entity::Kind::Enumerator)
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
@@ -880,7 +880,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     if (ambiguous)
         return not_supported_because(n, "class.member.lookup",
                                      "an ambiguous member name");
-    if (e && (entity_table[e].kind == entity::Kind::none ||
+    if (e && (entity_table[e].kind == entity::Kind::None ||
               entity_table[e].details().member_templates)) {
         if (TemplateRef vt = variable_template_of(e)) {
             SyntaxElement id = member_template_id(n);

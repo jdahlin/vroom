@@ -109,7 +109,7 @@ bool CLowering::without_linkage(QualifiedType t) const
         case type::Kind::Pointer:
         case type::Kind::LvalueReference:
         case type::Kind::RvalueReference:
-        case type::Kind::array:
+        case type::Kind::Array:
             t = r.operand;
             continue;
         case type::Kind::Function: {
@@ -171,7 +171,7 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
     case type::Kind::BlockPointer: /* the block's address, as C's ^ */
         made = pointer_to(pointee_type(r.operand, at));
         break;
-    case type::Kind::array:
+    case type::Kind::Array:
         if (r.variable_bound) {
             /* [ext:clang_vla] the bound is evaluated where the array is
                declared: its first mention */
@@ -659,7 +659,7 @@ bool CLowering::holds_address(EntityIndex c_) const
     for (EntityIndex member : analysis.members_of(x)) {
         const entity &m = analysis.entity_table[member];
         QualifiedType t = m.type;
-        while (record(t).kind == type::Kind::array)
+        while (record(t).kind == type::Kind::Array)
             t = record(t).operand;
         const struct type &r = record(t);
         if (r.kind == type::Kind::Pointer ||
@@ -701,7 +701,7 @@ cc::AstQualifiedType CLowering::parameter_type(QualifiedType t, TokenIndex at)
 bool CLowering::indirect_parameter(EntityIndex e) const
 {
     const entity &x = analysis.entity_table[e];
-    return x.kind == entity::Kind::variable && x.enclosing &&
+    return x.kind == entity::Kind::Variable && x.enclosing &&
            analysis.entity_table[x.enclosing].kind ==
                entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&

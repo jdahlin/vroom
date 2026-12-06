@@ -271,7 +271,7 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
    derived-to-base pointer conversion is the class rules') */
 Qualifiers SemanticAnalysis::qualifiers_of(QualifiedType t) const
 {
-    while (type_table[t.unqualified()].kind == type::Kind::array)
+    while (type_table[t.unqualified()].kind == type::Kind::Array)
         t = type_table[t.unqualified()].operand;
     return t.cv();
 }
@@ -321,9 +321,9 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
        argument std::monostate{} of a namespace-scope initializer) */
     /* (an array of an incomplete class: clang's error, not claimed) */
     bool no_room = false;
-    if (object.kind == type::Kind::array) {
+    if (object.kind == type::Kind::Array) {
         QualifiedType element = m.type;
-        while (type_table[element.unqualified()].kind == type::Kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::Array)
             element = type_table[element.unqualified()].operand;
         const struct type &last = type_table[element.unqualified()];
         if (last.kind == type::Kind::ClassType &&
@@ -369,7 +369,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
         return class_reference_binding(at, m, reference);
     }
     if (x.kind == type::Kind::ClassType && y.kind != type::Kind::ClassType &&
-        y.kind != type::Kind::none)
+        y.kind != type::Kind::None)
         return converted_temporary_binding(at, m, reference);
     if (y.kind == type::Kind::ClassType &&
         (x.kind == type::Kind::Fundamental || x.kind == type::Kind::Pointer ||
@@ -460,7 +460,7 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
        fundamental type's (libc++'s byte& operator|=(byte&, byte) returns
        the assignment's lvalue) */
     if (x.kind == type::Kind::ClassType || y.kind == type::Kind::ClassType ||
-        x.kind == type::Kind::none || y.kind == type::Kind::none)
+        x.kind == type::Kind::None || y.kind == type::Kind::None)
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding with a class or unknown type");
@@ -519,8 +519,8 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
        [conv], [over.best.ics]; clang "could not bind") */
     const struct type &target_array = type_table[t1.unqualified()];
     const struct type &source_array = type_table[m.type.unqualified()];
-    if (target_array.kind == type::Kind::array && target_array.bound_known &&
-        source_array.kind == type::Kind::array && source_array.bound_known)
+    if (target_array.kind == type::Kind::Array && target_array.bound_known &&
+        source_array.kind == type::Kind::Array && source_array.bound_known)
         return ill_formed(at,
                           "the initializer expression cannot be implicitly "
                           "converted to a prvalue of the referenced array type",
@@ -709,7 +709,7 @@ AnalysisResult SemanticAnalysis::initialize_from(SyntaxRef at,
         return list_initialization(clause, type, direct, result);
     const struct type target = type_table[type.unqualified()];
     ExpressionMeaning m;
-    if (target.kind == type::Kind::array) {
+    if (target.kind == type::Kind::Array) {
         /* [dcl.init]/17.3: "If the destination type is an array of
            characters, ... and the initializer is a string-literal, see
            [dcl.init.string]." */
@@ -1219,7 +1219,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         type_table[m.type.unqualified()].kind == type::Kind::Fundamental ||
         type_table[m.type.unqualified()].kind == type::Kind::Pointer;
     if (!same && !direct &&
-        type_table[m.type.unqualified()].kind != type::Kind::none &&
+        type_table[m.type.unqualified()].kind != type::Kind::None &&
         (substituting || (scalar_source && !diagnostics.error_count)) &&
         (type_table[m.type.unqualified()].kind != type::Kind::ClassType ||
          !entity_table[target.entity].details().base_count))
@@ -1341,7 +1341,7 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
                 .kind;
     /* ([ext:gnu_vector_size] a vector's elements as an array's) */
     if (expanded &&
-        (designations.any || (elements_of != type::Kind::array &&
+        (designations.any || (elements_of != type::Kind::Array &&
                               elements_of != type::Kind::ClassType &&
                               !is_vector_kind(elements_of))))
         return not_supported_because(
@@ -1539,7 +1539,7 @@ AnalysisResult SemanticAnalysis::list_initialization_of(
     QualifiedType &type, bool direct, InitializedValue &result)
 {
     switch (type_table[type.unqualified()].kind) {
-    case type::Kind::array:
+    case type::Kind::Array:
         return array_list_initialization(list, clauses, type, direct, result);
     case type::Kind::ExtVector:
     case type::Kind::Vector:
@@ -1777,7 +1777,7 @@ AnalysisResult SemanticAnalysis::reference_list_initialization(
 {
     QualifiedType referenced = type_table[type.unqualified()].operand;
     struct type x = type_table[referenced.unqualified()];
-    if (x.kind == type::Kind::array && !x.bound_known) {
+    if (x.kind == type::Kind::Array && !x.bound_known) {
         /* (3.10): "unless T is "reference to array of unknown bound of
            U", in which case the type of the temporary is the type of x in
            the declaration U x[] H": of scalar elements, one per clause
@@ -1823,7 +1823,7 @@ AnalysisResult SemanticAnalysis::reference_list_initialization(
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);
-        if (x.kind != type::Kind::ClassType && x.kind != type::Kind::array) {
+        if (x.kind != type::Kind::ClassType && x.kind != type::Kind::Array) {
             /* (3.10): the prvalue initialized from the element, analysed
                already (narrowing checked) */
             VTRY(r2, initialize_with(list, e, prvalue_type, InitForm::CopyList)
@@ -1927,7 +1927,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                 return not_supported_because(
                     init, "temp.variadic",
                     "a pack expansion in a parenthesized initializer");
-            if (target.kind == type::Kind::array)
+            if (target.kind == type::Kind::Array)
                 return not_supported_because(
                     init, "dcl.init",
                     "an array initialized from several parenthesized values");
@@ -2091,14 +2091,14 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             instantiations[entity_table[c].instantiation];
         if (inst.argument_count < 1 ||
             template_arguments[inst.first_argument].kind !=
-                TemplateArgument::KindT::type)
+                TemplateArgument::KindT::Type)
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list with no element type argument");
         QualifiedType elem = template_arguments[inst.first_argument].type;
         OwnedArray<EntityIndex> fields;
         for (EntityIndex m : members_of(c)) {
-            if (entity_table[m].kind == entity::Kind::variable &&
+            if (entity_table[m].kind == entity::Kind::Variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
         }
@@ -2630,7 +2630,7 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
             k.literal != LiteralKind::StringLiteral &&
             k.literal != LiteralKind::UserDefinedLiteral)
             continue;
-        if (k.kind == TokenKind::keyword) {
+        if (k.kind == TokenKind::Keyword) {
             StandardKeyword w = this->syntax_parser.keyword_of(k);
             if (w == StandardKeyword::true_ || w == StandardKeyword::false_ ||
                 w == StandardKeyword::nullptr_)
@@ -2695,14 +2695,14 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
     const struct type target = type_table[type.unqualified()];
     /* [ext:gnu_vector_size] a vector's elements are listed as an array's */
     bool arraylike =
-        target.kind == type::Kind::array || is_vector_kind(target.kind);
+        target.kind == type::Kind::Array || is_vector_kind(target.kind);
     OwnedArray<AggregateClassElement> members;
     uint64_t count = 0;
     size_t union_default = 0, first_element = 0;
     bool unknown_bound = false;
     if (arraylike) {
         count = target.bound;
-        unknown_bound = target.kind == type::Kind::array && !target.bound_known;
+        unknown_bound = target.kind == type::Kind::Array && !target.bound_known;
     } else {
         const entity &x = entity_table[target.entity];
         aggregate_class_elements(target.entity, members);
@@ -2768,7 +2768,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
            aggregate initialization occurs": a deleted or inaccessible one
            is ill-formed ([dcl.fct.def.delete]/2, [class.access]) */
         QualifiedType destroyed = element;
-        while (type_table[destroyed.unqualified()].kind == type::Kind::array)
+        while (type_table[destroyed.unqualified()].kind == type::Kind::Array)
             destroyed = type_table[destroyed.unqualified()].operand;
         if (type_table[destroyed.unqualified()].kind == type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
@@ -2841,7 +2841,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
         QualifiedType destroyed = element;
-        while (type_table[destroyed.unqualified()].kind == type::Kind::array)
+        while (type_table[destroyed.unqualified()].kind == type::Kind::Array)
             destroyed = type_table[destroyed.unqualified()].operand;
         if (type_table[destroyed.unqualified()].kind == type::Kind::ClassType) {
             EntityIndex sub = type_table[destroyed.unqualified()].entity;
@@ -3011,7 +3011,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     EntityIndex outer_scope = current_scope;
     function_state = FunctionContext();
     EntityIndex this_object_entity =
-        entity_table.make(entity::Kind::variable, 0, owner);
+        entity_table.make(entity::Kind::Variable, 0, owner);
     entity_table[this_object_entity].type = QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
             entity_table[owner].type.unqualified(), cv_none)),
@@ -3076,7 +3076,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
    or in a subobject */
 bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
 {
-    while (type_table[type.unqualified()].kind == type::Kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::Array)
         type = type_table[type.unqualified()].operand;
     const struct type &t = type_table[type.unqualified()];
     if (t.kind != type::Kind::ClassType ||
@@ -3159,7 +3159,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
        ([dcl.init.list]/3.11 for a scalar, a default constructor for a
        class with constructors, all zero otherwise) */
     const struct type of_element = type_table[element.unqualified()];
-    if (of_element.kind == type::Kind::array && empty_list_runs_code(element)) {
+    if (of_element.kind == type::Kind::Array && empty_list_runs_code(element)) {
         OwnedArray<SyntaxElement> no_clauses;
         return element_list_initialization(list, no_clauses, element, one);
     }
@@ -3217,7 +3217,7 @@ void SemanticAnalysis::aggregate_value(SyntaxRef list, QualifiedType type,
     result.value = 0;
     ExpressionMeaning list_meaning;
     list_meaning.type = QualifiedType::make(type.unqualified(), cv_none);
-    if (type_table[type.unqualified()].kind == type::Kind::array ||
+    if (type_table[type.unqualified()].kind == type::Kind::Array ||
         is_vector_kind(type_table[type.unqualified()].kind))
         list_meaning.type = type;
     list_meaning.evaluation = all;
@@ -3273,11 +3273,11 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
     if (record.kind == type::Kind::ClassType)
         require_complete(record.entity);
     bool subaggregate =
-        record.kind == type::Kind::array || is_vector_kind(record.kind) ||
+        record.kind == type::Kind::Array || is_vector_kind(record.kind) ||
         (record.kind == type::Kind::ClassType &&
          entity_table[record.entity].kind == entity::Kind::ClassType &&
          is_aggregate(record.entity));
-    if (braced || (record.kind == type::Kind::array &&
+    if (braced || (record.kind == type::Kind::Array &&
                    is_unparenthesized_string_literal(tokens, clause) &&
                    character_type(fundamental_of(record.operand)))) {
         next++;
@@ -3350,11 +3350,11 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
         next++;
         return initialize_from(at, clause, element, InitForm::CopyList, one);
     }
-    if (record.kind == type::Kind::array && !record.bound_known)
+    if (record.kind == type::Kind::Array && !record.bound_known)
         /* a flexible array member */
         return not_supported_because(list, "dcl.init.aggr",
                                      "a flexible array member initializer");
-    if ((record.kind == type::Kind::array && !record.bound) ||
+    if ((record.kind == type::Kind::Array && !record.bound) ||
         (record.kind == type::Kind::ClassType &&
          !entity_table[record.entity].member_count)) {
         /* [dcl.init.aggr]/16: the braces elided, a subaggregate with no
@@ -3444,7 +3444,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
     QualifiedType &type, InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
-    bool is_array = target.kind == type::Kind::array;
+    bool is_array = target.kind == type::Kind::Array;
     OwnedArray<QualifiedType> types;
     OwnedArray<SyntaxRef> defaults;
     OwnedArray<EntityIndex> members;
@@ -3733,7 +3733,7 @@ AnalysisResult SemanticAnalysis::designator_elements(
     uint64_t &first, uint64_t &last, bool &through)
 {
     through = false;
-    bool is_array = target.kind == type::Kind::array;
+    bool is_array = target.kind == type::Kind::Array;
     SyntaxRef at = list;
     if (designator.is_node())
         at = designator;

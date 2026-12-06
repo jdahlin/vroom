@@ -445,7 +445,7 @@ static inline void wr(void *r, Fd f, uint64_t v)
 
 /* ---------------- entries ---------------- */
 
-enum { WSym, WTag, WTy, WAttr, WStr, WList, WN };
+enum { WSym, WTag, WTy, WAttr, WStr, WList, WnCount };
 
 struct Wsym {
     uint32_t a;
@@ -546,9 +546,9 @@ struct Drent {
     uint32_t nrd;
     /* W, per kind: (A index << 32 | position) sorted, and the records by position */
     uint64_t *wk
-        [cc::WN]; /* per kind, open addressing: (A index + 1) << 32 | position; 0: empty */
-    std::array<uint32_t, cc::WN> wmask;
-    uint32_t nw[cc::WN];
+        [cc::WnCount]; /* per kind, open addressing: (A index + 1) << 32 | position; 0: empty */
+    std::array<uint32_t, cc::WnCount> wmask;
+    uint32_t nw[cc::WnCount];
     Wsym *ws;
     Wtag *wt;
     Wty *wy;
@@ -655,7 +655,7 @@ enum {
     SNever,
     SFirst,
     SFull,
-    SN
+    SnCount
 };
 constexpr auto NEVER_N = 65536;
 constexpr auto NEVER_AFTER = 2;
@@ -746,13 +746,13 @@ enum {
     FBudget,
     FVariants,
     FGain,
-    FN
+    FnCount
 };
 /* failures from the region's own tokens: the key is not recorded again */
 #define F_OWN                                                                  \
     (1u << cc::FPragma | 1u << cc::FWeak | 1u << cc::FLazy |                   \
      1u << cc::FLabel | 1u << cc::FAsm | 1u << cc::FCplx)
-static std::array<const char *const, cc::FN> fname = {
+static std::array<const char *const, cc::FnCount> fname = {
     "diag",           "pragma",   "lazy",         "label",        "asm",
     "complex",        "pweak",    "ext-var-body", "type-write",   "list-write",
     "unhooked-write", "ext-bind", "unmapped",     "type-mutated", "type-log",
@@ -811,7 +811,7 @@ struct Drrec {
     Attrs *sattr;
     uint32_t csym, ctag, cty, cattr;
     /* replay scratch */
-    uint32_t *slot[cc::WN], cslot[cc::WN];
+    uint32_t *slot[cc::WnCount], cslot[cc::WnCount];
     uint32_t *stamp[3], cstamp[3], gen;
     uint32_t *tymap, ctymap;
     VEC(uint64_t) uw;
@@ -828,8 +828,8 @@ struct Drrec {
 };
 
 /* stats */
-static std::atomic<uint64_t> st_n[cc::SN], st_tok[cc::SN], st_fail[cc::FN],
-    st_failtok[cc::FN], st_bytes, st_ents;
+static std::atomic<uint64_t> st_n[cc::SnCount], st_tok[cc::SnCount],
+    st_fail[cc::FnCount], st_failtok[cc::FnCount], st_bytes, st_ents;
 
 #define ADD(x, v)                                                              \
     std::atomic_fetch_add_explicit(&(x), (v), std::memory_order_relaxed)
@@ -1806,7 +1806,7 @@ static void tr_rec(Trx *x, void *rec, common::VspanRange<const Fd> f,
 
 static void fail_count(uint32_t fail, uint64_t tok)
 {
-    for (int i = 0; i < cc::FN; i++)
+    for (int i = 0; i < cc::FnCount; i++)
         if (fail & (1u << i)) {
             ADD(st_fail[i], 1);
             ADD(st_failtok[i], tok);
@@ -2471,10 +2471,10 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     e->rd = static_cast<Drread *>(xdup(r->rds.v, r->rds.n * sizeof(Drread))),
     e->nrd = r->rds.n;
     {
-        uint32_t nw[cc::WN] = {r->ws.n, r->wt.n,  r->wy.n,
-                               r->wa.n, r->wst.n, r->wl.n};
+        uint32_t nw[cc::WnCount] = {r->ws.n, r->wt.n,  r->wy.n,
+                                    r->wa.n, r->wst.n, r->wl.n};
 
-        for (int k = 0; k < cc::WN; k++) {
+        for (int k = 0; k < cc::WnCount; k++) {
             uint32_t cap = 2;
 
             while (cap < nw[k] * 2)
@@ -3456,7 +3456,7 @@ static bool validate(cc::Context *c, const Drent *e)
                 memset(r->stamp[k], 0, r->cstamp[k] * sizeof(uint32_t));
         r->gen = 1;
     }
-    for (int k = 0; k < cc::WN; k++)
+    for (int k = 0; k < cc::WnCount; k++)
         ensure(&r->slot[k], &r->cslot[k], e->nw[k] + 1, true);
     ensure(&r->stamp[cc::WSym], &r->cstamp[cc::WSym], c->nsym + 1, false);
     ensure(&r->stamp[cc::WTag], &r->cstamp[cc::WTag], c->ntag + 1, false);
@@ -3499,7 +3499,7 @@ static bool validate(cc::Context *c, const Drent *e)
         }
     }
     /* every member of W reached (types from interning: set by the log) */
-    for (int k = 0; k < cc::WN; k++)
+    for (int k = 0; k < cc::WnCount; k++)
         for (uint32_t i = 0; i < e->nw[k]; i++)
             if (!r->slot[k][i] && !(k == cc::WTy && e->wy[i].intern))
                 return false;
@@ -4360,7 +4360,8 @@ void replay_statistics(char *buf, size_t n)
     if (k > 0 && static_cast<size_t>(k) + 32 < n)
         k +=
             snprintf(buf + k, n - static_cast<size_t>(k), "\n  not published:");
-    for (int i = 0; i < cc::FN && k > 0 && static_cast<size_t>(k) + 48 < n; i++)
+    for (int i = 0; i < cc::FnCount && k > 0 && static_cast<size_t>(k) + 48 < n;
+         i++)
         if (K(st_fail[i]))
             k += snprintf(buf + k, n - static_cast<size_t>(k),
                           " %s %llu (%.1f M)", fname[static_cast<size_t>(i)],

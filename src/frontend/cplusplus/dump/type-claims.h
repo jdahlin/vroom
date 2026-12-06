@@ -62,7 +62,7 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     case type::Kind::RvalueReference:
         common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
         break;
-    case type::Kind::array:
+    case type::Kind::Array:
         /* [ext:clang_vla] a run-time bound is no claim clang can check */
         if (record.variable_bound)
             return false;
@@ -75,7 +75,7 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     case type::Kind::Function:
         common::buffer_string_append(out, "::vcc_claim::function<");
         break;
-    case type::Kind::none:
+    case type::Kind::None:
     case type::Kind::ClassType:
     case type::Kind::Enumeration:
     case type::Kind::PointerToMember:
@@ -93,7 +93,7 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     }
     if (!write_type_claim(table, record.operand, out))
         return false;
-    if (record.kind == type::Kind::array && record.bound_known)
+    if (record.kind == type::Kind::Array && record.bound_known)
         common::buffer_format_append(
             out, ", (%llu)", static_cast<unsigned long long>(record.bound));
     if (record.kind == type::Kind::Function) {

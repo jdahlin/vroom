@@ -254,7 +254,7 @@ bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
     const struct type &r = type_table[t.unqualified()];
     if (r.kind == type::Kind::LvalueReference ||
         r.kind == type::Kind::RvalueReference ||
-        r.kind == type::Kind::Pointer || r.kind == type::Kind::array)
+        r.kind == type::Kind::Pointer || r.kind == type::Kind::Array)
         return names_template_parameter_pack(r.operand);
     /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
     if (r.kind == type::Kind::Dependent && r.entity &&
@@ -265,7 +265,7 @@ bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
         for (uint32_t i = 0; i < x.argument_count; i++) {
             const TemplateArgument &a =
                 template_arguments[x.first_argument + i];
-            if (a.kind == TemplateArgument::KindT::type && !a.template_entity &&
+            if (a.kind == TemplateArgument::KindT::Type && !a.template_entity &&
                 names_template_parameter_pack(a.type))
                 return true;
         }
@@ -739,7 +739,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
         type::Kind k = type_table[x.type.unqualified()].kind;
         if (k == type::Kind::ClassType || k == type::Kind::Enumeration)
             return as_binary || comma;
-        return k != type::Kind::none;
+        return k != type::Kind::None;
     };
     for (const ExpressionMeaning &x : operands)
         if (!followed(x))

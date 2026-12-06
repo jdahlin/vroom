@@ -68,7 +68,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             continue;
         const struct type record = type_table[t.unqualified()];
         if (c.is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
-            if (record.kind != type::Kind::array)
+            if (record.kind != type::Kind::Array)
                 return ill_formed(n,
                                   "a subscript in the member-designator "
                                   "shall designate an array element",
@@ -109,7 +109,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         EntityIndex member = found[0];
         offset += base_offset;
         const entity &e = entity_table[member];
-        if (e.kind != entity::Kind::variable || !e.nonstatic_member ||
+        if (e.kind != entity::Kind::Variable || !e.nonstatic_member ||
             e.details().anonymous_object)
             return not_supported_because(n, "ext.gnu",
                                          "offsetof of a name that is not a "

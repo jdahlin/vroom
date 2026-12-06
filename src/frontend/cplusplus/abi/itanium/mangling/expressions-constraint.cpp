@@ -25,7 +25,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         if (EntityIndex named = analysis.constraint_name(
                 analysis.entity_table[t].enclosing, c.token());
             named &&
-            analysis.entity_table[named].kind == entity::Kind::enumerator)
+            analysis.entity_table[named].kind == entity::Kind::Enumerator)
             return expr_primary_of_enumerator(named);
         /* a decimal integer-literal of type int: Li <value> E */
         OwnedBuffer spelling;
@@ -320,7 +320,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                                                  .type.unqualified()]
                                  .kind == type::Kind::Enumeration)
                 e = analysis.constraint_member(named, name.token());
-            if (e && analysis.entity_table[e].kind == entity::Kind::enumerator)
+            if (e && analysis.entity_table[e].kind == entity::Kind::Enumerator)
                 return expr_primary_of_enumerator(e);
         }
         /* A::name, A a member typedef of the class template t is a member
@@ -760,12 +760,12 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         enumerator = analysis.constraint_name(
             analysis.entity_table[t].enclosing, a.token());
     if (enumerator &&
-        analysis.entity_table[enumerator].kind == entity::Kind::enumerator) {
+        analysis.entity_table[enumerator].kind == entity::Kind::Enumerator) {
         return expr_primary_of_enumerator(enumerator);
     }
     /* a static data member: its external name */
     if (enumerator &&
-        analysis.entity_table[enumerator].kind == entity::Kind::variable)
+        analysis.entity_table[enumerator].kind == entity::Kind::Variable)
         return expr_primary_of_variable(t, a);
     /* [abi:mangle.template-arg] an unqualified class template name as a
        template-template argument (e.g. FunctionRef): its <name> */

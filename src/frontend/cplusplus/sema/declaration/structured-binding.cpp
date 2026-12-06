@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
                                                   bool named, InitForm form,
                                                   EntityIndex &v)
 {
-    v = entity_table.make(entity::Kind::variable, 0, current_scope);
+    v = entity_table.make(entity::Kind::Variable, 0, current_scope);
     entity_table[v].defined = true;
     entity_table[v].automatic = binding_storage == entity::Linkage::None;
     if (is_namespace(current_scope))
@@ -114,7 +114,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         name.declaration = n;
         name.outermost = current_declaration;
         name.entity = v;
-        name.kind = entity::Kind::variable;
+        name.kind = entity::Kind::Variable;
         name.type = entity_table[v].type;
         name.claimable = false;
         declared_names.append(name);
@@ -220,7 +220,7 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
             n, "dcl.struct.bind",
             "a std trait whose index parameter is not a plain integer");
     out = TemplateArgument();
-    out.kind = TemplateArgument::KindT::value;
+    out.kind = TemplateArgument::KindT::Value;
     out.type = QualifiedType::make(x.type.unqualified(), cv_none);
     out.value = i;
     return AnalysisResult::WellFormed;
@@ -307,7 +307,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
     }
     found = true;
     const entity &x = entity_table[v];
-    if (x.kind != entity::Kind::variable || x.nonstatic_member ||
+    if (x.kind != entity::Kind::Variable || x.nonstatic_member ||
         !is_integral(x.type) || x.usable != constness::Constant)
         return not_supported_because(
             n, "dcl.struct.bind",
@@ -617,7 +617,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     auto give_up = [&](AnalysisResult r) {
         if (r != AnalysisResult::WellFormed)
             for (uint32_t k = 0; k < count; k++) {
-                entity_table[first_binding + k].kind = entity::Kind::none;
+                entity_table[first_binding + k].kind = entity::Kind::None;
                 note_held(first_binding + k);
             }
         return r;
@@ -646,7 +646,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* "where the assignment-expression is of array or non-union class
        type" */
     const struct type source = type_table[m.type.unqualified()];
-    bool array = source.kind == type::Kind::array;
+    bool array = source.kind == type::Kind::Array;
     if (!array) {
         if (source.kind != type::Kind::ClassType &&
             source.kind != type::Kind::Fundamental &&
@@ -711,7 +711,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                          &EntityDetails::binding_object, e);
         entity_table[first_binding + k].field = k;
     }
-    if (object.kind == type::Kind::array) {
+    if (object.kind == type::Kind::Array) {
         /* /3: "If E is an array type with element type T, the number of
            elements in the identifier-list shall be equal to the number of
            elements of E.  Each vi is the name of an lvalue that refers to
@@ -889,7 +889,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (x.details().binding_target &&
         entity_table[x.details().binding_target].kind ==
-            entity::Kind::variable &&
+            entity::Kind::Variable &&
         !entity_table[x.details().binding_target].nonstatic_member) {
         r = named_entity(t, x.details().binding_target, m, false);
     } else {

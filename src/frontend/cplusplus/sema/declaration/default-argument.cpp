@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         /* /8: "The keyword this shall not be used in a default argument of
            a member function" */
         for (TokenIndex t = first; t < end && member; t++)
-            if (tokens[t].kind == TokenKind::keyword &&
+            if (tokens[t].kind == TokenKind::Keyword &&
                 this->syntax_parser.keyword_of(tokens[t]) ==
                     StandardKeyword::this_)
                 return ill_formed(p.declaration,
@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
            a name that may be one is not analysed, except in an unevaluated
            operand ([expr.prim.id]/3: sizeof(m) is no use of the member) */
         auto unevaluated_operand = [&](TokenIndex k) {
-            if (tokens[k].kind != TokenKind::keyword)
+            if (tokens[k].kind != TokenKind::Keyword)
                 return false;
             StandardKeyword kw = this->syntax_parser.keyword_of(tokens[k]);
             return kw == StandardKeyword::sizeof_ ||

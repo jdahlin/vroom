@@ -152,7 +152,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     const struct type record = type_table[m.type.unqualified()];
     if (m.category == ValueCategory::Prvalue &&
         record.kind != type::Kind::ClassType &&
-        record.kind != type::Kind::array)
+        record.kind != type::Kind::Array)
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
     if (m.node)
         semantics[m.node].type = m.type;
@@ -174,7 +174,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        so after the declaration the name may have another type */
     if (e.is_identifier()) {
         const struct type &named = type_table[m.type.unqualified()];
-        if (named.kind == type::Kind::array && !named.bound_known)
+        if (named.kind == type::Kind::Array && !named.bound_known)
             x.placeable = false;
     }
     note_expression_of(x.meaning.node);
@@ -224,10 +224,10 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         }
         if (t.kind == TokenKind::Identifier)
             return id_expression(e.token(), m);
-        if (t.kind == TokenKind::keyword &&
+        if (t.kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(t) == StandardKeyword::this_)
             return this_pointer(e.token(), m);
-        if (t.kind == TokenKind::keyword &&
+        if (t.kind == TokenKind::Keyword &&
             syntax_parser.extension_keyword_of(t) ==
                 ExtensionKeyword::PredefinedName)
             return predefined_name(e.token(), m);

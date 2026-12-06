@@ -193,7 +193,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             if (EntityIndex own = analysis.specialization_own_pack(c, i, k)) {
                 /* a non-type pack: the expansion of the parameter as an expression
                    (sp), in a template argument (X ... E) */
-                if (analysis.entity_table[own].kind == entity::Kind::none) {
+                if (analysis.entity_table[own].kind == entity::Kind::None) {
                     enc.write(Terminal::X_template_arg_expression);
                     enc.write(Terminal::sp_pack_expansion_expression);
                     template_param(analysis.entity_table[own].value);
@@ -624,9 +624,9 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             analysis.specialization_argument(c, i, element);
         const struct type &parameter_type = record(argument_type);
         bool element_of =
-            !reference && object.kind == type::Kind::array &&
+            !reference && object.kind == type::Kind::Array &&
             parameter_type.kind == type::Kind::Pointer &&
-            (record(parameter_type.operand).kind != type::Kind::array ||
+            (record(parameter_type.operand).kind != type::Kind::Array ||
              parameter_type.operand.unqualified() ==
                  object.operand.unqualified());
         /* [impl.clang] a function template's argument converted to its

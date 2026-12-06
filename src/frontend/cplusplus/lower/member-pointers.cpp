@@ -38,7 +38,7 @@ cc::AstQualifiedType CLowering::member_function_pointer_type()
 bool CLowering::holds_data_member_pointer(QualifiedType t) const
 {
     const struct type &r = record(t);
-    if (r.kind == type::Kind::array)
+    if (r.kind == type::Kind::Array)
         return holds_data_member_pointer(r.operand);
     if (r.kind == type::Kind::PointerToMember)
         return record(r.operand).kind != type::Kind::Function;

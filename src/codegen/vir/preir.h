@@ -340,10 +340,10 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
 
 static inline bool virbuild_operand_kind_is_value(uint8_t k)
 {
-    if (k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC) {
+    if (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) {
         return true;
     } else {
-        return k == vir::VIR_OPERAND_KIND_CONSTV;
+        return k == vir::VirOperandKindConstv;
     }
 }
 

@@ -47,7 +47,7 @@ bool ItaniumMangler::name(EntityIndex e)
         table[scope].kind == entity::Kind::NamespaceEntity)
         return nested_name(e);
     EntityIndex function = enclosing_function(table, e);
-    if (!function && table[scope].kind == entity::Kind::none)
+    if (!function && table[scope].kind == entity::Kind::None)
         return refuse("a member of a class the analysis no longer knows "
                       "(its name held by a declaration it did not "
                       "analyse)");
@@ -271,8 +271,8 @@ bool ItaniumMangler::enable_if_arguments(uint32_t chain)
     EnableIfTerm::Kind first = analysis.enable_if_terms[condition.first].kind;
     bool operation = first == EnableIfTerm::Kind::PrefixOperator ||
                      first == EnableIfTerm::Kind::BinaryOperator ||
-                     first == EnableIfTerm::Kind::conditional ||
-                     first == EnableIfTerm::Kind::call;
+                     first == EnableIfTerm::Kind::Conditional ||
+                     first == EnableIfTerm::Kind::Call;
     if (operation)
         enc.write(Terminal::X_template_arg_expression);
     for (uint32_t i = 0; i < condition.count; i++)
@@ -302,10 +302,10 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
         enc.write(o);
         return true;
     }
-    case EnableIfTerm::Kind::conditional:
+    case EnableIfTerm::Kind::Conditional:
         enc.write(ItaniumOperator::qu_conditional);
         return true;
-    case EnableIfTerm::Kind::call:
+    case EnableIfTerm::Kind::Call:
         enc.write(ItaniumOperator::cl_call);
         return true;
     case EnableIfTerm::Kind::ArgumentEnd:
@@ -339,7 +339,7 @@ TokenIndex ItaniumMangler::class_abi_tag(QualifiedType t)
         if (r.kind != type::Kind::Pointer &&
             r.kind != type::Kind::LvalueReference &&
             r.kind != type::Kind::RvalueReference &&
-            r.kind != type::Kind::array)
+            r.kind != type::Kind::Array)
             break;
         t = r.operand;
     }
@@ -366,7 +366,7 @@ TokenIndex ItaniumMangler::implicit_abi_tag(EntityIndex e)
 {
     const Entities &table = analysis.entity_table;
     const entity &x = table[e];
-    if (x.kind == entity::Kind::variable)
+    if (x.kind == entity::Kind::Variable)
         return class_abi_tag(x.type);
     if (x.kind != entity::Kind::Function ||
         record(x.type).kind != type::Kind::Function)
@@ -439,7 +439,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         enc.source_name("_GLOBAL__N_1");
         return true;
     }
-    if (x.kind == entity::Kind::variable && x.details().binding_count) {
+    if (x.kind == entity::Kind::Variable && x.details().binding_count) {
         /* [abi:mangle.name] "<unqualified-name> ::= DC <source-name>+ E":
            a structured binding declaration's variable e ([dcl.struct.bind]/1),
            by its structured bindings' names; [impl.clang] without L for
@@ -461,7 +461,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         declared = table[analysis.specialized_template(e)].linkage_of_name;
     if (declared == entity::Linkage::Internal && namespace_scope &&
         (x.kind == entity::Kind::Function ||
-         x.kind == entity::Kind::variable) &&
+         x.kind == entity::Kind::Variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
         enc.write(Terminal::L_internal_linkage);

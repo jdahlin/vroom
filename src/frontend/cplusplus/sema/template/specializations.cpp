@@ -478,7 +478,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                class are defined without template<> (clang: "extraneous
                'template<>'") */
             if (v && is_explicit_specialization(ns.entity) &&
-                entity_table[v].kind == entity::Kind::variable)
+                entity_table[v].kind == entity::Kind::Variable)
                 return ill_formed(
                     n,
                     "extraneous 'template<>' in the definition of a member "
@@ -487,7 +487,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (record &&
                 instantiations[InstantiationRef::from_number(record)]
                         .specialization == ns.entity &&
-                entity_table[v].kind == entity::Kind::variable && !lead &&
+                entity_table[v].kind == entity::Kind::Variable && !lead &&
                 /* [dcl.init.general]: a const or constexpr member may
                    have its initializer in the class ([class.static.data]
                    /3: "static data member 'a' already has an initializer");
@@ -509,7 +509,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        one the template's definition gave it */
                     const struct type &now =
                         type_table[entity_table[v].type.unqualified()];
-                    if (now.kind == type::Kind::array &&
+                    if (now.kind == type::Kind::Array &&
                         declared_unknown_bound(v, member_name))
                         entity_table[v].type = QualifiedType::make(
                             type_table.array_of_unknown_bound_of(now.operand),
@@ -1933,7 +1933,7 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
 {
     for (EntityIndex e{1}; e.index() < entity_table.size(); e++) {
         if (entity_table[e].enclosing != c ||
-            entity_table[e].kind != entity::Kind::variable ||
+            entity_table[e].kind != entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)
             continue;
         mark_explicit_instantiation(e, false);
@@ -1941,7 +1941,7 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
         x.declaration = n;
         x.outermost = n;
         x.entity = e;
-        x.kind = entity::Kind::variable;
+        x.kind = entity::Kind::Variable;
         x.type = entity_table[e].type;
         x.claimable = false;
         declared_names.append(x);
@@ -2235,7 +2235,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         x.declaration = declaration;
         x.outermost = n;
         x.entity = f;
-        x.kind = entity::Kind::variable;
+        x.kind = entity::Kind::Variable;
         x.type = entity_table[f].type;
         x.claimable = false;
         declared_names.append(x);
@@ -2393,7 +2393,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
     if (variable) {
-        if (f && entity_table[f].kind == entity::Kind::variable &&
+        if (f && entity_table[f].kind == entity::Kind::Variable &&
             entity_table[f].type == type)
             return f;
         return 0;
@@ -2408,7 +2408,7 @@ EntityDetails::InstantiationKind
 SemanticAnalysis::explicitly_instantiated(EntityIndex f) const
 {
     const entity &x = entity_table[f];
-    if (x.kind == entity::Kind::variable)
+    if (x.kind == entity::Kind::Variable)
         return x.details().explicitly_instantiated;
     if (x.kind != entity::Kind::Function)
         return EntityDetails::InstantiationKind::None;

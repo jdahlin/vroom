@@ -47,7 +47,7 @@ void CLowering::symbol_linkage(EntityIndex e, int &storage,
        linkage) */
     else if (x.defined && !x.placeholder_return && without_linkage(x.type))
         storage = cc::AstStorageStatic;
-    else if (!x.defined && x.kind == entity::Kind::variable)
+    else if (!x.defined && x.kind == entity::Kind::Variable)
         storage = cc::AstStorageExtern;
     flags = cc::AstSymbolFlagGlobal;
     /* [basic.def.odr]/11: an inline function or variable is defined in
@@ -195,7 +195,7 @@ void CLowering::describe_entity(EntityIndex e, const char *lead,
 cc::AstQualifiedType CLowering::writable_type(QualifiedType t, TokenIndex at)
 {
     const struct type &r = record(t);
-    if (r.kind != type::Kind::array)
+    if (r.kind != type::Kind::Array)
         return type(QualifiedType::make(t.unqualified(), cv_none), at);
     cc::AstQualifiedType element = writable_type(r.operand, at);
     return cc::ast_builder_type_array(c, element, r.bound, true);
@@ -223,7 +223,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         return fail("a function whose body is not supported",
                     u.node.first_token());
     }
-    if (x.kind == entity::Kind::variable && x.automatic && !x.defined &&
+    if (x.kind == entity::Kind::Variable && x.automatic && !x.defined &&
         !declaring_symbols && !symbols[e])
         /* [dcl.init.aggr]/5.1: the `this` of a default member initializer
            analysed for an aggregate's value: no object of it is made */
@@ -272,14 +272,14 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
-    if (x.kind != entity::Kind::Function && x.kind != entity::Kind::variable)
+    if (x.kind != entity::Kind::Function && x.kind != entity::Kind::Variable)
         return fail("an entity that is not a function or variable", at);
     /* [dcl.fct.def.delete]/2: a deleted function is never called in a
        well-formed program (a deleted destructor's object destroyed: the
        analysis does not see each destruction) */
     if (x.kind == entity::Kind::Function && x.deleted)
         return fail("a call of a deleted function", at);
-    if (x.kind == entity::Kind::variable && x.nonstatic_member)
+    if (x.kind == entity::Kind::Variable && x.nonstatic_member)
         return fail("a non-static data member as an object", at);
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
@@ -293,16 +293,16 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     QualifiedType element;
     /* (an array's const is its elements') */
     QualifiedType object = x.type;
-    while (record(object).kind == type::Kind::array)
+    while (record(object).kind == type::Kind::Array)
         object = record(object).operand;
-    if (x.kind == entity::Kind::variable && !x.automatic && x.definition &&
+    if (x.kind == entity::Kind::Variable && !x.automatic && x.definition &&
         object.cv().has(cv_const) &&
         (!constant_initializer(x.definition) ||
          element_destructor(x.type, element) || has_mutable_subobject(x.type)))
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;
-    if (x.kind == entity::Kind::variable && x.automatic) {
+    if (x.kind == entity::Kind::Variable && x.automatic) {
         spelling(e, name);
         s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                    name.size(), t, cc::AstStorageAuto, 0, 1);
@@ -376,7 +376,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         symbol_linkage(e, storage, flags);
     /* [ext:clang_c11_thread_local] thread storage duration, C's
        _Thread_local (accessed directly: no wrapper function) */
-    if (x.kind == entity::Kind::variable && x.c11_thread_local)
+    if (x.kind == entity::Kind::Variable && x.c11_thread_local)
         flags |= cc::AstSymbolFlagThread;
     s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,
                                flags, 0);
@@ -394,7 +394,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     if (x.kind == entity::Kind::Function)
         declared = record(x.type).operand;
     cc::ast_builder_symbol_debug_type(c, s, debug_type(declared, at));
-    if (x.kind == entity::Kind::variable && is_reference(x.type))
+    if (x.kind == entity::Kind::Variable && is_reference(x.type))
         cc::ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
     /* (a member's scope is its class, which entries do not nest in yet) */
     if (x.enclosing && analysis.entity_table[x.enclosing].kind ==
@@ -521,7 +521,7 @@ int CLowering::type_visibility(QualifiedType t, uint32_t depth) const
         return stv_default;
     const struct type &y = analysis.type_table[t.unqualified()];
     switch (y.kind) {
-    case type::Kind::array:
+    case type::Kind::Array:
     case type::Kind::Pointer:
     case type::Kind::LvalueReference:
     case type::Kind::RvalueReference:
@@ -716,7 +716,7 @@ void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
        an inline member at namespace scope is a definition clang emits
        whether used or not, internal in an unnamed namespace */
-    if (x.kind == entity::Kind::variable &&
+    if (x.kind == entity::Kind::Variable &&
         x.linkage_of_name == entity::Linkage::Internal)
         for (EntityIndex member : analysis.weak_static_members)
             if (member == e)
@@ -751,7 +751,7 @@ void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
         cc::ast_builder_symbol_section(c, s, written.data() + 1,
                                        written.size() - 2);
     }
-    if (x.kind == entity::Kind::variable && x.details().alignment)
+    if (x.kind == entity::Kind::Variable && x.details().alignment)
         cc::ast_builder_symbol_align(c, s, x.details().alignment);
 }
 

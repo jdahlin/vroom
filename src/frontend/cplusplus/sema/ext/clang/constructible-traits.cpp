@@ -265,7 +265,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
         elements.append(base_index);
     for (EntityIndex e : members_of(x)) {
         const entity &m = entity_table[e];
-        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.bit_field || !m.name)
@@ -291,7 +291,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
             if (kind == type::Kind::LvalueReference ||
                 kind == type::Kind::RvalueReference)
                 return AnalysisResult::WellFormed;
-            if ((kind == type::Kind::ClassType || kind == type::Kind::array) &&
+            if ((kind == type::Kind::ClassType || kind == type::Kind::Array) &&
                 !m.details().default_initializer) {
                 bool one = false;
                 VTRY(r, constructible_types(n, m.type, {}, nothrow, one));
@@ -299,7 +299,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
                     rest = false;
                 continue;
             }
-            if (kind == type::Kind::ClassType || kind == type::Kind::array ||
+            if (kind == type::Kind::ClassType || kind == type::Kind::Array ||
                 (m.details().default_initializer && nothrow))
                 return not_supported_because(
                     n, "dcl.init.aggr",
@@ -310,7 +310,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
         /* [dcl.init]/17.5: an array is not initialized by an expression
            (a declval is no string literal), and a parenthesized list
            elides no braces ([dcl.init]/17.6.2.2) */
-        if (type_table[m.type.unqualified()].kind == type::Kind::array) {
+        if (type_table[m.type.unqualified()].kind == type::Kind::Array) {
             const struct type &from =
                 type_table[arguments[i].type.unqualified()];
             if (from.kind != type::Kind::ClassType ||
@@ -395,7 +395,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     if (k.kind == type::Kind::Function ||
         fundamental_of(t) == FundamentalType::void_)
         return AnalysisResult::WellFormed;
-    if (k.kind == type::Kind::array) {
+    if (k.kind == type::Kind::Array) {
         /* an array of unknown bound has no object to make */
         if (!k.bound_known)
             return AnalysisResult::WellFormed;
@@ -413,7 +413,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
                 if (ak.kind == type::Kind::LvalueReference ||
                     ak.kind == type::Kind::RvalueReference)
                     arg = ak.operand;
-                if (type_table[arg.unqualified()].kind == type::Kind::array)
+                if (type_table[arg.unqualified()].kind == type::Kind::Array)
                     return AnalysisResult::WellFormed;
             }
             return not_supported_because(n, "dcl.init.aggr",
@@ -573,7 +573,7 @@ bool SemanticAnalysis::trivially_constructed(QualifiedType t,
                                              uint32_t count, bool &known) const
 {
     const struct type k = type_table[t.unqualified()];
-    if (k.kind == type::Kind::array)
+    if (k.kind == type::Kind::Array)
         return trivially_constructed(k.operand, types, count, known);
     /* [dcl.init.ref]/5: a reference to a class object bound directly to
        an object of that class calls nothing (Z & from Z &, Z && from Z &&) */

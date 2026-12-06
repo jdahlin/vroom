@@ -355,7 +355,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                 return r;
             QualifiedType t = item.type;
             const struct type &tr = type_table[t.unqualified()];
-            if (tr.kind == type::Kind::array)
+            if (tr.kind == type::Kind::Array)
                 t = QualifiedType::make(type_table.pointer_to(tr.operand),
                                         cv_none);
             else if (tr.kind == type::Kind::Function)
@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                 n, "stmt.ranged",
                 "a braced range with no std::initializer_list template");
         TemplateArgument targ;
-        targ.kind = TemplateArgument::KindT::type;
+        targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
         EntityIndex ilist_class = 0;
         require_complete_class++;
@@ -426,7 +426,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     /* begin-expr and end-expr */
     ExpressionMeaning first = range, last = range;
     const struct type record = type_table[range.type.unqualified()];
-    if (record.kind == type::Kind::array) {
+    if (record.kind == type::Kind::Array) {
         /* "if the for-range-initializer is an expression of array type R,
            begin-expr and end-expr are range and range + N, respectively,
            where N is the array bound.  If R is an array of unknown bound

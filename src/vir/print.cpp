@@ -541,7 +541,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_append_format(p, "%s.%u ", oi->name,
                                  1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
         for (uint32_t k = 0;
-             k < 3 && oi->operand_kinds[k] != vir::VIR_OPERAND_KIND_NONE; k++) {
+             k < 3 && oi->operand_kinds[k] != vir::VirOperandKindNone; k++) {
             if (k)
                 vir::print_append(p, ", ");
             vir::print_operand_append(p, in, k);
@@ -828,12 +828,12 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
                                                 : k == 1 ? in->b
                                                          : in->c;
 
-        if (kd == vir::VIR_OPERAND_KIND_NONE)
+        if (kd == vir::VirOperandKindNone)
             continue;
         vir::print_append(p, nop++ ? ", " : " ");
-        if (kd == vir::VIR_OPERAND_KIND_IMM)
+        if (kd == vir::VirOperandKindImm)
             vir::print_append_format(p, "%u", v);
-        else if (kd == vir::VIR_OPERAND_KIND_BLK)
+        else if (kd == vir::VirOperandKindBlk)
             vir::print_append_format(p, "b%u", v);
         else
             vir::print_operand_append(p, in, k);

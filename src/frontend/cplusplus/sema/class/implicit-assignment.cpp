@@ -687,7 +687,7 @@ void SemanticAnalysis::declare_implicit_assignment(EntityIndex c,
         f.access = entity_table[c].details().defaulted_copy_access;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     EntityIndex head = entity_table.find(c, name);
-    if (head && entity_table[head].kind == entity::Kind::none &&
+    if (head && entity_table[head].kind == entity::Kind::None &&
         entity_table[head].enclosing == c &&
         member_function_template_of(head)) {
         /* [temp.mem]/2: member function templates of the name are
@@ -807,7 +807,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
         EntityIndex k = element_class(t);
         if (!k)
             continue;
-        if (r.kind == type::Kind::array && !assigned_bitwise(k) &&
+        if (r.kind == type::Kind::Array && !assigned_bitwise(k) &&
             type_table[r.operand.unqualified()].kind != type::Kind::ClassType)
             /* an array of arrays, element by element: not analysed */
             return AnalysisResult::WellFormed;

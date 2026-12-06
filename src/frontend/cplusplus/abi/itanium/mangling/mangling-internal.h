@@ -253,7 +253,7 @@ class ItaniumMangler
        first temporary without a seq-id, the next ones 0, 1, ... */
     bool reference_temporary_name(EntityIndex e, uint32_t index)
     {
-        if (analysis.entity_table[e].kind != entity::Kind::variable)
+        if (analysis.entity_table[e].kind != entity::Kind::Variable)
             return false;
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::GR_reference_temporary);
@@ -299,7 +299,7 @@ class ItaniumMangler
     bool guard_variable_name(EntityIndex e)
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind != entity::Kind::variable)
+        if (x.kind != entity::Kind::Variable)
             return refuse("a guard variable of an entity that is no variable");
         enc.write(Terminal::underscore_Z_mangled_name);
         enc.write(Terminal::GV_guard_variable);
@@ -409,7 +409,7 @@ class ItaniumMangler
         const entity &x = analysis.entity_table[e];
         if (x.kind == entity::Kind::ClassType)
             return true;
-        return x.kind == entity::Kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::None && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
                    type::Kind::ClassType;
     }
@@ -418,7 +418,7 @@ class ItaniumMangler
         const entity &x = analysis.entity_table[e];
         if (x.kind == entity::Kind::Enumeration)
             return true;
-        return x.kind == entity::Kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::None && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
                    type::Kind::Enumeration;
     }
@@ -589,7 +589,7 @@ class ItaniumMangler
     bool expression_of_written_forms(SyntaxElement c);
     /* what a form of the written expression did: not that form, mangled,
        or that form and not mangled */
-    enum class Form : uint8_t { none, Mangled, Failed };
+    enum class Form : uint8_t { None, Mangled, Failed };
     static Form written_form(bool mangled)
     {
         if (mangled)

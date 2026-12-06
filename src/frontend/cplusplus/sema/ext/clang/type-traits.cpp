@@ -145,7 +145,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
     auto strip = [&](auto &self, QualifiedType q,
                      Qualifiers removed) -> QualifiedType {
         const struct type &a = type_table[q.unqualified()];
-        if (a.kind == type::Kind::array && !a.entity && !a.variable_bound) {
+        if (a.kind == type::Kind::Array && !a.entity && !a.variable_bound) {
             QualifiedType element = self(self, a.operand, removed);
             if (element == a.operand)
                 return q;
@@ -188,12 +188,12 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         break;
     case Transformation::RemoveExtent:
         type = t;
-        if (k->kind == type::Kind::array)
+        if (k->kind == type::Kind::Array)
             type = k->operand;
         break;
     case Transformation::RemoveAllExtents:
         type = t;
-        while (type_table[type.unqualified()].kind == type::Kind::array)
+        while (type_table[type.unqualified()].kind == type::Kind::Array)
             type = type_table[type.unqualified()].operand;
         break;
     case Transformation::AddPointer:
@@ -287,7 +287,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        AddressSanitizer may pad a class's members (not followed) */
     if (which == static_cast<int>(UnaryTraitKind::is_bitwise_cloneable)) {
         QualifiedType e = t;
-        while (type_table[e.unqualified()].kind == type::Kind::array)
+        while (type_table[e.unqualified()].kind == type::Kind::Array)
             e = type_table[e.unqualified()].operand;
         if (type_table[e.unqualified()].kind == type::Kind::ClassType &&
             tokens.files.behavior.address_field_padding)
@@ -329,7 +329,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         return true;
     }
     if (kind == type::Kind::Atomic || kind == type::Kind::Complex ||
-        kind == type::Kind::none || kind == type::Kind::Placeholder ||
+        kind == type::Kind::None || kind == type::Kind::Placeholder ||
         kind == type::Kind::PackExpansion ||
         kind == type::Kind::TemplateParameter ||
         kind == type::Kind::Dependent ||
@@ -365,7 +365,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        enumeration is not followed */
     case UnaryTraitKind::is_complete_type: {
         QualifiedType e = t;
-        while (type_table[e.unqualified()].kind == type::Kind::array) {
+        while (type_table[e.unqualified()].kind == type::Kind::Array) {
             if (!type_table[e.unqualified()].bound_known)
                 break;
             e = type_table[e.unqualified()].operand;
@@ -373,7 +373,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         const struct type &ek = type_table[e.unqualified()];
         if (ek.kind == type::Kind::Enumeration)
             return false;
-        answer = !is_void && ek.kind != type::Kind::array;
+        answer = !is_void && ek.kind != type::Kind::Array;
         if (ek.kind == type::Kind::ClassType) {
             require_complete(ek.entity);
             answer = entity_table[ek.entity].details().size != 0;
@@ -384,14 +384,14 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        no array of [dcl.array]/1 (its bound is greater than zero); a bound
        that is a template-parameter's (entity) is not 0 */
     case UnaryTraitKind::is_array:
-        answer = kind == type::Kind::array && !zero_length_array(*record);
+        answer = kind == type::Kind::Array && !zero_length_array(*record);
         break;
     case UnaryTraitKind::is_bounded_array:
-        answer = kind == type::Kind::array && record->bound_known &&
+        answer = kind == type::Kind::Array && record->bound_known &&
                  !zero_length_array(*record);
         break;
     case UnaryTraitKind::is_unbounded_array:
-        answer = kind == type::Kind::array && !record->bound_known;
+        answer = kind == type::Kind::Array && !record->bound_known;
         break;
     case UnaryTraitKind::is_pointer:
         answer = kind == type::Kind::Pointer;
@@ -509,7 +509,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     case UnaryTraitKind::is_bitwise_cloneable:
         return false;
     case UnaryTraitKind::is_implicit_lifetime: {
-        if (kind == type::Kind::array) {
+        if (kind == type::Kind::Array) {
             answer = true;
             break;
         }
@@ -554,7 +554,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     /* [meta.unary.prop.query] rank: the number of dimensions */
     case UnaryTraitKind::array_rank:
         value = 0;
-        while (type_table[t.unqualified()].kind == type::Kind::array) {
+        while (type_table[t.unqualified()].kind == type::Kind::Array) {
             t = type_table[t.unqualified()].operand;
             value++;
         }
@@ -623,7 +623,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
                    t.fundamental == FundamentalType::void_;
     if (from_void || to_void)
         return from_void && to_void;
-    if (t.kind == type::Kind::array || t.kind == type::Kind::Function)
+    if (t.kind == type::Kind::Array || t.kind == type::Kind::Function)
         return false;
     if (abstract_class(to))
         return false;
@@ -723,14 +723,14 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
                         kind == UnaryTraitKind::is_destructible ||
                         kind == UnaryTraitKind::is_nothrow_destructible;
     const struct type &outer = type_table[t.unqualified()];
-    if (outer.kind == type::Kind::array) {
+    if (outer.kind == type::Kind::Array) {
         if (looks_past_array)
             return false;
         if (destructible && !outer.bound_known)
             return false;
     }
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == type::Kind::array)
+    while (type_table[e.unqualified()].kind == type::Kind::Array)
         e = type_table[e.unqualified()].operand;
     const struct type &ek = type_table[e.unqualified()];
     if (ek.kind != type::Kind::ClassType)
@@ -776,7 +776,7 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     }
     const struct type &outer = type_table[t.unqualified()];
     QualifiedType e = t;
-    while (type_table[e.unqualified()].kind == type::Kind::array)
+    while (type_table[e.unqualified()].kind == type::Kind::Array)
         e = type_table[e.unqualified()].operand;
     const struct type &ek = type_table[e.unqualified()];
     if (ek.kind != type::Kind::ClassType ||
@@ -788,34 +788,34 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     /* of an array the answer is the array's, whatever its element: the
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
-    if (outer.kind != type::Kind::array || (destructible && outer.bound_known))
+    if (outer.kind != type::Kind::Array || (destructible && outer.bound_known))
         complete_for_trait(ek.entity);
     const entity &c = entity_table[ek.entity];
-    if (outer.kind != type::Kind::array && (c.defined || c.details().size))
+    if (outer.kind != type::Kind::Array && (c.defined || c.details().size))
         return false;
     switch (kind) {
     case UnaryTraitKind::is_empty:
     case UnaryTraitKind::is_polymorphic:
     case UnaryTraitKind::is_abstract:
-        if (outer.kind != type::Kind::array && !c.union_)
+        if (outer.kind != type::Kind::Array && !c.union_)
             return false;
         value = 0;
         return true;
     case UnaryTraitKind::is_final:
-        if (outer.kind != type::Kind::array)
+        if (outer.kind != type::Kind::Array)
             return false;
         value = 0;
         return true;
     case UnaryTraitKind::is_aggregate:
     case UnaryTraitKind::is_implicit_lifetime:
-        if (outer.kind != type::Kind::array)
+        if (outer.kind != type::Kind::Array)
             return false;
         value = 1;
         return true;
     case UnaryTraitKind::is_destructible:
     case UnaryTraitKind::is_nothrow_destructible:
     case UnaryTraitKind::is_trivially_destructible:
-        if (outer.kind != type::Kind::array || outer.bound_known)
+        if (outer.kind != type::Kind::Array || outer.bound_known)
             return false;
         value = 0;
         return true;
@@ -978,7 +978,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         QualifiedType k = t;
         for (__int128 i = 0;; i++) {
             const struct type &at = type_table[k.unqualified()];
-            if (at.kind != type::Kind::array)
+            if (at.kind != type::Kind::Array)
                 break;
             if (i == dimension) {
                 if (at.bound_known)
@@ -1164,7 +1164,7 @@ QualifiedType SemanticAnalysis::decayed(QualifiedType t)
         k->kind == type::Kind::RvalueReference)
         t = k->operand;
     k = &type_table[t.unqualified()];
-    if (k->kind == type::Kind::array)
+    if (k->kind == type::Kind::Array)
         return QualifiedType::make(type_table.pointer_to(k->operand), cv_none);
     if (k->kind == type::Kind::Function)
         return QualifiedType::make(type_table.pointer_to(t), cv_none);
@@ -1548,7 +1548,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            entity_table[length].kind == entity::Kind::none) {
+            entity_table[length].kind == entity::Kind::None) {
             WrittenBinding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1607,7 +1607,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     TemplateArgument a;
     a.type = element;
     arguments.append(a);
-    a.kind = TemplateArgument::KindT::value;
+    a.kind = TemplateArgument::KindT::Value;
     for (uint64_t i = 0; i < m.value; i++) {
         a.value = i;
         values.append(a);

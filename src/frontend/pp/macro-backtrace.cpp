@@ -434,19 +434,21 @@ static void expansion_argument_spans(pp::Context *p, pp::DiagRecord *k,
 
 /* ---- the expansion as text (vcc's help line): the definitions with the arguments put in ---- */
 
-enum { PpExpansionArgumentsMax = 16, XS = 240 };
+enum { PpExpansionArgumentsMax = 16, BacktraceBytes = 240 };
 struct Xstr {
-    char s[pp::XS];
+    char s[pp::BacktraceBytes];
     uint32_t n;
 };
 
 static void expansion_text_append(Xstr *x, const char *s, uint32_t n)
 {
-    if (x->n + n >= pp::XS)
-        n = x->n < pp::XS - 1 ? pp::XS - 1 - x->n : 0,
-        x->n = pp::XS; /* (too long: dropped) */
-    memcpy(x->s + (x->n < pp::XS ? x->n : pp::XS - 1 - n), s, n);
-    if (x->n < pp::XS)
+    if (x->n + n >= pp::BacktraceBytes)
+        n = x->n < pp::BacktraceBytes - 1 ? pp::BacktraceBytes - 1 - x->n : 0,
+        x->n = pp::BacktraceBytes; /* (too long: dropped) */
+    memcpy(x->s +
+               (x->n < pp::BacktraceBytes ? x->n : pp::BacktraceBytes - 1 - n),
+           s, n);
+    if (x->n < pp::BacktraceBytes)
         x->n += n;
 }
 
@@ -569,7 +571,7 @@ static bool expansion_help_build(pp::Context *p, pp::DiagRecord *k,
     }
     pp::expansion_text_build(&fr[n - 1], 0, fr[n - 1].m->body_count, a[cur], na,
                              &out);
-    if (out.n >= pp::XS || !out.n)
+    if (out.n >= pp::BacktraceBytes || !out.n)
         return false;
     pp::diag_record_help_set(
         p, k, "the expansion of '%.*s' here: `%.*s`",

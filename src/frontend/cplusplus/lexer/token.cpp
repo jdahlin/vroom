@@ -66,7 +66,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
             out.kind = TokenKind::OperatorOrPunctuator;
             out.op_or_punc = op;
         } else if (k >= 0) {
-            out.kind = TokenKind::keyword;
+            out.kind = TokenKind::Keyword;
             out.keyword = static_cast<int16_t>(k);
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
                true."  [lex.nullptr]/1: "The pointer literal is the keyword
@@ -163,7 +163,7 @@ const char *clang_token_name(const Lexer &l, const Token &t)
     switch (t.kind) {
     case TokenKind::Identifier:
         return "identifier";
-    case TokenKind::keyword:
+    case TokenKind::Keyword:
         /* tok::getTokenName names a keyword token by its spelling: kw_int is "int" */
         return keyword_clang_name(t.keyword) + 3;
     case TokenKind::OperatorOrPunctuator:

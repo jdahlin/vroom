@@ -286,7 +286,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     AnalysisResult r = lambda_introducer(n.lambda_introducer(), l);
     if (r != AnalysisResult::WellFormed) {
         lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity::Kind::none;
+        entity_table[c].kind = entity::Kind::None;
         note_held(c);
         return r;
     }
@@ -327,7 +327,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     if (r != AnalysisResult::WellFormed) {
         if (lambda_captures.size() > l.first_capture)
             lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity::Kind::none;
+        entity_table[c].kind = entity::Kind::None;
         note_held(c);
         return r;
     }
@@ -364,7 +364,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     l.call = f;
     r = lambda_default_arguments(n, f, parameters);
     if (r != AnalysisResult::WellFormed) {
-        entity_table[c].kind = entity::Kind::none;
+        entity_table[c].kind = entity::Kind::None;
         note_held(c);
         lambda_captures.resize(l.first_capture);
         return r;
@@ -375,7 +375,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     if (r == AnalysisResult::WellFormed)
         r = closure_class(c, n, has_capture);
     if (r != AnalysisResult::WellFormed) {
-        entity_table[c].kind = entity::Kind::none;
+        entity_table[c].kind = entity::Kind::None;
         note_held(c);
         entity_table.set(entity_table[c], &EntityDetails::size, 0);
         return r;
@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::lambda_default_arguments(
                     n, "dcl.fct.default",
                     "a lambda's default argument with a lambda or a "
                     "subscript in a template's specialization");
-            if (tokens[t].kind == TokenKind::keyword &&
+            if (tokens[t].kind == TokenKind::Keyword &&
                 syntax_parser.keyword_of(tokens[t]) == StandardKeyword::this_)
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
@@ -441,7 +441,7 @@ AnalysisResult SemanticAnalysis::lambda_default_arguments(
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming an immediate function");
-            if ((x.kind == entity::Kind::variable ||
+            if ((x.kind == entity::Kind::Variable ||
                  x.kind == entity::Kind::StructuredBinding) &&
                 !is_namespace(x.enclosing) &&
                 entity_table[x.enclosing].kind != entity::Kind::ClassType)

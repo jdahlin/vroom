@@ -61,7 +61,7 @@ EntityIndex SemanticAnalysis::make_data_member(EntityIndex c, uint32_t name,
 {
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(c);
-    EntityIndex e = entity_table.make(entity::Kind::variable, name, c);
+    EntityIndex e = entity_table.make(entity::Kind::Variable, name, c);
     entity_table[e].type = type;
     entity_table[e].nonstatic_member = true;
     entity_table[e].defined = true;
@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
         return AnalysisResult::WellFormed;
     }
     /* an array captured by copy is copied element by element (/15) */
-    if (o.kind == type::Kind::array && !by_reference &&
+    if (o.kind == type::Kind::Array && !by_reference &&
         (!o.bound_known || !size_of_type(object)))
         return not_supported_because(
             at, "expr.prim.lambda.capture",
@@ -239,7 +239,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
                         "expr.prim.lambda.capture");
                 continue;
             }
-            if (t.kind == TokenKind::keyword &&
+            if (t.kind == TokenKind::Keyword &&
                 syntax_parser.keyword_of(t) == StandardKeyword::this_) {
                 record.at = c.token();
             } else if (t.kind == TokenKind::Identifier) {
@@ -335,7 +335,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         EntityIndex e = found.entity;
         if (found.ambiguous || found.unknown || !e ||
-            entity_table[e].kind == entity::Kind::none)
+            entity_table[e].kind == entity::Kind::None)
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
@@ -371,7 +371,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     bool binding = x.kind == entity::Kind::StructuredBinding &&
                    x.details().binding_object &&
                    entity_table[x.details().binding_object].automatic;
-    if (!binding && (x.kind != entity::Kind::variable || !x.automatic))
+    if (!binding && (x.kind != entity::Kind::Variable || !x.automatic))
         return ill_formed_at_token(name,
                                    "the identifier in a simple-capture "
                                    "shall find a local entity",
@@ -546,7 +546,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
         QualifiedType member = type;
         const struct type t = type_table[type.unqualified()];
         if (t.kind == type::Kind::Function ||
-            (t.kind == type::Kind::array && !by_reference) ||
+            (t.kind == type::Kind::Array && !by_reference) ||
             (!by_reference && !size_of_type(type) && !no_bytes_type(type)))
             return not_supported_because(n, "expr.prim.lambda.capture",
                                          "an init-capture of a function, array "
@@ -958,7 +958,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
     for (TokenIndex t = first; t < end; t++) {
         if (is_operator(tokens[t], PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
             if (unevaluated_depth < 0 && t > first &&
-                tokens[t - 1].kind == TokenKind::keyword) {
+                tokens[t - 1].kind == TokenKind::Keyword) {
                 StandardKeyword kw = syntax_parser.keyword_of(tokens[t - 1]);
                 if (kw == StandardKeyword::sizeof_ ||
                     kw == StandardKeyword::alignof_ ||
@@ -978,7 +978,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
         if (unevaluated_depth >= 0)
             continue;
         bool names_this =
-            tokens[t].kind == TokenKind::keyword &&
+            tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::this_;
         CaptureRecord record;
         if (!names_this) {
@@ -1021,7 +1021,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                          i++) {
                         EntityIndex element = pack_elements[pack_first + i];
                         const entity &y = entity_table[element];
-                        if (y.kind != entity::Kind::variable || !y.automatic)
+                        if (y.kind != entity::Kind::Variable || !y.automatic)
                             continue;
                         bool held = false;
                         for (size_t k = l.first_capture;
@@ -1052,7 +1052,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                     x.details().binding_object &&
                     entity_table[x.details().binding_object].automatic;
                 if (!binding &&
-                    (x.kind != entity::Kind::variable || !x.automatic))
+                    (x.kind != entity::Kind::Variable || !x.automatic))
                     continue;
                 /* a variable whose type is not deduced yet is the one
                    this lambda initializes ([dcl.spec.auto]/10 makes any use
@@ -1193,7 +1193,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
         object.category = ValueCategory::Lvalue;
         object.node = expression_node(SemanticNode::Kind::subscript, object, t,
                                       array.node, index.node);
-        if (type_table[element.unqualified()].kind == type::Kind::array) {
+        if (type_table[element.unqualified()].kind == type::Kind::Array) {
             uint32_t inner = 0;
             VTRY_SET(r, copy_array(at, t, object, element, inner));
             items.append(inner);
@@ -1255,7 +1255,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
         InitializedValue value;
         QualifiedType member_type = entity_table[c.member].type;
         if (r == AnalysisResult::WellFormed &&
-            type_table[member_type.unqualified()].kind == type::Kind::array) {
+            type_table[member_type.unqualified()].kind == type::Kind::Array) {
             VTRY_SET(r, copy_array(l.at, c.at, e, member_type, value.node));
         } else if (r == AnalysisResult::WellFormed) {
             VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::Direct)

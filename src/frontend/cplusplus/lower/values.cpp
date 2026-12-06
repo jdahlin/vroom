@@ -135,7 +135,7 @@ bool CLowering::folded_read(const SemanticNode &x) const
        constant expression, its read is [expr.const]/5.8) */
     return x.kind == SemanticNode::Kind::entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
-           analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
+           analysis.entity_table[x.entity_a()].kind == entity::Kind::Variable &&
            analysis.entity_table[x.entity_a()].usable == constness::Constant &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
@@ -161,7 +161,7 @@ uint32_t CLowering::read(uint32_t n)
        read through a class member access) */
     if (x.kind == SemanticNode::Kind::entity) {
         const entity &e = analysis.entity_table[x.entity_a()];
-        if (e.kind == entity::Kind::variable && e.constexpr_ && e.definition &&
+        if (e.kind == entity::Kind::Variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
             return expression(e.definition);
     }
@@ -173,7 +173,7 @@ uint32_t CLowering::read(uint32_t n)
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
     if (x.kind == SemanticNode::Kind::entity &&
-        analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
+        analysis.entity_table[x.entity_a()].kind == entity::Kind::Variable &&
         analysis.entity_table[x.entity_a()].wide_value)
         return wide_integer(x.type, analysis.wide_variable_value(x.entity_a()));
     return expression(n);
@@ -492,7 +492,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
            code generation, which must keep the frame while it is held (no
            sibling call) */
         if (node(n.a).kind == SemanticNode::Kind::compound_literal &&
-            record(node(n.a).type).kind == type::Kind::array) {
+            record(node(n.a).type).kind == type::Kind::Array) {
             uint32_t array = object(n.a);
             address_taken(array);
             return cast(array, t, cc::AstCastArrayDecay);
@@ -521,7 +521,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             const SemanticNode &object = node(n.a);
             if (object.kind == SemanticNode::Kind::entity) {
                 const entity &x = analysis.entity_table[object.entity_a()];
-                if (x.kind == entity::Kind::variable && x.constexpr_ &&
+                if (x.kind == entity::Kind::Variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
                     analysis.type_table[x.type.unqualified()].kind ==
                         type::Kind::Pointer &&
@@ -749,7 +749,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         return cast(expression(n.a), t, cc::AstCastPointerToInteger);
     case ConversionKind::BitCast:
         /* an array operand, an lvalue: its bytes read as the type */
-        if (record(node(n.a).type).kind == type::Kind::array)
+        if (record(node(n.a).type).kind == type::Kind::Array)
             return dereference(
                 cast(address_of(expression(n.a),
                                 pointer_to(type(node(n.a).type, n.at))),

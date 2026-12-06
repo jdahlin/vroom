@@ -343,27 +343,27 @@ def x86_row(row):
         suffix = 'sd' if comi[1] else 'ss'
         compare, swap = X86_COMI[comi[2]]
         mnemonic = compare + suffix
-        form = 'COMPARE_SWAPPED' if swap else 'COMPARE'
+        form = 'CompareSwapped' if swap else 'Compare'
     elif name in X86_PTEST:
-        mnemonic, form = X86_PTEST[name], 'PTEST'
+        mnemonic, form = X86_PTEST[name], 'Ptest'
     elif returns == 'V' and kinds == 'vv':
-        form = 'BINARY'
+        form = 'Binary'
     elif returns == 'V' and kinds == 'v':
-        form = 'UNARY'
+        form = 'Unary'
     elif returns == 'V' and kinds == 'vvk':
-        form = 'BINARY_CONTROL'
+        form = 'BinaryControl'
     elif returns == 'V' and kinds == 'vk':
-        form = 'UNARY_CONTROL'
+        form = 'UnaryControl'
     elif returns == 'V' and kinds == 'vs':
         # the count in a general register: the form with an xmm count
         mnemonic, form = re.sub(r'i$', '', mnemonic), 'SHIFT'
     elif returns == 'V' and kinds == 'vvv':
-        form = 'BINARY_XMM0'
+        form = 'BinaryXmm0'
     elif returns == 'V' and kinds == 'p':
-        form = 'LOAD'
+        form = 'Load'
     elif returns in 'iuwW' and kinds == 'v':
         # (cvtsd2si64: the register's size says it)
-        mnemonic, form = mnemonic.removesuffix('64'), 'TO_GENERAL'
+        mnemonic, form = mnemonic.removesuffix('64'), 'ToGeneral'
     else:
         return f'no form for {returns}({kinds})'
     return (row['spelling'], ''.join(codes), mnemonic, form, row['features'])

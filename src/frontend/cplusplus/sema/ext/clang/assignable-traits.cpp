@@ -137,7 +137,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
     /* [expr.ass]/1: the left operand is a modifiable lvalue: no function
        and no array is ("nonmodifiable" [basic.lval]/10, [dcl.array]) */
     bool unassignable =
-        lk.kind == type::Kind::Function || lk.kind == type::Kind::array;
+        lk.kind == type::Kind::Function || lk.kind == type::Kind::Array;
     if (!void_operand && !unassignable) {
         if (lk.kind == type::Kind::ClassType) {
             require_complete(lk.entity);
@@ -227,7 +227,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
     bool u_reference = uk.kind == type::Kind::LvalueReference ||
                        uk.kind == type::Kind::RvalueReference;
     if (reference && fundamental_of(u) != FundamentalType::void_ &&
-        uk.kind != type::Kind::Function && uk.kind != type::Kind::array) {
+        uk.kind != type::Kind::Function && uk.kind != type::Kind::Array) {
         ExpressionMeaning from = declval_meaning(u);
         if (!u_reference) {
             from.category = ValueCategory::Prvalue;

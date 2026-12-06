@@ -294,7 +294,7 @@ EntityIndex SemanticAnalysis::typeid_object(QualifiedType type,
     for (EntityIndex e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
             return e;
-    EntityIndex e = entity_table.make(entity::Kind::variable, 0, 0);
+    EntityIndex e = entity_table.make(entity::Kind::Variable, 0, 0);
     entity_table[e].type =
         QualifiedType::make(entity_table[info].type.unqualified(), cv_const);
     entity_table.set(entity_table[e], &EntityDetails::typeinfo_of, named);
@@ -444,7 +444,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 named_cv = entity_table[e].type.cv();
                 used(n[0].token(), e);
             }
-        } else if (t.kind == TokenKind::keyword) {
+        } else if (t.kind == TokenKind::Keyword) {
             SimpleTypeKeywords k;
             switch (syntax_parser.keyword_of(t)) {
             case StandardKeyword::signed_:
@@ -658,7 +658,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             is_vector_kind(record.kind) && parenthesized && !written.list;
         /* an array typedef-name with a braced list: a prvalue array
            ([dcl.init.list]/3.9 gives it its bound) */
-        bool array_value = braced && record.kind == type::Kind::array;
+        bool array_value = braced && record.kind == type::Kind::Array;
         if (!as_cast && !vector_value && !zero_vector && !array_value &&
             record.kind != type::Kind::Fundamental &&
             record.kind != type::Kind::Pointer &&
@@ -835,7 +835,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             return AnalysisResult::WellFormed;
         }
         auto is_array = [&](const ExpressionMeaning &x) {
-            return type_table[x.type.unqualified()].kind == type::Kind::array;
+            return type_table[x.type.unqualified()].kind == type::Kind::Array;
         };
         if (!is_array(a) && !is_pointer(a.type) &&
             (is_array(i) || is_pointer(i.type))) {
@@ -966,7 +966,7 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
             }
             continue;
         }
-        if (k->kind == type::Kind::Pointer || k->kind == type::Kind::array)
+        if (k->kind == type::Kind::Pointer || k->kind == type::Kind::Array)
             continue;
         /* a guide whose parameter is a specialization of another class
            template cannot take an object that is not one (or derived from
@@ -1023,7 +1023,7 @@ bool SemanticAnalysis::pack_base_aggregate(const FunctionTemplate &record,
         tokens[end - 1].op_or_punc != PreprocessingOpOrPunc::ELLIPSIS)
         return false;
     for (TokenIndex t = first + 1; t < end - 2; t++)
-        if (tokens[t].kind != TokenKind::keyword)
+        if (tokens[t].kind != TokenKind::Keyword)
             return false;
     for (SyntaxElement member : specifier.member_specification().elements())
         if (member.is(SyntaxKind::member_declaration,
@@ -1084,7 +1084,7 @@ bool SemanticAnalysis::aggregate_deduction(
             if (braced[i])
                 return false;
             TemplateArgument a;
-            a.kind = TemplateArgument::KindT::type;
+            a.kind = TemplateArgument::KindT::Type;
             a.type =
                 QualifiedType::make(arguments[i].type.unqualified(), cv_none);
             types.append(a);
@@ -1135,7 +1135,7 @@ bool SemanticAnalysis::aggregate_deduction(
             return false;
         {
             TemplateArgument a;
-            a.kind = TemplateArgument::KindT::type;
+            a.kind = TemplateArgument::KindT::Type;
             a.type = QualifiedType::make(arguments[element].type.unqualified(),
                                          cv_none);
             if (set[parameter] && !(values[parameter] == a))
@@ -2957,7 +2957,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
         bool value_use =
             target_function &&
             type_table[target_function.value().unqualified()].kind ==
-                type::Kind::none;
+                type::Kind::None;
         if (r == AnalysisResult::WellFormed && !failed) {
             if (value_use) {
                 r = arguments_without_deduction(n, g, d, failed);

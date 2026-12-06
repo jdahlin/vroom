@@ -326,8 +326,8 @@ void location_add(vir::Function *f, uint32_t loc)
 
 static inline bool operand_kind_is_value(uint32_t k)
 {
-    return (k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC) ||
-           k == vir::VIR_OPERAND_KIND_CONSTV;
+    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
+           k == vir::VirOperandKindConstv;
 }
 
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
@@ -345,7 +345,7 @@ __attribute__((constructor)) static void field_masks_init()
                      : 0)
                     << k |
                 (vir::opcode_table[op].operand_kinds[k] ==
-                         vir::VIR_OPERAND_KIND_BLK
+                         vir::VirOperandKindBlk
                      ? 8u
                      : 0)
                     << k);

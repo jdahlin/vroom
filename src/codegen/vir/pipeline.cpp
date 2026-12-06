@@ -58,7 +58,7 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
     }
     vir::Target target = vir::Target::A64Linux;
     if (CODEGEN_IS_X64(c))
-        target = vir::Target::X86_64Linux;
+        target = vir::Target::X8664linux;
     else if (CODEGEN_IS_DARWIN(c))
         target = vir::Target::A64Darwin;
     vir::function_begin(f, target,

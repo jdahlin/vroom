@@ -369,8 +369,8 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
     EntityIndex prior = entity_table.find(scope, name);
     if (prior && prior != e && entity_table[prior].enclosing == scope) {
         entity::Kind kind = entity_table[prior].kind;
-        if (kind == entity::Kind::variable || kind == entity::Kind::Function ||
-            kind == entity::Kind::enumerator ||
+        if (kind == entity::Kind::Variable || kind == entity::Kind::Function ||
+            kind == entity::Kind::Enumerator ||
             kind == entity::Kind::StructuredBinding)
             return ill_formed_at_token(t,
                                        "the target of a using-declaration "
@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                    functions declared before a template) */
                 OwnedArray<EntityIndex> functions;
                 overload_set(prior, functions);
-                prior = entity_table.make(entity::Kind::none, name, scope);
+                prior = entity_table.make(entity::Kind::None, name, scope);
                 entity_table[prior].held_by_template = true;
                 entity_table.bind(scope, name, prior, true);
                 for (EntityIndex f : functions)
@@ -704,7 +704,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         entity_table[q.entity].kind == entity::Kind::ClassType;
     if (!is_namespace(q.entity) &&
         entity_table[q.entity].kind == entity::Kind::Enumeration &&
-        kind == entity::Kind::enumerator && !found.ambiguous &&
+        kind == entity::Kind::Enumerator && !found.ambiguous &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
@@ -724,10 +724,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            of the class being defined." */
         /* (an enumerator of a namespace's enumeration: C++20) */
         /* (C++20: an enumerator, P1099R5's [namespace.udecl]/3) */
-        if (is_namespace(q.entity) && kind == entity::Kind::enumerator &&
+        if (is_namespace(q.entity) && kind == entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
             return using_enumerator(n, t, e, name);
-        if (is_namespace(q.entity) && kind == entity::Kind::none)
+        if (is_namespace(q.entity) && kind == entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a held name in a class using");
         if (is_namespace(q.entity))
@@ -760,7 +760,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            using-declarator shall be accessible."
            [namespace.udecl]/19: "A synonym created by a using-declaration
            has the usual accessibility for a member-declaration." */
-        if (kind == entity::Kind::none)
+        if (kind == entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
         for (EntityIndex overload : overloads_of(e)) {
@@ -794,7 +794,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "namespace.udecl");
             if (kind == entity::Kind::Function &&
                 entity_table[e].special == entity::SpecialMember::None &&
-                entity_table[own].kind == entity::Kind::none &&
+                entity_table[own].kind == entity::Kind::None &&
                 member_function_template_of(own)) {
                 /* [namespace.udecl]/15, [temp.mem]/2: the class already has
                    member function templates of this name; shadow the base's
@@ -885,10 +885,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            member other than an enumerator shall be a member-declaration." */
         /* (before C++20 [namespace.udecl]/8 had no exception for an
            enumerator) */
-        if (kind == entity::Kind::enumerator &&
+        if (kind == entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
             return using_enumerator(n, t, e, name);
-        if (kind == entity::Kind::none)
+        if (kind == entity::Kind::None)
             return not_supported_because(
                 n, "namespace.udecl",
                 "a using of a held member outside a class");
@@ -915,7 +915,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return AnalysisResult::WellFormed;
     }
     entity::Kind prior_kind = entity_table[prior].kind;
-    if (prior_kind == entity::Kind::none) {
+    if (prior_kind == entity::Kind::None) {
         if (kind == entity::Kind::Function &&
             entity_table[prior].held_by_template && is_namespace(scope) &&
             function_template_of(prior)) {
@@ -989,7 +989,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         entity_table[scope].kind != entity::Kind::ClassType &&
         (prior_kind == entity::Kind::ClassType ||
          prior_kind == entity::Kind::Enumeration) &&
-        (kind == entity::Kind::variable || kind == entity::Kind::Function) &&
+        (kind == entity::Kind::Variable || kind == entity::Kind::Function) &&
         !entity_table[e].details().hidden_type &&
         entity_table.bound_by_using(scope, name)) {
         UsingHiddenType h;
@@ -1003,11 +1003,11 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     /* (an enumerator conflicts as a variable does) */
     bool plain =
-        (kind == entity::Kind::variable || kind == entity::Kind::Function ||
-         kind == entity::Kind::enumerator) &&
-        (prior_kind == entity::Kind::variable ||
+        (kind == entity::Kind::Variable || kind == entity::Kind::Function ||
+         kind == entity::Kind::Enumerator) &&
+        (prior_kind == entity::Kind::Variable ||
          prior_kind == entity::Kind::Function ||
-         prior_kind == entity::Kind::enumerator);
+         prior_kind == entity::Kind::Enumerator);
     if (!plain || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)
         return not_supported_because(

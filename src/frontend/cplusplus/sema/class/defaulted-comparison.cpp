@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::compare_subobjects(
 {
     /* a copy: array_element interns types, which moves the table */
     const struct type t = type_table[type.unqualified()];
-    if (t.kind == type::Kind::array) {
+    if (t.kind == type::Kind::Array) {
         if (!t.bound_known || t.variable_bound || t.bound > 64)
             return not_supported_because(
                 current_declaration, "class.compare.default",
@@ -372,7 +372,7 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
 {
     for (TokenIndex t = current_declaration.first_token();
          t < current_declaration.end_token(); t++)
-        if (tokens[t].kind == TokenKind::keyword &&
+        if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::noexcept_)
             return false;
     QualifiedType returned =
@@ -386,7 +386,7 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
         return false;
     for (EntityIndex member : members_of(x)) {
         QualifiedType t = entity_table[member].type;
-        while (type_table[t.unqualified()].kind == type::Kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         type::Kind k = type_table[t.unqualified()].kind;
         if (k != type::Kind::Fundamental && k != type::Kind::Pointer)

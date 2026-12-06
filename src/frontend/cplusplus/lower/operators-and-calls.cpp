@@ -289,7 +289,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     uint32_t a = object(n.a);
     uint32_t b = 0;
     /* (an array is not assignable: its list initializes it) */
-    bool initializes = n.c || record(n.type).kind == type::Kind::array;
+    bool initializes = n.c || record(n.type).kind == type::Kind::Array;
     if (a && initializes &&
         node(n.b).kind == SemanticNode::Kind::initializer_list &&
         piecewise_initializer(n.b)) {
@@ -737,7 +737,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         auto mark_type = [&](auto &&self, QualifiedType qt,
                              uint64_t base_off) -> void {
             const struct type &rt = record(qt);
-            if (rt.kind == type::Kind::array && rt.bound_known) {
+            if (rt.kind == type::Kind::Array && rt.bound_known) {
                 uint64_t elem_size =
                     cc::ast_builder_type_size(c, type(rt.operand, n.at));
                 for (uint64_t i = 0; i < rt.bound; i++)

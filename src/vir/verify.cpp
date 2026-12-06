@@ -85,44 +85,44 @@ static bool verify_type_is_value(vir::Type ty)
 static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
 {
     switch (k) {
-    case vir::VIR_OPERAND_KIND_T:
+    case vir::VirOperandKindT:
         return ty == rty;
-    case vir::VIR_OPERAND_KIND_I:
+    case vir::VirOperandKindI:
         return ty == vir::Type::I32 || ty == vir::Type::I64;
-    case vir::VIR_OPERAND_KIND_I32:
+    case vir::VirOperandKindI32:
         return ty == vir::Type::I32;
-    case vir::VIR_OPERAND_KIND_I64:
-    case vir::VIR_OPERAND_KIND_CONSTV:
+    case vir::VirOperandKindI64:
+    case vir::VirOperandKindConstv:
         return ty == vir::Type::I64;
-    case vir::VIR_OPERAND_KIND_PTR:
+    case vir::VirOperandKindPtr:
         return ty == vir::Type::Ptr;
-    case vir::VIR_OPERAND_KIND_F32:
+    case vir::VirOperandKindF32:
         return ty == vir::Type::F32;
-    case vir::VIR_OPERAND_KIND_F64:
+    case vir::VirOperandKindF64:
         return ty == vir::Type::F64;
-    case vir::VIR_OPERAND_KIND_F:
+    case vir::VirOperandKindF:
         return ty == vir::Type::F32 || ty == vir::Type::F64;
-    case vir::VIR_OPERAND_KIND_ANY:
+    case vir::VirOperandKindAny:
         return vir::verify_type_is_value(ty);
-    case vir::VIR_OPERAND_KIND_X:
+    case vir::VirOperandKindX:
         return ty == vir::Type::I32 || ty == vir::Type::I64 ||
                ty == vir::Type::Ptr;
-    case vir::VIR_OPERAND_KIND_FP:
+    case vir::VirOperandKindFp:
         return ty == vir::Type::F32 || ty == vir::Type::F64;
-    case vir::VIR_OPERAND_KIND_VI:
+    case vir::VirOperandKindVi:
         return vir::type_is_vector(rty) && ty == vir::type_vector_integer(rty);
-    case vir::VIR_OPERAND_KIND_VF:
+    case vir::VirOperandKindVf:
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
-    case vir::VIR_OPERAND_KIND_VLANES:
+    case vir::VirOperandKindVlanes:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty;
-    case vir::VIR_OPERAND_KIND_VRED:
+    case vir::VirOperandKindVred:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
                ty == vir::type_vector_integer(ty);
-    case vir::VIR_OPERAND_KIND_ELEM:
+    case vir::VirOperandKindElem:
         return vir::type_is_vector(rty) && ty == vir::type_element(rty);
-    case vir::VIR_OPERAND_KIND_MULTI:
+    case vir::VirOperandKindMulti:
         return ty == vir::Type::Multi;
-    case vir::VIR_OPERAND_KIND_BITC:
+    case vir::VirOperandKindBitc:
         if (vir::type_is_vector(rty)) /* (any vector's 128 bits as another) */
             return vir::type_is_vector(ty);
         return (rty == vir::Type::I32 && ty == vir::Type::F32) ||
@@ -135,8 +135,8 @@ static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
 
 static bool verify_operand_kind_is_value(uint32_t k)
 {
-    return (k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC) ||
-           k == vir::VIR_OPERAND_KIND_CONSTV;
+    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
+           k == vir::VirOperandKindConstv;
 }
 
 /* ---------------- signatures ---------------- */
@@ -540,7 +540,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                                   : k == 1 ? in->b
                                                            : in->c;
 
-        if (kd == vir::VIR_OPERAND_KIND_NONE) {
+        if (kd == vir::VirOperandKindNone) {
             if (val) {
                 vir::verify_fail(v, "T2", b, i, "%s: operand %c must be 0",
                                  oi->name, static_cast<int>('a' + k));

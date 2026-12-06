@@ -37,8 +37,7 @@ for path in sys.argv[1:]:
             if name not in names:
                 return e.group(0)
             if defined[enum] != 1:
-                print('left: ambiguous', enum, name)
-                return e.group(0)
+                return e.group(1) + camel(name)  # the compiler finds its uses
             pairs[enum, name] = camel(name)
             return e.group(1) + camel(name)
 
