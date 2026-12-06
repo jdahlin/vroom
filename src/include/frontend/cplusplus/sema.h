@@ -6185,6 +6185,10 @@ class semantic_analysis
        operand */
     constness evaluate_pointer_binary(constant_evaluation &state, uint32_t node,
                                       constant_value &v);
+    /* [expr.rel]/4: the order of the places a and b, designated parts of
+       one object of static storage duration (designate_static_part) */
+    constness static_part_order(const constant_evaluation &state, uint32_t a,
+                                uint32_t b, bool relational, int &order);
     constness evaluate_condition(constant_evaluation &state, uint32_t node,
                                  constant_value &v);
     /* the object of type t at place initialized by init (0: none, its

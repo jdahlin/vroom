@@ -4210,16 +4210,37 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         return CONST_NOT_CONSTANT;
     }
     /* a designated member of a static object (designate_static_part) has
-       no address of its own here: where it lies among the others is
-       not known */
-    if (p.count && q.count && p.first != q.first) {
-        std::array<uint32_t, 2> places = {p.first, q.first};
+       no address of its own here: its place among the object's others (an
+       element of an opaque array of it: the array's, unless one past it,
+       which may be the next object's address) */
+    auto part_place = [](const constant_value &pointer) {
+        if (pointer.extent && pointer.base >= opaque_array_base &&
+            pointer.base < unknown_bound_base)
+            return pointer.base - opaque_array_base;
+        return pointer.first;
+    };
+    bool parts = false;
+    uint32_t pa = part_place(p), qa = part_place(q);
+    if (p.count && q.count && pa != qa) {
+        std::array<uint32_t, 2> places = {pa, qa};
         for (uint32_t place : places)
             if (!(place & element_place) && place < state.objects.size() &&
                 state.objects[place].static_part)
-                return CONST_UNKNOWN;
+                parts = true;
     }
-    if (!p.count || !q.count) {
+    if (parts) {
+        if ((pa & element_place) || (qa & element_place) ||
+            (p.extent &&
+             (p.base == single_object_base || p.offset >= p.extent) &&
+             p.offset) ||
+            (q.extent &&
+             (q.base == single_object_base || q.offset >= q.extent) &&
+             q.offset))
+            return CONST_UNKNOWN;
+        constness placed = static_part_order(state, pa, qa, relational, order);
+        if (placed != constness::constant)
+            return placed;
+    } else if (!p.count || !q.count) {
         /* [expr.eq]/3: null pointers compare equal; a pointer to an object
            is not null */
         if (relational) {
@@ -4292,6 +4313,76 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     }
     v = value_of(result, truth);
     return constness::constant;
+}
+
+constness semantic_analysis::static_part_order(const constant_evaluation &state,
+                                               uint32_t a, uint32_t b,
+                                               bool relational, int &order)
+{
+    /* each place's chain of objects up to the whole it is part of */
+    std::array<owned_array<uint32_t>, 2> chains;
+    std::array<uint32_t, 2> places = {a, b};
+    for (size_t i = 0; i < 2; i++) {
+        uint32_t place = places[i];
+        for (;;) {
+            if (place >= state.objects.size() || chains[i].size() > 64)
+                return CONST_UNKNOWN;
+            chains[i].append(place);
+            if (!state.objects[place].static_part)
+                break;
+            place = state.objects[place].part_of;
+        }
+    }
+    size_t i = chains[0].size(), j = chains[1].size();
+    if (chains[0][i - 1] != chains[1][j - 1])
+        return CONST_UNKNOWN;
+    while (i > 1 && j > 1 && chains[0][i - 2] == chains[1][j - 2]) {
+        i--;
+        j--;
+    }
+    /* (one a part of the other: the same address or not, as the layout
+       says) */
+    if (i == 1 || j == 1)
+        return CONST_UNKNOWN;
+    uint32_t ka = state.objects[chains[0][i - 2]].part_key.index();
+    uint32_t kb = state.objects[chains[1][j - 2]].part_key.index();
+    /* elements of one array: in the order of their subscripts */
+    if (ka >= opaque_element_key && kb >= opaque_element_key) {
+        order = 1;
+        if (ka < kb)
+            order = -1;
+        return constness::constant;
+    }
+    if (ka >= opaque_element_key || kb >= opaque_element_key)
+        return CONST_UNKNOWN;
+    const entity &ma = entity_table[entity_index(ka)];
+    const entity &mb = entity_table[entity_index(kb)];
+    /* [expr.rel]/4.2: "If two pointers point to different non-static data
+       members of the same object, or to subobjects of such members,
+       recursively, the pointer to the later declared member is required to
+       compare greater provided neither member is a subobject of zero
+       size"; members of a union are at one address */
+    if (!ma.base_subobject && !mb.base_subobject && ma.nonstatic_member &&
+        mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
+        !mb.bit_field && is_class_entity(ma.enclosing) &&
+        !entity_table[ma.enclosing].union_) {
+        for (entity_index m : members_of(ma.enclosing)) {
+            if (m == entity_index(ka)) {
+                order = -1;
+                return constness::constant;
+            }
+            if (m == entity_index(kb)) {
+                order = 1;
+                return constness::constant;
+            }
+        }
+        return CONST_UNKNOWN;
+    }
+    /* [expr.rel]/4.3: a base class subobject and another subobject: the
+       result is unspecified, no constant ([expr.const]/5.24 of n4861) */
+    if (relational && !state.potential)
+        return CONST_NOT_CONSTANT_NOTE(rule_note::compare_unrelated_pointers);
+    return CONST_UNKNOWN;
 }
 
 /* count lanes made of the values */
