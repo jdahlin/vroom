@@ -7465,8 +7465,14 @@ constness semantic_analysis::evaluate_allocation_call(
             wanted = "deallocate";
         if (!state.function || !named(state.function, wanted) ||
             !caller.enclosing ||
-            !named(specialized_template(caller.enclosing), "allocator"))
-            return constness::unknown;
+            !named(specialized_template(caller.enclosing), "allocator")) {
+            /* (a potential evaluation of a constexpr function's body does
+               not decide it) */
+            if (state.potential)
+                return constness::unknown;
+            handled = true;
+            return CONST_NOT_CONSTANT_RULE;
+        }
     }
     handled = true;
     constant_value argument;
