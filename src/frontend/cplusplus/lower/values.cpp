@@ -378,8 +378,11 @@ uint32_t c_lowering::source_location(const semantic_node &n)
         if (p.file_name)
             fname = p.file_name;
         uint32_t file_expr = make_cstr(fname, strlen(fname), cchar_p);
+        /* (the function's name as __PRETTY_FUNCTION__ has it) */
         owned_buffer func_text;
-        if (function)
+        if (function &&
+            !analysis.predefined_name_text(function, PredefinedNameForm::pretty,
+                                           func_text, n.at))
             spelling(function, func_text);
         uint32_t func_expr =
             make_cstr(func_text.data(), func_text.size(), cchar_p);

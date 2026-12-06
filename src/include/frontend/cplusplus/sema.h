@@ -5887,6 +5887,9 @@ class semantic_analysis
             uint32_t serial = 0;
             /* a string literal's array */
             bool literal = false;
+            /* [ext:clang_source_location] __builtin_source_location()'s
+               object, of static storage: no data the lowering has */
+            bool source_location = false;
             /* ... or an object whose lifetime began outside the evaluation
                and is not usable in it ([expr.const]/5.8, /5.16): designated
                (its address is a constant), a read or a write is not a
@@ -6212,6 +6215,9 @@ class semantic_analysis
     constness evaluate_source_location(constant_evaluation &state,
                                        const semantic_node &x,
                                        constant_value &v);
+    constness source_location_object(constant_evaluation &state, token_index at,
+                                     entity_index function,
+                                     qualified_type pointer, constant_value &v);
     /* [expr.add]/4: p moved by n elements */
     constness offset_pointer(const constant_value &p, __int128 n,
                              constant_value &moved) const;

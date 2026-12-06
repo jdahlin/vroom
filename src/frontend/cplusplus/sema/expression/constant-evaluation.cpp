@@ -4002,7 +4002,7 @@ constness semantic_analysis::evaluate_source_location(
             common::buffer_append(text.get(), name, length);
         }
     } else if (which == source_location_builtin::object) {
-        return CONST_UNKNOWN;
+        return source_location_object(state, at, function, x.type, v);
     } else {
         const char *name = "";
         if (p.file_name)
@@ -4016,6 +4016,87 @@ constness semantic_analysis::evaluate_source_location(
         return CONST_UNKNOWN;
     return first_element_pointer(
         state, text_object(state, text.data(), text.size()), v);
+}
+
+/* [ext:clang_source_location] __builtin_source_location(): the address
+   of a read-only std::source_location::__impl holding the file name, the
+   function's name as __PRETTY_FUNCTION__ has it, the line and the column,
+   its members found by their names (the ones clang requires) */
+constness semantic_analysis::source_location_object(constant_evaluation &state,
+                                                    token_index at,
+                                                    entity_index function,
+                                                    qualified_type pointer,
+                                                    constant_value &v)
+{
+    qualified_type impl_type = type_table[pointer.unqualified()].operand;
+    const struct type &impl = type_table[impl_type.unqualified()];
+    if (impl.kind != type::Kind::class_type)
+        return CONST_UNKNOWN;
+    const entity &k = entity_table[impl.entity];
+    owned_buffer function_text;
+    if (function && (!keep_pretty_function(function) ||
+                     !predefined_name_text(function, PredefinedNameForm::pretty,
+                                           function_text, at)))
+        return CONST_UNKNOWN;
+    source_position p = tokens.position(at);
+    const char *file = "";
+    if (p.file_name)
+        file = p.file_name;
+    constant_value o;
+    o.kind = constant_value::Kind::class_object;
+    o.designator = impl.entity;
+    o.count = k.member_count;
+    std::array<constant_value, 4> made;
+    std::array<bool, 4> found = {};
+    static const std::array<const char *, 4> names = {
+        "_M_file_name", "_M_function_name", "_M_line", "_M_column"};
+    std::array<uint32_t, 4> slot = {};
+    for (uint32_t i = 0; i < k.member_count; i++) {
+        const entity &m = entity_table[class_members[k.first_member + i]];
+        size_t length = 0;
+        const char *name = "";
+        if (m.name)
+            name = tokens.pp.identifier_spelling(m.name - 1, &length);
+        for (size_t n = 0; n < names.size(); n++)
+            if (length == strlen(names[n]) && !memcmp(name, names[n], length)) {
+                found[n] = true;
+                slot[n] = i;
+            }
+    }
+    for (bool f : found)
+        if (!f)
+            return CONST_UNKNOWN;
+    constness c = first_element_pointer(
+        state, text_object(state, file, strlen(file)), made[0]);
+    if (c != constness::constant)
+        return c;
+    c = first_element_pointer(
+        state, text_object(state, function_text.data(), function_text.size()),
+        made[1]);
+    if (c != constness::constant)
+        return c;
+    made[2] = value_of(fundamental_type::unsigned_int, p.line);
+    made[3] = value_of(fundamental_type::unsigned_int, p.column);
+    o.first = static_cast<uint32_t>(state.elements.size());
+    for (uint32_t i = 0; i < k.member_count; i++) {
+        state.elements.append(constant_value());
+        state.element_read_only.append(1);
+    }
+    for (size_t n = 0; n < made.size(); n++)
+        state.elements[o.first + slot[n]] = made[n];
+    constant_evaluation::object object;
+    object.read_only = true;
+    object.source_location = true;
+    object.value = o;
+    auto place = static_cast<uint32_t>(state.objects.size());
+    append_object(state, object);
+    pin_objects(state);
+    v = constant_value();
+    v.kind = constant_value::Kind::pointer;
+    v.count = 1;
+    v.first = place;
+    v.stamp = state.objects[place].serial;
+    return constness::constant;
 }
 
 constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
@@ -7178,6 +7259,8 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     /* (the object a prvalue's value initializes, `this` of an immediate
        constructor: the variable it is stored into is not known here) */
     if (place == 0 && !state.initialized_variable)
+        return CONST_UNKNOWN;
+    if (state.objects[place].source_location)
         return CONST_UNKNOWN;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {

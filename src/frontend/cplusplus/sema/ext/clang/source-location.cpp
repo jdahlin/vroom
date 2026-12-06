@@ -72,6 +72,9 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
         at = source_location_at;
     if (call_site_depth)
         call_site_nodes++;
+    /* (its function name is __PRETTY_FUNCTION__'s text) */
+    else if (function_state.function)
+        keep_pretty_function(function_state.function);
     m.node =
         expression_node(semantic_node::Kind::source_location, m, at, 0,
                         function_state.function.index(),
@@ -200,6 +203,8 @@ uint32_t semantic_analysis::bind_call_site(uint32_t node, token_index call)
     /* (a builtin used through it, as one written there: in a default
        member initializer the place is the constructor's) */
     source_location_uses++;
+    if (!call_site_depth && function_state.function)
+        keep_pretty_function(function_state.function);
     semantic_node bound = semantics[node];
     bound.at = call;
     if (!call_site_depth && source_location_at)
