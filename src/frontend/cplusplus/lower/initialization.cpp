@@ -1185,8 +1185,13 @@ uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
         rt.kind == type::Kind::rvalue_reference ||
         rt.kind == type::Kind::pointer)
         referred = rt.operand;
-    cc::ast_qualified_type t = type(
-        qualified_type::make(bound.type.unqualified(), referred.cv()), n.at);
+    /* [dcl.stc]/8: a mutable subobject may be written through a const
+       reference, so such a temporary is writable data */
+    Qualifiers cv = referred.cv();
+    if (has_mutable_subobject(bound.type))
+        cv = {};
+    cc::ast_qualified_type t =
+        type(qualified_type::make(bound.type.unqualified(), cv), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
             return address_of(c_variable(c, made.symbol, made.type),
