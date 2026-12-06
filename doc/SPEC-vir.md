@@ -326,9 +326,9 @@ other than to equal values, must clear its UB flags (R2).
 | 17 | `and` | i32 i64 | v:T | v:T | - | P | |
 | 18 | `or` | i32 i64 | v:T | v:T | - | P | |
 | 19 | `xor` | i32 i64 | v:T | v:T | - | P | |
-| 20 | `shl` | i32 i64 | v:T | v:T | - | P,U* | Shift left by `b` modulo the width |
-| 21 | `lshr` | i32 i64 | v:T | v:T | - | P,U* | Logical shift right by `b` modulo the width |
-| 22 | `ashr` | i32 i64 | v:T | v:T | - | P,U* | Arithmetic shift right by `b` modulo the width |
+| 20 | `shl` | i32 i64 | v:T | v:i32 i64 | - | P,U* | Shift left by `b` modulo the width |
+| 21 | `lshr` | i32 i64 | v:T | v:i32 i64 | - | P,U* | Logical shift right by `b` modulo the width |
+| 22 | `ashr` | i32 i64 | v:T | v:i32 i64 | - | P,U* | Arithmetic shift right by `b` modulo the width |
 | 23 | `umulhi` | i64 | v:i64 | v:i64 | - | P | High 64 bits of the unsigned 128-bit product |
 | 24 | `smulhi` | i64 | v:i64 | v:i64 | - | P | High 64 bits of the signed 128-bit product |
 | 25 | `neg` | i32 i64 | v:T | - | - | P,U* | 0 - a |
@@ -387,6 +387,10 @@ other than to equal values, must clear its UB flags (R2).
 | 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
+
+A shift's count (`b`) may be `i32` or `i64` whatever `T` is: only its low 5 or 6
+bits are read. The builder's rewrites keep it `T`; the `shift-counts` pass, behind
+them, drops a conversion in front of a count.
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is
