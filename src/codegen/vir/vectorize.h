@@ -56,6 +56,8 @@ struct VirbuildVectorizeState {
     uint32_t loop_blocks[64], loop_block_count; /* the loop's blocks, H first */
     uint32_t header, predecessor, latch, exit, predecessor_index,
         latch_index; /* header, entry predecessor, latch, exit; their slots in H's predecessors */
+    uint32_t test_block; /* ends in the exit test: the header, or the latch */
+    bool bottom_tested; /* ... the latch: the body runs before the first test */
     uint32_t preheader_block, vector_header_block, vector_body_block,
         vector_exit_block, join_block;
     VirbuildVectorizeAccess accesses[64];

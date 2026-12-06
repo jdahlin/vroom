@@ -130,7 +130,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::F2u:
         return i->type == vir::Type::I32;
     case vir::Op::Vicmp:
-        return i->type == vir::Type::I32x4 && (i->flags & 15) < 10;
+        return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
+               (i->flags & 15) < 10;
     case vir::Op::Mul:
         return !vec || i->type == vir::Type::I32x4;
     case vir::Op::Fext:
