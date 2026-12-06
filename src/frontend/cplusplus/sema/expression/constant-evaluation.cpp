@@ -5528,7 +5528,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            unless it is 0 or 1 */
         if (k == conversion_kind::integral && to == fundamental_type::bool_ &&
             v.kind == constant_value::Kind::integer && v.integer > 1)
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
         /* [expr.static.cast]/10: a cast's integral value outside the
            range of an enumeration without a fixed underlying type
            ([dcl.enum]/8) is undefined behavior, no core constant
