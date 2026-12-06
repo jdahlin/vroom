@@ -82,3 +82,58 @@ the texts the preprocessor makes about 30 MB, instantiation records 10 MB,
 then many tables under 10 MB.  Candidates, none measured: a smaller
 `token` (40 bytes) and `semantic_node` (48), `binding` (16 bytes a slot),
 details per kind, and freeing the syntax of what analysis is done with.
+
+## Freeing the syntax tree (2026-12-06, a reading, nothing changed)
+
+Question: clang's PCH holds no syntax tree; can vcc free the tree of what
+analysis is done with (14 MB of a LLVMSupport image, 23 MB on openttd)?
+
+What reads the tree after a declaration is analysed:
+
+- **Records hold views.**  `syntax.h`: a view is a node index read through the
+  thread's `SyntaxContext`; `sema.h` has ~665 fields, parameters and members of
+  that kind.  Entities keep their declaration's node (redeclaration checks,
+  `unsupported`'s `held=`, diagnostics, `-fcxx-dump=bindings` for vref), and
+  the semantic tree and name binding slots point at tokens of it.
+- **Templates** are analysed again at every instantiation from their syntax
+  (`analyse_declarations`, member declarators, default arguments, deduction's
+  `closure_reuse` is even keyed by node index): the whole subtree of every
+  template, member template and member of a class template stays live.
+- **Postponed bodies** (`postponed_bodies`, `analyse_postponed_body`) and
+  inline member functions of non-template classes read their body's subtree
+  when the class completes, and again for each reanalysis of a member
+  declarator.
+- **Dumps** (`syntax`, `analysis`, `declarator-claims`, `tree-check.h`) read
+  everything.
+
+So no node can be dropped by a rule of the form "this declaration is
+analysed": which nodes are still reachable is what the 665 holders say, and
+nothing records it.  `tree.truncate()` only serves tentative parses (it takes
+back the last nodes; the tree is append-only otherwise, a child's index is
+below its parent's), so an in-place free would need a mark-and-compact pass
+that rewrites every holder's index.
+
+Measured: libc++ `<vector> <map> <string>` TU, `-fcxx-dump=parser-stats`:
+158 105 nodes, 24 bytes each (`syntax_node`: kind 2 + pad, `first_child`,
+`child_count`, `first_token`, `end_token`) = 3.8 MB, plus the child lists
+(4 bytes a child).  No LLVMSupport or openttd tree in this checkout (`work/`
+is absent), so the 14 MB and 23 MB figures above are not re-measured.
+
+Proposal, not done (each needs the measurement on LLVMSupport and openttd
+and `cxx-fe-bench.py`'s budget):
+
+1. **Smaller nodes**, no semantics change: `first_child` and `end_token` are
+   derivable for most kinds (a leaf-heavy tree: the children of a node are
+   appended just before it, so `first_child` is `parent's first_child -
+   child_count` summed...).  Cheapest: `child_count` in 16 bits with an
+   overflow side table for the rare long `*-seq`, kind in 8 bits where the
+   enum allows: 24 -> 20 bytes (-17 %), about 2 MB of the 14.
+2. **Free nodes no holder can reach**: only the expression and statement
+   subtrees of *non-template* function bodies already analysed and whose
+   entity holds no view past `analyse_postponed_body`.  Bodies are the bulk
+   of a header's nodes (declarators are the rest).  Needs a "body done" point
+   per function and a compaction that renumbers (or a free list: node indices
+   stay stable, the freed `nodes` slots are reused, children first).  The
+   index stability of a free list avoids rewriting the 665 holders.
+3. A prefix image (P3) can drop what step 2 frees, since the image is made
+   after the prefix's analysis, with only the nodes the entities hold left.
