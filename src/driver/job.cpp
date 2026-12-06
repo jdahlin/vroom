@@ -209,9 +209,7 @@ static void job_pp_options_finish(driver::Job *job,
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
     if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, "#include \"");
         driver::buffer_append_string(&job->predefines, job->pch_header);
-        driver::buffer_append_string(&job->predefines, "\"\n");
     }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
@@ -806,6 +804,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         if (hl && driver::exceptions(job))
             job->cfi = 1;
     }
+    driver::pch_implicit(job);
     if (job->pch_path && !job->pch_ignore && driver::pch_use(job)) {
         job->status = 1;
         goto out;

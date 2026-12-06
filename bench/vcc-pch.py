@@ -58,7 +58,32 @@ def main():
     os.utime(os.path.join(d, "a.h"), (1, 1))
     case("stale", vpp + ["-include-pch", "a.pch", "-c", "usepch.c", "-o", "u.o"], 1,
          "has been modified since the precompiled header 'D/a.pch' was built")
-    shutil.rmtree(d)
+    # implicit: F.gch beside the first -include; a later -include warns
+    os.utime(os.path.join(d, "a.h"), None)
+    run(vpp + ["-x", "c-header", "a.h", "-o", "a.h.gch"], d)
+    case("implicit", vpp + ["-include", "a.h", "-c", "usepch.c", "-o", "u.o"], 0)
+    case("not first", vpp + ["-include", "two.h", "-include", "a.h", "-c", "usepch.c", "-o", "u.o"], 0,
+         "precompiled header 'a.h.gch' was ignored because '-include a.h' is not first '-include'")
+    # input validation by content: -fpch-validate-input-files-content
+    run(vpp + ["-x", "c-header", "-fpch-validate-input-files-content", "a.h", "-o", "c.pch"], d)
+    os.utime(os.path.join(d, "a.h"), (5, 5))
+    case("content same", vpp + ["-include-pch", "c.pch", "-c", "usepch.c", "-o", "u.o"], 0)
+    # chained: a PCH built on a PCH
+    os.utime(os.path.join(d, "a.h"), None)
+    run(vpp + ["-x", "c-header", "a.h", "-o", "p1.pch"], d)
+    run(vpp + ["-x", "c-header", "-include-pch", "p1.pch", "two.h", "-o", "p2.pch"], d)
+    case("chained", vpp + ["-include-pch", "p2.pch", "-c", "usetwo.c", "-o", "u.o"], 0)
+    # a truncated recipe never crashes
+    data = open(os.path.join(d, "p2.pch"), "rb").read()
+    for n in range(0, len(data), max(1, len(data) // 60)):
+        open(os.path.join(d, "t.pch"), "wb").write(data[:n])
+        rc, err = run(vpp + ["-include-pch", "t.pch", "-c", "usepch.c", "-o", "u.o"], d)
+        if rc < 0 or rc > 2:
+            fails.append("truncated %d" % n)
+            print("FAIL truncated", n, rc, d)
+            keep = True
+    if not locals().get("keep"):
+        shutil.rmtree(d)
     print("%d failed" % len(fails))
     sys.exit(1 if fails else 0)
 

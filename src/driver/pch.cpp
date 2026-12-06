@@ -9,6 +9,8 @@
  */
 #include "driver-internal.h"
 
+#include "common/digest.h"
+
 #include <sys/stat.h>
 
 namespace driver
@@ -43,6 +45,28 @@ static bool define_split(const char *line, size_t n, char *name, size_t cap,
     return true;
 }
 
+/* The file's text up to its end, or nullptr */
+static char *file_read(const char *path, size_t *length)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return nullptr;
+    size_t cap = 1 << 16, n = 0;
+    char *s = static_cast<char *>(malloc(cap + 1));
+    size_t r;
+    while ((r = fread(s + n, 1, cap - n, f)) > 0) {
+        n += r;
+        if (n == cap) {
+            cap *= 2;
+            s = static_cast<char *>(realloc(s, cap + 1));
+        }
+    }
+    fclose(f);
+    s[n] = 0;
+    *length = n;
+    return s;
+}
+
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output)
 {
@@ -65,6 +89,12 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, magic);
     pch_options_text(job, text, sizeof text);
     driver::buffer_append_string(&b, text);
+    if (job->pch_header
+            [0]) { /* chained: -include-pch of the parent while building */
+        snprintf(text, sizeof text, "parent %zu\n", strlen(job->pch_header));
+        driver::buffer_append_string(&b, text);
+        driver::buffer_append_string(&b, job->pch_header);
+    }
     driver::buffer_append_string(&b, "header ");
     driver::buffer_append_string(&b, real);
     driver::buffer_append_string(&b, "\n");
@@ -84,36 +114,25 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
             snprintf(path, sizeof path, "%s", f);
         if (stat(path, &st))
             continue;
-        snprintf(text, sizeof text, "input %lld %lld ",
+        unsigned long long hash = 0;
+        if (job->pch_content) {
+            size_t fl;
+            char *c = file_read(path, &fl);
+            if (c) {
+                hash = common::digest_xxh3(c, fl);
+                free(c);
+            }
+        }
+        snprintf(text, sizeof text, "input %lld %lld %llx ",
                  static_cast<long long>(st.st_size),
-                 static_cast<long long>(st.st_mtime));
+                 static_cast<long long>(st.st_mtime), hash);
         driver::buffer_append_string(&b, text);
         driver::buffer_append_string(&b, path);
         driver::buffer_append_string(&b, "\n");
     }
+    driver::buffer_append_string(&b,
+                                 "end\n"); /* a truncated file is not a PCH */
     return driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
-}
-
-/* The file's text up to its end, or nullptr */
-static char *file_read(const char *path, size_t *length)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        return nullptr;
-    size_t cap = 1 << 16, n = 0;
-    char *s = static_cast<char *>(malloc(cap + 1));
-    size_t r;
-    while ((r = fread(s + n, 1, cap - n, f)) > 0) {
-        n += r;
-        if (n == cap) {
-            cap *= 2;
-            s = static_cast<char *>(realloc(s, cap + 1));
-        }
-    }
-    fclose(f);
-    s[n] = 0;
-    *length = n;
-    return s;
 }
 
 /* -include-pch: validate PCH against the job's options (parsed in full) and
@@ -208,6 +227,21 @@ VPRIV int pch_use(Job *job)
             status = 1;
         }
     }
+    char parents[8192];
+    parents[0] = 0;
+    if (!status && !strncmp(q, "parent ", 7)) {
+        size_t pl = strtoull(q + 7, nullptr, 10);
+        const char *d = strchr(q, 0x0a);
+        if (!d || pl > strlen(d + 1)) {
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            free(s);
+            return 1;
+        }
+        d++;
+        if (pl < sizeof parents)
+            snprintf(parents, sizeof parents, "%.*s", static_cast<int>(pl), d);
+        q = d + pl;
+    }
     if (!status && !strncmp(q, "header ", 7)) {
         header = q + 7;
         const char *e = strchr(header, '\n');
@@ -218,10 +252,21 @@ VPRIV int pch_use(Job *job)
             q = e + 1;
         }
     }
+    if (!status && !header) {
+        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+        free(s);
+        return 1;
+    }
     /* macros of the PCH's command line that the TU defines otherwise */
     if (!status && !strncmp(q, "defines ", 8)) {
         size_t dl = strtoull(q + 8, nullptr, 10);
-        const char *d = strchr(q, '\n') + 1;
+        const char *d = strchr(q, '\n');
+        if (!d || dl > strlen(d + 1)) {
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            free(s);
+            return 1;
+        }
+        d++;
         const char *de = d + dl;
         q = de;
         while (d < de) {
@@ -265,8 +310,14 @@ VPRIV int pch_use(Job *job)
     /* input files */
     while (!status && !strncmp(q, "input ", 6)) {
         long long size, mtime;
+        unsigned long long hash = 0;
         int k = 0;
-        sscanf(q + 6, "%lld %lld %n", &size, &mtime, &k);
+        if (sscanf(q + 6, "%lld %lld %llx %n", &size, &mtime, &hash, &k) < 3 ||
+            k == 0) {
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            free(s);
+            return 1;
+        }
         const char *f = q + 6 + k;
         const char *e = strchr(f, '\n');
         char file[4096];
@@ -279,8 +330,18 @@ VPRIV int pch_use(Job *job)
         q = f + fl;
         if (e)
             q = e + 1;
-        if (stat(file, &st) || st.st_size != size ||
-            (!job->pch_no_validate && st.st_mtime != mtime && mtime != 0)) {
+        bool exists = !stat(file, &st);
+        bool same_time = exists && (job->pch_no_validate ||
+                                    st.st_mtime == mtime || mtime == 0);
+        if (exists && !same_time && hash && st.st_size == size) {
+            size_t fl2;
+            char *c = file_read(file, &fl2);
+            if (c) { /* built with -fpch-validate-input-files-content: the bytes decide */
+                same_time = common::digest_xxh3(c, fl2) == hash;
+                free(c);
+            }
+        }
+        if (!exists || st.st_size != size || !same_time) {
             dprintf(fd,
                     "fatal error: file '%s' has been modified since the "
                     "precompiled header '%s' was built\n",
@@ -296,11 +357,73 @@ VPRIV int pch_use(Job *job)
             status = 1;
         }
     }
+    if (!status && strcmp(q, "end\n")) {
+        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+        free(s);
+        return 1;
+    }
     if (!status && header)
-        snprintf(job->pch_header, sizeof job->pch_header, "%.*s",
+        snprintf(job->pch_header, sizeof job->pch_header,
+                 "%s#include \"%.*s\"\n", parents,
                  static_cast<int>(header_length), header);
     free(s);
     return status;
+}
+
+} // namespace driver
+
+namespace driver
+{
+
+/* the file beside F (F.pch, then F.gch) that is a PCH, or nullptr */
+static bool pch_beside(const char *header, char *out, size_t cap)
+{
+    static const char *const suffixes[] = {".pch", ".gch"};
+    struct stat st;
+
+    for (const char *suffix : suffixes) {
+        snprintf(out, cap, "%s%s", header, suffix);
+        if (!stat(out, &st) && S_ISREG(st.st_mode))
+            return true;
+    }
+    return false;
+}
+
+/* -include F with F.pch or F.gch beside it: the PCH, for the first -include only
+   (clang); an unusable file is skipped silently, a later -include warns */
+VPRIV void pch_implicit(Job *job)
+{
+    char file[4096];
+
+    if (job->pch_path || job->pch_ignore)
+        return;
+    for (int i = 1; i < job->include_file_count && i < 17; i++)
+        if (pch_beside(job->include_later[i - 1], file, sizeof file))
+            dprintf(job->errfd,
+                    "vcc: warning: precompiled header '%s' was ignored because "
+                    "'-include %s' is not first '-include'\n",
+                    file, job->include_later[i - 1]);
+    if (!job->include_first ||
+        !pch_beside(job->include_first, file, sizeof file))
+        return;
+    int errfd = job->errfd;
+    job->errfd = -1;
+    job->pch_path = file;
+    int bad = driver::pch_use(job);
+    job->errfd = errfd;
+    job->pch_path = nullptr;
+    if (bad || !job->pch_header[0]) {
+        job->pch_header[0] = 0;
+        return;
+    }
+    /* the PCH replaces the -include: its line is the first of the text */
+    char *nl = static_cast<char *>(
+        memchr(job->include_text.data, 0x0a, job->include_text.length));
+    if (nl) {
+        size_t cut = static_cast<size_t>(nl + 1 - job->include_text.data);
+        memmove(job->include_text.data, nl + 1, job->include_text.length - cut);
+        job->include_text.length -= cut;
+    }
 }
 
 } // namespace driver

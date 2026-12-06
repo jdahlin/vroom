@@ -18,7 +18,7 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 | step | status |
 |---|---|
 | P0 experiments | not done |
-| P1 recipe PCH | **core done** (2026-12-06): see below; not done: `-x c-header` with the C front end's own cache, `-Winvalid-pch` implicit `.gch`, the not-first `-include` warning, chained PCH, content hash, fuzz seed, per-flag audit |
+| P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
 | P2 worker by recipe | not started |
 | P4 `-g` across boundary | not started |
 | P3 image | not started |
@@ -50,7 +50,15 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
   `-fpch-instantiate-templates`, `-fno-pch-timestamp`,
   `-fpch-validate-input-files-content`, `-building-pch-with-obj`.
   `-fno-validate-pch` skips the mtime check; sizes are always checked.
-  Not yet: `-fno-validate-pch` is only half (size still compared).
+  `-fno-validate-pch` skips the mtime check; sizes are still compared.
+- Implicit PCH: the first `-include F` with `F.pch`/`F.gch` beside it uses it
+  (an unusable file is skipped silently, as clang); a later `-include F` with
+  such a file warns `precompiled header '...' was ignored because '-include F' is
+  not first '-include'`.  Chained: `-include-pch P` while building writes a
+  `parent` block, so the new file includes P's header first.
+  `-fpch-validate-input-files-content` stores an XXH3 per input, so a touched
+  file with the same bytes passes.  The recipe ends with `end`: a truncated file
+  is "not a PCH".
 - The old rule (`-include-pch F.pch` beside `-include F`, the pch ignored) is
   gone: the file is now the vcc recipe, and `-include F` is processed after it
   as in clang.

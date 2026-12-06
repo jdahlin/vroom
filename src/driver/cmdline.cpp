@@ -679,6 +679,10 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             job->pch_ignore = 1;
             continue;
         }
+        if (!strcmp(a, "-fpch-validate-input-files-content")) {
+            job->pch_content = 1;
+            continue;
+        }
         if (!strcmp(a, "-fno-validate-pch")) {
             job->pch_no_validate = 1;
             continue;
@@ -688,10 +692,15 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             !strcmp(a, "-fno-pch-debuginfo") ||
             !strcmp(a, "-building-pch-with-obj") ||
             !strcmp(a, "-fpch-instantiate-templates") ||
-            !strcmp(a, "-fno-pch-timestamp") ||
-            !strcmp(a, "-fpch-validate-input-files-content"))
+            !strcmp(a, "-fno-pch-timestamp"))
             continue;
         if ((v = DRIVER_OPTION_VALUE("-include"))) {
+            if (!job->include_file_count) {
+                job->include_first = v;
+            } else if (job->include_file_count < 17) {
+                job->include_later[job->include_file_count - 1] = v;
+            }
+            job->include_file_count++;
             driver::buffer_append_string(&job->include_text, "#include \"");
             driver::buffer_append_string(&job->include_text, v);
             driver::buffer_append_string(&job->include_text, "\"\n");
