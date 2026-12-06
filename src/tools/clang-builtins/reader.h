@@ -19,16 +19,16 @@ struct Token {
 
 struct Expr {
     enum Kind {
-        literal,
-        reference,
-        specialization,
-        list,
-        member,
-        paste,
-        operation,
-        dag,
-        unset
-    } kind = unset;
+        Literal,
+        Reference,
+        Specialization,
+        List,
+        Member,
+        Paste,
+        Operation,
+        Dag,
+        Unset
+    } kind = Unset;
     std::string text;
     std::vector<Expr> args;
 };
@@ -44,7 +44,7 @@ struct Base {
 };
 
 struct Value {
-    Expr::Kind kind = Expr::unset;
+    Expr::Kind kind = Expr::Unset;
     std::string text;
     std::vector<Value> elements;
 };

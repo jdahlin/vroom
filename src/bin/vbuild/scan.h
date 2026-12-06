@@ -61,7 +61,7 @@ class Scanner
 
   private:
     struct Line {
-        enum { include, define, undefine } kind;
+        enum { Include, Define, Undefine } kind;
         std::string name;
         bool angled = false, computed = false, next = false;
         bool function_like = false; // a define's

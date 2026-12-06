@@ -462,10 +462,10 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
         return expected("')' to end the attribute-argument-clause",
                         "dcl.attr.grammar");
     finish_node(syntax_kind::attribute_argument_clause, clause_mark, clause);
-    if (standard && standard->arguments == StandardArguments::none)
+    if (standard && standard->arguments == StandardArguments::None)
         return violates("no attribute-argument-clause for this attribute",
                         standard->subclause, clause);
-    if (standard && standard->arguments == StandardArguments::string_literal &&
+    if (standard && standard->arguments == StandardArguments::StringLiteral &&
         !(tokens[arguments].literal == LiteralKind::string_literal &&
           is_operator(tokens[arguments + 1],
                       preprocessing_op_or_punc::RIGHT_PARENTHESIS)))

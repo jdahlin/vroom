@@ -72,11 +72,11 @@ class declarator_claims
 
     /* the last type constructor applied: the declared type's outermost */
     enum class Outermost {
-        none,
+        None,
         Pointer,
         Reference,
-        member_pointer,
-        array,
+        MemberPointer,
+        Array,
         ArrayOfUnknownBound,
         Function,
     };
@@ -85,7 +85,7 @@ class declarator_claims
     struct Declared {
         bool has_id = false;
         token_index id_first = 0, id_end = 0;
-        Outermost last = Outermost::none;
+        Outermost last = Outermost::None;
     };
 
     /* identifiers: the parameters the declarator declares, and the names in
@@ -371,7 +371,7 @@ class declarator_claims
                 wrap(type, "::vcc_claim::pointer_to_member_of<", ", ");
                 verbatim(name.first_token(), name.end_token() - 1, type.get());
                 common::buffer_string_append(type.get(), ">");
-                d.last = Outermost::member_pointer;
+                d.last = Outermost::MemberPointer;
                 i++; /* its * */
             } else if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
                 auto seq = c;
@@ -549,7 +549,7 @@ class declarator_claims
             verbatim(bound.first_token(), bound.end_token(), type.get());
         }
         common::buffer_string_append(type.get(), ")>");
-        d.last = Outermost::array;
+        d.last = Outermost::Array;
     }
 
     /*

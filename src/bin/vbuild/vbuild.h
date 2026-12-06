@@ -67,12 +67,12 @@ struct Node {
 };
 
 enum class EdgeKind {
-    phony,
-    compile,
-    link,
-    archive,
-    tool,
-    shell,
+    Phony,
+    Compile,
+    Link,
+    Archive,
+    Tool,
+    Shell,
 };
 
 const char *edge_kind_name(EdgeKind k);

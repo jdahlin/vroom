@@ -49,7 +49,7 @@ enum class KeywordFlag : uint32_t {
     /* [lex.key]/2, Table 6: an alternative representation of an operator */
     OperatorName = 1u << 17,
     /* OpenCL, HLSL, CUDA, AltiVec, Objective-C, ...: never C++ here */
-    other = 1u << 18,
+    Other = 1u << 18,
 };
 
 }

@@ -342,7 +342,7 @@ static int analyse_translation_unit(
             return 1;
         }
     }
-    if (request.phase() == DumpPhase::analysis) {
+    if (request.phase() == DumpPhase::Analysis) {
         if (request.has(DumpOutput::type_claims))
             analysis.evaluate_analysed_expressions();
         dump_analysis(request, analysis, tree, tokens, out);
@@ -353,7 +353,7 @@ static int analyse_translation_unit(
        is reported as -c reports it (the developer outputs report their
        own) */
     if (!diagnostics.error_count && !co->emit &&
-        request.phase() == DumpPhase::none) {
+        request.phase() == DumpPhase::None) {
         LoweringFailure why;
         if (!analysis_complete(analysis, why)) {
             report_failure(o->errfd, tokens, why);
@@ -456,7 +456,7 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         DumpRequest one;
         one.outputs = r.outputs & (1u << i);
         if (one.outputs && one.phase() != phase &&
-            one.phase() != DumpPhase::none) {
+            one.phase() != DumpPhase::None) {
             dprintf(o->errfd, "vcc: error: -fcxx-dump= asks for outputs of "
                               "different phases\n");
             return false;
@@ -509,7 +509,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             status = 1;
         if (!compile_write(co->outfd, out))
             status = 1;
-        if (request.phase() == DumpPhase::none)
+        if (request.phase() == DumpPhase::None)
             return status;
     }
     DiagnosticConsumer diagnostics(settings);
@@ -538,7 +538,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     options.dependency = compile_dependency;
     options.dependency_context = p;
     compile_predefines(o, options);
-    if (prefix && phase != DumpPhase::none) {
+    if (prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
         return 1;
     }

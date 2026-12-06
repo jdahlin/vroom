@@ -13,7 +13,7 @@ static bool neon_uses_builtin(const Database &db, const Fields &fields)
     const auto &operation = fields.at("Operation");
     std::set<std::string> active;
     const auto instance =
-        operation.kind == Expr::specialization
+        operation.kind == Expr::Specialization
             ? db.instantiate(db.classes.at(operation.text), operation.elements,
                              active)
             : db.instantiate(db.definitions.at(operation.text), {}, active);
@@ -109,10 +109,10 @@ builtin_spellings(const Database &db, std::string_view entry,
         if (!classes.contains("Builtin"))
             continue;
         const auto &spellings = fields.at("Spellings");
-        if (spellings.kind != Expr::list)
+        if (spellings.kind != Expr::List)
             throw std::runtime_error(record.location +
                                      ": expected a list of spellings");
-        std::vector<Value> affixes{{Expr::literal, "", {}}};
+        std::vector<Value> affixes{{Expr::Literal, "", {}}};
         std::vector<Value> substitutions = affixes;
         bool prefix = false;
         if (classes.contains("Template")) {
@@ -125,7 +125,7 @@ builtin_spellings(const Database &db, std::string_view entry,
         }
         std::string required_prefix;
         if (const auto &prefix_value = fields.at("RequiredNamePrefix");
-            prefix_value.kind == Expr::reference)
+            prefix_value.kind == Expr::Reference)
             required_prefix =
                 db.instantiate(db.definitions.at(prefix_value.text), {}, active)
                     .fields.at("Spelling")
@@ -144,8 +144,8 @@ builtin_spellings(const Database &db, std::string_view entry,
             const auto &affix = affixes[i];
             row.substitution = substitutions[i].text;
             for (const auto &spelling : spellings.elements) {
-                if (affix.kind != Expr::literal ||
-                    spelling.kind != Expr::literal)
+                if (affix.kind != Expr::Literal ||
+                    spelling.kind != Expr::Literal)
                     throw std::runtime_error(
                         record.location +
                         ": expected a string spelling or affix");

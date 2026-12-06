@@ -12,7 +12,7 @@ done=0
 for f,l,c,n in sorted(fix,key=lambda x:(x[0],x[1],-x[2])):
     L=open(f,'rb').read().split(b'\n'); s=L[l-1]; new=camel(n).encode(); o=n.encode()
     i=s.find(o,max(c-1,0))
-    if i<0 or new==o: continue
+    if i<0 or new==o or '/build/' in f: continue
     L[l-1]=s[:i]+new+s[i+len(o):]; open(f,'wb').write(b'\n'.join(L)); done+=1
 errs=sorted(set(l for l in text.splitlines() if ': error:' in l))
 print('fixed',done,'errors',len(errs))

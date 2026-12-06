@@ -145,9 +145,9 @@ class Parser
                     args.push_back(value());
                 } while (take(","));
                 expect(")");
-                return {Expr::operation, std::move(op), std::move(args)};
+                return {Expr::Operation, std::move(op), std::move(args)};
             }
-            return {Expr::operation, std::move(op), values(")")};
+            return {Expr::Operation, std::move(op), values(")")};
         }
         if (take("(")) {
             // DAG bodies are used by the NEON header emitter. The spelling
@@ -163,29 +163,29 @@ class Parser
             }
             if (depth)
                 fail("unterminated dag");
-            return {Expr::dag, {}, {}};
+            return {Expr::Dag, {}, {}};
         }
         if (take("?"))
             return {};
         if (take("["))
-            return {Expr::list, {}, values("]")};
+            return {Expr::List, {}, values("]")};
         if (peek().starts_with('"'))
-            return {Expr::literal, string_literal(), {}};
+            return {Expr::Literal, string_literal(), {}};
         if (peek().starts_with("[{") || peek().starts_with('-') ||
             (!peek().empty() &&
              std::isdigit(static_cast<unsigned char>(peek()[0]))))
-            return {Expr::literal, tokens[position++].text, {}};
+            return {Expr::Literal, tokens[position++].text, {}};
         auto name = identifier();
         if (take("<"))
-            return {Expr::specialization, std::move(name), values(">")};
-        return {Expr::reference, std::move(name), {}};
+            return {Expr::Specialization, std::move(name), values(">")};
+        return {Expr::Reference, std::move(name), {}};
     }
 
     Expr primary()
     {
         auto result = atom();
         while (take("."))
-            result = {Expr::member, identifier(), {std::move(result)}};
+            result = {Expr::Member, identifier(), {std::move(result)}};
         return result;
     }
 
@@ -193,7 +193,7 @@ class Parser
     {
         auto result = primary();
         while (take("#"))
-            result = {Expr::paste, {}, {std::move(result), primary()}};
+            result = {Expr::Paste, {}, {std::move(result), primary()}};
         return result;
     }
 
@@ -260,7 +260,7 @@ class Parser
             do {
                 if (peek() == "!") {
                     auto part = resolve(atom());
-                    if (part.kind != Expr::literal)
+                    if (part.kind != Expr::Literal)
                         fail("expected literal in record name");
                     result += part.text;
                 } else if (peek().starts_with('"')) {
@@ -321,15 +321,15 @@ class Parser
         if (take("foreach")) {
             auto loop = field(true);
             auto items = resolve(loop.value);
-            if (items.kind == Expr::literal && peek().starts_with('-')) {
+            if (items.kind == Expr::Literal && peek().starts_with('-')) {
                 int first = std::stoi(items.text);
                 int last = -std::stoi(tokens[position++].text);
-                items = {Expr::list, {}, {}};
+                items = {Expr::List, {}, {}};
                 for (long long i = first; i <= last; ++i)
                     items.elements.push_back(
-                        {Expr::literal, std::to_string(i), {}});
+                        {Expr::Literal, std::to_string(i), {}});
             }
-            if (items.kind != Expr::list || items.elements.empty())
+            if (items.kind != Expr::List || items.elements.empty())
                 fail("expected a nonempty foreach list");
             expect("in");
             auto start = position;
@@ -384,12 +384,12 @@ class Parser
                 Parser parser(db, origin, body, name);
                 parser.bindings = bindings;
                 parser.bindings.insert_or_assign(
-                    "NAME", Value{Expr::literal, name, {}});
+                    "NAME", Value{Expr::Literal, name, {}});
                 for (size_t i = 0; i < params.size(); ++i) {
                     const auto &[key, expr] = params[i];
                     auto arg = i < parent.args.size() ? resolve(parent.args[i])
                                                       : parser.resolve(expr);
-                    if (arg.kind == Expr::unset)
+                    if (arg.kind == Expr::Unset)
                         fail("missing multiclass argument " + key);
                     parser.bindings.insert_or_assign(key, std::move(arg));
                 }
@@ -459,21 +459,21 @@ Value Database::evaluate(const Expr &expr, const Fields &fields,
                          std::set<std::string> &active) const
 {
     switch (expr.kind) {
-    case Expr::unset:
-    case Expr::literal:
-    case Expr::dag:
+    case Expr::Unset:
+    case Expr::Literal:
+    case Expr::Dag:
         return {expr.kind, expr.text, {}};
-    case Expr::reference:
+    case Expr::Reference:
         if (auto it = fields.find(expr.text); it != fields.end())
             return it->second;
         if (auto it = globals.find(expr.text); it != globals.end())
             return it->second;
         if (expr.text == "true" || expr.text == "false")
-            return {Expr::literal, expr.text == "true" ? "1" : "0", {}};
+            return {Expr::Literal, expr.text == "true" ? "1" : "0", {}};
         if (definitions.contains(expr.text))
-            return {Expr::reference, expr.text, {}};
+            return {Expr::Reference, expr.text, {}};
         break;
-    case Expr::specialization: {
+    case Expr::Specialization: {
         auto parent = classes.find(expr.text);
         if (parent == classes.end())
             break;
@@ -481,27 +481,27 @@ Value Database::evaluate(const Expr &expr, const Fields &fields,
         for (const auto &arg : expr.args)
             args.push_back(evaluate(arg, fields, record, active));
         instantiate(parent->second, args, active);
-        return {Expr::specialization, expr.text, std::move(args)};
+        return {Expr::Specialization, expr.text, std::move(args)};
     }
-    case Expr::list: {
-        Value result{Expr::list, {}, {}};
+    case Expr::List: {
+        Value result{Expr::List, {}, {}};
         for (const auto &arg : expr.args)
             result.elements.push_back(evaluate(arg, fields, record, active));
         return result;
     }
-    case Expr::paste: {
+    case Expr::Paste: {
         auto lhs = evaluate(expr.args[0], fields, record, active);
         const auto &right = expr.args[1];
-        auto rhs = right.kind == Expr::reference &&
+        auto rhs = right.kind == Expr::Reference &&
                            !fields.contains(right.text) &&
                            !globals.contains(right.text)
-                       ? Value{Expr::literal, right.text, {}}
+                       ? Value{Expr::Literal, right.text, {}}
                        : evaluate(right, fields, record, active);
-        if (lhs.kind == Expr::literal && rhs.kind == Expr::literal)
-            return {Expr::literal, lhs.text + rhs.text, {}};
+        if (lhs.kind == Expr::Literal && rhs.kind == Expr::Literal)
+            return {Expr::Literal, lhs.text + rhs.text, {}};
         break;
     }
-    case Expr::operation: {
+    case Expr::Operation: {
         if (expr.text == "cond" && expr.args.size() % 2 == 0) {
             for (size_t i = 0; i < expr.args.size(); i += 2) {
                 if (evaluate(expr.args[i], fields, record, active).text == "1")
@@ -514,7 +514,7 @@ Value Database::evaluate(const Expr &expr, const Fields &fields,
             args.push_back(evaluate(arg, fields, record, active));
         if (expr.text == "eq" && args.size() == 2)
             return {
-                Expr::literal, args[0].text == args[1].text ? "1" : "0", {}};
+                Expr::Literal, args[0].text == args[1].text ? "1" : "0", {}};
         if (expr.text == "toupper" && args.size() == 1) {
             for (char &c : args[0].text)
                 c = static_cast<char>(
@@ -522,9 +522,9 @@ Value Database::evaluate(const Expr &expr, const Fields &fields,
             return args[0];
         }
         if (expr.text == "listconcat") {
-            Value result{Expr::list, {}, {}};
+            Value result{Expr::List, {}, {}};
             for (const auto &arg : args) {
-                if (arg.kind != Expr::list)
+                if (arg.kind != Expr::List)
                     throw std::runtime_error(record.location +
                                              ": expected list in !listconcat");
                 result.elements.insert(result.elements.end(),
@@ -535,9 +535,9 @@ Value Database::evaluate(const Expr &expr, const Fields &fields,
         }
         break;
     }
-    case Expr::member: {
+    case Expr::Member: {
         auto base = evaluate(expr.args[0], fields, record, active);
-        if (base.kind != Expr::reference)
+        if (base.kind != Expr::Reference)
             break;
         auto instance = instantiate(definitions.at(base.text), {}, active);
         if (auto it = instance.fields.find(expr.text);
@@ -565,12 +565,12 @@ Instance Database::instantiate(const Record &record,
     if (name.empty())
         name = record.name;
     locals.insert_or_assign("NAME",
-                            Value{Expr::literal, std::string(name), {}});
+                            Value{Expr::Literal, std::string(name), {}});
     for (size_t i = 0; i < record.parameters.size(); ++i) {
         const auto &[name, expr] = record.parameters[i];
         auto value =
             i < args.size() ? args[i] : evaluate(expr, locals, record, active);
-        if (value.kind == Expr::unset)
+        if (value.kind == Expr::Unset)
             throw std::runtime_error(record.location +
                                      ": missing template argument " + name);
         locals.emplace(name, std::move(value));

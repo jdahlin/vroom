@@ -133,12 +133,12 @@ def keywords(td):
         else:
             continue
         bits = [f for f in re.split(r'[|()\s]+', flags) if f and f != '0']
-        mapped = ['KeywordFlag::' + KNOWN_FLAGS.get(f, 'other') for f in bits]
+        mapped = ['KeywordFlag::' + KNOWN_FLAGS.get(f, 'Other') for f in bits]
         entry = (name, '|'.join(sorted(set(mapped))) or '{}')
         # a spelling that is a keyword and also another language's alias
         # (OpenCL's private for __private): the entry that can hold for C++
         # is the one kept
-        if spelling in out and entry[1] == 'KeywordFlag::other':
+        if spelling in out and entry[1] == 'KeywordFlag::Other':
             continue
         out[spelling] = entry
     version = os.path.basename(td.rstrip('/'))

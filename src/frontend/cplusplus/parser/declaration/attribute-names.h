@@ -22,10 +22,10 @@ enum class StandardArguments {
     /* not one of the standard's attribute-tokens */
     NotStandard,
     /* "no attribute-argument-clause shall be present" */
-    none,
+    None,
     /* "An attribute-argument-clause may be present and, if present, it
        shall have the form: ( string-literal )" */
-    string_literal,
+    StringLiteral,
 };
 
 struct StandardAttribute {
@@ -52,40 +52,40 @@ constexpr AttributeSubjects declared_entities =
  */
 constexpr StandardAttribute standard_attributes[] = {
     {.token = "carries_dependency",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.depend",
      .subjects = AttributeSubject::Function | AttributeSubject::other},
     {.token = "deprecated",
-     .arguments = StandardArguments::string_literal,
+     .arguments = StandardArguments::StringLiteral,
      .subclause = "dcl.attr.deprecated",
      .subjects = declared_entities},
     {.token = "fallthrough",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.fallthrough",
      .subjects = AttributeSubject::statement},
     {.token = "likely",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.likelihood",
      .subjects = AttributeSubject::statement | AttributeSubject::other},
     {.token = "unlikely",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.likelihood",
      .subjects = AttributeSubject::statement | AttributeSubject::other},
     {.token = "maybe_unused",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.unused",
      .subjects = declared_entities},
     {.token = "nodiscard",
-     .arguments = StandardArguments::string_literal,
+     .arguments = StandardArguments::StringLiteral,
      .subclause = "dcl.attr.nodiscard",
      .subjects = AttributeSubject::Function | AttributeSubject::class_ |
                  AttributeSubject::Enumeration},
     {.token = "noreturn",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.noreturn",
      .subjects = AttributeSubject::Function},
     {.token = "no_unique_address",
-     .arguments = StandardArguments::none,
+     .arguments = StandardArguments::None,
      .subclause = "dcl.attr.nouniqueaddr",
      .subjects = AttributeSubject::DataMember},
 };

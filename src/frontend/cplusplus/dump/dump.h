@@ -23,7 +23,7 @@ namespace cplusplus
 
 /* X(identifier, name, phase, what it writes) */
 #define CPLUSPLUS_DUMPS(X)                                                     \
-    X(selftest, "selftest", none,                                              \
+    X(selftest, "selftest", None,                                              \
       "the tables no rule uses yet, and the claims' encoding (no input "       \
       "read)")                                                                 \
     X(raw_tokens, "raw-tokens", Lexing,                                        \
@@ -55,35 +55,35 @@ namespace cplusplus
       "parent kind, child kind, FILE:LINE:COL")                                \
     X(parser_stats, "parser-stats", Parsing,                                   \
       "tokens, nodes, tentative parses, lookups, unparsed nodes")              \
-    X(analysis, "analysis", analysis,                                          \
+    X(analysis, "analysis", Analysis,                                          \
       "per declaration: its kind, first and last token, and well-formed, "     \
       "ill-formed, not-parsed or unsupported=[SUBCLAUSE]")                     \
-    X(unsupported, "unsupported", analysis,                                    \
+    X(unsupported, "unsupported", Analysis,                                    \
       "per construct without rules: [SUBCLAUSE] nonterminal FILE:LINE:COL, a " \
       "tab and its detail, a tab and vcc's check; for a name held by a "       \
       "declaration not analysed, a tab and held=FILE:LINE:COL of it")          \
-    X(declaration_claims, "declaration-claims", analysis,                      \
+    X(declaration_claims, "declaration-claims", Analysis,                      \
       "per declared name: the type analysis gave it")                          \
-    X(type_claims, "type-claims", analysis,                                    \
+    X(type_claims, "type-claims", Analysis,                                    \
       "per typed expression: its type, value category and constant value")     \
-    X(lookup_claims, "lookup-claims", analysis,                                \
+    X(lookup_claims, "lookup-claims", Analysis,                                \
       "per name lookup resolved: the declaration it found")                    \
-    X(bindings, "bindings", analysis,                                          \
+    X(bindings, "bindings", Analysis,                                          \
       "per identifier token: FILE, OFFSET, spelling, role and its entity's "   \
       "KIND and FILE:OFFSET key (vref)")                                       \
-    X(check_tree, "check-tree", analysis,                                      \
+    X(check_tree, "check-tree", Analysis,                                      \
       "the semantic tree of each well-formed definition is complete: a "       \
       "line per problem")                                                      \
-    X(tree, "tree", analysis,                                                  \
+    X(tree, "tree", Analysis,                                                  \
       "the semantic tree of each definition, a node per line")                 \
-    X(symbols, "symbols", analysis,                                            \
+    X(symbols, "symbols", Analysis,                                            \
       "per function and variable of a well-formed declaration: its symbol")    \
-    X(layout_claims, "layout-claims", analysis,                                \
+    X(layout_claims, "layout-claims", Analysis,                                \
       "per complete class: its size, data size and alignment, and the "        \
       "offset of each base and non-static data member")                        \
-    X(stats, "stats", analysis, "declarations by result, types, entities")
+    X(stats, "stats", Analysis, "declarations by result, types, entities")
 
-enum class DumpPhase { none, Lexing, Preprocessing, Parsing, analysis };
+enum class DumpPhase { None, Lexing, Preprocessing, Parsing, Analysis };
 
 enum class DumpOutput : uint32_t {
 #define X(identifier, name, phase, what) identifier,

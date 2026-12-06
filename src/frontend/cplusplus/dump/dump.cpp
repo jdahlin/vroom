@@ -32,7 +32,7 @@ constexpr size_t dump_description_count =
 
 DumpPhase DumpRequest::phase() const
 {
-    DumpPhase deepest = DumpPhase::none;
+    DumpPhase deepest = DumpPhase::None;
     for (size_t i = 0; i < dump_description_count; i++)
         if ((outputs & (1u << i)) && dump_descriptions[i].phase > deepest)
             deepest = dump_descriptions[i].phase;
