@@ -2132,9 +2132,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         /* [expr.const]/13, [expr.eq]/3: a function's address is a permitted
            result, one object per function whose value is not known: equal
            for the same function, unequal for different ones (a weak
-           function's address may be null) */
-        if (x.a && e.kind == entity::Kind::function && e.name &&
-            !e.gnu_flags.has(GnuFlag::weak)) {
+           function's address may be null: weak_address) */
+        if (x.a && e.kind == entity::Kind::function && e.name) {
             /* [impl.clang] a specialization's linkage is the weakest of its
                arguments': the address of one made with a member of an
                unnamed class computes the class's linkage, before a typedef
@@ -2174,9 +2173,13 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             pin_objects(state);
             return constness::constant;
         }
-        /* a weak variable's address may be null (a thread-local one's is
-           compared like another's, but is no result: permitted_result) */
-        if (e.kind == entity::Kind::variable && e.gnu_flags.has(GnuFlag::weak))
+        /* a weak variable's address may be null (weak_address; a
+           thread-local one's is compared like another's, but is no result:
+           permitted_result), and [impl.clang] its initializer, which
+           another definition may replace, is not read */
+        if (e.kind == entity::Kind::variable &&
+            e.gnu_flags.has(GnuFlag::weak) &&
+            e.usable != constness::not_constant)
             return CONST_UNKNOWN;
         if (x.a && e.kind == entity::Kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
@@ -4281,6 +4284,19 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
     return constness::constant;
 }
 
+/* [ext:gnu_attributes] a pointer to a weak function or variable, whose
+   address is null when no definition is linked */
+bool semantic_analysis::weak_address(const constant_evaluation &state,
+                                     const constant_value &pointer) const
+{
+    if (pointer.kind != constant_value::Kind::pointer || !pointer.count ||
+        (pointer.first & element_place) ||
+        pointer.first >= state.objects.size())
+        return false;
+    entity_index named = state.objects[pointer.first].entity;
+    return named && entity_table[named].gnu_flags.has(GnuFlag::weak);
+}
+
 /*
  * [expr.add]/4, /5, [expr.rel]/4 and [expr.eq]/3 on pointers into one
  * array (or null): P + J, J + P, P - J, P - Q and the comparisons.  Pointers
@@ -4429,6 +4445,12 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     };
     bool parts = false;
     uint32_t pa = part_place(p), qa = part_place(q);
+    /* [impl.clang] the address of a weak declaration, which may be null,
+       compared with another address: "comparison against address of weak
+       declaration ... can only be performed at runtime" */
+    if ((weak_address(state, p) || weak_address(state, q)) &&
+        (pa != qa || !p.count || !q.count))
+        return CONST_NOT_CONSTANT;
     if (p.count && q.count && pa != qa) {
         std::array<uint32_t, 2> places = {pa, qa};
         for (uint32_t place : places)
@@ -5084,6 +5106,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 fundamental_of(x.type) != fundamental_type::bool_)
                 return CONST_UNKNOWN;
             bool truth = v.count != 0;
+            if (weak_address(state, v))
+                return CONST_NOT_CONSTANT;
             v = value_of(fundamental_type::bool_, truth);
             return constness::constant;
         }
