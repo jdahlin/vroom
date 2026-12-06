@@ -1287,7 +1287,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                analyses it again in the substituted class) */
             if (part.name.is(syntax_kind::simple_template_id)) {
                 scope.dependent = dependent_written_type(n);
-                scope.pattern = 0;
+                scope.pattern = {};
                 break;
             }
             if (!part.name.is_identifier() || !part.scoped)
