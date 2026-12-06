@@ -53,6 +53,7 @@ extern char **environ;
 #include "driver/declaration-cache.h"
 #include "driver/driver.h"
 #include "port/task.h"
+#include "frontend/cplusplus/owned.h"
 
 struct vpp_job {
     char **argv;
@@ -383,5 +384,8 @@ int main(int argc, char **argv)
     }
     if (driver::mingw_link_wanted(argc, argv))
         return driver::mingw_link_run(argc, argv, &e, vpp_vlink_spawn, nullptr);
+    /* one job, then the process ends: its C++ tables need not be freed
+       one object at a time (as clang's -disable-free) */
+    cplusplus::process_ends_after_job = true;
     return driver::job_run(argc, argv, &e);
 }
