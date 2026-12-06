@@ -5082,8 +5082,8 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
 
 /* the object of the evaluation a place is in (an element place: the
    object whose value holds it, through the class values holding it) and
-   its byte offset there; false where that is not known (an array
-   element, a virtual base, a value held in two places) */
+   its byte offset there; false where that is not known (an element of an
+   array of scalars, a virtual base, a value held in two places) */
 bool semantic_analysis::place_in_object(const constant_evaluation &state,
                                         uint32_t place, uint32_t &root,
                                         uint64_t &offset) const
@@ -5113,8 +5113,18 @@ bool semantic_analysis::place_in_object(const constant_evaluation &state,
             consider(state.elements[i], element_place | i);
         if (containers != 1)
             return false;
-        if (held.kind == constant_value::Kind::array)
-            return false;
+        if (held.kind == constant_value::Kind::array) {
+            /* an element of an array of class objects is at the element's
+               index times the class's size (an array of scalars: the width
+               of the element is not known here) */
+            const constant_value &first_element = state.elements[held.first];
+            if (first_element.kind != constant_value::Kind::class_object)
+                return false;
+            offset += static_cast<uint64_t>(element - held.first) *
+                      entity_table[first_element.designator].details().size;
+            place = parent;
+            continue;
+        }
         if (held.kind == constant_value::Kind::class_object) {
             const entity &k = entity_table[held.designator];
             const entity &m =
