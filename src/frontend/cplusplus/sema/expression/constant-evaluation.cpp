@@ -3903,8 +3903,38 @@ constness semantic_analysis::pointed_place(const constant_evaluation &state,
     }
     uint32_t index = p.first;
     if (index & element_place) {
-        if ((index & ~element_place) >= state.elements.size())
+        if ((index & ~element_place) >= state.elements.size()) {
+            /* [expr.const]/5.8: an element of an array the evaluation does
+               not hold, of a variable that is not constexpr: no array is
+               usable in constant expressions without it ([expr.const]/4) */
+            if (state.reading && !state.potential &&
+                p.base >= opaque_array_base && p.base < unknown_bound_base &&
+                p.base - opaque_array_base < state.objects.size()) {
+                const constant_evaluation::object &o =
+                    state.objects[p.base - opaque_array_base];
+                const entity &e = entity_table[o.entity];
+                /* (a variable whose declaration analysis did not finish:
+                   whether it is constexpr is not known) */
+                if (o.entity && !declaration_well_formed(e.holder))
+                    return CONST_UNKNOWN_HELD(e);
+                if (!o.static_part && o.entity &&
+                    e.kind == entity::Kind::variable && !e.constexpr_ &&
+                    !e.automatic && o.entity != state.initialized_variable &&
+                    type_table[e.type.unqualified()].kind ==
+                        type::Kind::array) {
+                    if (type_table[e.type.unqualified()].operand.cv().has(
+                            cv_const)) {
+                        if (state.reads_const)
+                            return CONST_UNKNOWN;
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::read_non_constexpr_variable);
+                    }
+                    return CONST_NOT_CONSTANT_NOTE(
+                        rule_note::read_non_const_variable);
+                }
+            }
             return CONST_UNKNOWN;
+        }
     } else if (index >= state.objects.size() ||
                (p.stamp && state.objects[index].serial != p.stamp)) {
         /* (a place that is gone, or another object's now) */
@@ -4419,6 +4449,16 @@ bool semantic_analysis::weak_address(const constant_evaluation &state,
         return false;
     entity_index named = state.objects[pointer.first].entity;
     return named && entity_table[named].gnu_flags.has(GnuFlag::weak);
+}
+
+/* whether the declaration at node was analysed and is well-formed (one
+   whose analysis has not ended, or not found: false) */
+bool semantic_analysis::declaration_well_formed(SyntaxRef node) const
+{
+    for (size_t i = declarations.size(); node && i-- > 0;)
+        if (declarations[i].node == node)
+            return declarations[i].result == analysis_result::well_formed;
+    return false;
 }
 
 /* [ext:clang_builtin_functions] the variable the pointer p points into,
@@ -8553,6 +8593,7 @@ semantic_analysis::ConditionAnswer semantic_analysis::condition_with_arguments(
     const uint32_t *arguments)
 {
     constant_evaluation state;
+    state.reads_const = true;
     evaluation_trace.forget_refusal();
     owned_array<constant_value> values;
     owned_array<uint8_t> known;

@@ -5862,6 +5862,9 @@ class semantic_analysis
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
         bool folding = false;
+        /* [impl.clang] the folding of an enable_if or diagnose_if
+           condition: a const variable is read as a constexpr one */
+        bool reads_const = false;
         /* the elements of the arrays in objects (an element's value may be
            an array whose elements are further on), and whether each may
            not be modified: an element of a variable whose lifetime did not
@@ -6242,6 +6245,7 @@ class semantic_analysis
                          uint32_t &root, uint64_t &offset) const;
     bool weak_address(const constant_evaluation &state,
                       const constant_value &pointer) const;
+    bool declaration_well_formed(SyntaxRef node) const;
     entity_index pointed_variable(const constant_evaluation &state,
                                   const constant_value &p, uint64_t &offset,
                                   uint64_t &step) const;
