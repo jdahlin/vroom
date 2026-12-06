@@ -6504,6 +6504,10 @@ class semantic_analysis
         SyntaxRef list, const owned_array<SyntaxElement> &clauses,
         qualified_type &type, bool direct, initialized_value &result);
     analysis_result
+    complex_list_initialization(SyntaxRef list,
+                                const owned_array<SyntaxElement> &clauses,
+                                qualified_type type, initialized_value &result);
+    analysis_result
     element_list_initialization(SyntaxRef list,
                                 const owned_array<SyntaxElement> &clauses,
                                 qualified_type type, initialized_value &result);

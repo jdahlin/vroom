@@ -1556,6 +1556,18 @@ analysis_result semantic_analysis::list_initialization_of(
         }
         /* the elements in order, the rest zero */
         return element_list_initialization(list, clauses, type, result);
+    case type::Kind::complex:
+        /* (clang's extension: {real, imaginary}, one complex clause the
+           whole of it) */
+        if (clauses.size() == 1 && !clause_packs &&
+            !clauses[0].is(syntax_kind::braced_init_list)) {
+            expression_meaning e;
+            VTRY(r, expression(clauses[0], e));
+            if (type_table[e.type.unqualified()].kind == type::Kind::complex)
+                return initialize_with(clauses[0], e, type, InitForm::copy_list)
+                    .into(result);
+        }
+        return complex_list_initialization(list, clauses, type, result);
     case type::Kind::class_type:
         return class_list_initialization(list, clauses, type, direct, result);
     case type::Kind::lvalue_reference:
@@ -1565,6 +1577,45 @@ analysis_result semantic_analysis::list_initialization_of(
     default:
         return scalar_list_initialization(list, clauses, type, direct, result);
     }
+}
+
+/* (clang's extension) _Complex T from {real, imaginary}: each part
+   list-initialized from its clause as a T, an omitted one
+   value-initialized */
+analysis_result semantic_analysis::complex_list_initialization(
+    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
+    qualified_type type, initialized_value &result)
+{
+    if (clauses.size() > 2)
+        return ill_formed(list, "excess elements in scalar initializer",
+                          "dcl.init.list");
+    qualified_type part = type_table[type.unqualified()].operand;
+    std::array<initialized_value, 2> parts;
+    for (size_t i = 0; i < 2; i++) {
+        if (i < clauses.size()) {
+            owned_array<SyntaxElement> one;
+            one.append(clauses[i]);
+            VTRY(r,
+                 scalar_list_initialization(list, one, part, false, parts[i]));
+            continue;
+        }
+        /* (the omitted part: 0 converted, a value as the other part is) */
+        expression_meaning zero =
+            integer_constant(fundamental_type::int_, 0, list.first_token());
+        VTRY(r,
+             initialize_with(list, zero, part, InitForm::copy).into(parts[i]));
+    }
+    expression_meaning m;
+    m.type = qualified_type::make(type.unqualified(), cv_none);
+    m.category = value_category::prvalue;
+    m.evaluation = combined_constness(parts[0].evaluation, parts[1].evaluation);
+    m.beyond_integral_constant = true;
+    m.node = expression_node(semantic_node::Kind::complex_value, m,
+                             list.first_token(), parts[0].node, parts[1].node);
+    result = initialized_value();
+    result.node = m.node;
+    result.evaluation = m.evaluation;
+    return analysis_result::well_formed;
 }
 
 /* [dcl.init.aggr]/4: the elements of an array (or a vector) initialized

@@ -3032,6 +3032,7 @@ SemaCXX/embed-init-list.cpp:105 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:109 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:119 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:129 -std=gnu++17 -Wno-c++26-extensions
+SemaCXX/embed-init-list.cpp:192 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:84 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:85 -std=gnu++17 -Wno-c++26-extensions
 SemaCXX/embed-init-list.cpp:90 -std=gnu++17 -Wno-c++26-extensions
