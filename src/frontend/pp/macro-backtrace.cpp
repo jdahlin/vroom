@@ -180,9 +180,8 @@ struct macro_define_record {
 
 static int macro_definition_compare(const void *a, const void *b)
 {
-    const struct pp::macro_define_record
-        *x = static_cast<const struct pp::macro_define_record *>(a),
-        *y = static_cast<const struct pp::macro_define_record *>(b);
+    const auto *x = static_cast<const struct pp::macro_define_record *>(a),
+               *y = static_cast<const struct pp::macro_define_record *>(b);
 
     if (x->name != y->name) {
         if (x->name < y->name) {
@@ -224,10 +223,10 @@ static void macro_definition_index_update(pp::Context *p)
                 } else {
                     c = 1024;
                 }
-                struct pp::macro_define_record *n =
-                    static_cast<struct pp::macro_define_record *>(
-                        common::arena_alloc(&p->permanent_region,
-                                            c * sizeof(*n)));
+                auto *n = static_cast<struct pp::macro_define_record *>(
+                    common::arena_alloc(
+                        &p->permanent_region,
+                        c * sizeof(struct pp::macro_define_record)));
 
                 if (p->macro_definition_site_count)
                     memcpy(n, p->macro_definition_sites,

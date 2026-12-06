@@ -166,7 +166,7 @@ static bool foldable(const pp::FileEntry *e, const pp::diag_record *k,
 static void diag_gutter_render(pp::Context *p, common::Buffer *b,
                                uint32_t width, const char *num)
 {
-    uint32_t nd = static_cast<uint32_t>(strlen(num));
+    auto nd = static_cast<uint32_t>(strlen(num));
 
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num);
@@ -204,7 +204,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
     char num[16], *row;
     int nlab = 0, lab[pp::DIAG_MARKS_MAX];
     uint32_t anc[pp::DIAG_MARKS_MAX], maxc0 = 0;
-    common::Buffer fl = {nullptr};
+    common::Buffer fl = {.p = nullptr};
     bool anyfix = false;
     uint32_t rn;
     bool inl;
@@ -229,7 +229,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
     /* the marks: each column to the mark that wins it */
     row = static_cast<char *>(calloc(lw + 2, 1));
     {
-        uint8_t *pri = static_cast<uint8_t *>(calloc(lw + 2, 1));
+        auto *pri = static_cast<uint8_t *>(calloc(lw + 2, 1));
 
         memset(row, ' ', lw + 1);
         for (int i = 0; i < nm; i++) {
@@ -314,7 +314,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
     /* the others below, rightmost first: a line of '|' and the label's own line */
     for (int k = inl; k < nlab; k++) {
         for (int pass = 0; pass < 2; pass++) {
-            common::Buffer r = {nullptr};
+            common::Buffer r = {.p = nullptr};
             uint32_t col = 0;
 
             for (int j = nlab - 1; j >= k; j--) {
@@ -605,7 +605,7 @@ VPRIV void diag_vcc_flush(pp::Context *p)
         fd = 2;
     }
     pp::diag_record *d = p->diagnostic_pending_text;
-    common::Buffer b = {nullptr};
+    common::Buffer b = {.p = nullptr};
 
     if (!d)
         return;

@@ -9,7 +9,7 @@ static int header_cache_disabled;
 int coverage_enabled;
 
 /* once: a thread that saw the flag but not pp_header_cache_memory_limit stored without a cap (TSan) */
-static void header_cache_environment_read(void)
+static void header_cache_environment_read()
 {
     const char *m = getenv("VPP_HC_MAX_MB");
 

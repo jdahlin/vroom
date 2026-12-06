@@ -104,7 +104,7 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
 {
     const char *s = e->lex_file->src;
     char num[16];
-    uint32_t nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line));
+    auto nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line));
 
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num);
@@ -221,7 +221,7 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
     uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
              line, width, nd;
     char num[16];
-    common::Buffer cl = {nullptr}, fl = {nullptr};
+    common::Buffer cl = {.p = nullptr}, fl = {.p = nullptr};
     bool anyfix = false;
     uint32_t l0,
         l1; /* the lines shown (clang: grown to the ranges, at most 16) */
@@ -405,7 +405,7 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
 static void esc(common::Buffer *b, const char *s, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
-        unsigned char ch = static_cast<unsigned char>(s[i]);
+        auto ch = static_cast<unsigned char>(s[i]);
 
         if (ch == '\\' || ch == '"')
             common::buffer_format_append(b, "\\%c", ch);

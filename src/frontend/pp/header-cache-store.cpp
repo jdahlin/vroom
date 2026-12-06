@@ -18,7 +18,7 @@ static std::atomic<std::atomic<const pp::HeaderCacheChunk *> *>
     header_cache_chunk_table;
 static pthread_once_t header_cache_chunk_once = PTHREAD_ONCE_INIT;
 
-static void header_cache_chunk_table_init(void)
+static void header_cache_chunk_table_init()
 {
     std::atomic_store_explicit(
         &pp::header_cache_chunk_table,
@@ -31,7 +31,7 @@ static void header_cache_chunk_table_init(void)
 
 static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
 {
-    const unsigned char *b = static_cast<const unsigned char *>(s);
+    const auto *b = static_cast<const unsigned char *>(s);
     uint32_t h0 = static_cast<uint32_t>(n), h1 = esz;
     size_t i = 0;
 
@@ -135,7 +135,7 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
     const char *b = static_cast<const char *>(a);
     const pp::HeaderCacheChunk **c, **tmp;
     uint32_t nc = 0, st = 0;
-    pp::HeaderCacheVector v = {nullptr, 0, n};
+    pp::HeaderCacheVector v = {.chunks = nullptr, .chunk_count = 0, .n = n};
 
     if (!n)
         return v;

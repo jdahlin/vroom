@@ -80,7 +80,7 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
         fd = 2;
     }
     pp::diag_record *top = d;
-    common::Buffer b = {nullptr};
+    common::Buffer b = {.p = nullptr};
 
     if (d->level == pp::DIAG_LEVEL_NOTE && p->diagnostic_tail)
         pp::diag_record_note_append(
@@ -251,7 +251,7 @@ void diag_finish(pp::Context *p)
         pp::diag_sink_records_send(p);
     if (p->options->diag_format == pp::DIAG_FORMAT_SARIF ||
         p->options->sarif_file) {
-        common::Buffer b = {nullptr};
+        common::Buffer b = {.p = nullptr};
 
         pp::diag_sarif_log_write(p, &b);
         if (p->options->diag_format == pp::DIAG_FORMAT_SARIF)
@@ -261,7 +261,7 @@ void diag_finish(pp::Context *p)
         free(b.p);
     }
     if (p->options->html_file != nullptr) [[unlikely]] {
-        common::Buffer b = {nullptr};
+        common::Buffer b = {.p = nullptr};
 
         pp::diag_html_page_write(p, &b);
         write_file(p, p->options->html_file, &b);

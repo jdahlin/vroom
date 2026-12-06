@@ -118,7 +118,7 @@ VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
 static inline bool memory_is_translation_unit(const pp::Context *p,
                                               const char *s)
 {
-    const uint8_t *u = reinterpret_cast<const uint8_t *>(s);
+    const auto *u = reinterpret_cast<const uint8_t *>(s);
 
     return (u >= p->temporary_region.base &&
             u < p->temporary_region.base + p->temporary_region.cap) ||

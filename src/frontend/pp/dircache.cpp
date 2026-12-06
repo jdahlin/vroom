@@ -63,11 +63,10 @@ constexpr auto PP_DIRECTORY_CACHE_SIZE = 64ull << 20;
 
 std::atomic<unsigned long> directory_probe_count; /* VPP_TIME */
 
-void directory_cache_flush(void) /* (lex.c's lex_cache_flush) */
+void directory_cache_flush() /* (lex.c's lex_cache_flush) */
 {
-    for (size_t i = 0; i < (1u << PP_DIRECTORY_CACHE_TABLE_BITS); i++)
-        std::atomic_store_explicit(&pp::directory_cache_table[i], nullptr,
-                                   std::memory_order_release);
+    for (auto &i : pp::directory_cache_table)
+        std::atomic_store_explicit(&i, nullptr, std::memory_order_release);
 }
 
 static void *directory_cache_allocate(size_t n)
@@ -82,7 +81,7 @@ static void *directory_cache_allocate(size_t n)
 
         if (!b)
             common::job_fail_errno("cannot reserve the directory cache");
-        if (__atomic_compare_exchange_n(&pp::directory_cache_base, &z, b, 0,
+        if (__atomic_compare_exchange_n(&pp::directory_cache_base, &z, b, false,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             b0 = b;
         else
@@ -90,7 +89,7 @@ static void *directory_cache_allocate(size_t n)
                 b0 = z; /* the winner's; never re-read base plainly (TSan) */
     }
     off = std::atomic_fetch_add(&pp::directory_cache_used,
-                                (n + 15) & ~(size_t)15);
+                                (n + 15) & ~static_cast<size_t>(15));
     if (off + n > PP_DIRECTORY_CACHE_SIZE)
         abort();
     return b0 + off;

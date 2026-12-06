@@ -49,8 +49,8 @@ static void diag_fixit_edit_add(const pp::Context *p, diag_fixit_edit_list *x,
 
 static int diag_fixit_edit_compare(const void *a, const void *b)
 {
-    const diag_fixit_edit *x = static_cast<const diag_fixit_edit *>(a),
-                          *y = static_cast<const diag_fixit_edit *>(b);
+    const auto *x = static_cast<const diag_fixit_edit *>(a),
+               *y = static_cast<const diag_fixit_edit *>(b);
 
     if (x->f != y->f) {
         if (x->f < y->f) {
@@ -193,7 +193,7 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
     common::buffer_format_append(b, "--- %s\n+++ %s\n", f->path, f->path);
     for (uint32_t i = 0; i < n;) {
         uint32_t c1 = line_of(s, v[i].b), c2, prev = 0, no = 0, nn = 0;
-        common::Buffer h = {nullptr};
+        common::Buffer h = {.p = nullptr};
 
         if (c1 > 3) {
             c1 = c1 - 3;
@@ -203,7 +203,7 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
         for (;;) { /* the blocks of one hunk */
             uint32_t j = i + 1, l1 = line_of(s, v[i].b),
                      l2 = line_of(s, v[i].e), mb, me, k;
-            common::Buffer mid = {nullptr};
+            common::Buffer mid = {.p = nullptr};
 
             while (j < n && line_of(s, v[j].b) <= l2 + 1) {
                 uint32_t le = line_of(s, v[j].e);
@@ -264,7 +264,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
 {
     char path[4096], tmp[4200];
     const char *fp = f->path;
-    common::Buffer o = {nullptr};
+    common::Buffer o = {.p = nullptr};
     struct stat st;
     int out;
 
@@ -306,8 +306,8 @@ VPRIV void diag_fixit_output(pp::Context *p)
     }
 
     for (int machine = 0; machine < 2; machine++) {
-        diag_fixit_edit_list x = {nullptr};
-        common::Buffer b = {nullptr};
+        diag_fixit_edit_list x = {.v = nullptr};
+        common::Buffer b = {.p = nullptr};
 
         if (!(machine ? p->options->fix_apply : p->options->diag_patch))
             continue;

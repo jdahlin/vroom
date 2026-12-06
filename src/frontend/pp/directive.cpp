@@ -10,9 +10,16 @@ namespace pp
 static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                                             const char *name, int nl)
 {
-    pp::diag_span r = {loc, loc};
-    pp::diag_fixit fx = {loc, loc, "//", 0};
-    pp::diag_info di = {"warning", loc, &r, 0, &fx, 1, nullptr, 0};
+    pp::diag_span r = {.b = loc, .e = loc};
+    pp::diag_fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    pp::diag_info di = {.what = "warning",
+                        .loc = loc,
+                        .r = &r,
+                        .nr = 0,
+                        .fx = &fx,
+                        .nfx = 1,
+                        .ms = nullptr,
+                        .mlen = 0};
 
     pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
                             "extra tokens at end of #%.*s directive", nl, name);
@@ -23,9 +30,16 @@ directive_extra_token_warn(pp::Context *p, const pp::pp_context *c,
                            uint32_t name, uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
-    pp::diag_span r = {loc, loc};
-    pp::diag_fixit fx = {loc, loc, "//", 0};
-    pp::diag_info di = {"warning", loc, &r, 0, &fx, 1, nullptr, 0};
+    pp::diag_span r = {.b = loc, .e = loc};
+    pp::diag_fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    pp::diag_info di = {.what = "warning",
+                        .loc = loc,
+                        .r = &r,
+                        .nr = 0,
+                        .fx = &fx,
+                        .nfx = 1,
+                        .ms = nullptr,
+                        .mlen = 0};
     const lex::Token *n = &c->lexed_tokens[name];
 
     pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
@@ -301,8 +315,14 @@ pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
 {
     const char *b, *m;
     bool par = false;
-    pp::diag_info d = {
-        err ? "error" : "warning", loc, nullptr, 0, nullptr, 0, nullptr, 0};
+    pp::diag_info d = {.what = err ? "error" : "warning",
+                       .loc = loc,
+                       .r = nullptr,
+                       .nr = 0,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = nullptr,
+                       .mlen = 0};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -635,9 +655,14 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
     case pp::PP_DIRECTIVE_INCLUDE_NEXT:
     case pp::PP_DIRECTIVE_IMPORT:
         if (p->collecting_arguments) [[unlikely]] {
-            pp::diag_info n = {
-                "note", p->collecting_location, nullptr, 0, nullptr, 0, nullptr,
-                0};
+            pp::diag_info n = {.what = "note",
+                               .loc = p->collecting_location,
+                               .r = nullptr,
+                               .nr = 0,
+                               .fx = nullptr,
+                               .nfx = 0,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             PP_ERROR(
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),

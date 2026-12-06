@@ -117,7 +117,7 @@ line_marker_write(pp::Context *p, uint32_t line, const char *extra)
         pp::output_append_character(p, b[i]);
     for (uint32_t i = 0; i < p->marker_file_name_length;
          i++) { /* llvm's write_escaped */
-        unsigned char c = static_cast<unsigned char>(p->marker_file_name[i]);
+        auto c = static_cast<unsigned char>(p->marker_file_name[i]);
 
         if (c == '\\' || c == '"')
             pp::output_append_character(p, '\\'),
@@ -165,11 +165,9 @@ VPRIV void line_marker_builtin_count(pp::Context *p)
 
     if (p->marker_predefine_count)
         return;
-    for (uint32_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++) {
-        const uintptr_t *pg = p->macro_directory[d];
-
+    for (auto pg : p->macro_directory) {
         for (uint32_t k = 0; pg && k < PP_MACRO_PAGE_SIZE; k++) {
-            const pp::Macro *m = reinterpret_cast<const pp::Macro *>(
+            const auto *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));
 
             n += m && m->kind != pp::PP_MACRO_BUILTIN;

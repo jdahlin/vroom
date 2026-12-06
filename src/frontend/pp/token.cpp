@@ -74,7 +74,7 @@ VPRIV char *token_spell_to(char *dst, const pp::ptok *t)
 VPRIV pp::ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    pp::ptok *r = static_cast<pp::ptok *>(common::arena_alloc(
+    auto *r = static_cast<pp::ptok *>(common::arena_alloc(
         &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
 
     memcpy(r, p->scratch_tokens + base, k * sizeof(pp::ptok));
@@ -349,8 +349,8 @@ VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
     if (!id || !pp::macro_table_get(p, id))
         return;
     {
-        pp::ptok *n = static_cast<pp::ptok *>(
-            common::arena_alloc(&p->temporary_region, sizeof(*n)));
+        auto *n = static_cast<pp::ptok *>(
+            common::arena_alloc(&p->temporary_region, sizeof(pp::ptok)));
 
         *n = *t;
         n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;

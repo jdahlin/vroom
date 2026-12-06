@@ -118,14 +118,15 @@ static void diag_message_vector_suffix_append(char *m, size_t cap)
 pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
                                       const char *fmt, va_list ap)
 {
-    pp::diag_record *d = static_cast<pp::diag_record *>(
-        common::arena_alloc(&p->permanent_region, sizeof(*d)));
+    auto *d = static_cast<pp::diag_record *>(
+        common::arena_alloc(&p->permanent_region, sizeof(pp::diag_record)));
     char msg[2048];
     int n = vsnprintf(msg, sizeof(msg), fmt, ap);
 
     if (n > 0 && memchr(msg, '\x01',
-                        (size_t)n < sizeof(msg) ? (size_t)n : sizeof(msg) - 1))
-        [[unlikely]]
+                        static_cast<size_t>(n) < sizeof(msg)
+                            ? static_cast<size_t>(n)
+                            : sizeof(msg) - 1)) [[unlikely]]
         diag_message_vector_suffix_append(msg,
                                           sizeof(msg)); /* (the same length) */
     memset(d, 0, sizeof(*d));
@@ -175,8 +176,8 @@ void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
         } else {
             c = 4;
         }
-        pp::diag_record_span *n = static_cast<pp::diag_record_span *>(
-            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
+        auto *n = static_cast<pp::diag_record_span *>(common::arena_alloc(
+            &p->permanent_region, c * sizeof(pp::diag_record_span)));
 
         if (d->nspan)
             memcpy(n, d->span, d->nspan * sizeof(*n));
@@ -239,8 +240,8 @@ void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
         } else {
             c = 4;
         }
-        pp::diag_record_fixit *n = static_cast<pp::diag_record_fixit *>(
-            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
+        auto *n = static_cast<pp::diag_record_fixit *>(common::arena_alloc(
+            &p->permanent_region, c * sizeof(pp::diag_record_fixit)));
 
         if (d->nfix)
             memcpy(n, d->fix, d->nfix * sizeof(*n));

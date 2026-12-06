@@ -168,9 +168,9 @@ VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
 VPRIV void once_file_add(pp::Context *p, const lex::File *f)
 {
     if (p->once_file_count == p->once_file_capacity) {
-        const lex::File **n =
-            static_cast<const lex::File **>(common::arena_alloc(
-                &p->permanent_region, 2 * p->once_file_capacity * sizeof(*n)));
+        const auto **n = static_cast<const lex::File **>(common::arena_alloc(
+            &p->permanent_region,
+            2 * p->once_file_capacity * sizeof(const lex::File *)));
 
         memcpy(n, p->once_files, p->once_file_count * sizeof(*n));
         p->once_files = n;

@@ -17,7 +17,7 @@ static void diag_sarif_uri_path_append(common::Buffer *b, const char *s,
     static const char hex[] = "0123456789ABCDEF";
 
     for (size_t i = 0; i < n; i++) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
+        auto c = static_cast<unsigned char>(s[i]);
 
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || strchr("-._~/", c))
@@ -34,7 +34,7 @@ static void diag_sarif_uri_path_append(common::Buffer *b, const char *s,
 static void diag_sarif_artifact_append(common::Buffer *b, const char *name,
                                        size_t nl)
 {
-    common::Buffer u = {nullptr};
+    common::Buffer u = {.p = nullptr};
 
     if (nl && name[0] == '/')
         common::buffer_string_append(&u, "file://");
@@ -42,7 +42,7 @@ static void diag_sarif_artifact_append(common::Buffer *b, const char *name,
     common::buffer_string_append(b, "{\"uri\":");
     pp::diag_json_string_append(b, u.p, u.n);
     if (!(nl && name[0] == '/'))
-        common::buffer_string_append(b, ",\"uriBaseId\":\"%SRCROOT%\"");
+        common::buffer_string_append(b, R"(,"uriBaseId":"%SRCROOT%")");
     common::buffer_string_append(b, "}");
     free(u.p);
 }
@@ -83,7 +83,7 @@ static bool diag_sarif_physical_location_append(pp::Context *p,
         memcmp(n2, name, nl) || l2 < line)
         l2 = line, c2 = col + 1;
     common::buffer_string_append(b,
-                                 "\"physicalLocation\":{\"artifactLocation\":");
+                                 R"("physicalLocation":{"artifactLocation":)");
     diag_sarif_artifact_append(b, name, nl);
     uint32_t selected;
     if (c2 > col || l2 > line) {
@@ -126,7 +126,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
         selected_2 = "note";
     }
     common::buffer_format_append(
-        b, ",\"ruleIndex\":%u,\"level\":\"%s\",\"message\":{\"text\":", rule,
+        b, R"(,"ruleIndex":%u,"level":"%s","message":{"text":)", rule,
         selected_2);
     pp::diag_json_cstring_append(b, d->msg);
     common::buffer_string_append(b, "}");
@@ -135,16 +135,16 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
         if (d->span[i].b <= d->loc && d->loc < d->span[i].e)
             pe = d->span[i].e;
     if (d->loc != UINT32_MAX && pp::location_is_valid(p, d->loc, &e)) {
-        common::Buffer m = {nullptr};
+        common::Buffer m = {.p = nullptr};
         int nchain = 0;
 
         if (!diag_sarif_physical_location_append(p, &m, d->loc, pe))
             goto noloc;
-        common::buffer_string_append(b, ",\"locations\":[{\"id\":0,");
+        common::buffer_string_append(b, R"(,"locations":[{"id":0,)");
         common::buffer_append(b, m.p, m.n);
         free(m.p);
         if (d->label) {
-            common::buffer_string_append(b, ",\"message\":{\"text\":");
+            common::buffer_string_append(b, R"(,"message":{"text":)");
             pp::diag_json_cstring_append(b, d->label);
             common::buffer_string_append(b, "}");
         }
@@ -169,7 +169,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
             diag_sarif_physical_location_append(p, b, x->included_from,
                                                 x->included_from);
             common::buffer_string_append(
-                b, ",\"message\":{\"text\":\"included from here\"}");
+                b, R"(,"message":{"text":"included from here"})");
             if (up && up->included_from)
                 common::buffer_format_append(
                     b,
@@ -180,7 +180,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
             id++;
         }
         for (uint32_t i = 0; i < d->nspan; i++) {
-            common::Buffer s = {nullptr};
+            common::Buffer s = {.p = nullptr};
 
             if (d->span[i].b <= d->loc && d->loc < d->span[i].e &&
                 !d->span[i].label)
@@ -195,14 +195,14 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
             common::buffer_append(b, s.p, s.n);
             free(s.p);
             if (d->span[i].label) {
-                common::buffer_string_append(b, ",\"message\":{\"text\":");
+                common::buffer_string_append(b, R"(,"message":{"text":)");
                 pp::diag_json_cstring_append(b, d->span[i].label);
                 common::buffer_string_append(b, "}");
             }
             common::buffer_string_append(b, "}");
         }
         for (const pp::diag_record *k = d->kids; k; k = k->next) {
-            common::Buffer s = {nullptr};
+            common::Buffer s = {.p = nullptr};
 
             common::buffer_format_append(b, "%s{\"id\":%u,", nrel++ ? "," : "",
                                          id++);
@@ -211,7 +211,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
                 common::buffer_string_append(b, ",");
             }
             free(s.p);
-            common::buffer_string_append(b, "\"message\":{\"text\":");
+            common::buffer_string_append(b, R"("message":{"text":)");
             pp::diag_json_cstring_append(b, k->msg);
             common::buffer_string_append(b, "}}");
         }
@@ -219,7 +219,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
     }
 noloc:
     if (d->nfix) {
-        common::buffer_string_append(b, ",\"fixes\":[{\"artifactChanges\":[");
+        common::buffer_string_append(b, R"(,"fixes":[{"artifactChanges":[)");
         for (uint32_t i = 0, n = 0; i < d->nfix; i++) {
             const char *name;
             uint32_t nl, line, col, l2, c2;
@@ -244,7 +244,7 @@ noloc:
         }
         common::buffer_string_append(b, "]}]");
     }
-    common::buffer_string_append(b, ",\"properties\":{\"vcc/help\":");
+    common::buffer_string_append(b, R"(,"properties":{"vcc/help":)");
     pp::diag_json_cstring_append(b, d->help);
     if (d->art) {
         common::buffer_string_append(b, ",\"vcc/art\":");
@@ -299,7 +299,7 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
         b, "]}},\"columnKind\":\"unicodeCodePoints\","
            "\"originalUriBaseIds\":{\"%SRCROOT%\":{\"uri\":");
     {
-        common::Buffer u = {nullptr};
+        common::Buffer u = {.p = nullptr};
         const char *cwd;
         if (p->options->cwd) {
             cwd = p->options->cwd;
@@ -321,7 +321,7 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
         selected_2 = "true";
     }
     common::buffer_format_append(
-        b, "}},\"invocations\":[{\"executionSuccessful\":%s,\"arguments\":[",
+        b, R"(}},"invocations":[{"executionSuccessful":%s,"arguments":[)",
         selected_2);
     for (int i = 0; i < p->options->argc; i++) {
         if (i)

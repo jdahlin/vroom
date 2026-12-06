@@ -22,51 +22,52 @@ static const struct {
     const char *n;
     int b;
 } builtin_macro_names[] = {
-    {"__FILE__", pp::PP_BUILTIN_FILE},
-    {"__LINE__", pp::PP_BUILTIN_LINE},
-    {"__COUNTER__", pp::PP_BUILTIN_COUNTER},
-    {"__DATE__", pp::PP_BUILTIN_DATE},
-    {"__TIME__", pp::PP_BUILTIN_TIME},
-    {"__TIMESTAMP__", pp::PP_BUILTIN_TIMESTAMP},
-    {"__BASE_FILE__", pp::PP_BUILTIN_BASE_FILE},
-    {"__FILE_NAME__", pp::PP_BUILTIN_FILE_NAME},
-    {"__INCLUDE_LEVEL__", pp::PP_BUILTIN_INCLUDE_LEVEL},
-    {"_Pragma", pp::PP_BUILTIN_PRAGMA},
-    {"__FLT_EVAL_METHOD__", pp::PP_BUILTIN_FLT_EVAL_METHOD},
-    {"__has_attribute", pp::PP_BUILTIN_HAS_ATTRIBUTE},
-    {"__has_builtin", pp::PP_BUILTIN_HAS_BUILTIN},
-    {"__has_feature", pp::PP_BUILTIN_HAS_FEATURE},
-    {"__has_extension", pp::PP_BUILTIN_HAS_EXTENSION},
-    {"__has_c_attribute", pp::PP_BUILTIN_HAS_C_ATTRIBUTE},
-    {"__has_cpp_attribute",
-     pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE}, /* one per language, as clang */
-    {"__has_declspec_attribute", pp::PP_BUILTIN_HAS_DECLSPEC_ATTRIBUTE},
-    {"__has_warning", pp::PP_BUILTIN_HAS_WARNING},
-    {"__is_identifier", pp::PP_BUILTIN_IS_IDENTIFIER},
-    {"__has_include", pp::PP_BUILTIN_HAS_INCLUDE},
-    {"__has_include_next", pp::PP_BUILTIN_HAS_INCLUDE_NEXT},
-    {"__has_embed", pp::PP_BUILTIN_HAS_EMBED},
-    {"__has_constexpr_builtin", pp::PP_BUILTIN_HAS_CONSTEXPR_BUILTIN},
-    {"__is_target_arch", pp::PP_BUILTIN_IS_TARGET_ARCHITECTURE},
-    {"__is_target_os", pp::PP_BUILTIN_IS_TARGET_OS},
-    {"__is_target_vendor", pp::PP_BUILTIN_IS_TARGET_VENDOR},
-    {"__is_target_environment", pp::PP_BUILTIN_IS_TARGET_ENVIRONMENT},
-    {"__is_target_variant_os", pp::PP_BUILTIN_IS_TARGET_VARIANT_OS},
-    {"__is_target_variant_environment",
-     pp::PP_BUILTIN_IS_TARGET_VARIANT_ENVIRONMENT},
-    {"__building_module", pp::PP_BUILTIN_BUILDING_MODULE},
+    {.n = "__FILE__", .b = pp::PP_BUILTIN_FILE},
+    {.n = "__LINE__", .b = pp::PP_BUILTIN_LINE},
+    {.n = "__COUNTER__", .b = pp::PP_BUILTIN_COUNTER},
+    {.n = "__DATE__", .b = pp::PP_BUILTIN_DATE},
+    {.n = "__TIME__", .b = pp::PP_BUILTIN_TIME},
+    {.n = "__TIMESTAMP__", .b = pp::PP_BUILTIN_TIMESTAMP},
+    {.n = "__BASE_FILE__", .b = pp::PP_BUILTIN_BASE_FILE},
+    {.n = "__FILE_NAME__", .b = pp::PP_BUILTIN_FILE_NAME},
+    {.n = "__INCLUDE_LEVEL__", .b = pp::PP_BUILTIN_INCLUDE_LEVEL},
+    {.n = "_Pragma", .b = pp::PP_BUILTIN_PRAGMA},
+    {.n = "__FLT_EVAL_METHOD__", .b = pp::PP_BUILTIN_FLT_EVAL_METHOD},
+    {.n = "__has_attribute", .b = pp::PP_BUILTIN_HAS_ATTRIBUTE},
+    {.n = "__has_builtin", .b = pp::PP_BUILTIN_HAS_BUILTIN},
+    {.n = "__has_feature", .b = pp::PP_BUILTIN_HAS_FEATURE},
+    {.n = "__has_extension", .b = pp::PP_BUILTIN_HAS_EXTENSION},
+    {.n = "__has_c_attribute", .b = pp::PP_BUILTIN_HAS_C_ATTRIBUTE},
+    {.n = "__has_cpp_attribute",
+     .b = pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE}, /* one per language, as clang */
+    {.n = "__has_declspec_attribute",
+     .b = pp::PP_BUILTIN_HAS_DECLSPEC_ATTRIBUTE},
+    {.n = "__has_warning", .b = pp::PP_BUILTIN_HAS_WARNING},
+    {.n = "__is_identifier", .b = pp::PP_BUILTIN_IS_IDENTIFIER},
+    {.n = "__has_include", .b = pp::PP_BUILTIN_HAS_INCLUDE},
+    {.n = "__has_include_next", .b = pp::PP_BUILTIN_HAS_INCLUDE_NEXT},
+    {.n = "__has_embed", .b = pp::PP_BUILTIN_HAS_EMBED},
+    {.n = "__has_constexpr_builtin", .b = pp::PP_BUILTIN_HAS_CONSTEXPR_BUILTIN},
+    {.n = "__is_target_arch", .b = pp::PP_BUILTIN_IS_TARGET_ARCHITECTURE},
+    {.n = "__is_target_os", .b = pp::PP_BUILTIN_IS_TARGET_OS},
+    {.n = "__is_target_vendor", .b = pp::PP_BUILTIN_IS_TARGET_VENDOR},
+    {.n = "__is_target_environment", .b = pp::PP_BUILTIN_IS_TARGET_ENVIRONMENT},
+    {.n = "__is_target_variant_os", .b = pp::PP_BUILTIN_IS_TARGET_VARIANT_OS},
+    {.n = "__is_target_variant_environment",
+     .b = pp::PP_BUILTIN_IS_TARGET_VARIANT_ENVIRONMENT},
+    {.n = "__building_module", .b = pp::PP_BUILTIN_BUILDING_MODULE},
 };
 
 static const pp::Macro *builtin_macros[sizeof(pp::builtin_macro_names) /
                                        sizeof(pp::builtin_macro_names[0])];
 
-static void builtin_macros_init(void)
+static void builtin_macros_init()
 {
     for (size_t i = 0; i < sizeof(pp::builtin_macro_names) /
                                sizeof(pp::builtin_macro_names[0]);
          i++) {
-        pp::Macro *m =
-            static_cast<pp::Macro *>(pp::shared_allocate(sizeof(*m)));
+        auto *m =
+            static_cast<pp::Macro *>(pp::shared_allocate(sizeof(pp::Macro)));
 
         memset(m, 0, sizeof(*m));
         m->kind = pp::PP_MACRO_BUILTIN;
@@ -87,9 +88,9 @@ stdin_file_lex(pp::Context *p, const pp::Opts *o)
 {
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));
-    lex::File *f = static_cast<lex::File *>(
-        common::arena_alloc(&p->permanent_region, sizeof(*f)));
-    lex::Token *mt = static_cast<lex::Token *>(common::arena_alloc(
+    auto *f = static_cast<lex::File *>(
+        common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
+    auto *mt = static_cast<lex::Token *>(common::arena_alloc(
         &p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         port::job_region_acquire(&pp::translation_unit_regions[7],
@@ -110,7 +111,7 @@ stdin_file_lex(pp::Context *p, const pp::Opts *o)
 
 pp::Context *pp_open(const pp::Opts *o)
 {
-    pp::Context *p = static_cast<pp::Context *>(port::job_region_acquire(
+    auto *p = static_cast<pp::Context *>(port::job_region_acquire(
         &(pp::translation_unit_regions =
               port::job_region_pool_take(&pp::translation_unit_pool))[0],
         sizeof(pp::Context), "pp"));

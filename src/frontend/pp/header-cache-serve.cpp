@@ -136,8 +136,7 @@ int lazy_body_skip(pp::Context *p, const pp::ptok *lb, pp::Lazy *z)
 
 void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::ptok *t)
 {
-    const pp::HeaderCacheEntry *e =
-        static_cast<const pp::HeaderCacheEntry *>(z->e);
+    const auto *e = static_cast<const pp::HeaderCacheEntry *>(z->e);
     uint32_t k = z->k++;
 
     pp::header_cache_token_load(t, &e->own_tokens[k], e->escape_tokens,

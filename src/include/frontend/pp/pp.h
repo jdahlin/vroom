@@ -187,7 +187,7 @@ const uint32_t *diag_warning_enabled_count_reference(
         p); /* ... of them "warning" or "error": the count, for a test inline */
 /* a new build (vccd): forget the include answers; with lex_cache_flush and
  * pp_directory_cache_flush, every file is looked up and read again.  No TU may be running. */
-void include_cache_flush(void);
+void include_cache_flush();
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);

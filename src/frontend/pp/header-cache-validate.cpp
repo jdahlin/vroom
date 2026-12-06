@@ -101,7 +101,7 @@ static bool header_cache_children_valid(pp::Context *p,
         bool ok;
 
         if (!lex_character_next && !k->exclusion_count) {
-            uint32_t h = static_cast<uint32_t>(
+            auto h = static_cast<uint32_t>(
                 ((reinterpret_cast<uintptr_t>(k->e) >> 4) *
                  0x9E3779B97F4A7C15ull) >>
                 52);

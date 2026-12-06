@@ -171,8 +171,14 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
     if (i >= len || (s[i] != '\'' && s[i] != '"'))
         return;
     {
-        pp::diag_info d = {"warning", loc + i, nullptr, 0,
-                           nullptr,   0,       nullptr, 0};
+        pp::diag_info d = {.what = "warning",
+                           .loc = loc + i,
+                           .r = nullptr,
+                           .nr = 0,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = nullptr,
+                           .mlen = 0};
 
         const char *selected;
         if (s[i] == '"') {
@@ -233,7 +239,7 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
         return loc + 1;
     {
         const char *q = s + off;
-        unsigned char ch = static_cast<unsigned char>(*q);
+        auto ch = static_cast<unsigned char>(*q);
 
         if (ch == '_' || ch == '$' || ch >= 0x80 || (ch | 0x20) - 'a' < 26u ||
             ch - '0' < 10u) {
@@ -241,7 +247,7 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
             bool num = ch - '0' < 10u;
 
             for (q++; q < end; q++) {
-                unsigned char d = static_cast<unsigned char>(*q);
+                auto d = static_cast<unsigned char>(*q);
 
                 if (d == '_' || d == '$' || d >= 0x80 ||
                     (d | 0x20) - 'a' < 26u || d - '0' < 10u ||
@@ -265,10 +271,10 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
                 "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
                 "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"};
 
-            for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
-                size_t l = strlen(ops[i]);
+            for (auto op : ops) {
+                size_t l = strlen(op);
 
-                if (static_cast<size_t>(end - q) >= l && !memcmp(q, ops[i], l))
+                if (static_cast<size_t>(end - q) >= l && !memcmp(q, op, l))
                     return loc + static_cast<uint32_t>(l);
             }
         }

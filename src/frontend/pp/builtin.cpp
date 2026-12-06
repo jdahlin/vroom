@@ -65,8 +65,8 @@ static void token_string_make(pp::Context *p, pp::ptok *t, const char *s,
 /* put t back: it is read again next */
 static void token_unread(pp::Context *p, const pp::ptok *t)
 {
-    pp::ptok *c = static_cast<pp::ptok *>(
-        common::arena_alloc(&p->temporary_region, sizeof(*c)));
+    auto *c = static_cast<pp::ptok *>(
+        common::arena_alloc(&p->temporary_region, sizeof(pp::ptok)));
 
     *c = *t;
     pp::context_tokens_push(p, c, 1, 0, 0, 0);
@@ -350,8 +350,14 @@ static __attribute__((noinline, cold)) void
 counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const char *const g[] = {"pedantic", nullptr};
-    pp::diag_info d = {"warning", loc, nullptr,       0,
-                       nullptr,   0,   "__COUNTER__", 11};
+    pp::diag_info d = {.what = "warning",
+                       .loc = loc,
+                       .r = nullptr,
+                       .nr = 0,
+                       .fx = nullptr,
+                       .nfx = 0,
+                       .ms = "__COUNTER__",
+                       .mlen = 11};
 
     if (pp::diag_warning_report(p, "c2y-extensions", false, g, &d,
                                 "'__COUNTER__' is a C2y extension"))

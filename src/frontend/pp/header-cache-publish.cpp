@@ -83,10 +83,9 @@ static void header_cache_tokens_collect(pp::Context *p,
              nc = r->counter_position_count - L->counter_positions_at_start;
     size_t own = end - L->text_at_start, w = 0, at = L->text_at_start,
            skipped = 0;
-    pp::HeaderCacheSegment *sg =
-        static_cast<pp::HeaderCacheSegment *>(pp::header_cache_allocate(
-            p, (ns ? ns : 1) * sizeof(pp::HeaderCacheSegment)));
-    pp::HeaderCacheCounterRun *ct =
+    auto *sg = static_cast<pp::HeaderCacheSegment *>(pp::header_cache_allocate(
+        p, (ns ? ns : 1) * sizeof(pp::HeaderCacheSegment)));
+    auto *ct =
         static_cast<pp::HeaderCacheCounterRun *>(pp::header_cache_allocate(
             p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
     uint32_t ci = L->counter_positions_at_start;
@@ -153,7 +152,7 @@ static void header_cache_tokens_collect(pp::Context *p,
                 } else {
                     selected = 16;
                 }
-                pp::ptok *n2 = static_cast<pp::ptok *>(
+                auto *n2 = static_cast<pp::ptok *>(
                     common::arena_alloc(&p->temporary_region,
                                         (xcap = selected) * sizeof(pp::ptok)));
 
@@ -279,8 +278,8 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
                            size_t end)
 {
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheEntry *e = static_cast<pp::HeaderCacheEntry *>(
-        pp::header_cache_allocate(p, sizeof(*e)));
+    auto *e = static_cast<pp::HeaderCacheEntry *>(
+        pp::header_cache_allocate(p, sizeof(pp::HeaderCacheEntry)));
     uint32_t nrg = 0, nru = 0, nrv = 0, ndl = 0, *ru;
     pp::HeaderCacheRead *rg, *rv, *dl;
     pp::HeaderCacheFile *fe;
@@ -343,7 +342,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     e->writes = pp::header_cache_vector_store(p, dl, ndl, sizeof(*dl));
     {
         uint32_t nk = r->child_count - L->children_at_start;
-        pp::HeaderCacheChild *kd =
+        auto *kd =
             static_cast<pp::HeaderCacheChild *>(pp::header_cache_allocate(
                 p, (nk ? nk : 1) * sizeof(pp::HeaderCacheChild)));
 
@@ -366,7 +365,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     }
     e->lookup_count = r->lookup_count - L->lookups_at_start;
     if (e->lookup_count) {
-        pp::HeaderCacheLookup *lk =
+        auto *lk =
             static_cast<pp::HeaderCacheLookup *>(pp::header_cache_allocate(
                 p, e->lookup_count * sizeof(pp::HeaderCacheLookup)));
 
@@ -428,13 +427,12 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     e->search_directory_count = L->ndirs;
     e->search_path_signature = p->search_path_signatures[L->ndirs];
     {
-        pp::HeaderCacheCounterNameRead *cr =
-            static_cast<pp::HeaderCacheCounterNameRead *>(
-                pp::header_cache_allocate(
-                    p, (r->counter_read_count - L->counter_reads_at_start
-                            ? r->counter_read_count - L->counter_reads_at_start
-                            : 1) *
-                           sizeof(pp::HeaderCacheCounterNameRead)));
+        auto *cr = static_cast<pp::HeaderCacheCounterNameRead *>(
+            pp::header_cache_allocate(
+                p, (r->counter_read_count - L->counter_reads_at_start
+                        ? r->counter_read_count - L->counter_reads_at_start
+                        : 1) *
+                       sizeof(pp::HeaderCacheCounterNameRead)));
 
         for (uint32_t i = L->counter_reads_at_start; i < r->counter_read_count;
              i++) {
@@ -458,10 +456,10 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
                  nc = r->counter_position_count - L->counter_positions_at_start;
         size_t own = end - L->text_at_start;
         char *t;
-        pp::HeaderCacheSegment *sg =
+        auto *sg =
             static_cast<pp::HeaderCacheSegment *>(pp::header_cache_allocate(
                 p, (ns ? ns : 1) * sizeof(pp::HeaderCacheSegment)));
-        pp::HeaderCacheCounterRun *ct =
+        auto *ct =
             static_cast<pp::HeaderCacheCounterRun *>(pp::header_cache_allocate(
                 p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
         size_t w = 0, at = L->text_at_start, skipped = 0;

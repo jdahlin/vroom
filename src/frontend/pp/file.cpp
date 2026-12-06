@@ -26,22 +26,22 @@ VPRIV void *shared_allocate(size_t n)
                  pp::address_space_reserve(PP_SHARED_REGION_SIZE)),
              *z = nullptr;
 
-        if (__atomic_compare_exchange_n(&pp::shared_region_base, &z, b, 0,
+        if (__atomic_compare_exchange_n(&pp::shared_region_base, &z, b, false,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             b0 = b;
         else
             munmap(b, PP_SHARED_REGION_SIZE),
                 b0 = z; /* the winner's; never re-read the base plainly */
     }
-    off =
-        std::atomic_fetch_add(&pp::shared_region_used, (n + 15) & ~(size_t)15);
+    off = std::atomic_fetch_add(&pp::shared_region_used,
+                                (n + 15) & ~static_cast<size_t>(15));
     if (off + n > PP_SHARED_REGION_SIZE)
         common::job_fail_table_full(
             "preprocessor memory full (16 GB shared region)");
     return b0 + off;
 }
 
-VPRIV const char *shared_base(void)
+VPRIV const char *shared_base()
 {
     return __atomic_load_n(&pp::shared_region_base, __ATOMIC_ACQUIRE);
 }
@@ -134,8 +134,8 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
 {
     const lex::Token *t = f->tok;
     uint32_t n = f->ntok, count = 0, sp = 0, *stk;
-    pp::Skeleton *fi =
-        static_cast<pp::Skeleton *>(pp::shared_allocate(sizeof(*fi)));
+    auto *fi =
+        static_cast<pp::Skeleton *>(pp::shared_allocate(sizeof(pp::Skeleton)));
     pp::DirectiveSpan *d;
 
     /* Keep just the directive positions. The second pass only needs
@@ -239,7 +239,7 @@ VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
     if (fi != nullptr) [[likely]]
         return static_cast<const pp::Skeleton *>(fi);
     fi = pp::skeleton_build(f);
-    if (!__atomic_compare_exchange_n(&w->pp, &z, fi, 0, __ATOMIC_ACQ_REL,
+    if (!__atomic_compare_exchange_n(&w->pp, &z, fi, false, __ATOMIC_ACQ_REL,
                                      __ATOMIC_ACQUIRE))
         return static_cast<const pp::Skeleton *>(
             z); /* lost the race; ours is wasted */
@@ -274,7 +274,7 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
             l[c++] = static_cast<uint32_t>(p - f->src);
         __atomic_store_n(&fi->line_count, c,
                          __ATOMIC_RELAXED); /* a loser writes it too */
-        if (!__atomic_compare_exchange_n(&fi->line_offsets, &z, l, 0,
+        if (!__atomic_compare_exchange_n(&fi->line_offsets, &z, l, false,
                                          __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             l = z;
     }

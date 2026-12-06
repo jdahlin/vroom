@@ -41,7 +41,7 @@ VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n)
 
     common::buffer_string_append(b, "\"");
     for (size_t i = 0; i < n; i++) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
+        auto c = static_cast<unsigned char>(s[i]);
 
         if (c == '"' || c == '\\') {
             char e[2] = {'\\', static_cast<char>(c)};
@@ -93,8 +93,8 @@ static void diag_json_location_append(pp::Context *p, common::Buffer *b,
     }
     common::buffer_string_append(b, "{\"file\":");
     pp::diag_json_string_append(b, name, nl);
-    common::buffer_format_append(
-        b, ",\"line\":%u,\"column\":%u,\"path\":", line, col);
+    common::buffer_format_append(b, R"(,"line":%u,"column":%u,"path":)", line,
+                                 col);
     pp::diag_json_cstring_append(b, e->lex_file->path);
     common::buffer_format_append(b, ",\"offset\":%u}", loc - e->location_base);
 }
@@ -138,8 +138,8 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
 {
     common::buffer_string_append(b, "{\"id\":");
     pp::diag_json_cstring_append(b, d->id);
-    common::buffer_format_append(
-        b, ",\"level\":\"%s\",\"flag\":", diag_json_level_names[d->level]);
+    common::buffer_format_append(b, R"(,"level":"%s","flag":)",
+                                 diag_json_level_names[d->level]);
     pp::diag_json_cstring_append(b, d->flag);
     const char *selected;
     if (d->werror) {
@@ -147,7 +147,7 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
     } else {
         selected = "false";
     }
-    common::buffer_format_append(b, ",\"werror\":%s,\"message\":", selected);
+    common::buffer_format_append(b, R"(,"werror":%s,"message":)", selected);
     pp::diag_json_cstring_append(b, d->msg);
     common::buffer_string_append(b, ",\"location\":");
     diag_json_location_append(p, b, d->loc);
@@ -190,13 +190,13 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         common::buffer_string_append(b, ",\"text\":");
         pp::diag_json_cstring_append(b, d->fix[i].s);
         common::buffer_format_append(
-            b, ",\"applicability\":\"%s\"}",
+            b, R"(,"applicability":"%s"})",
             diag_json_applicability_names[d->fix[i].app & 3]);
     }
     common::buffer_string_append(b, "],\"include_stack\":");
     diag_json_include_stack_append(p, b, d->loc);
     if (top) {
-        common::Buffer r = {nullptr};
+        common::Buffer r = {.p = nullptr};
         uint32_t fe = p->diagnostic_last_file;
 
         common::buffer_string_append(b, ",\"children\":[");
@@ -238,7 +238,7 @@ VPRIV void diag_json_record_flush(pp::Context *p)
     } else {
         fd = 2;
     }
-    common::Buffer b = {nullptr};
+    common::Buffer b = {.p = nullptr};
 
     if (!p->diagnostic_pending_structured)
         return;
@@ -259,7 +259,7 @@ diag_sink_records_send(pp::Context *p)
         const pp::FileEntry *e;
         const char *name;
         uint32_t nl;
-        common::Buffer b = {nullptr};
+        common::Buffer b = {.p = nullptr};
 
         if (d->loc != UINT32_MAX && pp::location_is_valid(p, d->loc, &e) &&
             pp::diag_location_presumed(p, d->loc, &name, &nl, &r.line, &r.col))

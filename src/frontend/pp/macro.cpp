@@ -20,7 +20,7 @@ static uint32_t macro_hash(const pp::Macro *m)
 
     for (uint32_t j = 0; j < m->body_count; j++) {
         const lex::Token *v = &m->body[j];
-        uint32_t x = static_cast<uint32_t>(
+        auto x = static_cast<uint32_t>(
             v->kind |
             (v->flags &
              (lex::LEX_TOKEN_FLAG_SPACE_BEFORE | lex::LEX_TOKEN_FLAG_SPLICED))
@@ -84,7 +84,7 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
                 }
                 char *t =
                     static_cast<char *>(pp::shared_allocate(hi - lo + 64));
-                lex::Token *v = static_cast<lex::Token *>(
+                auto *v = static_cast<lex::Token *>(
                     m->body_count
                         ? pp::shared_allocate(m->body_count *
                                               sizeof(lex::Token))
@@ -102,7 +102,7 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
                 c->source = t;
                 c->hash = h;
                 if (m->parameter_indices) {
-                    uint8_t *x = static_cast<uint8_t *>(
+                    auto *x = static_cast<uint8_t *>(
                         pp::shared_allocate(m->body_count + 1));
 
                     memcpy(x, m->parameter_indices, m->body_count);
@@ -130,10 +130,14 @@ macro_named_variadic_warn(pp::Context *p, pp::pp_context *c,
         if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
             vt[i + 1].kind == lex::LEX_TOKEN_ELLIPSIS) {
             static const char *const g[] = {"pedantic", nullptr};
-            pp::diag_info d = {"warning", c->location + vt[i + 1].off,
-                               nullptr,   0,
-                               nullptr,   0,
-                               nullptr,   0};
+            pp::diag_info d = {.what = "warning",
+                               .loc = c->location + vt[i + 1].off,
+                               .r = nullptr,
+                               .nr = 0,
+                               .fx = nullptr,
+                               .nfx = 0,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             if (pp::diag_warning_report(
                     p, "variadic-macros", false, g, &d,
@@ -183,9 +187,10 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                 pp::token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                          c->location + vt[i].off);
     if (!m) {
-        pp::Macro *n = static_cast<pp::Macro *>(
-            site ? pp::shared_allocate(sizeof(*n))
-                 : common::arena_alloc(&p->permanent_region, sizeof(*n)));
+        auto *n = static_cast<pp::Macro *>(
+            site
+                ? pp::shared_allocate(sizeof(pp::Macro))
+                : common::arena_alloc(&p->permanent_region, sizeof(pp::Macro)));
 
         void *(*selected)(void *, size_t);
         if (site) {
@@ -253,14 +258,21 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
         uintptr_t o = pp::macro_table_get(p, m->name);
-        const pp::Macro *om =
+        const auto *om =
             reinterpret_cast<const pp::Macro *>(o & ~static_cast<uintptr_t>(1));
 
         if (o && !(o & 1) && om != m && !om->builtin &&
             !pp::macro_is_same(om, m)) [[unlikely]] {
             uint32_t nloc = c->location + vt[b].off;
-            pp::diag_span r = {nloc, nloc + vt[b].len};
-            pp::diag_info d = {"warning", nloc, &r, 0, nullptr, 0, nullptr, 0};
+            pp::diag_span r = {.b = nloc, .e = nloc + vt[b].len};
+            pp::diag_info d = {.what = "warning",
+                               .loc = nloc,
+                               .r = &r,
+                               .nr = 0,
+                               .fx = nullptr,
+                               .nfx = 0,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
             if ((c->lex_file != &p->builtin_file ||

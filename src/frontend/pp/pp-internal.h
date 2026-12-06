@@ -509,7 +509,7 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;
 VPRIV void *shared_allocate(size_t n);
-VPRIV const char *shared_base(void);
+VPRIV const char *shared_base();
 VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh);
 VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
                                    uint32_t off);

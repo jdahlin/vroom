@@ -145,7 +145,14 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
     }
     if (cnt > 1 && t->kind == lex::LEX_TOKEN_CHARACTER) {
         pp::diag_span sp;
-        pp::diag_info d = {"warning", t->loc, &sp, 0, nullptr, 0, nullptr, 0};
+        pp::diag_info d = {.what = "warning",
+                           .loc = t->loc,
+                           .r = &sp,
+                           .nr = 0,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = nullptr,
+                           .mlen = 0};
 
         if (cnt != 4) /* (4: -Wfour-char-constants, off) */
             pp::diag_warning_report(p, "multichar", true, nullptr, &d,
@@ -195,7 +202,7 @@ static pp::IfValue if_primary_parse(pp::IfEvaluation *e, bool live)
 
 static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
 {
-    pp::IfValue r = {0, false};
+    pp::IfValue r = {.v = 0, .u = false};
     pp::Context *p = e->p;
 
     if (port::stack_guard_low())
@@ -250,9 +257,14 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
 
             if (pp::location_is_object_macro(p, e->lookahead.loc))
                 [[unlikely]] {
-                pp::diag_info d = {
-                    "warning", e->lookahead.loc, nullptr, 0, nullptr,
-                    0,         "defined",        7};
+                pp::diag_info d = {.what = "warning",
+                                   .loc = e->lookahead.loc,
+                                   .r = nullptr,
+                                   .nr = 0,
+                                   .fx = nullptr,
+                                   .nfx = 0,
+                                   .ms = "defined",
+                                   .mlen = 7};
 
                 pp::diag_warning_report(
                     p, "expansion-to-defined", true, nullptr, &d,
@@ -561,13 +573,17 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
     p->in_directive--;
     if (!E.failed && E.lookahead.kind != lex::LEX_TOKEN_EOF) {
         /* clang: at the token, the operand before it underlined */
-        pp::diag_span sp = {E.primary_first,
-                            pp::token_end_find(p, E.primary_last)};
-        pp::diag_info d2 = {
-            "error", E.lookahead.loc,
-            &sp,     E.primary_first && E.primary_last >= E.primary_first,
-            nullptr, 0,
-            nullptr, 0};
+        pp::diag_span sp = {.b = E.primary_first,
+                            .e = pp::token_end_find(p, E.primary_last)};
+        pp::diag_info d2 = {.what = "error",
+                            .loc = E.lookahead.loc,
+                            .r = &sp,
+                            .nr = E.primary_first &&
+                                  E.primary_last >= E.primary_first,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
         char tmp[E.lookahead.len + 1];
         size_t ml;
 

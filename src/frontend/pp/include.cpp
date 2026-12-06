@@ -226,11 +226,10 @@ static std::atomic<pp::IncludeAnswer *>
 static std::atomic<uint32_t> include_answer_count;
 
 /* a new build: forget every include answer (pp.h) */
-void include_cache_flush(void)
+void include_cache_flush()
 {
-    for (size_t i = 0; i < (1u << PP_INCLUDE_ANSWER_TABLE_BITS); i++)
-        std::atomic_store_explicit(&pp::include_answer_table[i], nullptr,
-                                   std::memory_order_release);
+    for (auto &i : pp::include_answer_table)
+        std::atomic_store_explicit(&i, nullptr, std::memory_order_release);
     std::atomic_store(&pp::include_answer_count, 0);
 }
 
@@ -453,8 +452,8 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
         } else {
             pl = 0;
         }
-        pp::IncludeAnswer *m = static_cast<pp::IncludeAnswer *>(
-            pp::shared_allocate(sizeof(*m) + kp + pl + 1));
+        auto *m = static_cast<pp::IncludeAnswer *>(
+            pp::shared_allocate(sizeof(pp::IncludeAnswer) + kp + pl + 1));
 
         m->hash = h, m->signature = sig, m->search_path_signature = fsig,
         m->key_length = static_cast<uint32_t>(kl), m->mode = mode;
@@ -960,8 +959,15 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
                          kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, &sd, &path,
                          &ie);
     if (!f) {
-        pp::diag_span r = {floc, floc + static_cast<uint32_t>(n) + 2};
-        pp::diag_info di = {"fatal error", floc, &r, 1, nullptr, 0, nullptr, 0};
+        pp::diag_span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
+        pp::diag_info di = {.what = "fatal error",
+                            .loc = floc,
+                            .r = &r,
+                            .nr = 1,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
         pp::diag_report_extended(p, &di, "'%.*s' file not found",
                                  static_cast<int>(n), buf);

@@ -33,7 +33,7 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                                   uint32_t col)
 {
     for (uint32_t i = b; i < e; i++) {
-        unsigned char ch = static_cast<unsigned char>(s[i]);
+        auto ch = static_cast<unsigned char>(s[i]);
 
         if (ch == '\t') {
             col = (col / 8 + 1) * 8;

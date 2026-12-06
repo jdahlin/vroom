@@ -20,7 +20,7 @@ struct EmbedParameters {
 static char embed_digit_spellings[256 * 4 + 16];
 static pthread_once_t embed_digits_once = PTHREAD_ONCE_INIT;
 
-static void embed_digits_init(void)
+static void embed_digits_init()
 {
     for (int i = 0; i < 256; i++)
         snprintf(pp::embed_digit_spellings + 4 * i, 4, "%d", i);
@@ -49,7 +49,7 @@ static bool embed_tokens_read(pp::Context *p, const pp::ptok **out, uint32_t *n,
             buf[k++] = t;
     }
     {
-        pp::ptok *c = static_cast<pp::ptok *>(common::arena_alloc(
+        auto *c = static_cast<pp::ptok *>(common::arena_alloc(
             &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
 
         memcpy(c, buf, k * sizeof(pp::ptok));
@@ -289,14 +289,20 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
     int d = p->context_depth;
     pp::ptok t;
     uint32_t floc;
-    pp::EmbedParameters m = {0};
+    pp::EmbedParameters m = {.limit = 0};
     uint64_t ob, on;
     port::FileMapping raw_;
 
     pthread_once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
-        pp::diag_info di = {"warning", nloc, nullptr, 0,
-                            nullptr,   0,    nullptr, 0};
+        pp::diag_info di = {.what = "warning",
+                            .loc = nloc,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
         pp::diag_warning_report(p, "c23-extensions", true, nullptr, &di,
                                 "#embed is a C23 extension");
@@ -320,9 +326,14 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
         return;
     f = pp::embed_file_find(p, c, buf, n, angled, &path);
     if (!f) {
-        pp::diag_info di = {
-            "fatal error", floc, nullptr, 0,
-            nullptr,       0,    nullptr, 0}; /* (clang: no range for #embed) */
+        pp::diag_info di = {.what = "fatal error",
+                            .loc = floc,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0}; /* (clang: no range for #embed) */
 
         pp::diag_report_extended(p, &di, "'%.*s' file not found",
                                  static_cast<int>(n), buf);
@@ -333,8 +344,14 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
     if (!pp::embed_file_map(p, path, &raw_)) {
-        pp::diag_info di = {"fatal error", floc, nullptr, 0,
-                            nullptr,       0,    nullptr, 0};
+        pp::diag_info di = {.what = "fatal error",
+                            .loc = floc,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
         pp::diag_report_extended(p, &di, "cannot open file '%s': %s", path,
                                  strerror(errno));
@@ -409,7 +426,7 @@ VPRIV int embed_has_query(pp::Context *p, const pp::pp_context *fc,
     const char *path;
     const lex::File *f;
     pp::ptok r;
-    pp::EmbedParameters m = {0};
+    pp::EmbedParameters m = {.limit = 0};
     uint64_t ob, on;
 
     pp::token_raw_next(p, &r);

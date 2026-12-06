@@ -15,8 +15,7 @@ namespace pp
  * decide.  Shared by all threads.
  */
 int directory_exists(const char *path, size_t len);
-void directory_cache_flush(
-    void); /* forget every directory (a new build); none in flight */
+void directory_cache_flush(); /* forget every directory (a new build); none in flight */
 extern std::atomic<unsigned long> directory_probe_count; /* VPP_TIME */
 
 } // namespace pp

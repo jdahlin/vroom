@@ -151,7 +151,7 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
         selected, nw, selected_2);
     for (pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
-        common::Buffer r = {nullptr};
+        common::Buffer r = {.p = nullptr};
 
         if (d->dup)
             continue;
