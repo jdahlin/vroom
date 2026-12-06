@@ -210,7 +210,8 @@ generic)
 	step vperf-lifecycle python3 bench/vperf-test.py
 	step vir-tests python3 bench/vir-test.py -j "$J" --bin-dir "$BUILD"
 	step vir-exposure python3 bench/vir-exposure.py --bin-dir "$BUILD"
-	step c2y-cache    python3 bench/vcc-c2y-cache.py
+	step vir-vectorize python3 bench/vir-vectorize.py --bin-dir "$BUILD"
+	step c2y-cache   python3 bench/vcc-c2y-cache.py
 	step embed-search python3 bench/vcc-embed-search.py
 	step diag         python3 bench/vcc-diag.py -j "$J"
 	step field-uses   python3 bench/vcc-field-uses.py -j "$J"
