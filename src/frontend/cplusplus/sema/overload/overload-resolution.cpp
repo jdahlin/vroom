@@ -25,6 +25,7 @@
  * is taken at its best, an Exact Match: when the best viable function of the
  * others is not better than that, what is chosen is not known.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -1136,7 +1137,8 @@ analysis_result semantic_analysis::best_viable_function(
             entity_table[x.function].enclosing !=
                 entity_table[y.function].enclosing)
             return false;
-        const template_ref both[2] = {x.template_index, y.template_index};
+        std::array<const template_ref, 2> both = {x.template_index,
+                                                  y.template_index};
         for (template_ref t : both) {
             SyntaxRef d = function_templates[t].declaration;
             if (template_head_constrained(d) || trailing_constraint(d) ||

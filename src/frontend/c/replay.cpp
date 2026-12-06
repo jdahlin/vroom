@@ -29,6 +29,7 @@
  * with what the replay would have written (stderr: "drcheck:").
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
+#include <array>
 #include "common/literal.h"
 #include <pthread.h>
 #include <atomic>
@@ -600,7 +601,7 @@ struct drent {
 
 constexpr auto DR_NB = 65536;
 constexpr auto DR_VARIANTS = 8;
-static std::atomic<drent *> dr_tab[DR_NB];
+static std::array<std::atomic<drent *>, DR_NB> dr_tab;
 static std::atomic<uint64_t> dr_mem, dr_max;
 static int dr_mode =
     -1; /* 0 off, 1 record + replay (VCC_DR), 2 record only (VCC_DRREC) */
@@ -875,7 +876,7 @@ static inline char *replay_content_bytes(tcont *p)
 }
 
 constexpr auto TC_NB = 65536;
-static std::atomic<tcont *> tc_tab[TC_NB];
+static std::array<std::atomic<tcont *>, TC_NB> tc_tab;
 static pthread_mutex_t tc_mu = PTHREAD_MUTEX_INITIALIZER;
 static std::atomic<uint64_t> tc_bytes, tc_n;
 
@@ -1834,9 +1835,9 @@ static uint64_t opt_sig(const cc::Options *o)
     for (auto disabled_builtin : o->disabled_builtins)
         sig = (sig ^ disabled_builtin) * UINT64_C(1099511628211);
     if (PP_IS_X86_64(o->target)) {
-        const x86_features *sets[] = {&o->x86_features, &o->x86_disabled,
-                                      &o->x86_raw, &o->x86_override_on,
-                                      &o->x86_override_off};
+        auto sets = std::to_array<const x86_features *>(
+            {&o->x86_features, &o->x86_disabled, &o->x86_raw,
+             &o->x86_override_on, &o->x86_override_off});
         sig = (sig ^ static_cast<uint64_t>(o->x86_features_set)) *
               UINT64_C(1099511628211);
         for (auto &set : sets)

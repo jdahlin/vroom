@@ -1,4 +1,5 @@
 /* JSON lines, and the record sink vccd reads. */
+#include <array>
 #include "common/attributes.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -69,10 +70,11 @@ VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s)
         common::buffer_string_append(b, "null");
 }
 
-static const char *const diag_json_level_names[] = {"note", "remark", "warning",
-                                                    "error", "fatal error"};
-static const char *const diag_json_applicability_names[] = {
-    "unspecified", "machine", "maybe", "placeholder"};
+static const auto diag_json_level_names = std::to_array<const char *const>(
+    {"note", "remark", "warning", "error", "fatal error"});
+static const auto diag_json_applicability_names =
+    std::to_array<const char *const>(
+        {"unspecified", "machine", "maybe", "placeholder"});
 
 /* {"file", "line", "column", "path", "offset"}, {"file": null} outside any file, null for none */
 static void diag_json_location_append(pp::Context *p, common::Buffer *b,

@@ -1,5 +1,6 @@
 /* Pack the complete 16-byte chunks of a short, fixed-trip unsigned byte OR.
  * The scalar loop handles the remaining bytes and carries the original seed. */
+#include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "vectorize.h"
@@ -29,7 +30,8 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
     /* Normalize the common i < count and i <= last forms. */
     unsigned cc = cmp.flags & 15;
     if (branch.b == S->exit) {
-        static const unsigned inverse[] = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+        static const auto inverse =
+            std::to_array<const unsigned>({1, 0, 5, 4, 3, 2, 9, 8, 7, 6});
         cc = inverse[cc];
     }
     if ((cc != 2 && cc != 3 && cc != 6 && cc != 7) || limit < 0 || limit > 256)

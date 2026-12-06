@@ -22,6 +22,7 @@
  * first), registers are allocatable, and every callee-saved register written
  * is in the output's set.  Not a fast path: it allocates with calloc.
  */
+#include <array>
 #include <bit>
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
@@ -197,7 +198,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
     uint32_t pos = o->block_offsets[b],
              e = o->block_offsets[f->block_count + 1 + b],
              eend = o->block_offsets[f->block_count + 2 + b];
-    uint32_t ops[512];
+    std::array<uint32_t, 512> ops;
     char t1[40], t2[40], t3[16];
 
     for (uint32_t j = 0; j < k->parameter_count; j++) {
@@ -221,7 +222,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         vir::OperandIterator it;
         uint32_t *p, n = 0;
         bool swapped = false;
-        uint8_t rr[512];
+        std::array<uint8_t, 512> rr;
 
         for (; e < eend && o->edit[e].pos == i; e++) {
             const vir::Edit *d = &o->edit[e];

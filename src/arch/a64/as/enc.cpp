@@ -7,6 +7,7 @@
  * instruction the way LLVM's AArch64AsmParser chooses them, so the
  * encodings are the ones clang produces.
  */
+#include <array>
 #include <bit>
 #include "arch/a64/a64.h"
 #include <string.h>
@@ -19,9 +20,9 @@ struct SysReg {
     uint16_t enc;
     uint8_t rw;
 };
-static const SysReg sysregs[] = {
+static const auto sysregs = std::to_array<const SysReg>({
 #include "../a64sysreg.inc"
-};
+});
 
 static int lc_cmp(const char *a, size_t n, const char *b)
 {
@@ -72,7 +73,7 @@ static uint32_t lc_hash(const char *s, size_t n)
 }
 
 constexpr auto SRH = 4096;
-static uint16_t srh[SRH]; /* sysregs index + 1, 0 = empty */
+static std::array<uint16_t, SRH> srh; /* sysregs index + 1, 0 = empty */
 static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
 
 static void srh_build()
@@ -386,7 +387,7 @@ struct Mn {
 };
 
 /* sorted by name */
-static const Mn mns[] = {
+static const auto mns = std::to_array<const Mn>({
     {.name = "abs", .k = K_IALIAS, .base = 0x5ac02000, .x = 3},
     {.name = "adc", .k = K_DP2, .base = 0x1a000000, .x = 0},
     {.name = "adcs", .k = K_DP2, .base = 0x3a000000, .x = 0},
@@ -818,11 +819,11 @@ static const Mn mns[] = {
     {.name = "yield", .k = K_FIXED, .base = 0xd503203f, .x = 0},
     {.name = "zip1", .k = K_VPERM, .base = 0x0e003800, .x = 0},
     {.name = "zip2", .k = K_VPERM, .base = 0x0e007800, .x = 0},
-};
+});
 
 /* case-insensitive hash table over mns (built once) */
 constexpr auto MNH = 1024;
-static uint16_t mnh[MNH]; /* index + 1, 0 = empty */
+static std::array<uint16_t, MNH> mnh; /* index + 1, 0 = empty */
 static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
 
 #define mn_hash lc_hash
@@ -2393,7 +2394,8 @@ static int k_vld1(Ctx *c, const Mn *m)
     if (c->n < 2 || c->n > 3 || o[0].kind != A64O_LIST ||
         o[1].kind != A64O_MEM || o[1].mode != A64M_OFF || o[1].hasamt)
         BADOPS;
-    static const uint32_t opcode[5] = {0, 0x7000, 0xa000, 0x6000, 0x2000};
+    static std::array<const uint32_t, 5> opcode = {0, 0x7000, 0xa000, 0x6000,
+                                                   0x2000};
     unsigned nr = o[0].nregs,
              ns = m->x ? m->x : 1; /* ld1: 1-4 registers; ldN: N */
     if (nr < 1 || nr > 4 || (m->x && nr != m->x))
@@ -2456,7 +2458,7 @@ static int k_vld1(Ctx *c, const Mn *m)
     }
     if (sz < 0 || sz > 3 || (m->x && sz == 3 && !arr_q(o[0].arr)))
         BADOPS;
-    static const uint32_t sop[5] = {0, 0, 0x8000, 0x4000, 0x0000};
+    static std::array<const uint32_t, 5> sop = {0, 0, 0x8000, 0x4000, 0x0000};
     w = m->base | arr_q(o[0].arr) << 30 | (m->x ? sop[nr] : opcode[nr]) |
         static_cast<unsigned>(sz) << 10 | static_cast<unsigned>(o[1].reg) << 5 |
         R(&o[0]);
@@ -2622,7 +2624,7 @@ struct SysOp {
     uint8_t op1, crn, crm, op2, needreg;
 };
 
-static const SysOp dcops[] = {
+static const auto dcops = std::to_array<const SysOp>({
     {.n = "zva", .op1 = 3, .crn = 7, .crm = 4, .op2 = 1, .needreg = 1},
     {.n = "ivac", .op1 = 0, .crn = 7, .crm = 6, .op2 = 1, .needreg = 1},
     {.n = "isw", .op1 = 0, .crn = 7, .crm = 6, .op2 = 2, .needreg = 1},
@@ -2635,13 +2637,13 @@ static const SysOp dcops[] = {
     {.n = "cvadp", .op1 = 3, .crn = 7, .crm = 13, .op2 = 1, .needreg = 1},
     {.n = "gva", .op1 = 3, .crn = 7, .crm = 4, .op2 = 3, .needreg = 1},
     {.n = "gzva", .op1 = 3, .crn = 7, .crm = 4, .op2 = 4, .needreg = 1},
-};
-static const SysOp icops[] = {
+});
+static const auto icops = std::to_array<const SysOp>({
     {.n = "ialluis", .op1 = 0, .crn = 7, .crm = 1, .op2 = 0, .needreg = 0},
     {.n = "iallu", .op1 = 0, .crn = 7, .crm = 5, .op2 = 0, .needreg = 0},
     {.n = "ivau", .op1 = 3, .crn = 7, .crm = 5, .op2 = 1, .needreg = 1},
-};
-static const SysOp tlbiops[] = {
+});
+static const auto tlbiops = std::to_array<const SysOp>({
     {.n = "vmalle1is", .op1 = 0, .crn = 8, .crm = 3, .op2 = 0, .needreg = 0},
     {.n = "vmalle1", .op1 = 0, .crn = 8, .crm = 7, .op2 = 0, .needreg = 0},
     {.n = "vmalle1os", .op1 = 0, .crn = 8, .crm = 1, .op2 = 0, .needreg = 0},
@@ -2699,7 +2701,7 @@ static const SysOp tlbiops[] = {
     {.n = "vale2os", .op1 = 4, .crn = 8, .crm = 1, .op2 = 5, .needreg = 1},
     {.n = "rvaae1os", .op1 = 0, .crn = 8, .crm = 5, .op2 = 3, .needreg = 1},
     {.n = "rvaale1os", .op1 = 0, .crn = 8, .crm = 5, .op2 = 7, .needreg = 1},
-};
+});
 
 static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
 {
@@ -2726,7 +2728,7 @@ static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
     FAIL("invalid operand for system instruction");
 }
 
-static const SysOp atops[] = {
+static const auto atops = std::to_array<const SysOp>({
     {.n = "s1e1r", .op1 = 0, .crn = 7, .crm = 8, .op2 = 0, .needreg = 1},
     {.n = "s1e1w", .op1 = 0, .crn = 7, .crm = 8, .op2 = 1, .needreg = 1},
     {.n = "s1e0r", .op1 = 0, .crn = 7, .crm = 8, .op2 = 2, .needreg = 1},
@@ -2739,7 +2741,7 @@ static const SysOp atops[] = {
     {.n = "s12e1w", .op1 = 4, .crn = 7, .crm = 8, .op2 = 5, .needreg = 1},
     {.n = "s12e0r", .op1 = 4, .crn = 7, .crm = 8, .op2 = 6, .needreg = 1},
     {.n = "s12e0w", .op1 = 4, .crn = 7, .crm = 8, .op2 = 7, .needreg = 1},
-};
+});
 static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
@@ -3336,8 +3338,8 @@ static int pre(const char *s, size_t n, size_t *k, const char *p)
  * Returns 1 if mn is one of them (result in *r), 0 otherwise. */
 static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
 {
-    static const char *const ops[] = {"add",  "clr",  "eor",  "set",
-                                      "smax", "smin", "umax", "umin"};
+    static const auto ops = std::to_array<const char *const>(
+        {"add", "clr", "eor", "set", "smax", "smin", "umax", "umin"});
     const A64Op *o = c->op;
     size_t k = 0;
     int a = 0, l = 0, sz,
@@ -4019,7 +4021,8 @@ static int k_mtem(Ctx *c, const Mn *m)
 /* FEAT_LSUI: cas{a}{l}t, swp{a}{l}t, ldt<add|clr|set>{a}{l}, stt<add|clr|set>{l} */
 static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
 {
-    static const char *const ops[] = {"add", "clr", nullptr, "set"};
+    static const auto ops =
+        std::to_array<const char *const>({"add", "clr", nullptr, "set"});
     const A64Op *o = c->op;
     size_t k = 0;
     int cls = -1, a = 0, l = 0;
@@ -4110,7 +4113,7 @@ struct Vf {
     uint32_t base, b2, b3;
 };
 enum { VF_NO2D = 1, VF_NOB = 2, VF_WIDE = 4, VF_BHS = 8 };
-static const Vf vtab[] = {
+static const auto vtab = std::to_array<const Vf>({
     /* sorted by name */
     {.name = "abs",
      .sub = VS_MISC,
@@ -4796,7 +4799,7 @@ static const Vf vtab[] = {
      .base = 0x4e212800,
      .b2 = 0,
      .b3 = 0},
-};
+});
 
 static const Vf *vlookup(const char *mn, size_t n)
 {

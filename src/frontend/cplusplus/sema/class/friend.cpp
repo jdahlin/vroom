@@ -39,6 +39,7 @@
  * per specialization (instantiate_class), each granting only that
  * specialization ([temp.friend]/1).
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -130,7 +131,7 @@ bool semantic_analysis::grants(entity_index k, entity_index e) const
    [class.local]/1 gives a local class its function's access. */
 bool semantic_analysis::in_friend_of(entity_index k) const
 {
-    entity_index starts[4] = {0, defining_class, 0, access_class};
+    std::array<entity_index, 4> starts = {0, defining_class, 0, access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))

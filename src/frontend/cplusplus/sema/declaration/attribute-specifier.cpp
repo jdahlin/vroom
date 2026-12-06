@@ -10,6 +10,7 @@
  * syntactic context says; whether an attribute may apply to that is a
  * semantic rule, not checked here.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "../../parser/declaration/attribute-names.h"
@@ -22,10 +23,9 @@ namespace
 /* returns_nonnull, alloc_size, alloc_align, nonnull: promises about a
    function's parameters and result that vcc does not use; pure, const:
    that a call has no side effects, which vcc does not use */
-constexpr const char *gnu_without_effect[] = {
-    "nodebug",         "unused",     "deprecated",
-    "returns_nonnull", "alloc_size", "alloc_align",
-    "nonnull",         "pure",       "const"};
+constexpr auto gnu_without_effect = std::to_array<const char *>(
+    {"nodebug", "unused", "deprecated", "returns_nonnull", "alloc_size",
+     "alloc_align", "nonnull", "pure", "const"});
 
 /*
  * The attributes that change nothing vcc generates or lays out: they ask
@@ -44,19 +44,19 @@ constexpr const char *gnu_without_effect[] = {
 bool attribute_without_effect(const char *ns, size_t ns_length,
                               const char *name, size_t length)
 {
-    static const char *const standard[] = {"maybe_unused", "nodiscard",
-                                           "deprecated", "likely", "unlikely"};
+    static const auto standard = std::to_array<const char *const>(
+        {"maybe_unused", "nodiscard", "deprecated", "likely", "unlikely"});
     /* availability: platform versions, for diagnostics only;
        trivial_abi: a class-head's is the class's
        (class_head_has_trivial_abi), elsewhere clang ignores it */
     /* [impl.clang] nomerge: "calls ... are never merged", so that each
        keeps its own source location; what the program does is the same,
        and vcc has no way to ask code generation for it */
-    static const char *const clang[] = {
-        "preferred_name", "no_specializations", "lifetimebound", "availability",
-        "trivial_abi", "nomerge", "not_tail_called",
-        /* -Wunsafe-buffer-usage */
-        "unsafe_buffer_usage"};
+    static const auto clang = std::to_array<const char *const>(
+        {"preferred_name", "no_specializations", "lifetimebound",
+         "availability", "trivial_abi", "nomerge", "not_tail_called",
+         /* -Wunsafe-buffer-usage */
+         "unsafe_buffer_usage"});
     if (!ns) {
         for (const char *s : standard)
             if (name_is(name, length, s))
@@ -99,7 +99,7 @@ semantic_analysis::statement_attribute_at(token_index t) const
         const char *name;
         StatementAttribute attribute;
     };
-    static constexpr row rows[] = {
+    static constexpr auto rows = std::to_array<row>({
         {.name = "likely", .attribute = StatementAttribute::likely},
         {.name = "unlikely", .attribute = StatementAttribute::unlikely},
         {.name = "fallthrough", .attribute = StatementAttribute::fallthrough},
@@ -108,7 +108,7 @@ semantic_analysis::statement_attribute_at(token_index t) const
         {.name = "musttail", .attribute = StatementAttribute::musttail},
         {.name = "always_inline", .attribute = StatementAttribute::inlining},
         {.name = "noinline", .attribute = StatementAttribute::inlining},
-    };
+    });
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());
     const char *name;

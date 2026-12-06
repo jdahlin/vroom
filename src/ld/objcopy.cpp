@@ -21,6 +21,7 @@
  * (name, size, address); symbols that llvm-nm treats as format specific
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
+#include <array>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "common/literal.h"
@@ -2258,7 +2259,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         uint32_t m = 0;
         /* -D: symbol versions as llvm-nm (name@@VER defined, name@VER hidden or undefined) */
         const uint16_t *versym = nullptr;
-        const char *vname[256] = {nullptr};
+        std::array<const char *, 256> vname = {nullptr};
         char **owned = static_cast<char **>(
             dyn ? objcopy_zeroed_alloc(n, sizeof *owned) : nullptr);
         for (uint32_t k = 0; dyn && k < e.section_header_count; k++) {

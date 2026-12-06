@@ -24,6 +24,7 @@
  * presumed file name without its directory).  As [cpp.cond]/7 says of
  * __has_include, #ifdef sees each as a defined macro.
  */
+#include <array>
 #include <stdio.h>
 
 #include "../../../cplusplus-internal.h"
@@ -154,10 +155,10 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         break;
     case dynamic_macro::has_builtin: {
         /* clang counts its target checks as builtins */
-        static constexpr const char *target_checks[] = {
-            "__is_target_arch",       "__is_target_vendor",
-            "__is_target_os",         "__is_target_environment",
-            "__is_target_variant_os", "__is_target_variant_environment"};
+        static constexpr auto target_checks = std::to_array<const char *>(
+            {"__is_target_arch", "__is_target_vendor", "__is_target_os",
+             "__is_target_environment", "__is_target_variant_os",
+             "__is_target_variant_environment"});
         value = has_builtin(behavior, operand.data(), operand.size());
         for (const char *c : target_checks)
             value |= strlen(c) == operand.size() &&
@@ -234,21 +235,21 @@ struct feature_check {
     uint64_t variants;
 };
 
-constexpr feature_check feature_checks[] = {
+constexpr auto feature_checks = std::to_array<feature_check>({
 #define FEATURE_CHECK(kind, operand, value, variants)                          \
     {check_kind::kind, operand, value, variants},
 #include "../../../parser/ext/clang/feature-checks.inc"
 #undef FEATURE_CHECK
-};
+});
 
 /* the variant bit of predefined-macros.inc's mode */
 uint64_t check_variant(const implementation_defined_behavior &b)
 {
-    static constexpr standard_edition editions[] = {
-        standard_edition::cplusplus_98, standard_edition::cplusplus_11,
-        standard_edition::cplusplus_14, standard_edition::cplusplus_17,
-        standard_edition::cplusplus_20, standard_edition::cplusplus_23,
-        standard_edition::cplusplus_26};
+    static constexpr auto editions = std::to_array<standard_edition>(
+        {standard_edition::cplusplus_98, standard_edition::cplusplus_11,
+         standard_edition::cplusplus_14, standard_edition::cplusplus_17,
+         standard_edition::cplusplus_20, standard_edition::cplusplus_23,
+         standard_edition::cplusplus_26});
     unsigned e = 0;
     for (unsigned i = 0; i < 7; i++)
         if (b.edition == editions[i])
@@ -344,7 +345,7 @@ int64_t has_gnu_attribute(const implementation_defined_behavior &b,
 /* builtins clang has and this front end does not, which libc++ tests
    with __has_builtin and has a fallback for: the answer is 0, so that
    libc++ takes the fallback (bench/cxx-libcxx-builtins.py lists them) */
-static const char *const builtins_not_had[] = {
+static const auto builtins_not_had = std::to_array<const char *const>({
     "__array_extent",
     "__builtin_complex",
     "__builtin_invoke_r",
@@ -357,7 +358,7 @@ static const char *const builtins_not_had[] = {
     "__builtin_operator_new",
     "__is_trivially_equality_comparable",
     "__is_trivially_relocatable",
-};
+});
 
 bool has_builtin(const implementation_defined_behavior &b, const char *name,
                  size_t length)

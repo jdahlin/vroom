@@ -1,4 +1,5 @@
 /* vcc front end: -Warray-bounds and its text art */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -212,7 +213,8 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
                    (addr && i == static_cast<i128>(at->n))))
         return;
     {
-        pp::diag_span r[2] = {cc::node_range(c, a), cc::node_range(c, x->b)};
+        std::array<pp::diag_span, 2> r = {cc::node_range(c, a),
+                                          cc::node_range(c, x->b)};
         pp::diag_record *d;
 
         if (i < 0)

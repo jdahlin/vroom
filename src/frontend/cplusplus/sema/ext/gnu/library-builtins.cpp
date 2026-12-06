@@ -13,6 +13,7 @@
  * is declared in the global namespace with C language linkage ([dcl.link])
  * under the library's name, which is its symbol.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
@@ -511,8 +512,8 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
     }
     GnuFlags flags = GnuFlag::library_function;
     /* (C17 7.22.4.1, 7.22.4.4, 7.22.4.5, 7.22.4.7) */
-    static const char *const noreturn_functions[] = {"abort", "exit", "_Exit",
-                                                     "quick_exit"};
+    static const auto noreturn_functions = std::to_array<const char *const>(
+        {"abort", "exit", "_Exit", "quick_exit"});
     for (const char *f : noreturn_functions)
         if (strlen(f) == length - 10 && !memcmp(f, spelling + 10, length - 10))
             flags |= GnuFlag::noreturn;
@@ -1331,7 +1332,7 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
                                                 constant_value &v)
 {
     checked_span<const uint32_t> items = semantics.items(call.first);
-    constant_value x[2];
+    std::array<constant_value, 2> x;
     for (uint32_t i = 0; i < call.count && i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
@@ -1384,7 +1385,7 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
     fundamental_type f = fundamental_of(semantics[items[0]].type);
     if (f == fundamental_type::none || !fundamental_type_is_integral(f))
         return constness::unknown;
-    constant_value x[2];
+    std::array<constant_value, 2> x;
     for (uint32_t i = 0; i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
@@ -2316,9 +2317,9 @@ bool semantic_analysis::cxx_library_builtin(entity_index f) const
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
                 .kind == type::Kind::rvalue_reference)
         return false;
-    static const char *const names[] = {
-        "move",     "move_if_noexcept", "forward",    "forward_like",
-        "as_const", "addressof",        "__addressof"};
+    static const auto names = std::to_array<const char *const>(
+        {"move", "move_if_noexcept", "forward", "forward_like", "as_const",
+         "addressof", "__addressof"});
     for (const char *name : names)
         if (named(t, name))
             return true;

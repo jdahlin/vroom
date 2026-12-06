@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
+#include <array>
 #include "pp-internal.h"
 
 constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
@@ -20,8 +21,8 @@ size_t header_cache_memory_limit;
  * that does not split the cache.)
  */
 static pthread_mutex_t signature_mutex = PTHREAD_MUTEX_INITIALIZER;
-static char *signature_strings[1 << 16];
-static size_t signature_lengths[1 << 16];
+static std::array<char *, 1 << 16> signature_strings;
+static std::array<size_t, 1 << 16> signature_lengths;
 static uint32_t signature_count;
 
 static uint32_t header_cache_signature_intern(char *b, size_t n)

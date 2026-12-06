@@ -24,6 +24,7 @@
  * so the overlay is all the second pass needs.  Exit status 0 with the patch,
  * 1 with a reason on stderr.
  */
+#include <array>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -249,9 +250,10 @@ array<command> commands_read(const char *path)
 /* the options of a compile command left out of the bindings' run */
 bool dropped(const char *a, bool *with_value)
 {
-    static const char *const valued[] = {"-o", "-MF", "-MT", "-MQ"};
-    static const char *const alone[] = {
-        "-c", "-MMD", "-MD", "-MP", "-M", "-MM", "-Werror", "-fsyntax-only"};
+    static const auto valued =
+        std::to_array<const char *const>({"-o", "-MF", "-MT", "-MQ"});
+    static const auto alone = std::to_array<const char *const>(
+        {"-c", "-MMD", "-MD", "-MP", "-M", "-MM", "-Werror", "-fsyntax-only"});
     *with_value = false;
     for (const char *v : valued)
         if (!strcmp(a, v)) {

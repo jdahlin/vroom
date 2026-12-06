@@ -13,6 +13,7 @@
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
  */
+#include <array>
 #include <stdio.h>
 
 #include "../../cplusplus-internal.h"
@@ -56,11 +57,11 @@ struct diagnostic_group_description {
     const char *subgroups; /* separated by spaces */
 };
 
-constexpr diagnostic_group_description groups[] = {
+constexpr auto groups = std::to_array<diagnostic_group_description>({
 #define DIAGNOSTIC_GROUP(name, subgroups) {name, subgroups},
 #include "../../intro/diagnostic-groups.inc"
 #undef DIAGNOSTIC_GROUP
-};
+});
 
 const diagnostic_group_description *find_group(const char *name, size_t length)
 {

@@ -8,6 +8,7 @@
  * operator new and operator new[] and the global deallocation functions
  * operator delete and operator delete[]."
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -47,14 +48,14 @@ void semantic_analysis::implicit_allocation_functions()
         allocation_function kind;
         bool sized;
     };
-    const form forms[] = {
+    const auto forms = std::to_array<const form>({
         {.kind = allocation_function::new_, .sized = false},
         {.kind = allocation_function::new_array, .sized = false},
         {.kind = allocation_function::delete_, .sized = false},
         {.kind = allocation_function::delete_, .sized = true},
         {.kind = allocation_function::delete_array, .sized = false},
         {.kind = allocation_function::delete_array, .sized = true},
-    };
+    });
     for (const form &f : forms) {
         if (f.sized && !sized)
             continue;

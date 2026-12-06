@@ -6,6 +6,7 @@
  * (debug-rows.cpp).  An entry's attributes are collected, then its abbreviation is found or made
  * from their shape; types are queued where referred to and written once, referred to by label.
  */
+#include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/span.h"
@@ -121,7 +122,7 @@ struct debug_writer {
     cc::Context *c;
     common::tbuf *b;
     const char *word, *quad;
-    debug_die shapes[DEBUG_SHAPES];
+    std::array<debug_die, DEBUG_SHAPES> shapes;
     uint32_t shape_count;
     int version;
     debug_type *types; /* label i + 1's */

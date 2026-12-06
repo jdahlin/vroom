@@ -1,4 +1,5 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
+#include <array>
 #include <bit>
 
 #include "common/literal.h"
@@ -294,13 +295,10 @@ VPRIV const char *start_stop_section_name(const char *n)
 
 VPRIV const char *default_output_section_name(const char *n)
 {
-    static const char *const pfx[] = {
-        ".data.rel.ro", ".data",       ".rodata",
-        ".bss.rel.ro",  ".bss",        ".ldata",
-        ".lrodata",     ".lbss",       ".gcc_except_table",
-        ".init_array",  ".fini_array", ".tbss",
-        ".tdata",       ".ctors",      ".dtors",
-        ".sdata",       ".sbss",       ".text"};
+    static const auto pfx = std::to_array<const char *const>(
+        {".data.rel.ro", ".data", ".rodata", ".bss.rel.ro", ".bss", ".ldata",
+         ".lrodata", ".lbss", ".gcc_except_table", ".init_array", ".fini_array",
+         ".tbss", ".tdata", ".ctors", ".dtors", ".sdata", ".sbss", ".text"});
     for (auto entry : pfx) {
         size_t l = strlen(entry);
         if (!strncmp(n, entry, l) && (n[l] == 0 || n[l] == '.'))

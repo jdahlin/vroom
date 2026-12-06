@@ -12,6 +12,7 @@
  * [-Wvcc-lint-naming] whose text names the expected prefix; no fix-it, since the new name is
  * not unambiguous.
  */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -24,7 +25,7 @@ struct lint_module {
 };
 
 /* longest directory first within one parent (codegen/walk/ before codegen/) */
-static const lint_module lint_modules[] = {
+static const auto lint_modules = std::to_array<const lint_module>({
     {.dir = "common/", .prefix = {"v"}},
     {.dir = "port/", .prefix = {"v"}},
     {.dir = "frontend/lex/", .prefix = {"lex_"}},
@@ -46,7 +47,7 @@ static const lint_module lint_modules[] = {
     {.dir = "arch/x64/", .prefix = {"x64_"}},
     {.dir = "platform/linux/", .prefix = {"elf_"}},
     {.dir = "platform/darwin/", .prefix = {"macho_"}},
-};
+});
 
 /* the module of a path (name, len), NULL for a file the table does not cover */
 static const lint_module *lint_module_of(const char *path, uint32_t len)

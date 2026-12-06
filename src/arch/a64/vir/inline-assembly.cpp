@@ -2,6 +2,7 @@
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
    descriptors in preir.h); the allocator put the values there. */
 
+#include <array>
 #include "lowering-internal.h"
 #include "port/cpu.h"
 
@@ -62,7 +63,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     bool go = in->op == vir::Op::Asmgoto;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
-    char slot_prefixes[VIR_REGISTER_CONSTRAINT_MAX];
+    std::array<char, VIR_REGISTER_CONSTRAINT_MAX> slot_prefixes;
     uint32_t nslot = 0;
     uint32_t sve[VIR_REGISTER_CONSTRAINT_MAX], nsve = 0;
     uint32_t pairs[VIR_REGISTER_CONSTRAINT_MAX], npairs = 0;

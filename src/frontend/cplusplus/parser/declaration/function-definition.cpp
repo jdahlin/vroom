@@ -15,6 +15,7 @@
  * the end of that function declarator"), the ctor-initializer's included
  * ([class.base.init]), and into a function-try-block's handlers.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "common/span.h"
 
@@ -50,14 +51,14 @@ void parser::defaultable_declarator(const declarator_facts &declarator,
     }
     if (keyword_of(tokens[at_id]) != standard_keyword::operator_)
         return; /* ~ class-name: a destructor */
-    static const preprocessing_op_or_punc comparisons[] = {
-        preprocessing_op_or_punc::EQUAL_EQUAL,
-        preprocessing_op_or_punc::EXCLAMATION_EQUAL,
-        preprocessing_op_or_punc::LESS,
-        preprocessing_op_or_punc::GREATER,
-        preprocessing_op_or_punc::LESS_EQUAL,
-        preprocessing_op_or_punc::GREATER_EQUAL,
-        preprocessing_op_or_punc::SPACESHIP};
+    static const auto comparisons =
+        std::to_array<const preprocessing_op_or_punc>(
+            {preprocessing_op_or_punc::EQUAL_EQUAL,
+             preprocessing_op_or_punc::EXCLAMATION_EQUAL,
+             preprocessing_op_or_punc::LESS, preprocessing_op_or_punc::GREATER,
+             preprocessing_op_or_punc::LESS_EQUAL,
+             preprocessing_op_or_punc::GREATER_EQUAL,
+             preprocessing_op_or_punc::SPACESHIP});
     const token &op = tokens[at_id + 1];
     if (is_operator(op, preprocessing_op_or_punc::EQUAL))
         return;

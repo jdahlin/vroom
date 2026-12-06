@@ -1,4 +1,5 @@
 /* vcc front end: -Wuninitialized and -Wsometimes-uninitialized, a dataflow over the statement tree */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -25,8 +26,8 @@ struct UninitializedWalk {
     cc::ReachState
         fl; /* for cc_reach_condition_constant / cc_reach_case_matches */
     uint32_t var[64], nv;
-    uint32_t hs[128]; /* sym + 1 -> index + 1 */
-    uint8_t hi[128];
+    std::array<uint32_t, 128> hs; /* sym + 1 -> index + 1 */
+    std::array<uint8_t, 128> hi;
     cc::UninitializedState *lab;
     uint8_t *seen; /* label reached in this pass: a goto to it is backward */
     uint32_t first, nlab;
@@ -64,7 +65,8 @@ struct UninitializedWalk {
         [64]; /* (7: the ifs breaking out of one do-while(0): dl, dlf, ndl) */
     uint32_t dl[64][8];
     uint8_t dlf[64][8], ndl[64];
-    pp::diag_span skr[64]; /* ... a case: its value / default's range */
+    std::array<pp::diag_span, 64>
+        skr; /* ... a case: its value / default's range */
     /* the switch being walked: the case arm entered from it only, and what it leaves uninitialized */
     cc::UninitializedState *swbrk;
     uint32_t swlab[8], nswlab,

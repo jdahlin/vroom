@@ -1,4 +1,5 @@
 /* vcc front end: diagnostics in clang's format, the report entries and their flags */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 #include "port/cpu.h"
@@ -311,24 +312,16 @@ const char *const warning_group_gnu[] = {"gnu", "pedantic", nullptr};
 const char *const warning_group_pedantic[] = {"pedantic", nullptr};
 
 /* every flag cc_extension_is_enabled is asked about, and every group they are in: whether any can be on */
-static const char *const extension_flags[] = {
-    "c23-extensions",
-    "c2y-extensions",
-    "extra-semi",
-    "gnu-conditional-omitted-operand",
-    "gnu-compound-literal-initializer",
-    "gnu-empty-struct",
-    "gnu-label-as-value",
-    "gnu-pointer-arith",
-    "gnu-statement-expression",
-    "gnu-statement-expression-from-macro-expansion",
-    "language-extension-token",
-    "pedantic",
-    "pointer-arith",
-    "zero-length-array",
-    nullptr};
-static const char *const extension_groups[] = {
-    "pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr};
+static const auto extension_flags = std::to_array<const char *const>(
+    {"c23-extensions", "c2y-extensions", "extra-semi",
+     "gnu-conditional-omitted-operand", "gnu-compound-literal-initializer",
+     "gnu-empty-struct", "gnu-label-as-value", "gnu-pointer-arith",
+     "gnu-statement-expression",
+     "gnu-statement-expression-from-macro-expansion",
+     "language-extension-token", "pedantic", "pointer-arith",
+     "zero-length-array", nullptr});
+static const auto extension_groups = std::to_array<const char *const>(
+    {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr});
 
 CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
                                        const char *const *groups)

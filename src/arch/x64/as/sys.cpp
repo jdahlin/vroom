@@ -7,6 +7,7 @@
  * families is in x64as.h.  Segment registers are carried as their prefix bytes (0x26 ... 0x65), not
  * as architectural indices.  The bytes equal LLVM MC's (bench/vas-enc.py); a bad operand shape
  * fails the assembly through as_error_report. */
+#include <array>
 #include "x64as.h"
 
 namespace as
@@ -14,7 +15,7 @@ namespace as
 
 VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -69,7 +70,7 @@ VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -241,7 +242,7 @@ VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;

@@ -1,4 +1,5 @@
 /* The walker's lowering interface for builtins and control: atomics, varargs, labels, jumps; what the builder does not handle. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -221,12 +222,12 @@ struct AsmBarrierKind {
     const char *text;
     vir::BarrierKind kind;
 };
-constexpr AsmBarrierKind asm_barrier_kinds[] = {
+constexpr auto asm_barrier_kinds = std::to_array<AsmBarrierKind>({
     {.text = "int3", .kind = vir::BarrierKind::Int3},
     {.text = "ud2", .kind = vir::BarrierKind::Ud2},
     {.text = "pause", .kind = vir::BarrierKind::Pause},
     {.text = "nop", .kind = vir::BarrierKind::Nop},
-};
+});
 
 /* t without leading and trailing blanks and one trailing ';' */
 bool asm_template_equals(const char *t, const char *want)

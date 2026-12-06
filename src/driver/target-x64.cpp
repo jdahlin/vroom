@@ -11,6 +11,7 @@
  * clang, except -msse4 and -msse4.2 which clang only calls unused.  Called once per job, after the
  * option loop and before anything reads the feature fields.
  */
+#include <array>
 #include "driver-internal.h"
 #include "port/x86native.h"
 
@@ -61,8 +62,8 @@ static const char *target_features_parse(int argc, char **argv,
             !strcmp(a, "-mindirect-branch-cs-prefix"))
             continue;
         if (!strcmp(a, "-mgeneral-regs-only")) {
-            const unsigned bits[] = {X86_FEATURE_X87, X86_FEATURE_MMX,
-                                     X86_FEATURE_SSE};
+            const auto bits = std::to_array<const unsigned>(
+                {X86_FEATURE_X87, X86_FEATURE_MMX, X86_FEATURE_SSE});
             for (auto bit : bits) {
                 x86_feature_apply(features, bit, false);
                 for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {

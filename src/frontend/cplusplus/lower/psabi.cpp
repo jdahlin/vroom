@@ -1,5 +1,6 @@
 /* psabi.cpp: where -Wpsabi's sites are written, for the code generator's
    check (lower-internal.h; frontend/c/ast-builder.h) */
+#include <array>
 #include "lower-internal.h"
 #include <ctype.h>
 
@@ -10,10 +11,9 @@ namespace cplusplus::lowering
    GNU attribute */
 token_index c_lowering::type_specifier_token(token_index at) const
 {
-    static const char *const specifiers[] = {
-        "inline",   "__inline",  "__inline__",   "static",
-        "extern",   "constexpr", "consteval",    "virtual",
-        "explicit", "friend",    "__extension__"};
+    static const auto specifiers = std::to_array<const char *const>(
+        {"inline", "__inline", "__inline__", "static", "extern", "constexpr",
+         "consteval", "virtual", "explicit", "friend", "__extension__"});
     for (;;) {
         owned_buffer word;
         analysis.token_spelling(at, word.get());

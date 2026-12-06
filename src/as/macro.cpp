@@ -7,6 +7,7 @@
  * the frame's mark.  Nesting is limited by AS_FRAMES_MAX and reported as an error, and so is a
  * missing .endm or .endr.  \@ counts instantiations through a->macro_instance_count; .altmacro changes the argument
  * syntax (a->altmacro_mode). */
+#include <array>
 #include "common/literal.h"
 #include "as-internal.h"
 #include "common/span.h"
@@ -610,7 +611,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
 {
     size_t mark = a->expansion_text.used;
     as::Text args[64];
-    uint8_t set[64] = {0};
+    std::array<uint8_t, 64> set = {0};
     uint32_t np = m->parameter_count, pi = 0;
     p = as::whitespace_skip(p, e);
     int hasvararg = np && m->params[np - 1].is_variadic;

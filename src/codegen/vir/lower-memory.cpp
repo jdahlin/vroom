@@ -1,4 +1,5 @@
 /* The walker's lowering interface for memory: frame slots, loads and stores, locals. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -943,7 +944,7 @@ VPRIV void virbuild_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
         uint32_t fl = virbuild_memory_flags_make(8, 8, false);
 
         /* (every part is read before any is written: the two may overlap) */
-        uint32_t part[8];
+        std::array<uint32_t, 8> part;
         auto count = static_cast<uint32_t>(n / chunk);
 
         for (uint32_t k = 0; k < count; k++) {

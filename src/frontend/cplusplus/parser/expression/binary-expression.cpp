@@ -61,6 +61,7 @@
  *         logical-and-expression
  *         logical-or-expression || logical-and-expression
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 
 #include <math.h>
@@ -78,11 +79,11 @@ namespace
  */
 struct binary_production {
     syntax_kind kind;
-    preprocessing_op_or_punc operators[4];
+    std::array<preprocessing_op_or_punc, 4> operators;
     unsigned operator_count;
 };
 
-constexpr binary_production binary_productions[] = {
+constexpr auto binary_productions = std::to_array<binary_production>({
     {.kind = syntax_kind::logical_or_expression,
      .operators = {preprocessing_op_or_punc::BAR_BAR},
      .operator_count = 1},
@@ -128,7 +129,7 @@ constexpr binary_production binary_productions[] = {
      .operators = {preprocessing_op_or_punc::DOT_STAR,
                    preprocessing_op_or_punc::ARROW_STAR},
      .operator_count = 2},
-};
+});
 constexpr unsigned binary_production_count =
     sizeof binary_productions / sizeof binary_productions[0];
 

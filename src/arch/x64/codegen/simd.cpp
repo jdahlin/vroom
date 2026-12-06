@@ -6,6 +6,7 @@
  * not have) is applied, and the result is stored to its frame object.  What
  * SSE2 cannot express stays lane by lane.
  */
+#include <array>
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
@@ -453,12 +454,12 @@ VPRIV const char *x64_x86_stencil_name(unsigned row)
     return names[row];
 }
 
-static const x64_instruction x64_instructions[] = {
+static const auto x64_instructions = std::to_array<const x64_instruction>({
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
     {name, signature, mnemonic, form, feature},
 #include "frontend/x86-instructions.inc"
 #undef X86_INSTRUCTION
-};
+});
 
 /* ---- builtins that are a stencil of clang's code (tools/gen-x86stencils.py) */
 
@@ -507,47 +508,48 @@ struct x64_stencil_key {
 };
 
 /* (no pointers in these tables but the few feature lists: no relocations) */
-static const char *const x64_stencil_features_names[] = {
+static const auto x64_stencil_features_names =
+    std::to_array<const char *const>({
 #define X86_STENCIL_FEATURES
 #include "x86-stencils.inc"
 #undef X86_STENCIL_FEATURES
-};
+    });
 
-static const x64_stencil x64_stencil_kinds[] = {
+static const auto x64_stencil_kinds = std::to_array<const x64_stencil>({
 #define X86_STENCIL_KINDS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_KINDS
-};
+});
 
-static const uint8_t x64_stencil_rows[] = {
+static const auto x64_stencil_rows = std::to_array<const uint8_t>({
 #define X86_STENCIL_ROWS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_ROWS
-};
+});
 
-static const x64_stencil_shape x64_stencil_shapes[] = {
+static const auto x64_stencil_shapes = std::to_array<const x64_stencil_shape>({
 #define X86_STENCIL_SHAPES
 #include "x86-stencils.inc"
 #undef X86_STENCIL_SHAPES
-};
+});
 
-static const x64_stencil_group x64_stencil_groups[] = {
+static const auto x64_stencil_groups = std::to_array<const x64_stencil_group>({
 #define X86_STENCIL_GROUPS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_GROUPS
-};
+});
 
-static const x64_stencil_key x64_stencil_keys[] = {
+static const auto x64_stencil_keys = std::to_array<const x64_stencil_key>({
 #define X86_STENCIL_KEYS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_KEYS
-};
+});
 
-static const uint32_t x64_stencil_fixups[] = {
+static const auto x64_stencil_fixups = std::to_array<const uint32_t>({
 #define X86_STENCIL_FIXUPS
 #include "x86-stencils.inc"
 #undef X86_STENCIL_FIXUPS
-};
+});
 
 static const uint64_t x64_stencil_words[] = {
 #define X86_STENCIL_WORDS
@@ -754,9 +756,9 @@ static void x64_instruction_append(codegen_context *e, common::tbuf *rb,
                  in->mnemonic);
         common::vtext_string_append(rb, text);
     } else {
-        static const char *const loads[3] = {"\tmovdqu\t16(%rdi), %xmm1\n",
-                                             "\tmovdqu\t32(%rdi), %xmm2\n",
-                                             "\tmovdqu\t48(%rdi), %xmm0\n"};
+        static std::array<const char *const, 3> loads = {
+            "\tmovdqu\t16(%rdi), %xmm1\n", "\tmovdqu\t32(%rdi), %xmm2\n",
+            "\tmovdqu\t48(%rdi), %xmm0\n"};
         for (unsigned k = 0; k < operands && k < 3; k++)
             common::vtext_string_append(rb, loads[k]);
     }
@@ -927,9 +929,9 @@ static const char *const x64_x86_operators[] = {
    compare, through a mask register; no other compare, and no shuffle */
 VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code)
 {
-    static const char *const without[] = {"pcmp", "cmp",    "punpck", "pshuf",
-                                          "shuf", "psrldq", "pslldq", "movmsk",
-                                          "pext", "pdep"};
+    static const auto without = std::to_array<const char *const>(
+        {"pcmp", "cmp", "punpck", "pshuf", "shuf", "psrldq", "pslldq", "movmsk",
+         "pext", "pdep"});
     const char *name = x64_x86_operators[code & 0xfff];
 
     if (code & X64_X86_TABLE)
@@ -992,8 +994,9 @@ VPRIV bool x64_x86_shift_code(codegen_context *e, int op,
 VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out)
 {
-    static const char *const shifts[] = {"psllw", "pslld", "psllq", "psraw",
-                                         "psrad", "psrlw", "psrld", "psrlq"};
+    static const auto shifts =
+        std::to_array<const char *const>({"psllw", "pslld", "psllq", "psraw",
+                                          "psrad", "psrlw", "psrld", "psrlq"});
 
     if (code >= sizeof x64_x86_operators / sizeof *x64_x86_operators)
         return false;

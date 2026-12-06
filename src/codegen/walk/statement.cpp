@@ -11,6 +11,7 @@
  * parameters to the arguments, and its returns go to a label (wkinl); the prepass (prepass.c) says
  * whether a function may be inlined.
  */
+#include <array>
 #include "common/vector.h"
 #include "common/literal.h"
 #include "walk.h"
@@ -2227,8 +2228,8 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     /* the arguments in order, each parked (a constant kept), then bound to the parameters: an
 	   argument that inlines the same function again cannot overwrite them */
     {
-        codegen_value av[64];
-        int64_t as[64];
+        std::array<codegen_value, 64> av;
+        std::array<int64_t, 64> as;
 
         for (uint32_t i = 0; i < body->aux; i++) {
             uint32_t p = c->lists[body->a + i];

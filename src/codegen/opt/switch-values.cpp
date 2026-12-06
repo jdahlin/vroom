@@ -9,6 +9,7 @@
  * discards the queue (em_switch_values_reset) so regeneration does not duplicate tables.  Used through
  * adapters in walk/switch-values.c, arm64 and wasm.
  */
+#include <array>
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
@@ -17,7 +18,7 @@ struct svproof {
     cc::Context *c;
     unsigned budget, n, first;
     em_switch_case cases[64];
-    uint64_t value[64];
+    std::array<uint64_t, 64> value;
     bool pending_default, default_seen, have_default, mode_set, is_return,
         assigned;
     uint64_t fallback, pending_value;
@@ -197,7 +198,7 @@ VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
     if (span >= 256)
         return false;
     unsigned slots = static_cast<unsigned>(span) + 1, covered = 0, distinct = 1;
-    uint64_t seen[65] = {p.fallback};
+    std::array<uint64_t, 65> seen = {p.fallback};
     for (const auto &entry : common::vspan(p.cases, p.n)) {
         covered += static_cast<unsigned>(static_cast<u128>(entry.hi) -
                                          static_cast<u128>(entry.lo)) +

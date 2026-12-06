@@ -14,6 +14,7 @@
  * per-value arrays are written before they are read, except nu/lend/end/hint
  * which sweep 5 clears for the values of the function (22.3).
  */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -229,7 +230,7 @@ struct Allocator {
     uint8_t register_bytes[512];
     uint8_t operand_state
         [512]; /* step 1: operand j is 0 fixed and not placed yet, 1 placed, 2 not fixed */
-    uint32_t operand_next_use[512];
+    std::array<uint32_t, 512> operand_next_use;
 };
 
 #define ax (*a->arrays)

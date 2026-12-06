@@ -9,6 +9,7 @@
  * format and goes with parse.c and the spec.  Printing reads the opcode table (opcode-table.c) and never
  * changes the function.
  */
+#include <array>
 #include "vir-internal.h"
 #include "common/span.h"
 
@@ -22,7 +23,7 @@ struct PrintState {
     const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
 };
 
-static const char *const target_names[vir::target_count] = {
+static std::array<const char *const, vir::target_count> target_names = {
     "none", "x86_64-linux", "arm64-linux", "arm64-darwin"};
 
 const char *target_name(vir::Target t)

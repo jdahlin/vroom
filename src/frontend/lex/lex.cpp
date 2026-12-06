@@ -1,6 +1,7 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include <array>
 #include <bit>
 #ifdef __ARM_NEON
 #include <arm_neon.h>
@@ -2124,7 +2125,8 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
  * and a long batch (vccd, vpp --batch) probes far more than any table size.
  */
 constexpr auto LEX_CACHE_TABLE_BITS = 16;
-static std::atomic<lex::CacheEntry *> cache_table[1u << LEX_CACHE_TABLE_BITS];
+static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>
+    cache_table;
 
 /* the entry for path, inserted in state st0 if absent (*ins set then) */
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,

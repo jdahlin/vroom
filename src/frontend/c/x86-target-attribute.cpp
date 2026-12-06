@@ -1,4 +1,5 @@
 /* vcc front end: target("...") attribute parsing for x86-64 */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -41,8 +42,8 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
         if (!strncmp(part, "arch=", 5) || !strcmp(part, "default"))
             continue;
         if (!strcmp(part, "general-regs-only")) {
-            const unsigned bits[] = {X86_FEATURE_X87, X86_FEATURE_MMX,
-                                     X86_FEATURE_SSE};
+            const auto bits = std::to_array<const unsigned>(
+                {X86_FEATURE_X87, X86_FEATURE_MMX, X86_FEATURE_SSE});
             for (auto bit : bits) {
                 x86_feature_apply(&features, bit, false);
                 disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);

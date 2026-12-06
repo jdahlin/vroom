@@ -1,4 +1,5 @@
 /* vcc code generator: printer: records -> assembly text */
+#include <array>
 #include "../../../codegen/codegen-internal.h"
 
 /* ---------------- printer: records -> assembly text ---------------- */
@@ -260,7 +261,8 @@ static void a64_print_add_immediate(common::tbuf *b, const a64_record *i)
 /* a register name (x0, w30, b1, q7, v31, sp, xzr, ...) */
 static bool a64_print_text_is_register(const char *p, size_t n)
 {
-    static const char *const sp[] = {"sp", "wsp", "xzr", "wzr", "lr", "fp"};
+    static const auto sp = std::to_array<const char *const>(
+        {"sp", "wsp", "xzr", "wzr", "lr", "fp"});
 
     for (auto entry : sp)
         if (n == strlen(entry) && !memcmp(p, entry, n))

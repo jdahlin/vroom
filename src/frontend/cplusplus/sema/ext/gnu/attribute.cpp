@@ -54,6 +54,7 @@
  * possibly empty comma-separated list of expressions.")  What an attribute
  * means, and which of them it takes, is not grammar.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -71,7 +72,8 @@ struct gnu_attribute_rule {
     AttributeSubjects subjects = AttributeSubjects::any();
 };
 
-static const gnu_attribute_rule gnu_attribute_rules[] = {
+static const auto gnu_attribute_rules = std::to_array<
+    const gnu_attribute_rule>({
     /* "noinline: This function attribute prevents a function from being
        considered for inlining."  noipa: "Disable interprocedural
        optimizations between the function with this attribute and its
@@ -369,7 +371,7 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
      .flag = GnuFlag::require_constant_initialization},
     /* clang's enable_if(condition, message) (below) */
     {.name = "enable_if", .flag = GnuFlag::enable_if},
-};
+});
 
 /* the rule of an attribute's spelling, nullptr if analysis has none */
 static const gnu_attribute_rule *gnu_attribute_rule_of(const char *name,
@@ -440,11 +442,12 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
    target (-triple aarch64-unknown-linux-gnu) align(N) is aligned's, and
    empty_bases and layout_version are accepted with no effect on what vcc
    generates (selectany and code_seg have rules of their own to check) */
-static const gnu_attribute_rule microsoft_declspec_rules[] = {
-    {.name = "align", .flag = GnuFlag::aligned},
-    {.name = "empty_bases", .flag = {}},
-    {.name = "layout_version", .flag = {}},
-};
+static const auto microsoft_declspec_rules =
+    std::to_array<const gnu_attribute_rule>({
+        {.name = "align", .flag = GnuFlag::aligned},
+        {.name = "empty_bases", .flag = {}},
+        {.name = "layout_version", .flag = {}},
+    });
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
 {
@@ -1156,7 +1159,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
                                                              bool boolean)
 {
     enable_if_term term;
-    SyntaxElement operands[3];
+    std::array<SyntaxElement, 3> operands;
     uint32_t count = 0;
     bool valued = false, size_or_alignment = false;
     /* the operands converted to bool, a bit each */

@@ -8,6 +8,7 @@
  * is_standard_layout, is_pod, has_unique_object_representations) are
  * unsupported.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -307,7 +308,8 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
     bool value = false;
     if (bk.kind == type::Kind::class_type &&
         dk.kind == type::Kind::class_type) {
-        const entity_index both[] = {bk.entity, dk.entity};
+        const auto both =
+            std::to_array<const entity_index>({bk.entity, dk.entity});
         for (entity_index e : both)
             if (entity_table[e].kind != entity::Kind::class_type) {
                 /* a class whose definition was refused: for that reason,

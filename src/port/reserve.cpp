@@ -1,4 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
+#include <array>
 #include <bit>
 #include "port/reserve.h"
 
@@ -106,7 +107,7 @@ enum {
     VADDRESS_SCATTERED_DOUBLINGS = 9, /* up to 2 MiB */
 };
 
-static vaddress_range vaddress_ranges[port::VADDRESS_RANGES];
+static std::array<vaddress_range, port::VADDRESS_RANGES> vaddress_ranges;
 static uint32_t vaddress_range_count;
 static uintptr_t vaddress_zone_low, vaddress_zone_high, vaddress_zone_next;
 static size_t vaddress_page;

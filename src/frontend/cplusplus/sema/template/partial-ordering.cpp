@@ -15,6 +15,7 @@
  * deduce_type has no rules for (a template-id, a dependent name, a pointer
  * to member), are not ordered (unknown).
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
@@ -632,7 +633,7 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
     bool packs_taken = false;
     /* the kinds of non-type parameter in the types: plain auto 1, other 2 */
     unsigned value_kinds = 0;
-    const template_ref both[2] = {f, g};
+    std::array<const template_ref, 2> both = {f, g};
     for (template_ref x : both) {
         const function_template t = function_templates[x];
         /* [temp.deduct.partial]/12: a parameter no function parameter's

@@ -1,4 +1,5 @@
 /* The walker's lowering interface for calls, parameters and returns, and the start and end of a function. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -902,7 +903,7 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
         w[1] = VIR_GROUP_WORD1(0, virbuild_integer_log2(a->align));
         return 0;
     }
-    uint32_t piece_classes[4] = {pc, 0, 0, 0};
+    std::array<uint32_t, 4> piece_classes = {pc, 0, 0, 0};
     for (unsigned j = 1; j < a->eightbyte_count && j < 4; j++)
         piece_classes[j] = virbuild_piece_class(a, j);
     w[0] = VIR_GROUP_WORD0(vir::VIR_GROUP_REG, a->eightbyte_count, pc,

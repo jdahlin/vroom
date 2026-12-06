@@ -1,4 +1,5 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -179,11 +180,12 @@ static unsigned roles_sw(const a64_record *i)
 
 /* roles and control by opcode, from the switches above; OP_VAR: depends on more than the opcode */
 enum { OP_VAR = 1024 };
-static uint16_t RT[256];
-static uint8_t BT[256];
-static uint8_t XT[256]; /* exts: an extension xredundant() may find redundant */
+static std::array<uint16_t, 256> RT;
+static std::array<uint8_t, 256> BT;
+static std::array<uint8_t, 256>
+    XT; /* exts: an extension xredundant() may find redundant */
 /* register field -> its bit (0: zr/sp/A64_REGISTER_FRAME and other non-registers above 63) */
-static record_register_mask RBT[256];
+static std::array<record_register_mask, 256> RBT;
 
 static int brkind_sw(const a64_record *i);
 __attribute__((constructor)) static void opt_tables()

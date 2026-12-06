@@ -9,6 +9,7 @@
  * range, since the graph rules read them.  Phase 2 builds the graph and the
  * dominators and checks C, D and N.
  */
+#include <array>
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "common/span.h"
@@ -513,7 +514,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Insn *in = &f->insns[idx];
     const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     vir::Op op = in->op;
-    vir::Type opty[3] = {vir::Type::Void, vir::Type::Void, vir::Type::Void};
+    std::array<vir::Type, 3> opty = {vir::Type::Void, vir::Type::Void,
+                                     vir::Type::Void};
 
     /* T1 */
     if (op >= vir::Op::TargetFirst) {
@@ -691,8 +693,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 
         if (pr->op == vir::Op::Landingpad) {
             /* the exception's address, then the selector (8.8) */
-            static const vir::Type lpad_types[2] = {vir::Type::Ptr,
-                                                    vir::Type::I32};
+            static std::array<const vir::Type, 2> lpad_types = {vir::Type::Ptr,
+                                                                vir::Type::I32};
 
             if (in->b >= 2) {
                 vir::verify_fail(v, "T6", b, i,
@@ -852,7 +854,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Function *f = v->function;
     const char *e = vir::verify_signature_check(f, in->b);
     uint32_t off = in->b, ng, n, expect = 0;
-    vir::Type want[1024];
+    std::array<vir::Type, 1024> want;
 
     if (e) {
         vir::verify_fail(v, "A1", b, i, "call: %s", e);

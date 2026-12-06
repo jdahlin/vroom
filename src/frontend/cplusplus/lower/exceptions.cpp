@@ -1,4 +1,5 @@
 /* exceptions.cpp: throw-expressions, try-blocks and handlers, the destruction of objects when an exception unwinds (lower-internal.h; doc/PLAN-vir-eh.md E8) */
+#include <array>
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -525,9 +526,10 @@ uint32_t c_lowering::guard_base_with_vtt(uint32_t lvalue, qualified_type object,
     cc::ast_qualified_type array = cc::ast_builder_type_array(c, vp, 2, true);
     uint32_t pair = c_local(c, array);
     out.append(c_declare(c, pair));
-    uint32_t values[2] = {cast(address_of(lvalue, pointer_to(t)), vp,
-                               cc::AST_CAST_POINTER_TO_POINTER),
-                          cast(vtt, vp, cc::AST_CAST_POINTER_TO_POINTER)};
+    std::array<uint32_t, 2> values = {
+        cast(address_of(lvalue, pointer_to(t)), vp,
+             cc::AST_CAST_POINTER_TO_POINTER),
+        cast(vtt, vp, cc::AST_CAST_POINTER_TO_POINTER)};
     for (uint32_t i = 0; i < 2; i++)
         out.append(c_statement(
             c, assign(vp, dereference(element_address(pair, array, i), vp),
@@ -883,9 +885,9 @@ bool c_lowering::placement_arguments_save(const semantic_node &n,
                                           cc::ast_qualified_type t,
                                           owned_array<uint32_t> &out)
 {
-    static const char *const names[] = {"p",   "a1",  "a2",  "a3", "a4",  "a5",
-                                        "a6",  "a7",  "a8",  "a9", "a10", "a11",
-                                        "a12", "a13", "a14", "a15"};
+    static const auto names = std::to_array<const char *const>(
+        {"p", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10",
+         "a11", "a12", "a13", "a14", "a15"});
     saved_arguments.clear();
     saved_types.clear();
     saved_addresses.clear();

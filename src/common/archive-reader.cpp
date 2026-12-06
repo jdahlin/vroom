@@ -4,6 +4,7 @@
  * field is read as the tools always read it (strtoull on the field, which
  * stops at the first space) and never past the end of the archive.
  */
+#include <array>
 #include "common/literal.h"
 #include "common/archive-reader.h"
 
@@ -49,8 +50,8 @@ static uint64_t archive_field_number(const char *field, size_t n)
 
 static bool archive_name_is_bsd_symbol_table(const char *name, size_t length)
 {
-    static const char *const names[] = {"__.SYMDEF", "__.SYMDEF SORTED",
-                                        "__.SYMDEF_64"};
+    static const auto names = std::to_array<const char *const>(
+        {"__.SYMDEF", "__.SYMDEF SORTED", "__.SYMDEF_64"});
 
     for (auto i : names)
         if (strlen(i) == length && !memcmp(i, name, length))

@@ -1,5 +1,6 @@
 /* The global symbol table: a lock-free open-addressing hash of names to ld_global_symbol records, resolved by atomic minimum on a priority key. */
 
+#include <array>
 #include "ld-internal.h"
 
 namespace ld
@@ -22,8 +23,8 @@ VPRIV uint32_t visibility_rank(uint8_t v)
 }
 VPRIV uint8_t visibility_from_rank(uint32_t r)
 {
-    static const uint8_t m[4] = {ld::STV_INTERNAL, ld::STV_HIDDEN,
-                                 ld::STV_PROTECTED, ld::STV_DEFAULT};
+    static std::array<const uint8_t, 4> m = {
+        ld::STV_INTERNAL, ld::STV_HIDDEN, ld::STV_PROTECTED, ld::STV_DEFAULT};
     return m[r];
 }
 

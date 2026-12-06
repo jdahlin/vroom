@@ -1,4 +1,5 @@
 /* vcc front end: -Wformat, printf format strings against their arguments (clang's CheckFormatHandler) */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <ctype.h>
@@ -586,7 +587,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
     const cc::FormatTableEntry *tab;
     cc::FormatCheckState x;
     uint32_t s;
-    uint64_t covered[4] = {0};
+    std::array<uint64_t, 4> covered = {0};
     int positional = -1, argi = 0;
     bool stopped = false;
 
@@ -965,7 +966,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 return;
             /* flags valid with the conversion, in clang's order: ' 0 + space # - */
             {
-                static const int order[6] = {5, 4, 1, 2, 3, 0};
+                static std::array<const int, 6> order = {5, 4, 1, 2, 3, 0};
                 static const char fl[6] = {'-', '+', ' ', '#', '0', '\''};
                 char cc0;
                 if (conv == 'C') {

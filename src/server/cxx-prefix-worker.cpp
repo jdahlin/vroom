@@ -27,6 +27,7 @@
  * the job is not eligible) leaves the job to the caller, which compiles it
  * without the worker: every error a user sees is that path's.
  */
+#include <array>
 #include "vccd-internal.h"
 #include "common/span.h"
 
@@ -312,7 +313,8 @@ struct cxx_prefix_worker {
     time_t broken; /* when its prefix was found not to work */
 };
 
-static cxx_prefix_worker cxx_prefix_workers[vccd::CXX_PREFIX_WORKERS];
+static std::array<cxx_prefix_worker, vccd::CXX_PREFIX_WORKERS>
+    cxx_prefix_workers;
 static pthread_mutex_t cxx_prefix_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 struct cxx_prefix_job {
@@ -396,9 +398,9 @@ static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
 
 static bool cxx_prefix_environment_counts(const char *e)
 {
-    static const char *const names[] = {
-        "CPATH=", "CPLUS_INCLUDE_PATH=", "C_INCLUDE_PATH=",
-        "SOURCE_DATE_EPOCH=", "VCC_"};
+    static const auto names = std::to_array<const char *const>(
+        {"CPATH=", "CPLUS_INCLUDE_PATH=", "C_INCLUDE_PATH=",
+         "SOURCE_DATE_EPOCH=", "VCC_"});
 
     if (!strncmp(e, "VCC_FIXDEP_", 11)) /* each job's own */
         return false;

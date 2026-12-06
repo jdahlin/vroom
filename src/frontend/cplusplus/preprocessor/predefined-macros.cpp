@@ -14,6 +14,7 @@
  * begin with a leading underscore followed by an uppercase letter or a
  * second underscore": [ext.gnu] clang's include linux and unix in GNU modes.
  */
+#include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
@@ -29,21 +30,21 @@ struct predefined_macro {
     const char *name, *replacement;
 };
 
-constexpr predefined_macro predefined_macros[] = {
+constexpr auto predefined_macros = std::to_array<predefined_macro>({
 #define PREDEFINED_MACRO(variants, name, replacement)                          \
     {variants, name, replacement},
 #include "predefined-macros.inc"
 #undef PREDEFINED_MACRO
-};
+});
 
 /* the bit of predefined-macros.inc's mode */
 unsigned predefined_variant(const implementation_defined_behavior &b)
 {
-    static constexpr standard_edition editions[] = {
-        standard_edition::cplusplus_98, standard_edition::cplusplus_11,
-        standard_edition::cplusplus_14, standard_edition::cplusplus_17,
-        standard_edition::cplusplus_20, standard_edition::cplusplus_23,
-        standard_edition::cplusplus_26};
+    static constexpr auto editions = std::to_array<standard_edition>(
+        {standard_edition::cplusplus_98, standard_edition::cplusplus_11,
+         standard_edition::cplusplus_14, standard_edition::cplusplus_17,
+         standard_edition::cplusplus_20, standard_edition::cplusplus_23,
+         standard_edition::cplusplus_26});
     unsigned e = 0;
     for (unsigned i = 0; i < 7; i++)
         if (b.edition == editions[i])

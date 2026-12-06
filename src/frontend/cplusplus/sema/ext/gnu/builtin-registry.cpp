@@ -11,6 +11,7 @@
  * evaluation and lowering look a builtin up by the row its entity holds
  * (entity::gnu_builtin_row).
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/c-front-end.h"
@@ -29,7 +30,7 @@ namespace cplusplus
     {n, builtin_form::f, w, builtin_fold::k, builtin_lowering::l, p, s}
 
 /* the rows, in no order: gnu_builtin_find searches them */
-static const gnu_builtin builtin_registry[] = {
+static const auto builtin_registry = std::to_array<const gnu_builtin>({
     /* the atomic builtins: any name ast_builder_atomic_shape knows, found by
        gnu_builtin_find (one row stands for all) */
     ROW("__atomic_", atomic, 0, none),
@@ -215,7 +216,7 @@ static const gnu_builtin builtin_registry[] = {
     ROW("__builtin_nans", floating_constant, 0, floating_constant),
     ROW("__builtin_nansf", floating_constant, 0, floating_constant),
     ROW("__builtin_nansl", floating_constant, 0, floating_constant),
-};
+});
 
 #undef ROW
 #undef ROWL

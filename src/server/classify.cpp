@@ -8,6 +8,7 @@
  * .c or .S) is not ours and fails (or goes to VCC_DELEGATE), so every option that takes a value is
  * listed in vccd_option_takes_value (a value taken for an input would misclassify the job).
  */
+#include <array>
 #include "vccd-internal.h"
 
 namespace vccd
@@ -37,7 +38,7 @@ VPRIV bool request_is_preprocess(const struct vccd::Request *r)
 /* options whose value is the next argument (so it is not an input) */
 VPRIV bool option_takes_value(const char *a)
 {
-    static const char *const v[] = {
+    static const auto v = std::to_array<const char *const>({
         "-o",
         "-I",
         "-D",
@@ -63,7 +64,7 @@ VPRIV bool option_takes_value(const char *a)
         "-target",
         "-include-pch",
         "--sysroot",
-    };
+    });
 
     for (auto entry : v)
         if (!strcmp(a, entry))

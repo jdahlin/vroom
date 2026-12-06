@@ -1,6 +1,7 @@
 /*
  * mangling/types.cpp: [abi:mangling-type] <type> and its alternatives (doc/PLAN-mangling.md).
  */
+#include <array>
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -774,7 +775,7 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
 bool itanium_mangler::make_integer_seq_of_written(qualified_type t)
 {
     const entity &w = analysis.entity_table[record(t).entity];
-    const semantic_analysis::written_binding *parts[3] = {};
+    std::array<const semantic_analysis::written_binding *, 3> parts = {};
     for (uint32_t i = 0; i < w.member_count; i++) {
         const auto &b = analysis.written_bindings[w.first_member + i];
         if (b.cast == w.value && !b.identifier && b.element < 3)

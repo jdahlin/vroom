@@ -20,6 +20,7 @@
  * or a reference to one it is not analysed (form::unknown), nor is a
  * class analysis did not follow.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -110,7 +111,8 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     }
     if (f.kind == type::Kind::vector && t.kind == type::Kind::vector &&
         f.operand.unqualified() != t.operand.unqualified()) {
-        const qualified_type elements[] = {f.operand, t.operand};
+        const auto elements =
+            std::to_array<const qualified_type>({f.operand, t.operand});
         for (qualified_type element : elements)
             if (is_floating(element) ||
                 fundamental_of(element) == fundamental_type::bfloat16)

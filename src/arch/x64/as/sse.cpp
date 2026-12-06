@@ -7,6 +7,7 @@
  * rows of mnemonic, mandatory prefix, opcode and operand shape, encoded through x64_emit.  The
  * bytes equal LLVM MC's (bench/vas-enc.py); a bad operand shape fails the assembly through
  * as_error_report. */
+#include <array>
 #include "x64as.h"
 #include "common/span.h"
 
@@ -15,7 +16,7 @@ namespace as
 
 VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -230,7 +231,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -253,8 +254,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
     /* SSE4.2 packed string comparisons: 66 0f 3a 60..63 /r ib. */
     if (nops == 3 && o[0].kind == as::XK_IMM && o[2].kind == as::XK_REG &&
         o[2].cls == as::XR_XMM) {
-        static const char *const names[] = {"pcmpestrm", "pcmpestri",
-                                            "pcmpistrm", "pcmpistri"};
+        static const auto names = std::to_array<const char *const>(
+            {"pcmpestrm", "pcmpestri", "pcmpistrm", "pcmpistri"});
         for (unsigned k = 0; k < 4; k++)
             if (!strcmp(mn, names[k])) {
                 if (o[1].kind == as::XK_EXPR)
@@ -500,7 +501,7 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;

@@ -1,4 +1,5 @@
 /* Two branches to a common destination become one. */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -333,7 +334,8 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     while (again) {
         again = false;
         for (uint32_t i = 0; i < V->block_order_count; i++) {
-            static const uint8_t inv[10] = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+            static std::array<const uint8_t, 10> inv = {1, 0, 5, 4, 3,
+                                                        2, 9, 8, 7, 6};
             uint32_t b = V->block_order[i], t = V->blocks[b].terminator, S, O,
                      X, ts, c1, c2, nlive = 0, ib, is, ix, n, prev;
             bool onfalse, flip;

@@ -1,4 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
+#include <array>
 #include <atomic>
 
 #include "cc-internal.h"
@@ -273,12 +274,12 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         /* Clang exposes these builtin types even without +sve: libc uses them
 		   in declarations. They are distinct sizeless types, not fixed vectors. */
         if (o->target == pp::PP_LINUX_AARCH64 || o->target == pp::PP_DARWIN) {
-            static const char *const names[] = {
-                "__SVInt8_t",    "__SVInt16_t",   "__SVInt32_t",
-                "__SVInt64_t",   "__SVUint8_t",   "__SVUint16_t",
-                "__SVUint32_t",  "__SVUint64_t",  "__SVFloat16_t",
-                "__SVFloat32_t", "__SVFloat64_t", "__SVBfloat16_t",
-                "__SVMfloat8_t", "__SVBool_t",    "__SVCount_t"};
+            static const auto names = std::to_array<const char *const>(
+                {"__SVInt8_t", "__SVInt16_t", "__SVInt32_t", "__SVInt64_t",
+                 "__SVUint8_t", "__SVUint16_t", "__SVUint32_t", "__SVUint64_t",
+                 "__SVFloat16_t", "__SVFloat32_t", "__SVFloat64_t",
+                 "__SVBfloat16_t", "__SVMfloat8_t", "__SVBool_t",
+                 "__SVCount_t"});
 
             for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
                 uint32_t name = common::intern_cstr(names[i]);

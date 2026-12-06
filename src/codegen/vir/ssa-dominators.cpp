@@ -6,6 +6,7 @@
  * variables in one function).  Here a read costs a binary search: the value at the end of b is
  * that of the nearest dominator of b (or b) in S = the variable's defining blocks and their
  * iterated dominance frontier.  S is found on the variable's first read. */
+#include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -50,16 +51,11 @@ static void virbuild_dominator_blocks_reserve(codegen_context *e,
                                               virbuild_dominator_ssa *D,
                                               uint32_t n)
 {
-    uint32_t **arrays[] = {&D->immediate_dominators,
-                           &D->first_child,
-                           &D->next_sibling,
-                           &D->reverse_postorder_index,
-                           &D->preorder,
-                           &D->preorder_last,
-                           &D->block_at_preorder,
-                           &D->frontier_first,
-                           &D->frontier_count,
-                           &D->mark};
+    auto arrays = std::to_array<uint32_t **>(
+        {&D->immediate_dominators, &D->first_child, &D->next_sibling,
+         &D->reverse_postorder_index, &D->preorder, &D->preorder_last,
+         &D->block_at_preorder, &D->frontier_first, &D->frontier_count,
+         &D->mark});
 
     if (n <= D->block_capacity)
         return;

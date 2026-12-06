@@ -11,6 +11,7 @@
  *     clang-bit-cast-expression:
  *         __builtin_bit_cast ( type-id , assignment-expression )
  */
+#include <array>
 #include <bit>
 #include <math.h>
 #include "../../../cplusplus-internal.h"
@@ -134,7 +135,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     bool pointer = is_pointer(to) || is_pointer(m.type);
     /* arithmetic types (__bf16 among them, which no arithmetic conversion
        takes), pointers, and [bit.cast]/1's trivially copyable classes */
-    const qualified_type both[] = {to, m.type};
+    const auto both = std::to_array<const qualified_type>({to, m.type});
     for (size_t side = 0; side < 2; side++) {
         qualified_type t = both[side];
         /* [basic.types]/9: an array of trivially copyable

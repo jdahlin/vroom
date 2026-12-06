@@ -18,6 +18,7 @@
  * spelling is a keyword; keyword_status() is clang's reading of them
  * (IdentifierTable.cpp, getKeywordStatus).
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "common/span.h"
 
@@ -86,7 +87,7 @@ constexpr uint32_t keyword_hash(const char *spelling, size_t length)
 
 constexpr size_t keyword_slot_count = 1024;
 struct keyword_index {
-    uint16_t slots[keyword_slot_count];
+    std::array<uint16_t, keyword_slot_count> slots;
 };
 
 constexpr keyword_index make_keyword_index()

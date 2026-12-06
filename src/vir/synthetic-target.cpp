@@ -20,6 +20,7 @@
  *
  * Minimum: N >= 3 with C <= N - 2, M >= 2 with D <= M - 2.
  */
+#include <array>
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 #include "vir/synthetic-target.h"
@@ -262,14 +263,14 @@ static uint8_t synth_operand_fixes[256];
 bool synth_init(vir::SyntheticTarget *t, uint32_t ni, uint32_t nf, uint32_t ci,
                 uint32_t cf, bool x86, char *err, size_t en)
 {
-    static const vir::Op ops[] = {
-        vir::Op::Param, vir::Op::Call,  vir::Op::Proj, vir::Op::Ret,
-        vir::Op::Store, vir::Op::Sdiv,  vir::Op::Udiv, vir::Op::Srem,
-        vir::Op::Urem,  vir::Op::Shl,   vir::Op::Lshr, vir::Op::Ashr,
-        vir::Op::Add,   vir::Op::Mul,   vir::Op::And,  vir::Op::Or,
-        vir::Op::Xor,   vir::Op::Sub,   vir::Op::Icmp, vir::Op::Neg,
-        vir::Op::Not,   vir::Op::Fadd,  vir::Op::Fmul, vir::Op::Fsub,
-        vir::Op::Fdiv,  vir::Op::Switch};
+    static const auto ops = std::to_array<const vir::Op>(
+        {vir::Op::Param, vir::Op::Call,  vir::Op::Proj, vir::Op::Ret,
+         vir::Op::Store, vir::Op::Sdiv,  vir::Op::Udiv, vir::Op::Srem,
+         vir::Op::Urem,  vir::Op::Shl,   vir::Op::Lshr, vir::Op::Ashr,
+         vir::Op::Add,   vir::Op::Mul,   vir::Op::And,  vir::Op::Or,
+         vir::Op::Xor,   vir::Op::Sub,   vir::Op::Icmp, vir::Op::Neg,
+         vir::Op::Not,   vir::Op::Fadd,  vir::Op::Fmul, vir::Op::Fsub,
+         vir::Op::Fdiv,  vir::Op::Switch});
 
     if (ni < 3 || ni > 64 || nf < 2 || nf > 64 || ci + 2 > ni || cf + 2 > nf) {
         snprintf(err, en,

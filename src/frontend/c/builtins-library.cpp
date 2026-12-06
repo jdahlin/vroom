@@ -1,4 +1,5 @@
 /* vcc front end: builtins that are a library call in disguise (strncmp, narrowed and fast math, fabs/copysign); see builtin-table.c for where a builtin's other facts live */
+#include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -367,7 +368,7 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
         }
         if (!strcmp(f.name, "strcmp")) {
             /* two literals: -1, 0 or 1, as clang */
-            uint32_t string[2];
+            std::array<uint32_t, 2> string;
 
             for (uint32_t i = 0; i < 2; i++) {
                 string[i] = args[i];

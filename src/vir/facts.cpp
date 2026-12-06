@@ -10,6 +10,7 @@
  * is the caller's, with f->insn_count entries.  Only virtest calls it today; the lowerings do not use
  * it yet.
  */
+#include <array>
 #include "common/attributes.h"
 #include "vir-internal.h"
 
@@ -247,7 +248,7 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
     }
     /* Every skipped definition is private to this expression. This also
 	 * handles the second half's shared pointer without allowing outside uses. */
-    uint8_t internal[40] = {0};
+    std::array<uint8_t, 40> internal = {0};
     if (end - first >= sizeof internal)
         return 0;
     for (uint32_t v = first; v <= end; v++) {

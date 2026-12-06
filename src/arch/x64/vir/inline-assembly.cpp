@@ -3,6 +3,7 @@
    descriptors in preir.h); the allocator put the values there, and the
    template is printed as the direct emitter's (x64_asm_template_append). */
 
+#include <array>
 #include "lowering-internal.h"
 #include "port/cpu.h"
 
@@ -68,7 +69,7 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
    address in descriptor d's register */
 void x64_vir_pair_access(common::tbuf *rb, bool load, uint32_t d)
 {
-    static const char *const names[16] = {
+    static std::array<const char *const, 16> names = {
         "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
         "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
     const char *base =
@@ -92,7 +93,7 @@ void x64_vir_pair_access(common::tbuf *rb, bool load, uint32_t d)
 /* an x87 load (fld) or store and pop (fstp) of descriptor d's operand */
 void x64_vir_x87_access(common::tbuf *rb, bool load, uint32_t d)
 {
-    static const char *const names[16] = {
+    static std::array<const char *const, 16> names = {
         "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
         "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
     uint32_t size = vir_asm_x87_size(d);
@@ -282,7 +283,7 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         }
         for (uint32_t s = 0; s < nslot; s++) {
             /* (the output's whole register: the slot is 8 bytes) */
-            static const char *const names[16] = {
+            static std::array<const char *const, 16> names = {
                 "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
                 "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
 

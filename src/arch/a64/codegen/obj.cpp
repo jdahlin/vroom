@@ -1,4 +1,5 @@
 /* vcc code generator: object backend: records -> machine code */
+#include <array>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
@@ -432,9 +433,9 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         return 1;
     case A64_OP_LDLO:
     case A64_OP_STLO: {
-        static const uint32_t lo12[] = {
-            R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC,
-            R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST64_ABS_LO12_NC};
+        static const auto lo12 = std::to_array<const uint32_t>(
+            {R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC,
+             R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST64_ABS_LO12_NC});
         unsigned opc;
         if (i->opcode == A64_OP_STLO) {
             opc = 0;

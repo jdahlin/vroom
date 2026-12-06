@@ -5,6 +5,7 @@
  *         unary-expression
  *         ( type-id ) cast-expression
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -739,7 +740,7 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
     require_complete(tp.entity);
     /* a class whose definition was not analysed may derive from the
        other: no cast is ruled out */
-    const entity_index both[] = {fp.entity, tp.entity};
+    const auto both = std::to_array<const entity_index>({fp.entity, tp.entity});
     for (entity_index c : both)
         if (entity_table[c].kind != entity::Kind::class_type) {
             handled = true;

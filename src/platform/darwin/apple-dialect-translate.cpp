@@ -7,6 +7,7 @@
  * range and returns a malloc'ed copy that the caller frees (padded with zero bytes after the end, as
  * the assembler's SIMD scanning needs).  Callers: driver/job.cpp (-c and assembler jobs for Darwin) and
  * bin/vasm. */
+#include <array>
 #include "as/as.h"
 #include <ctype.h>
 #include <stdbool.h>
@@ -369,7 +370,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 {
     DBuf b = {.p = nullptr};
-    static const char *const drop[] = {
+    static const auto drop = std::to_array<const char *const>({
         ".build_version",
         ".macosx_version_min",
         ".ios_version_min",
@@ -379,7 +380,7 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
         ".end_data_region",
         ".no_dead_strip",
         ".alt_entry",
-    };
+    });
 
     for (const char *p = t, *e = t + n; p < e;) {
         const char *nl = static_cast<const char *>(

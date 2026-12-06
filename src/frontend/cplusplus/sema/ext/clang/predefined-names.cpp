@@ -35,6 +35,7 @@
  * template's trailing return type, a parameter of function type and an
  * unusual declarator are not followed.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -107,7 +108,7 @@ static void append(owned_buffer &out, const char *text)
 
 static void append_number(owned_buffer &out, uint64_t v)
 {
-    char digits[24];
+    std::array<char, 24> digits;
     size_t n = 0;
     do {
         digits[n++] = static_cast<char>('0' + v % 10);
@@ -514,12 +515,24 @@ static entity_index enclosing_specialization(semantic_analysis &a,
 static bool written_base(semantic_analysis &a, SyntaxElement seq,
                          entity_index f, owned_buffer &out)
 {
-    static const char *const dropped[] = {
-        "static",    "inline",     "constexpr",     "consteval",
-        "constinit", "virtual",    "explicit",      "friend",
-        "extern",    "mutable",    "register",      "thread_local",
-        "__inline",  "__inline__", "__extension__", "typedef",
-    };
+    static const auto dropped = std::to_array<const char *const>({
+        "static",
+        "inline",
+        "constexpr",
+        "consteval",
+        "constinit",
+        "virtual",
+        "explicit",
+        "friend",
+        "extern",
+        "mutable",
+        "register",
+        "thread_local",
+        "__inline",
+        "__inline__",
+        "__extension__",
+        "typedef",
+    });
     bool is_const = false, is_volatile = false;
     owned_buffer text;
     entity_index injected = enclosing_specialization(a, f);

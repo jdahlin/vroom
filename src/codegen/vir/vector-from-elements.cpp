@@ -4,6 +4,7 @@
  * its 32-bit words are one value, else vsplat and vinsert.  A 256-bit one (AVX2) is built when
  * every element is one value.  The element stores are then of a slot nothing reads.
  */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -12,10 +13,10 @@
 #include "simplify.h"
 
 struct virbuild_elements {
-    uint32_t slot;      /* + 1; 0: none */
-    uint32_t value[64]; /* at each byte where a store begins */
-    uint8_t width[64];  /* ... its bytes; 0: none begins here */
-    uint64_t covered;   /* a bit per byte stored */
+    uint32_t slot;                  /* + 1; 0: none */
+    std::array<uint32_t, 64> value; /* at each byte where a store begins */
+    std::array<uint8_t, 64> width;  /* ... its bytes; 0: none begins here */
+    uint64_t covered;               /* a bit per byte stored */
 };
 
 /* a slot a memset has zeroed: the 8-byte half no store has touched holds 0 */
@@ -166,7 +167,7 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
             }
         if (reused)
             continue;
-        uint32_t half[2];
+        std::array<uint32_t, 2> half;
 
         for (uint32_t i = 0; i < 2; i++)
             half[i] = virbuild_elements_insn(

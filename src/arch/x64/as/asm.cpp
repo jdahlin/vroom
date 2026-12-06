@@ -4,6 +4,7 @@
  * with clang's for the same text.  Jumps to labels are variable items the
  * assembler relaxes (as/variable-items.cpp: as_variable_item_branch_add).
  */
+#include <array>
 #include "x64as.h"
 #include "common/bytes.h"
 #include "common/span.h"
@@ -677,11 +678,12 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
  * but min, max and and-not) */
 static bool x64_vex_commutes(const as::XForm *f)
 {
-    static const uint8_t integer[] = {0x74, 0x75, 0x76, 0xd4, 0xd5, 0xda, 0xdb,
-                                      0xdc, 0xdd, 0xde, 0xe0, 0xe3, 0xe4, 0xe5,
-                                      0xea, 0xeb, 0xec, 0xed, 0xee, 0xef, 0xf4,
-                                      0xf5, 0xf6, 0xfc, 0xfd, 0xfe};
-    static const uint8_t floats[] = {0x54, 0x56, 0x57, 0x58, 0x59, 0xc2};
+    static const auto integer = std::to_array<const uint8_t>(
+        {0x74, 0x75, 0x76, 0xd4, 0xd5, 0xda, 0xdb, 0xdc, 0xdd,
+         0xde, 0xe0, 0xe3, 0xe4, 0xe5, 0xea, 0xeb, 0xec, 0xed,
+         0xee, 0xef, 0xf4, 0xf5, 0xf6, 0xfc, 0xfd, 0xfe});
+    static const auto floats =
+        std::to_array<const uint8_t>({0x54, 0x56, 0x57, 0x58, 0x59, 0xc2});
     bool p66 = f->opsz16 || f->rep == 0x66;
     bool scalar = f->rep == 0xf3 || f->rep == 0xf2;
     uint8_t opcode = f->op[1];
@@ -1511,7 +1513,7 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
 static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
 {
-    static const char *const evex_only[] = {
+    static const auto evex_only = std::to_array<const char *const>({
         "vpternlogd",      "vpternlogq",      "vpandd",
         "vpandq",          "vpandnd",         "vpandnq",
         "vpord",           "vporq",           "vpxord",
@@ -1529,7 +1531,7 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
         "vextractf64x4",   "vbroadcasti32x4", "vbroadcasti64x2",
         "vbroadcasti32x8", "vbroadcasti64x4", "vpopcntb",
         "vpopcntw",        "vpopcntd",        "vpopcntq",
-    };
+    });
 
     for (auto &xop : o) {
         if (xop.mask || xop.broadcast)

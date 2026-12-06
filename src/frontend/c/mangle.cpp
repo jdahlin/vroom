@@ -1,4 +1,5 @@
 /* vcc front end: overloadable: Itanium mangling as clang does it for C */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "frontend/itanium/writer.h"
@@ -13,7 +14,7 @@ namespace cc
    canonical (qualified) types, in order ([abi:mangling-compression]) */
 struct Mangler {
     itanium::writer out;
-    cc::ast_qualified_type sub[64];
+    std::array<cc::ast_qualified_type, 64> sub;
     uint32_t nsub = 0;
 
     explicit Mangler(common::Buffer *b) : out(b)

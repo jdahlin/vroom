@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <array>
 #include <bit>
 #include <algorithm>
 #include <math.h>
@@ -444,11 +445,11 @@ constant_value semantic_analysis::value_of(fundamental_type t,
 
 fundamental_type semantic_analysis::unsigned_of_size(uint64_t size) const
 {
-    const fundamental_type candidates[] = {
-        fundamental_type::unsigned_char, fundamental_type::unsigned_short_int,
-        fundamental_type::unsigned_int,
-        fundamental_type::unsigned_long_long_int,
-        fundamental_type::unsigned_int128};
+    const auto candidates = std::to_array<const fundamental_type>(
+        {fundamental_type::unsigned_char, fundamental_type::unsigned_short_int,
+         fundamental_type::unsigned_int,
+         fundamental_type::unsigned_long_long_int,
+         fundamental_type::unsigned_int128});
     for (fundamental_type f : candidates)
         if (fundamental_type_width(tokens.files.behavior, f) == size * 8)
             return f;
@@ -4033,7 +4034,7 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
        no address of its own here: where it lies among the others is
        not known */
     if (p.count && q.count && p.first != q.first) {
-        uint32_t places[2] = {p.first, q.first};
+        std::array<uint32_t, 2> places = {p.first, q.first};
         for (uint32_t place : places)
             if (!(place & element_place) && place < state.objects.size() &&
                 state.objects[place].static_part)

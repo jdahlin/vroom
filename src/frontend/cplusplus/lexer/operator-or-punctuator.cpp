@@ -8,6 +8,7 @@
  *
  * The table of spellings is operator-or-punctuator.inc.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -42,13 +43,14 @@ constexpr auto op_or_punc_descriptions =
  */
 struct op_or_punc_candidates {
     uint8_t count;
-    uint8_t row[8];    /* indexes into op_or_punc_descriptions */
-    uint8_t length[8]; /* of the row's spelling */
+    std::array<uint8_t, 8> row;    /* indexes into op_or_punc_descriptions */
+    std::array<uint8_t, 8> length; /* of the row's spelling */
 };
 
 struct op_or_punc_index {
-    op_or_punc_candidates starting_with[128]; /* by basic character */
-    uint8_t longest;                          /* spelling of the table */
+    std::array<op_or_punc_candidates, 128>
+        starting_with; /* by basic character */
+    uint8_t longest;   /* spelling of the table */
 };
 
 constexpr op_or_punc_index make_op_or_punc_index()

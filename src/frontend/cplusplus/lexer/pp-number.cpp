@@ -23,6 +23,7 @@
  * it acquires both after a successful conversion to an integer-literal token
  * or a floating-point-literal token."
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -139,8 +140,8 @@ VPRIV bool is_valid_ud_suffix(const implementation_defined_behavior &b,
         return n < 2 || s[1] != '_';
     if (!b.has(language_feature::library_ud_suffixes))
         return false;
-    static constexpr const char *library_suffixes[] = {
-        "h", "min", "s", "ms", "us", "ns", "il", "i", "if"};
+    static constexpr auto library_suffixes = std::to_array<const char *>(
+        {"h", "min", "s", "ms", "us", "ns", "il", "i", "if"});
     for (const char *l : library_suffixes)
         if (strlen(l) == n && !memcmp(l, s, n))
             return true;

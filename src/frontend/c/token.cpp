@@ -1,4 +1,5 @@
 /* vcc front end: the parser's token window over pp_token_next, and the diagnostics of a missing token */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -12,7 +13,7 @@ _Thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
 CC_PRIVATE void keyword_table_init()
 {
-    static const uint16_t types[] = {
+    static const auto types = std::to_array<const uint16_t>({
         cc::KW_void,         cc::KW_char,          cc::KW_short,
         cc::KW_int,          cc::KW_long,          cc::KW_float,
         cc::KW_double,       cc::KW_signed,        cc::KW_unsigned,
@@ -28,13 +29,21 @@ CC_PRIVATE void keyword_table_init()
         cc::KW___bf16,       cc::KW___fp16,        cc::KW___float128,
         cc::KW__Alignas,     cc::KW___attribute__, cc::KW___attribute,
         cc::KW___auto_type,
-    };
-    static const uint16_t decls[] = {
-        cc::KW_typedef,       cc::KW_extern,   cc::KW_static,
-        cc::KW_auto,          cc::KW_register, cc::KW_inline,
-        cc::KW___inline__,    cc::KW___inline, cc::KW__Noreturn,
-        cc::KW__Thread_local, cc::KW___thread, cc::KW__Static_assert,
-    };
+    });
+    static const auto decls = std::to_array<const uint16_t>({
+        cc::KW_typedef,
+        cc::KW_extern,
+        cc::KW_static,
+        cc::KW_auto,
+        cc::KW_register,
+        cc::KW_inline,
+        cc::KW___inline__,
+        cc::KW___inline,
+        cc::KW__Noreturn,
+        cc::KW__Thread_local,
+        cc::KW___thread,
+        cc::KW__Static_assert,
+    });
 
     for (int i = cc::KW_auto; i <= cc::KW_thread_local; i++)
         cc::keyword_class[i] = cc::CC_KEYWORD_CLASS_KEYWORD;

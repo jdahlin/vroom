@@ -15,6 +15,7 @@
  * enumeration is in ([basic.scope.enum]); a scoped one in the
  * enumeration's own, which declared_names does not keep.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -555,13 +556,12 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 /* "in which case the type is an unspecified integral type
                    sufficient to contain the incremented value.  If no such
                    type exists, the program is ill-formed." */
-                static const fundamental_type wider[] = {
-                    fundamental_type::int_,
-                    fundamental_type::unsigned_int,
-                    fundamental_type::long_int,
-                    fundamental_type::unsigned_long_int,
-                    fundamental_type::long_long_int,
-                    fundamental_type::unsigned_long_long_int};
+                static const auto wider = std::to_array<const fundamental_type>(
+                    {fundamental_type::int_, fundamental_type::unsigned_int,
+                     fundamental_type::long_int,
+                     fundamental_type::unsigned_long_int,
+                     fundamental_type::long_long_int,
+                     fundamental_type::unsigned_long_long_int});
                 value_type = fundamental_type::none;
                 for (fundamental_type w : wider)
                     if (integer_holds(b, w, value)) {

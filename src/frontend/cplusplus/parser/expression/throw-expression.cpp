@@ -10,6 +10,7 @@
  * throw-expression with no operand rethrows the currently handled
  * exception").
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 
 namespace cplusplus
@@ -20,14 +21,12 @@ namespace
 /* the tokens after which nothing of an assignment-expression follows */
 bool ends_operand(parser &p)
 {
-    static const preprocessing_op_or_punc ends[] = {
-        preprocessing_op_or_punc::SEMICOLON,
-        preprocessing_op_or_punc::RIGHT_PARENTHESIS,
-        preprocessing_op_or_punc::RIGHT_BRACKET,
-        preprocessing_op_or_punc::RIGHT_BRACE,
-        preprocessing_op_or_punc::COMMA,
-        preprocessing_op_or_punc::COLON,
-        preprocessing_op_or_punc::ELLIPSIS};
+    static const auto ends = std::to_array<const preprocessing_op_or_punc>(
+        {preprocessing_op_or_punc::SEMICOLON,
+         preprocessing_op_or_punc::RIGHT_PARENTHESIS,
+         preprocessing_op_or_punc::RIGHT_BRACKET,
+         preprocessing_op_or_punc::RIGHT_BRACE, preprocessing_op_or_punc::COMMA,
+         preprocessing_op_or_punc::COLON, preprocessing_op_or_punc::ELLIPSIS});
     if (p.at_end())
         return true;
     for (preprocessing_op_or_punc op : ends)

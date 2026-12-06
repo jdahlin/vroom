@@ -9,6 +9,7 @@
  * copy then ends a block there, and the exit block takes the loop's values it reads as
  * parameters, one operand per copy.
  */
+#include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -40,14 +41,14 @@ struct virbuild_unroll_loop {
     uint32_t from[VIRBUILD_UNROLL_SIZE], to[VIRBUILD_UNROLL_SIZE];
     uint32_t mapped;
     /* per block of the chain: the block its brif leaves the loop to (0: none, a br) */
-    uint32_t side_exit[VIRBUILD_UNROLL_BLOCKS];
+    std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> side_exit;
     uint32_t side_exit_count;
     /* per early exit, in the chain's order: the loop's values its block reads */
     uint32_t exit_value[VIRBUILD_UNROLL_BLOCKS][VIRBUILD_UNROLL_EXIT_VALUES];
-    uint32_t exit_value_count[VIRBUILD_UNROLL_BLOCKS];
+    std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> exit_value_count;
     /* per early exit: its block and the blocks only it reaches, which it dominates */
     uint32_t exit_region[VIRBUILD_UNROLL_BLOCKS][VIRBUILD_UNROLL_BLOCKS];
-    uint32_t exit_region_count[VIRBUILD_UNROLL_BLOCKS];
+    std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> exit_region_count;
 };
 
 static bool virbuild_unroll_copyable(const vir::Insn *in)
@@ -517,7 +518,7 @@ uint32_t virbuild_unroll_side_exit(codegen_context *e, virbuild_unroll_loop *L,
 static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
 {
     virbuild_context *V = e->vir_builder;
-    uint32_t value[VIRBUILD_UNROLL_PARAMETERS];
+    std::array<uint32_t, VIRBUILD_UNROLL_PARAMETERS> value;
     vir::Type type = V->insns[L->parameter[L->counter]].insn.type;
     int64_t counter = L->first;
     /* the copies' code goes on in a new block after each early exit */
@@ -591,7 +592,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
         }
         if (trip == L->trips)
             break;
-        uint32_t next[VIRBUILD_UNROLL_PARAMETERS];
+        std::array<uint32_t, VIRBUILD_UNROLL_PARAMETERS> next;
 
         for (uint32_t i = 0; i < L->parameter_count; i++)
             next[i] = virbuild_unroll_value(

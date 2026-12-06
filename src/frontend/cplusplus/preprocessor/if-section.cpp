@@ -32,6 +32,7 @@
  * ([cpp.cond]/10's undefined behavior, which diagnostics are issued), [impl.clang] clang's
  * choices are followed (its PPExpressions.cpp).
  */
+#include <array>
 #include <stdio.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -153,7 +154,7 @@ struct binary_operator {
     BinaryLevel level;
 };
 
-constexpr binary_operator binary_operators[] = {
+constexpr auto binary_operators = std::to_array<binary_operator>({
     {.op = preprocessing_op_or_punc::STAR,
      .level = BinaryLevel::multiplicative_expression},
     {.op = preprocessing_op_or_punc::SLASH,
@@ -197,7 +198,7 @@ constexpr binary_operator binary_operators[] = {
     {.op = preprocessing_op_or_punc::COLON, .level = BinaryLevel::colon},
     {.op = preprocessing_op_or_punc::RIGHT_PARENTHESIS,
      .level = BinaryLevel::ends_expression},
-};
+});
 
 /* the level of the binary operator a token is (alternative tokens too) */
 BinaryLevel precedence(const preprocessor &p, const preprocessing_token &t)
@@ -1078,7 +1079,7 @@ namespace
 /* Levenshtein's distance, replacements allowed */
 size_t edit_distance(const char *a, size_t n, const char *b, size_t m)
 {
-    size_t row[32];
+    std::array<size_t, 32> row;
     if (m >= 32)
         return SIZE_MAX;
     for (size_t j = 0; j <= m; j++)
@@ -1117,9 +1118,9 @@ void preprocessor::suggest_conditional_directive(
     if (diagnostics.severity_now(diagnostic_id::warn_pp_invalid_directive) ==
         diagnostic_severity::ignored)
         return;
-    static constexpr const char *candidates[] = {"if",      "ifdef",   "ifndef",
-                                                 "elif",    "else",    "endif",
-                                                 "elifdef", "elifndef"};
+    static constexpr auto candidates =
+        std::to_array<const char *>({"if", "ifdef", "ifndef", "elif", "else",
+                                     "endif", "elifdef", "elifndef"});
     /* #elifdef and #elifndef only where they are directives */
     size_t count = 6;
     if (behavior.has(language_feature::elifdef_directives))

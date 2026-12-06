@@ -16,6 +16,7 @@
  * constant or extra tables) sets the thread's fail flag and the builder call returns 0; the caller
  * checks vir_is_failed() before using the function.
  */
+#include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -329,7 +330,8 @@ static inline bool operand_kind_is_value(uint32_t k)
 }
 
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
-static uint8_t field_masks[std::to_underlying(vir::Op::TargetFirst)];
+static std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
+    field_masks;
 
 __attribute__((constructor)) static void field_masks_init()
 {

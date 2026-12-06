@@ -1,4 +1,5 @@
 /* vcc front end: declarations, cc_declaration_bind(), K&R parameters and the declaration list */
+#include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -509,7 +510,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
 static void declaration_kr_parameters_parse(cc::Context *c,
                                             const cc::Declarator *fd)
 {
-    uint8_t seen[256] = {0};
+    std::array<uint8_t, 256> seen = {0};
 
     /* tags declared here belong to the function, not the file (approximation: not seen by the body) */
     cc::scope_open(c);

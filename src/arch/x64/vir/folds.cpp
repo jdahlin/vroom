@@ -1,5 +1,6 @@
 /* x86-64 lowering of VIR: constants, memory operands and the folds into one instruction. */
 
+#include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
 
@@ -217,10 +218,10 @@ static bool x64_vir_edits_spare(x64_vir_context *L, uint32_t b, uint32_t pos,
 
 static bool x64_vir_vector_commutes(const char *mnemonic)
 {
-    static const char *const commutative[] = {
-        "paddb",   "paddw",  "paddd",  "paddq",  "pand",   "por",
-        "pxor",    "pmullw", "pminsw", "pmaxsw", "pmulhw", "pmulhuw",
-        "pmaddwd", "addps",  "addpd",  "mulps",  "mulpd"};
+    static const auto commutative = std::to_array<const char *const>(
+        {"paddb", "paddw", "paddd", "paddq", "pand", "por", "pxor", "pmullw",
+         "pminsw", "pmaxsw", "pmulhw", "pmulhuw", "pmaddwd", "addps", "addpd",
+         "mulps", "mulpd"});
 
     for (const char *name : commutative)
         if (!strcmp(mnemonic, name))

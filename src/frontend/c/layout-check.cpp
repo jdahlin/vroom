@@ -1,4 +1,5 @@
 /* vcc front end: the record layout self-check (-fdump-record-layouts) that clang verifies */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -9,10 +10,10 @@ namespace cc
    call is an error there ("builtin functions must be directly called"), so no claim about its type */
 static bool x86_header_builtin(cc::Context *c, uint32_t name)
 {
-    static const char *const names[] = {
-        "__rdtsc",      "_m_prefetch", "_m_prefetchw", "_mm_clflush",
-        "_mm_getcsr",   "_mm_lfence",  "_mm_mfence",   "_mm_pause",
-        "_mm_prefetch", "_mm_setcsr",  "_mm_sfence"};
+    static const auto names = std::to_array<const char *const>(
+        {"__rdtsc", "_m_prefetch", "_m_prefetchw", "_mm_clflush", "_mm_getcsr",
+         "_mm_lfence", "_mm_mfence", "_mm_pause", "_mm_prefetch", "_mm_setcsr",
+         "_mm_sfence"});
 
     if (!CC_X86_64(c))
         return false;

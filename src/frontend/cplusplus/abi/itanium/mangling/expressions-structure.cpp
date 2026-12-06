@@ -2,6 +2,7 @@
  * mangling/expressions-structure.cpp: [abi:expressions] of a value-dependent expression of a template's own
  * declaration, from its structure (expression_structure) (doc/PLAN-mangling.md).
  */
+#include <array>
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -61,8 +62,8 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
     if (tag != sa::tag_node)
         return false;
     /* the children, and each one that is a token its op_or_punc */
-    uint32_t children[5] = {};
-    preprocessing_op_or_punc ops[5] = {};
+    std::array<uint32_t, 5> children = {};
+    std::array<preprocessing_op_or_punc, 5> ops = {};
     uint32_t count = 0;
     for (uint32_t c = a; c; count++) {
         uint32_t ct = 0, ca = 0, cb = 0;

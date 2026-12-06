@@ -1,4 +1,5 @@
 /* The parser's source-text queries: limits, include point, token text and extent, `defined`. */
+#include <array>
 #include "pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
@@ -266,10 +267,10 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
             return loc + static_cast<uint32_t>(q + 1 - (s + off));
         }
         {
-            static const char *const ops[] = {
-                "<<=", ">>=", "...", "->", "++", "--", "<<", ">>",
-                "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
-                "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"};
+            static const auto ops = std::to_array<const char *const>(
+                {"<<=", ">>=", "...", "->", "++", "--", "<<", ">>",
+                 "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
+                 "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"});
 
             for (auto op : ops) {
                 size_t l = strlen(op);

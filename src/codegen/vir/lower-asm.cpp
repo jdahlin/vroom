@@ -1,6 +1,7 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
    registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
+#include <array>
 #include <bit>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -127,7 +128,7 @@ bool asm_x87_free_place(codegen_context *e, const ast_asm_statement *a,
                         const AsmPlan *plan, uint32_t i, bool *st1)
 {
     cc::Context *c = e->compile_context;
-    bool used[2] = {false, false};
+    std::array<bool, 2> used = {false, false};
 
     for (uint32_t k = 0; k < a->nout + a->nin; k++) {
         if (k == i)
@@ -389,8 +390,8 @@ void asm_alternative_choose(codegen_context *e, const ast_asm_statement *a,
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
                      bool *bad)
 {
-    static const char *const ignored[] = {"memory",  "cc",   "flags",
-                                          "dirflag", "fpsr", "unwind"};
+    static const auto ignored = std::to_array<const char *const>(
+        {"memory", "cc", "flags", "dirflag", "fpsr", "unwind"});
     int r = x64_asm_register_lookup(s);
 
     if (r >= XMM0) {
@@ -511,9 +512,9 @@ uint8_t asm_vector_register_take(codegen_context *e, uint32_t *used, bool low)
             }
         asm_fail(e, "out of vector registers");
     }
-    static const uint8_t order[] = {16, 17, 18, 19, 20, 21, 22, 23,
-                                    24, 25, 26, 27, 28, 29, 30, 0,
-                                    1,  2,  3,  4,  5,  6,  7};
+    static const auto order = std::to_array<const uint8_t>(
+        {16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+         28, 29, 30, 0,  1,  2,  3,  4,  5,  6,  7});
     for (uint8_t r : order)
         if ((!low || r < 8) && !(*used >> r & 1)) {
             *used |= 1u << r;
@@ -552,8 +553,8 @@ int asm_register_variable(codegen_context *e, uint32_t en)
    caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
 uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 {
-    static const uint8_t x64_order[] = {RAX, RCX, RDX, RSI, RDI, R8,
-                                        R9,  RBX, R13, R14, R15};
+    static const auto x64_order = std::to_array<const uint8_t>(
+        {RAX, RCX, RDX, RSI, RDI, R8, R9, RBX, R13, R14, R15});
 
     if (CODEGEN_IS_X64(e->compile_context)) {
         for (uint8_t r : x64_order)
@@ -726,7 +727,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     /* inputs that are inlined parameters still holding their constant
        argument, read before an output's lvalue ends that (the direct
        emitter's rule; rip_rel_ptr: "=r"(p) : "i"(p)) */
-    codegen_value bound[64];
+    std::array<codegen_value, 64> bound;
     uint64_t bound_mask = 0;
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
         if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&

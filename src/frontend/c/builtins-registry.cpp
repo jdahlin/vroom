@@ -1,4 +1,5 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its BI_ id in ccint.h, its row in builtin-table.c, its typing in builtin-call.c, its folding in builtin-fold.c, and its code in the three generator switches (gen_builtin in arch/a64/codegen/builtin.cpp, wk_builtin in codegen/walk/expr.c, wbuiltin in arch/wasm/codegen/wcall.cpp) */
+#include <array>
 #include "cc-internal.h"
 
 namespace cc
@@ -1700,7 +1701,7 @@ CC_PRIVATE cc::ast_qualified_type builtin_type(cc::Context *c,
 
 /* ---------------- expressions: builtins ---------------- */
 
-static uint32_t *builtin_directory[CC_DIRECTORY_COUNT];
+static std::array<uint32_t *, CC_DIRECTORY_COUNT> builtin_directory;
 
 /*
  * The stencils' entries are together in the table, in their rows' order: the

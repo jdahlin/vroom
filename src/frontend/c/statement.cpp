@@ -1,4 +1,5 @@
 /* vcc front end: statements (asm statements and switch checks included) */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <ctype.h>
@@ -274,8 +275,8 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
     if (PP_IS_WASM(c->o->target))
         return true;
     if (!CC_X86_64(c)) {
-        static const char *const names[] = {"sp", "wsp", "fp",
-                                            "lr", "za",  "zt0"};
+        static const auto names = std::to_array<const char *const>(
+            {"sp", "wsp", "fp", "lr", "za", "zt0"});
         static const struct {
             const char *prefix;
             int limit;
@@ -294,12 +295,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
                 return true;
         return false;
     }
-    static const char *const names[] = {
-        "ax",  "bx",   "cx",    "dx",   "si",   "di",      "bp",   "sp",
-        "eax", "ebx",  "ecx",   "edx",  "esi",  "edi",     "ebp",  "esp",
-        "rax", "rbx",  "rcx",   "rdx",  "rsi",  "rdi",     "rbp",  "rsp",
-        "al",  "bl",   "cl",    "dl",   "ah",   "bh",      "ch",   "dh",
-        "st",  "argp", "flags", "fpsr", "fpcr", "dirflag", "frame"};
+    static const auto names = std::to_array<const char *const>(
+        {"ax",  "bx",   "cx",    "dx",   "si",   "di",      "bp",   "sp",
+         "eax", "ebx",  "ecx",   "edx",  "esi",  "edi",     "ebp",  "esp",
+         "rax", "rbx",  "rcx",   "rdx",  "rsi",  "rdi",     "rbp",  "rsp",
+         "al",  "bl",   "cl",    "dl",   "ah",   "bh",      "ch",   "dh",
+         "st",  "argp", "flags", "fpsr", "fpcr", "dirflag", "frame"});
     static const struct {
         const char *prefix;
         int limit;

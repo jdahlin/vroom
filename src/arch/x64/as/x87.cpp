@@ -5,6 +5,7 @@
  * families is in x64as.h (x64_i_x87ar is tried late, after the SSE, system and bit families).
  * Memory forms go through x64_x87m, register forms through x64_x87r.  The bytes equal LLVM MC's
  * (bench/vas-enc.py). */
+#include <array>
 #include "x64as.h"
 
 namespace as
@@ -12,7 +13,7 @@ namespace as
 
 VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -119,7 +120,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 
 VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;

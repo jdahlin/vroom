@@ -14,6 +14,7 @@
  * cc_lowering_once), so a call on constants folds as the body's expression does.  The type name
  * `__T` in a body is the type the binding fixes (the builtin's result type, or the type of the first
  * argument), so one body serves the typed variants (addc, addcl, addcll ...) and the generic ones. */
+#include <array>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -64,7 +65,7 @@ struct BodyBinding {
     {name, "TTTP", "__x __y __ci __co", BODY_SUBC, cc::BODY_T_RESULT,          \
      true, true}
 
-static const cc::BodyBinding body_bindings[] = {
+static const auto body_bindings = std::to_array<const cc::BodyBinding>({
     ADDC("__builtin_addcb"),
     ADDC("__builtin_addcs"),
     ADDC("__builtin_addc"),
@@ -103,7 +104,7 @@ static const cc::BodyBinding body_bindings[] = {
      .type = cc::BODY_T_ARGUMENT,
      .stores = false,
      .a64_native = false},
-};
+});
 
 CC_PRIVATE const cc::BodyBinding *builtin_body_find(const cc::Context *c,
                                                     const cc::Builtin *b)
@@ -238,8 +239,8 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 
 static const char *body_ordinal(uint32_t i)
 {
-    static const char *const names[cc::BODY_PARAMS_MAX] = {"1st", "2nd", "3rd",
-                                                           "4th", "5th", "6th"};
+    static std::array<const char *const, cc::BODY_PARAMS_MAX> names = {
+        "1st", "2nd", "3rd", "4th", "5th", "6th"};
 
     return names[i];
 }
@@ -400,7 +401,7 @@ struct X86HeaderBody {
 
 #define X86_ASM(text) "({ __asm__ __volatile__(\"" text "\" ::: \"memory\"); })"
 
-static const cc::X86HeaderBody x86_header_bodies[] = {
+static const auto x86_header_bodies = std::to_array<const cc::X86HeaderBody>({
     {.name = "__rdtsc",
      .text =
          "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__l), "
@@ -449,7 +450,7 @@ static const cc::X86HeaderBody x86_header_bodies[] = {
      .text = X86_ASM("sfence"),
      .result = 'v',
      .params = 0},
-};
+});
 
 #undef X86_ASM
 
@@ -511,13 +512,14 @@ uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
                                 const uint32_t *args,
                                 cc::ast_qualified_type result, uint32_t loc)
 {
-    static const char *const names[4] = {"__a", "__la", "__b", "__lb"};
-    static const char *const sets[7] = {"",     "",     "seta", "setc",
-                                        "seto", "sets", "setz"};
+    static std::array<const char *const, 4> names = {"__a", "__la", "__b",
+                                                     "__lb"};
+    static std::array<const char *const, 7> sets = {
+        "", "", "seta", "setc", "seto", "sets", "setz"};
     unsigned what = kind & 7;
     const char *letter = "i";
     const char *lengths = "";
-    uint32_t pre[4] = {0, 0, 0, 0};
+    std::array<uint32_t, 4> pre = {0, 0, 0, 0};
     uint32_t bound[4] = {args[0], 0, args[1], 0};
 
     if (kind & 8) {
@@ -580,8 +582,8 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
                               unsigned bytes, cc::ast_qualified_type result,
                               uint32_t loc)
 {
-    static const char *const names[3] = {"__a", "__b", "__c"};
-    static const char *const unsigned_types[9] = {
+    static std::array<const char *const, 3> names = {"__a", "__b", "__c"};
+    static std::array<const char *const, 9> unsigned_types = {
         "", "unsigned char",     "unsigned short", "", "unsigned int", "", "",
         "", "unsigned long long"};
     if (bytes > 8 || !unsigned_types[bytes][0] || n > 3 || lanes > 64)
@@ -655,7 +657,7 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     } else {
         memcpy(text + at, "})", 3);
     }
-    uint32_t pre[3] = {0, 0, 0};
+    std::array<uint32_t, 3> pre = {0, 0, 0};
     cc::scope_open(c);
     for (unsigned i = 0; i < n; i++) {
         uint32_t value = cc::lowering_save(c, args[i], &pre[i]);

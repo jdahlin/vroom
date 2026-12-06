@@ -7,6 +7,7 @@
  * family; the order is in x64as.h.  Immediates and displacements that are symbols become fixups on
  * the encoded bytes (x64_emit); operand-size suffixes are split by split_sfx.  Encodings are those
  * LLVM MC picks, so objects stay byte-identical with clang's; bench/vas-enc.py checks them. */
+#include <array>
 #include "x64as.h"
 #include "common/bytes.h"
 #include "common/span.h"
@@ -929,7 +930,7 @@ struct X64Bmi {
     uint8_t map, prefix, opcode, digit;
 };
 
-static const struct X64Bmi x64_bmi_instructions[] = {
+static const auto x64_bmi_instructions = std::to_array<const struct X64Bmi>({
     {.name = "andn",
      .form = as::X64_BMI_SOURCES,
      .map = 0x38,
@@ -1008,7 +1009,7 @@ static const struct X64Bmi x64_bmi_instructions[] = {
      .prefix = 0xf2,
      .opcode = 0xf0,
      .digit = 0},
-};
+});
 
 /* mn is name, with no suffix or the one of a 32- or 64-bit operation: that
  * size, from the suffix or else from the register operand reg; 0 otherwise */

@@ -2,6 +2,7 @@
  * mangling/expressions.cpp: [abi:expressions] and [abi:mangling.literal]: what the four sources of
  * expressions share, and the refusals (doc/PLAN-mangling.md).
  */
+#include <array>
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -256,16 +257,16 @@ bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
     if (!digits || longs > 2)
         return false;
     /* int, unsigned, long, unsigned long, long long, unsigned long long */
-    static const fundamental_type ranks[] = {
+    static const auto ranks = std::to_array<const fundamental_type>({
         fundamental_type::int_,
         fundamental_type::unsigned_int,
         fundamental_type::long_int,
         fundamental_type::unsigned_long_int,
         fundamental_type::long_long_int,
         fundamental_type::unsigned_long_long_int,
-    };
+    });
     unsigned long_bits = static_cast<unsigned>(analysis.pointer_size()) * 8;
-    const unsigned widths[] = {32, long_bits, 64};
+    const auto widths = std::to_array<const unsigned>({32, long_bits, 64});
     for (unsigned rank = longs; rank < 3; rank++) {
         for (unsigned u = 0; u < 2; u++) {
             /* a decimal literal without u is never unsigned */

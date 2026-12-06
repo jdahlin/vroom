@@ -32,6 +32,7 @@
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -250,11 +251,11 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
 
 static int unary_trait_named(const char *s, size_t n)
 {
-    static const char *const names[] = {
+    static const auto names = std::to_array<const char *const>({
 #define UNARY_TRAIT(kind, spelling) spelling,
 #include "../../../parser/ext/clang/unary-traits.inc"
 #undef UNARY_TRAIT
-    };
+    });
     /* clang's other spellings of a trait */
     if (spelled(s, n, "__is_sealed"))
         s = "__is_final", n = 10;
@@ -898,7 +899,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         const char *name;
         preprocessing_op_or_punc op;
     };
-    static constexpr SpaceshipTrait spaceship_traits[] = {
+    static constexpr auto spaceship_traits = std::to_array<SpaceshipTrait>({
         {.name = "__builtin_lt_synthesizes_from_spaceship",
          .op = preprocessing_op_or_punc::LESS},
         {.name = "__builtin_le_synthesizes_from_spaceship",
@@ -907,7 +908,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
          .op = preprocessing_op_or_punc::GREATER},
         {.name = "__builtin_ge_synthesizes_from_spaceship",
          .op = preprocessing_op_or_punc::GREATER_EQUAL},
-    };
+    });
     for (const SpaceshipTrait &trait : spaceship_traits) {
         if (!spelled(name, written.size(), trait.name))
             continue;
@@ -1286,7 +1287,7 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
             "__builtin_common_type with too few arguments or a pack among the "
             "first three");
     /* the two templates, by name */
-    entity_index templates[2] = {0, 0};
+    std::array<entity_index, 2> templates = {0, 0};
     for (uint32_t i = 0; i < 2; i++) {
         SyntaxElement a = written[i];
         token_index first = first_token(a);
@@ -1759,7 +1760,8 @@ analysis_result semantic_analysis::common_conditional(SyntaxRef id,
                                                       qualified_type &out)
 {
     found = common_found::none;
-    expression_meaning e[2] = {declval_meaning(a), declval_meaning(b)};
+    std::array<expression_meaning, 2> e = {declval_meaning(a),
+                                           declval_meaning(b)};
     /* [expr.cond]/2: both void: void; one: ill-formed (no throw) */
     bool v0 = fundamental_of(e[0].type) == fundamental_type::void_;
     bool v1 = fundamental_of(e[1].type) == fundamental_type::void_;

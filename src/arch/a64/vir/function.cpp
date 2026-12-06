@@ -19,6 +19,7 @@
  * go into a small block after the branch's own (a label, the moves, a jump).
  */
 
+#include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
@@ -617,7 +618,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                 L.spill_offsets[k] = a64_frame_slot_allocate(e, want, want);
     /* an asm's clobbers of d8-d15 (lower-asm.cpp): the prologue saves q8-q15,
        with their unwind rules (a64_function_finish) */
-    uint64_t asm_clobbers[2] = {0, 0}; /* (integer, float) */
+    std::array<uint64_t, 2> asm_clobbers = {0, 0}; /* (integer, float) */
     for (const auto &in : common::vspan(f->insns, f->insn_count))
         if (in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto) {
             uint32_t at = in.b + 2 + f->extra[in.b] + 2 * f->extra[in.b + 1];

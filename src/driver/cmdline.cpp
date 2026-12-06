@@ -11,6 +11,7 @@
  * matters.  driver_cmdline_check runs after the target check and refuses a missing input and a bad
  * option value (job->bad_value_option).
  */
+#include <array>
 #include "common/cmdlib.h"
 #include "driver-internal.h"
 
@@ -20,9 +21,9 @@ namespace driver
 /* an input file by its suffix, as clang's driver: .c .h .i (C), .S .s (assembly), .dts, C++'s */
 static bool input_is_source(const char *a)
 {
-    static const char *const sfx[] = {".c",   ".h",   ".i",  ".S",   ".s",
-                                      ".dts", ".cpp", ".cc", ".cxx", ".c++",
-                                      ".C",   ".hpp", ".hh", ".hxx", ".ii"};
+    static const auto sfx = std::to_array<const char *const>(
+        {".c", ".h", ".i", ".S", ".s", ".dts", ".cpp", ".cc", ".cxx", ".c++",
+         ".C", ".hpp", ".hh", ".hxx", ".ii"});
     size_t l = strlen(a);
 
     for (auto entry : sfx) {
@@ -48,21 +49,12 @@ static bool is_linux_gnu_triple(const char *target)
    compile_arguments); the driver may handle it too */
 static bool cxx_argument(const char *a)
 {
-    static const char *const exact[] = {"-w",
-                                        "-pedantic",
-                                        "--pedantic",
-                                        "-pedantic-errors",
-                                        "--pedantic-errors",
-                                        "-fms-extensions",
-                                        "-fms-compatibility",
-                                        "-fchar8_t",
-                                        "-fno-char8_t",
-                                        "-trigraphs",
-                                        "-ftrigraphs",
-                                        "-fno-trigraphs",
-                                        "-fdollars-in-identifiers",
-                                        "-fno-dollars-in-identifiers",
-                                        "-fno-operator-names"};
+    static const auto exact = std::to_array<const char *const>(
+        {"-w", "-pedantic", "--pedantic", "-pedantic-errors",
+         "--pedantic-errors", "-fms-extensions", "-fms-compatibility",
+         "-fchar8_t", "-fno-char8_t", "-trigraphs", "-ftrigraphs",
+         "-fno-trigraphs", "-fdollars-in-identifiers",
+         "-fno-dollars-in-identifiers", "-fno-operator-names"});
 
     for (auto entry : exact)
         if (!strcmp(a, entry))
@@ -490,7 +482,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         {
             /* gcc-only options clang 23 rejects: rejected too, so configure and kbuild probes
 			   (cc-option) choose what they choose with clang */
-            static const char *const gcconly[] = {
+            static const auto gcconly = std::to_array<const char *const>({
                 "--param",
                 "-fdiagnostics-show-context",
                 "-falign-jumps",
@@ -506,7 +498,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                 "-mpreferred-stack-boundary",
                 "-mindirect-branch=",
                 "-mindirect-branch-register",
-            };
+            });
 
             for (auto entry : gcconly) {
                 size_t n = strlen(entry);
@@ -1007,9 +999,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                 job->raw_assembler =
                     1; /* clang: .s is assembled without the preprocessor */
             if (!job->language_given) {
-                static const char *const cxx_sfx[] = {".cpp", ".cc",  ".cxx",
-                                                      ".c++", ".C",   ".hpp",
-                                                      ".hh",  ".hxx", ".ii"};
+                static const auto cxx_sfx = std::to_array<const char *const>(
+                    {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
+                     ".ii"});
 
                 for (auto entry : cxx_sfx)
                     if (l > strlen(entry) &&
@@ -1028,8 +1020,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
     if (job->cxx_given && job->cxx > 0 && !job->language_given &&
         job->main_file && job->main_file[0] != '-') {
         size_t l = strlen(job->main_file);
-        static const char *const cxx_sfx[] = {
-            ".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"};
+        static const auto cxx_sfx = std::to_array<const char *const>(
+            {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
+             ".ii"});
         int is_cxx = 0;
 
         for (auto entry : cxx_sfx)

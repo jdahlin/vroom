@@ -8,6 +8,7 @@
  * arguments are not constants, or that clang does not fold, is not a
  * constant expression.
  */
+#include <array>
 #include <bit>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
@@ -66,7 +67,7 @@ constness semantic_analysis::evaluate_integer_builtin(
     constant_value &v)
 {
     checked_span<const uint32_t> items = semantics.items(call.first);
-    constant_value x[2];
+    std::array<constant_value, 2> x;
     for (uint32_t i = 0; i < call.count && i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
@@ -136,7 +137,7 @@ constness semantic_analysis::evaluate_floating_classification(
 {
     checked_span<const uint32_t> items = semantics.items(call.first);
     uint32_t last = call.count - 1;
-    constant_value x[2];
+    std::array<constant_value, 2> x;
     /* fpclassify's five leading arguments are the classes' values */
     uint32_t first = 0;
     if (static_cast<builtin_float_op>(b.which) == builtin_float_op::fpclassify)
@@ -293,8 +294,8 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
     /* (memcmp and memchr take void pointers: the pointer is the argument
        before the conversions to void and from a more cv-qualified type,
        which is the same address, and its type tells the elements') */
-    uint32_t nodes[3] = {0, 0, 0};
-    constant_value x[3];
+    std::array<uint32_t, 3> nodes = {0, 0, 0};
+    std::array<constant_value, 3> x;
     for (uint32_t i = 0; i < call.count && i < 3; i++) {
         nodes[i] = items[i];
         while (semantics[nodes[i]].kind == semantic_node::Kind::conversion &&
@@ -536,7 +537,7 @@ constness semantic_analysis::evaluate_overflow_builtin(
     checked_span<const uint32_t> items = semantics.items(call.first);
     if (call.count != 3)
         return constness::unknown;
-    constant_value x[3];
+    std::array<constant_value, 3> x;
     for (uint32_t i = 0; i < 3; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)

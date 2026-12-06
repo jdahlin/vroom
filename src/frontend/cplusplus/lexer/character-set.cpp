@@ -3,6 +3,7 @@
  * and UTF-8, the encoding in which this implementation reads physical source
  * files ([lex.phases]/1.1 leaves the mapping implementation-defined).
  */
+#include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
@@ -52,7 +53,8 @@ VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
             return 0;
         value = value << 6 | (bytes[i] & 0x3F);
     }
-    static constexpr uint32_t minimum[] = {0, 0, 0x80, 0x800, 0x10000};
+    static constexpr auto minimum =
+        std::to_array<uint32_t>({0, 0, 0x80, 0x800, 0x10000});
     if (value < minimum[length] || value > 0x10FFFF ||
         (value >= 0xD800 && value <= 0xDFFF))
         return 0;
@@ -260,16 +262,16 @@ int compare_names(const char *a, size_t an, const char *b, size_t bn)
 
 /* The Unicode Standard 3.12, "Conjoining Jamo Behavior": the names of the
    Hangul syllables U+AC00 to U+D7A3 are made of their jamo's short names */
-constexpr const char *hangul_l[] = {"G", "GG", "N", "D",  "DD", "R", "M",
-                                    "B", "BB", "S", "SS", "",   "J", "JJ",
-                                    "C", "K",  "T", "P",  "H"};
-constexpr const char *hangul_v[] = {"A",   "AE", "YA", "YAE", "EO", "E",  "YEO",
-                                    "YE",  "O",  "WA", "WAE", "OE", "YO", "U",
-                                    "WEO", "WE", "WI", "YU",  "EU", "YI", "I"};
-constexpr const char *hangul_t[] = {"",   "G",  "GG", "GS", "N",  "NJ", "NH",
-                                    "D",  "L",  "LG", "LM", "LB", "LS", "LT",
-                                    "LP", "LH", "M",  "B",  "BS", "S",  "SS",
-                                    "NG", "J",  "C",  "K",  "T",  "P",  "H"};
+constexpr auto hangul_l = std::to_array<const char *>(
+    {"G", "GG", "N", "D", "DD", "R", "M", "B", "BB", "S", "SS", "", "J", "JJ",
+     "C", "K", "T", "P", "H"});
+constexpr auto hangul_v = std::to_array<const char *>(
+    {"A",  "AE", "YA", "YAE", "EO", "E",  "YEO", "YE", "O",  "WA", "WAE",
+     "OE", "YO", "U",  "WEO", "WE", "WI", "YU",  "EU", "YI", "I"});
+constexpr auto hangul_t = std::to_array<const char *>(
+    {"",   "G",  "GG", "GS", "N",  "NJ", "NH", "D", "L",  "LG",
+     "LM", "LB", "LS", "LT", "LP", "LH", "M",  "B", "BS", "S",
+     "SS", "NG", "J",  "C",  "K",  "T",  "P",  "H"});
 
 } // namespace
 

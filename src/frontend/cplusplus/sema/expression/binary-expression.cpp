@@ -61,6 +61,7 @@
  *         logical-and-expression
  *         logical-or-expression || logical-and-expression
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -831,7 +832,7 @@ analysis_result semantic_analysis::conditional(SyntaxRef n,
     VTRY_SET(r, contextual_bool(n, c));
     VTRY_SET(r, expression(n[2], e2));
     VTRY_SET(r, expression(n[4], e3));
-    const expression_meaning *operands[] = {&c, &e2, &e3};
+    auto operands = std::to_array<const expression_meaning *>({&c, &e2, &e3});
     for (const expression_meaning *x : operands)
         if (is_vector_kind(type_table[x->type.unqualified()].kind) &&
             (is_vector_kind(type_table[c.type.unqualified()].kind) ||
@@ -1276,7 +1277,7 @@ analysis_result semantic_analysis::conditional_operands(
                               "expr.cond");
         qualified_type common =
             qualified_type::make(e2.type.unqualified(), cv2 | cv3);
-        expression_meaning *operands[2] = {&e2, &e3};
+        std::array<expression_meaning *, 2> operands = {&e2, &e3};
         for (expression_meaning *operand : operands) {
             if (operand->category == value_category::prvalue)
                 continue;

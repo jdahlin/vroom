@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: the walker's operations as records (x64-internal.h) */
+#include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
@@ -9,7 +10,8 @@ constexpr auto X64_RECORD_MAX = 1u << 22;
      3) /* twoaddr.c adds at most two records per record; the buffers swap */
 
 /* temporaries in the order they are handed out: the argument registers last */
-static const uint8_t x64_order[8] = {R10, R9, R8, RDI, RSI, RDX, RCX, RAX};
+static std::array<const uint8_t, 8> x64_order = {R10, R9,  R8,  RDI,
+                                                 RSI, RDX, RCX, RAX};
 
 VPRIV x64_lowering_context *x64_context_get(codegen_context *e)
 {
@@ -170,7 +172,8 @@ VPRIV int x64_treg(codegen_context *e)
     if (X->asm_callee_saved) {
         /* an asm that clobbers every temporary (call_on_stack): its operands in callee-saved
 		   registers, as clang (the prologue saves them) */
-        static const int cs[] = {RBX, R12, R13, R14, R15};
+        static const auto cs =
+            std::to_array<const int>({RBX, R12, R13, R14, R15});
 
         for (int c : cs)
             if (!(X->temporaries_in_use & (1u << c))) {
@@ -314,7 +317,8 @@ static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");
     uint32_t result = x64_abi_result_registers(e, T(c, c->syms[s].ty)->base);
-    static const uint8_t general[] = {RAX, RCX, RDX, RSI, RDI, R8, R9, R10};
+    static const auto general =
+        std::to_array<const uint8_t>({RAX, RCX, RDX, RSI, RDI, R8, R9, R10});
 
     for (uint8_t r : general)
         if (!(result >> r & 1))

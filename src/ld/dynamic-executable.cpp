@@ -1,4 +1,5 @@
 /* x86-64 dynamic executable sections, imports, PLT, and default layout. */
+#include <array>
 #include <bit>
 #include <algorithm>
 
@@ -140,7 +141,7 @@ VPRIV void dyn_add_gotplt(ld::Context *ctx)
 
 /* ---- linker-defined symbols ---- */
 
-static const char *const reserved_names[] = {
+static const auto reserved_names = std::to_array<const char *const>({
     "__ehdr_start",
     "_GLOBAL_OFFSET_TABLE_",
     "_DYNAMIC",
@@ -159,7 +160,7 @@ static const char *const reserved_names[] = {
     "__bss_start",
     "_end",
     "end",
-};
+});
 
 VPRIV void define_reserved(ld::Context *ctx)
 {

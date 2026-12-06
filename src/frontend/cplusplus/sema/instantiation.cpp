@@ -11,6 +11,7 @@
  * vccd's instantiation cache, a later step, checks that record before it
  * reuses a result.  No template is instantiated yet.
  */
+#include <array>
 #include <algorithm>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -279,14 +280,14 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         /* (an argument that makes the declaration ill-formed is a
            deduction failure, [temp.deduct]/8: no candidate) */
         {
-            static const char *const details[] = {
-                "a deduction guide's function type is ill-formed",
-                "a lambda's specialization is ill-formed",
-                "a constructor template's specifiers are ill-formed",
-                "a function template's decl-specifier-seq is ill-formed",
-                "a conversion function template's type is ill-formed",
-                "a function template's declarator is ill-formed",
-                "declaring the specialization is ill-formed"};
+            static const auto details = std::to_array<const char *const>(
+                {"a deduction guide's function type is ill-formed",
+                 "a lambda's specialization is ill-formed",
+                 "a constructor template's specifiers are ill-formed",
+                 "a function template's decl-specifier-seq is ill-formed",
+                 "a conversion function template's type is ill-formed",
+                 "a function template's declarator is ill-formed",
+                 "declaring the specialization is ill-formed"});
             return not_supported_because(at, "temp.deduct", details[stage]);
         }
     }

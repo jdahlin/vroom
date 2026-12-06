@@ -3,6 +3,7 @@
  * function builds its node, tentative parsing, and the scaffolding for the
  * parts of the grammar that are not written yet (doc/PLAN-cxx-parse.md).
  */
+#include <array>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -18,32 +19,32 @@ parser::parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
         const char *spelling;
         standard_keyword keyword;
     };
-    static constexpr named standard[] = {
+    static constexpr auto standard = std::to_array<named>({
 #define STANDARD_KEYWORD(name, spelling) {spelling, standard_keyword::name},
 #include "keywords.inc"
 #undef STANDARD_KEYWORD
-    };
+    });
     /* ... and an extension's keywords, when the extension is on */
     struct alternate {
         const char *spelling;
         standard_keyword keyword;
         extension from;
     };
-    static constexpr alternate alternates[] = {
+    static constexpr auto alternates = std::to_array<alternate>({
 #define ALTERNATE_KEYWORD(spelling, keyword, extension_)                       \
     {spelling, standard_keyword::keyword, extension::extension_},
 #include "ext/extension-keywords.inc"
-    };
+    });
     struct own {
         const char *spelling;
         extension_keyword keyword;
         extension from;
     };
-    static constexpr own owns[] = {
+    static constexpr auto owns = std::to_array<own>({
 #define EXTENSION_KEYWORD(name, spelling, extension_)                          \
     {spelling, extension_keyword::name, extension::extension_},
 #include "ext/extension-keywords.inc"
-    };
+    });
     const implementation_defined_behavior &behavior = tokens.files.behavior;
     int size = keyword_table_size();
     keyword_kinds.resize(static_cast<size_t>(size));
@@ -91,7 +92,8 @@ parser::parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
         name_kind::type_name);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
-    static const char *const int128_names[] = {"__int128_t", "__uint128_t"};
+    static const auto int128_names =
+        std::to_array<const char *const>({"__int128_t", "__uint128_t"});
     for (const char *name : int128_names)
         names.declare_in(declared_names::global_namespace,
                          tokens.pp.identifier(name, strlen(name)) + 1,
@@ -99,9 +101,9 @@ parser::parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
        second, integer_sequence the third; V8's unions the fourth) */
-    static const char *const builtin_templates[] = {
-        "__builtin_common_type", "__type_pack_element", "__make_integer_seq",
-        "__builtin_dedup_pack"};
+    static const auto builtin_templates = std::to_array<const char *const>(
+        {"__builtin_common_type", "__type_pack_element", "__make_integer_seq",
+         "__builtin_dedup_pack"});
     for (const char *name : builtin_templates)
         names.declare_in(declared_names::global_namespace,
                          tokens.pp.identifier(name, strlen(name)) + 1,

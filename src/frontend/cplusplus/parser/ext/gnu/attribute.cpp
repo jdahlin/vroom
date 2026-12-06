@@ -54,6 +54,7 @@
  * possibly empty comma-separated list of expressions.")  What an attribute
  * means, and which of them it takes, is not grammar.
  */
+#include <array>
 #include "../../../cplusplus-internal.h"
 
 namespace cplusplus
@@ -349,9 +350,9 @@ bool parser::has_gnu_meaning(unsigned scope, unsigned name)
     if (n != 5 || memcmp(space.data(), "clang", 5))
         return false;
     n = tokens.spelling(position + name, spelling.get());
-    static const char *const clang[] = {"always_inline", "noinline",
-                                        "exclude_from_explicit_instantiation",
-                                        "require_constant_initialization"};
+    static const auto clang = std::to_array<const char *const>(
+        {"always_inline", "noinline", "exclude_from_explicit_instantiation",
+         "require_constant_initialization"});
     for (const char *c : clang)
         if (strlen(c) == n && !memcmp(spelling.data(), c, n))
             return true;

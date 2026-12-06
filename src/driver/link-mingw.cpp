@@ -19,6 +19,7 @@
  * program (bench/vccbuild.py vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
  * beside it, vccd calls ld_main in its own process.
  */
+#include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
 
@@ -38,7 +39,7 @@ static bool mingw_triple(const char *t)
 /* compile options whose value is the next argument */
 static bool mingw_option_takes_value(const char *a)
 {
-    static const char *const v[] = {
+    static const auto v = std::to_array<const char *const>({
         "-o",
         "-I",
         "-D",
@@ -69,7 +70,7 @@ static bool mingw_option_takes_value(const char *a)
         "-Xlinker",
         "-e",
         "-u",
-    };
+    });
 
     for (auto entry : v)
         if (!strcmp(a, entry))

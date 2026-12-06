@@ -1,4 +1,5 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
+#include <array>
 #include "pp-internal.h"
 #include <ctype.h>
 
@@ -426,7 +427,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::ptok *t,
     for (uint32_t i = 0; i < n; i++)
         cap += 2 * t[i].len + 1;
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
-    uint16_t runs[64];
+    std::array<uint16_t, 64> runs;
     uint32_t roff[64], nr = 0;
 
     b = w = static_cast<char *>(

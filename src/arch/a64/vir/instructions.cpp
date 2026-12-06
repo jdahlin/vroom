@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: one instruction. */
 
+#include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
 
@@ -106,8 +107,8 @@ static void a64_vir_compare_and_swap_lower(a64_vir_context *L,
 {
     codegen_context *e = L->context;
     auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
-    int r[3];
-    static const int scratch[3] = {14, 15, 13};
+    std::array<int, 3> r;
+    static std::array<const int, 3> scratch = {14, 15, 13};
 
     for (uint32_t k = 0; k < 3; k++)
         r[k] = a64_vir_operand_general_register(L, k, scratch[k]);
@@ -548,8 +549,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv: {
-        static const uint32_t op[] = {0x1e202800u, 0x1e203800u, 0x1e200800u,
-                                      0x1e201800u};
+        static const auto op = std::to_array<const uint32_t>(
+            {0x1e202800u, 0x1e203800u, 0x1e200800u, 0x1e201800u});
 
         a64_record_emit_word(
             e,
@@ -792,7 +793,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     }
     case vir::Op::Tlsaddr: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
         /* (3: Darwin's TLV thunk, A64_OP_TLV's condition 0) */
-        static const uint8_t models[4] = {
+        static std::array<const uint8_t, 4> models = {
             A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR, 0};
         a64_record *t = a64_record_emit(e, A64_OP_TLV);
 

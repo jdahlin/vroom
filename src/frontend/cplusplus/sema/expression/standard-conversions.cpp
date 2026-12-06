@@ -7,6 +7,7 @@
  * meaning."  A conversion here changes an expression_meaning: its type,
  * its value category and, when it is a constant, its value.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -224,14 +225,14 @@ fundamental_type promoted_type(const implementation_defined_behavior &b,
         /* [conv.prom]/2: "the first of the following types that can
            represent all the values of its underlying type: int, unsigned
            int, long, unsigned long, long long, or unsigned long long" */
-        static const fundamental_type order[] = {
+        static const auto order = std::to_array<const fundamental_type>({
             fundamental_type::int_,
             fundamental_type::unsigned_int,
             fundamental_type::long_int,
             fundamental_type::unsigned_long_int,
             fundamental_type::long_long_int,
             fundamental_type::unsigned_long_long_int,
-        };
+        });
         unsigned width = fundamental_type_width(b, t);
         bool is_signed = fundamental_type_is_signed(b, t);
         for (fundamental_type candidate : order) {

@@ -2,6 +2,7 @@
  * enumeration.cpp: sema::Enum, one enumeration ([dcl.enum]): what its
  * enum-head and its closing brace determine.
  */
+#include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -54,15 +55,16 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
     EnumProperties known = properties();
     bool fits = true;
     if (!known.fixed_underlying) {
-        static constexpr fundamental_type signed_types[] = {
-            fundamental_type::signed_char, fundamental_type::short_int,
-            fundamental_type::int_, fundamental_type::long_int,
-            fundamental_type::long_long_int};
-        static constexpr fundamental_type unsigned_types[] = {
-            fundamental_type::unsigned_char,
-            fundamental_type::unsigned_short_int,
-            fundamental_type::unsigned_int, fundamental_type::unsigned_long_int,
-            fundamental_type::unsigned_long_long_int};
+        static constexpr auto signed_types = std::to_array<fundamental_type>(
+            {fundamental_type::signed_char, fundamental_type::short_int,
+             fundamental_type::int_, fundamental_type::long_int,
+             fundamental_type::long_long_int});
+        static constexpr auto unsigned_types = std::to_array<fundamental_type>(
+            {fundamental_type::unsigned_char,
+             fundamental_type::unsigned_short_int,
+             fundamental_type::unsigned_int,
+             fundamental_type::unsigned_long_int,
+             fundamental_type::unsigned_long_long_int});
         /* the first type of the right signedness that holds the bits: from
            int ([dcl.enum]/7, clang's choice), from char when packed */
         size_t first = 2;

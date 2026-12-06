@@ -1,5 +1,6 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
    (include/frontend/c/ast-builder.h), through C's own constructors */
+#include <array>
 #include "cc-internal.h"
 #include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
@@ -1219,7 +1220,7 @@ uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
     scope_items[0] =
         cc::ast_builder_node(c, cc::AST_NODE_DECLARATION, v, scope, 0, 0, 0, 0);
     scope_items[1] = body;
-    uint32_t labels[64];
+    std::array<uint32_t, 64> labels;
 
     for (uint32_t i = 0; i < count; i++) {
         labels[i] = cc::ast_builder_label(c, "", 0);

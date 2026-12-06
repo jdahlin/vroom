@@ -13,6 +13,7 @@
  * One mutex: the store is touched only by jobs that have diagnostics (the
  * records) and by dedup lookups, both rare next to a compile.
  */
+#include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "diagnostics-store.h"
@@ -65,7 +66,8 @@ static uint64_t
 static size_t diagnostics_dedup_capacity, diagnostics_dedup_count;
 static unsigned long diagnostics_duplicate_count;
 static size_t diagnostics_json_bytes; /* in all tents */
-static vccd::DiagnosticsInternedString *diagnostics_string_buckets[1024];
+static std::array<vccd::DiagnosticsInternedString *, 1024>
+    diagnostics_string_buckets;
 
 static void *diagnostics_realloc(void *p, size_t n)
 {

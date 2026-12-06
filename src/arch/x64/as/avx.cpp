@@ -5,6 +5,7 @@
  * Returns X64_NEXT for a mnemonic it does not know (asm.c tries it after the SSE family and before
  * SSE4); a known mnemonic with operands of the wrong shape fails the assembly through
  * as_error_report.  The bytes must equal LLVM MC's: bench/vas-enc.py checks them. */
+#include <array>
 #include "common/attributes.h"
 #include "x64as.h"
 #include "common/span.h"
@@ -16,7 +17,7 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops);
 
 VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    char stem[32];
+    std::array<char, 32> stem;
     int sz = 0, cc;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
@@ -1355,7 +1356,7 @@ struct X64Evex {
     uint8_t form, map, opcode, prefix, w, tuple, digit;
 };
 
-static const struct X64Evex x64_evex_instructions[] = {
+static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
     {.name = "vpaddb",
      .form = as::BINARY,
      .map = 1,
@@ -2733,7 +2734,7 @@ static const struct X64Evex x64_evex_instructions[] = {
      .prefix = 1,
      .w = 1,
      .tuple = 16},
-};
+});
 
 static bool x64_is_vector(const as::XOp *o)
 {
@@ -3163,8 +3164,8 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
         {.name = "neq", .predicate = 4}, {.name = "nlt", .predicate = 5},
         {.name = "nle", .predicate = 6}, {.name = "eq", .predicate = 0},
         {.name = "lt", .predicate = 1},  {.name = "le", .predicate = 2}};
-    static const char *const elements[] = {"ub", "uw", "ud", "uq",
-                                           "b",  "w",  "d",  "q"};
+    static const auto elements = std::to_array<const char *const>(
+        {"ub", "uw", "ud", "uq", "b", "w", "d", "q"});
     if (strncmp(mn, "vpcmp", 5) || n != 3)
         return as::X64_NEXT;
     const char *rest = mn + 5;
