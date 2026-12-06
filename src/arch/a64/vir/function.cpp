@@ -380,6 +380,13 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     {
         vir::AllocOptions ao = {.pool = 0};
 
+        /* a returns-twice call (libc setjmp) resumes after its ordinary live
+           range: no spill slot is shared, as x86-64's lowering does */
+        for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+            if (f->insns[i].op == vir::Op::Call &&
+                virbuild_call_returns_twice(e, &f->insns[f->insns[i].a]))
+                ao.private_spills = true;
+
         L.context = e, L.function = f;
         a64_vir_thread_state_instance.low32 =
             static_cast<uint8_t *>(common::vector_reserve(
