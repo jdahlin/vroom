@@ -39,6 +39,11 @@ qualified_type semantic_analysis::remove_cv(qualified_type t, Qualifiers cv)
     if (record.kind != type::Kind::array)
         return qualified_type::make(t.unqualified(), t.cv().without(cv));
     qualified_type element = remove_cv(record.operand, cv);
+    /* (a variable bound, GNU's VLA, keeps the expression it is) */
+    if (record.variable_bound)
+        return qualified_type::make(
+            type_table.array_of_variable_bound(element, record.variable_bound),
+            t.cv().without(cv));
     if (record.entity)
         return qualified_type::make(
             type_table.array_of_parameter_bound(element, record.entity.index(),
