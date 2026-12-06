@@ -165,11 +165,11 @@ const lex::File *file_trigraphs_replace(const lex::File *f);
 const lex::File *file_digit_separators_remove(const lex::File *f);
 const lex::File *file_c89_convert(const lex::File *f);
 const lex::File *file_without_digraphs(const lex::File *f);
-void cache_flush(void); /* only with no lookups in flight */
+void cache_flush(); /* only with no lookups in flight */
 /* The cache epoch (vccd): vcache_new_epoch() makes every cached answer (files, directories, include
  * lookups) be checked against the file system once before it is used again; safe with lookups in flight. */
-uint32_t vcache_epoch(void);
-void vcache_new_epoch(void);
+uint32_t vcache_epoch();
+void vcache_new_epoch();
 /*
  * Read-ahead hint: path will probably be needed.  I/O threads open and read
  * it, so that lex_file_get() only lexes.  Never required for correctness.
