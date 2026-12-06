@@ -501,6 +501,36 @@ bool semantic_analysis::effect_free(uint32_t n) const
     }
 }
 
+bool semantic_analysis::reads_a_value(uint32_t n) const
+{
+    if (!n)
+        return false;
+    const semantic_node &x = semantics[n];
+    switch (x.kind) {
+    case semantic_node::Kind::conversion:
+        if (static_cast<conversion_kind>(x.op) ==
+                conversion_kind::lvalue_to_rvalue &&
+            !semantics[x.a].type.cv().has(cv_const))
+            return true;
+        return reads_a_value(x.a);
+    case semantic_node::Kind::unary:
+    case semantic_node::Kind::address:
+    case semantic_node::Kind::indirection:
+    case semantic_node::Kind::member:
+        return reads_a_value(x.a);
+    case semantic_node::Kind::binary:
+    case semantic_node::Kind::subscript:
+    case semantic_node::Kind::logical_and:
+    case semantic_node::Kind::logical_or:
+    case semantic_node::Kind::comma:
+        return reads_a_value(x.a) || reads_a_value(x.b);
+    case semantic_node::Kind::conditional:
+        return reads_a_value(x.a) || reads_a_value(x.b) || reads_a_value(x.c);
+    default:
+        return false;
+    }
+}
+
 /*
  * __builtin_object_size (p, type) as clang's ExprConstant.cpp answers it:
  * the bytes from the pointer to the end of the variable it points into
@@ -526,12 +556,31 @@ constness semantic_analysis::evaluate_object_size_builtin(
     /* [impl.clang] the operand is not evaluated for its effects: clang
        finds the object while ignoring them (here: the right operand of a
        comma; another operand with an effect has no answer) */
+    bool skipped = false;
     while (!effect_free(node) &&
-           semantics[node].kind == semantic_node::Kind::comma)
+           semantics[node].kind == semantic_node::Kind::comma) {
         node = semantics[node].b;
+        skipped = true;
+    }
     if (!effect_free(node))
         return constness::unknown;
     constant_value pointer, type;
+    /* (a value read after the skipped effects may be one they changed:
+       clang's answer is then the unknown size, -1 for types 0 and 1, 0 for
+       2 and 3) */
+    if (skipped && reads_a_value(node)) {
+        constness t = evaluate_node(state, items[1], type);
+        if (t != constness::constant)
+            return t;
+        if (type.kind != constant_value::Kind::integer)
+            return constness::unknown;
+        v = constant_value();
+        v.kind = constant_value::Kind::integer;
+        v.integer = 0;
+        if (type.integer < 2)
+            v.integer = ~uint64_t{0};
+        return constness::constant;
+    }
     constness c = evaluate_node(state, node, pointer);
     /* (the pointer is not evaluated for its value, as clang's: a pointer
        that is no constant makes the answer one the compiler does not know,

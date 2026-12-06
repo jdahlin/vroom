@@ -6225,6 +6225,9 @@ class semantic_analysis
     constness evaluate_classify_type_builtin(const semantic_node &call,
                                              constant_value &v);
     bool effect_free(uint32_t n) const;
+    /* a value read in n that a write may change: an lvalue-to-rvalue
+       conversion ([conv.lval]) of an object not const */
+    bool reads_a_value(uint32_t n) const;
     constness evaluate_object_size_builtin(constant_evaluation &state,
                                            const semantic_node &call,
                                            constant_value &v);
