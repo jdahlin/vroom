@@ -1,0 +1,32 @@
+// [ext:gnu_library_builtins] __builtin_constant_p's operand is evaluated
+// speculatively (clang): it may modify only what it made, its temporaries
+// are destroyed within it, and an arithmetic operand that is no constant
+// gives 0, in constant evaluation too.
+constexpr int mutate()
+{
+    int n = 1;
+    int m = __builtin_constant_p(++n);
+    return n * 10 + m;
+}
+static_assert(mutate() == 10, "");
+constexpr int own()
+{
+    return __builtin_constant_p([] {
+        int k = 1;
+        return ++k;
+    }());
+}
+static_assert(own() == 1, "");
+struct Opaque {
+    constexpr Opaque() {}
+    ~Opaque();
+};
+Opaque::~Opaque() {}
+static_assert(!__builtin_constant_p((Opaque{}, 123)), "");
+
+int main(int argc, char **)
+{
+    if (mutate() != 10 || own() != 1)
+        return 1;
+    return argc - 1;
+}

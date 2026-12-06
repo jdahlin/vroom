@@ -1099,7 +1099,13 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
     constant_evaluation state;
     state.not_manifest = !manifestly_constant_evaluated;
     evaluation_trace.forget_refusal();
+    /* [class.temporary]/4: the temporaries of the full-expression are
+       destroyed at its end, after its value is computed */
+    state.temporaries_ok++;
     constness c = evaluate_node(state, node, v);
+    state.temporaries_ok--;
+    if (c == constness::constant && is_value(v))
+        c = end_full_expression(state, 0, c, v);
     /* [expr.const]/5.18: an allocation not deallocated in the evaluation:
        whether this expression is the whole of the constant expression is
        not known here (`f(alloc())` has f delete what the consteval alloc
@@ -1572,6 +1578,22 @@ bool semantic_analysis::place_read_only(const constant_evaluation &state,
     if (place & element_place)
         return state.element_read_only[place & ~element_place] != 0;
     return state.objects[place].read_only;
+}
+
+/* [expr.const]/5.16: a place the evaluation may not modify; a speculative
+   evaluation (__builtin_constant_p's operand) modifies only what it made */
+bool semantic_analysis::place_unmodifiable(const constant_evaluation &state,
+                                           uint32_t place) const
+{
+    if (place & element_place)
+        return (place & ~element_place) < state.speculative_elements ||
+               place_read_only(state, place);
+    return place < state.speculative_objects || place_read_only(state, place);
+}
+
+bool semantic_analysis::evaluation_modified_outside_object() const
+{
+    return evaluation_trace.rule_note == rule_note::modify_outside_object;
 }
 
 /*
@@ -2233,6 +2255,23 @@ semantic_analysis::member_class_place(const constant_evaluation &state,
         o.designator != target && !base_subobjects(o.designator, target))
         return CONST_NOT_CONSTANT_RULE;
     return CONST_UNKNOWN;
+}
+
+/* [expr.context]/2: a discarded-value expression, evaluated for its
+   effects; a class prvalue whose class has a destructor is a temporary
+   destroyed at the end of the full-expression ([class.temporary]/4) */
+constness semantic_analysis::evaluate_discarded(constant_evaluation &state,
+                                                uint32_t node)
+{
+    qualified_type destroyed;
+    if (semantics[node].category == value_category::prvalue &&
+        evaluated_class(semantics[node].type) &&
+        element_destructor(semantics[node].type, destroyed)) {
+        uint32_t temporary = 0;
+        return evaluate_object(state, node, temporary);
+    }
+    constant_value discarded;
+    return evaluate_node(state, node, discarded);
 }
 
 /* [expr.context]/2: *E as a discarded-value expression (the object
@@ -3049,7 +3088,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         uint32_t target = object;
         /* [expr.const]/5.16: the modification of an object whose lifetime
            did not begin within the evaluation */
-        if (place_read_only(state, target)) {
+        if (place_unmodifiable(state, target)) {
             if (state.potential)
                 return CONST_NOT_CONSTANT;
             return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_object);
@@ -5540,7 +5579,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k == conversion_kind::lvalue_to_rvalue)
             return evaluate_read(state, x.a, v);
         if (k == conversion_kind::to_void) {
-            c = evaluate_node(state, x.a, v);
+            c = evaluate_discarded(state, x.a);
             v = constant_value();
             return c;
         }
@@ -6025,7 +6064,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     }
     case semantic_node::Kind::comma: {
         if (!discarded_indirection(state, x.a, c))
-            c = evaluate_node(state, x.a, v);
+            c = evaluate_discarded(state, x.a);
         if (c != constness::constant)
             return c;
         return evaluate_node(state, x.b, v);
@@ -6115,7 +6154,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         /* [expr.const]/5.16: as an assignment's */
-        if (place_read_only(state, object)) {
+        if (place_unmodifiable(state, object)) {
             if (state.potential)
                 return CONST_NOT_CONSTANT;
             return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_object);
@@ -7287,7 +7326,7 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
             c = pointed_place(state, at, place);
         if (c != constness::constant)
             return c;
-        if (place_read_only(state, place))
+        if (place_unmodifiable(state, place))
             return CONST_NOT_CONSTANT_RULE;
         assign_value(state, place, held[i]);
     }

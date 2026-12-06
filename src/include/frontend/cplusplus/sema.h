@@ -5835,6 +5835,7 @@ class semantic_analysis
     /* the last not_constant answer was the read of a member of a union
        that is not the active one ([class.union]/2, [expr.const]/5.9) */
     bool evaluation_read_inactive_member() const;
+    bool evaluation_modified_outside_object() const;
     /* whether the evaluator finds a rule of [expr.const]/5 clang applies as
        it is in a node the analysis folded as not constant (the fold's own
        answer is not taken) */
@@ -5951,6 +5952,9 @@ class semantic_analysis
         /* inside a statement that ends its full-expressions: a temporary
            with a destructor may be made */
         uint32_t temporaries_ok = 0;
+        /* a speculative evaluation's floor: the objects and elements below
+           it, made before, are not modified (place_unmodifiable) */
+        uint32_t speculative_objects = 0, speculative_elements = 0;
         /* the new-expressions' objects not deleted yet, and the object
            the allocated nodes being evaluated stand for (the innermost
            last) */
@@ -6230,6 +6234,7 @@ class semantic_analysis
     bool function_pointer_type(qualified_type t) const;
     uint32_t reference_tree(const constant_evaluation &state, qualified_type t,
                             const constant_value &v, token_index at);
+    constness evaluate_discarded(constant_evaluation &state, uint32_t node);
     bool discarded_indirection(constant_evaluation &state, uint32_t node,
                                constness &c);
     constness accessed_member(constant_evaluation &state, uint32_t node,
@@ -6366,6 +6371,8 @@ class semantic_analysis
                                       uint32_t place) const;
     bool place_read_only(const constant_evaluation &state,
                          uint32_t place) const;
+    bool place_unmodifiable(const constant_evaluation &state,
+                            uint32_t place) const;
     /* the index in state.objects of the entity's object in the current
        frame, or no_frame_object */
     static constexpr uint32_t no_frame_object = UINT32_MAX;

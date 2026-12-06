@@ -1660,15 +1660,36 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
 {
     checked_span<const uint32_t> items = semantics.items(call.first);
     constant_value x;
+    /* clang evaluates __builtin_constant_p's operand speculatively: only
+       state made within it may be modified (place_read_only) */
+    uint32_t outer_objects = state.speculative_objects;
+    uint32_t outer_elements = state.speculative_elements;
+    if (which == 1) {
+        state.speculative_objects = static_cast<uint32_t>(state.objects.size());
+        state.speculative_elements =
+            static_cast<uint32_t>(state.elements.size());
+    }
+    size_t destructions = state.destructions.size();
     constness c = evaluate_node(state, items[0], x);
+    /* (its temporaries' destructors run within it: a destructor that is
+       not constexpr makes it 0, as clang's evaluation of the operand) */
+    if (which == 1 && c == constness::constant && is_value(x))
+        c = end_full_expression(state, destructions, c, x);
+    state.speculative_objects = outer_objects;
+    state.speculative_elements = outer_elements;
     /* [ext:gnu_library_builtins] __builtin_constant_p of an operand whose
        evaluation is not a constant expression (the read of a member of a
        union that is not active, which libc++'s std::string asks to tell
-       the active one) is 0, in a constant evaluation too ([class.union]/2;
-       the other operands that are not constant expressions clang folds
-       as it does, not decided here) */
+       the active one; a modification of state made before it; an
+       arithmetic operand's call of a function that is not constexpr) is 0,
+       in a constant evaluation too ([class.union]/2; a pointer operand
+       clang folds as it does, (int *)123 is 1, not decided here) */
+    fundamental_type operand = fundamental_of(semantics[items[0]].type);
+    bool arithmetic = operand != fundamental_type::none ||
+                      enumeration_of(semantics[items[0]].type);
     if (which == 1 && c == constness::not_constant && !state.potential &&
-        evaluation_read_inactive_member()) {
+        (arithmetic || evaluation_read_inactive_member() ||
+         evaluation_modified_outside_object())) {
         v = constant_value();
         v.kind = constant_value::Kind::integer;
         v.integer = 0;
