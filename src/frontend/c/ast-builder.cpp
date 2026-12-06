@@ -147,6 +147,13 @@ cc::ast_qualified_type ast_builder_type_vla(cc::Context *c,
     return cc::type_vla(c, element, size);
 }
 
+uint32_t ast_builder_vla_bounds_evaluated(cc::Context *c,
+                                          cc::ast_qualified_type t,
+                                          uint32_t value)
+{
+    return cc::vla_bounds_capture(c, t, 0, value, AST_NODE(value)->loc);
+}
+
 uint32_t ast_builder_sizeof_vla(cc::Context *c, cc::ast_qualified_type t)
 {
     uint32_t n = cc::node_new(c, cc::AST_NODE_SIZEOF_VLA, c->t_size, 0);

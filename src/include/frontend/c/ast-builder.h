@@ -159,6 +159,11 @@ cc::ast_qualified_type ast_builder_type_array(cc::Context *c,
 cc::ast_qualified_type ast_builder_type_vla(cc::Context *c,
                                             cc::ast_qualified_type element,
                                             uint32_t size);
+/* value, after the bounds of the variable length arrays t has (it or what
+   it points to) are evaluated and kept for t's later uses */
+uint32_t ast_builder_vla_bounds_evaluated(cc::Context *c,
+                                          cc::ast_qualified_type t,
+                                          uint32_t value);
 /* sizeof of the variable length array type t: a size_t read at run time */
 uint32_t ast_builder_sizeof_vla(cc::Context *c, cc::ast_qualified_type t);
 cc::ast_qualified_type

@@ -120,8 +120,16 @@ uint32_t c_lowering::expression(uint32_t index)
         return make(cc::AST_NODE_DEREFERENCE, type(n.type, n.at), var, 0, 0, 0,
                     flags);
     }
-    case semantic_node::Kind::conversion:
-        return conversion(n);
+    case semantic_node::Kind::conversion: {
+        uint32_t value = conversion(n);
+        /* [ext:clang_vla] a cast to a variably modified type evaluates the
+           bounds its type-id writes (as C's, [expr.cast]) */
+        if (value && analysis.has_variable_bound(n.type) &&
+            !analysis.has_variable_bound(node(n.a).type))
+            return cc::ast_builder_vla_bounds_evaluated(c, type(n.type, n.at),
+                                                        value);
+        return value;
+    }
     case semantic_node::Kind::unary: {
         uint32_t a = expression(n.a);
         if (!a)
