@@ -42,12 +42,12 @@ enum class BuiltinForm : uint8_t {
     /* T __builtin_align_up(T, alignment) and __builtin_align_down (which 0,
        1), bool __builtin_is_aligned(T, alignment) (2), T an integer or
        pointer type */
-    align,
+    Align,
     /* const void *__builtin_get_vtable_pointer(T *), T a polymorphic class */
-    vtable_pointer,
+    VtablePointer,
     /* bool __builtin_is_within_lifetime(T *), a constant evaluation only:
        unsupported (a pointer value does not say which subobject it designates) */
-    within_lifetime,
+    WithinLifetime,
     /* C23's <stdbit.h> functions and __builtin_bitreverseg, type-generic over
        the integer types (builtin_stdc_op): the result by the operation */
     StdcBits,
@@ -59,19 +59,19 @@ enum class BuiltinForm : uint8_t {
     Complex,
     /* __builtin_creal, __builtin_cimag: the real or imaginary part of a
        complex number; __builtin_conj: its conjugate */
-    complex_part,
+    ComplexPart,
     ComplexConjugate,
     /* __builtin_invoke (f, args...): analysed as the call it stands for */
-    invoke,
+    Invoke,
     /* a builtin of the C front end whose signature has parameters this
        front end has no types for yet: declared, a call is refused naming it */
-    unsupported,
+    Unsupported,
 };
 
 /* how a constant expression evaluates a call, where it may (the row's
    `which` says which operation of the group) */
 enum class BuiltinFold : uint8_t {
-    none,
+    None,
     ConstantP,
     LockFree,
     Overflow,
@@ -100,7 +100,7 @@ enum class BuiltinFold : uint8_t {
     StdcBits,
     /* __builtin_align_up, _down, is_aligned of an integer (which as the
        align form) */
-    align,
+    Align,
     /* __builtin_assume: a void constant expression */
     Assume,
 };
@@ -108,74 +108,74 @@ enum class BuiltinFold : uint8_t {
 /* the operations of the stdc_bits form, [stdbit.h.syn] (C23 7.18): the
    shared fold's (frontend/builtin-fold.h, vfold_stdc) */
 enum class BuiltinStdcOp : uint8_t {
-    leading_zeros = VfoldStdcLeadingZeros,
-    leading_ones = VfoldStdcLeadingOnes,
-    trailing_ones = VfoldStdcTrailingOnes,
-    first_leading_zero = VfoldStdcFirstLeadingZero,
-    first_leading_one = VfoldStdcFirstLeadingOne,
-    first_trailing_zero = VfoldStdcFirstTrailingZero,
-    first_trailing_one = VfoldStdcFirstTrailingOne,
-    count_zeros = VfoldStdcCountZeros,
-    bit_width = VfoldStdcBitWidth,
-    has_single_bit = VfoldStdcHasSingleBit,
-    bit_ceil = VfoldStdcBitCeil,
-    bit_floor = VfoldStdcBitFloor,
-    rotate_left = VfoldStdcRotateLeftBy,
-    rotate_right = VfoldStdcRotateRightBy,
-    bitreverse = VfoldStdcBitreverse,
+    LeadingZeros = VfoldStdcLeadingZeros,
+    LeadingOnes = VfoldStdcLeadingOnes,
+    TrailingOnes = VfoldStdcTrailingOnes,
+    FirstLeadingZero = VfoldStdcFirstLeadingZero,
+    FirstLeadingOne = VfoldStdcFirstLeadingOne,
+    FirstTrailingZero = VfoldStdcFirstTrailingZero,
+    FirstTrailingOne = VfoldStdcFirstTrailingOne,
+    CountZeros = VfoldStdcCountZeros,
+    BitWidth = VfoldStdcBitWidth,
+    HasSingleBit = VfoldStdcHasSingleBit,
+    BitCeil = VfoldStdcBitCeil,
+    BitFloor = VfoldStdcBitFloor,
+    RotateLeft = VfoldStdcRotateLeftBy,
+    RotateRight = VfoldStdcRotateRightBy,
+    Bitreverse = VfoldStdcBitreverse,
 };
 
 enum class BuiltinIntegerOp : uint8_t {
-    clz,
-    ctz,
-    popcount,
+    Clz,
+    Ctz,
+    Popcount,
     Ffs,
-    parity,
-    clrsb,
-    bswap,
-    bitreverse,
-    rotate_left,
-    rotate_right,
+    Parity,
+    Clrsb,
+    Bswap,
+    Bitreverse,
+    RotateLeft,
+    RotateRight,
     Absolute,
     Expect,
 };
 
 enum class BuiltinFloatOp : uint8_t {
-    isnan,
-    isinf,
-    isfinite,
-    isnormal,
-    signbit,
+    Isnan,
+    Isinf,
+    Isfinite,
+    Isnormal,
+    Signbit,
     IsinfSign,
-    fpclassify,
-    isgreater,
-    isgreaterequal,
-    isless,
-    islessequal,
-    islessgreater,
-    isunordered,
+    Fpclassify,
+    Isgreater,
+    Isgreaterequal,
+    Isless,
+    Islessequal,
+    Islessgreater,
+    Isunordered,
     Fabs,
     Copysign,
-    iszero,
-    issubnormal,
+    Iszero,
+    Issubnormal,
     Isfpclass,
 };
 
 enum class BuiltinStringOp : uint8_t {
-    strlen,
+    Strlen,
     Strcmp,
     Strncmp,
     Memcmp,
-    memchr,
+    Memchr,
     Wcslen,
     Wmemcmp,
-    wmemchr,
+    Wmemchr,
 };
 
 /* what lowering makes of a call, where it is not the C front end's builtin
    node of the same name */
 enum class BuiltinLowering : uint8_t {
-    node,
+    Node,
     /* the call is its argument */
     Identity,
     /* the arguments evaluated for their effects, no value */
@@ -188,15 +188,15 @@ enum class BuiltinLowering : uint8_t {
     ClearPadding,
     /* a call that analysis and constant evaluation know and lowering does
        not: refused with the reason */
-    refuse,
+    Refuse,
     /* C23's <stdbit.h> counts and bit_floor/bit_ceil, bitreverseg: through
        the C front end's clzg, ctzg, popcountg and bitreverseN */
     StdcBits,
     /* __builtin_align_up, _down, is_aligned of an integer by a constant
        alignment, as arithmetic */
-    align,
+    Align,
     /* the object's virtual table pointer: the pointer stored at its start */
-    vtable_pointer,
+    VtablePointer,
 };
 
 struct GnuBuiltin {

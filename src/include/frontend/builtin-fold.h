@@ -32,75 +32,75 @@
 enum VfoldOp {
     VfoldNone,
     /* the integer operations (vfold_integer, vfold_rotate) */
-    vfold_clz,
-    vfold_ctz,
-    vfold_ffs,
-    vfold_popcount,
-    vfold_parity,
-    vfold_clrsb,
-    vfold_bswap,
-    vfold_bitreverse,
-    vfold_rotate_left,
-    vfold_rotate_right,
-    vfold_absolute,
-    vfold_expect,
+    VfoldClz,
+    VfoldCtz,
+    VfoldFfs,
+    VfoldPopcount,
+    VfoldParity,
+    VfoldClrsb,
+    VfoldBswap,
+    VfoldBitreverse,
+    VfoldRotateLeft,
+    VfoldRotateRight,
+    VfoldAbsolute,
+    VfoldExpect,
     /* the type-generic counts: clzg, ctzg, popcountg and C23's stdc_* */
-    vfold_clz_generic,
-    vfold_ctz_generic,
-    vfold_popcount_generic,
-    vfold_stdc_rotate_left,
-    vfold_stdc_rotate_right,
-    vfold_stdc_count_ones,
-    vfold_stdc_trailing_zeros,
+    VfoldClzGeneric,
+    VfoldCtzGeneric,
+    VfoldPopcountGeneric,
+    VfoldStdcRotateLeft,
+    VfoldStdcRotateRight,
+    VfoldStdcCountOnes,
+    VfoldStdcTrailingZeros,
     /* the rest of C23's stdc_* and bitreverseg (C++ front end) */
-    vfold_stdc_bits,
+    VfoldStdcBits,
     /* the byte swap of any integer width */
-    vfold_bswap_generic,
+    VfoldBswapGeneric,
     /* clang's __builtin_align_up, _down and is_aligned (C++ front end) */
-    vfold_align,
+    VfoldAlign,
     /* the queries about the argument or its type */
-    vfold_constant_p,
-    vfold_lock_free,
-    vfold_classify_type,
-    vfold_object_size,
-    vfold_identity,
+    VfoldConstantP,
+    VfoldLockFree,
+    VfoldClassifyType,
+    VfoldObjectSize,
+    VfoldIdentity,
     /* the floating operations */
-    vfold_fabs,
-    vfold_copysign,
-    vfold_isnan,
-    vfold_isinf,
-    vfold_isinf_sign,
-    vfold_isfinite,
-    vfold_isnormal,
-    vfold_signbit,
-    vfold_fpclassify,
-    vfold_isfpclass,
-    vfold_iszero,
-    vfold_issubnormal,
-    vfold_issignaling,
-    vfold_isgreater,
-    vfold_isgreaterequal,
-    vfold_isless,
-    vfold_islessequal,
-    vfold_islessgreater,
-    vfold_isunordered,
-    vfold_huge_val,
-    vfold_nan,
-    vfold_fp16_arithmetic,
+    VfoldFabs,
+    VfoldCopysign,
+    VfoldIsnan,
+    VfoldIsinf,
+    VfoldIsinfSign,
+    VfoldIsfinite,
+    VfoldIsnormal,
+    VfoldSignbit,
+    VfoldFpclassify,
+    VfoldIsfpclass,
+    VfoldIszero,
+    VfoldIssubnormal,
+    VfoldIssignaling,
+    VfoldIsgreater,
+    VfoldIsgreaterequal,
+    VfoldIsless,
+    VfoldIslessequal,
+    VfoldIslessgreater,
+    VfoldIsunordered,
+    VfoldHugeVal,
+    VfoldNan,
+    VfoldFp16Arithmetic,
     /* the string and memory functions on constant arrays */
-    vfold_strlen,
-    vfold_strcmp,
-    vfold_strncmp,
-    vfold_memcmp,
-    vfold_memchr,
-    vfold_wcslen,
-    vfold_wmemcmp,
-    vfold_wmemchr,
+    VfoldStrlen,
+    VfoldStrcmp,
+    VfoldStrncmp,
+    VfoldMemcmp,
+    VfoldMemchr,
+    VfoldWcslen,
+    VfoldWmemcmp,
+    VfoldWmemchr,
     /* the overflow checks and the add-with-carry */
-    vfold_overflow,
-    vfold_add_carry,
+    VfoldOverflow,
+    VfoldAddCarry,
     /* clang's __builtin_assume: no value, the argument not evaluated */
-    vfold_assume,
+    VfoldAssume,
 };
 
 /* the languages that evaluate a row (VFOLD_NEITHER: a builtin that is
@@ -126,11 +126,11 @@ static inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
     static const VfoldRow rows[] = {
 #define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
-    {spelling, vfold_##operation, VFOLD_BOTH},
+    {spelling, Vfold##operation, VFOLD_BOTH},
 #include "frontend/integer-builtins.inc"
 #undef INTEGER_BUILTIN
 #define BUILTIN_FOLD(spelling, operation, languages)                           \
-    {spelling, vfold_##operation, languages},
+    {spelling, Vfold##operation, languages},
 #include "frontend/builtin-fold.inc"
 #undef BUILTIN_FOLD
     };
@@ -225,27 +225,27 @@ static inline int vfold_integer(int op, unsigned __int128 value, unsigned width,
     unsigned __int128 bits = vfold_mask(value, width), r = 0;
 
     switch (op) {
-    case vfold_clz:
+    case VfoldClz:
         if (!bits)
             return 0;
         r = vfold_leading_zeros(bits, width);
         break;
-    case vfold_ctz:
+    case VfoldCtz:
         if (!bits)
             return 0;
         r = vfold_trailing_zeros(bits);
         break;
-    case vfold_ffs:
+    case VfoldFfs:
         if (bits)
             r = vfold_trailing_zeros(bits) + 1;
         break;
-    case vfold_popcount:
+    case VfoldPopcount:
         r = vfold_count_ones(bits);
         break;
-    case vfold_parity:
+    case VfoldParity:
         r = vfold_count_ones(bits) & 1;
         break;
-    case vfold_clrsb: {
+    case VfoldClrsb: {
         /* the redundant sign bits: the leading bits equal to the sign bit,
            less that bit */
         unsigned __int128 s = bits;
@@ -255,15 +255,15 @@ static inline int vfold_integer(int op, unsigned __int128 value, unsigned width,
         r = vfold_leading_zeros(s, width) - 1;
         break;
     }
-    case vfold_bswap:
+    case VfoldBswap:
         for (unsigned i = 0; i < width / 8; i++)
             r = (r << 8) | ((bits >> (8 * i)) & 0xff);
         break;
-    case vfold_bitreverse:
+    case VfoldBitreverse:
         for (unsigned i = 0; i < width; i++)
             r = (r << 1) | ((bits >> i) & 1);
         break;
-    case vfold_absolute: {
+    case VfoldAbsolute: {
         auto s = static_cast<__int128>(bits);
 
         if ((bits >> (width - 1)) & 1 && width < 128)
@@ -410,7 +410,7 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
     }
     case VfoldStdcBitreverse:
         r = bits;
-        if (width > 1 && !vfold_integer(vfold_bitreverse, bits, width, &r))
+        if (width > 1 && !vfold_integer(VfoldBitreverse, bits, width, &r))
             return 0;
         break;
     default:

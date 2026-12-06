@@ -1284,37 +1284,36 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         }
         return kind;
     }
-    case CC_BUILTIN_CLZ:
-    case CC_BUILTIN_CLZL:
-    case CC_BUILTIN_CLZLL:
-    case CC_BUILTIN_CTZ:
-    case CC_BUILTIN_CTZL:
-    case CC_BUILTIN_CTZLL:
-    case CC_BUILTIN_POPCOUNT:
-    case CC_BUILTIN_POPCOUNTL:
-    case CC_BUILTIN_POPCOUNTLL:
-    case CC_BUILTIN_PARITY:
-    case CC_BUILTIN_PARITYL:
-    case CC_BUILTIN_PARITYLL: {
+    case CcBuiltinClz:
+    case CcBuiltinClzl:
+    case CcBuiltinClzll:
+    case CcBuiltinCtz:
+    case CcBuiltinCtzl:
+    case CcBuiltinCtzll:
+    case CcBuiltinPopcount:
+    case CcBuiltinPopcountl:
+    case CcBuiltinPopcountll:
+    case CcBuiltinParity:
+    case CcBuiltinParityl:
+    case CcBuiltinParityll: {
         uint32_t a = warg_n(c, n, 0);
         ast_qualified_type at = N(a)->ty;
         int ak = wty(c, at);
         int b = x->aux;
-        const char *op = (b == CC_BUILTIN_CLZ || b == CC_BUILTIN_CLZL ||
-                          b == CC_BUILTIN_CLZLL)
-                             ? "clz"
-                         : (b == CC_BUILTIN_CTZ || b == CC_BUILTIN_CTZL ||
-                            b == CC_BUILTIN_CTZLL)
-                             ? "ctz"
-                             : "popcnt";
+        const char *op =
+            (b == CcBuiltinClz || b == CcBuiltinClzl || b == CcBuiltinClzll)
+                ? "clz"
+            : (b == CcBuiltinCtz || b == CcBuiltinCtzl || b == CcBuiltinCtzll)
+                ? "ctz"
+                : "popcnt";
 
         wexpr(e, a, true);
         if (ak == WT_MEM)
             efatal(e, x->loc,
                    "wasm: 128-bit bit counting is not supported yet");
         wop(e, ak, op);
-        if (b == CC_BUILTIN_PARITY || b == CC_BUILTIN_PARITYL ||
-            b == CC_BUILTIN_PARITYLL) {
+        if (b == CcBuiltinParity || b == CcBuiltinParityl ||
+            b == CcBuiltinParityll) {
             wconst(e, ak, 1);
             wop(e, ak, "and");
         }
@@ -1345,9 +1344,9 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wfree(e, t);
         return WT_I32;
     }
-    case CC_BUILTIN_CLRSB:
-    case CC_BUILTIN_CLRSBL:
-    case CC_BUILTIN_CLRSBLL: {
+    case CcBuiltinClrsb:
+    case CcBuiltinClrsbl:
+    case CcBuiltinClrsbll: {
         uint32_t a = warg_n(c, n, 0);
         int ak = wty(c, N(a)->ty);
         uint32_t t = wtmp(e, ak);
@@ -1367,26 +1366,26 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wfree(e, t);
         return WT_I32;
     }
-    case CC_BUILTIN_BSWAP16:
-    case CC_BUILTIN_BSWAP32:
-    case CC_BUILTIN_BSWAP64: {
-        int bytes = x->aux == CC_BUILTIN_BSWAP16   ? 2
-                    : x->aux == CC_BUILTIN_BSWAP32 ? 4
-                                                   : 8;
+    case CcBuiltinBswap16:
+    case CcBuiltinBswap32:
+    case CcBuiltinBswap64: {
+        int bytes = x->aux == CcBuiltinBswap16   ? 2
+                    : x->aux == CcBuiltinBswap32 ? 4
+                                                 : 8;
 
         wexpr(e, warg_n(c, n, 0), true);
         wbswap(e, bytes == 8 ? WT_I64 : WT_I32, bytes);
         return k;
     }
-    case CC_BUILTIN_BITREVERSE8:
-    case CC_BUILTIN_BITREVERSE16:
-    case CC_BUILTIN_BITREVERSE32:
-    case CC_BUILTIN_BITREVERSE64: {
+    case CcBuiltinBitreverse8:
+    case CcBuiltinBitreverse16:
+    case CcBuiltinBitreverse32:
+    case CcBuiltinBitreverse64: {
         /* the bytes reversed, then the nibbles, bit pairs and bits in each byte */
-        int bytes = x->aux == CC_BUILTIN_BITREVERSE8    ? 1
-                    : x->aux == CC_BUILTIN_BITREVERSE16 ? 2
-                    : x->aux == CC_BUILTIN_BITREVERSE32 ? 4
-                                                        : 8;
+        int bytes = x->aux == CcBuiltinBitreverse8    ? 1
+                    : x->aux == CcBuiltinBitreverse16 ? 2
+                    : x->aux == CcBuiltinBitreverse32 ? 4
+                                                      : 8;
         int ak = bytes == 8 ? WT_I64 : WT_I32;
         static const uint64_t mask[3] = {0x0f0f0f0f0f0f0f0full,
                                          0x3333333333333333ull,
@@ -1420,11 +1419,11 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wfree(e, t);
         return k;
     }
-    case CC_BUILTIN_ROTL32:
-    case CC_BUILTIN_ROTR32:
-    case CC_BUILTIN_ROTL64:
-    case CC_BUILTIN_ROTR64: {
-        int ak = x->aux == CC_BUILTIN_ROTL32 || x->aux == CC_BUILTIN_ROTR32
+    case CcBuiltinRotl32:
+    case CcBuiltinRotr32:
+    case CcBuiltinRotl64:
+    case CcBuiltinRotr64: {
+        int ak = x->aux == CcBuiltinRotl32 || x->aux == CcBuiltinRotr32
                      ? WT_I32
                      : WT_I64;
         uint32_t b = warg_n(c, n, 1);
@@ -1434,9 +1433,8 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         if (wrep(c, wty(c, N(b)->ty)) != ak)
             wi(e, ak == WT_I64 ? "i64.extend_i32_u" : "i32.wrap_i64");
         wop(e, ak,
-            x->aux == CC_BUILTIN_ROTL32 || x->aux == CC_BUILTIN_ROTL64
-                ? "rotl"
-                : "rotr");
+            x->aux == CcBuiltinRotl32 || x->aux == CcBuiltinRotl64 ? "rotl"
+                                                                   : "rotr");
         return k;
     }
     case CC_BUILTIN_ISGREATER:

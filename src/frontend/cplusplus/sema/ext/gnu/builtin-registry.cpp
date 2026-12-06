@@ -22,7 +22,7 @@ namespace cplusplus
 {
 
 #define ROW(n, f, w, k)                                                        \
-    {n,       BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::node,        \
+    {n,       BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::Node,        \
      nullptr, nullptr}
 /* a builtin of the C++ front end alone: its lowering, prototype and library
    function */
@@ -33,22 +33,22 @@ namespace cplusplus
 static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     /* the atomic builtins: any name ast_builder_atomic_shape knows, found by
        gnu_builtin_find (one row stands for all) */
-    ROW("__atomic_", Atomic, 0, none),
+    ROW("__atomic_", Atomic, 0, None),
     /* a builtin of the C front end whose signature this front end has no
        types for (gnu_builtin_unsupported_row) */
-    ROW("", unsupported, 0, none),
+    ROW("", Unsupported, 0, None),
     /* the builtins of the C front end's table that are calls of the C
        library function (library-builtins.cpp, library_function_builtin) */
     /* clang's builtins of no C front end node */
-    ROWL("__builtin_verbose_trap", Signature, 0, none, Trap, "vSS", nullptr),
-    ROWL("__builtin_assume_dereferenceable", Signature, 0, none, Discard, "vPz",
+    ROWL("__builtin_verbose_trap", Signature, 0, None, Trap, "vSS", nullptr),
+    ROWL("__builtin_assume_dereferenceable", Signature, 0, None, Discard, "vPz",
          nullptr),
-    ROWL("__builtin_memcpy_inline", LibraryAlias, 0, none, node, "vpPz",
+    ROWL("__builtin_memcpy_inline", LibraryAlias, 0, None, Node, "vpPz",
          "memcpy"),
-    ROWL("__builtin_char_memchr", LibraryAlias, 4, String, node, "sSiz",
+    ROWL("__builtin_char_memchr", LibraryAlias, 4, String, Node, "sSiz",
          "memchr"),
     ROWL("__builtin_launder", Launder, 0, Identity, Identity, nullptr, nullptr),
-    ROWL("__builtin_clear_padding", ClearPadding, 0, none, ClearPadding,
+    ROWL("__builtin_clear_padding", ClearPadding, 0, None, ClearPadding,
          nullptr, nullptr),
     ROW("__builtin_addcb", Carry, 1, Carry),
     ROW("__builtin_addcs", Carry, 1, Carry),
@@ -60,16 +60,16 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     ROW("__builtin_subc", Carry, 2, Carry),
     ROW("__builtin_subcl", Carry, 2, Carry),
     ROW("__builtin_subcll", Carry, 2, Carry),
-    ROW("__builtin_complex", Complex, 0, none),
-    ROW("__builtin_creal", complex_part, 0, none),
-    ROW("__builtin_crealf", complex_part, 0, none),
-    ROW("__builtin_creall", complex_part, 0, none),
-    ROW("__builtin_cimag", complex_part, 0, none),
-    ROW("__builtin_cimagf", complex_part, 0, none),
-    ROW("__builtin_cimagl", complex_part, 0, none),
-    ROW("__builtin_conj", ComplexConjugate, 0, none),
-    ROW("__builtin_conjf", ComplexConjugate, 0, none),
-    ROW("__builtin_conjl", ComplexConjugate, 0, none),
+    ROW("__builtin_complex", Complex, 0, None),
+    ROW("__builtin_creal", ComplexPart, 0, None),
+    ROW("__builtin_crealf", ComplexPart, 0, None),
+    ROW("__builtin_creall", ComplexPart, 0, None),
+    ROW("__builtin_cimag", ComplexPart, 0, None),
+    ROW("__builtin_cimagf", ComplexPart, 0, None),
+    ROW("__builtin_cimagl", ComplexPart, 0, None),
+    ROW("__builtin_conj", ComplexConjugate, 0, None),
+    ROW("__builtin_conjf", ComplexConjugate, 0, None),
+    ROW("__builtin_conjl", ComplexConjugate, 0, None),
 /* the builtins of clang's records the C++ front end type checks itself,
        generated (cxx-builtins.inc): the alignment builtins (a call outside
        a constant expression of a pointer is refused when lowered),
@@ -117,11 +117,11 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     ROW(name, Signature, static_cast<uint8_t>(BuiltinIntegerOp::operation),    \
         Integer),
     ARM_INTEGER_BUILTIN("__builtin_arm_clz",
-                        clz) ARM_INTEGER_BUILTIN("__builtin_arm_clz64", clz)
-        ARM_INTEGER_BUILTIN("__builtin_arm_cls", clrsb)
-            ARM_INTEGER_BUILTIN("__builtin_arm_cls64", clrsb)
-                ARM_INTEGER_BUILTIN("__builtin_arm_rbit", bitreverse)
-                    ARM_INTEGER_BUILTIN("__builtin_arm_rbit64", bitreverse)
+                        Clz) ARM_INTEGER_BUILTIN("__builtin_arm_clz64", Clz)
+        ARM_INTEGER_BUILTIN("__builtin_arm_cls", Clrsb)
+            ARM_INTEGER_BUILTIN("__builtin_arm_cls64", Clrsb)
+                ARM_INTEGER_BUILTIN("__builtin_arm_rbit", Bitreverse)
+                    ARM_INTEGER_BUILTIN("__builtin_arm_rbit64", Bitreverse)
 #undef ARM_INTEGER_BUILTIN
                         ROW("__builtin_object_size", Signature, 0, ObjectSize),
     ROW("__builtin_dynamic_object_size", Signature, 0, ObjectSize),
@@ -131,13 +131,13 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     ROW("__atomic_is_lock_free", Query, 3, LockFree),
     ROW("__c11_atomic_is_lock_free", Query, 4, LockFree),
     /* the va_list builtins: start, c23 start, end, copy, Microsoft's */
-    ROW("__builtin_va_start", VaList, 1, none),
-    ROW("__builtin_c23_va_start", VaList, 2, none),
-    ROW("__builtin_va_end", VaList, 3, none),
-    ROW("__builtin_va_copy", VaList, 4, none),
-    ROW("__builtin_ms_va_start", VaList, 5, none),
-    ROW("__builtin_ms_va_end", VaList, 5, none),
-    ROW("__builtin_ms_va_copy", VaList, 5, none),
+    ROW("__builtin_va_start", VaList, 1, None),
+    ROW("__builtin_c23_va_start", VaList, 2, None),
+    ROW("__builtin_va_end", VaList, 3, None),
+    ROW("__builtin_va_copy", VaList, 4, None),
+    ROW("__builtin_ms_va_start", VaList, 5, None),
+    ROW("__builtin_ms_va_end", VaList, 5, None),
+    ROW("__builtin_ms_va_copy", VaList, 5, None),
     /* the overflow builtins and their typed forms */
     ROW("__builtin_add_overflow", Overflow, 1, Overflow),
     ROW("__builtin_sub_overflow", Overflow, 2, Overflow),
@@ -174,7 +174,7 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
        its bit counts; the counts are the rows above */
 #define STDC_NODE(name, op, id, flags, signature)                              \
     ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
-         node, nullptr, nullptr),
+         Node, nullptr, nullptr),
 #define STDC_BODY(name, op, flags, signature)
 #define STDC_OP(name, op)                                                      \
     ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
@@ -261,12 +261,12 @@ bool gnu_builtin_untyped(uint16_t row)
     case BuiltinForm::Launder:
     case BuiltinForm::ClearPadding:
     case BuiltinForm::Bswapg:
-    case BuiltinForm::align:
-    case BuiltinForm::vtable_pointer:
-    case BuiltinForm::within_lifetime:
+    case BuiltinForm::Align:
+    case BuiltinForm::VtablePointer:
+    case BuiltinForm::WithinLifetime:
     case BuiltinForm::StdcBits:
-    case BuiltinForm::invoke:
-    case BuiltinForm::unsupported:
+    case BuiltinForm::Invoke:
+    case BuiltinForm::Unsupported:
         return true;
     default:
         return false;

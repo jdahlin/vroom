@@ -478,39 +478,39 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
     };
     uint32_t r = 0;
     switch (static_cast<BuiltinStdcOp>(row.which)) {
-    case BuiltinStdcOp::leading_zeros:
+    case BuiltinStdcOp::LeadingZeros:
         r = count("__builtin_clzg", x(), width);
         break;
-    case BuiltinStdcOp::leading_ones:
+    case BuiltinStdcOp::LeadingOnes:
         r = count("__builtin_clzg", inverse(), width);
         break;
-    case BuiltinStdcOp::trailing_ones:
+    case BuiltinStdcOp::TrailingOnes:
         r = count("__builtin_ctzg", inverse(), width);
         break;
-    case BuiltinStdcOp::first_leading_zero:
+    case BuiltinStdcOp::FirstLeadingZero:
         r = plus_one(count("__builtin_clzg", inverse(), -1));
         break;
-    case BuiltinStdcOp::first_leading_one:
+    case BuiltinStdcOp::FirstLeadingOne:
         r = plus_one(count("__builtin_clzg", x(), -1));
         break;
-    case BuiltinStdcOp::first_trailing_zero:
+    case BuiltinStdcOp::FirstTrailingZero:
         r = plus_one(count("__builtin_ctzg", inverse(), -1));
         break;
-    case BuiltinStdcOp::first_trailing_one:
+    case BuiltinStdcOp::FirstTrailingOne:
         r = plus_one(count("__builtin_ctzg", x(), -1));
         break;
-    case BuiltinStdcOp::count_zeros: {
+    case BuiltinStdcOp::CountZeros: {
         uint32_t ones = x();
         ones = cc::ast_builder_builtin_call(c, "__builtin_popcountg", 19,
                                             integer, &ones, 1);
         r = binary(number(integer, width), ones, lex::LexTokenMinus, integer);
         break;
     }
-    case BuiltinStdcOp::bit_width:
+    case BuiltinStdcOp::BitWidth:
         r = binary(number(integer, width), count("__builtin_clzg", x(), width),
                    lex::LexTokenMinus, integer);
         break;
-    case BuiltinStdcOp::has_single_bit: {
+    case BuiltinStdcOp::HasSingleBit: {
         uint32_t ones = x();
         ones = cc::ast_builder_builtin_call(c, "__builtin_popcountg", 19,
                                             integer, &ones, 1);
@@ -518,7 +518,7 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
             binary(ones, number(integer, 1), lex::LexTokenEqualEqual, integer));
         return comma(t, stored, r);
     }
-    case BuiltinStdcOp::bit_floor: {
+    case BuiltinStdcOp::BitFloor: {
         uint32_t shift =
             binary(number(integer, width - 1), count("__builtin_clzg", x(), 0),
                    lex::LexTokenMinus, integer);
@@ -528,7 +528,7 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
                  power(shift), 0, 0);
         break;
     }
-    case BuiltinStdcOp::bit_ceil: {
+    case BuiltinStdcOp::BitCeil: {
         auto shift = [&] {
             uint32_t less =
                 cast(binary(cast(x(), wide, cc::AstCastInteger),
@@ -549,7 +549,7 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
                  0);
         break;
     }
-    case BuiltinStdcOp::bitreverse: {
+    case BuiltinStdcOp::Bitreverse: {
         if (bytes == 1 &&
             record(node(analysis.semantics.items(n.first)[0]).type)
                     .fundamental == FundamentalType::bool_) {
@@ -801,13 +801,13 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         }
         return statement_expression(void_type, block(stmts));
     }
-    case BuiltinLowering::refuse:
+    case BuiltinLowering::Refuse:
         return fail("__builtin_is_within_lifetime outside a constant "
                     "expression",
                     n.at);
     case BuiltinLowering::StdcBits:
         return stdc_bits(n, t, arguments[0]);
-    case BuiltinLowering::vtable_pointer: {
+    case BuiltinLowering::VtablePointer: {
         /* the virtual table pointer is the first word of the object
            ([abi:vtable]): loaded through a pointer to a const void * */
         cc::AstQualifiedType word = t;
@@ -815,7 +815,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             cast(arguments[0], pointer_to(word), cc::AstCastPointerToPointer);
         return dereference(slot, word);
     }
-    case BuiltinLowering::align: {
+    case BuiltinLowering::Align: {
         /* [ext:clang_builtin_functions] an integer or pointer operand and
            an alignment a (held when it is no constant): in unsigned long
            long, (x + (a - 1)) & ~(a - 1), x & ~(a - 1), or
@@ -891,7 +891,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             return comma(t, stored, r);
         return r;
     }
-    case BuiltinLowering::node:
+    case BuiltinLowering::Node:
         break;
     }
     return fail("a builtin of this front end", 0);
@@ -988,7 +988,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     uint32_t callee = 0;
     uint32_t builtin = 0;
     bool untyped_builtin = false;
-    BuiltinLowering lowering = BuiltinLowering::node;
+    BuiltinLowering lowering = BuiltinLowering::Node;
     OwnedArray<uint32_t> arguments;
     /* a call through a pointer to member function: its statements
        first ([expr.mptr.oper]/6) */
@@ -1287,7 +1287,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     cc::AstQualifiedType t = ast_unqualified_type(type(result, n.at));
     auto count = static_cast<uint32_t>(arguments.size());
     uint32_t made = 0;
-    if (builtin && lowering != BuiltinLowering::node) {
+    if (builtin && lowering != BuiltinLowering::Node) {
         made = special_builtin(lowering, n, t, arguments);
         if (!made)
             return 0;

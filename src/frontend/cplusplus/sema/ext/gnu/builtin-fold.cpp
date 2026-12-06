@@ -33,30 +33,30 @@ static unsigned integer_bits(const ImplementationDefinedBehavior &b,
 static int shared_integer_operation(BuiltinIntegerOp op)
 {
     switch (op) {
-    case BuiltinIntegerOp::clz:
-        return vfold_clz;
-    case BuiltinIntegerOp::ctz:
-        return vfold_ctz;
-    case BuiltinIntegerOp::popcount:
-        return vfold_popcount;
+    case BuiltinIntegerOp::Clz:
+        return VfoldClz;
+    case BuiltinIntegerOp::Ctz:
+        return VfoldCtz;
+    case BuiltinIntegerOp::Popcount:
+        return VfoldPopcount;
     case BuiltinIntegerOp::Ffs:
-        return vfold_ffs;
-    case BuiltinIntegerOp::parity:
-        return vfold_parity;
-    case BuiltinIntegerOp::clrsb:
-        return vfold_clrsb;
-    case BuiltinIntegerOp::bswap:
-        return vfold_bswap;
-    case BuiltinIntegerOp::bitreverse:
-        return vfold_bitreverse;
-    case BuiltinIntegerOp::rotate_left:
-        return vfold_rotate_left;
-    case BuiltinIntegerOp::rotate_right:
-        return vfold_rotate_right;
+        return VfoldFfs;
+    case BuiltinIntegerOp::Parity:
+        return VfoldParity;
+    case BuiltinIntegerOp::Clrsb:
+        return VfoldClrsb;
+    case BuiltinIntegerOp::Bswap:
+        return VfoldBswap;
+    case BuiltinIntegerOp::Bitreverse:
+        return VfoldBitreverse;
+    case BuiltinIntegerOp::RotateLeft:
+        return VfoldRotateLeft;
+    case BuiltinIntegerOp::RotateRight:
+        return VfoldRotateRight;
     case BuiltinIntegerOp::Absolute:
-        return vfold_absolute;
+        return VfoldAbsolute;
     case BuiltinIntegerOp::Expect:
-        return vfold_expect;
+        return VfoldExpect;
     }
     return VfoldNone;
 }
@@ -84,14 +84,14 @@ constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
     int operation =
         shared_integer_operation(static_cast<BuiltinIntegerOp>(b.which));
     switch (operation) {
-    case vfold_rotate_left:
-    case vfold_rotate_right:
+    case VfoldRotateLeft:
+    case VfoldRotateRight:
         if (call.count != 2)
             return constness::Unknown;
         result = vfold_rotate(x[0].integer, width, x[1].integer,
-                              operation == vfold_rotate_right);
+                              operation == VfoldRotateRight);
         break;
-    case vfold_expect:
+    case VfoldExpect:
         result = x[0].integer;
         break;
     default:
@@ -141,7 +141,7 @@ constness SemanticAnalysis::evaluate_floating_classification(
     std::array<ConstantValue, 2> x;
     /* fpclassify's five leading arguments are the classes' values */
     uint32_t first = 0;
-    if (static_cast<BuiltinFloatOp>(b.which) == BuiltinFloatOp::fpclassify)
+    if (static_cast<BuiltinFloatOp>(b.which) == BuiltinFloatOp::Fpclassify)
         first = 5;
     uint32_t operands = call.count - first;
     if (operands < 1 || operands > 2)
@@ -169,19 +169,19 @@ constness SemanticAnalysis::evaluate_floating_classification(
     bool unordered = isnan(a) || isnan(c2);
     long result = 0;
     switch (static_cast<BuiltinFloatOp>(b.which)) {
-    case BuiltinFloatOp::isnan:
+    case BuiltinFloatOp::Isnan:
         result = k == FpClass::Nan;
         break;
-    case BuiltinFloatOp::isinf:
+    case BuiltinFloatOp::Isinf:
         result = k == FpClass::Infinite;
         break;
-    case BuiltinFloatOp::isfinite:
+    case BuiltinFloatOp::Isfinite:
         result = k != FpClass::Nan && k != FpClass::Infinite;
         break;
-    case BuiltinFloatOp::isnormal:
+    case BuiltinFloatOp::Isnormal:
         result = k == FpClass::Normal;
         break;
-    case BuiltinFloatOp::signbit:
+    case BuiltinFloatOp::Signbit:
         result = signbit(a) != 0;
         break;
     case BuiltinFloatOp::IsinfSign:
@@ -190,7 +190,7 @@ constness SemanticAnalysis::evaluate_floating_classification(
         if (k == FpClass::Infinite && signbit(a))
             result = -1;
         break;
-    case BuiltinFloatOp::fpclassify: {
+    case BuiltinFloatOp::Fpclassify: {
         /* the argument of the class: nan, infinite, normal, subnormal,
            zero */
         ConstantValue chosen;
@@ -201,28 +201,28 @@ constness SemanticAnalysis::evaluate_floating_classification(
         v = chosen;
         return constness::Constant;
     }
-    case BuiltinFloatOp::isgreater:
+    case BuiltinFloatOp::Isgreater:
         result = !unordered && a > c2;
         break;
-    case BuiltinFloatOp::isgreaterequal:
+    case BuiltinFloatOp::Isgreaterequal:
         result = !unordered && a >= c2;
         break;
-    case BuiltinFloatOp::isless:
+    case BuiltinFloatOp::Isless:
         result = !unordered && a < c2;
         break;
-    case BuiltinFloatOp::islessequal:
+    case BuiltinFloatOp::Islessequal:
         result = !unordered && a <= c2;
         break;
-    case BuiltinFloatOp::islessgreater:
+    case BuiltinFloatOp::Islessgreater:
         result = !unordered && a != c2;
         break;
-    case BuiltinFloatOp::isunordered:
+    case BuiltinFloatOp::Isunordered:
         result = unordered;
         break;
-    case BuiltinFloatOp::iszero:
+    case BuiltinFloatOp::Iszero:
         result = k == FpClass::Zero;
         break;
-    case BuiltinFloatOp::issubnormal:
+    case BuiltinFloatOp::Issubnormal:
         result = k == FpClass::Subnormal;
         break;
     case BuiltinFloatOp::Isfpclass: {
@@ -336,7 +336,7 @@ constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     unsigned width = integer_bits(tokens.files.behavior, f);
     bool narrow = op != BuiltinStringOp::Wcslen &&
                   op != BuiltinStringOp::Wmemcmp &&
-                  op != BuiltinStringOp::wmemchr;
+                  op != BuiltinStringOp::Wmemchr;
     if (narrow && width != 8)
         return constness::Unknown;
     uint64_t mask = ~static_cast<uint64_t>(0);
@@ -351,7 +351,7 @@ constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     };
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
-    if (op == BuiltinStringOp::strlen || op == BuiltinStringOp::Wcslen) {
+    if (op == BuiltinStringOp::Strlen || op == BuiltinStringOp::Wcslen) {
         uint64_t n = 0, e = 0;
         for (;; n++) {
             if (!element_at(x[0], n, e))

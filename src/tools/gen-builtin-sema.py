@@ -8,7 +8,7 @@ import re
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "c"
 OUTPUT = FRONTEND / "builtin-sema.inc"
 RECORD = re.compile(
-    r'C_BUILTIN_SEMA\("(__builtin_\w+)", (CC_BUILTIN_\w+), ([01]), '
+    r'C_BUILTIN_SEMA\("(__builtin_\w+)", (CcBuiltin\w+), ([01]), '
     r'"([a-zA-Z.]+)", (cc_builtin_\w+)\)'
 )
 

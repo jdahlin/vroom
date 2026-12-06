@@ -376,8 +376,8 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
         form == BuiltinForm::BitCount || form == BuiltinForm::Generic ||
         form == BuiltinForm::Launder || form == BuiltinForm::ClearPadding ||
         form == BuiltinForm::Bswapg || form == BuiltinForm::StdcBits ||
-        form == BuiltinForm::align || form == BuiltinForm::vtable_pointer ||
-        form == BuiltinForm::within_lifetime || form == BuiltinForm::invoke ||
+        form == BuiltinForm::Align || form == BuiltinForm::VtablePointer ||
+        form == BuiltinForm::WithinLifetime || form == BuiltinForm::Invoke ||
         form == BuiltinForm::Complex) {
         QualifiedType result = void_type;
         /* (the type-generic ones have the signature's result type) */
@@ -410,12 +410,12 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
             else
                 types_of.append(t);
         }
-        if (known && (form == BuiltinForm::complex_part ||
+        if (known && (form == BuiltinForm::ComplexPart ||
                       form == BuiltinForm::ComplexConjugate)) {
             /* the C table's d. f. D.: the real type of the complex argument */
             QualifiedType complex_type = QualifiedType::make(
                 type_table.complex_of(types_of[0]), cv_none);
-            if (form == BuiltinForm::complex_part) {
+            if (form == BuiltinForm::ComplexPart) {
                 types_of.append(complex_type);
             } else {
                 types_of[0] = complex_type;
@@ -448,11 +448,11 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
                                 {types_of.data() + 1, types_of.size() - 1},
                                 variadic, flags);
         } else {
-            form = BuiltinForm::unsupported;
+            form = BuiltinForm::Unsupported;
             e = declare_builtin(name, name, void_type, {}, true, flags);
         }
     }
-    if (form == BuiltinForm::unsupported)
+    if (form == BuiltinForm::Unsupported)
         row = gnu_builtin_unsupported_row;
     entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row, row);
     return e;
@@ -798,11 +798,11 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         return clear_padding_result(n, called, nodes, result);
     case BuiltinForm::Bswapg:
         return bswapg_result(n, called, nodes, result);
-    case BuiltinForm::align:
+    case BuiltinForm::Align:
         return align_result(n, called, nodes, result);
-    case BuiltinForm::vtable_pointer:
+    case BuiltinForm::VtablePointer:
         return vtable_pointer_result(n, called, nodes, result);
-    case BuiltinForm::within_lifetime:
+    case BuiltinForm::WithinLifetime:
         /* [basic.life] needs the object a pointer designates, which for a
            union's members (one offset) a pointer value does not say */
         return not_supported_builtin(n, "ext.clang", called,
@@ -1278,8 +1278,8 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
         gnu_builtin_at(entity_table[called].details().gnu_builtin_row);
     auto op = static_cast<BuiltinStdcOp>(row.which);
     bool rotation =
-        op == BuiltinStdcOp::rotate_left || op == BuiltinStdcOp::rotate_right;
-    bool reverse = op == BuiltinStdcOp::bitreverse;
+        op == BuiltinStdcOp::RotateLeft || op == BuiltinStdcOp::RotateRight;
+    bool reverse = op == BuiltinStdcOp::Bitreverse;
     size_t wanted = 1;
     if (rotation)
         wanted = 2;
@@ -1319,15 +1319,15 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
                               "ext.gnu");
     }
     switch (op) {
-    case BuiltinStdcOp::has_single_bit:
+    case BuiltinStdcOp::HasSingleBit:
         result = QualifiedType::make(
             type_table.fundamental(FundamentalType::bool_), cv_none);
         break;
-    case BuiltinStdcOp::bit_ceil:
-    case BuiltinStdcOp::bit_floor:
-    case BuiltinStdcOp::rotate_left:
-    case BuiltinStdcOp::rotate_right:
-    case BuiltinStdcOp::bitreverse:
+    case BuiltinStdcOp::BitCeil:
+    case BuiltinStdcOp::BitFloor:
+    case BuiltinStdcOp::RotateLeft:
+    case BuiltinStdcOp::RotateRight:
+    case BuiltinStdcOp::Bitreverse:
         result = QualifiedType::make(first.unqualified(), cv_none);
         break;
     default:
@@ -1852,11 +1852,11 @@ constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
             return constness::NotConstant;
         return evaluate_node(state, items[1], v);
     }
-    int operation = vfold_popcount;
+    int operation = VfoldPopcount;
     if (which == 2)
-        operation = vfold_clz;
+        operation = VfoldClz;
     else if (which == 3 || which == 5)
-        operation = vfold_ctz;
+        operation = VfoldCtz;
     unsigned __int128 count = 0;
     if (!vfold_integer(operation, bits, width, &count))
         return constness::NotConstant;

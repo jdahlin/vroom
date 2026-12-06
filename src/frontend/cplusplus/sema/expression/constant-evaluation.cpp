@@ -7115,7 +7115,7 @@ constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     if (uint16_t row = entity_table[called].details().gnu_builtin_row) {
         const GnuBuiltin &b = gnu_builtin_at(row);
         /* the fold table says whether it is evaluated at all */
-        if (b.fold != BuiltinFold::none && !gnu_builtin_folds(b))
+        if (b.fold != BuiltinFold::None && !gnu_builtin_folds(b))
             return CONST_NOT_CONSTANT;
         switch (b.fold) {
         case BuiltinFold::BitCount:
@@ -7136,7 +7136,7 @@ constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             return evaluate_bswap(state, x, v);
         case BuiltinFold::StdcBits:
             return evaluate_stdc_bits(state, b.which, x, v);
-        case BuiltinFold::align: {
+        case BuiltinFold::Align: {
             constness c = evaluate_align(state, b.which, x, v);
             /* (an alignment clang's evaluation refuses: a rule it applies) */
             if (c == constness::NotConstant)

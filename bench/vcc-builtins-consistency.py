@@ -62,12 +62,12 @@ def table_rows(vpp):
     for name in SYNC_SIZES.findall(body):
         for size in (1, 2, 4, 8, 16):
             rows[f'{name}_{size}'] = ('0', 's.', 'v')
-    for match in re.finditer(r'\{\s*(?:\.name\s*=\s*)?"([A-Za-z_0-9]+)"\s*,\s*(?:\.id\s*=\s*)?(?:cc::)?[A-Z_0-9]+\s*,'
+    for match in re.finditer(r'\{\s*(?:\.name\s*=\s*)?"([A-Za-z_0-9]+)"\s*,\s*(?:\.id\s*=\s*)?(?:cc::)?\w+\s*,'
                              r'\s*(?:\.flags\s*=\s*)?([^"]*?)\s*,\s*(?:\.sig\s*=\s*)?"([^"]*)"\s*\}', body):
         rows[match.group(1)] = (match.group(2), match.group(3), 'v')
     generated = vpp.resolve().parent / 'generated/include/frontend'
     for path in (generated / 'c/target-builtins.inc', generated / 'integer-builtins.inc'):
-        for match in re.finditer(r'"([A-Za-z_0-9]+)"\s*,\s*(?:cc::)?[A-Z_0-9]+\s*,\s*(\d+)\s*,'
+        for match in re.finditer(r'"([A-Za-z_0-9]+)"\s*,\s*(?:cc::)?\w+\s*,\s*(\d+)\s*,'
                                  r'\s*"([^"]*)"', path.read_text()):
             rows[match.group(1)] = (match.group(2), match.group(3), 'v')
     library = (FRONT / 'libbuiltins.inc').read_text()

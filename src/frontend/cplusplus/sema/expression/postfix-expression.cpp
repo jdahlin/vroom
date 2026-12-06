@@ -2137,7 +2137,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        first argument with the others (builtin-invoke.cpp) */
     if (f.entity && entity_table[f.entity].details().gnu_builtin_row &&
         gnu_builtin_at(entity_table[f.entity].details().gnu_builtin_row).form ==
-            BuiltinForm::invoke) {
+            BuiltinForm::Invoke) {
         OwnedArray<ExpressionMeaning> ops;
         if (early.size() == arguments.size()) {
             for (const ExpressionMeaning &e : early)
@@ -3772,7 +3772,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
           entity_table[entity_table[called].enclosing].details().lambda) &&
         !(entity_table[called].details().gnu_builtin_row &&
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
-              BuiltinFold::none) &&
+              BuiltinFold::None) &&
         /* (the evaluator answers __builtin_is_constant_evaluated) */
         !entity_table[called].gnu_flags.has(GnuFlag::IsConstantEvaluated))
         m.evaluation = constness::NotConstant;

@@ -37,49 +37,49 @@ static int builtin_classify_type(cc::Context *c, cc::AstQualifiedType t)
 static int builtin_integer_operation(unsigned id)
 {
     switch (id) {
-    case cc::CC_BUILTIN_CLZ:
-    case cc::CC_BUILTIN_CLZL:
-    case cc::CC_BUILTIN_CLZLL:
-        return vfold_clz;
-    case cc::CC_BUILTIN_CTZ:
-    case cc::CC_BUILTIN_CTZL:
-    case cc::CC_BUILTIN_CTZLL:
-        return vfold_ctz;
+    case cc::CcBuiltinClz:
+    case cc::CcBuiltinClzl:
+    case cc::CcBuiltinClzll:
+        return VfoldClz;
+    case cc::CcBuiltinCtz:
+    case cc::CcBuiltinCtzl:
+    case cc::CcBuiltinCtzll:
+        return VfoldCtz;
     case cc::CcBuiltinFfs:
     case cc::CcBuiltinFfsl:
     case cc::CcBuiltinFfsll:
-        return vfold_ffs;
-    case cc::CC_BUILTIN_POPCOUNT:
-    case cc::CC_BUILTIN_POPCOUNTL:
-    case cc::CC_BUILTIN_POPCOUNTLL:
-        return vfold_popcount;
-    case cc::CC_BUILTIN_PARITY:
-    case cc::CC_BUILTIN_PARITYL:
-    case cc::CC_BUILTIN_PARITYLL:
-        return vfold_parity;
-    case cc::CC_BUILTIN_CLRSB:
-    case cc::CC_BUILTIN_CLRSBL:
-    case cc::CC_BUILTIN_CLRSBLL:
-        return vfold_clrsb;
-    case cc::CC_BUILTIN_BSWAP16:
-    case cc::CC_BUILTIN_BSWAP32:
-    case cc::CC_BUILTIN_BSWAP64:
-        return vfold_bswap;
-    case cc::CC_BUILTIN_BITREVERSE8:
-    case cc::CC_BUILTIN_BITREVERSE16:
-    case cc::CC_BUILTIN_BITREVERSE32:
-    case cc::CC_BUILTIN_BITREVERSE64:
-        return vfold_bitreverse;
-    case cc::CC_BUILTIN_ROTL8:
-    case cc::CC_BUILTIN_ROTL16:
-    case cc::CC_BUILTIN_ROTL32:
-    case cc::CC_BUILTIN_ROTL64:
-        return vfold_rotate_left;
-    case cc::CC_BUILTIN_ROTR8:
-    case cc::CC_BUILTIN_ROTR16:
-    case cc::CC_BUILTIN_ROTR32:
-    case cc::CC_BUILTIN_ROTR64:
-        return vfold_rotate_right;
+        return VfoldFfs;
+    case cc::CcBuiltinPopcount:
+    case cc::CcBuiltinPopcountl:
+    case cc::CcBuiltinPopcountll:
+        return VfoldPopcount;
+    case cc::CcBuiltinParity:
+    case cc::CcBuiltinParityl:
+    case cc::CcBuiltinParityll:
+        return VfoldParity;
+    case cc::CcBuiltinClrsb:
+    case cc::CcBuiltinClrsbl:
+    case cc::CcBuiltinClrsbll:
+        return VfoldClrsb;
+    case cc::CcBuiltinBswap16:
+    case cc::CcBuiltinBswap32:
+    case cc::CcBuiltinBswap64:
+        return VfoldBswap;
+    case cc::CcBuiltinBitreverse8:
+    case cc::CcBuiltinBitreverse16:
+    case cc::CcBuiltinBitreverse32:
+    case cc::CcBuiltinBitreverse64:
+        return VfoldBitreverse;
+    case cc::CcBuiltinRotl8:
+    case cc::CcBuiltinRotl16:
+    case cc::CcBuiltinRotl32:
+    case cc::CcBuiltinRotl64:
+        return VfoldRotateLeft;
+    case cc::CcBuiltinRotr8:
+    case cc::CcBuiltinRotr16:
+    case cc::CcBuiltinRotr32:
+    case cc::CcBuiltinRotr64:
+        return VfoldRotateRight;
     default:
         return VfoldNone;
     }
@@ -384,39 +384,39 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         }
         v->ice = false;
         return true;
-    case cc::CC_BUILTIN_CLZ:
-    case cc::CC_BUILTIN_CLZL:
-    case cc::CC_BUILTIN_CLZLL:
-    case cc::CC_BUILTIN_CTZ:
-    case cc::CC_BUILTIN_CTZL:
-    case cc::CC_BUILTIN_CTZLL:
+    case cc::CcBuiltinClz:
+    case cc::CcBuiltinClzl:
+    case cc::CcBuiltinClzll:
+    case cc::CcBuiltinCtz:
+    case cc::CcBuiltinCtzl:
+    case cc::CcBuiltinCtzll:
     case cc::CcBuiltinFfs:
     case cc::CcBuiltinFfsl:
     case cc::CcBuiltinFfsll:
-    case cc::CC_BUILTIN_POPCOUNT:
-    case cc::CC_BUILTIN_POPCOUNTL:
-    case cc::CC_BUILTIN_POPCOUNTLL:
-    case cc::CC_BUILTIN_PARITY:
-    case cc::CC_BUILTIN_PARITYL:
-    case cc::CC_BUILTIN_PARITYLL:
-    case cc::CC_BUILTIN_BSWAP16:
-    case cc::CC_BUILTIN_BSWAP32:
-    case cc::CC_BUILTIN_BSWAP64:
-    case cc::CC_BUILTIN_BITREVERSE8:
-    case cc::CC_BUILTIN_BITREVERSE16:
-    case cc::CC_BUILTIN_BITREVERSE32:
-    case cc::CC_BUILTIN_BITREVERSE64:
-    case cc::CC_BUILTIN_ROTL8:
-    case cc::CC_BUILTIN_ROTL16:
-    case cc::CC_BUILTIN_ROTL32:
-    case cc::CC_BUILTIN_ROTL64:
-    case cc::CC_BUILTIN_ROTR8:
-    case cc::CC_BUILTIN_ROTR16:
-    case cc::CC_BUILTIN_ROTR32:
-    case cc::CC_BUILTIN_ROTR64:
-    case cc::CC_BUILTIN_CLRSB:
-    case cc::CC_BUILTIN_CLRSBL:
-    case cc::CC_BUILTIN_CLRSBLL: {
+    case cc::CcBuiltinPopcount:
+    case cc::CcBuiltinPopcountl:
+    case cc::CcBuiltinPopcountll:
+    case cc::CcBuiltinParity:
+    case cc::CcBuiltinParityl:
+    case cc::CcBuiltinParityll:
+    case cc::CcBuiltinBswap16:
+    case cc::CcBuiltinBswap32:
+    case cc::CcBuiltinBswap64:
+    case cc::CcBuiltinBitreverse8:
+    case cc::CcBuiltinBitreverse16:
+    case cc::CcBuiltinBitreverse32:
+    case cc::CcBuiltinBitreverse64:
+    case cc::CcBuiltinRotl8:
+    case cc::CcBuiltinRotl16:
+    case cc::CcBuiltinRotl32:
+    case cc::CcBuiltinRotl64:
+    case cc::CcBuiltinRotr8:
+    case cc::CcBuiltinRotr16:
+    case cc::CcBuiltinRotr32:
+    case cc::CcBuiltinRotr64:
+    case cc::CcBuiltinClrsb:
+    case cc::CcBuiltinClrsbl:
+    case cc::CcBuiltinClrsbll: {
         cc::AstQualifiedType at;
         unsigned bits;
         U128 u, r = 0;
@@ -429,14 +429,14 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         u = static_cast<U128>(
             cc::constant_truncate(c, a.i, cc::type_unsigned(c, at)));
         v->ice = a.ice;
-        if (operation == vfold_rotate_left || operation == vfold_rotate_right) {
+        if (operation == VfoldRotateLeft || operation == VfoldRotateRight) {
             cc::Value count;
 
             if (x->c != 2 || !cc::constant_eval(c, arg[1], &count) ||
                 count.kind != cc::CcValueInteger)
                 return false;
             r = vfold_rotate(u, bits, static_cast<U128>(count.i),
-                             operation == vfold_rotate_right);
+                             operation == VfoldRotateRight);
             v->ice = v->ice && count.ice;
         } else if (!vfold_integer(operation, u, bits, &r)) {
             return false; /* clz and ctz of 0 are undefined */

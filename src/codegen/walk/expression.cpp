@@ -4551,7 +4551,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         return Target::op_x86_instruction(e, n);
     case cc::CcBuiltinX86Pcmpstr:
     case cc::CcBuiltinX86Blendvb:
-    case cc::CC_BUILTIN_X86_CRC32:
+    case cc::CcBuiltinX86Crc32:
         return Target::op_pcmpstr(e, n);
     case cc::CcBuiltinFastSqrt:
         return Target::op_fsqrt(e, x->ty, walk_value_emit_t<Target>(e, arg[0]));
@@ -4858,24 +4858,24 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinAlloca:
     case cc::CcBuiltinAllocaUninitialized:
         return walk_alloca_t<Target>(e, arg[0]);
-    case cc::CC_BUILTIN_CLZ:
-    case cc::CC_BUILTIN_CLZL:
-    case cc::CC_BUILTIN_CLZLL:
-    case cc::CC_BUILTIN_CTZ:
-    case cc::CC_BUILTIN_CTZL:
-    case cc::CC_BUILTIN_CTZLL:
+    case cc::CcBuiltinClz:
+    case cc::CcBuiltinClzl:
+    case cc::CcBuiltinClzll:
+    case cc::CcBuiltinCtz:
+    case cc::CcBuiltinCtzl:
+    case cc::CcBuiltinCtzll:
     case cc::CcBuiltinFfs:
     case cc::CcBuiltinFfsl:
     case cc::CcBuiltinFfsll:
-    case cc::CC_BUILTIN_POPCOUNT:
-    case cc::CC_BUILTIN_POPCOUNTL:
-    case cc::CC_BUILTIN_POPCOUNTLL:
-    case cc::CC_BUILTIN_PARITY:
-    case cc::CC_BUILTIN_PARITYL:
-    case cc::CC_BUILTIN_PARITYLL:
-    case cc::CC_BUILTIN_BSWAP16:
-    case cc::CC_BUILTIN_BSWAP32:
-    case cc::CC_BUILTIN_BSWAP64: {
+    case cc::CcBuiltinPopcount:
+    case cc::CcBuiltinPopcountl:
+    case cc::CcBuiltinPopcountll:
+    case cc::CcBuiltinParity:
+    case cc::CcBuiltinParityl:
+    case cc::CcBuiltinParityll:
+    case cc::CcBuiltinBswap16:
+    case cc::CcBuiltinBswap32:
+    case cc::CcBuiltinBswap64: {
         cc::AstQualifiedType at = N(arg[0])->ty;
         CodegenValue v = walk_value_emit_t<Target>(e, arg[0]);
         int sz;
@@ -4890,9 +4890,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                 e, v, at, codegen_type_primitive(cc::AstTypeUnsignedInt));
         return Target::op_bitop(e, x->aux, sz, v);
     }
-    case cc::CC_BUILTIN_CLRSB:
-    case cc::CC_BUILTIN_CLRSBL:
-    case cc::CC_BUILTIN_CLRSBLL: {
+    case cc::CcBuiltinClrsb:
+    case cc::CcBuiltinClrsbl:
+    case cc::CcBuiltinClrsbll: {
         /* clz(((x ^ (x >> (bits - 1))) << 1) | 1): the redundant sign bits, never clz of 0 */
         cc::AstQualifiedType at = N(arg[0])->ty;
         int sz;
@@ -4920,28 +4920,28 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                            codegen_value_constant(1));
         int selected_2;
         if (sz == 8) {
-            selected_2 = cc::CC_BUILTIN_CLZLL;
+            selected_2 = cc::CcBuiltinClzll;
         } else {
-            selected_2 = cc::CC_BUILTIN_CLZ;
+            selected_2 = cc::CcBuiltinClz;
         }
         return Target::op_bitop(e, selected_2, sz, v);
     }
-    case cc::CC_BUILTIN_ROTL8:
-    case cc::CC_BUILTIN_ROTL16:
-    case cc::CC_BUILTIN_ROTL32:
-    case cc::CC_BUILTIN_ROTL64:
-    case cc::CC_BUILTIN_ROTR8:
-    case cc::CC_BUILTIN_ROTR16:
-    case cc::CC_BUILTIN_ROTR32:
-    case cc::CC_BUILTIN_ROTR64: {
-        int bits = 8 << ((x->aux - cc::CC_BUILTIN_ROTL8) & 3);
+    case cc::CcBuiltinRotl8:
+    case cc::CcBuiltinRotl16:
+    case cc::CcBuiltinRotl32:
+    case cc::CcBuiltinRotl64:
+    case cc::CcBuiltinRotr8:
+    case cc::CcBuiltinRotr16:
+    case cc::CcBuiltinRotr32:
+    case cc::CcBuiltinRotr64: {
+        int bits = 8 << ((x->aux - cc::CcBuiltinRotl8) & 3);
         int size;
         if (bits == 64) {
             size = 8;
         } else {
             size = 4;
         }
-        bool left = x->aux < cc::CC_BUILTIN_ROTR8;
+        bool left = x->aux < cc::CcBuiltinRotr8;
         CodegenValue mask = codegen_value_constant(bits - 1);
         CodegenValue value = walk_value_emit_t<Target>(e, arg[0]);
         CodegenValue count = walk_value_emit_t<Target>(e, arg[1]);
@@ -4973,15 +4973,15 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                            bits / 8, false);
         return result;
     }
-    case cc::CC_BUILTIN_BITREVERSE8:
-    case cc::CC_BUILTIN_BITREVERSE16:
-    case cc::CC_BUILTIN_BITREVERSE32:
-    case cc::CC_BUILTIN_BITREVERSE64: {
+    case cc::CcBuiltinBitreverse8:
+    case cc::CcBuiltinBitreverse16:
+    case cc::CcBuiltinBitreverse32:
+    case cc::CcBuiltinBitreverse64: {
         /* bits swapped in pairs, pairs in nibbles, nibbles in bytes; then the bytes; then shifted down */
         static const uint64_t m[3] = {0x5555555555555555ull,
                                       0x3333333333333333ull,
                                       0x0f0f0f0f0f0f0f0full};
-        int bits = 8 << (x->aux - cc::CC_BUILTIN_BITREVERSE8);
+        int bits = 8 << (x->aux - cc::CcBuiltinBitreverse8);
         CodegenValue v = walk_value_emit_t<Target>(e, arg[0]);
         int r;
 
@@ -5016,7 +5016,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             r = Target::op_bin(e, lex::LexTokenPipe, 8, false, lo, hi)
                     .register_number;
         }
-        v = Target::op_bitop(e, cc::CC_BUILTIN_BSWAP64, 8,
+        v = Target::op_bitop(e, cc::CcBuiltinBswap64, 8,
                              walk_value_from_register_t<Target>(r));
         if (bits < 64)
             v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,

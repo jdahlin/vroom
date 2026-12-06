@@ -3784,7 +3784,7 @@ VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
         fn = e->walk_state->inline_call->function;
     X86Features features = cc::x86_features_get(c, fn);
 
-    if (x->aux == cc::CC_BUILTIN_X86_CRC32 &&
+    if (x->aux == cc::CcBuiltinX86Crc32 &&
         x86_feature_has(features, X86_FEATURE_CRC32)) {
         int size = virbuild_walk_type_size(c, N(arg[1])->ty);
         CodegenValue crc = virbuild_walk_value_emit(e, arg[0]);

@@ -42,6 +42,12 @@ class Family:
 LONG = ('', 'l', 'll')
 WORDS = ('16', '32', '64')
 BYTES = ('8', *WORDS)
+
+
+def camel(s):
+    return ''.join(w[:1].upper() + w[1:].lower() for w in s.split('_') if w)
+
+
 FAMILIES = (
     Family('Clz', 'clz', 'CLZ', 'clz', LONG),
     Family('Ctz', 'ctz', 'CTZ', 'ctz', LONG),
@@ -102,9 +108,9 @@ def generate_integer(reader):
             if (row['alias_of'] or row['features'] or row['header'] or row['languages'] or
                     set(row['attributes']) != {'Const', 'Constexpr', 'NoThrow'}):
                 raise ValueError(f'{name}: unexpected availability or attributes')
-            id_ = f'CC_BUILTIN_{family.id_prefix}{suffix.upper()}'
+            id_ = f'CcBuiltin{camel(family.id_prefix + suffix.upper())}'
             lines.append(f'INTEGER_BUILTIN("{name}", {id_}, {family.flags}, '
-                         f'"{signature(row)}", {family.fold})')
+                         f'"{signature(row)}", {camel(family.fold)})')
     return '\n'.join(lines) + '\n'
 
 
@@ -130,8 +136,8 @@ STDC_RECORDS = (
     ('StdcBitWidth', 'bit_width', None),
     ('StdcBitFloor', 'bit_floor', None),
     ('StdcBitCeil', 'bit_ceil', None),
-    ('StdcRotateLeft', 'rotate_left', ('node', 'CC_BUILTIN_STDC_ROTL', 0, 'u..')),
-    ('StdcRotateRight', 'rotate_right', ('node', 'CC_BUILTIN_STDC_ROTR', 0, 'u..')),
+    ('StdcRotateLeft', 'rotate_left', ('node', 'CcBuiltinStdcRotl', 0, 'u..')),
+    ('StdcRotateRight', 'rotate_right', ('node', 'CcBuiltinStdcRotr', 0, 'u..')),
     ('Bitreverseg', 'bitreverse', None),
 )
 
@@ -161,11 +167,11 @@ def generate_stdc(reader):
                 not row['prototype_template'].endswith('(...)')):
             raise ValueError(f'{name}: unexpected availability, attributes or prototype')
         if lowering is None:
-            lines.append(f'STDC_OP("{name}", {op})')
+            lines.append(f'STDC_OP("{name}", {camel(op)})')
         elif lowering[0] == 'node':
-            lines.append(f'STDC_NODE("{name}", {op}, {lowering[1]}, {lowering[2]}, "{lowering[3]}")')
+            lines.append(f'STDC_NODE("{name}", {camel(op)}, {lowering[1]}, {lowering[2]}, "{lowering[3]}")')
         else:
-            lines.append(f'STDC_BODY("{name}", {op}, {lowering[2]}, "{lowering[3]}")')
+            lines.append(f'STDC_BODY("{name}", {camel(op)}, {lowering[2]}, "{lowering[3]}")')
     return '\n'.join(lines) + '\n'
 
 
@@ -210,7 +216,7 @@ def generate_cxx(reader):
         if (row['alias_of'] or row['features'] or row['header'] or
                 row['languages'] != languages or set(row['attributes']) != attributes):
             raise ValueError(f'{name}: unexpected availability or attributes')
-        lines.append(f'CXX_BUILTIN("{name}", {form}, {which}, {fold}, {lowering})')
+        lines.append(f'CXX_BUILTIN("{name}", {camel(form)}, {which}, {camel(fold)}, {camel(lowering)})')
     return '\n'.join(lines) + '\n'
 
 
@@ -253,7 +259,7 @@ def generate_targets(reader):
                     row['features'] != features or set(row['attributes']) != required):
                 raise ValueError(f'{filename}: unexpected availability or attributes for {name}')
             flags = int('Const' in required)
-            lines.append(f'    {{"{name}", CC_BUILTIN_{id_}, {flags}, "{signature(row)}"}},')
+            lines.append(f'    {{"{name}", CcBuiltin{camel(id_)}, {flags}, "{signature(row)}"}},')
     fp16 = read_table(reader, 'arm_fp16.td')
     for operation, id_ in (('vaddh_f16', 'ARM_FP16_ADD'), ('vsubh_f16', 'ARM_FP16_SUB')):
         name = '__builtin_neon_' + operation
@@ -267,7 +273,7 @@ def generate_targets(reader):
             raise ValueError(f'arm_fp16.td: unexpected scalar FP16 form for {name}')
         # "1" is a scalar operand of the record's base type (half).
         prototype = row['prototype_template'].replace('1', 'e')
-        lines.append(f'    {{"{name}", CC_BUILTIN_{id_}, 0, "{prototype}"}},')
+        lines.append(f'    {{"{name}", CcBuiltin{camel(id_)}, 0, "{prototype}"}},')
     return '\n'.join(lines) + '\n'
 
 

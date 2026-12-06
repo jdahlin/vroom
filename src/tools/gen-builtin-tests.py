@@ -7,7 +7,7 @@ import re
 
 SRC = Path(__file__).resolve().parents[1]
 OUTPUT = SRC / 'test/vcc/generated_builtin_scalars.c'
-ROW = re.compile(r'INTEGER_BUILTIN\("__builtin_(\w+)", CC_BUILTIN_\w+, [01], "([A-Za-z]+)", (\w+)\)')
+ROW = re.compile(r'INTEGER_BUILTIN\("__builtin_(\w+)", CcBuiltin\w+, [01], "([A-Za-z]+)", (\w+)\)')
 TYPES = {
     'C': ('unsigned char', 8),
     'h': ('unsigned short', 16),

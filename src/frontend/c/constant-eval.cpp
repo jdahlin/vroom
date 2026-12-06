@@ -740,7 +740,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     if (!vfold_in_language(row, 0))
         return false;
     switch (row->op) {
-    case vfold_strlen: {
+    case VfoldStrlen: {
         uint32_t s;
 
         if (x->c != 1)
@@ -756,19 +756,19 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         v->i = static_cast<I128>(strlen(c->strs[AST_NODE(s)->a].s));
         return true;
     }
-    case vfold_strcmp:
-    case vfold_strncmp:
-    case vfold_memcmp: {
+    case VfoldStrcmp:
+    case VfoldStrncmp:
+    case VfoldMemcmp: {
         const unsigned char *p, *q;
         uint32_t np, nq;
         U128 limit = ~static_cast<U128>(0);
         bool ice = true;
 
-        if (x->c != 2 + (row->op != vfold_strcmp) ||
+        if (x->c != 2 + (row->op != VfoldStrcmp) ||
             !cc::string_literal_bytes(c, arg[0], &p, &np) ||
             !cc::string_literal_bytes(c, arg[1], &q, &nq))
             return false;
-        if (row->op != vfold_strcmp) {
+        if (row->op != VfoldStrcmp) {
             if (!cc::constant_eval(c, arg[2], &a) ||
                 a.kind != cc::CcValueInteger)
                 return false;
@@ -787,18 +787,18 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                     v->i = 1;
                 return true;
             }
-            if (!p[i] && row->op != vfold_memcmp)
+            if (!p[i] && row->op != VfoldMemcmp)
                 break;
         }
         return true;
     }
-    case vfold_absolute: {
+    case VfoldAbsolute: {
         U128 magnitude;
 
         if (x->c != 1 || !cc::constant_eval(c, arg[0], &a) ||
             a.kind != cc::CcValueInteger ||
             !vfold_integer(
-                vfold_absolute, static_cast<U128>(a.i),
+                VfoldAbsolute, static_cast<U128>(a.i),
                 static_cast<unsigned>(cc::type_size(c, AST_NODE(arg[0])->ty)) *
                     8,
                 &magnitude))

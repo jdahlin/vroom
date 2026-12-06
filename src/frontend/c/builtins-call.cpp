@@ -248,8 +248,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         return cc::builtin_os_log_build(c, b->id, loc);
     case cc::CcBuiltinAtomicLockFree:
         return cc::builtin_atomic_lock_free_build(c, b, loc);
-    case cc::CC_BUILTIN_STDC_ROTL:
-    case cc::CC_BUILTIN_STDC_ROTR:
+    case cc::CcBuiltinStdcRotl:
+    case cc::CcBuiltinStdcRotr:
         return cc::builtin_rotate_build(c, b, loc);
     case cc::CcBuiltinX86Generic: {
         cc::IdList operands;
@@ -505,7 +505,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         break;
     }
     cc::builtin_arguments_parse(c, &args);
-    if (b->id == cc::CC_BUILTIN_X86_ADDCARRY)
+    if (b->id == cc::CcBuiltinX86Addcarry)
         return cc::builtin_x86_addcarry_build(c, b, &args, loc);
     if (b->id == cc::CcBuiltinVaStart &&
         !strcmp(b->name, "__builtin_c23_va_start") && args.n > 2) {
@@ -544,8 +544,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         if (args.n < np ||
             (args.n > np && !(f->flags & cc::AstTypeFlagVariadic)))
             cc::builtin_arity_check(c, loc, np, &args);
-        if (b->id == cc::CC_BUILTIN_ARM_FP16_ADD ||
-            b->id == cc::CC_BUILTIN_ARM_FP16_SUB) {
+        if (b->id == cc::CcBuiltinArmFp16Add ||
+            b->id == cc::CcBuiltinArmFp16Sub) {
             if (c->o->target != pp::PpLinuxAarch64 &&
                 c->o->target != pp::PpDarwin) {
                 cc::report_error(c, loc, "builtin '%s' requires AArch64",
@@ -555,7 +555,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             if (args.n != 2)
                 return cc::node_error_new(c, loc);
             int op;
-            if (b->id == cc::CC_BUILTIN_ARM_FP16_ADD) {
+            if (b->id == cc::CcBuiltinArmFp16Add) {
                 op = lex::LexTokenPlus;
             } else {
                 op = lex::LexTokenMinus;

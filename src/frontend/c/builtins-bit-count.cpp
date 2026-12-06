@@ -13,20 +13,20 @@ static uint32_t builtin_bit_count_fixed(cc::Context *c, int id, uint32_t x,
     int fid;
     if (id == cc::CcBuiltinClzg) {
         if (wide) {
-            fid = cc::CC_BUILTIN_CLZLL;
+            fid = cc::CcBuiltinClzll;
         } else {
-            fid = cc::CC_BUILTIN_CLZ;
+            fid = cc::CcBuiltinClz;
         }
     } else if (id == cc::CcBuiltinCtzg) {
         if (wide) {
-            fid = cc::CC_BUILTIN_CTZLL;
+            fid = cc::CcBuiltinCtzll;
         } else {
-            fid = cc::CC_BUILTIN_CTZ;
+            fid = cc::CcBuiltinCtz;
         }
     } else if (wide) {
-        fid = cc::CC_BUILTIN_POPCOUNTLL;
+        fid = cc::CcBuiltinPopcountll;
     } else {
-        fid = cc::CC_BUILTIN_POPCOUNT;
+        fid = cc::CcBuiltinPopcount;
     }
     cc::id_list_init(&args);
     cc::id_list_append(c, &args, x);
@@ -434,7 +434,7 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
         cc::node_integer_new(c, bits, cc::type_basic(cc::AstTypeUnsignedInt),
                              loc),
         loc);
-    bool left = b->id == cc::CC_BUILTIN_STDC_ROTL;
+    bool left = b->id == cc::CcBuiltinStdcRotl;
     uint32_t a = cc::binary_build(
         c, left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater,
         cc::node_rvalue(c, x), cc::node_rvalue(c, n), loc);
