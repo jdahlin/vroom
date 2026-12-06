@@ -1670,7 +1670,13 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
             static_cast<uint32_t>(state.elements.size());
     }
     size_t destructions = state.destructions.size();
+    /* (clang folds the operand: a pointer converted to an integer is
+       kept, ((void)(intptr_t)&t, t)) */
+    auto outer_folding = state.folding;
+    if (which == 1)
+        state.folding = true;
     constness c = evaluate_node(state, items[0], x);
+    state.folding = outer_folding;
     /* (its temporaries' destructors run within it: a destructor that is
        not constexpr makes it 0, as clang's evaluation of the operand) */
     if (which == 1 && c == constness::constant && is_value(x))

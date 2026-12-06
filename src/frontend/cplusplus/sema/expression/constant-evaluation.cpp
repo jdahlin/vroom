@@ -5877,6 +5877,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            whatever the value */
         if (k == conversion_kind::integral_to_pointer)
             return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
+        /* ... and a pointer converted to an integer ([expr.reinterpret.cast]/4),
+           which only a fold (__builtin_constant_p's) may keep */
+        if (k == conversion_kind::pointer_to_integral && !state.folding &&
+            !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
         if (k != conversion_kind::integral && k != conversion_kind::floating &&
             k != conversion_kind::floating_integral &&
             k != conversion_kind::boolean)

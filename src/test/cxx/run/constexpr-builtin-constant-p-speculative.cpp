@@ -23,6 +23,13 @@ struct Opaque {
 };
 Opaque::~Opaque() {}
 static_assert(!__builtin_constant_p((Opaque{}, 123)), "");
+// (the operand is folded: a pointer converted to an integer is kept there,
+// and is no constant expression elsewhere, [expr.const]/5.15)
+template <class T> constexpr bool folds(T t)
+{
+    return __builtin_constant_p(((void)(__INTPTR_TYPE__)&t, t));
+}
+static_assert(folds(1) && folds(1.0), "");
 
 int main(int argc, char **)
 {
