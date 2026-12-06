@@ -165,6 +165,9 @@ constexpr const char pointer_to_temporary[] =
     "pointer to temporary is not a constant expression";
 constexpr const char *read_unknown_value =
     "read of variable whose value is not known";
+constexpr const char *reference_outside_lifetime =
+    "use of reference outside its lifetime is not allowed in a constant "
+    "expression";
 constexpr const char *member_call_on_null =
     "member call on dereferenced null pointer is not allowed in a "
     "constant expression";
@@ -1208,7 +1211,8 @@ bool semantic_analysis::keep_wide_value(entity_index e, uint32_t node)
 }
 
 constness semantic_analysis::evaluate_reference_binding(uint32_t node,
-                                                        bool automatic)
+                                                        bool automatic,
+                                                        entity_index variable)
 {
     if (semantics[node].kind != semantic_node::Kind::bind_reference)
         return constness::unknown;
@@ -1233,6 +1237,11 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
     }
     /* the entity itself, of static storage duration (a variable, a
        function): [expr.const]/4 */
+    /* [basic.life]/1: the reference bound to itself is bound to nothing
+       (constexpr int &r = r;) */
+    if (variable && semantics[root].kind == semantic_node::Kind::entity &&
+        semantics[root].a && semantics[root].entity_a() == variable)
+        return CONST_NOT_CONSTANT_NOTE(rule_note::reference_outside_lifetime);
     if (semantics[root].kind == semantic_node::Kind::entity &&
         semantics[root].a &&
         !entity_table[semantics[root].entity_a()].automatic)
@@ -1244,12 +1253,18 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
     bool through_pointer = false;
     for (;;) {
         const semantic_node &r = semantics[root];
-        if (r.kind == semantic_node::Kind::member ||
-            (r.kind == semantic_node::Kind::conversion &&
-             (static_cast<conversion_kind>(r.op) ==
-                  conversion_kind::derived_to_base ||
-              static_cast<conversion_kind>(r.op) ==
-                  conversion_kind::array_to_pointer)))
+        /* (a comma designates its right operand's object, the left one
+           evaluated by the evaluation below) */
+        if (r.kind == semantic_node::Kind::comma &&
+            r.category != value_category::prvalue) {
+            root = r.b;
+            through_pointer = true;
+        } else if (r.kind == semantic_node::Kind::member ||
+                   (r.kind == semantic_node::Kind::conversion &&
+                    (static_cast<conversion_kind>(r.op) ==
+                         conversion_kind::derived_to_base ||
+                     static_cast<conversion_kind>(r.op) ==
+                         conversion_kind::array_to_pointer)))
             root = r.a;
         else if (r.kind == semantic_node::Kind::subscript) {
             /* an element of an array object: the operand of array type;
@@ -1312,6 +1327,7 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
     constant_evaluation state;
+    state.initialized_variable = variable;
     evaluation_trace.forget_refusal();
     constant_value v;
     constness c = evaluate_node(state, node, v);
@@ -2286,6 +2302,23 @@ constness semantic_analysis::evaluate_discarded(constant_evaluation &state,
         uint32_t temporary = 0;
         return evaluate_object(state, node, temporary);
     }
+    /* [impl.clang] with P2280R4 (C++23) a static reference named,
+       discarded, in its own initializer is no use of it ((rr, y); a local
+       one's is, int &x = (x, y)) */
+    if (tokens.files.behavior.has(
+            language_feature::unknown_references_in_constant_expressions) &&
+        semantics[node].kind == semantic_node::Kind::entity &&
+        semantics[node].a &&
+        semantics[node].category != value_category::prvalue) {
+        entity_index named = semantics[node].entity_a();
+        if (state.initialized_variable && named == state.initialized_variable)
+            return constness::constant;
+        /* (or its initializer evaluated again where it is read) */
+        for (const auto &o : state.objects)
+            if (o.entity == named && !o.frame &&
+                o.value.kind == constant_value::Kind::none && !o.opaque)
+                return constness::constant;
+    }
     /* (a fold discards a pointer converted to an integer as the pointer:
        its value is not needed, ((void)(intptr_t)&t, t)) */
     if (state.folding &&
@@ -2414,6 +2447,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             /* [expr.type]/1: a reference designates the object
                it is bound to */
             const constant_evaluation::object &r = state.objects[object];
+            /* [basic.life]/1: a reference named in its own initializer
+               is bound to nothing yet (int &x = x;) */
+            if (!r.opaque && r.value.kind == constant_value::Kind::none &&
+                !state.potential)
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::reference_outside_lifetime);
             if (r.opaque || r.value.kind != constant_value::Kind::pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
@@ -2748,6 +2787,15 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             object = unknown_referent_object(state, x.entity_a());
             return constness::constant;
         }
+        /* [basic.life]/1: the reference variable named in its own
+           initializer is bound to nothing yet (constexpr int &r = r;) */
+        if (state.initialized_variable &&
+            x.entity_a() == state.initialized_variable &&
+            (tk == type::Kind::lvalue_reference ||
+             tk == type::Kind::rvalue_reference) &&
+            !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(
+                rule_note::reference_outside_lifetime);
         return CONST_UNKNOWN;
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
@@ -3335,9 +3383,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         } else {
             /* (a discarded operand is not part of the read) */
             uint32_t outer_reading = state.reading;
-            constant_value discarded;
             state.reading = 0;
-            c = evaluate_node(state, x.a, discarded);
+            c = evaluate_discarded(state, x.a);
             state.reading = outer_reading;
         }
         if (c != constness::constant)

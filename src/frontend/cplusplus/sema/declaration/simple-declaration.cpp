@@ -2246,9 +2246,25 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (s.constexpr_ && value.evaluation == constness::unknown &&
         (type_table[type.unqualified()].kind == type::Kind::lvalue_reference ||
          type_table[type.unqualified()].kind == type::Kind::rvalue_reference) &&
-        value.node)
+        value.node) {
         value.evaluation = evaluate_reference_binding(
-            value.node, entity_table[declared_entity].automatic);
+            value.node, entity_table[declared_entity].automatic,
+            declared_entity);
+        /* (bound through a comma: the object the evaluation found, as
+           data, which lowering emits for the binding) */
+        uint32_t bound = semantics[value.node].a;
+        if (value.evaluation == constness::constant &&
+            semantics[value.node].kind == semantic_node::Kind::bind_reference &&
+            bound && semantics[bound].kind == semantic_node::Kind::comma &&
+            !entity_table[declared_entity].automatic) {
+            uint32_t data = 0;
+            if (evaluate_variable(type, value.node, semantics[value.node].at,
+                                  data,
+                                  declared_entity) == constness::constant &&
+                data)
+                value.node = data;
+        }
+    }
     /* [expr.const]/3: a const integral local may be usable in constant
        expressions, which decides whether a lambda that names it captures
        it: evaluated, not refused if the evaluator cannot tell (it is then

@@ -2476,7 +2476,6 @@ SemaCXX/constant-expression-cxx2a.cpp:898 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:899 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:938 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:943 -std=c++2a -Wno-mismatched-new-delete
-SemaCXX/constant-expression-p2280r4.cpp:207 -std=c++23 -Winvalid-constexpr
 SemaCXX/consteval-builtin.cpp:53 -std=c++03 -Wno-unused
 SemaCXX/consteval-builtin.cpp:53 -std=c++11 -Wno-unused
 SemaCXX/consteval-builtin.cpp:53 -std=c++14 -Wno-unused
