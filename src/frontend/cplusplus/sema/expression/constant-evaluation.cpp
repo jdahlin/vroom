@@ -121,6 +121,9 @@ constexpr const char *undefined_function =
     "undefined function cannot be used in a constant expression";
 constexpr const char *unknown_initializer =
     "initializer of variable is unknown";
+constexpr const char *weak_variable_initializer =
+    "initializer of weak variable is not considered constant because it "
+    "may be different at runtime";
 constexpr const char read_non_const_variable[] =
     "read of non-const variable is not allowed in a constant "
     "expression";
@@ -983,6 +986,11 @@ constness semantic_analysis::unusable_variable_read(const entity &e,
        constant expression is not usable */
     if (e.unusable_initializer && !potential)
         return CONST_NOT_CONSTANT_NOTE(rule_note::variable_initializer);
+    /* [impl.clang] a weak variable's initializer, which another
+       definition may replace ([ext:gnu_attributes]) */
+    if (e.kind == entity::Kind::variable && e.gnu_flags.has(GnuFlag::weak) &&
+        !potential)
+        return CONST_NOT_CONSTANT_NOTE(rule_note::weak_variable_initializer);
     /* [expr.const]/4: only a const or constexpr object may be usable;
        another variable (a reference, a const one) may be one analysis could
        not classify */
@@ -2176,10 +2184,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         /* a weak variable's address may be null (weak_address; a
            thread-local one's is compared like another's, but is no result:
            permitted_result), and [impl.clang] its initializer, which
-           another definition may replace, is not read */
-        if (e.kind == entity::Kind::variable &&
-            e.gnu_flags.has(GnuFlag::weak) &&
-            e.usable != constness::not_constant)
+           another definition may replace, is not read ("initializer of
+           weak variable ... is not considered constant"): a scalar one's
+           below, another's is not modelled */
+        bool weak =
+            e.kind == entity::Kind::variable && e.gnu_flags.has(GnuFlag::weak);
+        if (weak && !scalar_variable)
             return CONST_UNKNOWN;
         if (x.a && e.kind == entity::Kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
@@ -2195,9 +2205,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             /* (a variable not classified yet, as one named in its own
                initializer: its address is a permitted result, a read of
                it is not decided) */
-            if (e.usable == constness::unknown)
+            if (e.usable == constness::unknown && !weak)
                 o.opaque = true;
-            else if (e.usable == constness::constant &&
+            else if (e.usable == constness::constant && !weak &&
                      tk != type::Kind::pointer && !e.type.cv().has(cv_volatile))
                 o.value = value_of(evaluated_type(e.type), e.value);
             else
@@ -4590,7 +4600,9 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
 bool semantic_analysis::not_constant_by_variable_read() const
 {
     return evaluation_trace.rule_note == rule_note::read_non_const_variable ||
-           evaluation_trace.rule_note == rule_note::read_non_constexpr_variable;
+           evaluation_trace.rule_note ==
+               rule_note::read_non_constexpr_variable ||
+           evaluation_trace.rule_note == rule_note::weak_variable_initializer;
 }
 
 constness semantic_analysis::static_part_order(const constant_evaluation &state,
