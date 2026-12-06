@@ -1173,6 +1173,10 @@ end; a use beyond the innermost loop has 100000 added per loop left. At equal
 distance a constant goes first. Evicting writes no code: it gives `v` a slot
 if it has none and clears the register. A value with a slot is stored once,
 after its definition (15.3), so its slot is current wherever it is live.
+Stores are otherwise placed where a value first leaves its register; after the
+sweep, a value with such a store (an eviction's or an edge's) deeper in loops
+than its definition is stored after its definition instead, and its other
+stores go.
 
 A slot is shared with an earlier value of the same size class whose linear
 range ended before `v`'s definition (bounded probe of a free list).

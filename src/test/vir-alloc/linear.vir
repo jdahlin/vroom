@@ -37,7 +37,7 @@ b4:
 ; alloc @f regs 5,2,1,0
 func @f %s0 {
 b0:
-  v0:i64 = param 0.0                    ; -> r0 [ss1 later]
+  v0:i64 = param 0.0                    ; -> r0 [ss1]
   v1:i64 = param 1.0                    ; -> r1
   v2:i64 = mul v0, v1                   ; r0, r1 -> r2 [ss0 later]
   br b1(0, 0)                           ; -, -
@@ -64,7 +64,7 @@ b6:
   ret v13                               ; r0
 }
 ; edge b0.0 -> b1: ss0 <- r2 (v2); r3 <- 0; r2 <- 0
-; edge b1.0 -> b2: ss1 <- r0 (v0); r0 <- 0
+; edge b1.0 -> b2: r0 <- 0
 ; spill slots: ss0(8): v2 ss1(8): v0
 ; callee-saved: r4 (b2)
 ; spills 2 reloads 2 remats 0 moves 0 swaps 0 stores 0; edges 2: moves 0 reloads 0 remats 3 stores 2 xchg 0; slots 2 callee 1 linear
