@@ -264,6 +264,8 @@ array<command> commands_read(const char *path)
         return commands;
     do {
         command c;
+        /* (`arguments` is preferred when an entry has both) */
+        array<const char *> from_command;
         r.expect('{');
         if (!r.take('}')) {
             do {
@@ -274,7 +276,7 @@ array<command> commands_read(const char *path)
                 else if (!strcmp(key, "file"))
                     c.file = r.string();
                 else if (!strcmp(key, "command"))
-                    command_split(r.string(), c.arguments);
+                    command_split(r.string(), from_command);
                 else if (!strcmp(key, "arguments")) {
                     r.expect('[');
                     if (!r.take(']')) {
@@ -288,6 +290,8 @@ array<command> commands_read(const char *path)
             } while (r.take(','));
             r.expect('}');
         }
+        if (!c.arguments.count)
+            c.arguments = from_command;
         if (!c.directory || !c.file || !c.arguments.count)
             refuse("%s: a command without directory, file or arguments", path);
         commands.append(c);
@@ -977,7 +981,13 @@ bool dependencies_hold(const job &j, const char *name, size_t n)
 size_t unity_split(const command &c, size_t target)
 {
     size_t length;
-    char *text = file_read(c.file, &length);
+    /* (`file` may be relative to `directory`) */
+    char source[PATH_MAX];
+    if (c.file[0] == '/')
+        snprintf(source, sizeof source, "%s", c.file);
+    else
+        snprintf(source, sizeof source, "%s/%s", c.directory, c.file);
+    char *text = file_read(source, &length);
     common::Buffer head = {};
     array<char *> includes;
     array<size_t> sizes;
@@ -1701,7 +1711,7 @@ void types_list(const array<record> &all, const char *cwd)
     for (size_t i = 0; i < all.count; i++) {
         const record &r = all[i];
         if (r.role != 'd' || r.kind == 'o' || r.key_file != r.file ||
-            r.key_offset != r.offset ||
+            r.key_offset != r.offset || (r.kind == 'k' && !state.enumerators) ||
             !under_a_prefix(state.files.names[r.file]))
             continue;
         if (i && all[i - 1].file == r.file && all[i - 1].offset == r.offset)
@@ -1833,6 +1843,18 @@ void entities_block(const array<record> &all)
                     e.why = "the new name is in use";
         }
     }
+    /* two names of one scope that would become the same (foo_1, foo1) */
+    for (size_t k = 0; k < type_entities.count; k++)
+        for (size_t m = k + 1; m < type_entities.count; m++) {
+            TypeEntity &a = type_entities[k], &b = type_entities[m];
+            if (a.new_spelling == b.new_spelling &&
+                a.old_spelling != b.old_spelling && a.key_file == b.key_file &&
+                a.scope_file == b.scope_file &&
+                a.scope_offset == b.scope_offset) {
+                a.why = "another name here becomes the same";
+                b.why = a.why;
+            }
+        }
     free(loose.items);
     free(present.items);
 }

@@ -273,8 +273,10 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                            "class.mem");
             prior.enumeration->redeclare();
             type = prior.enumeration->type().unqualified();
-            if (opaque)
+            if (opaque) {
+                bind_used(name_at, prior.enumeration->index().index());
                 return analysis_result::well_formed;
+            }
             redeclaration = prior.enumeration;
         } else if (prior.enumeration || prior.other) {
             if (prior.enumeration)

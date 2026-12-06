@@ -17,3 +17,6 @@ for f,l,c,n in sorted(fix,key=lambda x:(x[0],x[1],-x[2])):
 errs=sorted(set(l for l in text.splitlines() if ': error:' in l))
 print('fixed',done,'errors',len(errs))
 for e in errs[:30]: print(re.sub(r'^.*?/src/','',e)[:190])
+if not done and out.returncode:
+    print(text[-4000:])
+    sys.exit(1)

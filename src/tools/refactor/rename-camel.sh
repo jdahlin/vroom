@@ -5,7 +5,7 @@
 # instead of merging an applied rename.
 set -e
 cd "$(git rev-parse --show-toplevel)"
-git diff --quiet || { echo "rename-camel: the tree has changes" >&2; exit 1; }
+git diff --quiet HEAD || { echo "rename-camel: the tree has changes" >&2; exit 1; }
 bench/vccbuild.py vcc
 bench/vccbuild.py compile-commands
 out=build/linux/rename-camel

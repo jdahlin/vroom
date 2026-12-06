@@ -2093,6 +2093,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
         /* by index: a body's definition appends to postponed_bodies */
         for (size_t i = 0; i < postponed_bodies.size(); i++) {
             const postponed_body b = postponed_bodies[i];
+            bool forced = analysing_everything && i < speculative_bodies;
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
             if (b.c && b.implicit) {
@@ -2128,12 +2129,11 @@ void semantic_analysis::instantiate_pending(bool at_end)
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
-                        !analysing_everything &&
+                        !forced &&
                         explicitly_instantiated(b.function) !=
                             entity_details::InstantiationKind::definition)
                         continue;
-                } else if (!analysing_everything &&
-                           !member_definition_wanted(b)) {
+                } else if (!forced && !member_definition_wanted(b)) {
                     continue;
                 }
                 postponed_bodies[i].c = 0;
@@ -2145,11 +2145,11 @@ void semantic_analysis::instantiate_pending(bool at_end)
             }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
-            if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
-                         !analysing_everything &&
-                         !entity_table[b.function].member_definition_needed &&
-                         explicitly_instantiated(b.function) !=
-                             entity_details::InstantiationKind::definition))
+            if (!b.c ||
+                (b.function && !entity_table[b.function].virtual_ && !forced &&
+                 !entity_table[b.function].member_definition_needed &&
+                 explicitly_instantiated(b.function) !=
+                     entity_details::InstantiationKind::definition))
                 continue;
             postponed_bodies[i].c = 0;
             if (b.function)

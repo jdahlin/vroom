@@ -1217,11 +1217,13 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
                              name_kind::type_name, region);
     }
     scope_index type_region = 0;
+    names.types_only_lookups(true);
     if (!qualifier)
         names.lookup_unqualified(name, type_region);
     else if (scope)
         lookup_qualified_or_specialization(scope, name, type_region,
                                            none_value);
+    names.types_only_lookups(false);
     if (type_region)
         facts.type_region = type_region;
     return finish_node(syntax_kind::elaborated_type_specifier, mark, first);

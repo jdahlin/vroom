@@ -1287,6 +1287,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                analyses it again in the substituted class) */
             if (part.name.is(syntax_kind::simple_template_id)) {
                 scope.dependent = dependent_written_type(n);
+                scope.pattern = 0;
                 break;
             }
             if (!part.name.is_identifier() || !part.scoped)
@@ -1337,7 +1338,9 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             /* a copy: require_complete below can grow type_table */
             const struct type st = type_table[named];
             if (st.kind == type::Kind::dependent && dependent_allowed) {
-                if (template_id && keep_instantiation_uses)
+                /* (::X<A> is not looked up here: it stays unbound) */
+                if (template_id && keep_instantiation_uses &&
+                    !(scope.global && !scope.entity))
                     scope.pattern =
                         pattern_class(part.name, scope.entity, qualified);
                 scope.entity = 0;

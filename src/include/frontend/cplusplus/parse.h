@@ -570,6 +570,11 @@ class declared_names
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
     name_kind lookup_elaborated(uint32_t name);
+    /* while on, lookups skip the names of no type */
+    void types_only_lookups(bool on)
+    {
+        ignoring_non_types = on;
+    }
     /* [basic.lookup.qual]/1: "lookup of the name preceding that :: considers
        only namespaces, types, and templates whose specializations are
        types": a variable, function or enumerator of that name, found first,

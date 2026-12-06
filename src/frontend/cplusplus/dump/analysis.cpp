@@ -757,8 +757,13 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
                                (a.size() == 2 && !memcmp(a.data(), "::", 2));
                 }
                 if (tokens[t].kind == token_kind::identifier &&
-                    t.index() < plain.size() && !followed)
+                    t.index() < plain.size() && !followed) {
+                    /* 2: a use in an expression, which an enumerator's
+                       name can be */
                     plain[t.index()] = 1;
+                    if (expression_names)
+                        plain[t.index()] = 2;
+                }
             }
             if (first_only)
                 break;
@@ -786,6 +791,12 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
             continue;
         plain[i] = 1;
     }
+}
+
+static bool binding_is_enumerator(const semantic_analysis &analysis,
+                                  entity_index e)
+{
+    return e && analysis.entity_table[e].kind == entity::Kind::enumerator;
 }
 
 static void dump_bindings(const semantic_analysis &analysis,
@@ -860,7 +871,7 @@ static void dump_bindings(const semantic_analysis &analysis,
             plain[t.index()] = 1;
     if (types_only)
         mark_plain_names(tree, tokens, plain, head);
-    owned_array<uint32_t> type_spellings;
+    owned_array<uint32_t> type_spellings, enumerator_spellings;
     if (types_only) {
         type_token.resize(token_count);
         for (size_t i = 0; i < token_count; i++)
@@ -876,8 +887,15 @@ static void dump_bindings(const semantic_analysis &analysis,
                                     spelling.get());
                     type_spellings.append(
                         common::hash_bytes(spelling.data(), spelling.size()));
+                    if (binding_is_enumerator(
+                            analysis,
+                            binding_entity(analysis, bindings[k - 1].entity)))
+                        enumerator_spellings.append(
+                            type_spellings[type_spellings.size() - 1]);
                 }
         }
+        qsort(enumerator_spellings.data(), enumerator_spellings.size(),
+              sizeof(uint32_t), spelling_hash_order);
         qsort(type_spellings.data(), type_spellings.size(), sizeof(uint32_t),
               spelling_hash_order);
     }
@@ -917,7 +935,15 @@ static void dump_bindings(const semantic_analysis &analysis,
                          sizeof(uint32_t), spelling_hash_order))
                 continue;
         }
-        if (!head[i] && types_only && plain[i]) {
+        bool may_be_enumerator = false;
+        if (!head[i] && types_only && plain[i] == 2) {
+            uint32_t h = common::hash_bytes(spelling.data(), spelling.size());
+            if (bsearch(&h, enumerator_spellings.data(),
+                        enumerator_spellings.size(), sizeof(uint32_t),
+                        spelling_hash_order))
+                may_be_enumerator = true;
+        }
+        if (!head[i] && types_only && plain[i] && !may_be_enumerator) {
             /* a name that declares no entity: its own key, so that a rename
                of a type of that spelling is not blocked by it */
             common::buffer_format_append(out, "%s\t%u\t", file, offset);

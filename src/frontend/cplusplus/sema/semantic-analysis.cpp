@@ -793,8 +793,11 @@ void semantic_analysis::analyse_unused_templates()
                                          diagnostics.suppressed + 1);
             entity_index sc{};
             scoped_value<uint32_t> complete(require_complete_class, 1);
-            (void)instantiate_class(ft.declaration, ft.primary,
-                                    &template_arguments[ft.first_pattern],
+            /* (a copy: instantiating appends to template_arguments) */
+            owned_array<template_argument> pattern;
+            for (uint32_t i = 0; i < ft.pattern_count; i++)
+                pattern.append(template_arguments[ft.first_pattern + i]);
+            (void)instantiate_class(ft.declaration, ft.primary, pattern.data(),
                                     ft.pattern_count, sc);
             continue;
         }
@@ -822,6 +825,7 @@ void semantic_analysis::analyse_unused_templates()
     }
     scoped_value<unsigned> quiet(diagnostics.suppressed,
                                  diagnostics.suppressed + 1);
+    speculative_bodies = 4 * postponed_bodies.size() + 1024;
     instantiate_pending();
     /* the member classes of the specializations: each is defined where a
        use needs it complete ([temp.inst]/2), and a refactoring needs them

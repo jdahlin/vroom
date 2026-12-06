@@ -2904,6 +2904,9 @@ class semantic_analysis
     bool analyse_all_templates = false;
     /* (while analyse_unused_templates runs, every member body is wanted) */
     bool analysing_everything = false;
+    /* the postponed bodies forced though unused: a pattern that makes a new
+       specialization of itself (chain<T*> in chain<T>) has no end */
+    size_t speculative_bodies = 0;
     void analyse_unused_templates();
     owned_array<name_use> instantiation_uses;
     /* name_uses back to its first count elements, the dropped uses kept for
