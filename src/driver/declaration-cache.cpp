@@ -32,6 +32,7 @@
 
 #include "frontend/c/ccint.h"
 #include "driver/declaration-cache.h"
+#include "common/fail.h"
 
 #define DRIVER_SNAPSHOT_PAGE_SIZE ((size_t)16384)
 #define DRIVER_SNAPSHOT_LOCATION_RELATIVE                                      \
@@ -335,8 +336,7 @@ static void *snapshot_allocate(size_t n)
     void *p = malloc(n);
 
     if (!p) {
-        fputs("vcc: out of memory\n", stderr);
-        abort();
+        common::out_of_memory();
     }
     return p;
 }

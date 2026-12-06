@@ -8,6 +8,7 @@
  * no way to go on without its text.
  */
 #include "driver-internal.h"
+#include "common/fail.h"
 
 constexpr auto DRIVER_BUFFER_REGION_SIZE = 1u << 24;
 
@@ -38,7 +39,7 @@ VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
         np = static_cast<char *>(mmap(nullptr, nc, PROT_READ | PROT_WRITE,
                                       MAP_PRIVATE | MAP_ANON, -1, 0));
         if (np == MAP_FAILED)
-            abort();
+            common::out_of_memory();
         if (b->data) {
             memcpy(np, b->data, b->length);
             if (b->region)

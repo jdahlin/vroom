@@ -35,6 +35,7 @@
 #endif
 
 #include "port/task.h"
+#include "common/fail.h"
 
 constexpr auto VTASK_MAX_THREADS = 512;
 
@@ -528,8 +529,7 @@ void task_spawn(port::TaskFn *fn, void *arg)
             static_cast<port::TaskJob *>(malloc(cap * sizeof(port::TaskJob)));
 
         if (!q) {
-            fputs("vtask: out of memory\n", stderr);
-            abort();
+            common::out_of_memory();
         }
         for (size_t k = 0; k < jobq_tail - jobq_head; k++)
             q[k] = jobq[(jobq_head + k) & (jobq_cap - 1)];

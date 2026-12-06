@@ -3,6 +3,7 @@
  * to the target. This kernel allocates only reusable per-cell state.
  */
 #include "../codegen-internal.h"
+#include "common/fail.h"
 
 VPRIV bool record_slot_values_begin(record_slot_values *s, uint32_t cells)
 {
@@ -13,7 +14,7 @@ VPRIV bool record_slot_values_begin(record_slot_values *s, uint32_t cells)
         s->values = static_cast<record_slot_value *>(realloc(
             s->values, static_cast<size_t>(s->capacity) * sizeof(*s->values)));
         if (!s->values)
-            abort();
+            common::out_of_memory();
     }
     s->count = cells;
     memset(s->values, 0, static_cast<size_t>(cells) * sizeof(*s->values));

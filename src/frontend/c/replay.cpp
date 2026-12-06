@@ -37,6 +37,7 @@
 
 #include "cc-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 #define VEC(AST_TYPE)                                                          \
     struct {                                                                   \
@@ -3564,19 +3565,14 @@ static void apply(cc::Context *c, const drent *e, uint32_t baseB)
             r->tymap[o->a - e->y0] = b;
         } else if (o->a < e->nty_bi) {
             if (b != o->a) {
-                fprintf(
-                    stderr,
-                    "vcc: VCC_DR: type log gives another builtin type (bug)\n");
-                abort();
+                VBUG("vcc: VCC_DR: type log gives another builtin type (bug)");
             }
         } else {
             int64_t p = wfind(e, cc::W_TY, o->a);
             uint32_t *s = &r->slot[cc::W_TY][p];
 
             if (*s && *s - 1 != b) {
-                fprintf(stderr,
-                        "vcc: VCC_DR: type log disagrees with W (bug)\n");
-                abort();
+                VBUG("vcc: VCC_DR: type log disagrees with W (bug)");
             }
             *s = b + 1;
         }
@@ -4240,9 +4236,8 @@ static void schema_check()
         }
     }
     if (bad) {
-        fprintf(stderr, "vcc: VCC_DR: a schema field is wider than 8 bytes, or "
-                        "SYM_REFS/FIELD_REFS out of sync (bug)\n");
-        abort();
+        VBUG("vcc: VCC_DR: a schema field is wider than 8 bytes, or "
+             "SYM_REFS/FIELD_REFS out of sync (bug)");
     }
 }
 

@@ -3,6 +3,7 @@
 #include "cc-internal.h"
 #include "common/span.h"
 #include "port/cpu.h"
+#include "common/fail.h"
 
 namespace cc
 {
@@ -368,10 +369,7 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
         while (cc::extension_flags[k] && strcmp(cc::extension_flags[k], flag))
             k++;
         if (!cc::extension_flags[k]) { /* (ext_off would hide it) */
-            fprintf(stderr,
-                    "vcc: internal error: ext_on(\"%s\") is not in ext_flags\n",
-                    flag);
-            abort();
+            VBUG("ext_on: flag is not in ext_flags");
         }
         c->next_k[i] = flag;
         c->next_v[i] = pp::diag_warning_state(c->p, flag, false, groups) != 0;

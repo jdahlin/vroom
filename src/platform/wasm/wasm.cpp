@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../arch/wasm/as/was.h"
+#include "common/fail.h"
 
 enum {
     SEC_CUSTOM = 0,
@@ -325,7 +326,7 @@ int wasm_write(wmod *m, vbuffer *o)
     L.funcs = (uint32_t *)calloc(m->nfn + 1, sizeof(uint32_t));
     L.imps = (uint32_t *)calloc(m->nsym + 1, sizeof(uint32_t));
     if (!L.tmap || !L.types || !L.funcs || !L.imps)
-        abort();
+        common::out_of_memory();
 
     /* kinds, the symbol table */
     for (uint32_t i = 0; i < m->nreg; i++) {

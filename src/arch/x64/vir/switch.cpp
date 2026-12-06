@@ -1,6 +1,7 @@
 /* x86-64 lowering of VIR: the switch instruction (dense table and range chain). */
 
 #include "lowering-internal.h"
+#include "common/fail.h"
 
 /* Switch edges retain their allocator edits in separate stubs. Dense tables use
  * signed offsets from a RIP-relative base, so the dispatch stays position independent. */
@@ -35,7 +36,7 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
     auto *labels = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n) + 1) * sizeof(uint32_t)));
     if (!labels)
-        abort();
+        common::out_of_memory();
     for (uint32_t k = 0; k <= n; k++)
         labels[k] = x64_vir_edge_target(
             L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);

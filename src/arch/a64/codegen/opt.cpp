@@ -4,6 +4,7 @@
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 /*
  * Register liveness over the function's records (basic blocks split at
@@ -375,14 +376,14 @@ static void grow(uint32_t n, uint32_t nl)
             !opt_scratch.be || !opt_scratch.s0 || !opt_scratch.s1 ||
             !opt_scratch.in || !opt_scratch.out || !opt_scratch.use ||
             !opt_scratch.def)
-            abort();
+            common::out_of_memory();
         opt_scratch.cap = c;
     }
     if (nl > opt_scratch.lcap) {
         opt_scratch.lpos = static_cast<uint32_t *>(realloc(
             opt_scratch.lpos, static_cast<size_t>(nl) * 2 * sizeof(uint32_t)));
         if (!opt_scratch.lpos)
-            abort();
+            common::out_of_memory();
         opt_scratch.lcap = nl * 2;
     }
 }
@@ -619,7 +620,7 @@ static void *grow_to(void *p, uint32_t *cap, uint32_t n, size_t sz)
     *cap = n * 2;
     p = realloc(p, static_cast<size_t>(*cap) * sz);
     if (!p)
-        abort();
+        common::out_of_memory();
     return p;
 }
 
@@ -1188,7 +1189,7 @@ static void exts(codegen_context *e)
         XF.in = static_cast<xf *>(realloc(XF.in, XF.cap * sizeof(xf)));
         XF.vis = static_cast<uint8_t *>(realloc(XF.vis, XF.cap));
         if (!XF.in || !XF.vis)
-            abort();
+            common::out_of_memory();
     }
     XF.red = static_cast<uint8_t *>(grow_to(XF.red, &XF.capr, n, 1));
     memset(XF.red, 0, n);
@@ -2429,7 +2430,7 @@ static void flags(codegen_context *e)
         ls = static_cast<uint32_t *>(
             malloc(2 * static_cast<size_t>(cap) * sizeof *ls));
         if (!ls)
-            abort();
+            common::out_of_memory();
         lp = ls + cap;
     }
     for (uint32_t l = 0; l < nl; l++)
@@ -2612,7 +2613,7 @@ VPRIV void rp_snap(codegen_context *e)
         rp_buf = static_cast<a64_record *>(
             malloc(static_cast<size_t>(rp_cap) * sizeof(a64_record)));
         if (!rp_buf)
-            abort();
+            common::out_of_memory();
     }
     rp_n = e->record_count;
     memcpy(rp_buf, e->records,

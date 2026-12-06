@@ -15,6 +15,7 @@
 
 #include "vir-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 /* ---------------- growable vectors and name maps ---------------- */
 
@@ -30,7 +31,7 @@
             (a).v = (__typeof__((a).v))realloc((a).v, (size_t)(a).cap *        \
                                                           sizeof(*(a).v));     \
             if (!(a).v)                                                        \
-                abort();                                                       \
+                common::out_of_memory();                                       \
         }                                                                      \
         (a).v[(a).n++] = (x);                                                  \
     } while (0)
@@ -82,7 +83,7 @@ static uint32_t parse_name_get(vir::ParseNames *m, const char *s, uint32_t n,
         free(m->table);
         m->table = static_cast<uint32_t *>(calloc(nc, 4));
         if (!m->table)
-            abort();
+            common::out_of_memory();
         m->capacity = nc;
         for (uint32_t i = 0; i < m->entries.n; i++) {
             uint32_t j = m->entries.v[i].hash & (nc - 1);
@@ -303,7 +304,7 @@ static void parse_string_append(vir::ParseState *p, int c)
         p->string_buffer =
             static_cast<char *>(realloc(p->string_buffer, p->string_capacity));
         if (!p->string_buffer)
-            abort();
+            common::out_of_memory();
     }
     p->string_buffer[p->block_name_count++] = static_cast<char>(c);
 }
@@ -845,7 +846,7 @@ static void parse_signature_declaration(vir::ParseState *p)
             static_cast<uint32_t *>(malloc(static_cast<size_t>(3 + w.n) * 4));
 
         if (!all)
-            abort();
+            common::out_of_memory();
         all[0] = VIR_SIGNATURE_HEADER(ng, var);
         all[1] = res0;
         all[2] = res1;
@@ -940,7 +941,7 @@ static void parse_asm_declaration(vir::ParseState *p)
             realloc(p->unit->asms, static_cast<size_t>(p->unit->asm_capacity) *
                                        sizeof(vir::UnitAsm)));
         if (!p->unit->asms)
-            abort();
+            common::out_of_memory();
     }
     p->unit->asms[p->unit->asm_count] = a;
     p->asm_name.entries.v[e].state = 1;
@@ -1088,7 +1089,7 @@ static void parse_data_declaration(vir::ParseState *p)
                     realloc(u->item, static_cast<size_t>(u->item_capacity) *
                                          sizeof(vir::Item)));
                 if (!u->item)
-                    abort();
+                    common::out_of_memory();
             }
             u->item[u->item_count++] = it;
             u->symbols[s].item_count++;
@@ -1718,7 +1719,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 calloc(static_cast<size_t>(n) + 1 + extra_words, 4));
 
             if (!w)
-                abort();
+                common::out_of_memory();
             w[0] = n;
             off = vir::extra_add(&p->function, w, n + 1 + extra_words);
             free(w);
@@ -1841,7 +1842,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 malloc((static_cast<size_t>(w.n) + 2) * 4));
 
             if (!all)
-                abort();
+                common::out_of_memory();
             all[0] = no;
             all[1] = ni;
             if (w.n)
@@ -1883,7 +1884,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                     calloc(static_cast<size_t>(nl2) + 2, 4));
 
                 if (!all)
-                    abort();
+                    common::out_of_memory();
                 all[0] = nl2;
                 loff = vir::extra_add(&p->function, all, nl2 + 2);
                 free(all);
@@ -2006,7 +2007,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 static_cast<uint32_t *>(calloc(static_cast<size_t>(n) + 1, 4));
 
             if (!all)
-                abort();
+                common::out_of_memory();
             all[0] = n;
             off = vir::extra_add(&p->function, all, n + 1);
             free(all);
@@ -2027,7 +2028,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 static_cast<uint32_t *>(calloc(static_cast<size_t>(n) + 1, 4));
 
             if (!all)
-                abort();
+                common::out_of_memory();
             all[0] = n;
             off = vir::extra_add(&p->function, all, n + 1);
             free(all);
@@ -2326,7 +2327,7 @@ static void parse_function_finish(vir::ParseState *p,
     cid = static_cast<uint32_t *>(
         calloc(static_cast<size_t>(p->constant_definitions.n) + 1, 4));
     if (!cid)
-        abort();
+        common::out_of_memory();
     /* constants written as instructions: in text order, not unified */
     for (uint32_t i = 0; i < p->constant_definitions.n; i++) {
         vir::ParseConstantDefinition *d = &p->constant_definitions.v[i];
@@ -2460,7 +2461,7 @@ static void parse_function_finish(vir::ParseState *p,
             w = static_cast<uint32_t *>(
                 malloc((static_cast<size_t>(n) * st + 1) * 4));
             if (!w)
-                abort();
+                common::out_of_memory();
             w[0] = n;
             for (uint32_t i = 0; i < n; i++) {
                 const vir::ParseSwitchCase *c =

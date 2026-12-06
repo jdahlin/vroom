@@ -39,8 +39,7 @@ static inline a64_record *a64_record_emit(codegen_context *e, int op)
     a64_record *i;
 
     if (e->record_count == e->record_capacity) [[unlikely]] {
-        fputs("vcc: function too large\n", stderr);
-        abort();
+        common::job_fail("function too large");
     }
     i = &e->records[e->record_count++];
     memset(i, 0, sizeof(*i));

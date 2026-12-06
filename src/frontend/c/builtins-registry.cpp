@@ -1649,7 +1649,7 @@ CC_PRIVATE cc::ast_qualified_type builtin_signature_type(cc::Context *c,
                    ? cc::type_pointer(c, AST_TYPE(c, c->t_valist)->base)
                    : c->t_valist;
     default:
-        abort();
+        VBUG("unhandled va_list kind in a builtin signature");
     }
 }
 
@@ -1846,6 +1846,7 @@ CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
 }
 
 #include "frontend/c/builtin-stubs.inc"
+#include "common/fail.h"
 
 /* Search only when a call failed the normal builtin and library lookup. */
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)

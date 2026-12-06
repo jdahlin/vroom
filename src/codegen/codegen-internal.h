@@ -1991,13 +1991,13 @@ static inline void codegen_log_append(codegen_context *e, uint32_t tag,
                                       uint32_t v)
 {
     if (e->round_log_count + 2 > CODEGEN_LOG_CAPACITY) [[unlikely]] {
-        fputs("vcc: emit log full\n", stderr);
-        abort();
+        common::job_fail("emit log full");
     }
     e->round_log[e->round_log_count++] = tag;
     e->round_log[e->round_log_count++] = v;
 }
 
 #include "../arch/a64/codegen/a64-internal.h"
+#include "common/fail.h"
 
 #endif

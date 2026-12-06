@@ -27,6 +27,7 @@
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace vir
 {
@@ -567,7 +568,7 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
     st = static_cast<uint32_t *>(calloc(c.location_count, 4));
     tmp = static_cast<uint32_t *>(calloc(c.location_count, 4));
     if (!c.names || !ent || !seen || !inwl || !wl || !st || !tmp)
-        abort();
+        common::out_of_memory();
     for (uint32_t i = 0; i < f->insn_count; i++)
         c.names[i] = VIR_BLOCK_NONE;
     for (uint32_t b = 0; b < nb; b++) {
@@ -577,7 +578,7 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
                 c.names[i] = n++;
         ent[b] = static_cast<uint32_t *>(calloc(c.location_count, 4));
         if (!ent[b])
-            abort();
+            common::out_of_memory();
     }
     seen[0] = inwl[0] = true;
     wl[nwl++] = 0;

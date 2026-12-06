@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "was.h"
+#include "common/fail.h"
 
 /* ---------------- errors, buffers ---------------- */
 
@@ -39,7 +40,7 @@ int was_error(wmod *m, const char *fmt, ...)
             (c) = (c) ? (c) * 2 : 16;                                          \
             (p) = (__typeof__(p))realloc((p), (size_t)(c) * sizeof(*(p)));     \
             if (!(p))                                                          \
-                abort();                                                       \
+                common::out_of_memory();                                       \
         }                                                                      \
     } while (0)
 
@@ -98,7 +99,7 @@ static void rehash(wmod *m)
     free(m->ht);
     m->ht = (uint32_t *)calloc(cap, sizeof(uint32_t));
     if (!m->ht)
-        abort();
+        common::out_of_memory();
     m->htcap = cap;
     for (uint32_t i = 0; i < m->nsym; i++) {
         uint32_t j = hname(m->sym[i].name, m->sym[i].nlen) & (cap - 1);
@@ -572,7 +573,7 @@ static const winsn *insn_find(const char *s, size_t n)
         uint16_t *t = (uint16_t *)calloc(cap, sizeof *t);
 
         if (!t)
-            abort();
+            common::out_of_memory();
         for (uint32_t i = 0; i < sizeof insns / sizeof insns[0]; i++) {
             const char *nm = insns[i].name;
 
@@ -737,7 +738,7 @@ static int instruction(was *a, const winsn *w, lx *l)
                 m->ci_sig =
                     (uint32_t *)realloc(m->ci_sig, m->cci * sizeof(uint32_t));
                 if (!m->ci_at || !m->ci_sig)
-                    abort();
+                    common::out_of_memory();
             }
             m->ci_at[m->nci] = m->nreg;
             m->ci_sig[m->nci++] = si;

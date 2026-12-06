@@ -91,7 +91,7 @@ static void *directory_cache_allocate(size_t n)
     off = std::atomic_fetch_add(&pp::directory_cache_used,
                                 (n + 15) & ~static_cast<size_t>(15));
     if (off + n > PP_DIRECTORY_CACHE_SIZE)
-        abort();
+        common::job_fail_table_full("include directory cache full");
     return b0 + off;
 }
 

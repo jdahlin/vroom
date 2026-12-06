@@ -24,6 +24,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace vccd
 {
@@ -73,8 +74,7 @@ static void *diagnostics_realloc(void *p, size_t n)
 {
     p = realloc(p, n);
     if (!p) {
-        fputs("vccd: out of memory\n", stderr);
-        abort();
+        common::out_of_memory();
     }
     return p;
 }
@@ -149,7 +149,7 @@ static bool diagnostics_key_is_seen(pp::diag_sink *s, uint64_t key)
         auto *n = static_cast<uint64_t *>(calloc(nc, sizeof(uint64_t)));
 
         if (!n)
-            abort();
+            common::out_of_memory();
         for (size_t i = 0; i < vccd::diagnostics_dedup_capacity; i++)
             if (vccd::diagnostics_dedup_keys[i])
                 for (size_t k = vccd::diagnostics_dedup_keys[i] & (nc - 1);;

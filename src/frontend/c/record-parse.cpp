@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace cc
 {
@@ -24,8 +25,7 @@ static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
     x->fa = static_cast<uint32_t *>(realloc(x->fa, cap * sizeof(uint32_t)));
     x->fp = static_cast<uint8_t *>(realloc(x->fp, cap));
     if (!x->fs || !x->fa || !x->fp) {
-        fputs("vcc: out of memory\n", stderr);
-        abort();
+        common::out_of_memory();
     }
     x->cap = cap;
 }

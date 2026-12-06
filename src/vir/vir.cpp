@@ -21,6 +21,7 @@
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace vir
 {
@@ -37,7 +38,7 @@ vir::Context *context_get()
         return c;
     c = static_cast<vir::Context *>(calloc(1, sizeof(*c)));
     if (!c)
-        abort();
+        common::out_of_memory();
     for (int i = 0; i < 2; i++) {
         c->insns[i] = static_cast<vir::Insn *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(vir::Insn),
@@ -972,7 +973,7 @@ VPRIV void *unit_alloc(vir::Unit *u, size_t n)
     void *p = malloc(__size);
 
     if (!p)
-        abort();
+        common::out_of_memory();
     if (u->heap_size == u->heap_capacity) {
         if (u->heap_capacity) {
             u->heap_capacity = u->heap_capacity * 2;
@@ -982,7 +983,7 @@ VPRIV void *unit_alloc(vir::Unit *u, size_t n)
         u->heap = static_cast<void **>(
             realloc(u->heap, u->heap_capacity * sizeof(void *)));
         if (!u->heap)
-            abort();
+            common::out_of_memory();
     }
     u->heap[u->heap_size++] = p;
     return p;
@@ -1004,7 +1005,7 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
             (arr) = (__typeof__(arr))realloc((arr),                            \
                                              (size_t)(cap) * sizeof(*(arr)));  \
             if (!(arr))                                                        \
-                abort();                                                       \
+                common::out_of_memory();                                       \
         }                                                                      \
     } while (0)
 
@@ -1062,7 +1063,7 @@ uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
             realloc(u->signature_words,
                     static_cast<size_t>(u->signature_word_capacity) * 4));
         if (!u->signature_words)
-            abort();
+            common::out_of_memory();
     }
     VIR_UNIT_GROW(u->signatures, u->signature_count, u->signature_capacity);
     memcpy(&u->signature_words[u->signature_word_count], w,
@@ -1084,7 +1085,7 @@ static void *array_duplicate(const void *p, size_t n)
     void *q = malloc(__size);
 
     if (!q)
-        abort();
+        common::out_of_memory();
     if (n)
         memcpy(q, p, n);
     return q;
@@ -1114,7 +1115,7 @@ void function_save(vir::Unit *u, const vir::Function *f, uint32_t sym)
         realloc(u->function_symbols,
                 static_cast<size_t>(u->function_capacity) * sizeof(uint32_t)));
     if (!u->function_symbols)
-        abort();
+        common::out_of_memory();
     vir::function_copy(&u->functions[u->function_count], f);
     u->function_symbols[u->function_count] = sym;
     u->function_count++;

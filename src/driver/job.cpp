@@ -886,6 +886,8 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         goto out;
     common::job_fail_fd =
         job->errfd; /* (vccd: the client's stderr, not the server's) */
+    common::job_name = job->main_file;
+    common::job_internal_error = false;
     if (driver::cmdline_check(job))
         goto out;
     if (driver::warning_groups_check(job))
@@ -957,7 +959,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
 
         if (setjmp(jo)) {
             common::job_jb = nullptr;
-            job->status = 1;
+            job->status = common::job_failure_status();
             goto out;
         }
         common::job_jb = &jo;
@@ -971,7 +973,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     pp::fatal_jump_set(p, &jb);
     if (setjmp(jb)) {
         common::job_jb = nullptr;
-        job->status = 1;
+        job->status = common::job_failure_status();
         goto done;
     }
     common::job_jb = &jb; /* as/elf overflow ends this TU too */
@@ -998,6 +1000,7 @@ done:
     pp::pp_close(p); /* frees the text in o */
 out:
     common::job_fail_fd = 2;
+    common::job_name = nullptr;
     driver::buffer_free(&job->predefines);
     driver::buffer_free(&job->command_line_defines);
     driver::buffer_free(&job->include_text);

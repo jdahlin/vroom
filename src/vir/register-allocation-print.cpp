@@ -10,6 +10,7 @@
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace vir
 {
@@ -116,7 +117,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
     d.names = static_cast<uint32_t *>(
         malloc(static_cast<size_t>(f->insn_count) * 4 + 4));
     if (!d.names)
-        abort();
+        common::out_of_memory();
     for (const auto &block : f->blocks_range())
         for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
             if (f->insns[i].type != vir::Type::Void)

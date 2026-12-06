@@ -4,6 +4,7 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 {
@@ -12,7 +13,7 @@ static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
     *cap = n * 2;
     p = realloc(p, static_cast<size_t>(*cap) * size);
     if (!p)
-        abort();
+        common::out_of_memory();
     return p;
 }
 

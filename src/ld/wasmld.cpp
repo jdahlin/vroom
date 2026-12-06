@@ -27,6 +27,7 @@
 
 #include "common/checked-arithmetic.h"
 #include <unistd.h>
+#include "common/fail.h"
 
 namespace ld
 {
@@ -41,7 +42,7 @@ int wasm_ld_main(int argc, char **argv);
             (c) = (c) ? (c) * 2 : 16;                                          \
             (p) = (__typeof__(p))realloc((p), (size_t)(c) * sizeof(*(p)));     \
             if (!(p))                                                          \
-                abort();                                                       \
+                common::out_of_memory();                                       \
         }                                                                      \
     } while (0)
 
@@ -92,7 +93,7 @@ static void ob_put(obuf *b, const void *s, size_t n)
             c *= 2;
         b->p = (uint8_t *)realloc(b->p, c);
         if (!b->p)
-            abort();
+            common::out_of_memory();
         b->cap = c;
     }
     memcpy(b->p + b->n, s, n);

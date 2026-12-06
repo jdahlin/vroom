@@ -163,7 +163,7 @@ if(lto)
   endif()
 endif()
 # The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
-set(CPLUSPLUS_FLAGS -fno-rtti -D_GLIBCXX_NO_ASSERTIONS -Wglobal-constructors
+set(CPLUSPLUS_FLAGS -fno-rtti -Wglobal-constructors
   -Wexit-time-destructors -Wold-style-cast -Werror)
 set(vcc_includes "${SRC}/include" "${GEN}")
 
@@ -422,7 +422,8 @@ endif()
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
-vcc_tool(task-test OBJECTS task_test_main task_port)
+vcc_objects(task_fail SOURCES common/fail.cpp)
+vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
 vcc_objects(shim SOURCES bin/vcc/shim.cpp)
 vcc_tool(vcc-shim OUTPUT_NAME vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
@@ -565,7 +566,7 @@ add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
 # the fuzz targets', vbuild's or the offline reader's own, nor task-test's
 # second port/task.cpp
-set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild clang-builtin-reader task_port
+set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild clang-builtin-reader task_port task_fail
   PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 # (vcc exits with its arenas mapped: no LeakSanitizer, AGENTS.md "Sanitizers")
 set(fuzz_run ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0)

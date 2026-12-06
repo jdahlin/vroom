@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 /* ---------------- functions ---------------- */
 
@@ -217,7 +218,7 @@ a64_jump_table_find(const codegen_context *e, uint32_t tab)
          common::vspan(e->jump_tables, e->jump_table_count))
         if (jump_table.table_label == tab)
             return &jump_table;
-    abort();
+    VBUG("jump table label not found");
 }
 
 /*
@@ -316,7 +317,7 @@ static void a64_test_branch_relax(codegen_context *e)
     at = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n) + 1 + e->label_count) * sizeof *at));
     if (!at)
-        abort();
+        common::out_of_memory();
     uint32_t *lat = at + n + 1;
 
     for (uint32_t k = 0; k < n; k++) {
@@ -329,8 +330,7 @@ static void a64_test_branch_relax(codegen_context *e)
     }
     at[n] = total;
     if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
-        fputs("vcc: function too large\n", stderr);
-        abort();
+        common::job_fail("function too large");
     }
     uint32_t w = n + 2 * m;
 
@@ -401,8 +401,7 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
     if (static_cast<uint64_t>(e->record_count) +
             static_cast<uint64_t>(m) * add >
         e->record_capacity) {
-        fputs("vcc: function too large\n", stderr);
-        abort();
+        common::job_fail("function too large");
     }
     uint32_t n = e->record_count + m * add, w = n;
 

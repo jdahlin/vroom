@@ -5,6 +5,7 @@
  */
 #include "common/literal.h"
 #include "wimpl.h"
+#include "common/fail.h"
 
 constexpr auto WMAXMEM = 65536u;
 
@@ -15,7 +16,7 @@ static void *wm_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
     *cap = n * 2;
     p = realloc(p, (size_t)*cap * size);
     if (!p)
-        abort();
+        common::out_of_memory();
     return p;
 }
 

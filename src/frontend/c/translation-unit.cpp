@@ -427,6 +427,9 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     if (getenv("VCC_TEST_DELAYED_BUG") != nullptr)
         [[unlikely]] /* test hook: vcc-driver.py */
         cc::report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
+    if (getenv("VCC_TEST_VBUG") != nullptr)
+        [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
+        VBUG("VCC_TEST_VBUG");
     c->drb = nullptr, c->ndrb = c->cdrb = 0;
     if (cc::replay_coverage_is_active())
         cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */

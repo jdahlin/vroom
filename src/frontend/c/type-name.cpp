@@ -2,6 +2,7 @@
 #include <array>
 #include "cc-internal.h"
 #include "common/buffer.h"
+#include "common/fail.h"
 
 namespace cc
 {
@@ -320,7 +321,7 @@ static common::Buffer *type_name_buffer(cc::Context *c)
     if (!c->tyb &&
         !(c->tyb = static_cast<cc::TypeName *>(malloc(8 * sizeof(*c->tyb)))))
         [[unlikely]]
-        abort();
+        common::out_of_memory();
     s = &c->tyb[c->tyk++ & 7];
     common::buffer_fixed(&s->buffer, s->bytes, sizeof(s->bytes));
     return &s->buffer;

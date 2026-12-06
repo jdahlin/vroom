@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include "pp-internal.h"
 #include "port/reserve.h"
+#include "common/fail.h"
 
 namespace pp
 {
@@ -314,7 +315,7 @@ size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
     tab =
         static_cast<uint32_t *>(cap <= 1024 ? stk : malloc(cap * sizeof(*tab)));
     if (!tab)
-        abort();
+        common::out_of_memory();
     memset(tab, 0, cap * sizeof(*tab));
     for (uint32_t i = 0; i < p->file_count; i++) {
         const char *s = p->files[i].spelled_path;

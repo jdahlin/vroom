@@ -272,7 +272,37 @@ R0 done (2026-12-06, x86-64 Linux host, release build of main at aeb50bd96):
   suite at either level.
 - Extremes of depth and width: not measured here (R3 owns the generators).
 
-R1, R2: see the commits of this branch.
+R1 done (2026-12-06): `check_element`, `check_present`, `Analysed::value()`
+and `semantic_node`'s payload check compile in every build (an internal
+error, `[[unlikely]]`, the failure one argument-less cold call);
+`-D_GLIBCXX_NO_ASSERTIONS` is gone from the C++ front end's flags and its two
+clang-based audits (it cost nothing measurable); `vspan_range::operator[]` is
+checked (one unsigned compare, so a negative index fails too) and `vspan`
+takes only an integer count.  The checked subscript found defect 8 at run
+time: `condition-merge.cpp` passed a block as the length, now a separate
+argument.  Cost: `bench/cxx-fe-bench.py` +1.57 % instructions against the
+0.5 % budget, all of it `check_element` (with it off: +0.05 %); the
+out-of-line failure did not recover any.  Accepted in writing for now: one
+compare and branch per table access; the way down is fewer subscripts in the
+hot loops (iterate, hoist the count), measured with the same harness.
+
+R2 done in part (2026-12-06): `VBUG` and the new `VCHECK(condition)` print
+"vcc: internal error: FILE:LINE: message (compiling TU; this is a bug in vcc)"
+to the job's diagnostics (vccd: the client's and the server's log), then leave
+through the job's jump buffer; the driver ends the job with status 70
+(`common::internal_error_status`, `job_failure_status()`), and the server is
+marked damaged (`tables_full`: vccd restarts when idle).  Without a job
+(a standalone tool, a worker thread) the process exits with 70.  Every
+`abort()` of the tree outside tests and `runtime/` is gone: allocation
+failures are `out_of_memory()`, a full table `job_fail_table_full`, a limit
+`job_fail`, an impossible case `VBUG`.  `vcc-driver.py` checks the status and
+message (`VCC_TEST_VBUG`), `vcc-stress.py` counts 70 as a crash and
+`vcc-ctests.py` as a failure of category `internal`.  Open: the saved
+reproducer (command line and preprocessed source) is not written yet; the
+`-Wswitch-enum` and `default: break;` lint; the invariants at module borders.
+Checked: vcc suite, cxx-run (10020), vcc-stress and `--vccd`, vccd-test,
+common-test pass; `quality.py --check` fails on 13 numbers on main already
+and on fewer here.
 
 R6 (2026-12-06): CI's `ctests`, `ctests-O1` (and the existing -O0 and -O3
 steps) pass `--vflags "-fvir-verify -fvir-check"`; locally at -O0, -O1, -O2

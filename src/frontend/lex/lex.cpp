@@ -1986,7 +1986,7 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
         lex::scratch = mmap(nullptr, lex::scratch_bytes, PROT_READ | PROT_WRITE,
                             MAP_PRIVATE | MAP_ANON, -1, 0);
         if (lex::scratch == MAP_FAILED)
-            abort();
+            common::out_of_memory();
     }
     tok = static_cast<lex::Token *>(
         lex::region_allocate((size + 2) * sizeof(lex::Token)));

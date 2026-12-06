@@ -2,6 +2,7 @@
 
 #include <array>
 #include "lowering-internal.h"
+#include "common/fail.h"
 
 VPRIV int x64_vir_register_number(uint8_t r)
 {
@@ -390,7 +391,7 @@ VPRIV void vx_edit(x64_vir_context *L, const vir::Edit *x)
                            x64_vir_register_number(x->src), x->value);
         break;
     default:
-        abort(); /* no swapped/tied operands in x64_vir_fixed_registers_get */
+        VBUG("swapped or tied operand in x64_vir_fixed_registers_get");
     }
     vx_probe(L, bit);
     vx_mark(L, false, bit, 0, 0, 0, 0, 0, 0);

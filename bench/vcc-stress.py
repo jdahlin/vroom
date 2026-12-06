@@ -181,8 +181,11 @@ def write(d, files):
         else:
             open(p, 'w').write(t)
 
+INTERNAL_ERROR = 70  # vcc's own status for a bug in vcc (common/fail.h)
+
+
 def crashed(rc, err):
-    return rc < 0 or rc >= 128 or 'Sanitizer' in err
+    return rc < 0 or rc >= 128 or rc == INTERNAL_ERROR or 'Sanitizer' in err
 
 class Vccd:
     def __init__(self, tmp):

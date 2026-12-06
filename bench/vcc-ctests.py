@@ -361,6 +361,8 @@ def one_(t):
     if 'skip' in ref:
         return t, 'skip', ref['skip'], ref['why']
     rc, _, err = sh([VPP, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd, timeout=tmo)
+    if rc == 70:  # vcc's internal error (common/fail.h): a bug in vcc, whatever the input
+        return t, 'fail', 'internal', first_err(err.decode(errors='replace'))
     if rc:
         rc2, _, err2 = sh([VPP, '-fsyntax-only'] + vfl + [path], cwd=cwd, timeout=tmo)
         if rc2:

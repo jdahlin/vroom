@@ -3,6 +3,7 @@
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "ld-internal.h"
+#include "common/fail.h"
 
 /* ---------------- arenas ---------------- */
 
@@ -37,8 +38,7 @@ VPRIV void *region_large_alloc(size_t n)
     void *p =
         mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
     if (p == MAP_FAILED) {
-        fprintf(stderr, "vld: out of memory (%zu bytes)\n", n);
-        abort();
+        common::out_of_memory();
     }
     return p;
 }

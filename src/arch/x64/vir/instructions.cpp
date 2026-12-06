@@ -3,6 +3,7 @@
 #include <bit>
 
 #include "lowering-internal.h"
+#include "common/fail.h"
 
 /* whether signature sig puts a 32- or 64-byte vector in a register: among its
    arguments, or (result) as its result */
@@ -2497,6 +2498,6 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit(e, X64_OP_UD2);
         return;
     default:
-        abort();
+        VBUG("unhandled opcode in x64 lowering");
     }
 }

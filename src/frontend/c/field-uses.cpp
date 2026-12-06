@@ -7,6 +7,7 @@
 #include "cc-internal.h"
 #include <errno.h>
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace cc
 {
@@ -66,8 +67,7 @@ static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
         }
         p = realloc(p, *cap * sz);
         if (!p) {
-            fputs("vcc: out of memory\n", stderr);
-            abort();
+            common::out_of_memory();
         }
     }
     return p;

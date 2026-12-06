@@ -28,6 +28,7 @@
 #include "utils/fixdep.h"
 #include "common/buffer.h"
 #include "common/span.h"
+#include "common/fail.h"
 
 namespace utils
 {
@@ -70,7 +71,7 @@ static bool table_contains(const char *name, unsigned int len,
             return true;
     a = static_cast<utils::Item *>(malloc(sizeof(*a) + len));
     if (!a)
-        abort();
+        common::out_of_memory();
     memcpy(utils::item_name(a), name, len);
     a->len = len;
     a->hash = hash;

@@ -166,6 +166,10 @@ def diag_rows(d):
             *v(f=ok_src, env={'VCC_TEST_DELAYED_BUG': '1'}))),
         ('delayed bug after an error', lambda: (lambda rc, e: rc == 1 and 'internal error' not in e)(
             *v(env={'VCC_TEST_DELAYED_BUG': '1'}))),
+        # R2: an internal error ends the job with status 70, the place and the TU in the message, no signal
+        ('internal error: status 70 and its place', lambda: (lambda rc, e: rc == 70 and 'internal error: ' in e
+                                                              and 'translation-unit.cpp:' in e and 'bug in vcc' in e)(
+            *v(f=ok_src, env={'VCC_TEST_VBUG': '1'}))),
     ]
 
 # -E without -P: line markers byte for byte (files in the temporary directory, run there)

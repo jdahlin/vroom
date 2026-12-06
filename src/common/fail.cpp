@@ -1,6 +1,6 @@
 /*
  * How a job, or a tool, stops (common/fail.h): the message, then the job's
- * jump buffer or exit.  The only abort() and exit() of the library.
+ * jump buffer or exit.  The only exit() of the library; nothing aborts.
  */
 #include <array>
 #include <errno.h>
@@ -16,7 +16,17 @@ namespace common
 
 _Thread_local jmp_buf *job_jb;
 _Thread_local int job_fail_fd = 2;
+_Thread_local const char *job_name;
+_Thread_local bool job_internal_error;
 std::atomic<int> tables_full;
+
+int job_failure_status()
+{
+    if (!job_internal_error)
+        return 1;
+    job_internal_error = false;
+    return internal_error_status;
+}
 
 void job_fail(const char *message)
 {
@@ -49,8 +59,26 @@ void out_of_memory()
 
 void vbug(const char *file, int line, const char *message)
 {
-    fprintf(stderr, "vcc: internal error: %s:%d: %s\n", file, line, message);
-    abort();
+    std::array<char, 1024> text;
+
+    if (job_name)
+        snprintf(text.data(), text.size(),
+                 "vcc: internal error: %s:%d: %s (compiling %s; this is a bug "
+                 "in vcc, not in the program)\n",
+                 file, line, message, job_name);
+    else
+        snprintf(text.data(), text.size(),
+                 "vcc: internal error: %s:%d: %s (this is a bug in vcc)\n",
+                 file, line, message);
+    dprintf(job_fail_fd, "%s", text.data());
+    if (job_fail_fd != 2) /* (the server's log too) */
+        fputs(text.data(), stderr);
+    if (job_jb) {
+        job_internal_error = true;
+        std::atomic_store(&tables_full, 1); /* damaged: restart when idle */
+        longjmp(*job_jb, 1);
+    }
+    exit(internal_error_status);
 }
 
 } // namespace common

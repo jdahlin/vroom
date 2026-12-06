@@ -15,6 +15,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include "common/fail.h"
 
 namespace port
 {
@@ -67,7 +68,7 @@ class thread
     thread &operator=(thread &&o) noexcept
     {
         if (running)
-            abort();
+            VBUG("port::thread misused");
         handle = o.handle;
         running = o.running;
         o.running = false;
@@ -78,7 +79,7 @@ class thread
     ~thread()
     {
         if (running)
-            abort();
+            VBUG("port::thread misused");
     }
 
     bool joinable() const noexcept
@@ -92,13 +93,13 @@ class thread
     void join()
     {
         if (!running || pthread_join(handle, nullptr))
-            abort();
+            VBUG("port::thread misused");
         running = false;
     }
     void detach()
     {
         if (!running || pthread_detach(handle))
-            abort();
+            VBUG("port::thread misused");
         running = false;
     }
     static unsigned hardware_concurrency() noexcept
@@ -124,10 +125,10 @@ class thread
                       "port::thread: over-aligned capture");
         void *p = malloc(sizeof(C));
         if (!p)
-            abort();
+            common::out_of_memory();
         new (detail::place{p}) C(static_cast<C &&>(c));
         if (pthread_create(&handle, nullptr, run<C>, p))
-            abort();
+            common::job_fail("cannot create a thread");
         running = true;
     }
 

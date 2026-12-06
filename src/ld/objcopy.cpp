@@ -60,6 +60,7 @@ static void objcopy_error_report(const char *fmt, ...)
     __attribute__((format(printf, 1, 2)));
 } // namespace ld
 #include <stdarg.h>
+#include "common/fail.h"
 namespace ld
 {
 static void objcopy_error_report(const char *fmt, ...)
@@ -86,8 +87,7 @@ static void *objcopy_zeroed_alloc(size_t n, size_t s)
     }
     void *p = calloc(__nmemb, __size);
     if (!p) {
-        fprintf(stderr, "%s: out of memory\n", objcopy_diagnostics.program);
-        abort();
+        common::out_of_memory();
     }
     return p;
 }

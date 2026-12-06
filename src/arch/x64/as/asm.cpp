@@ -565,7 +565,7 @@ static void x64_field_store(uint8_t *dst, uint64_t value, int width)
         vbytes_store_u64(dst, value);
         break;
     default:
-        abort();
+        VBUG("unhandled operand size");
     }
 }
 
@@ -1461,6 +1461,7 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 #define VEX_THREE(n) {n, true},
 #define VEX_MERGE(n) {n, false},
 #include "arch/x64/vexforms.h"
+#include "common/fail.h"
 #undef VEX_SAME
 #undef VEX_THREE
 #undef VEX_MERGE
