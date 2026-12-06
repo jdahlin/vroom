@@ -26,6 +26,28 @@ constexpr const A &as_base = b;
 
 int read(const A &a, int A::*p) { return a.*p; }
 
+// converted member pointers held by a constant object: data ([conv.mem]/2
+// with the base's offset) and a member function's
+struct Pad {
+    int pad[3];
+};
+struct C : Pad, B {
+    constexpr C() : B(5, 6) {}
+};
+struct Holder {
+    constexpr Holder()
+        : up(static_cast<int A::*>(&B::m)), down(&A::n),
+          call(static_cast<int (A::*)() const>(&B::g))
+    {
+    }
+    int A::*up;
+    int C::*down;
+    int (A::*call)() const;
+};
+constexpr Holder holder;
+static_assert(b.*holder.up == 13, "");
+static_assert((b.*holder.call)() == 23, "");
+
 int main()
 {
     B local(1, 2);
@@ -34,5 +56,10 @@ int main()
     static_assert(as_base.*to_base == 13, "");
     if (as_base.*to_base != 13)
         return 2;
+    C c;
+    const A &c_base = c;
+    if (c_base.*holder.up != 6 || c.*holder.down != 5 ||
+        (c_base.*holder.call)() != 12)
+        return 3;
     return 0;
 }

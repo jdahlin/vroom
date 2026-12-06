@@ -6228,6 +6228,8 @@ class semantic_analysis
                                              size_t parameter_count,
                                              const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
+    uint32_t reference_tree(const constant_evaluation &state, qualified_type t,
+                            const constant_value &v, token_index at);
     bool discarded_indirection(constant_evaluation &state, uint32_t node,
                                constness &c);
     constness accessed_member(constant_evaluation &state, uint32_t node,

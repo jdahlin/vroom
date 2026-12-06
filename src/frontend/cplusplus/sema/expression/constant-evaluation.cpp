@@ -7769,26 +7769,7 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
          variable_kind == type::Kind::rvalue_reference) &&
         state.objects[0].value.kind == constant_value::Kind::pointer &&
         state.objects[0].value.count) {
-        /* [expr.const]/13: a reference bound to an object of static storage
-           duration: the binding to the object its address names */
-        qualified_type referent = type_table[t.unqualified()].operand;
-        qualified_type address_type =
-            qualified_type::make(type_table.pointer_to(referent), cv_none);
-        uint32_t address =
-            pointer_tree(state, address_type, state.objects[0].value, at);
-        if (address) {
-            expression_meaning lm;
-            lm.type = referent;
-            lm.category = value_category::lvalue;
-            uint32_t object = expression_node(semantic_node::Kind::indirection,
-                                              lm, at, address);
-            expression_meaning bm;
-            bm.type = referent;
-            bm.category = value_category::lvalue;
-            value = expression_node(semantic_node::Kind::bind_reference, bm, at,
-                                    object);
-            semantics[value].type = t;
-        }
+        value = reference_tree(state, t, state.objects[0].value, at);
     } else if (c == constness::constant)
         value = value_tree(state, t, state.objects[0].value, at);
     /* a member of a static object designated, and no data for it: lowering
@@ -7798,6 +7779,31 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
             if (made.static_part)
                 return CONST_UNKNOWN;
     return c;
+}
+
+/* [expr.const]/13: a reference (a variable or a member) bound to an object
+   of static storage duration, the pointer v: the binding to the object its
+   address names */
+uint32_t semantic_analysis::reference_tree(const constant_evaluation &state,
+                                           qualified_type t,
+                                           const constant_value &v,
+                                           token_index at)
+{
+    qualified_type referent = type_table[t.unqualified()].operand;
+    qualified_type address_type =
+        qualified_type::make(type_table.pointer_to(referent), cv_none);
+    uint32_t address = pointer_tree(state, address_type, v, at);
+    if (!address)
+        return 0;
+    expression_meaning lm;
+    lm.type = referent;
+    lm.category = value_category::lvalue;
+    uint32_t object =
+        expression_node(semantic_node::Kind::indirection, lm, at, address);
+    uint32_t binding =
+        expression_node(semantic_node::Kind::bind_reference, lm, at, object);
+    semantics[binding].type = t;
+    return binding;
 }
 
 /* whether the class object v has a named scalar non-static data member
@@ -8290,10 +8296,15 @@ uint32_t semantic_analysis::static_subobject_tree(
 {
     for (size_t i = 0; i < state.objects.size(); i++) {
         const constant_evaluation::object &o = state.objects[i];
-        if (o.frame || !o.entity ||
+        /* (the variable under initialization is the first object: a
+           member referring to another member of it) */
+        entity_index named = o.entity;
+        if (!named && i == 0)
+            named = state.initialized_variable;
+        if (o.frame || !named ||
             o.value.kind != constant_value::Kind::class_object)
             continue;
-        const entity &x = entity_table[o.entity];
+        const entity &x = entity_table[named];
         if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
@@ -8301,9 +8312,9 @@ uint32_t semantic_analysis::static_subobject_tree(
         expression_meaning em;
         em.type = x.type;
         em.category = value_category::lvalue;
-        em.entity = o.entity;
-        uint32_t variable = expression_node(semantic_node::Kind::entity, em, at,
-                                            o.entity.index());
+        em.entity = named;
+        uint32_t variable =
+            expression_node(semantic_node::Kind::entity, em, at, named.index());
         uint32_t found =
             subobject_tree(state, o.value, x.type, variable, element,
                            array_first, array_count, type, at, 0);
@@ -8458,19 +8469,61 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         m.value = kept_of(f, v);
         return expression_node(semantic_node::Kind::constant, m, at);
     }
-    if (v.kind == constant_value::Kind::pointer)
+    if (v.kind == constant_value::Kind::pointer) {
+        type::Kind tk = type_table[t.unqualified()].kind;
+        if (tk == type::Kind::lvalue_reference ||
+            tk == type::Kind::rvalue_reference) {
+            if (!v.count)
+                return 0;
+            return reference_tree(state, t, v, at);
+        }
         return pointer_tree(state, t, v, at);
+    }
     /* &C::m as written (the null member pointer value has no such tree:
        the initializer as written is lowered) */
     if (v.kind == constant_value::Kind::member_pointer) {
-        /* (one converted to a base's or derived class's member pointer
-           holds the member's adjusted offset: the initializer as written
-           too) */
-        if (!v.designator || type_table[t.unqualified()].entity !=
-                                 entity_table[v.designator].enclosing)
+        if (!v.designator)
             return 0;
-        return expression_node(semantic_node::Kind::member_pointer, m, at,
-                               v.designator.index());
+        entity_index target = type_table[t.unqualified()].entity;
+        entity_index owner = entity_table[v.designator].enclosing;
+        if (target == owner)
+            return expression_node(semantic_node::Kind::member_pointer, m, at,
+                                   v.designator.index());
+        /* [conv.mem]/2, [expr.static.cast]/12: one converted to a base's
+           or derived class's member pointer, &M::m converted along the
+           path ([abi:data-member-pointers]: the offsets of its steps) */
+        if (!target)
+            return 0;
+        bool to_base = base_subobjects(owner, target) == 1;
+        entity_index derived = owner, base = target;
+        if (!to_base) {
+            if (base_subobjects(target, owner) != 1)
+                return 0;
+            derived = target;
+            base = owner;
+        }
+        owned_array<entity_index> steps;
+        if (accessible_path(at, derived, base, false, "conv.mem", steps) !=
+            analysis_result::well_formed)
+            return 0;
+        uint64_t offset = 0;
+        for (entity_index step : steps)
+            offset += entity_table[step].details().offset;
+        expression_meaning written = m;
+        written.type = qualified_type::make(
+            type_table.pointer_to_member(owner,
+                                         type_table[t.unqualified()].operand),
+            cv_none);
+        uint32_t member = expression_node(semantic_node::Kind::member_pointer,
+                                          written, at, v.designator.index());
+        conversion_kind kind = conversion_kind::member_pointer_to_derived;
+        if (to_base)
+            kind = conversion_kind::member_pointer_to_base;
+        uint32_t converted_node =
+            expression_node(semantic_node::Kind::conversion, m, at, member, 0,
+                            static_cast<uint8_t>(kind));
+        semantics[converted_node].value = offset;
+        return converted_node;
     }
     /* [class.union]/2: the active member's value, in a list that names the
        member; none active: zero ([basic.start.static]/2) */

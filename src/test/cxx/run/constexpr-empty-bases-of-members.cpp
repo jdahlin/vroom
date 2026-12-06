@@ -30,10 +30,14 @@ struct Full : Empty {
 constexpr int member_of(const Empty &e) { return static_cast<const Full &>(e).n; }
 static_assert(member_of(Full{{}, 5}) == 5, "");
 
+int c_of(const Derived &x) { return x.c; }
+int r_of(const Derived &x) { return x.r; }
+
 int main()
 {
     Derived d;
-    if (d.c != 77 || derived.c != 77 || member_of(Full{{}, 9}) != 9)
+    if (d.c != 77 || c_of(derived) != 77 || r_of(derived) != 76 ||
+        member_of(Full{{}, 9}) != 9)
         return 1;
     return 0;
 }
