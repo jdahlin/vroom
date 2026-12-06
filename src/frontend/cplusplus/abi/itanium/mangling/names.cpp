@@ -326,16 +326,77 @@ bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
        <abi-tag> ::= B <source-name>
 
    after the name, from GNU's __attribute__((abi_tag("tag"))) (one tag:
-   the string literal's characters) */
+   the string literal's characters).  [impl.gnu] [impl.clang] A function or
+   variable also has the tag of the class its return type or its type
+   names, through pointers, references and arrays: S f() is _Z1fB1Tv for a
+   tagged S.  Tags are written sorted, once each. */
+token_index itanium_mangler::implicit_abi_tag(entity_index e)
+{
+    const entities &table = analysis.entity_table;
+    const entity &x = table[e];
+    bool typed =
+        x.kind == entity::Kind::function || x.kind == entity::Kind::variable;
+    qualified_type t = x.type;
+    if (typed && x.kind == entity::Kind::function) {
+        typed = record(t).kind == type_kind::function;
+        if (typed)
+            t = record(t).operand;
+    }
+    while (typed) {
+        const struct type &r = record(t);
+        if (r.kind != type_kind::pointer &&
+            r.kind != type_kind::lvalue_reference &&
+            r.kind != type_kind::rvalue_reference && r.kind != type_kind::array)
+            break;
+        t = r.operand;
+    }
+    if (typed && record(t).kind == type_kind::class_type && record(t).entity)
+        return table[record(t).entity].abi_tag;
+    return token_index{};
+}
+
+bool itanium_mangler::has_abi_tag(entity_index e)
+{
+    return analysis.entity_table[e].abi_tag || implicit_abi_tag(e);
+}
+
 void itanium_mangler::abi_tags(entity_index e)
 {
-    token_index tag = analysis.entity_table[e].abi_tag;
-    if (!tag)
+    token_index own = analysis.entity_table[e].abi_tag;
+    token_index implicit = implicit_abi_tag(e);
+    if (!own) {
+        own = implicit;
+        implicit = token_index{};
+    }
+    if (!own)
         return;
-    owned_buffer written;
-    analysis.token_spelling(tag, written.get());
+    owned_buffer first;
+    analysis.token_spelling(own, first.get());
+    owned_buffer second;
+    const owned_buffer *low = &first;
+    const owned_buffer *high = &first;
+    bool two = false;
+    if (implicit) {
+        analysis.token_spelling(implicit, second.get());
+        size_t common = std::min(first.size(), second.size());
+        int order = memcmp(first.data(), second.data(), common);
+        if (!order)
+            order = first.size() > second.size();
+        two = order != 0 || first.size() != second.size();
+        if (order > 0) {
+            low = &second;
+            high = &first;
+        } else {
+            high = &second;
+        }
+    }
+    /* (the spelling has its quotes) */
     enc.write(terminal::B_abi_tag);
-    enc.source_name(written.data() + 1, written.size() - 2);
+    enc.source_name(low->data() + 1, low->size() - 2);
+    if (!two)
+        return;
+    enc.write(terminal::B_abi_tag);
+    enc.source_name(high->data() + 1, high->size() - 2);
 }
 
 bool itanium_mangler::unqualified_name_without_tags(entity_index e,

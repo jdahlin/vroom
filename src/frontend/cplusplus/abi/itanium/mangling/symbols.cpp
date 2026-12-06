@@ -76,7 +76,8 @@ bool itanium_mangler::mangled_name(entity_index e)
     bool specialization = x.kind == entity::Kind::variable && x.instantiation;
     if (x.c_language_linkage ||
         (global && !internal_variable && !anonymous_union && !specialization &&
-         !binding && (x.kind == entity::Kind::variable || is_main))) {
+         !binding && !has_abi_tag(e) &&
+         (x.kind == entity::Kind::variable || is_main))) {
         enc.unmangled(identifier, length);
         return true;
     }

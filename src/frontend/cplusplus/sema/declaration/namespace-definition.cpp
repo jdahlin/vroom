@@ -96,11 +96,12 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         }
         if (c.is(syntax_kind::gnu_attribute_specifier)) {
             /* GNU attributes that change nothing a namespace's members
-               get (abi_tag, which changes their symbols, has no rule) */
+               get (abi_tag: clang writes no tag of a namespace's for its members) */
             /* (visibility: its members' [impl.clang]) */
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (g.flags.without(gnu_visibility_flags) || g.aligned || g.section)
+            if (g.flags.without(gnu_visibility_flags | GnuFlag::abi_tag) ||
+                g.aligned || g.section)
                 return not_supported_because(
                     n, "dcl.attr",
                     "a GNU attribute on a namespace that has an effect");
