@@ -76,9 +76,9 @@ struct RoundedLiteral {
     unsigned __int128 bits;
     int fraction_bits;
     uint8_t length;
-    char spelling[47];
+    std::array<char, 47> spelling;
 };
-thread_local RoundedLiteral rounded_literals[256];
+thread_local std::array<RoundedLiteral, 256> rounded_literals;
 
 unsigned __int128 round_to_format(const char *s, size_t n,
                                   const floating_point_format &f)
@@ -90,12 +90,12 @@ unsigned __int128 round_to_format(const char *s, size_t n,
         h = (h ^ static_cast<unsigned char>(s[i])) * 0x01000193u;
     RoundedLiteral &r = rounded_literals[h >> 24];
     if (r.length == n && r.fraction_bits == f.fraction_bits &&
-        !memcmp(r.spelling, s, n))
+        !memcmp(r.spelling.data(), s, n))
         return r.bits;
     r.bits = round_to_format_exactly(s, n, f);
     r.fraction_bits = f.fraction_bits;
     r.length = static_cast<uint8_t>(n);
-    memcpy(r.spelling, s, n);
+    memcpy(r.spelling.data(), s, n);
     return r.bits;
 }
 

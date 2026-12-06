@@ -21,6 +21,7 @@
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
+#include <array>
 
 namespace cplusplus
 {
@@ -127,7 +128,7 @@ class token_stream
     source_location last_expansion = 0;
     /* the preprocessing token rebuilt from a token: pieces()'s answer for
        one whose own was not kept (a few, so that two answers can be held) */
-    preprocessing_token rebuilt[4];
+    std::array<preprocessing_token, 4> rebuilt;
     uint32_t next_rebuilt = 0;
     preprocessing_token rebuild(token_index i, bool with_expansion = true);
     bool rebuilds_as(const preprocessing_token &first, const token &t) const;
