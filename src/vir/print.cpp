@@ -322,7 +322,15 @@ static bool print_type_is_needed(const vir::PrintState *p, const vir::Insn *in,
         other = in->a;
     }
 
-    if (vir::operand_type_fixed(in->op, in->type, k) != vir::Type::Void)
+    vir::Type fixed = vir::operand_type_fixed(in->op, in->type, k);
+
+    /* a shift count may differ from the default */
+    if (k == 1 &&
+        (in->op == vir::Op::Shl || in->op == vir::Op::Lshr ||
+         in->op == vir::Op::Ashr) &&
+        vir::print_value_is_constant(p, in->b))
+        return p->function->insns[in->b].type != fixed;
+    if (fixed != vir::Type::Void)
         return false;
     if ((in->op == vir::Op::Icmp || in->op == vir::Op::Fcmp) &&
         !vir::print_value_is_constant(p, other))

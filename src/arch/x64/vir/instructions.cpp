@@ -1644,9 +1644,14 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_text_append(L, text.data());
             return;
         }
-        /* The result may be rcx: moving the first operand there would destroy cl.
-		 * Shift in the reserved scratch, then publish the allocated result. */
-        x64_mov(e, L->general_temporary, a);
+        /* The result may be rcx (the count's register): moving the first
+		 * operand there would destroy cl.  Then shift in the reserved scratch
+		 * and publish the result; else shift in the result's register. */
+        int shifted = d;
+
+        if (d == c)
+            shifted = L->general_temporary;
+        x64_mov(e, shifted, a);
         int selected_10;
         if (i->op == vir::Op::Shl) {
             selected_10 = X64_OP_SHL;
@@ -1655,10 +1660,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             selected_10 = X64_OP_SAR;
         }
-        x64_record_emit_three_registers(
-            e, selected_10, sz, L->general_temporary, L->general_temporary, c);
-        x64_record_emit_three_registers(
-            e, X64_OP_MOV, sz, d, L->general_temporary, X64_REGISTER_NONE);
+        x64_record_emit_three_registers(e, selected_10, sz, shifted, shifted,
+                                        c);
+        if (shifted != d)
+            x64_record_emit_three_registers(e, X64_OP_MOV, sz, d, shifted,
+                                            X64_REGISTER_NONE);
         return;
     }
     case vir::Op::Icmp: {

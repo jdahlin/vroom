@@ -555,6 +555,10 @@ VPRIV bool virbuild_arm_is_hoistable(virbuild_context *V, uint32_t a,
 VPRIV bool virbuild_if_convert(codegen_context *e);
 VPRIV bool virbuild_addresses_clone(codegen_context *e);
 VPRIV bool virbuild_carries_place(codegen_context *e);
+namespace codegen
+{
+VPRIV bool virbuild_shift_counts_narrow(codegen_context *e);
+}
 
 /* condition-merge.c */
 VPRIV bool virbuild_conditions_merge(codegen_context *e);
