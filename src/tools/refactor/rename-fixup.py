@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""after rename-symbol: rename at each line:column clang says still has the old name"""
+import re,subprocess,sys
+def camel(s): return ''.join(w[:1].upper()+w[1:].lower() for w in s.split('_') if w)
+out=subprocess.run(['bench/vccbuild.py','-k','-j','16']+sys.argv[1:]+['vcc'],capture_output=True,text=True)
+text=out.stdout+out.stderr
+fix=set()
+for m in re.finditer(r"^(/\S+?):(\d+):(\d+): error: (?:no member named '(\w+)'|use of undeclared identifier '(\w+)'|missing return type for function '(\w+)')",text,re.M):
+    f,l,c=m.group(1),int(m.group(2)),int(m.group(3)); n=m.group(4) or m.group(5) or m.group(6)
+    fix.add((f,l,c,n))
+done=0
+for f,l,c,n in sorted(fix,key=lambda x:(x[0],x[1],-x[2])):
+    L=open(f,'rb').read().split(b'\n'); s=L[l-1]; new=camel(n).encode(); o=n.encode()
+    i=s.find(o,max(c-1,0))
+    if i<0 or new==o: continue
+    L[l-1]=s[:i]+new+s[i+len(o):]; open(f,'wb').write(b'\n'.join(L)); done+=1
+errs=sorted(set(l for l in text.splitlines() if ': error:' in l))
+print('fixed',done,'errors',len(errs))
+for e in errs[:30]: print(re.sub(r'^.*?/src/','',e)[:190])
