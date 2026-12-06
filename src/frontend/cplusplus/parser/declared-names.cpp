@@ -74,7 +74,7 @@ declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
     /* [basic.scope.hiding]/2: in one scope a function or object hides a
        class of its name whichever is declared first, so a type found is the
        result only when no earlier declaration is one of those */
-    const declaration *hidden = nullptr;
+    size_t hidden = 0; /* one past its index */
     while (i) {
         const declaration &d = declarations[i - 1];
         if (indexed)
@@ -105,17 +105,17 @@ declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
         if (d.kind == name_kind::type_name && !ignoring_non_types &&
             !ignoring_non_scopes) {
             if (!hidden)
-                hidden = &d;
+                hidden = static_cast<size_t>(&d - declarations) + 1;
             continue;
         }
         if (hidden && d.kind != name_kind::function &&
             d.kind != name_kind::other &&
             d.kind != name_kind::function_template)
-            return hidden;
+            return &declarations[hidden - 1];
         return &d;
     }
     if (hidden)
-        return hidden;
+        return &declarations[hidden - 1];
     /* a using-directive can nominate a namespace that encloses this one:
        the depth stops a cycle */
     if (depth > 16)
