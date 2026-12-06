@@ -4114,8 +4114,43 @@ constness semantic_analysis::source_location_object(constant_evaluation &state,
         made[1]);
     if (c != constness::constant)
         return c;
-    made[2] = value_of(fundamental_type::unsigned_int, p.line);
-    made[3] = value_of(fundamental_type::unsigned_int, p.column);
+    /* (in the members' own types: clang's signed char _M_line wraps) */
+    auto member_type = [&](size_t n) {
+        return fundamental_of(
+            entity_table[class_members[k.first_member + slot[n]]].type);
+    };
+    auto member_value = [&](size_t n, uint32_t number) {
+        fundamental_type t = member_type(n);
+        return value_of(t, static_cast<uint64_t>(
+                               integer_wrap(tokens.files.behavior, t, number)));
+    };
+    made[2] = member_value(2, p.line);
+    made[3] = member_value(3, p.column);
+    /* [impl.clang] one object per content: the same file, function, line
+       and column (as the members hold them) give the same address */
+    for (uint32_t i = 0; i < state.objects.size(); i++) {
+        const constant_evaluation::object &seen = state.objects[i];
+        if (!seen.source_location || !seen.tree ||
+            semantics[seen.tree].entity_b() != function ||
+            semantics[seen.tree].type.unqualified() != pointer.unqualified())
+            continue;
+        const char *seen_file =
+            tokens.position(semantics[seen.tree].at).file_name;
+        if (!seen_file)
+            seen_file = "";
+        if (strcmp(seen_file, file) ||
+            state.elements[seen.value.first + slot[2]].integer !=
+                made[2].integer ||
+            state.elements[seen.value.first + slot[3]].integer !=
+                made[3].integer)
+            continue;
+        v = constant_value();
+        v.kind = constant_value::Kind::pointer;
+        v.count = 1;
+        v.first = i;
+        v.stamp = seen.serial;
+        return constness::constant;
+    }
     o.first = static_cast<uint32_t>(state.elements.size());
     for (uint32_t i = 0; i < k.member_count; i++) {
         state.elements.append(constant_value());
@@ -4127,6 +4162,13 @@ constness semantic_analysis::source_location_object(constant_evaluation &state,
     object.read_only = true;
     object.source_location = true;
     object.value = o;
+    /* (its address as the lowering emits it, data of its own) */
+    expression_meaning m;
+    m.type = qualified_type::make(pointer.unqualified(), cv_none);
+    m.category = value_category::prvalue;
+    object.tree = expression_node(
+        semantic_node::Kind::source_location, m, at, 0, function.index(),
+        static_cast<uint8_t>(source_location_builtin::object));
     auto place = static_cast<uint32_t>(state.objects.size());
     append_object(state, object);
     pin_objects(state);
@@ -7328,8 +7370,10 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
        constructor: the variable it is stored into is not known here) */
     if (place == 0 && !state.initialized_variable)
         return CONST_UNKNOWN;
+    /* [ext:clang_source_location] __builtin_source_location()'s object
+       is of static storage duration */
     if (state.objects[place].source_location)
-        return CONST_UNKNOWN;
+        return constness::constant;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
         if (reference)
@@ -7495,6 +7539,11 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
                     semantic_node::Kind::conversion, m, at, o.tree, 0,
                     static_cast<uint8_t>(conversion_kind::pointer));
         }
+        /* [ext:clang_source_location] __builtin_source_location()'s
+           object */
+        if (o.source_location &&
+            semantics[o.tree].type.unqualified() == t.unqualified())
+            return o.tree;
         /* the variable under initialization: `this` in its constructor */
         if (initialized_static_object(state, v.first)) {
             base_node = entity_object(state.initialized_variable, base_type);

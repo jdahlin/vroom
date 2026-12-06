@@ -58,8 +58,16 @@ struct K {
     }
 };
 
+static constexpr std::source_location global = std::source_location::current();
+static_assert(global.line() == 61, "");
+constexpr const std::source_location *global_address = &global;
+
 int main()
 {
+    constexpr std::source_location local = std::source_location::current();
+    static_assert(local.line() == 67, "");
+    printf("%s %u %u\n", global.function_name(), global_address->line(),
+           local.line());
     std::source_location l = std::source_location::current();
     const char *slash = strrchr(l.file_name(), '/');
     printf("%s %s %u\n", slash + 1, l.function_name(), l.line());

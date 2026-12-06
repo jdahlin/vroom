@@ -613,6 +613,9 @@ bool c_lowering::constant_initializer(uint32_t n) const
         return true;
     }
     case semantic_node::Kind::member_pointer:
+    /* [ext:clang_source_location] a number, or the address of data of
+       its own (source_location) */
+    case semantic_node::Kind::source_location:
         return true;
     case semantic_node::Kind::conversion: {
         if (address_constant(n))
