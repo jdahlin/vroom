@@ -534,9 +534,14 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
 {
     const struct type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
-    if (x.kind == type::Kind::array) {
-        if (!x.bound_known || v.kind != constant_value::Kind::array ||
-            v.count != x.bound)
+    /* [ext:clang_vector] a vector is its lanes, as an array of them */
+    if (x.kind == type::Kind::array || is_vector_kind(x.kind)) {
+        if ((x.kind == type::Kind::array && !x.bound_known) ||
+            v.kind != constant_value::Kind::array || v.count != x.bound)
+            return false;
+        /* (a bool vector holds one bit a lane: not bytes) */
+        if (is_vector_kind(x.kind) &&
+            fundamental_of(x.operand) == fundamental_type::bool_)
             return false;
         uint64_t element = size_of_type(x.operand);
         for (uint32_t i = 0; i < v.count; i++)
@@ -614,18 +619,22 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
 {
     const struct type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
-    if (x.kind == type::Kind::array || x.kind == type::Kind::class_type) {
+    if (x.kind == type::Kind::array || is_vector_kind(x.kind) ||
+        x.kind == type::Kind::class_type) {
         uint32_t count = 0;
-        if (x.kind == type::Kind::array) {
-            if (!x.bound_known || x.bound > constant_full_expression_limit)
-                return false;
-            count = static_cast<uint32_t>(x.bound);
-        } else {
+        if (x.kind == type::Kind::class_type) {
             const entity &c = entity_table[x.entity];
             if (c.kind != entity::Kind::class_type || c.union_ ||
                 c.details().virtual_base_count)
                 return false;
             count = c.member_count;
+        } else {
+            if ((x.kind == type::Kind::array && !x.bound_known) ||
+                x.bound > constant_full_expression_limit ||
+                (is_vector_kind(x.kind) &&
+                 fundamental_of(x.operand) == fundamental_type::bool_))
+                return false;
+            count = static_cast<uint32_t>(x.bound);
         }
         auto first = static_cast<uint32_t>(state.elements.size());
         for (uint32_t i = 0; i < count; i++) {
@@ -635,7 +644,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
         for (uint32_t i = 0; i < count; i++) {
             qualified_type et = x.operand;
             uint64_t at = 0;
-            if (x.kind == type::Kind::array) {
+            if (x.kind != type::Kind::class_type) {
                 at = i * size_of_type(x.operand);
             } else {
                 const entity &m = entity_table
@@ -5051,6 +5060,7 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
         type::Kind bk = type_table[semantics[bound].type.unqualified()].kind;
         /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
         if (bk != type::Kind::pointer && bk != type::Kind::pointer_to_member &&
+            !is_vector_kind(bk) &&
             evaluated_type(semantics[bound].type) == fundamental_type::none)
             return CONST_UNKNOWN;
         constant_value u;
@@ -6119,7 +6129,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             for (qualified_type side : sides) {
                 const struct type &st = type_table[side.unqualified()];
                 if (st.kind == type::Kind::class_type ||
-                    st.kind == type::Kind::array ||
+                    st.kind == type::Kind::array || is_vector_kind(st.kind) ||
                     wide_integer(evaluated_type(side)) ||
                     evaluated_type(side) == fundamental_type::long_double ||
                     fundamental_of(side) == fundamental_type::float128)
