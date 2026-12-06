@@ -4089,8 +4089,35 @@ constness semantic_analysis::convert_base_pointer(
     v.kind = constant_value::Kind::pointer;
     v.count = 1;
     v.first = moved;
-    if (!(moved & element_place))
+    if (!(moved & element_place)) {
         v.stamp = state.objects[moved].serial;
+        return constness::constant;
+    }
+    /* [expr.add]/4: the class object an element of an array is a pointer
+       to that element, which arithmetic moves within the array (clang
+       forgets the array until the pointer is stored: (D *)pb - 1 in one
+       expression is not constant there, a variable holding (D *)pb minus
+       1 is) */
+    uint32_t index = moved & ~element_place;
+    for (size_t pass = 0; pass < 2; pass++) {
+        size_t n = state.objects.size();
+        if (pass)
+            n = state.elements.size();
+        for (size_t i = 0; i < n; i++) {
+            const constant_value *a = &state.elements[0];
+            if (pass)
+                a = &state.elements[i];
+            else
+                a = &state.objects[i].value;
+            if (a->kind != constant_value::Kind::array || index < a->first ||
+                index >= a->first + a->count)
+                continue;
+            v.base = a->first;
+            v.extent = a->count;
+            v.offset = index - a->first;
+            return constness::constant;
+        }
+    }
     return constness::constant;
 }
 

@@ -1733,9 +1733,13 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
            derives from (a pointer's or a pointer to member's function
            type, [dcl.mptr]/1), whose cv-qualifier-seq is not a member
            function's ([dcl.fct]/6); a bare parenthesized declarator-id
-           like `T (min)() const` keeps the member's cv-qualifier-seq
+           like `T (min)() const` or `(operator int)() const` keeps the member's cv-qualifier-seq
            ([dcl.meaning]/6). */
-        if (!inner.is_identifier())
+        if (!inner.is_identifier() &&
+            !inner.is(syntax_kind::operator_function_id,
+                      syntax_kind::conversion_function_id,
+                      syntax_kind::literal_operator_id,
+                      syntax_kind::qualified_id))
             in_member_declarator = false;
     } else if (parts.ellipsis()) {
         /* [dcl.fct]/21: "A declarator-id or abstract-declarator

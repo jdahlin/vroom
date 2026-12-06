@@ -3094,7 +3094,8 @@ analysis_result semantic_analysis::member_declarator(
     m.alignas_allowed = true;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
-    in_member_declarator = true;
+    /* a typedef's cv-qualifier-seq is its function type's ([dcl.fct]/6) */
+    in_member_declarator = !s.typedef_;
     function_parameters.clear();
     analysis_result r = analysis_result::well_formed;
     {
@@ -3104,8 +3105,25 @@ analysis_result semantic_analysis::member_declarator(
         r = declarator(declaration, d, type, m);
     }
     in_member_declarator = false;
-    if (r == analysis_result::well_formed)
-        r = misplaced_function_qualifiers(declaration, type, true);
+    /* [dcl.fct]/6: a typedef-name's top-level function type may be
+       qualified, and a non-static member function's: one declared through
+       a typedef-name of a qualified function type has its
+       cv-qualifier-seq and ref-qualifier ([class.mfct.non-static]/5) */
+    if (r == analysis_result::well_formed && !s.typedef_ && !s.static_ &&
+        function_cv == cv_none && function_ref == RefQualifier::none) {
+        const struct type &f = type_table[type.unqualified()];
+        if (f.kind == type::Kind::function &&
+            (f.function_cv || f.function_ref != RefQualifier::none)) {
+            function_cv = f.function_cv;
+            function_ref = f.function_ref;
+            type = qualified_type::make(
+                type_table.function_qualified(type.unqualified(), cv_none,
+                                              RefQualifier::none),
+                type.cv());
+        }
+    }
+    if (r == analysis_result::well_formed && !s.typedef_)
+        r = misplaced_function_qualifiers(declaration, type, false);
     if (r != analysis_result::well_formed)
         return r;
     /* [dcl.fct]/6 (C++23): "a member function with an explicit object
