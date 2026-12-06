@@ -82,6 +82,12 @@ uint32_t c_lowering::expression(uint32_t index)
            of static storage duration (clang emits no definition) */
         if (uint32_t referent = constant_reference_referent(e))
             return object(referent);
+        /* ... or, in a static initializer, a constant temporary it
+           extends: its _ZGR object (&r an address constant,
+           [expr.const]/13; code reads the reference, as clang) */
+        if (!in_function)
+            if (uint32_t extended = extended_temporary_object(e))
+                return extended;
         uint32_t s = symbol(e, n.at);
         if (!s)
             return 0;

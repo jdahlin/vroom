@@ -194,6 +194,15 @@ class c_lowering
         uint32_t wrapper, init;
     };
     owned_array<thread_symbols> thread_variables;
+    /* the temporary _ZGR<name>_ a reference of static storage extends, as
+       constant data: its symbol, made once (extended_temporary_data), and
+       named by &r in another static initializer */
+    struct ExtendedTemporarySymbol {
+        entity_index reference;
+        uint32_t symbol;
+        cc::ast_qualified_type type;
+    };
+    owned_array<ExtendedTemporarySymbol> extended_temporaries;
     /* __tls_init and the calls it makes: the ordered ones' initializers
        ([basic.start.dynamic]/7) */
     uint32_t tls_init = 0;
@@ -982,6 +991,7 @@ class c_lowering
     uint32_t temporary_of_member(uint32_t glvalue) const;
     uint32_t extended_member_data(entity_index e, uint32_t binding,
                                   uint32_t whole);
+    uint32_t extended_temporary_object(entity_index e);
     uint32_t handed_on_argument(const semantic_node &item,
                                 qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of

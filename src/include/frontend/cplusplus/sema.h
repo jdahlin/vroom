@@ -5941,6 +5941,11 @@ class semantic_analysis
                evaluation, is designated only ([expr.const]/4, /5.8) */
             bool temporary = false, const_temporary = false,
                  mutable_temporary = false;
+            /* ... one a reference variable of static storage duration
+               extends: of static storage duration too ([class.temporary]/6),
+               its address a permitted result ([expr.const]/13), the tree
+               below &r */
+            bool extended_static = false;
             /* ... and the pointer to it as an expression (the analysis's
                tree of its address), or 0 when none is known */
             uint32_t tree = 0;

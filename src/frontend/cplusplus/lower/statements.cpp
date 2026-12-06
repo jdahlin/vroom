@@ -385,7 +385,10 @@ bool c_lowering::static_lvalue(uint32_t n) const
     case semantic_node::Kind::entity: {
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
-            return constant_reference_referent(x.entity_a()) != 0;
+            return constant_reference_referent(x.entity_a()) != 0 ||
+                   (e.kind == entity::Kind::variable && !e.automatic &&
+                    !e.c11_thread_local && !e.nonstatic_member &&
+                    e.definition && constant_extended_temporary(e.definition));
         /* (a thread's object has no address the linker resolves) */
         return e.kind == entity::Kind::function ||
                (e.kind == entity::Kind::variable && !e.automatic &&

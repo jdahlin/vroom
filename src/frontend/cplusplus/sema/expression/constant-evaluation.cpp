@@ -1231,6 +1231,10 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
         constness c = evaluate_node(state, node, v);
         if (c != constness::constant)
             return c;
+        /* [expr.const]/5.18: an allocation not deallocated (the temporary
+           holds new int(1)) */
+        if (state.heap_live)
+            return CONST_NOT_CONSTANT_RULE;
         if (v.kind != constant_value::Kind::pointer || !v.count)
             return constness::unknown;
         return constness::constant;
@@ -2677,6 +2681,35 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     constant_evaluation::object &t = state.objects[i];
                     if (t.entity || t.literal || t.frame != state.frame)
                         continue;
+                    /* (the one the reference is bound to: its address is
+                       &r) */
+                    const constant_value &bound =
+                        state.objects[reference].value;
+                    if (t.temporary && !e.automatic && e.definition &&
+                        semantics[e.definition].kind ==
+                            semantic_node::Kind::bind_reference &&
+                        semantics[semantics[e.definition].a].category ==
+                            value_category::prvalue &&
+                        bound.kind == constant_value::Kind::pointer &&
+                        bound.count && bound.first == i) {
+                        expression_meaning named;
+                        named.type = e.type;
+                        named.category = value_category::lvalue;
+                        named.entity = x.entity_a();
+                        uint32_t name =
+                            expression_node(semantic_node::Kind::entity, named,
+                                            x.at, x.entity_a().index());
+                        expression_meaning address;
+                        address.type = qualified_type::make(
+                            type_table.pointer_to(
+                                type_table[e.type.unqualified()].operand),
+                            cv_none);
+                        address.category = value_category::prvalue;
+                        address.evaluation = constness::unknown;
+                        t.tree = expression_node(semantic_node::Kind::address,
+                                                 address, x.at, name);
+                        t.extended_static = true;
+                    }
                     if (t.temporary && t.const_temporary) {
                         t.read_only = true;
                     } else if (t.temporary) {
@@ -8441,7 +8474,8 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
         return CONST_UNKNOWN;
     /* [ext:clang_source_location] __builtin_source_location()'s object
        is of static storage duration */
-    if (state.objects[place].source_location)
+    if (state.objects[place].source_location ||
+        (state.objects[place].extended_static && state.objects[place].tree))
         return constness::constant;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
@@ -8610,7 +8644,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         }
         /* [ext:clang_source_location] __builtin_source_location()'s
            object */
-        if (o.source_location &&
+        if ((o.source_location || o.extended_static) && o.tree &&
             semantics[o.tree].type.unqualified() == t.unqualified())
             return o.tree;
         /* the variable under initialization: `this` in its constructor */

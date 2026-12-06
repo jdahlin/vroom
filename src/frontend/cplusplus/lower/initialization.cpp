@@ -1187,6 +1187,10 @@ uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
         referred = rt.operand;
     cc::ast_qualified_type t = type(
         qualified_type::make(bound.type.unqualified(), referred.cv()), n.at);
+    for (const ExtendedTemporarySymbol &made : extended_temporaries)
+        if (made.reference == e)
+            return address_of(c_variable(c, made.symbol, made.type),
+                              type(n.type, n.at));
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -1199,7 +1203,25 @@ uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
     if (!value)
         return 0;
     cc::ast_builder_symbol_body(c, s, value);
+    extended_temporaries.append({.reference = e, .symbol = s, .type = t});
     return address_of(c_variable(c, s, t), type(n.type, n.at));
+}
+
+/* the object a reference of static storage duration names when it extends
+   a constant temporary (its _ZGR symbol), or 0 */
+uint32_t c_lowering::extended_temporary_object(entity_index e)
+{
+    const entity &x = analysis.entity_table[e];
+    if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
+        x.automatic || x.c11_thread_local || x.nonstatic_member ||
+        !x.definition || !constant_extended_temporary(x.definition))
+        return 0;
+    if (!extended_temporary_data(e, x.definition))
+        return 0;
+    for (const ExtendedTemporarySymbol &made : extended_temporaries)
+        if (made.reference == e)
+            return c_variable(c, made.symbol, made.type);
+    return 0;
 }
 
 /* the prvalue n held in a temporary of the enclosing block, as C's
