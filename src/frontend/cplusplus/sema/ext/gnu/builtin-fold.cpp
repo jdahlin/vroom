@@ -539,8 +539,10 @@ bool semantic_analysis::reads_a_value(uint32_t n) const
  * the closest-subobject types only.  Any other call is not a constant
  * here.
  */
-constness semantic_analysis::evaluate_object_size_builtin(
-    constant_evaluation &state, const semantic_node &call, constant_value &v)
+constness
+semantic_analysis::evaluate_object_size_builtin(constant_evaluation &state,
+                                                const semantic_node &call,
+                                                bool dynamic, constant_value &v)
 {
     checked_span<const uint32_t> items = semantics.items(call.first);
     if (call.count != 2)
@@ -562,8 +564,29 @@ constness semantic_analysis::evaluate_object_size_builtin(
         node = semantics[node].b;
         skipped = true;
     }
-    if (!effect_free(node))
-        return constness::unknown;
+    if (!effect_free(node)) {
+        /* [ext:gnu_library_builtins] of a pointer into what a call
+           returned, clang's answer is the unknown size: "(size_t)-1" for
+           the maximum estimates (types 0 and 1), 0 for the minimum ones
+           (2 and 3); __builtin_dynamic_object_size is left unanswered */
+        uint32_t root = node;
+        while (semantics[root].kind == semantic_node::Kind::conversion ||
+               semantics[root].kind == semantic_node::Kind::address ||
+               semantics[root].kind == semantic_node::Kind::member ||
+               semantics[root].kind == semantic_node::Kind::indirection ||
+               semantics[root].kind == semantic_node::Kind::subscript)
+            root = semantics[root].a;
+        constant_value which;
+        if (dynamic || semantics[root].kind != semantic_node::Kind::call ||
+            evaluate_node(state, items[1], which) != constness::constant ||
+            which.kind != constant_value::Kind::integer || which.integer > 3)
+            return constness::unknown;
+        v = constant_value();
+        v.kind = constant_value::Kind::integer;
+        if (!(which.integer & 2))
+            v.integer = ~uint64_t{0};
+        return constness::constant;
+    }
     constant_value pointer, type;
     /* (a value read after the skipped effects may be one they changed:
        clang's answer is then the unknown size, -1 for types 0 and 1, 0 for
@@ -762,7 +785,8 @@ constness semantic_analysis::evaluate_builtin_fold(constant_evaluation &state,
     case builtin_fold::carry:
         return evaluate_carry_builtin(state, b, call, v);
     case builtin_fold::object_size:
-        return evaluate_object_size_builtin(state, call, v);
+        return evaluate_object_size_builtin(
+            state, call, strstr(b.name, "dynamic") != nullptr, v);
     case builtin_fold::classify_type:
         return evaluate_classify_type_builtin(call, v);
     default:
