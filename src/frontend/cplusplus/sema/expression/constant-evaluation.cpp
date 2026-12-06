@@ -4129,9 +4129,12 @@ constness semantic_analysis::base_subobject_place(
     /* [intro.object]/9: an empty base of a class with members has no
        member for it either: the object stands for it (nothing of it is read
        or written; a class with two such bases tells them apart by their
-       wholes) */
+       wholes).  Not through another empty base the object stands for
+       already: in D : L, R with L : E and R : E, both E would be D's place,
+       while [intro.object]/9 gives them distinct addresses */
     const constant_value &whole = place_value(state, place);
     if (whole.kind == constant_value::Kind::class_object &&
+        whole.designator == entity_table[base].enclosing &&
         !entity_table[base].virtual_base &&
         empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
         out = place;
