@@ -122,12 +122,9 @@ is absent), so the 14 MB and 23 MB figures above are not re-measured.
 Proposal, not done (each needs the measurement on LLVMSupport and openttd
 and `cxx-fe-bench.py`'s budget):
 
-1. **Smaller nodes**, no semantics change: `first_child` and `end_token` are
-   derivable for most kinds (a leaf-heavy tree: the children of a node are
-   appended just before it, so `first_child` is `parent's first_child -
-   child_count` summed...).  Cheapest: `child_count` in 16 bits with an
-   overflow side table for the rare long `*-seq`, kind in 8 bits where the
-   enum allows: 24 -> 20 bytes (-17 %), about 2 MB of the 14.
+1. **Smaller nodes**, no semantics change: `child_count` in 16 bits with an
+   overflow side table for the rare long `*-seq`, and a kind that fits 8 bits
+   where the enum allows: 24 -> 20 bytes (-17 %), about 2 MB of the 14.
 2. **Free nodes no holder can reach**: only the expression and statement
    subtrees of *non-template* function bodies already analysed and whose
    entity holds no view past `analyse_postponed_body`.  Bodies are the bulk
