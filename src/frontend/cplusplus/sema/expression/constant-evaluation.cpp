@@ -1265,6 +1265,10 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node,
             root = r.b;
             through_pointer = true;
         } else if (r.kind == semantic_node::Kind::member ||
+                   /* [ext:gnu_complex] __real and __imag of a glvalue
+                      designate a part of the complex object */
+                   (r.kind == semantic_node::Kind::complex_part &&
+                    semantics[r.a].category != value_category::prvalue) ||
                    (r.kind == semantic_node::Kind::conversion &&
                     (static_cast<conversion_kind>(r.op) ==
                          conversion_kind::derived_to_base ||

@@ -393,6 +393,9 @@ bool c_lowering::static_lvalue(uint32_t n) const
     }
     case semantic_node::Kind::member:
         return static_lvalue(x.a);
+    /* [ext:gnu_complex] __real and __imag of a glvalue: a part of it */
+    case semantic_node::Kind::complex_part:
+        return is_glvalue(node(x.a)) && static_lvalue(x.a);
     case semantic_node::Kind::subscript:
         return address_constant(x.a) && constant_offset(x.b);
     case semantic_node::Kind::indirection:
