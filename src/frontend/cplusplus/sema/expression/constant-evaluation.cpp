@@ -5252,6 +5252,14 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
                     return CONST_UNKNOWN;
                 return CONST_NOT_CONSTANT;
             }
+            /* [expr.add]/5.3: elements of two arrays the evaluation holds
+               (rows of one multidimensional array, &a[2][0] - &a[1][0]):
+               undefined, not constant ("subtracted pointers are not
+               elements of the same array") */
+            if (p.count && q.count && p.extent && q.extent &&
+                p.base != q.base && p.base < opaque_array_base &&
+                q.base < opaque_array_base && !state.potential)
+                return CONST_NOT_CONSTANT_RULE;
             /* [expr.add]/5.2: both point to elements of the same array */
             if (!p.count || !q.count || !p.extent || p.extent != q.extent ||
                 p.base != q.base ||
