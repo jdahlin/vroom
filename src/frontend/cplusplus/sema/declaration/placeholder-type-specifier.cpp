@@ -1173,7 +1173,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
         return not_supported_because(
             n, "dcl.fct",
             "a trailing-return-type after a type other than plain auto");
-    /* [dcl.spec.auto.general]/7 (CWG1347): "The type of each declared
+    /* [dcl.spec.auto]/7 (CWG1347): "The type of each declared
        variable is determined by placeholder type deduction"; clang: a
        declarator with a trailing-return-type is the only one of its
        declaration ("declaration with trailing return type must be the
