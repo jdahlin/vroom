@@ -1497,6 +1497,7 @@ CXX/drs/cwg6xx.cpp:1112 -std=c++20 -pedantic-errors
 CXX/drs/cwg6xx.cpp:1112 -std=c++23 -pedantic-errors
 CXX/drs/cwg6xx.cpp:1112 -std=c++2c -pedantic-errors
 CXX/drs/cwg6xx.cpp:1112 -std=c++98 -pedantic-errors
+CXX/drs/cwg6xx.cpp:1145 -std=c++11 -pedantic-errors
 CXX/drs/cwg6xx.cpp:1184 -std=c++98 -pedantic-errors
 CXX/drs/cwg6xx.cpp:1190 -std=c++98 -pedantic-errors
 CXX/drs/cwg6xx.cpp:448 -std=c++98 -pedantic-errors

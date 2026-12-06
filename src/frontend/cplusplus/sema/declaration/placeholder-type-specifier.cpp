@@ -1160,10 +1160,31 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
     qualified_type auto_type = placeholder_type(false);
     /* (T other than auto: clang takes S(s)()->m, which [dcl.ambig.res]/1
        makes such a declaration, for an expression) */
+    /* [dcl.fct]/2: "T shall be the single type-specifier auto" (clang:
+       "function with trailing return type must specify return type
+       'auto'"); one at block scope (S(s)()->M, which clang takes for an
+       expression) stays refused */
+    if (!(type == auto_type) && !function_state.active)
+        return ill_formed(n,
+                          "a function with a trailing-return-type shall "
+                          "have the single type-specifier auto",
+                          "dcl.fct");
     if (!(type == auto_type))
         return not_supported_because(
             n, "dcl.fct",
             "a trailing-return-type after a type other than plain auto");
+    /* [dcl.spec.auto.general]/7 (CWG1347): "The type of each declared
+       variable is determined by placeholder type deduction"; clang: a
+       declarator with a trailing-return-type is the only one of its
+       declaration ("declaration with trailing return type must be the
+       only declaration in its group") */
+    for (auto c : declaration.elements())
+        if (c.is(syntax_kind::init_declarator_list,
+                 syntax_kind::member_declarator_list))
+            return ill_formed(n,
+                              "a declarator with a trailing-return-type "
+                              "shall be the only one of its declaration",
+                              "dcl.spec.auto");
     VTRY(r, declarator(declaration, n[0], type, m));
     if (reanalysing_member_declarator)
         return analysis_result::well_formed;
@@ -1175,8 +1196,11 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
         return not_supported_because(n, "dcl.fct",
                                      "an abstract trailing-return-type "
                                      "declarator without a placeholder");
-    if (!abstract &&
-        (f.kind != type::Kind::function || !(f.operand == auto_type)))
+    /* (a derived-declarator-type-list, auto (*p)() -> int: "pointer to
+       function returning auto", its auto replaced by the trailing type) */
+    bool returns_auto =
+        f.kind == type::Kind::function && f.operand == auto_type;
+    if (!abstract && !returns_auto && !contains_placeholder(type))
         return not_supported_because(n, "dcl.fct",
                                      "a trailing-return-type on a declarator "
                                      "that is no function returning auto");
@@ -1259,6 +1283,41 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
                           "functions shall not have a return type of type "
                           "array or function",
                           "dcl.fct");
+    /* [dcl.spec.auto]/3: a placeholder in the trailing-return-type of a
+       function declarator that the declarator-id is not (auto (*p)() ->
+       auto): before C++14 no function's return type is deduced (clang:
+       "'auto' not allowed in function return type"); the declarator-id's function
+       returning a pointer to one (auto (*g())() -> auto *) is not
+       analysed */
+    /* [dcl.spec.auto]/3: a parameter's function declarator is no
+       function declaration whose return type is deduced
+       (void f(auto g(int) -> auto)); a pointer's, auto (*p)() -> auto, is
+       deduced from the argument as a lambda's or template-parameter's */
+    if (declaration.is(syntax_kind::parameter_declaration) && returns_auto &&
+        contains_placeholder(returned))
+        return ill_formed(trailing[1],
+                          "a placeholder type shall not be used in the "
+                          "return type of a parameter's function declarator",
+                          "dcl.spec.auto");
+    if (!abstract && !returns_auto && contains_placeholder(returned)) {
+        /* (a template-parameter's, template<auto (*f)() -> auto>, is
+           deduced from its argument, [temp.param]/6) */
+        /* (from C++14 a variable's, auto (*p)() -> auto = &f, is deduced
+           from its initializer, [dcl.type.auto.deduct]/2) */
+        if (f.kind == type::Kind::function ||
+            !declaration.is(syntax_kind::simple_declaration,
+                            syntax_kind::member_declaration) ||
+            tokens.files.behavior.has(language_feature::return_type_deduction))
+            return not_supported_because(
+                n, "dcl.spec.auto",
+                "a placeholder in a nested function declarator's "
+                "trailing-return-type");
+        return ill_formed(trailing[1],
+                          "a placeholder type shall not be used in the "
+                          "return type of a function declarator that "
+                          "declares no function",
+                          "dcl.spec.auto");
+    }
     if (abstract_class(returned))
         return not_supported_because(
             n, "class.abstract",

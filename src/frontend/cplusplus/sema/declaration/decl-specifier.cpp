@@ -78,7 +78,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a
        context not explicitly allowed in this subclause is ill-formed": the
        contexts analysed allow it (placeholder_allowed) */
-    bool allow_placeholder = placeholder_allowed && !parameter;
+    bool allow_placeholder = placeholder_allowed;
     placeholder_allowed = false;
     const char *forbidden = placeholder_forbidden;
     placeholder_forbidden = {};

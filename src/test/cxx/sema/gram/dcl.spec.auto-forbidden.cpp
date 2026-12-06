@@ -31,3 +31,13 @@ int use() {
   S s(5);
   return f1(3) + f0(1, 2.0) + s.m(4) + s.k(7);
 }
+
+// [dcl.fct]/2: a trailing-return-type after the single type-specifier auto
+int h() -> int;              // expected-error{{function with trailing return type must specify return type 'auto', not 'int'}}
+const auto b() -> int;       // expected-error{{function with trailing return type must specify return type 'auto', not 'const auto'}}
+void g(auto (*fp)() -> int); // no generic parameter type placeholder
+int Fn();
+auto (*k)() -> int = Fn;      // pointer to function returning int
+auto (*e())() -> int;        // function returning pointer to function returning int
+auto p = 0, (*r)() -> int = Fn; // expected-error{{declaration with trailing return type must be the only declaration in its group}}
+void callg() { g(Fn); }

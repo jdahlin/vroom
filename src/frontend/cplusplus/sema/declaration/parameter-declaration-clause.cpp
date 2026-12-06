@@ -90,6 +90,11 @@ analysis_result semantic_analysis::parameter_declaration(
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
     specified s;
+    /* [dcl.spec.auto]/3: auto before a declarator with a
+       trailing-return-type (void g(auto (*f)() -> int)), no generic
+       parameter type placeholder ([dcl.spec.auto]/2) */
+    if (child_count > 1 && has_trailing_return_type(at(1)))
+        placeholder_allowed = true;
     analysis_result r = with_value(parameter_specifiers, true, [&] {
         return decl_specifier_seq(at(0), s, true);
     });
@@ -807,6 +812,22 @@ static bool declares_pack(SyntaxElement n)
     return false;
 }
 
+/* whether a parameter-declaration's declarator has a trailing-return-type
+   ([dcl.spec.auto]/2: its auto is then no generic parameter type
+   placeholder) */
+static bool trailing_return_declarator(SyntaxElement parameter)
+{
+    for (auto c : parameter.elements()) {
+        if (c.is_token() || c.decl_specifier_seq())
+            continue;
+        if (c.is(syntax_kind::trailing_return_type))
+            return true;
+        if (trailing_return_declarator(c))
+            return true;
+    }
+    return false;
+}
+
 /* the parameter-declarations of a parameter-declaration-clause (or its
    list) and the "..." tokens, in order */
 static void flatten_parameters(SyntaxElement n,
@@ -863,7 +884,7 @@ bool semantic_analysis::abbreviated_clause(
         for (auto seq : c.elements()) {
             if (!seq.decl_specifier_seq())
                 continue;
-            if (!generic_placeholder(seq))
+            if (!generic_placeholder(seq) || trailing_return_declarator(c))
                 break;
             /* [dcl.fct]/22: "The invented type template-parameter is a
                template parameter pack if the corresponding parameter-
