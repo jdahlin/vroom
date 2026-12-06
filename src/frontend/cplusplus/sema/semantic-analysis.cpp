@@ -453,6 +453,10 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         d.result = analysis_result::unsupported;
     if (d.result == analysis_result::unsupported)
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
+    if (d.result == analysis_result::unsupported &&
+        (tree[n].kind == syntax_kind::function_definition ||
+         tree[n].kind == syntax_kind::template_declaration))
+        definition_refused_seen = true;
     if (refused_use)
         d.first_unsupported = d.refused_at;
     d.has_unsupported = unsupported.size() > unsupported_before;

@@ -215,7 +215,14 @@ uint32_t c_lowering::expression(uint32_t index)
         return dereference(selected, t);
     }
     case semantic_node::Kind::call:
-        /* [expr.const]/13: an immediate invocation is its value */
+        /* [expr.const]/13: an immediate invocation is its value (one of
+           type void has none: nothing is left of it) */
+        if (n.evaluation == constness::constant &&
+            record(n.type).kind == type::Kind::fundamental &&
+            record(n.type).fundamental == fundamental_type::void_)
+            return cast(cc::ast_builder_integer(
+                            c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                        void_type, cc::AST_CAST_VOID);
         if (n.evaluation == constness::constant)
             return constant(n);
         if (calls_immediate_function(n))

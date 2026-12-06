@@ -1024,8 +1024,11 @@ analysis_result semantic_analysis::best_viable_function(
             type_index t2 = entity_table[y.function].type.unqualified();
             checked_span<const qualified_type> p1 = type_table.parameters(t1);
             checked_span<const qualified_type> p2 = type_table.parameters(t2);
+            /* ([dcl.fct]/5: an ellipsis is part of the list: f() and
+               f(...) differ) */
             bool same = type_table[t1].parameter_count ==
-                        type_table[t2].parameter_count;
+                            type_table[t2].parameter_count &&
+                        type_table[t1].variadic == type_table[t2].variadic;
             for (uint32_t i = 0; same && i < type_table[t1].parameter_count;
                  i++)
                 if (p1[i] != p2[i])

@@ -729,6 +729,7 @@ analysis_result semantic_analysis::unary(SyntaxRef n, expression_meaning &m)
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
             return ill_formed(n, "the address of a vector element", "ext.gnu");
+        VTRY(named, immediate_function_named(n, m.node));
         address_of_glvalue(at, m);
         return analysis_result::well_formed;
     }

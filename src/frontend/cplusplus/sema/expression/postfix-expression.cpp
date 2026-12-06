@@ -884,6 +884,10 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             m.evaluation = constness::unknown;
         m.node = expression_node(semantic_node::Kind::subscript, m,
                                  n.first_token(), base->node, index->node);
+        /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
+           written order) */
+        if (base == &i)
+            semantics[m.node].op = 1;
         return analysis_result::well_formed;
     }
     return not_supported_because(n, "expr.post",
@@ -3943,24 +3947,32 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
         if (data)
             m.node = data;
         return analysis_result::well_formed;
+    } else if (m.category == value_category::prvalue &&
+               type_table[m.type.unqualified()].kind ==
+                   type::Kind::fundamental &&
+               type_table[m.type.unqualified()].fundamental ==
+                   fundamental_type::void_) {
+        /* (a call of a function returning void: evaluated for its
+           effects, it has no value to keep) */
+        constness c = evaluate_effects(m.node);
+        if (c == constness::unknown) {
+            analysis_result refused = not_supported(n, expr_const_reason());
+            evaluator_stop_detail();
+            return refused;
+        }
+        constant = c == constness::constant;
+        if (constant) {
+            semantics[m.node].evaluation = constness::constant;
+            return analysis_result::well_formed;
+        }
     } else {
         VTRY(r, evaluate_constant(n, m.node, v, constant));
     }
-    if (!constant) {
-        /* a lambda's function call operator is immediate-escalating
-           (P2564R3, a defect report clang applies to every edition): not
-           analysed */
-        entity_index owner = function_state.function;
-        if (owner && entity_table[owner].enclosing &&
-            entity_table[entity_table[owner].enclosing].details().lambda)
-            return not_supported_because(
-                n, "expr.const",
-                "an immediate function call in a lambda's member function");
-        return ill_formed(n,
-                          "an immediate invocation shall be a constant "
-                          "expression",
-                          "expr.const");
-    }
+    if (!constant)
+        return immediate_escalation(n,
+                                    "an immediate invocation shall be a "
+                                    "constant expression",
+                                    "expr.const");
     if (m.category != value_category::prvalue ||
         evaluated_type(m.type) == fundamental_type::none)
         return not_supported_because(
@@ -3970,6 +3982,85 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
     semantics[m.node].evaluation = m.evaluation;
     semantics[m.node].value = m.value;
     return analysis_result::well_formed;
+}
+
+/* [expr.const]/18: "An immediate-escalating function is the call operator
+   of a lambda that is not declared with the consteval specifier, a defaulted
+   special member function that is not declared with the consteval
+   specifier, or a function that results from the instantiation of a
+   templated entity defined with the constexpr specifier" (P2564R3, a defect
+   report clang applies to every edition).  An immediate-escalating
+   expression in one makes it an immediate function, whose own invocations
+   must then be constant. */
+analysis_result semantic_analysis::immediate_escalation(SyntaxRef n,
+                                                        const char *rule,
+                                                        const char *label)
+{
+    entity_index owner = function_state.function;
+    if (owner && entity_table[owner].enclosing &&
+        entity_table[entity_table[owner].enclosing].details().lambda)
+        return not_supported_because(
+            n, "expr.const",
+            "an immediate-escalating expression in a lambda's member "
+            "function");
+    if (owner && entity_table[owner].constexpr_ &&
+        entity_table[owner].instantiation && !entity_table[owner].immediate) {
+        /* [impl.clang] one whose definition waited: the use that wanted it
+           took it for a function that is not immediate, and is ill-formed
+           ("immediate function used before it is defined", there) */
+        const instantiation_record &made =
+            instantiations[entity_table[owner].instantiation];
+        if (made.deferred && !made.wanted_by)
+            return ill_formed(n, rule, label);
+        if (made.deferred) {
+            SyntaxRef use = made.wanted_by;
+            (void)ill_formed(use,
+                             "an immediate function used before it is "
+                             "defined",
+                             label);
+            use_ill_formed(use);
+        }
+        entity_table[owner].immediate = true;
+        return analysis_result::well_formed;
+    }
+    /* [impl.clang] a default member initializer's, analysed for the
+       constructor that uses it: reported at the initializer, in its class */
+    if (initialized_member)
+        return not_supported_because(
+            n, "expr.const",
+            "a default member initializer's immediate invocation that is "
+            "not constant");
+    return ill_formed(n, rule, label);
+}
+
+/* [expr.prim.id]/3: "A potentially-evaluated id-expression that denotes an
+   immediate function shall appear only as a subexpression of an immediate
+   invocation, or in an immediate function context" */
+analysis_result semantic_analysis::immediate_function_named(SyntaxRef n,
+                                                            uint32_t node)
+{
+    if (!node || unevaluated || immediate_function_context())
+        return analysis_result::well_formed;
+    const semantic_node &x = semantics[node];
+    if (x.kind != semantic_node::Kind::entity || !x.a)
+        return analysis_result::well_formed;
+    entity_index f = entity_index_in(x.a);
+    /* (only a specialization that escalated, of a template not declared
+       consteval: whether the name is a subexpression of an immediate
+       invocation or of a manifestly constant-evaluated expression is not
+       known here, and a consteval function's name is more often so) */
+    const entity &named = entity_table[f];
+    if (named.kind != entity::Kind::function || !named.immediate ||
+        !named.instantiation ||
+        entity_table[instantiations[named.instantiation].template_entity]
+            .immediate)
+        return analysis_result::well_formed;
+    return immediate_escalation(
+        n,
+        "an id-expression that denotes an immediate function shall "
+        "appear only as a subexpression of an immediate invocation or "
+        "in an immediate function context",
+        "expr.prim.id");
 }
 
 /* [expr.call]/14: the type and value category of a call of a function

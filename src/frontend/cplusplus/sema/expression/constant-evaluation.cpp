@@ -117,6 +117,8 @@ constexpr const char variable_initializer[] =
 constexpr const char *read_temporary =
     "read of temporary is not allowed in a constant expression outside the "
     "expression that created the temporary";
+constexpr const char *undefined_function =
+    "undefined function cannot be used in a constant expression";
 constexpr const char *unknown_initializer =
     "initializer of variable is unknown";
 constexpr const char read_non_const_variable[] =
@@ -165,20 +167,15 @@ constexpr const char read_inactive_union_member[] =
    prints "CXXUNK line" to stderr, which tells which refusal an input
    meets (count them: `... 2>&1 | grep CXXUNK | sort | uniq -c`). */
 
+/* VCC_TRACE_UNKNOWN: each "no rules" answer's line on stderr */
 #ifdef VCC_TRACE_UNKNOWN
-constness trace_unknown(int line)
-{
-    fprintf(stderr, "CXXUNK %d\n", line);
-    evaluation_trace.unknown_line = static_cast<uint32_t>(line);
-    evaluation_trace.unknown_holder = node_index();
-    return constness::unknown;
-}
-#define CONST_UNKNOWN trace_unknown(__LINE__)
+#define CONST_UNKNOWN_TRACE fprintf(stderr, "CXXUNK %d\n", __LINE__),
 #else
-#define CONST_UNKNOWN                                                          \
-    (evaluation_trace.unknown_line = __LINE__,                                 \
-     evaluation_trace.unknown_holder = node_index(), constness::unknown)
+#define CONST_UNKNOWN_TRACE
 #endif
+#define CONST_UNKNOWN                                                          \
+    (CONST_UNKNOWN_TRACE evaluation_trace.unknown_line = __LINE__,             \
+     evaluation_trace.unknown_holder = node_index(), constness::unknown)
 
 /* a class or union object (not an array): the values whose members are
    elements of the evaluation */
@@ -1097,6 +1094,20 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
     return c;
 }
 
+constness semantic_analysis::evaluate_effects(uint32_t node)
+{
+    if (semantics[node].evaluation == constness::not_constant)
+        return CONST_NOT_CONSTANT;
+    constant_evaluation state;
+    evaluation_trace.forget_refusal();
+    constant_value v;
+    constness c = evaluate_node(state, node, v);
+    /* [expr.const]/5.18: an allocation not deallocated */
+    if (c == constness::constant && state.heap_live)
+        c = CONST_NOT_CONSTANT_RULE;
+    return c;
+}
+
 constness
 semantic_analysis::evaluate_object_initializer(constant_evaluation &state,
                                                qualified_type t, uint32_t init)
@@ -1996,16 +2007,15 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const semantic_node x = semantics[node];
     constness c;
+    if (node == state.evaluated_node && node) {
+        state.evaluated_node = 0;
+        object = state.evaluated_object;
+        return constness::constant;
+    }
     switch (x.kind) {
     /* [expr.mptr.oper]/2: E1.*E2 to a data member is (*E1).m, m the
-       member E2 points to */
+       member E2 points to; /4 (C++17): E1 is sequenced before E2 */
     case semantic_node::Kind::member_pointer_access: {
-        entity_index member;
-        c = accessed_member(state, node, member);
-        if (c != constness::constant)
-            return c;
-        if (entity_table[member].kind == entity::Kind::function)
-            return CONST_UNKNOWN;
         const struct type &pointer =
             type_table[semantics[x.a].type.unqualified()];
         expression_meaning whole;
@@ -2014,13 +2024,27 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         whole.evaluation = constness::unknown;
         uint32_t whole_tree =
             expression_node(semantic_node::Kind::indirection, whole, x.at, x.a);
+        uint32_t whole_object = 0;
+        c = evaluate_object(state, whole_tree, whole_object);
+        if (c != constness::constant)
+            return c;
+        entity_index member;
+        c = accessed_member(state, node, member);
+        if (c != constness::constant)
+            return c;
+        if (entity_table[member].kind == entity::Kind::function)
+            return CONST_UNKNOWN;
+        state.evaluated_node = whole_tree;
+        state.evaluated_object = whole_object;
         expression_meaning part;
         part.type = x.type;
         part.category = x.category;
         part.evaluation = constness::unknown;
         uint32_t part_tree = expression_node(semantic_node::Kind::member, part,
                                              x.at, whole_tree, member.index());
-        return evaluate_object(state, part_tree, object);
+        c = evaluate_object(state, part_tree, object);
+        state.evaluated_node = 0;
+        return c;
     }
     /* [dcl.init.list]/5: the array of a std::initializer_list's backing
        ([ext:clang_initializer_list], analysis makes it a compound literal of
@@ -2681,6 +2705,16 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         return pointed_place(state, moved, object);
     }
     case semantic_node::Kind::assignment: {
+        /* [expr.ass]/1 (C++17): the right operand is sequenced before the
+           left (not an initialization the analysis wrote as one, x.d) */
+        constant_value y;
+        bool right_first = !x.d && tokens.files.behavior.edition >=
+                                       standard_edition::cplusplus_17;
+        if (right_first) {
+            c = evaluate_node(state, x.b, y);
+            if (c != constness::constant)
+                return c;
+        }
         /* [class.union]/6: `u.m = v` makes m active */
         if (static_cast<preprocessing_op_or_punc>(x.op) ==
             preprocessing_op_or_punc::EQUAL)
@@ -2718,8 +2752,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             x.d && state.initializing_count < state.initializing_limit;
         if (tracked)
             state.initializing[state.initializing_count++] = target;
-        constant_value y;
-        c = evaluate_node(state, x.b, y);
+        if (!right_first)
+            c = evaluate_node(state, x.b, y);
         if (tracked)
             state.initializing_count--;
         if (c != constness::constant)
@@ -3701,11 +3735,21 @@ constness semantic_analysis::evaluate_subscript_pointer(
         pointer_node = index_node;
         index_node = held;
     }
+    /* [expr.sub]/1 (C++17): E1 is sequenced before E2, whichever is the
+       pointer (op 1: the analysis put the written E2 first) */
     constant_value p, index;
-    constness c = evaluate_node(state, pointer_node, p);
+    uint32_t first_node = pointer_node, second_node = index_node;
+    constant_value *first = &p, *second = &index;
+    if (x.op == 1) {
+        first_node = index_node;
+        second_node = pointer_node;
+        first = &index;
+        second = &p;
+    }
+    constness c = evaluate_node(state, first_node, *first);
     if (c != constness::constant)
         return c;
-    c = evaluate_node(state, index_node, index);
+    c = evaluate_node(state, second_node, *second);
     if (c != constness::constant)
         return c;
     if (p.kind != constant_value::Kind::pointer ||
@@ -5423,6 +5467,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return constness::constant;
         }
         return CONST_UNKNOWN;
+    /* [expr.const]/5.25 (C++23): a throw-expression is not a core constant
+       expression (clang's "subexpression not valid"); the check of a body
+       for a potential constant expression does not count it */
+    case semantic_node::Kind::throw_exception:
+        if (state.potential)
+            return CONST_UNKNOWN;
+        return CONST_NOT_CONSTANT_RULE;
     /* initialization: [dcl.init], [class.dtor] */
     case semantic_node::Kind::bind_reference:
     default:
@@ -5698,6 +5749,17 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     /* [class.this]/1: a non-static member function's this, the address
        of the object expression */
     constant_value self;
+    /* [expr.ass]/1, [over.match.oper]/2 (C++17): `a = b`, `a @= b` by an
+       operator function evaluate b first (x.d) */
+    bool right_first =
+        x.d == 1 && x.c != 1 &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17;
+    if (right_first && self_node) {
+        state.deferred_self = self_node;
+        self_node = 0;
+    } else if (right_first) {
+        state.reversed_operands = true;
+    }
     if (self_node) {
         bool outer_call_object = state.member_call_object;
         state.member_call_object = true;
@@ -5828,6 +5890,12 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         const instantiation_record &x = instantiations.at_index(i);
         if (x.defined || x.defining)
             continue;
+        /* [temp.point]/7, [impl.clang]: one an evaluated use queued for the
+           end of the translation unit (its template had no definition
+           there) is not instantiated by a constant evaluation: undefined
+           until then */
+        if (x.pending)
+            return;
         const function_template &ft =
             function_templates[entity_table[x.template_entity].template_record];
         if (ft.definition)
@@ -6260,7 +6328,11 @@ constness semantic_analysis::evaluate_invocation(
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
     uint32_t with_this = 0;
-    if (self.kind == constant_value::Kind::pointer)
+    uint32_t deferred_self = state.deferred_self;
+    bool reversed = state.reversed_operands;
+    state.deferred_self = 0;
+    state.reversed_operands = false;
+    if (self.kind == constant_value::Kind::pointer || deferred_self)
         with_this = 1;
     /* [expr.call]/12: the arguments of an ellipsis are evaluated and bind no
        parameter */
@@ -6285,6 +6357,20 @@ constness semantic_analysis::evaluate_invocation(
             instantiations[entity_table[f].instantiation].body_ill_formed) {
             invalid_specialization_called = true;
             return CONST_NOT_CONSTANT;
+        }
+        /* ... and a specialization whose definition waits for the end of
+           the translation unit (its template had none where it was used,
+           [temp.point]/7): undefined until then, [impl.clang] */
+        if (!body && !state.potential && entity_table[f].instantiation &&
+            !definition_refused_seen) {
+            const instantiation_record &made =
+                instantiations[entity_table[f].instantiation];
+            /* (a template declared constexpr: a lambda's call operator,
+               constexpr when it can be, is instantiated at its use by
+               clang, which vcc does not do yet) */
+            if (made.pending && !made.defined && !made.defining &&
+                entity_table[made.template_entity].constexpr_)
+                return CONST_NOT_CONSTANT_NOTE(rule_note::undefined_function);
         }
         /* [expr.const]/5.3: "an invocation of an undefined constexpr
            function": declared, with no definition anywhere yet (not a
@@ -6317,8 +6403,12 @@ constness semantic_analysis::evaluate_invocation(
        the full-expression containing the call ([class.temporary]/6.9), so
        a reference the call returns to it can be read there */
     owned_array<constant_value> values;
+    values.resize(count);
     constness arguments = constness::constant;
-    for (uint32_t i = 0; i < count; i++) {
+    for (uint32_t k = 0; k < count; k++) {
+        uint32_t i = k;
+        if (reversed)
+            i = count - 1 - k;
         constant_value value;
         constness c = evaluate_node(state, items(i), value);
         if (c == constness::unknown && state.potential)
@@ -6339,7 +6429,26 @@ constness semantic_analysis::evaluate_invocation(
                                   result));
             return CONST_UNKNOWN;
         }
-        values.append(value);
+        values[i] = value;
+    }
+    /* (the object expression after the argument: [class.this]/1's this) */
+    constant_value self_value = self;
+    if (deferred_self) {
+        bool outer_call_object = state.member_call_object;
+        state.member_call_object = true;
+        constness c = evaluate_node(state, deferred_self, self_value);
+        state.member_call_object = outer_call_object;
+        if (c == constness::constant &&
+            (self_value.kind != constant_value::Kind::pointer ||
+             !self_value.count ||
+             (self_value.extent && self_value.offset >= self_value.extent)))
+            c = CONST_UNKNOWN;
+        if (c != constness::constant) {
+            restore(state, before_arguments,
+                    kept_elements(state, before_argument_elements, returned,
+                                  result));
+            return c;
+        }
     }
     size_t saved = state.objects.size();
     size_t saved_elements = state.elements.size();
@@ -6347,7 +6456,7 @@ constness semantic_analysis::evaluate_invocation(
         constant_evaluation::object o;
         o.entity = entity_index_in(parameters(0));
         o.frame = frame;
-        o.value = self;
+        o.value = self_value;
         append_object(state, o);
     }
     for (uint32_t i = 0; i < bound && arguments == constness::constant; i++) {
@@ -6818,6 +6927,10 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
        in its constructor), of static storage duration */
     if (initialized_static_object(state, place))
         return constness::constant;
+    /* (the object a prvalue's value initializes, `this` of an immediate
+       constructor: the variable it is stored into is not known here) */
+    if (place == 0 && !state.initialized_variable)
+        return CONST_UNKNOWN;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
         if (reference)
@@ -7493,8 +7606,14 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             if (node == state.seek)
                 state.seek = 0;
             return evaluate_statement(state, x.a, returned, result);
-        /* a label inside another statement: switch_statement answers
-           unknown when the seek is not over */
+        /* [stmt.switch]/5: a label inside a selection or iteration
+           statement (Duff's device): the statement entered at its
+           substatement, below */
+        case semantic_node::Kind::if_statement:
+        case semantic_node::Kind::while_statement:
+        case semantic_node::Kind::do_statement:
+        case semantic_node::Kind::for_statement:
+            break;
         default:
             return c;
         }
@@ -7602,6 +7721,19 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         return c;
     }
     case semantic_node::Kind::if_statement: {
+        /* entered at a label in one of its substatements: the condition
+           is not evaluated, the init-statement only declares its
+           variables (the seek runs it as such) */
+        if (state.seek) {
+            if (x.d)
+                c = evaluate_statement(state, x.d, returned, result);
+            if (c == constness::constant)
+                c = evaluate_statement(state, x.b, returned, result);
+            if (c == constness::constant && state.seek && x.c)
+                c = evaluate_statement(state, x.c, returned, result);
+            return leave_scope(state, saved, saved_elements, returned, result,
+                               c);
+        }
         if (x.d) {
             c = evaluate_statement(state, x.d, returned, result);
             if (c != constness::constant)
@@ -7635,6 +7767,9 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         /* [stmt.do]/2: "The test takes place after each execution of the
            statement." */
         bool skip_test = false;
+        /* entered at a label in its body: the first test (and a for
+           statement's init-statement) is passed over */
+        bool entered = state.seek != 0;
         if (x.kind == semantic_node::Kind::do_statement) {
             condition = x.b;
             body = x.a;
@@ -7643,12 +7778,15 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             condition = x.b;
             body = x.d;
             expression = x.c;
+            /* (entered: it only declares, in the seek) */
             if (x.a) {
                 c = evaluate_statement(state, x.a, returned, result);
                 if (c != constness::constant)
                     return c;
             }
         }
+        if (entered)
+            skip_test = true;
         size_t iteration = state.objects.size();
         size_t iteration_elements = state.elements.size();
         for (;;) {
@@ -7662,7 +7800,8 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             c = evaluate_statement(state, body, returned, result);
             c = leave_scope(state, iteration, iteration_elements, returned,
                             result, c);
-            if (c != constness::constant || returned)
+            /* (the label is not in this body: the switch's seek goes on) */
+            if (c != constness::constant || returned || state.seek)
                 break;
             uint8_t jump = state.jump;
             state.jump = jump_none;
@@ -7675,7 +7814,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
                     break;
             }
             if (++state.full_expressions > constant_full_expression_limit) {
-                c = constness::unknown;
+                c = CONST_UNKNOWN;
                 break;
             }
         }
@@ -7692,7 +7831,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             if (c != constness::constant || returned || state.jump != jump_none)
                 break;
             if (++state.full_expressions > constant_full_expression_limit) {
-                c = constness::unknown;
+                c = CONST_UNKNOWN;
                 break;
             }
         }
@@ -7748,7 +7887,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
                 c = evaluate_statement(state, x.b, returned, result);
             /* a label inside a statement the seek passed over */
             if (state.seek)
-                c = constness::unknown;
+                c = CONST_UNKNOWN;
             state.seek = 0;
             /* [stmt.break]/1: the break ends the switch */
             if (state.jump == jump_break)

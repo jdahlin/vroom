@@ -108,6 +108,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                                       cv_none);
         m.evaluation = address;
     } else if (record.kind == type::Kind::function) {
+        VTRY(named, immediate_function_named(at, m.node));
         kind = conversion_kind::function_to_pointer;
         /* [conv.func]/1: "An lvalue of function type T can be converted to
            a prvalue of type "pointer to T"." */

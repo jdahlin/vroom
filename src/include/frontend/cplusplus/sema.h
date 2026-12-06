@@ -5096,6 +5096,14 @@ class semantic_analysis
     /* [expr.call]/14: a call's type and category from its result type */
     void call_result(qualified_type result, expression_meaning &m) const;
     analysis_result immediate_invocation(SyntaxRef n, expression_meaning &m);
+    /* [expr.prim.id]/3: node, an operand that is no call's callee, names an
+       immediate function outside an immediate function context */
+    analysis_result immediate_function_named(SyntaxRef n, uint32_t node);
+    /* [expr.const]/18: the function being analysed is immediate-escalating
+       and becomes immediate (well-formed); unsupported for a lambda's;
+       ill-formed for any other */
+    analysis_result immediate_escalation(SyntaxRef n, const char *rule,
+                                         const char *label);
     analysis_result
     closure_conversion(entity_index c, entity_index call, SyntaxRef n,
                        optional<entity_index &> out_conversion = {});
@@ -5787,6 +5795,9 @@ class semantic_analysis
        or unknown (no refusal recorded) */
     constness evaluate_value(uint32_t node, constant_value &v,
                              bool manifestly_constant_evaluated = true);
+    /* ... of an expression of type void (an immediate invocation for its
+       effects): constant, not_constant or unknown */
+    constness evaluate_effects(uint32_t node);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     constness evaluate_reference_binding(uint32_t node, bool automatic = false);
@@ -5902,6 +5913,16 @@ class semantic_analysis
         entity_index initialized_variable = 0;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
+        /* a node whose object was evaluated already (E1 of E1.*E2, before
+           E2, [expr.mptr.oper]/4): evaluate_object answers it with
+           evaluated_object once */
+        uint32_t evaluated_node = 0, evaluated_object = 0;
+        /* for the next evaluate_invocation: an assignment operator's call
+           in operator notation ([expr.ass]/1, [over.match.oper]/2: the
+           right operand first): the arguments in reverse, or the object
+           expression (this node) after the argument */
+        bool reversed_operands = false;
+        uint32_t deferred_self = 0;
         /* the object the last increment or decrement evaluated wrote */
         uint32_t incremented = 0;
         /* [basic.life]/1, [expr.const]/5.8: the places whose initialization
@@ -7065,7 +7086,8 @@ class semantic_analysis
     bool declares_special_member(entity_index c, SyntaxElement d) const;
     void mark_value_initialization(uint32_t node);
     analysis_result immediate_construction(SyntaxRef at, qualified_type type,
-                                           initialized_value &result);
+                                           initialized_value &result,
+                                           bool into_object);
     /* [over.match.ctor]: the constructor of class c that initializes an
        object from the analysed arguments, the construct node made (its
        object a) */
@@ -7343,6 +7365,9 @@ class semantic_analysis
            analysed */
         entity_index scope = 0;
         bool defined = false, pending = false, defining = false;
+        /* (its definition waited after a use: [expr.const]/18's
+           escalation found then is too late for the uses before) */
+        bool deferred = false;
         /* a function template's: the declaration whose analysis first
            wanted its definition ([temp.point]; charge_requester) */
         SyntaxRef requested_by = 0;
@@ -10159,6 +10184,10 @@ class semantic_analysis
     /* a declaration of the translation unit was not parsed: the names it
        declares are unknown, so no name is known to be undeclared */
     bool declaration_not_parsed_seen = false;
+    /* a function definition or template-declaration was refused: an
+       out-of-line definition among them may be any function's, so none is
+       known to be undefined ([expr.const]/5.3) */
+    bool definition_refused_seen = false;
     /* implicit_member_access is converting `this` for a member: a qualified
        name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),
        which that path does not follow, so a base reached ambiguously from

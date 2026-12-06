@@ -320,7 +320,12 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
                 .operand);
     if (needed && x.pending && !quiet_member_bodies)
         x.quiet = false;
-    if (x.defined || x.defining || (!deducing && (!needed || x.pending)))
+    /* [impl.clang] a constexpr specialization queued when its template had
+       no definition is instantiated at a later use that sees one (clang
+       does not defer constexpr functions) */
+    bool late_constexpr = needed && x.pending && t.constexpr_ && ft.definition;
+    if (x.defined || x.defining ||
+        (!deducing && (!needed || (x.pending && !late_constexpr))))
         return analysis_result::well_formed;
     /* [temp.inst]/4: an implicitly-declared special member is not defined
        until it is odr-used; defer instantiating specializations it calls
@@ -358,6 +363,14 @@ semantic_analysis::need_specialization_definition(SyntaxRef at, entity_index f)
     const function_template ft = function_templates[tmpl.template_record];
     if (rec.pending && !quiet_member_bodies)
         rec.quiet = false;
+    /* [impl.clang] a constexpr specialization queued when its template had
+       no definition is instantiated at a later use that sees one (clang
+       does not defer constexpr functions) */
+    if (rec.pending && tmpl.constexpr_ && ft.definition && !rec.defined &&
+        !rec.defining && !needs_deferred_by) {
+        rec.quiet = quiet_member_bodies != 0;
+        return instantiate_definition(at, idx);
+    }
     if (rec.defined || rec.defining || rec.pending)
         return analysis_result::well_formed;
     if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
@@ -381,6 +394,7 @@ void semantic_analysis::want_definition(instantiation_record &x, uint32_t index)
     if (!x.requested_by && analysing)
         x.requested_by = analysing->node;
     x.pending = true;
+    x.deferred = true;
     x.quiet = quiet_member_bodies != 0;
     if (!instantiation_depth && !x.wanted_by)
         x.wanted_by = current_declaration;

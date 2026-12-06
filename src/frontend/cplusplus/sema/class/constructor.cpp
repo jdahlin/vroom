@@ -1647,7 +1647,8 @@ void semantic_analysis::mark_value_initialization(uint32_t node)
  */
 analysis_result
 semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
-                                          initialized_value &result)
+                                          initialized_value &result,
+                                          bool into_object)
 {
     /* (the value stored instead of the object constructed in place) */
     if (!trivial_class(type_table[type.unqualified()].entity))
@@ -1658,11 +1659,18 @@ semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
     uint32_t data = 0;
     constness c =
         evaluate_variable(type, result.node, semantics[result.node].at, data);
+    /* (evaluated without the object it constructs: a value that keeps
+       its address, this, would be constant for a static one) */
+    if (c == constness::not_constant && into_object)
+        return not_supported_because(
+            at, "expr.const",
+            "an immediate construction into an object, evaluated without "
+            "it");
     if (c == constness::not_constant)
-        return ill_formed(at,
-                          "an immediate invocation shall be a constant "
-                          "expression",
-                          "expr.const");
+        return immediate_escalation(at,
+                                    "an immediate invocation shall be a "
+                                    "constant expression",
+                                    "expr.const");
     if (c != constness::constant || !data)
         return not_supported_because(
             at, "expr.const",
@@ -2070,7 +2078,8 @@ analysis_result semantic_analysis::construct(
        only a caller that stores the value can take it */
     bool immediate = entity_table[chosen].immediate && !unevaluated &&
                      !immediate_function_context();
-    if (immediate && object) {
+    bool into_object = immediate && object;
+    if (into_object) {
         if (!immediate_value_stored)
             return not_supported_because(at, "expr.const",
                                          "an immediate construction into an "
@@ -2083,7 +2092,7 @@ analysis_result semantic_analysis::construct(
         semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
     if (immediate)
-        return immediate_construction(at, made.type, result);
+        return immediate_construction(at, made.type, result, into_object);
     return analysis_result::well_formed;
 }
 
