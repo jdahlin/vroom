@@ -49,8 +49,24 @@ def fix_cmp(text):
     return ''.join(out) + text[pos:]
 
 
-def fix(text):
-    return fix_cmp(DECL.sub(fix_decl, text))
+# use-auto on `T v = static_cast<decltype(v)>(...)`: v names itself, so the
+# declaration it replaced (in git diff's removed lines) comes back
+SELF = re.compile(r'auto \*?(?P<v>\w+) = static_cast<(?:decltype|__typeof__)\((?P=v)\)>')
+REMOVED = re.compile(r'^-[ \t]*(?P<decl>[^=;\n]*?) = static_cast<(?:decltype|__typeof__)\((?P<v>\w+)\)>', re.M)
+
+
+def fix_self(text, removed):
+    def one(m):
+        decl = removed.get(m['v'])
+        if decl is None:
+            return m.group(0)
+        head = m.group(0).split(' = ')[0]
+        return m.group(0).replace(head, decl, 1)
+    return SELF.sub(one, text)
+
+
+def fix(text, removed=None):
+    return fix_cmp(DECL.sub(fix_decl, fix_self(text, removed or {})))
 
 
 def main():
@@ -60,7 +76,10 @@ def main():
         path = f'{top}/{name}'
         with open(path) as f:
             text = f.read()
-        new = fix(text)
+        diff = subprocess.run(['git', 'diff', '-U0', '--', name], cwd=top, capture_output=True, text=True,
+                              check=True).stdout
+        removed = {m['v']: m['decl'].strip() for m in REMOVED.finditer(diff)}
+        new = fix(text, removed)
         if new != text:
             with open(path, 'w') as f:
                 f.write(new)
