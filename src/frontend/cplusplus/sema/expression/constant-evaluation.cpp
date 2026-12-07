@@ -8675,7 +8675,7 @@ Constness SemanticAnalysis::evaluate_invocation(
             !entity_table[f].definition && !entity_table[f].implicit &&
             !entity_table[f].instantiation &&
             !entity_table[f].details().held_because &&
-            !entity_table[f].immediate && !entity_table[f].gnu_flags)
+            !entity_table[f].gnu_flags)
             return CONST_NOT_CONSTANT;
         return CONST_UNKNOWN;
     }
