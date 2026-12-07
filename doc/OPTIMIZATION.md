@@ -125,7 +125,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the loaded values, so that the slots can be promoted; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
-   Before `simplify`, `unroll` (`unroll.cpp`) unrolls in full a straight-line
+   Before `simplify`, `unroll` (`vir/pass/unroll.cpp`, on VIR after `canon`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
    iterations and 640 instructions;
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the

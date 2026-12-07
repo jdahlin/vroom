@@ -127,7 +127,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | promote | bug found, fixed (with promote-again) | 206/256 | promote.c | slot-promotion.cpp 92.6% |
 | trivial | clean | 1577/1993 | trivial.c | block-parameters.cpp 96.2% |
 | dead-params | clean | 9/10 | dead-params.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/dead-params`) | (block-parameters.cpp) |
-| unroll | clean; unroll-converted covers for it | 34/49 | unroll.c | unroll.cpp 95.4% |
+| unroll | clean; on VIR (P6); unroll-converted covers for it | 34/49 | unroll.c | unroll.cpp 95.4% |
 | simplify | clean | 1485/1921 | simplify.c | rules.cpp 96.9%, simplify.cpp 97.4%, value-numbering.cpp 99.1%, load-forwarding.cpp 98.6% |
 | aggregate-copy | clean | 64/78 | aggregate-copy.c | aggregate-copy.cpp 96.8% |
 | vector-elements | clean | 42/45 | vector-elements.c | vector-from-elements.cpp 94.5% |
@@ -1056,3 +1056,12 @@ alias rule miscompiles silently.
 4. P6's TSVC row (loops vectorized, checksums unchanged) needs a macOS
    host, which the sessions here do not have: run `bench/vcc-tsvc.py`
    against the pre-port base and record it, or waive it for P6?
+
+- The `unroll` row on VIR (2026-12-07): the row runs `vir/pass/unroll.cpp` after `canon`,
+  before `simplify`; `codegen/vir/unroll.cpp` and `constants.cpp` are gone (the one helper
+  slot promotion still uses, `virbuild_value_integer_constant`, is static there).
+  `vir-shape` `unroll.c` checks at its own stage.  Differences (`vcc-same.py` against the
+  simplify row's head): 35,521/35,550, the `-E` modes and one file,
+  `vcc/vector-scalar-operand.c` (all 9 code modes): the VIR pass unrolls the comparison loops
+  there that the pre-IR one did not, 67,772 to 67,484 lines of x86-64 `-S`.  Suites: vcc
+  2371/2371, `vir-shape` 18/18.

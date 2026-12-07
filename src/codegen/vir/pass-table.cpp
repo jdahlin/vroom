@@ -179,13 +179,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFixedPoint,
      .vir = nullptr}, /* block-parameters.c */
-    {.name = "unroll",
-     .run = virbuild_loops_unroll,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = 0,
-     .vir = nullptr}, /* unroll.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -218,6 +211,15 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* a straight-line loop of a constant trip count unrolled in full, for the simplifier after
+       it to fold the counter (vir/pass/unroll.cpp) */
+    {.name = "unroll",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
     /* the simplifier (vir/pass/simplify.cpp): algebraic rules, value numbering, loads forwarded,
        dead code removed */
     {.name = "simplify",
