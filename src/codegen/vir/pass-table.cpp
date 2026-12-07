@@ -624,12 +624,11 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
             VBUG(msg);
         }
     }
-    for (
-        uint32_t i = 0; i + 1 < VIRBUILD_PASS_COUNT;
-        i++) /* (to-vir: checked after canon, the next row; a VIR pass's row checks itself) */
+    /* to-vir: checked after canon, the next row (VIR before canon is not in the verifier's layout);
+       a row that runs a VIR pass, or any other row, keeps its own check */
+    for (uint32_t i = 0; i + 1 < VIRBUILD_PASS_COUNT; i++)
         if ((w->verify >> i & 1) &&
-            (virbuild_passes[i].flags & VirbuildPassFlagOnVir) &&
-            !virbuild_passes[i + 1].vir)
+            virbuild_passes[i].run == virbuild_pass_to_vir)
             w->verify = (w->verify & ~(1ull << i)) | 1ull << (i + 1);
     w->skip &= (1ull << VIRBUILD_PASS_COUNT) - 1; /* at most 63 rows */
     w->verify &= (1ull << VIRBUILD_PASS_COUNT) - 1;
