@@ -5269,11 +5269,13 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
     bool relational = op == PreprocessingOpOrPunc::Less ||
                       op == PreprocessingOpOrPunc::Greater ||
                       op == PreprocessingOpOrPunc::LessEqual ||
-                      op == PreprocessingOpOrPunc::GreaterEqual;
+                      op == PreprocessingOpOrPunc::GreaterEqual ||
+                      op == PreprocessingOpOrPunc::Spaceship;
     if ((!equality && !relational) || !left_pointer || !right_pointer ||
         p.kind != ConstantValue::Kind::Pointer ||
         q.kind != ConstantValue::Kind::Pointer ||
-        result == FundamentalType::None)
+        (op != PreprocessingOpOrPunc::Spaceship &&
+         result == FundamentalType::None))
         return CONST_UNKNOWN;
     int order = 0;
     /* [expr.eq]/3.1: whether two distinct string literals share an object
@@ -5457,6 +5459,30 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         return CONST_NOT_CONSTANT_NOTE(rule_note::compare_past_the_end);
     } else {
         return CONST_UNKNOWN;
+    }
+    if (op == PreprocessingOpOrPunc::Spaceship) {
+        if (type_table[x.type.unqualified()].kind != Type::Kind::ClassType)
+            return CONST_UNKNOWN;
+        EntityIndex category = type_table[x.type.unqualified()].entity;
+        const OrderingCategory &known = ordering_values(category);
+        if (!known.known)
+            return CONST_UNKNOWN;
+        int64_t chosen = known.values[1];
+        if (order < 0)
+            chosen = known.values[0];
+        else if (order > 0)
+            chosen = known.values[2];
+        const Entity &k = entity_table[category];
+        FundamentalType member =
+            evaluated_type(entity_table[class_members[k.first_member]].type);
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::ClassObject;
+        v.designator = category;
+        v.first = static_cast<uint32_t>(state.elements.size());
+        v.count = 1;
+        state.elements.append(value_of(member, static_cast<uint64_t>(chosen)));
+        state.element_read_only.append(0);
+        return Constness::Constant;
     }
     bool truth = false;
     switch (op) {
@@ -6070,11 +6096,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         /* [expr.const]/5.15 (before C++26): "a conversion from type
            cv void* to a pointer-to-object type" is not a constant
-           expression", except the result of an allocation function called
-           by std::allocator<T>::allocate */
-        if (k == ConversionKind::PointerCast &&
-            !tokens.files.behavior.has(
-                LanguageFeature::ConstantCastFromVoidPointer)) {
+           expression, except the result of an allocation function called
+           by std::allocator<T>::allocate.  In C++26 (P2738R1, CWG2819),
+           a null pointer or a pointer to an object of type similar to T
+           is also a constant expression. */
+        if (k == ConversionKind::PointerCast) {
             const struct Type from =
                 type_table[semantics[x.a].type.unqualified()];
             const struct Type to = type_table[x.type.unqualified()];
@@ -6090,7 +6116,31 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 c = evaluate_node(state, x.a, v);
                 if (c != Constness::Constant)
                     return c;
-                return cast_allocation(state, to.operand, v);
+                if (!tokens.files.behavior.has(
+                        LanguageFeature::ConstantCastFromVoidPointer))
+                    return cast_allocation(state, to.operand, v);
+                if (v.kind != ConstantValue::Kind::Pointer)
+                    return CONST_UNKNOWN;
+                if (!v.count)
+                    return Constness::Constant;
+                if (allocation_owner(state, v) != ~0u)
+                    return cast_allocation(state, to.operand, v);
+                if (!(v.first & element_place) &&
+                    v.first < state.objects.size() &&
+                    state.objects[v.first].entity &&
+                    !state.objects[v.first].raw) {
+                    QualifiedType obj_type =
+                        entity_table[state.objects[v.first].entity].type;
+                    if (type_table[obj_type.unqualified()].kind ==
+                            Type::Kind::LvalueReference ||
+                        type_table[obj_type.unqualified()].kind ==
+                            Type::Kind::RvalueReference)
+                        obj_type = type_table[obj_type.unqualified()].operand;
+                    if (similar(obj_type, to.operand))
+                        return Constness::Constant;
+                    return CONST_NOT_CONSTANT_RULE;
+                }
+                return CONST_UNKNOWN;
             }
         }
         /* [conv.qual]: the same address, the pointed-to type differing
@@ -6346,6 +6396,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     case SemanticNode::Kind::Binary: {
         if (x.op == static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship) &&
             type_table[x.type.unqualified()].kind == Type::Kind::ClassType) {
+            if (type_table[semantics[x.a].type.unqualified()].kind ==
+                    Type::Kind::Pointer &&
+                type_table[semantics[x.b].type.unqualified()].kind ==
+                    Type::Kind::Pointer)
+                return evaluate_pointer_binary(state, node, v);
             FundamentalType operands = evaluated_type(semantics[x.a].type);
             if (operands == FundamentalType::None ||
                 evaluated_type(semantics[x.b].type) != operands)
