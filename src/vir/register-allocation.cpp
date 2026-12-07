@@ -221,6 +221,9 @@ struct Allocator {
     uint32_t current_loop, move_base;
     std::array<uint64_t, 2> used_callee;
     std::array<uint64_t, 2> parallel_avoid;
+    /* registers an operation other than a call, a return or a branch fixes for an operand
+       (x86's shift count in rcx): a value with no hint takes another one when it can */
+    std::array<uint64_t, 2> operation_fixed;
     /* the instruction being assigned and the end of its block (alloc_registers_fixed_ahead) */
     uint32_t position, position_end;
     Actx *arrays;
@@ -634,6 +637,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
     memset(ax.vfl, 0, f->insn_count);
     memset(ax.maxp, 0, static_cast<size_t>(lp->count) * 8);
     memset(ax.lcall, 0, lp->count);
+    a->operation_fixed = {0, 0};
     a->stack_count = a->operand_stack_count = 0;
     a->pool_count = 0;
     ax.wgen++;
@@ -761,6 +765,12 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     cnt[vir::alloc_value_class(f, v)]++;
                     vir::alloc_web_member_enter(a, v);
                 }
+                if (j < fx.operand_count &&
+                    fx.operands[j] != vir::VirRegisterNone &&
+                    !vir::op_is_call(in->op) && in->op != vir::Op::Ret &&
+                    in->op != vir::Op::Br)
+                    a->operation_fixed[VIR_REGISTER_CLASS(fx.operands[j])] |=
+                        1ull << VIR_REGISTER_NUMBER(fx.operands[j]);
                 if (j < fx.operand_count &&
                     fx.operands[j] != vir::VirRegisterNone &&
                     (!vir::op_is_call(in->op) || !live))
@@ -1203,6 +1213,9 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
 
         return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(u ? u : m & cs));
     }
+    if (m & ~a->operation_fixed
+                 [c]) /* (a shift's count register: kept for the count) */
+        m &= ~a->operation_fixed[c];
     if (m & ~cs)
         return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m & ~cs));
     return VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
