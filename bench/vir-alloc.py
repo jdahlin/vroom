@@ -327,13 +327,13 @@ def do_mutate(k):
 # ---------------- timing ----------------
 
 def deep_nest(depth, nblocks):
-    """depth nested loops around a chain of nblocks blocks (each with a shift: a fixed register),
-    left through one exit per loop: what allocation costs per instruction as loops x blocks grows"""
+    """depth nested loops around a chain of nblocks blocks (each with a shift: a fixed register
+    under x86's rules, hence `; X86: yes`), left through one exit per loop: what allocation costs per instruction as loops x blocks grows"""
     h = lambda i: 1 + i
     c = lambda k: depth + 2 + k
     e = lambda i: depth + 2 + nblocks + 2 * (depth - i)
     r = lambda i: e(i) + 1
-    L = [HDR + 'sig %i = (int, int) -> int\nfunc @nest %i {', 'b0:', '  v0:i64 = param 0.0',
+    L = ['; X86: yes\n' + HDR + 'sig %i = (int, int) -> int\nfunc @nest %i {', 'b0:', '  v0:i64 = param 0.0',
          '  v1:i64 = param 1.0', '  br b1(0:i64)']
     for i in range(depth + 1):
         nxt = h(i + 1) if i < depth else c(0)
