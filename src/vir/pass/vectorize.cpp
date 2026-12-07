@@ -1621,8 +1621,8 @@ uint32_t recurrence_load_lanes(State *S, uint32_t v, const vir::Insn &in,
     if (!(a = address_make(S, v, &rev)))
         return 0;
     r = insn_append(S, S->vector_body_block, vir::Op::Load, vt,
-                    in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs), a,
-                    in.b, 0);
+                    in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs), a, 0,
+                    0); /* a vector access has tag 0 (M2) */
     if (rev)
         r = insn_append(S, S->vector_body_block, vir::Op::Vrev, vt, 0, r, 0, 0);
     return r;
@@ -2462,7 +2462,7 @@ bool load_build(State *S, uint32_t q, const vir::Insn &in)
             return false;
         x = insn_append(S, vb, vir::Op::Load, vir::Type::I32x4,
                         in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs),
-                        a, in.b, 0);
+                        a, 0, 0); /* vector: tag 0 (M2) */
         if (rev)
             x = insn_append(S, vb, vir::Op::Vrev, vir::Type::I32x4, 0, x, 0, 0);
         S->infos[q].lanes = x;
@@ -2498,7 +2498,7 @@ bool load_build(State *S, uint32_t q, const vir::Insn &in)
     else
         x = insn_append(S, vb, vir::Op::Load, vector_type(S, in.type),
                         in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs),
-                        a, in.b, 0);
+                        a, 0, 0); /* vector: tag 0 (M2) */
     if (rev && S->lg != 1)
         x = insn_append(S, vb, vir::Op::Vrev, vector_type(S, in.type), 0, x, 0,
                         0);
