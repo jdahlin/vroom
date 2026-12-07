@@ -26,12 +26,20 @@ __attribute__((noinline)) unsigned through_char(unsigned *p, unsigned char *c)
     return a + get(&b);
 }
 
-__attribute__((noinline)) unsigned through_union(unsigned *p, union pun *u)
+struct union_box {
+    union pun *p;
+};
+
+static inline unsigned get_member(struct union_box *b) { return b->p->u; }
+
+/* a declared union object, read and written through its members: the float member's store
+   writes the bytes the unsigned member's loads read */
+__attribute__((noinline)) unsigned through_union(union pun *u, union pun *w)
 {
-    struct box b = {p};
-    unsigned a = get(&b);
-    u->f = 2.0f; /* a union member: may alias anything */
-    return a + get(&b);
+    struct union_box b = {u};
+    unsigned a = get_member(&b);
+    w->f = 2.0f;
+    return a + get_member(&b);
 }
 
 __attribute__((noinline)) unsigned through_same(unsigned *p, int *q)
@@ -69,8 +77,7 @@ int main(void)
     printf("%x\n", through_char(x, (unsigned char *)&x[1]));
     x[1] = 1;
     u.u = 0;
-    printf("%x\n", through_union(x, (union pun *)&x[1]));
-    x[1] = 1;
+    printf("%x\n", through_union(&u, &u));
     printf("%x\n", through_same(x, (int *)&x[1]));
     x[1] = 1;
     printf("%x\n", through_array(x, (unsigned char *)&x[1], 1));
