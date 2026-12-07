@@ -161,7 +161,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             }
         } else
             return 0;
-        uint32_t node = expression_node(SemanticNode::Kind::initializer_list, m,
+        uint32_t node = expression_node(SemanticNode::Kind::InitializerList, m,
                                         at, active.index());
         semantics.set_list(node, {items.data(), items.size()});
         return node;
@@ -170,9 +170,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         if (v.kind != ConstantValue::Kind::MemberPointer)
             return 0;
         if (v.designator)
-            return expression_node(SemanticNode::Kind::member_pointer, m, at,
+            return expression_node(SemanticNode::Kind::MemberPointer, m, at,
                                    v.designator.index());
-        return expression_node(SemanticNode::Kind::constant, m, at);
+        return expression_node(SemanticNode::Kind::Constant, m, at);
     }
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
@@ -186,7 +186,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 return 0;
         }
         if (!target)
-            return expression_node(SemanticNode::Kind::constant, m, at);
+            return expression_node(SemanticNode::Kind::Constant, m, at);
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||
@@ -197,19 +197,19 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::Constant;
-        object.node = expression_node(SemanticNode::Kind::entity, object, at,
+        object.node = expression_node(SemanticNode::Kind::Entity, object, at,
                                       target.index());
         address_of_glvalue(at, object);
         return object.node;
     }
     FundamentalType f = evaluated_type(type);
-    if (f == FundamentalType::none ||
+    if (f == FundamentalType::None ||
         (v.kind != ConstantValue::Kind::Integer &&
          v.kind != ConstantValue::Kind::Floating) ||
         !value_kept_exactly(type, v))
         return 0;
     m.value = kept_of(f, v);
-    return expression_node(SemanticNode::Kind::constant, m, at);
+    return expression_node(SemanticNode::Kind::Constant, m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give
@@ -221,7 +221,7 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case SemanticNode::Kind::initializer_list: {
+    case SemanticNode::Kind::InitializerList: {
         if (x.a != y.a || x.count != y.count)
             return false;
         CheckedSpan<const uint32_t> left = semantics.items(x.first);
@@ -231,10 +231,10 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
                 return false;
         return true;
     }
-    case SemanticNode::Kind::address:
+    case SemanticNode::Kind::Address:
         return equivalent_object_values(x.a, y.a);
-    case SemanticNode::Kind::entity:
-    case SemanticNode::Kind::member_pointer:
+    case SemanticNode::Kind::Entity:
+    case SemanticNode::Kind::MemberPointer:
         return x.a == y.a;
     default:
         return x.value == y.value;
@@ -271,17 +271,17 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
 bool SemanticAnalysis::names_internal_object(uint32_t node) const
 {
     const SemanticNode &x = semantics[node];
-    if (x.kind == SemanticNode::Kind::initializer_list) {
+    if (x.kind == SemanticNode::Kind::InitializerList) {
         CheckedSpan<const uint32_t> items = semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (names_internal_object(items[i]))
                 return true;
         return false;
     }
-    if (x.kind == SemanticNode::Kind::address)
+    if (x.kind == SemanticNode::Kind::Address)
         return names_internal_object(x.a);
-    if (x.kind != SemanticNode::Kind::entity &&
-        x.kind != SemanticNode::Kind::member_pointer)
+    if (x.kind != SemanticNode::Kind::Entity &&
+        x.kind != SemanticNode::Kind::MemberPointer)
         return false;
     EntityIndex named = entity_index_in(x.a);
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
@@ -292,7 +292,7 @@ bool SemanticAnalysis::names_internal_object(uint32_t node) const
 bool SemanticAnalysis::signed_literal(QualifiedType t) const
 {
     FundamentalType f = evaluated_type(t);
-    return f != FundamentalType::none &&
+    return f != FundamentalType::None &&
            fundamental_type_is_signed(tokens.files.behavior, f);
 }
 

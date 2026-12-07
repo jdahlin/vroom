@@ -53,7 +53,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
     SyntaxRef n = cast.node;
     StandardKeyword keyword = cast.keyword().keyword();
     CastKinds kinds = CastKind::Static;
-    if (keyword == StandardKeyword::dynamic_cast_) {
+    if (keyword == StandardKeyword::DynamicCast) {
         placeholder_forbidden = "in a cast";
         VTRY_VALUE(to, type_id(cast.type_id()));
         VTRY(er, target_expression(cast.operand(), to, m));
@@ -80,7 +80,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
         bool to_void =
             type_table[to_pt.unqualified()].kind == Type::Kind::Fundamental &&
             type_table[to_pt.unqualified()].fundamental ==
-                FundamentalType::void_;
+                FundamentalType::Void;
         if ((!to_void &&
              type_table[to_pt.unqualified()].kind != Type::Kind::ClassType) ||
             type_table[from_pt.unqualified()].kind != Type::Kind::ClassType)
@@ -117,11 +117,11 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
         converted(m, ConversionKind::DynamicCast);
         return AnalysisResult::WellFormed;
     }
-    if (keyword == StandardKeyword::const_cast_)
+    if (keyword == StandardKeyword::ConstCast)
         kinds = CastKind::Const;
-    else if (keyword == StandardKeyword::reinterpret_cast_)
+    else if (keyword == StandardKeyword::ReinterpretCast)
         kinds = CastKind::Reinterpret;
-    else if (keyword != StandardKeyword::static_cast_)
+    else if (keyword != StandardKeyword::StaticCast)
         return not_supported_because(n, "expr.dynamic.cast",
                                      "a named cast keyword that has no rules");
     placeholder_forbidden = "in a cast";
@@ -188,7 +188,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     pointer.category = ValueCategory::Prvalue;
     pointer.evaluation = Constness::NotConstant;
     pointer.node =
-        expression_node(SemanticNode::Kind::address, pointer, at, m.node);
+        expression_node(SemanticNode::Kind::Address, pointer, at, m.node);
     pointer.type =
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
     converted(pointer, ConversionKind::DynamicCastReference);
@@ -196,7 +196,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     m.category = result;
     m.evaluation = Constness::NotConstant;
     m.node =
-        expression_node(SemanticNode::Kind::indirection, m, at, pointer.node);
+        expression_node(SemanticNode::Kind::Indirection, m, at, pointer.node);
     return AnalysisResult::WellFormed;
 }
 
@@ -218,7 +218,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     SyntaxRef n = syntax.node;
     SyntaxElement written = syntax.operand();
     QualifiedType operand;
-    if (written.is(SyntaxKind::type_id)) {
+    if (written.is(SyntaxKind::TypeId)) {
         placeholder_forbidden = "as the operand of typeid";
         variable_type_id = true;
         VTRY(r, type_id(written).into(operand));
@@ -282,7 +282,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.category = ValueCategory::Lvalue;
     m.entity = object;
     m.evaluation = Constness::Constant;
-    m.node = expression_node(SemanticNode::Kind::entity, m, n.first_token(),
+    m.node = expression_node(SemanticNode::Kind::Entity, m, n.first_token(),
                              object.index());
     return AnalysisResult::WellFormed;
 }
@@ -310,7 +310,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         return type_identification(id, m);
     if (PostfixOperationIncrement inc = post.increment())
         return increment(n, inc.operand(),
-                         inc.op().is(PreprocessingOpOrPunc::MINUS_MINUS), true,
+                         inc.op().is(PreprocessingOpOrPunc::MinusMinus), true,
                          m);
     if (n.size() < 2)
         return not_supported_because(n, "expr.post",
@@ -332,9 +332,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     EntityIndex class_named = 0;
     Qualifiers named_cv = cv_none;
     TemplateRef deduced_ct = 0;
-    if ((parenthesized || braced) &&
-        n[0].is(SyntaxKind::simple_type_specifier) && n[0].size() == 2 &&
-        n[0][0].is(SyntaxKind::nested_name_specifier) && n[0][1].is_token() &&
+    if ((parenthesized || braced) && n[0].is(SyntaxKind::SimpleTypeSpecifier) &&
+        n[0].size() == 2 && n[0][0].is(SyntaxKind::NestedNameSpecifier) &&
+        n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == TokenKind::Identifier) {
         NominatedScope qscope;
         if (nested_name_specifier(n[0][0], false).into(qscope) ==
@@ -350,14 +350,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
-        n[0].is(SyntaxKind::simple_type_specifier)) {
+        n[0].is(SyntaxKind::SimpleTypeSpecifier)) {
         VTRY(r, qualified_type_name(n[0], named, named_cv));
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
             class_named = type_table[named].entity;
     }
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::typename_specifier)) {
+    if ((parenthesized || braced) && n[0].is(SyntaxKind::TypenameSpecifier)) {
         /* [temp.res]/3 with [expr.type.conv]/1: typename Q::name(args), the
            type the typename-specifier denotes */
         VTRY(r, typename_type(n[0], named, named_cv));
@@ -366,7 +366,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 Entity::Kind::ClassType)
             class_named = type_table[named].entity;
     }
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::decltype_specifier)) {
+    if ((parenthesized || braced) && n[0].is(SyntaxKind::DecltypeSpecifier)) {
         /* [dcl.type.simple]/1 with [expr.type.conv]/1: a decltype-specifier
            is a simple-type-specifier, decltype(e)(args) of the type it
            denotes ([dcl.type.decltype]/1) */
@@ -385,8 +385,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
        such a name may have been dependent, and needs typename
        ([temp.res]/10): class_member_value reports it */
     if ((parenthesized || braced) && !instantiation_depth &&
-        n[0].is(SyntaxKind::qualified_id) && n[0].size() == 2 &&
-        n[0][0].is(SyntaxKind::nested_name_specifier) && n[0][1].is_token() &&
+        n[0].is(SyntaxKind::QualifiedId) && n[0].size() == 2 &&
+        n[0][0].is(SyntaxKind::NestedNameSpecifier) && n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == TokenKind::Identifier) {
         NominatedScope qscope;
         if (nested_name_specifier(n[0][0], false).into(qscope) ==
@@ -447,56 +447,56 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         } else if (t.kind == TokenKind::Keyword) {
             SimpleTypeKeywords k;
             switch (syntax_parser.keyword_of(t)) {
-            case StandardKeyword::signed_:
+            case StandardKeyword::Signed:
                 k.signed_ = 1;
                 break;
-            case StandardKeyword::unsigned_:
+            case StandardKeyword::Unsigned:
                 k.unsigned_ = 1;
                 break;
-            case StandardKeyword::short_:
+            case StandardKeyword::Short:
                 k.short_ = 1;
                 break;
-            case StandardKeyword::long_:
+            case StandardKeyword::Long:
                 k.long_ = 1;
                 break;
-            case StandardKeyword::char_:
+            case StandardKeyword::Char:
                 k.char_ = 1;
                 break;
-            case StandardKeyword::int_:
+            case StandardKeyword::Int:
                 k.int_ = 1;
                 break;
-            case StandardKeyword::double_:
+            case StandardKeyword::Double:
                 k.double_ = 1;
                 break;
-            case StandardKeyword::bool_:
+            case StandardKeyword::Bool:
                 k.alone = 1;
-                k.alone_type = FundamentalType::bool_;
+                k.alone_type = FundamentalType::Bool;
                 break;
-            case StandardKeyword::float_:
+            case StandardKeyword::Float:
                 k.alone = 1;
-                k.alone_type = FundamentalType::float_;
+                k.alone_type = FundamentalType::Float;
                 break;
-            case StandardKeyword::void_:
+            case StandardKeyword::Void:
                 k.alone = 1;
-                k.alone_type = FundamentalType::void_;
+                k.alone_type = FundamentalType::Void;
                 break;
-            case StandardKeyword::wchar_t_:
+            case StandardKeyword::WcharT:
                 k.alone = 1;
-                k.alone_type = FundamentalType::wchar_t_;
+                k.alone_type = FundamentalType::WcharT;
                 break;
-            case StandardKeyword::char8_t_:
+            case StandardKeyword::Char8T:
                 k.alone = 1;
-                k.alone_type = FundamentalType::char8_t_;
+                k.alone_type = FundamentalType::Char8T;
                 break;
-            case StandardKeyword::char16_t_:
+            case StandardKeyword::Char16T:
                 k.alone = 1;
-                k.alone_type = FundamentalType::char16_t_;
+                k.alone_type = FundamentalType::Char16T;
                 break;
-            case StandardKeyword::char32_t_:
+            case StandardKeyword::Char32T:
                 k.alone = 1;
-                k.alone_type = FundamentalType::char32_t_;
+                k.alone_type = FundamentalType::Char32T;
                 break;
-            case StandardKeyword::auto_: {
+            case StandardKeyword::Auto: {
                 /* [expr.type.conv]/1 (C++23): auto(x) and auto{x} name the
                    type deduced for "auto t(x)" ([dcl.type.auto.deduct]/2),
                    that is, x's type decayed ([temp.deduct.call]/2): a
@@ -509,8 +509,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                                       "expr.type.conv");
                 SyntaxElement only = written.list;
                 if (braced && written.clause.size() == 3 &&
-                    !written.clause[1].is(SyntaxKind::initializer_list,
-                                          SyntaxKind::braced_init_list))
+                    !written.clause[1].is(SyntaxKind::InitializerList,
+                                          SyntaxKind::BracedInitList))
                     only = written.clause[1];
                 if (!only || (parenthesized && written.list_of_several()) ||
                     has_pack_expansion(only))
@@ -534,7 +534,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                     n, "expr.type.conv",
                     "a type conversion with an unhandled type keyword");
             }
-            if (syntax_parser.keyword_of(t) != StandardKeyword::auto_) {
+            if (syntax_parser.keyword_of(t) != StandardKeyword::Auto) {
                 VTRY(r, simple_type(n, k, named));
             }
         }
@@ -586,7 +586,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     }
     if (class_named)
         return class_conversion(n, class_named, m);
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::simple_template_id)) {
+    if ((parenthesized || braced) && n[0].is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.names]/1 with [expr.type.conv]/1: a simple-template-id
            naming a class template is a simple-type-specifier
            ([dcl.type.simple]/1), the specialization's class */
@@ -668,13 +668,13 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 n, "expr.type.conv",
                 "an explicit type conversion to a type that has no rules");
         bool is_void = record.kind == Type::Kind::Fundamental &&
-                       record.fundamental == FundamentalType::void_;
+                       record.fundamental == FundamentalType::Void;
         if (zero_vector) {
             m = ExpressionMeaning();
             m.type = QualifiedType::make(record.operand.unqualified(), cv_none);
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::constant, m,
+            m.node = expression_node(SemanticNode::Kind::Constant, m,
                                      n.first_token());
             return vector_splat(n, m, to);
         }
@@ -690,7 +690,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.type = to;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::constant, m,
+            m.node = expression_node(SemanticNode::Kind::Constant, m,
                                      n.first_token());
             return AnalysisResult::WellFormed;
         }
@@ -704,7 +704,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                         m.type = to;
                         m.evaluation = Constness::Constant;
                         m.value = 0;
-                        m.node = expression_node(SemanticNode::Kind::constant,
+                        m.node = expression_node(SemanticNode::Kind::Constant,
                                                  m, n.first_token());
                         return AnalysisResult::WellFormed;
                     }
@@ -746,12 +746,12 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             /* [dcl.init.list]/3.11: T{} of a scalar is value-initialized,
                a constant like T()'s (a zero node initializes an object, and
                is no operand) */
-            if (m.node && semantics[m.node].kind == SemanticNode::Kind::zero &&
+            if (m.node && semantics[m.node].kind == SemanticNode::Kind::Zero &&
                 m.evaluation == Constness::Constant &&
                 (record.kind == Type::Kind::Fundamental ||
                  record.kind == Type::Kind::Enumeration ||
                  record.kind == Type::Kind::Pointer))
-                m.node = expression_node(SemanticNode::Kind::constant, m,
+                m.node = expression_node(SemanticNode::Kind::Constant, m,
                                          n.first_token());
             return AnalysisResult::WellFormed;
         }
@@ -769,12 +769,12 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
            definition) to *((E1)+(E2)), except that in the case of an array
            operand, the result is an lvalue if that operand is an lvalue and
            an xvalue otherwise." */
-        if (!sub.index() || sub.index().is(SyntaxKind::initializer_list))
+        if (!sub.index() || sub.index().is(SyntaxKind::InitializerList))
             return not_supported_because(
                 n, "expr.sub", "a subscript without a single expression");
         ExpressionMeaning a, i;
         AnalysisResult r = expression(sub.operand(), a);
-        bool listed = sub.index().is(SyntaxKind::braced_init_list);
+        bool listed = sub.index().is(SyntaxKind::BracedInitList);
         if (r == AnalysisResult::WellFormed && !listed)
             VTRY_SET(r, expression(sub.index(), i));
         /* [over.sub]/1: "the operator function is selected by overload
@@ -782,7 +782,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         bool handled = false;
         if (r == AnalysisResult::WellFormed)
             r = binary_operator_function(
-                n, sub.bracket().token(), PreprocessingOpOrPunc::LEFT_BRACKET,
+                n, sub.bracket().token(), PreprocessingOpOrPunc::LeftBracket,
                 sub.operand(), a, sub.index(), i, handled, m);
         if (r != AnalysisResult::WellFormed || handled)
             return r;
@@ -830,7 +830,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.xvalue_lane_cv = rvalue_cv;
             m.evaluation = evaluation;
             m.beyond_integral_constant = true;
-            m.node = expression_node(SemanticNode::Kind::subscript, m,
+            m.node = expression_node(SemanticNode::Kind::Subscript, m,
                                      n.first_token(), base->node, index->node);
             return AnalysisResult::WellFormed;
         }
@@ -856,9 +856,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
            enumeration or integral type" */
         promote_enumeration(*index);
         if (!is_pointer(base->type) || !is_integral(index->type)) {
-            if ((fundamental_of(base->type) == FundamentalType::none &&
+            if ((fundamental_of(base->type) == FundamentalType::None &&
                  !is_pointer(base->type)) ||
-                (fundamental_of(index->type) == FundamentalType::none &&
+                (fundamental_of(index->type) == FundamentalType::None &&
                  !is_pointer(index->type)))
                 return not_supported_because(
                     n, "expr.sub",
@@ -888,7 +888,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         m.evaluation = evaluation;
         if (m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        m.node = expression_node(SemanticNode::Kind::subscript, m,
+        m.node = expression_node(SemanticNode::Kind::Subscript, m,
                                  n.first_token(), base->node, index->node);
         /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
            written order) */
@@ -1020,17 +1020,17 @@ bool SemanticAnalysis::pack_base_aggregate(const FunctionTemplate &record,
     TokenIndex first = bases.first_token(), end = bases.end_token();
     if (end - first < 3 || tokens[end - 2].kind != TokenKind::Identifier ||
         tokens.identifier(end - 2) != name ||
-        tokens[end - 1].op_or_punc != PreprocessingOpOrPunc::ELLIPSIS)
+        tokens[end - 1].op_or_punc != PreprocessingOpOrPunc::Ellipsis)
         return false;
     for (TokenIndex t = first + 1; t < end - 2; t++)
         if (tokens[t].kind != TokenKind::Keyword)
             return false;
     for (SyntaxElement member : specifier.member_specification().elements())
-        if (member.is(SyntaxKind::member_declaration,
-                      SyntaxKind::simple_declaration)) {
+        if (member.is(SyntaxKind::MemberDeclaration,
+                      SyntaxKind::SimpleDeclaration)) {
             uint32_t at = leading_gnu_attributes(member);
             if (at + 1 < member.size() &&
-                member[at].is(SyntaxKind::decl_specifier_seq) &&
+                member[at].is(SyntaxKind::DeclSpecifierSeq) &&
                 !DeclaratorParts(member[at + 1]).parameters())
                 return false;
         }
@@ -1053,8 +1053,8 @@ bool SemanticAnalysis::aggregate_deduction(
 {
     const FunctionTemplate record = function_templates[ct];
     if (!record.definition ||
-        !record.definition.is(SyntaxKind::class_specifier) ||
-        !tokens.files.behavior.has(LanguageFeature::designated_initializers) ||
+        !record.definition.is(SyntaxKind::ClassSpecifier) ||
+        !tokens.files.behavior.has(LanguageFeature::DesignatedInitializers) ||
         template_head_constrained(record.declaration))
         return false;
     for (uint32_t i = 0; i < record.parameter_count; i++) {
@@ -1098,11 +1098,11 @@ bool SemanticAnalysis::aggregate_deduction(
             if (parameter_named(t) != UINT32_MAX)
                 return false;
         for (SyntaxElement x : bases.elements()) {
-            if (x.is(SyntaxKind::base_specifier_list))
+            if (x.is(SyntaxKind::BaseSpecifierList))
                 for (SyntaxElement b : x.elements())
                     element +=
-                        !b.is_token() || !b.is(PreprocessingOpOrPunc::COMMA);
-            else if (!x.is(PreprocessingOpOrPunc::COLON))
+                        !b.is_token() || !b.is(PreprocessingOpOrPunc::Comma);
+            else if (!x.is(PreprocessingOpOrPunc::Colon))
                 element++;
         }
     }
@@ -1112,12 +1112,12 @@ bool SemanticAnalysis::aggregate_deduction(
     for (SyntaxElement member : specifier.member_specification().elements()) {
         if (element >= arguments.size())
             break;
-        if (!member.is(SyntaxKind::member_declaration,
-                       SyntaxKind::simple_declaration))
+        if (!member.is(SyntaxKind::MemberDeclaration,
+                       SyntaxKind::SimpleDeclaration))
             continue;
         uint32_t at = leading_gnu_attributes(member);
         if (at + 1 >= member.size() ||
-            !member[at].is(SyntaxKind::decl_specifier_seq))
+            !member[at].is(SyntaxKind::DeclSpecifierSeq))
             continue;
         DeclaratorParts d(member[at + 1]);
         if (!d.direct || !d.id.is_identifier() || d.parameters())
@@ -1192,7 +1192,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         clauses.append(parts.clause);
     } else if (parts.form == InitializerParts::SyntaxForm::Parenthesized &&
                parts.list) {
-        for (SyntaxElement a : parts.list.items(SyntaxKind::initializer_list))
+        for (SyntaxElement a : parts.list.items(SyntaxKind::InitializerList))
             clauses.append(a);
     }
     size_t expressions_before = expressions.size();
@@ -1202,7 +1202,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     bool any_braced = false;
     for (size_t i = 0; i < clauses.size(); i++) {
         SyntaxElement a = clauses[i];
-        if (a.is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (a.is(PreprocessingOpOrPunc::Ellipsis))
             return not_supported_because(n, "over.match.class.deduct",
                                          "class template argument deduction "
                                          "from a pack");
@@ -1210,7 +1210,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         if (i < packs.size() && packs[i] != no_expansion) {
             /* [temp.variadic]/5: a pack expansion's element, one of
                list_clauses' */
-            if (a.is(SyntaxKind::braced_init_list))
+            if (a.is(SyntaxKind::BracedInitList))
                 return not_supported_because(
                     n, "over.match.class.deduct",
                     "class template argument deduction from a pack of "
@@ -1220,8 +1220,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             arguments.append(e);
             continue;
         }
-        braced.append(a.is(SyntaxKind::braced_init_list));
-        if (a.is(SyntaxKind::braced_init_list)) {
+        braced.append(a.is(SyntaxKind::BracedInitList));
+        if (a.is(SyntaxKind::BracedInitList)) {
             /* [temp.deduct.type]/5.6: a braced-init-list deduces nothing
                for a parameter that is no initializer_list or array; one
                that is leaves its template parameter undeduced here */
@@ -1404,11 +1404,11 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 bool conditional = guide.explicit_conditional;
                 SyntaxElement first = guide.declarator[0];
                 if (first.is_token() &&
-                    first.keyword() == StandardKeyword::explicit_) {
+                    first.keyword() == StandardKeyword::Explicit) {
                     explicit_chosen = true;
                     SyntaxElement next = guide.declarator[1];
                     if (next.is_token() &&
-                        next.is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+                        next.is(PreprocessingOpOrPunc::LeftParenthesis))
                         conditional = true;
                 }
                 if (conditional)
@@ -1460,8 +1460,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     /* [over.match.class.deduct]/1.1: implicit deduction guides synthesized
        from the primary class template's non-template constructors */
     const FunctionTemplate ct_rec = function_templates[ct];
-    if (ct_rec.definition &&
-        ct_rec.definition.is(SyntaxKind::class_specifier)) {
+    if (ct_rec.definition && ct_rec.definition.is(SyntaxKind::ClassSpecifier)) {
         EntityIndex outer_scope = entity_table[ct_rec.entity].enclosing;
         uint32_t class_name = entity_table[ct_rec.entity].name;
         EntityIndex saved_scope = current_scope;
@@ -1482,13 +1481,13 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             ct_rec.definition.class_specifier().member_specification();
         bool has_constructor = false;
         for (SyntaxElement mem : members.elements()) {
-            if (mem.is(SyntaxKind::template_declaration)) {
+            if (mem.is(SyntaxKind::TemplateDeclaration)) {
                 SyntaxElement inner = mem.template_declaration().declaration();
-                if (inner.is(SyntaxKind::function_definition,
-                             SyntaxKind::member_declaration)) {
+                if (inner.is(SyntaxKind::FunctionDefinition,
+                             SyntaxKind::MemberDeclaration)) {
                     uint32_t at = leading_gnu_attributes(inner);
                     if (at < inner.size() &&
-                        inner[at].is(SyntaxKind::decl_specifier_seq))
+                        inner[at].is(SyntaxKind::DeclSpecifierSeq))
                         at++;
                     if (at < inner.size()) {
                         DeclaratorParts ctor(inner[at]);
@@ -1500,11 +1499,11 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 }
                 continue;
             }
-            if (!mem.is(SyntaxKind::function_definition,
-                        SyntaxKind::member_declaration))
+            if (!mem.is(SyntaxKind::FunctionDefinition,
+                        SyntaxKind::MemberDeclaration))
                 continue;
             uint32_t at = leading_gnu_attributes(mem);
-            if (at < mem.size() && mem[at].is(SyntaxKind::decl_specifier_seq))
+            if (at < mem.size() && mem[at].is(SyntaxKind::DeclSpecifierSeq))
                 at++;
             if (at >= mem.size())
                 continue;
@@ -1520,7 +1519,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             function_ref = RefQualifier::None;
             function_parameters.clear();
             QualifiedType ctor_type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::void_), cv_none);
+                type_table.fundamental(FundamentalType::Void), cv_none);
             size_t unsup_before = unsupported.size();
             AnalysisResult fr = AnalysisResult::WellFormed;
             {
@@ -1650,16 +1649,16 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        parentheses only keep argument-dependent lookup away
        ([basic.lookup.argdep]/1), which a qualified name has none of */
     SyntaxElement within = callee;
-    while (within.is(SyntaxKind::primary_expression) && within.size() == 3 &&
-           within[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    while (within.is(SyntaxKind::PrimaryExpression) && within.size() == 3 &&
+           within[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         within = within[1];
     /* ((f<T>)(a): the template-id's function templates are the
        candidates, their remaining arguments deduced from the call's,
        googletest's (PrintSmartPointer<T>)(ptr, os, 0); the parentheses
        keep argument-dependent lookup away, [basic.lookup.argdep]/1) */
     bool parenthesized_template_id =
-        within != callee && within.is(SyntaxKind::simple_template_id);
-    if (within.is(SyntaxKind::qualified_id) || parenthesized_template_id)
+        within != callee && within.is(SyntaxKind::SimpleTemplateId);
+    if (within.is(SyntaxKind::QualifiedId) || parenthesized_template_id)
         callee = within;
     if (builtin_addressof_call(n))
         return builtin_addressof(n, m);
@@ -1677,7 +1676,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        analysed now, one per element of the packs its pattern names */
     OwnedArray<ExpressionMeaning> expanded;
     if (SyntaxElement c = arguments_written) {
-        if (c.is(SyntaxKind::initializer_list)) {
+        if (c.is(SyntaxKind::InitializerList)) {
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
             if (!expansion_list(c, written, expansion))
@@ -1693,7 +1692,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     arguments.append(a);
                     continue;
                 }
-                if (a.is(SyntaxKind::braced_init_list))
+                if (a.is(SyntaxKind::BracedInitList))
                     return not_supported_because(
                         n, "temp.variadic",
                         "a pack expansion of a braced-init-list argument");
@@ -1936,7 +1935,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     e.overload_name = named_set.at;
                     for (EntityIndex f2 : named_set.functions)
                         types.append(entity_table[f2].type);
-                } else if (!a.is(SyntaxKind::braced_init_list)) {
+                } else if (!a.is(SyntaxKind::BracedInitList)) {
                     VTRY_SET(r, passed_expression(a, e));
                     types.append(e.type);
                 }
@@ -2144,7 +2143,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 ops.append(e);
         } else {
             for (SyntaxElement a : arguments) {
-                if (a.is(SyntaxKind::braced_init_list))
+                if (a.is(SyntaxKind::BracedInitList))
                     return not_supported_because(
                         n, "expr.call",
                         "a braced argument in a call of a class object");
@@ -2167,7 +2166,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         for (size_t i = 0; i < arguments.size(); i++) {
             SyntaxElement a = arguments[i];
             ExpressionMeaning e;
-            if (a.is(SyntaxKind::braced_init_list)) {
+            if (a.is(SyntaxKind::BracedInitList)) {
                 /* [over.ics.list]: left to overload resolution and call_with
                    via operand_syntax */
             } else if (i < expanded.size() &&
@@ -2183,7 +2182,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         }
         bool handled = false;
         r = overloaded_operator(n, parenthesis.token(),
-                                PreprocessingOpOrPunc::LEFT_PARENTHESIS, false,
+                                PreprocessingOpOrPunc::LeftParenthesis, false,
                                 operand_syntax, operands, handled, m);
         if (r != AnalysisResult::WellFormed || handled)
             return r;
@@ -2223,12 +2222,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     uint32_t object = 0;
     EntityIndex member = 0;
     if (f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::bound_member_function) {
+        semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
         object = semantics[f.node].a;
         member = semantics[f.node].entity_b();
     } else if (f.node &&
                semantics[f.node].kind ==
-                   SemanticNode::Kind::member_pointer_access &&
+                   SemanticNode::Kind::MemberPointerAccess &&
                type_table[f.type.unqualified()].kind == Type::Kind::Function) {
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -2243,7 +2242,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 Type::Kind::Function) {
             function_type = pointer.operand;
         } else {
-            if (fundamental_of(f.type) == FundamentalType::none &&
+            if (fundamental_of(f.type) == FundamentalType::None &&
                 !is_pointer(f.type) &&
                 type_table[f.type.unqualified()].kind !=
                     Type::Kind::Enumeration)
@@ -2261,7 +2260,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        set, one or more */
     EntityIndex named = member;
     if (!named && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::entity && f.entity &&
+        semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
         entity_table[f.entity].kind == Entity::Kind::Function)
         named = f.entity;
     OwnedArray<EntityIndex> set;
@@ -2305,15 +2304,14 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         }
         function_type = f.type;
         if (!member && f.node &&
-            semantics[f.node].kind ==
-                SemanticNode::Kind::bound_member_function) {
+            semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
             /* (resolve_call's implied (*this)) */
             object = semantics[f.node].a;
             member = semantics[f.node].entity_b();
         }
         if (member) {
             if (semantics[f.node].kind ==
-                SemanticNode::Kind::bound_member_function) {
+                SemanticNode::Kind::BoundMemberFunction) {
                 member = semantics[f.node].entity_b();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
@@ -2325,7 +2323,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    chosen is evaluated, as a comma's left operand */
                 if (object)
                     f.node =
-                        expression_node(SemanticNode::Kind::comma, f,
+                        expression_node(SemanticNode::Kind::Comma, f,
                                         semantics[f.node].at, object, f.node);
                 object = 0;
                 member = 0;
@@ -2367,7 +2365,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
                                          "an explicit object parameter in "
                                          "one set");
     ExpressionMeaning self;
-    if (semantics[object].kind == SemanticNode::Kind::address) {
+    if (semantics[object].kind == SemanticNode::Kind::Address) {
         uint32_t operand = semantics[object].a;
         self.node = operand;
         self.type = semantics[operand].type;
@@ -2379,7 +2377,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         self.type = type_table[semantics[object].type.unqualified()].operand;
         self.category = ValueCategory::Lvalue;
         self.evaluation = Constness::NotConstant;
-        self.node = expression_node(SemanticNode::Kind::indirection, self,
+        self.node = expression_node(SemanticNode::Kind::Indirection, self,
                                     semantics[f.node].at, object);
     }
     OwnedArray<ExpressionMeaning> all;
@@ -2397,7 +2395,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     named_callee.evaluation = Constness::Constant;
     named_callee.entity = set[0];
     named_callee.node =
-        expression_node(SemanticNode::Kind::entity, named_callee,
+        expression_node(SemanticNode::Kind::Entity, named_callee,
                         semantics[f.node].at, set[0].index());
     f = named_callee;
     if (set.size() > 1) {
@@ -2478,11 +2476,11 @@ AnalysisResult SemanticAnalysis::member_callee(
     SyntaxElement id = callee;
     NominatedScope scope;
     bool qualified = false;
-    if (callee.is(SyntaxKind::qualified_id)) {
+    if (callee.is(SyntaxKind::QualifiedId)) {
         bool keyword =
-            callee.size() == 3 && callee[1].is(StandardKeyword::template_);
+            callee.size() == 3 && callee[1].is(StandardKeyword::Template);
         if ((callee.size() != 2 && !keyword) ||
-            !callee[0].is(SyntaxKind::nested_name_specifier))
+            !callee[0].is(SyntaxKind::NestedNameSpecifier))
             return AnalysisResult::WellFormed;
         id = callee[callee.size() - 1];
         qualified = true;
@@ -2501,7 +2499,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         name = function_name.id;
-    } else if (id.is(SyntaxKind::template_id) && id.size() >= 3 &&
+    } else if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
                id[0].operator_function_id()) {
         /* [temp.names]/1: operator-function-id <
            template-argument-list > (abseil's operator<< <char>(v)) */
@@ -2525,7 +2523,7 @@ AnalysisResult SemanticAnalysis::member_callee(
            and move assignment operators too, which are candidates beside
            the class's operator= templates */
         if (tokens.identifier(name) ==
-            operator_name(PreprocessingOpOrPunc::EQUAL)) {
+            operator_name(PreprocessingOpOrPunc::Equal)) {
             VTRY(declared, named_assignment_operators(scope.entity, callee));
         }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
@@ -2545,8 +2543,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         name_uses.resize(uses_before);
         return AnalysisResult::WellFormed;
     }
-    if (id.is(SyntaxKind::simple_template_id) ||
-        id.is(SyntaxKind::template_id)) {
+    if (id.is(SyntaxKind::SimpleTemplateId) || id.is(SyntaxKind::TemplateId)) {
         OwnedArray<bool> expansion;
         VTRY(r, written_arguments_of(id, written, expansion));
         written_at = id;
@@ -2568,13 +2565,13 @@ SemanticAnalysis::written_arguments_of(SyntaxElement id,
     for (uint32_t i = 2; i + 1 < id.size(); i++) {
         /* [temp.variadic]/5: an item may be followed by an ellipsis
            (a lone argument is the template-id's own child) */
-        if (id[i].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
                     id, "temp.variadic",
                     "a misplaced ellipsis in explicit template arguments");
             expansion.back() = true;
-        } else if (id[i].is(SyntaxKind::template_argument_list)) {
+        } else if (id[i].is(SyntaxKind::TemplateArgumentList)) {
             if (!expansion_list(id[i], written, expansion))
                 return not_supported_because(id, "temp.variadic",
                                              "an unhandled pack expansion in "
@@ -2587,8 +2584,8 @@ SemanticAnalysis::written_arguments_of(SyntaxElement id,
     /* a type-id that ends in the ellipsis: its pattern the type-id
        before it */
     for (size_t w = 0; w < written.size(); w++)
-        if (written[w].is(SyntaxKind::type_id) && written[w].size() == 2 &&
-            written[w][1].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (written[w].is(SyntaxKind::TypeId) && written[w].size() == 2 &&
+            written[w][1].is(PreprocessingOpOrPunc::Ellipsis)) {
             if (expansion[w])
                 return not_supported_because(
                     id, "temp.variadic",
@@ -2604,14 +2601,14 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
 {
     SyntaxElement id = callee;
     NominatedScope scope;
-    if (callee.is(SyntaxKind::qualified_id)) {
+    if (callee.is(SyntaxKind::QualifiedId)) {
         /* [namespace.qual]: a function template of a namespace;
            [expr.prim.id.qual]/2: a member function template of a class,
            with the keyword template ([temp.names]/4) or without */
         bool keyword =
-            callee.size() == 3 && callee[1].is(StandardKeyword::template_);
+            callee.size() == 3 && callee[1].is(StandardKeyword::Template);
         if ((callee.size() != 2 && !keyword) ||
-            !callee[0].is(SyntaxKind::nested_name_specifier))
+            !callee[0].is(SyntaxKind::NestedNameSpecifier))
             return AnalysisResult::WellFormed;
         id = callee[callee.size() - 1];
         VTRY(r, nested_name_specifier(callee[0]).into(scope));
@@ -2623,7 +2620,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
         if (!qualified || tokens[id.token()].kind != TokenKind::Identifier)
             return AnalysisResult::WellFormed;
         name = id.token();
-    } else if (id.is(SyntaxKind::simple_template_id)) {
+    } else if (id.is(SyntaxKind::SimpleTemplateId)) {
         if (!id.simple_template_id().template_name())
             return AnalysisResult::WellFormed;
         name = id[0].token();
@@ -2634,7 +2631,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            detect_specialization::operator<<) */
         name_operator_function(id.operator_function_id());
         name = id.operator_function_id().operator_keyword().token();
-    } else if (id.is(SyntaxKind::template_id) && id.size() >= 3 &&
+    } else if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
                id[0].operator_function_id() && !qualified) {
         /* [temp.names]/1: operator-function-id < template-argument-list >,
            looked up by the operator's name */
@@ -2679,7 +2676,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
         if (adl_template_calls && !qualified && !written.empty() && !x.entity &&
             !x.unknown_entity && !x.unknown && !x.ambiguous &&
             tokens.files.behavior.has(
-                LanguageFeature::function_names_before_less)) {
+                LanguageFeature::FunctionNamesBeforeLess)) {
             overloaded_written.clear();
             overloaded_written_expansion.clear();
             for (SyntaxElement a : written)
@@ -2784,7 +2781,7 @@ AnalysisResult SemanticAnalysis::explicit_function_arguments(
             if (!a.is_token())
                 end = a.end_token();
             if (end > first + 1 && SyntaxElement::from_token(end - 1).is(
-                                       PreprocessingOpOrPunc::ELLIPSIS))
+                                       PreprocessingOpOrPunc::Ellipsis))
                 end--;
             if (!expansion_count(first, end, times))
                 return not_supported_because(
@@ -2914,7 +2911,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
                         end = a.end_token();
                     if (end > first + 1 &&
                         SyntaxElement::from_token(end - 1).is(
-                            PreprocessingOpOrPunc::ELLIPSIS))
+                            PreprocessingOpOrPunc::Ellipsis))
                         end--;
                     if (!expansion_count(first, end, times)) {
                         r = not_supported_because(
@@ -2936,7 +2933,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
                     bool type_parameter =
                         entity_table[p].kind == Entity::Kind::TypedefName;
                     if (entity_table[p].kind != Entity::Kind::TemplateEntity &&
-                        type_parameter != a.is(SyntaxKind::type_id)) {
+                        type_parameter != a.is(SyntaxKind::TypeId)) {
                         failed = true;
                         break;
                     }
@@ -3035,7 +3032,7 @@ AnalysisResult SemanticAnalysis::braced_deduction_elements(SyntaxElement list,
             TokenIndex end = first_token(c) + 1;
             if (!c.is_token())
                 end = c.end_token();
-            if (c.is(SyntaxKind::braced_init_list) ||
+            if (c.is(SyntaxKind::BracedInitList) ||
                 !expansion_count(first_token(c), end, count))
                 return AnalysisResult::WellFormed;
             for (uint32_t k = 0; k < count; k++) {
@@ -3050,7 +3047,7 @@ AnalysisResult SemanticAnalysis::braced_deduction_elements(SyntaxElement list,
             }
             continue;
         }
-        if (c.is(SyntaxKind::braced_init_list)) {
+        if (c.is(SyntaxKind::BracedInitList)) {
             /* an element of no node and no type: a nested list */
             found.append(e);
             continue;
@@ -3103,7 +3100,7 @@ AnalysisResult SemanticAnalysis::template_call(
        elements, for a parameter std::initializer_list<T>, as below) */
     if (given && early.size() == arguments.size())
         for (size_t i = 0; i < arguments.size(); i++)
-            if (arguments[i].is(SyntaxKind::braced_init_list) &&
+            if (arguments[i].is(SyntaxKind::BracedInitList) &&
                 !early[i].braced_known && !early[i].node) {
                 VTRY(r, braced_deduction_elements(arguments[i], early[i]));
             }
@@ -3119,7 +3116,7 @@ AnalysisResult SemanticAnalysis::template_call(
         if (given)
             break;
         ExpressionMeaning e;
-        if (a.is(SyntaxKind::braced_init_list)) {
+        if (a.is(SyntaxKind::BracedInitList)) {
             /* [temp.deduct.call]/1: a braced-init-list is a non-deduced
                context for a parameter that is not std::initializer_list
                or an array: no type, no node (deduce_from_call skips it);
@@ -3147,8 +3144,8 @@ AnalysisResult SemanticAnalysis::template_call(
            follow may be such a set too; a cast has chosen one already:
            static_cast<F &>(f), clang's SPECIFIC_MATCHER_OVERLOAD) */
         bool names = a.is_token() ||
-                     a.is(SyntaxKind::qualified_id, SyntaxKind::unqualified_id,
-                          SyntaxKind::unary_expression);
+                     a.is(SyntaxKind::QualifiedId, SyntaxKind::UnqualifiedId,
+                          SyntaxKind::UnaryExpression);
         if (names && e.entity &&
             entity_table[e.entity].kind == Entity::Kind::Function &&
             entity_table[e.entity].details().next_overload) {
@@ -3243,7 +3240,7 @@ AnalysisResult SemanticAnalysis::template_call(
     bool template_id =
         tokens[name + 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[name + 1].op_or_punc) ==
-            PreprocessingOpOrPunc::LESS;
+            PreprocessingOpOrPunc::Less;
     /* (the token after operator is the operator's own, operator<: a
        template-id only where written arguments follow it) */
     {
@@ -3377,7 +3374,7 @@ AnalysisResult SemanticAnalysis::template_call(
            argument, no pack expansion: as written too) */
         bool one_each = arguments.size() == early.size();
         for (SyntaxElement a : arguments)
-            if (a.is(PreprocessingOpOrPunc::ELLIPSIS))
+            if (a.is(PreprocessingOpOrPunc::Ellipsis))
                 one_each = false;
         if (one_each)
             call_written = arguments;
@@ -3516,15 +3513,15 @@ static bool callee_is_qualified(SyntaxRef n)
         return false;
     SyntaxElement name = n[0];
     while (!name.is_token()) {
-        if (name.is(SyntaxKind::primary_expression) && name.size() == 3)
+        if (name.is(SyntaxKind::PrimaryExpression) && name.size() == 3)
             name = name[1];
-        else if (name.is(SyntaxKind::postfix_expression) && name.size() >= 3 &&
-                 (name[1].is(PreprocessingOpOrPunc::DOT,
-                             PreprocessingOpOrPunc::ARROW)))
+        else if (name.is(SyntaxKind::PostfixExpression) && name.size() >= 3 &&
+                 (name[1].is(PreprocessingOpOrPunc::Dot,
+                             PreprocessingOpOrPunc::Arrow)))
             /* (the id-expression after . or ->, past a template keyword) */
             name = name[name.size() - 1];
         else
-            return name.is(SyntaxKind::qualified_id);
+            return name.is(SyntaxKind::QualifiedId);
     }
     return false;
 }
@@ -3546,7 +3543,7 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
     callee.evaluation = Constness::Constant;
     callee.entity = f;
     callee.node =
-        expression_node(SemanticNode::Kind::entity, callee, at, f.index());
+        expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
     OwnedArray<SyntaxElement> syntax;
     for (size_t i = 0; i < arguments.size(); i++)
         syntax.append(SyntaxElement{});
@@ -3609,9 +3606,9 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        the comma node of the object and the function's name carries it, with
        its default arguments */
     if (!called && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::comma &&
+        semantics[f.node].kind == SemanticNode::Kind::Comma &&
         semantics[f.node].b &&
-        semantics[semantics[f.node].b].kind == SemanticNode::Kind::entity &&
+        semantics[semantics[f.node].b].kind == SemanticNode::Kind::Entity &&
         semantics[semantics[f.node].b].a &&
         entity_table[semantics[semantics[f.node].b].entity_a()].kind ==
             Entity::Kind::Function)
@@ -3678,7 +3675,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                copy-initialization) */
             QualifiedType parameter =
                 type_table.parameters(function_type.unqualified())[i];
-            if (a.is(SyntaxKind::braced_init_list)) {
+            if (a.is(SyntaxKind::BracedInitList)) {
                 r = list_initialization(a, parameter, false, value);
             } else {
                 ExpressionMeaning e;
@@ -3705,7 +3702,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
            argument expression. ... After these conversions, if the argument
            does not have arithmetic, enumeration, pointer, pointer-to-member,
            or class type, the program is ill-formed." */
-        if (a.is(SyntaxKind::braced_init_list))
+        if (a.is(SyntaxKind::BracedInitList))
             return not_supported_because(
                 n, "expr.call", "a braced list passed for an ellipsis");
         ExpressionMeaning e;
@@ -3806,7 +3803,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         named.category = ValueCategory::Lvalue;
         named.evaluation = Constness::Constant;
         named.entity = member;
-        callee = expression_node(SemanticNode::Kind::entity, named,
+        callee = expression_node(SemanticNode::Kind::Entity, named,
                                  n.first_token(), member.index());
     }
     /* [class.virtual]/16: "Explicit qualification with the scope operator
@@ -3821,7 +3818,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    m.node = expression_node(SemanticNode::Kind::call, m, n.first_token(),
+    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
                              callee, object);
     if (dispatched)
         semantics[m.node].c = 1;
@@ -3839,13 +3836,13 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
 {
     promote_enumeration(e);
     FundamentalType passed = fundamental_of(e.type);
-    if (passed == FundamentalType::void_)
+    if (passed == FundamentalType::Void)
         return ill_formed(n,
                           "an argument passed for an ellipsis shall have "
                           "arithmetic, enumeration, pointer, "
                           "pointer-to-member, or class type",
                           "expr.call");
-    if (passed == FundamentalType::none && !is_pointer(e.type)) {
+    if (passed == FundamentalType::None && !is_pointer(e.type)) {
         /* "or class type" ([expr.call]/12): passing a potentially
            evaluated class type through an ellipsis is
            conditionally-supported with an implementation-defined
@@ -3877,14 +3874,14 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
-        if (semantics[e.node].kind == SemanticNode::Kind::call &&
-            semantics[semantics[e.node].a].kind == SemanticNode::Kind::entity) {
+        if (semantics[e.node].kind == SemanticNode::Kind::Call &&
+            semantics[semantics[e.node].a].kind == SemanticNode::Kind::Entity) {
             EntityIndex callee{semantics[semantics[e.node].a].a};
             PreprocessingOpOrPunc implemented =
                 entity_table[callee].details().implemented;
             deferred_comparison =
-                (implemented == PreprocessingOpOrPunc::SPACESHIP ||
-                 implemented == PreprocessingOpOrPunc::EQUAL_EQUAL) &&
+                (implemented == PreprocessingOpOrPunc::Spaceship ||
+                 implemented == PreprocessingOpOrPunc::EqualEqual) &&
                 entity_table[entity_table[callee].enclosing].instantiation;
         }
         /* ([expr.call]/7 of C++03: a non-POD class has undefined
@@ -3899,20 +3896,20 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                 n, "expr.call", "an ellipsis argument of an unhandled type");
         return AnalysisResult::WellFormed;
     }
-    if (passed == FundamentalType::std_nullptr_t) {
+    if (passed == FundamentalType::StdNullptrT) {
         /* "An argument that has type cv std::nullptr_t is converted to
            type void*" */
         QualifiedType v = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         e.type = QualifiedType::make(type_table.pointer_to(v), cv_none);
         converted(e, ConversionKind::NullPointer);
-    } else if (passed == FundamentalType::float_) {
+    } else if (passed == FundamentalType::Float) {
         /* "If the argument has integral or enumeration type that is
            subject to the integral promotions, or a floating-point type
            that is subject to the floating-point promotion, the value of
            the argument is converted to the promoted type before the
            call." ([conv.fpprom]: float to double) */
-        convert_arithmetic(e, FundamentalType::double_);
+        convert_arithmetic(e, FundamentalType::Double);
     } else {
         promote(e);
     }
@@ -3958,7 +3955,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
                type_table[m.type.unqualified()].kind ==
                    Type::Kind::Fundamental &&
                type_table[m.type.unqualified()].fundamental ==
-                   FundamentalType::void_) {
+                   FundamentalType::Void) {
         /* (a call of a function returning void: evaluated for its
            effects, it has no value to keep) */
         Constness c = evaluate_effects(m.node);
@@ -3981,7 +3978,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
                                     "constant expression",
                                     "expr.const");
     if (m.category != ValueCategory::Prvalue ||
-        evaluated_type(m.type) == FundamentalType::none)
+        evaluated_type(m.type) == FundamentalType::None)
         return not_supported_because(
             n, "expr.const",
             "an immediate call that is not a prvalue of fundamental type");
@@ -4049,7 +4046,7 @@ AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
     if (!node || unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     const SemanticNode &x = semantics[node];
-    if (x.kind != SemanticNode::Kind::entity || !x.a)
+    if (x.kind != SemanticNode::Kind::Entity || !x.a)
         return AnalysisResult::WellFormed;
     EntityIndex f = entity_index_in(x.a);
     /* (only a specialization that escalated, of a template not declared

@@ -107,7 +107,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                           "of class type",
                           "expr.delete");
     if (object.kind == Type::Kind::Fundamental &&
-        object.fundamental == FundamentalType::void_)
+        object.fundamental == FundamentalType::Void)
         /* clang: a warning, "cannot delete expression with pointer-to-'void'
            type" */
         return not_supported_because(n, "expr.delete",
@@ -139,7 +139,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        with std::align_val_t is preferred ([expr.delete]/10) */
     bool over_aligned =
         !incomplete && alignment_of_type(object_type) > 16 &&
-        tokens.files.behavior.has(LanguageFeature::aligned_allocation);
+        tokens.files.behavior.has(LanguageFeature::AlignedAllocation);
     QualifiedType align_type;
     if (!incomplete && alignment_of_type(object_type) > 16 &&
         (!over_aligned || !align_val_type(align_type) ||
@@ -158,7 +158,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         QualifiedType::make(type_table.pointer_to(unqualified), cv_none);
     deleted.category = ValueCategory::Prvalue;
     deleted.evaluation = Constness::NotConstant;
-    deleted.node = expression_node(SemanticNode::Kind::allocated, deleted, at);
+    deleted.node = expression_node(SemanticNode::Kind::Allocated, deleted, at);
     uint32_t destroyed = 0;
     /* [abi:array-cookies]: an array of a class with a non-trivial
        destructor has its count before its elements */
@@ -203,7 +203,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             entity_table[destroying].type.unqualified())[1];
         tag.category = ValueCategory::Prvalue;
         tag.evaluation = Constness::NotConstant;
-        tag.node = expression_node(SemanticNode::Kind::zero, tag, at);
+        tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
@@ -211,10 +211,10 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         VTRY_SET(r, call_function(n, at, destroying, arguments, call));
         m = ExpressionMeaning();
         m.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
-        m.node = expression_node(SemanticNode::Kind::delete_object, m, at,
+        m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
                                  operand.node, 0);
         semantics[m.node].c = call.node;
         semantics[m.node].computation = deleted.type;
@@ -232,14 +232,14 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         target.type = unqualified;
         target.category = ValueCategory::Lvalue;
         target.evaluation = Constness::NotConstant;
-        target.node = expression_node(SemanticNode::Kind::indirection, target,
+        target.node = expression_node(SemanticNode::Kind::Indirection, target,
                                       at, deleted.node);
         ExpressionMeaning call;
         call.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         call.category = ValueCategory::Prvalue;
         call.evaluation = Constness::NotConstant;
-        destroyed = expression_node(SemanticNode::Kind::destroy, call, at,
+        destroyed = expression_node(SemanticNode::Kind::Destroy, call, at,
                                     target.node, destructor.index());
     }
     EntityIndex function = 0;
@@ -265,20 +265,20 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                overhead in an array delete expression" */
             ExpressionMeaning held;
             held.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::unsigned_long_int),
+                type_table.fundamental(FundamentalType::UnsignedLongInt),
                 cv_none);
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
             bytes.node = expression_node(
-                SemanticNode::Kind::array_size, bytes, at,
-                expression_node(SemanticNode::Kind::array_count, held, at));
+                SemanticNode::Kind::ArraySize, bytes, at,
+                expression_node(SemanticNode::Kind::ArrayCount, held, at));
             semantics[bytes.node].value = size;
             semantics[bytes.node].d = static_cast<uint32_t>(cookie);
             arguments.append(bytes);
         } else {
             arguments.append(
-                integer_constant(FundamentalType::unsigned_long_int, size, at));
+                integer_constant(FundamentalType::UnsignedLongInt, size, at));
         }
     }
     if (over_aligned) {
@@ -293,18 +293,18 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             a.category = ValueCategory::Prvalue;
             a.evaluation = Constness::Constant;
             a.value = alignment_of_type(object_type);
-            a.node = expression_node(SemanticNode::Kind::constant, a, at);
+            a.node = expression_node(SemanticNode::Kind::Constant, a, at);
             arguments.append(a);
         }
     }
     ExpressionMeaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
     m = ExpressionMeaning();
-    m.type = QualifiedType::make(type_table.fundamental(FundamentalType::void_),
+    m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::delete_object, m, at,
+    m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
                              operand.node, destroyed);
     semantics[m.node].c = call.node;
     semantics[m.node].computation = deleted.type;
@@ -347,8 +347,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
         VTRY(r, allocation_functions(n, AllocationFunction::DeleteArray, c, set,
                                      in_class));
         QualifiedType size_type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::unsigned_long_int),
-            cv_none);
+            type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
         bool unsized = false, sized = false;
         for (EntityIndex f : set) {
             TypeIndex ft = entity_table[f].type.unqualified();
@@ -402,7 +401,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
        optionally, a parameter of type std::size_t" (the other forms are
        not declared: see implicit_allocation_functions) */
     QualifiedType size_type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
+        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
     EntityIndex unsized = 0, sized = 0;
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*
@@ -420,7 +419,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
                 type_table[type_table[parameters[0].unqualified()]
                                .operand.unqualified()];
             void_pointer = pointee.kind == Type::Kind::Fundamental &&
-                           pointee.fundamental == FundamentalType::void_;
+                           pointee.fundamental == FundamentalType::Void;
         }
         if (!void_pointer)
             all_void_first = false;

@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::pack_index(SyntaxRef n, uint32_t &element,
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(
-                        n, m, FundamentalType::unsigned_long_int, constant));
+                        n, m, FundamentalType::UnsignedLongInt, constant));
     }
     if (!constant)
         return ill_formed(n,

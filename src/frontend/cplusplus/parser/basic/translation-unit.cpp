@@ -31,23 +31,23 @@ NodeIndex Parser::translation_unit()
         while (!at_end())
             declaration();
         if (position != unit_first)
-            finish_node(SyntaxKind::declaration_seq, unit_mark, unit_first);
+            finish_node(SyntaxKind::DeclarationSeq, unit_mark, unit_first);
         tree.root =
-            finish_node(SyntaxKind::translation_unit, unit_mark, unit_first);
+            finish_node(SyntaxKind::TranslationUnit, unit_mark, unit_first);
         pending.resize(unit_mark);
         return tree.root;
     }
     size_t mark = begin_node();
     TokenIndex first = position;
     /* the second alternative: a module unit ([module.unit]), from C++20 */
-    if (tokens.files.behavior.has(LanguageFeature::modules) &&
+    if (tokens.files.behavior.has(LanguageFeature::Modules) &&
         (at_module_declaration() ||
          (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
-          at(PreprocessingOpOrPunc::SEMICOLON, 1))))
+          at(PreprocessingOpOrPunc::Semicolon, 1))))
         module_unit_rest(!at_module_declaration());
     else
         declaration_seq(false);
-    tree.root = finish_node(SyntaxKind::translation_unit, mark, first);
+    tree.root = finish_node(SyntaxKind::TranslationUnit, mark, first);
     pending.resize(mark);
     return tree.root;
 }

@@ -68,7 +68,7 @@ PreprocessingToken Preprocessor::stringize(const PreprocessingToken *tokens,
            text.data()[text.size() - 1 - backslashes] == '\\')
         backslashes++;
     if (backslashes % 2) {
-        diagnostics.issue(DiagnosticId::pp_invalid_string_literal, at);
+        diagnostics.issue(DiagnosticId::PpInvalidStringLiteral, at);
         text.get()->n--;
     }
     common::buffer_append(text.get(), "\"", 1);

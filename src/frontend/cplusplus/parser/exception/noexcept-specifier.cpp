@@ -19,15 +19,15 @@ NodeIndex Parser::noexcept_specifier()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token();
-    if (accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+    if (accept(PreprocessingOpOrPunc::LeftParenthesis)) {
         constant_expression();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the noexcept-specifier",
                             "except.spec");
     }
-    return finish_node(SyntaxKind::noexcept_specifier, mark, first);
+    return finish_node(SyntaxKind::NoexceptSpecifier, mark, first);
 }
 
 /*
@@ -55,35 +55,35 @@ NodeIndex Parser::dynamic_exception_specification()
     size_t mark = begin_node();
     TokenIndex first = position;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    bool empty = at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
-                 at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 2);
+    bool empty = at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
+                 at(PreprocessingOpOrPunc::RightParenthesis, 2);
     /* throw ( ... ): Microsoft's, which clang parses in every edition and
        the analysis treats as any other dynamic specification */
-    bool any = at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
-               at(PreprocessingOpOrPunc::ELLIPSIS, 2) &&
-               at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 3);
-    if (!b.has(LanguageFeature::dynamic_exception_specifications) && empty) {
+    bool any = at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
+               at(PreprocessingOpOrPunc::Ellipsis, 2) &&
+               at(PreprocessingOpOrPunc::RightParenthesis, 3);
+    if (!b.has(LanguageFeature::DynamicExceptionSpecifications) && empty) {
         /* [diff.cpp17.except]/1: throw ( ) still means noexcept(true) */
         add_token(); /* throw */
         add_token(); /* ( */
         add_token(); /* ) */
-        return finish_node(SyntaxKind::noexcept_specifier, mark, first);
+        return finish_node(SyntaxKind::NoexceptSpecifier, mark, first);
     }
     add_token(); /* throw */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after throw", "except.spec");
     if (any)
         add_token(); /* ... */
     else if (collecting_members &&
-             !at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+             !at(PreprocessingOpOrPunc::RightParenthesis)) {
         /* [class.mem]/6 (C++14's /2 names the exception-specification): a
            complete-class context, so a type-id may name a member a later
            declaration makes; the first pass over the member-specification
            only skips it, the second reads it with the class complete */
         static const PreprocessingOpOrPunc none[] = {
-            PreprocessingOpOrPunc::RIGHT_PARENTHESIS};
+            PreprocessingOpOrPunc::RightParenthesis};
         unparsed_until(none, 1);
-    } else if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    } else if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         /* ... in the second pass the class is complete */
         struct CompleteWhenMember {
             DeclaredNames &names;
@@ -104,20 +104,19 @@ NodeIndex Parser::dynamic_exception_specification()
             type_id();
             if (failed())
                 return 0;
-            if (at(PreprocessingOpOrPunc::ELLIPSIS))
+            if (at(PreprocessingOpOrPunc::Ellipsis))
                 return beyond_this_step(); /* a pack expansion: P7 */
             count++;
-            if (!accept(PreprocessingOpOrPunc::COMMA))
+            if (!accept(PreprocessingOpOrPunc::Comma))
                 break;
         }
         if (count > 1)
-            finish_node(SyntaxKind::type_id_list, list_mark, list_first);
+            finish_node(SyntaxKind::TypeIdList, list_mark, list_first);
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the dynamic-exception-specification",
                         "except.spec");
-    return finish_node(SyntaxKind::dynamic_exception_specification, mark,
-                       first);
+    return finish_node(SyntaxKind::DynamicExceptionSpecification, mark, first);
 }
 
 } // namespace cplusplus

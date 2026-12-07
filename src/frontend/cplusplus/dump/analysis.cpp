@@ -33,11 +33,11 @@ bool dump_analysis_selftest(common::Buffer *out)
     bool ok = true;
     {
         Types t;
-        TypeIndex i = t.fundamental(FundamentalType::int_);
-        TypeIndex c = t.fundamental(FundamentalType::char_);
+        TypeIndex i = t.fundamental(FundamentalType::Int);
+        TypeIndex c = t.fundamental(FundamentalType::Char);
         ok &=
             analysis_check(out, i && c && i != c, "distinct fundamental types");
-        ok &= analysis_check(out, t.fundamental(FundamentalType::int_) == i,
+        ok &= analysis_check(out, t.fundamental(FundamentalType::Int) == i,
                              "a type made again is the same type");
         QualifiedType plain = QualifiedType::make(i, cv_none);
         QualifiedType constant = QualifiedType::make(i, cv_const);
@@ -120,9 +120,9 @@ bool dump_analysis_selftest(common::Buffer *out)
         /* the claims' encoding: what bench/cxx-sema.py has clang check */
         Types t;
         QualifiedType i =
-            QualifiedType::make(t.fundamental(FundamentalType::int_), cv_none);
+            QualifiedType::make(t.fundamental(FundamentalType::Int), cv_none);
         QualifiedType c =
-            QualifiedType::make(t.fundamental(FundamentalType::char_), cv_none);
+            QualifiedType::make(t.fundamental(FundamentalType::Char), cv_none);
         QualifiedType ci = QualifiedType::make(i.unqualified(), cv_const);
         QualifiedType pci =
             QualifiedType::make(t.pointer_to(ci), cv_const | cv_volatile);
@@ -261,7 +261,7 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
                                          static_cast<unsigned long long>(v));
         return true;
     }
-    if (t != FundamentalType::float_ && t != FundamentalType::double_)
+    if (t != FundamentalType::Float && t != FundamentalType::Double)
         return false;
     double d = floating_value(m.value);
     if (!isfinite(d))
@@ -282,7 +282,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
                              common::Buffer *out)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    bool values = b.has(LanguageFeature::list_initialization);
+    bool values = b.has(LanguageFeature::ListInitialization);
     OwnedBuffer claim, spelling;
     size_t j = 0;
     for (const AnalysedExpression &x : analysis.expressions) {
@@ -646,7 +646,7 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
     OwnedBuffer a, b;
     for (size_t k = 1; k < count; k++) {
         const SyntaxNode &n = nodes[k];
-        if (n.kind == SyntaxKind::qualified_id && n.child_count >= 2) {
+        if (n.kind == SyntaxKind::QualifiedId && n.child_count >= 2) {
             /* Class::name in a declarator: the name of a member, or, when it
                repeats the last name of the nested-name-specifier, the
                class's own (a constructor or destructor): bound as that
@@ -657,7 +657,7 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
             if (c[0].is_token())
                 continue;
             const SyntaxNode &spec = nodes[c[0].index()];
-            if (spec.kind != SyntaxKind::nested_name_specifier ||
+            if (spec.kind != SyntaxKind::NestedNameSpecifier ||
                 spec.child_count < 2)
                 continue;
             const SyntaxChild *sc = tree.children(NodeIndex(c[0].index()));
@@ -688,52 +688,52 @@ static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
         }
         bool any_child = false, first_only = false, expression_names = false;
         switch (n.kind) {
-        case SyntaxKind::enumerator_list:
-        case SyntaxKind::named_namespace_definition:
-        case SyntaxKind::ptr_declarator:
-        case SyntaxKind::member_declaration:
-        case SyntaxKind::simple_declaration:
-        case SyntaxKind::parameter_declaration:
-        case SyntaxKind::designator:
+        case SyntaxKind::EnumeratorList:
+        case SyntaxKind::NamedNamespaceDefinition:
+        case SyntaxKind::PtrDeclarator:
+        case SyntaxKind::MemberDeclaration:
+        case SyntaxKind::SimpleDeclaration:
+        case SyntaxKind::ParameterDeclaration:
+        case SyntaxKind::Designator:
             any_child = true;
             break;
-        case SyntaxKind::primary_expression:
-        case SyntaxKind::postfix_expression:
-        case SyntaxKind::unary_expression:
-        case SyntaxKind::multiplicative_expression:
-        case SyntaxKind::additive_expression:
-        case SyntaxKind::shift_expression:
-        case SyntaxKind::compare_expression:
-        case SyntaxKind::relational_expression:
-        case SyntaxKind::equality_expression:
-        case SyntaxKind::and_expression:
-        case SyntaxKind::exclusive_or_expression:
-        case SyntaxKind::inclusive_or_expression:
-        case SyntaxKind::logical_and_expression:
-        case SyntaxKind::logical_or_expression:
-        case SyntaxKind::conditional_expression:
-        case SyntaxKind::assignment_expression:
-        case SyntaxKind::expression:
-        case SyntaxKind::expression_statement:
-        case SyntaxKind::jump_statement:
-        case SyntaxKind::condition:
-        case SyntaxKind::initializer_list:
-        case SyntaxKind::braced_init_list:
-        case SyntaxKind::designated_initializer_clause:
-        case SyntaxKind::new_initializer:
-        case SyntaxKind::simple_capture:
-        case SyntaxKind::init_capture:
-        case SyntaxKind::mem_initializer:
+        case SyntaxKind::PrimaryExpression:
+        case SyntaxKind::PostfixExpression:
+        case SyntaxKind::UnaryExpression:
+        case SyntaxKind::MultiplicativeExpression:
+        case SyntaxKind::AdditiveExpression:
+        case SyntaxKind::ShiftExpression:
+        case SyntaxKind::CompareExpression:
+        case SyntaxKind::RelationalExpression:
+        case SyntaxKind::EqualityExpression:
+        case SyntaxKind::AndExpression:
+        case SyntaxKind::ExclusiveOrExpression:
+        case SyntaxKind::InclusiveOrExpression:
+        case SyntaxKind::LogicalAndExpression:
+        case SyntaxKind::LogicalOrExpression:
+        case SyntaxKind::ConditionalExpression:
+        case SyntaxKind::AssignmentExpression:
+        case SyntaxKind::Expression:
+        case SyntaxKind::ExpressionStatement:
+        case SyntaxKind::JumpStatement:
+        case SyntaxKind::Condition:
+        case SyntaxKind::InitializerList:
+        case SyntaxKind::BracedInitList:
+        case SyntaxKind::DesignatedInitializerClause:
+        case SyntaxKind::NewInitializer:
+        case SyntaxKind::SimpleCapture:
+        case SyntaxKind::InitCapture:
+        case SyntaxKind::MemInitializer:
             /* a bare identifier in an expression is a variable or function
                unless it is called, braced or qualified (T(x), T{x}, T::x) or
                opens a template-id (T<int>) */
             expression_names = true;
             break;
-        case SyntaxKind::enumerator_definition:
-        case SyntaxKind::member_declarator:
-        case SyntaxKind::noptr_declarator:
-        case SyntaxKind::labeled_statement:
-        case SyntaxKind::init_declarator:
+        case SyntaxKind::EnumeratorDefinition:
+        case SyntaxKind::MemberDeclarator:
+        case SyntaxKind::NoptrDeclarator:
+        case SyntaxKind::LabeledStatement:
+        case SyntaxKind::InitDeclarator:
             first_only = true;
             break;
         default:
@@ -1242,10 +1242,10 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
                    common::Buffer *out)
 {
     EnumArray<AnalysisResult, size_t> by_result = {};
-    section(r, DumpOutput::analysis, out);
+    section(r, DumpOutput::Analysis, out);
     for (const AnalysedDeclaration &d : analysis.declarations) {
         by_result[d.result]++;
-        if (!r.has(DumpOutput::analysis))
+        if (!r.has(DumpOutput::Analysis))
             continue;
         const SyntaxNode &s = tree[d.node];
         SourcePosition first = tokens.position(s.first_token);
@@ -1263,7 +1263,7 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
                 analysis.unsupported[d.first_unsupported].subclause);
         common::buffer_string_append(out, "\n");
     }
-    if (section(r, DumpOutput::unsupported, out)) {
+    if (section(r, DumpOutput::Unsupported, out)) {
         for (size_t i = 1; i < analysis.unsupported.size(); i++) {
             const UnsupportedConstruct &u = analysis.unsupported[i];
             SourcePosition at = tokens.position(tree[u.node].first_token);
@@ -1288,23 +1288,23 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
             common::buffer_string_append(out, "\n");
         }
     }
-    if (section(r, DumpOutput::declaration_claims, out))
+    if (section(r, DumpOutput::DeclarationClaims, out))
         dump_declaration_claims(analysis, tree, tokens, out);
-    if (section(r, DumpOutput::type_claims, out))
+    if (section(r, DumpOutput::TypeClaims, out))
         dump_type_claims(analysis, tree, tokens, out);
-    if (section(r, DumpOutput::lookup_claims, out))
+    if (section(r, DumpOutput::LookupClaims, out))
         dump_lookup_claims(analysis, tokens, out);
-    if (section(r, DumpOutput::bindings, out))
+    if (section(r, DumpOutput::Bindings, out))
         dump_bindings(analysis, tree, tokens, out, r.names);
-    if (section(r, DumpOutput::check_tree, out))
+    if (section(r, DumpOutput::CheckTree, out))
         check_tree(analysis, tree, tokens, out);
-    if (section(r, DumpOutput::tree, out))
+    if (section(r, DumpOutput::Tree, out))
         dump_tree(analysis, tokens, out);
-    if (section(r, DumpOutput::symbols, out))
+    if (section(r, DumpOutput::Symbols, out))
         dump_symbols(analysis, tokens, out);
-    if (section(r, DumpOutput::layout_claims, out))
+    if (section(r, DumpOutput::LayoutClaims, out))
         dump_layout_claims(analysis, tokens, out);
-    if (section(r, DumpOutput::stats, out)) {
+    if (section(r, DumpOutput::Stats, out)) {
         common::buffer_format_append(
             out,
             "declarations %zu\nwell-formed %zu\nill-formed %zu\n"

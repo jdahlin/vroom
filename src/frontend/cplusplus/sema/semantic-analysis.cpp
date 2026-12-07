@@ -275,7 +275,7 @@ AnalysisResult SemanticAnalysis::ill_formed_at_token(TokenIndex at,
                                                      const char *rule,
                                                      const char *subclause)
 {
-    diagnostics.issue(DiagnosticId::sema_violation, tokens.location(at))
+    diagnostics.issue(DiagnosticId::SemaViolation, tokens.location(at))
         << rule << subclause;
     count_error();
     return AnalysisResult::IllFormed;
@@ -373,7 +373,7 @@ bool SemanticAnalysis::in_main_file(TokenIndex at) const
 bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
 {
     /* OPTIMIZATION: a tree with neither kind of node has them nowhere */
-    if (!tree.count(SyntaxKind::erroneous) && !tree.count(SyntaxKind::unparsed))
+    if (!tree.count(SyntaxKind::Erroneous) && !tree.count(SyntaxKind::Unparsed))
         return true;
     /* the nodes under n, without recursion: a tree is as deep as its
        source is nested */
@@ -382,7 +382,7 @@ bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
     while (!work.empty()) {
         SyntaxRef next = work.back();
         work.resize(work.size() - 1);
-        if (next.is(SyntaxKind::erroneous, SyntaxKind::unparsed))
+        if (next.is(SyntaxKind::Erroneous, SyntaxKind::Unparsed))
             return false;
         for (uint32_t i = 0; i < next.size(); i++) {
             SyntaxElement c = next[i];
@@ -397,9 +397,9 @@ bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
 static bool is_namespace_definition(const SyntaxTree &tree, SyntaxRef n)
 {
     SyntaxKind kind = tree[n].kind;
-    return kind == SyntaxKind::named_namespace_definition ||
-           kind == SyntaxKind::unnamed_namespace_definition ||
-           kind == SyntaxKind::nested_namespace_definition;
+    return kind == SyntaxKind::NamedNamespaceDefinition ||
+           kind == SyntaxKind::UnnamedNamespaceDefinition ||
+           kind == SyntaxKind::NestedNamespaceDefinition;
 }
 
 AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
             analysing = outer_analysing;
             return d.result;
         }
-    } else if (tree[n].kind == SyntaxKind::linkage_specification) {
+    } else if (tree[n].kind == SyntaxKind::LinkageSpecification) {
         /* [dcl.link]: a linkage-specification is no scope of its own, its
            declarations are the enclosing scope's: one of them not parsed
            does not stop the others (linkage_specification() checks each) */
@@ -452,8 +452,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     if (d.result == AnalysisResult::Unsupported)
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
     if (d.result == AnalysisResult::Unsupported &&
-        (tree[n].kind == SyntaxKind::function_definition ||
-         tree[n].kind == SyntaxKind::template_declaration))
+        (tree[n].kind == SyntaxKind::FunctionDefinition ||
+         tree[n].kind == SyntaxKind::TemplateDeclaration))
         definition_refused_seen = true;
     if (refused_use)
         d.first_unsupported = d.refused_at;
@@ -462,12 +462,12 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     /* (nor one only a specialization it required was refused in: its own
        analysis declared what it declares) */
     if (d.result != AnalysisResult::WellFormed && !declares && !refused_use &&
-        tree[n].kind != SyntaxKind::linkage_specification) {
+        tree[n].kind != SyntaxKind::LinkageSpecification) {
         /* [basic.scope.declarative]: a function redeclared ill-formed is
            still the function its first declaration declared */
         hold_ill_formed = d.result == AnalysisResult::IllFormed &&
                           !d.has_unsupported &&
-                          tree[n].kind != SyntaxKind::function_definition;
+                          tree[n].kind != SyntaxKind::FunctionDefinition;
         hold_names(n);
         hold_ill_formed = false;
     }
@@ -579,7 +579,7 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                vcc generates, and those clang does not know (it ignores them,
                [dcl.attr.grammar]/6), are passed over [impl.clang] */
             SyntaxRef r = d;
-            if (r.is(SyntaxKind::attribute_declaration)) {
+            if (r.is(SyntaxKind::AttributeDeclaration)) {
                 bool ignored = true;
                 for (SyntaxElement c : r.elements())
                     if (!c.is_token() && !attributes_without_effect(c))
@@ -601,11 +601,11 @@ void SemanticAnalysis::begin_translation_unit()
         static const char name[] = "__builtin_va_list";
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
         TypeIndex va_list =
-            type_table.fundamental(FundamentalType::builtin_va_list);
+            type_table.fundamental(FundamentalType::BuiltinVaList);
         if (tokens.files.behavior.va_list_is_array) {
             /* x86-64 System V: struct __va_list_tag[1] */
             QualifiedType tag = QualifiedType::make(
-                type_table.fundamental(FundamentalType::builtin_va_list_tag),
+                type_table.fundamental(FundamentalType::BuiltinVaListTag),
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
@@ -616,8 +616,8 @@ void SemanticAnalysis::begin_translation_unit()
         const char *name;
         FundamentalType type;
     } int128_names[] = {
-        {.name = "__int128_t", .type = FundamentalType::int128},
-        {.name = "__uint128_t", .type = FundamentalType::unsigned_int128}};
+        {.name = "__int128_t", .type = FundamentalType::Int128},
+        {.name = "__uint128_t", .type = FundamentalType::UnsignedInt128}};
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
         make_typedef_name(

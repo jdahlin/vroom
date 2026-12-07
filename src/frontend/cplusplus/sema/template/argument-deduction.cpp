@@ -187,7 +187,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 for (TokenIndex t = f.definition.first_token();
                      t < f.definition.end_token(); t++)
                     if (SyntaxElement::from_token(t).is(
-                            StandardKeyword::typename_))
+                            StandardKeyword::Typename))
                         return true;
             }
         }
@@ -817,8 +817,7 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
         if (t >= deduced.size())
             return false;
         QualifiedType size_type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::unsigned_long_int),
-            cv_none);
+            type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
         /* (T already deduced from elsewhere, as int from b({1, 2, 3})
            in clang's SemaTemplate/deduction.cpp: the bound converts to it) */
         if (set[t]) {
@@ -836,7 +835,7 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
     uint32_t width = fundamental_type_width(b, f);
     if (fundamental_type_is_signed(b, f))
         width--;
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         width = 1;
     if (width < 64 && bound >> width)
         return false;

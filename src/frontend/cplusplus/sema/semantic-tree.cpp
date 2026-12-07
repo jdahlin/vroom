@@ -26,7 +26,7 @@ SemanticTree::SemanticTree()
 const char *semantic_kind_name(SemanticNode::Kind kind)
 {
     static constexpr auto names = enum_table<SemanticNode::Kind, const char *>({
-#define SEMANTIC_KIND(name) #name,
+#define SEMANTIC_KIND(name, text) text,
 #include "semantic-kinds.inc"
 #undef SEMANTIC_KIND
     });
@@ -199,24 +199,24 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            is (an implicit member's call of a member is no such call).  A default constructor deleted
            for these arguments in an overload no call chose: LLVM's
            df_iterator<..., true>::end(const GraphT &)) */
-        if ((kind == SemanticNode::Kind::entity ||
-             kind == SemanticNode::Kind::member_pointer) &&
+        if ((kind == SemanticNode::Kind::Entity ||
+             kind == SemanticNode::Kind::MemberPointer) &&
             a &&
             entity_table[entity_index_in(a)].kind == Entity::Kind::Function &&
-            !(kind == SemanticNode::Kind::entity &&
+            !(kind == SemanticNode::Kind::Entity &&
               !entity_table[entity_index_in(a)].nonstatic_member &&
               entity_table[entity_index_in(a)].details().next_overload))
             function = entity_index_in(a);
-        else if (kind == SemanticNode::Kind::construct ||
-                 kind == SemanticNode::Kind::destroy)
+        else if (kind == SemanticNode::Kind::Construct ||
+                 kind == SemanticNode::Kind::Destroy)
             function = entity_index_in(b);
         /* ([basic.def.odr]/4: an overload set named before overload
            resolution is no use of its first function; the call's node
            of the one chosen is) */
-        else if (kind == SemanticNode::Kind::bound_member_function && b &&
+        else if (kind == SemanticNode::Kind::BoundMemberFunction && b &&
                  !entity_table[entity_index_in(b)].details().next_overload)
             function = entity_index_in(b);
-        else if ((kind == SemanticNode::Kind::entity) && a &&
+        else if ((kind == SemanticNode::Kind::Entity) && a &&
                  entity_table[entity_index_in(a)].kind ==
                      Entity::Kind::Variable)
             function = entity_index_in(a);
@@ -233,7 +233,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            new-expression makes is not destroyed by it: no use of its
            destructor */
         if (m.category == ValueCategory::Prvalue &&
-            !(kind == SemanticNode::Kind::construct && a &&
+            !(kind == SemanticNode::Kind::Construct && a &&
               a == new_object_made))
             require_destructor_definition(m.type);
     } else if (default_argument_unevaluated &&
@@ -241,14 +241,14 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
         EntityIndex function = 0;
-        if ((kind == SemanticNode::Kind::entity ||
-             kind == SemanticNode::Kind::member_pointer) &&
+        if ((kind == SemanticNode::Kind::Entity ||
+             kind == SemanticNode::Kind::MemberPointer) &&
             a &&
             entity_table[entity_index_in(a)].kind == Entity::Kind::Function)
             function = entity_index_in(a);
-        else if (kind == SemanticNode::Kind::construct ||
-                 kind == SemanticNode::Kind::destroy ||
-                 kind == SemanticNode::Kind::bound_member_function)
+        else if (kind == SemanticNode::Kind::Construct ||
+                 kind == SemanticNode::Kind::Destroy ||
+                 kind == SemanticNode::Kind::BoundMemberFunction)
             function = entity_index_in(b);
         if (function)
             default_argument_needed.append(function);
@@ -288,7 +288,7 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
     if (!m.node)
         return;
     m.node =
-        expression_node(SemanticNode::Kind::conversion, m, semantics[m.node].at,
+        expression_node(SemanticNode::Kind::Conversion, m, semantics[m.node].at,
                         m.node, 0, static_cast<uint8_t>(kind));
 }
 
@@ -296,7 +296,7 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
                                           TokenIndex at, uint32_t a, uint32_t b,
                                           uint32_t c, uint32_t d)
 {
-    if (kind == SemanticNode::Kind::declaration_statement)
+    if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
     SemanticNode n;
     n.kind = kind;

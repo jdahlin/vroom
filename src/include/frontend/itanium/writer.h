@@ -102,7 +102,7 @@ class Writer
     void value_number(bool negative, uint64_t magnitude)
     {
         if (negative)
-            write(Terminal::n_negative);
+            write(Terminal::NNegative);
         number(magnitude);
     }
     void signed_number(int64_t n)
@@ -134,20 +134,20 @@ class Writer
     {
         if (n)
             number(n - 1);
-        write(Terminal::underscore);
+        write(Terminal::Underscore);
     }
     /* [abi:mangling-scope] <discriminator> ::= _ <non-negative number>,
        and __ <number> _ for one of 10 or more */
     void discriminator(uint64_t n)
     {
         if (n < 10) {
-            write(Terminal::underscore);
+            write(Terminal::Underscore);
             number(n);
             return;
         }
-        write(Terminal::long_discriminator);
+        write(Terminal::LongDiscriminator);
         number(n);
-        write(Terminal::underscore);
+        write(Terminal::Underscore);
     }
     /* [abi:mangle.seq-id] <seq-id> ::= <0-9A-Z>+, base 36, no leading 0 */
     void seq_id(size_t n)
@@ -169,10 +169,10 @@ class Writer
        candidate i: S_ the first, S <i-1 in base 36> _ another */
     void substitution(size_t i)
     {
-        write(Terminal::S_substitution);
+        write(Terminal::SSubstitution);
         if (i)
             seq_id(i - 1);
-        write(Terminal::underscore);
+        write(Terminal::Underscore);
     }
     /* a symbol that is not mangled: its identifier as it is */
     void unmangled(const char *bytes, size_t length)

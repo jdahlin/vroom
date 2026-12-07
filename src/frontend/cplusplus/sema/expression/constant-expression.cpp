@@ -29,27 +29,27 @@ bool fundamental_type_is_integral(FundamentalType t)
        char16_t, char32_t, and the signed and unsigned integer types are
        collectively called integral types." */
     switch (t) {
-    case FundamentalType::bool_:
-    case FundamentalType::char_:
-    case FundamentalType::signed_char:
-    case FundamentalType::unsigned_char:
-    case FundamentalType::char8_t_:
-    case FundamentalType::char16_t_:
-    case FundamentalType::char32_t_:
-    case FundamentalType::wchar_t_:
-    case FundamentalType::short_int:
-    case FundamentalType::unsigned_short_int:
-    case FundamentalType::int_:
-    case FundamentalType::unsigned_int:
-    case FundamentalType::long_int:
-    case FundamentalType::unsigned_long_int:
-    case FundamentalType::long_long_int:
-    case FundamentalType::unsigned_long_long_int:
+    case FundamentalType::Bool:
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
     /* [basic.fundamental]/2: "the standard and extended signed integer
        types are collectively called signed integer types" (and /3 the
        unsigned ones) */
-    case FundamentalType::int128:
-    case FundamentalType::unsigned_int128:
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
         return true;
     default:
         return false;
@@ -60,10 +60,10 @@ bool fundamental_type_is_floating(FundamentalType t)
 {
     /* [basic.fundamental]/12: "There are three floating-point types: float,
        double, and long double." */
-    return t == FundamentalType::float_ || t == FundamentalType::double_ ||
-           t == FundamentalType::long_double ||
+    return t == FundamentalType::Float || t == FundamentalType::Double ||
+           t == FundamentalType::LongDouble ||
            /* [ext:clang_float16] arithmetic as the others are */
-           t == FundamentalType::float16;
+           t == FundamentalType::Float16;
 }
 
 uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
@@ -71,7 +71,7 @@ uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
 {
     /* [conv.bool]/1: "A zero value ... is converted to false; any other
        value is converted to true." */
-    if (t == FundamentalType::bool_) {
+    if (t == FundamentalType::Bool) {
         if (v)
             return 1;
         return 0;
@@ -98,7 +98,7 @@ evaluated_integer(const ImplementationDefinedBehavior &behavior,
 bool integer_holds(const ImplementationDefinedBehavior &behavior,
                    FundamentalType t, __int128 v)
 {
-    if (t == FundamentalType::bool_)
+    if (t == FundamentalType::Bool)
         return v == 0 || v == 1;
     unsigned width = fundamental_type_width(behavior, t);
     __int128 one = 1;
@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::integral_constant_expression(
        integral or enumeration types initialized with constant expressions
        ... Floating literals can appear only if they are cast to integral or
        enumeration types.": what clang folds beyond that is its extension */
-    if (!tokens.files.behavior.has(LanguageFeature::list_initialization) &&
+    if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
         m.beyond_integral_constant) {
         constant = false;
         return not_supported_because(
@@ -293,14 +293,14 @@ AnalysisResult SemanticAnalysis::converted_constant_expression(
     SyntaxRef at, ExpressionMeaning &m, FundamentalType to, bool &constant)
 {
     constant = false;
-    if (tokens.files.behavior.has(LanguageFeature::list_initialization)) {
+    if (tokens.files.behavior.has(LanguageFeature::ListInitialization)) {
         bool narrows = false;
         VTRY(r,
              narrowing(at, m,
                        QualifiedType::make(type_table.fundamental(to), cv_none),
                        narrows));
         if (narrows) {
-            VTRY_SET(r, extension_used(DiagnosticId::sema_narrowing,
+            VTRY_SET(r, extension_used(DiagnosticId::SemaNarrowing,
                                        at.first_token()));
         }
     }

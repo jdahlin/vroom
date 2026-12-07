@@ -68,25 +68,25 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
 {
     /* the object representation of from's value */
     uint64_t bits = kept;
-    if (from == FundamentalType::float_) {
+    if (from == FundamentalType::Float) {
         bits = float_storage_bits(kept);
-    } else if (from == FundamentalType::bfloat16) {
+    } else if (from == FundamentalType::Bfloat16) {
         /* __bf16 is a float's upper half */
         bits = float_storage_bits(kept) >> 16;
-    } else if (from == FundamentalType::float16) {
+    } else if (from == FundamentalType::Float16) {
         bits = half_storage_bits(kept);
-    } else if (from != FundamentalType::double_ &&
+    } else if (from != FundamentalType::Double &&
                (!fundamental_type_is_integral(from) ||
                 fundamental_type_width(behavior, from) > 64)) {
         return false;
     }
-    if (to == FundamentalType::float16) {
+    if (to == FundamentalType::Float16) {
         result = half_kept(static_cast<uint32_t>(bits));
         return true;
     }
-    if (to == FundamentalType::float_ || to == FundamentalType::bfloat16) {
+    if (to == FundamentalType::Float || to == FundamentalType::Bfloat16) {
         auto b32 = static_cast<uint32_t>(bits);
-        if (to == FundamentalType::bfloat16)
+        if (to == FundamentalType::Bfloat16)
             b32 <<= 16;
         uint32_t fraction = b32 & UINT32_C(0x007fffff);
         if ((b32 & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000) && fraction) {
@@ -98,7 +98,7 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
         result = floating_kept(std::bit_cast<float>(b32));
         return true;
     }
-    if (to == FundamentalType::double_) {
+    if (to == FundamentalType::Double) {
         result = bits;
         return true;
     }
@@ -107,7 +107,7 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
         return false;
     /* [bit.cast]/2: a value representation that is no value of bool is
        undefined: not a constant */
-    if (to == FundamentalType::bool_ && bits > 1)
+    if (to == FundamentalType::Bool && bits > 1)
         return false;
     unsigned width = fundamental_type_width(behavior, to);
     if (width < 64)
@@ -154,7 +154,7 @@ AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
             x.kind == Type::Kind::Enumeration ||
             (x.kind == Type::Kind::Fundamental &&
-             x.fundamental == FundamentalType::bfloat16))
+             x.fundamental == FundamentalType::Bfloat16))
             continue;
         if (x.kind != Type::Kind::ClassType ||
             entity_table[x.entity].kind != Entity::Kind::ClassType)

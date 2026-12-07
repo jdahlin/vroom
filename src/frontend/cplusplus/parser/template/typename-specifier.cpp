@@ -37,7 +37,7 @@ NodeIndex Parser::typename_specifier()
             return beyond_this_step();
         return expected("a nested-name-specifier after typename", "temp.res");
     }
-    bool template_keyword = accept(StandardKeyword::template_);
+    bool template_keyword = accept(StandardKeyword::Template);
     if (!at_identifier())
         return expected("an identifier after the nested-name-specifier",
                         "temp.res");
@@ -54,15 +54,15 @@ NodeIndex Parser::typename_specifier()
     ScopeIndex region = 0;
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
-    if (!arguments && at(PreprocessingOpOrPunc::LESS)) {
+    if (!arguments && at(PreprocessingOpOrPunc::Less)) {
         if (!known)
             return violates("template before a dependent template-name",
                             "temp.names", name_first);
         arguments = is_template_kind(
             names.lookup_qualified(scope, tokens.identifier(name_first)));
     }
-    if (arguments && at(PreprocessingOpOrPunc::LESS)) {
-        template_id_rest(name_mark, name_first, SyntaxKind::simple_template_id);
+    if (arguments && at(PreprocessingOpOrPunc::Less)) {
+        template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;
     } else if (template_keyword) {
@@ -72,7 +72,7 @@ NodeIndex Parser::typename_specifier()
        as what follows is concerned */
     names.dependent_found++;
     last_type_region = region;
-    return finish_node(SyntaxKind::typename_specifier, mark, first);
+    return finish_node(SyntaxKind::TypenameSpecifier, mark, first);
 }
 
 } // namespace cplusplus

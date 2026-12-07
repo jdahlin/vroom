@@ -85,16 +85,16 @@ void ItaniumMangler::member_cv_ref_qualifiers(const Entity &x)
 bool ItaniumMangler::nested_name(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
-    enc.write(Terminal::N_nested_name);
+    enc.write(Terminal::NNestedName);
     if (x.kind == Entity::Kind::Function && x.nonstatic_member)
         member_cv_ref_qualifiers(x);
     else if (x.kind == Entity::Kind::Function && x.explicit_object)
-        enc.write(Terminal::H_explicit_object);
+        enc.write(Terminal::HExplicitObject);
     if (!prefix(x.enclosing))
         return false;
     if (!unqualified_name(e))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -121,7 +121,7 @@ bool ItaniumMangler::prefix(EntityIndex scope)
     if (!is_class && c.kind != Entity::Kind::NamespaceEntity)
         return false;
     if (!is_class && is_std(scope)) {
-        enc.write(Terminal::St_std_prefix);
+        enc.write(Terminal::StStdPrefix);
         return true;
     }
     if (is_class && substitution(c.type))
@@ -132,19 +132,19 @@ bool ItaniumMangler::prefix(EntityIndex scope)
        whole */
     if (is_class && c.name && c.instantiation) {
         Terminal whole = std_substitution(scope);
-        if (whole != Terminal::E_end) {
+        if (whole != Terminal::EEnd) {
             enc.write(whole);
             return true;
         }
         size_t length = 0;
         const char *identifier = spelling(c.name, &length);
-        Terminal code = Terminal::E_end;
+        Terminal code = Terminal::EEnd;
         if (length == 9 && !memcmp(identifier, "allocator", 9))
-            code = Terminal::Sa_std_allocator;
+            code = Terminal::SaStdAllocator;
         if (length == 12 && !memcmp(identifier, "basic_string", 12))
-            code = Terminal::Sb_std_basic_string;
+            code = Terminal::SbStdBasicString;
         if (c.instantiation && is_std(c.enclosing) &&
-            !in_inline_namespace(scope) && code != Terminal::E_end) {
+            !in_inline_namespace(scope) && code != Terminal::EEnd) {
             enc.write(code);
             if (!template_args(scope))
                 return false;
@@ -217,7 +217,7 @@ bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
 bool ItaniumMangler::unscoped_name(EntityIndex e)
 {
     if (analysis.entity_table[e].enclosing)
-        enc.write(Terminal::St_std_prefix);
+        enc.write(Terminal::StStdPrefix);
     return unqualified_name(e);
 }
 
@@ -253,12 +253,12 @@ bool ItaniumMangler::enable_if_qualifier(EntityIndex e)
     uint32_t chain = analysis.entity_table[e].details().enable_if;
     if (!chain)
         return refuse("an enable_if condition that was not kept");
-    enc.write(Terminal::U_vendor_qualifier);
-    enc.write(Terminal::a9enable_if_attribute);
-    enc.write(Terminal::I_template_args);
+    enc.write(Terminal::UVendorQualifier);
+    enc.write(Terminal::A9enableIfAttribute);
+    enc.write(Terminal::ITemplateArgs);
     if (!enable_if_arguments(chain))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -274,12 +274,12 @@ bool ItaniumMangler::enable_if_arguments(uint32_t chain)
                      first == EnableIfTerm::Kind::Conditional ||
                      first == EnableIfTerm::Kind::Call;
     if (operation)
-        enc.write(Terminal::X_template_arg_expression);
+        enc.write(Terminal::XTemplateArgExpression);
     for (uint32_t i = 0; i < condition.count; i++)
         if (!enable_if_term_of(analysis.enable_if_terms[condition.first + i]))
             return false;
     if (operation)
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -303,13 +303,13 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
         return true;
     }
     case EnableIfTerm::Kind::Conditional:
-        enc.write(ItaniumOperator::qu_conditional);
+        enc.write(ItaniumOperator::QuConditional);
         return true;
     case EnableIfTerm::Kind::Call:
-        enc.write(ItaniumOperator::cl_call);
+        enc.write(ItaniumOperator::ClCall);
         return true;
     case EnableIfTerm::Kind::ArgumentEnd:
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     case EnableIfTerm::Kind::Parameter:
         function_param(static_cast<uint32_t>(term.value), cv_none, true);
@@ -423,11 +423,11 @@ void ItaniumMangler::abi_tags(EntityIndex e)
         }
     }
     /* (the spelling has its quotes) */
-    enc.write(Terminal::B_abi_tag);
+    enc.write(Terminal::BAbiTag);
     enc.source_name(low->data() + 1, low->size() - 2);
     if (!two)
         return;
-    enc.write(Terminal::B_abi_tag);
+    enc.write(Terminal::BAbiTag);
     enc.source_name(high->data() + 1, high->size() - 2);
 }
 
@@ -444,11 +444,11 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
            a structured binding declaration's variable e ([dcl.struct.bind]/1),
            by its structured bindings' names; [impl.clang] without L for
            internal linkage */
-        enc.write(Terminal::DC_structured_binding);
+        enc.write(Terminal::DCStructuredBinding);
         for (uint32_t k = 0; k < x.details().binding_count; k++)
             if (!source_name(table[x.details().first_binding + k].name))
                 return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     bool namespace_scope =
@@ -464,7 +464,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
          x.kind == Entity::Kind::Variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
-        enc.write(Terminal::L_internal_linkage);
+        enc.write(Terminal::LInternalLinkage);
     if (x.special != Entity::SpecialMember::None) {
         /* [impl.clang] an inherited default constructor is named as
            the class's own */
@@ -477,7 +477,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         return operator_name(x);
     if (x.conversion_function) {
         /* [abi:mangling-operator]: "<operator-name> ::= cv <type> # (cast)" */
-        enc.write(Terminal::cv_cast);
+        enc.write(Terminal::CvCast);
         if (x.instantiation) {
             EntityIndex tmpl = analysis.specialized_template(e);
             ScopedValue<EntityIndex> in_template(encoding_template, tmpl);
@@ -498,7 +498,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         size_t length = 0;
         const char *bytes = spelling(x.name, &length);
         if (length > 10 && !memcmp(bytes, "operator\"\"", 10)) {
-            enc.write(Terminal::li_literal_operator);
+            enc.write(Terminal::LiLiteralOperator);
             enc.source_name(bytes + 10, length - 10);
             return true;
         }
@@ -515,10 +515,10 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
             if (!closure_numbered(e))
                 return translation_unit_number(e);
             /* [abi:mangling.named]: <unnamed-type-name> ::= Ut [ <nonnegative number> ] _ */
-            enc.write(Terminal::Ut_unnamed_type);
+            enc.write(Terminal::UtUnnamedType);
             if (uint64_t ordinal = local_class_ordinal(e, function))
                 enc.number(ordinal - 1);
-            enc.write(Terminal::underscore);
+            enc.write(Terminal::Underscore);
             return true;
         }
     }
@@ -534,10 +534,10 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
                 (is_class_entity(other) || is_enum_entity(other)))
                 before++;
         }
-        enc.write(Terminal::Ut_unnamed_type);
+        enc.write(Terminal::UtUnnamedType);
         if (before)
             enc.number(before - 1);
-        enc.write(Terminal::underscore);
+        enc.write(Terminal::Underscore);
         return true;
     }
     /* [impl.clang]: one of namespace scope with no name for linkage
@@ -580,25 +580,25 @@ bool ItaniumMangler::ctor_dtor_name(Entity::SpecialMember which,
     bool group = ctor_dtor_variant == 5;
     if (which != Entity::SpecialMember::Constructor) {
         if (group)
-            enc.write(Terminal::D5_comdat_destructor);
+            enc.write(Terminal::D5ComdatDestructor);
         else if (complete)
-            enc.write(Terminal::D1_complete_destructor);
+            enc.write(Terminal::D1CompleteDestructor);
         else if (ctor_dtor_variant == 0)
-            enc.write(Terminal::D0_deleting_destructor);
+            enc.write(Terminal::D0DeletingDestructor);
         else
-            enc.write(Terminal::D2_base_destructor);
+            enc.write(Terminal::D2BaseDestructor);
     } else if (inherited && group) {
-        enc.write(Terminal::CI5_comdat_inheriting_constructor);
+        enc.write(Terminal::CI5ComdatInheritingConstructor);
     } else if (group) {
-        enc.write(Terminal::C5_comdat_constructor);
+        enc.write(Terminal::C5ComdatConstructor);
     } else if (inherited && complete) {
-        enc.write(Terminal::CI1_complete_inheriting_constructor);
+        enc.write(Terminal::CI1CompleteInheritingConstructor);
     } else if (inherited) {
-        enc.write(Terminal::CI2_base_inheriting_constructor);
+        enc.write(Terminal::CI2BaseInheritingConstructor);
     } else if (complete) {
-        enc.write(Terminal::C1_complete_constructor);
+        enc.write(Terminal::C1CompleteConstructor);
     } else {
-        enc.write(Terminal::C2_base_constructor);
+        enc.write(Terminal::C2BaseConstructor);
     }
     if (inherited) {
         /* [impl.clang] one inherited through another class's inheriting
@@ -686,16 +686,16 @@ bool ItaniumMangler::operator_name(const Entity &x)
 {
     switch (x.details().allocation) {
     case AllocationFunction::New:
-        enc.write(ItaniumOperator::nw_new_);
+        enc.write(ItaniumOperator::NwNew);
         return true;
     case AllocationFunction::NewArray:
-        enc.write(ItaniumOperator::na_new_array);
+        enc.write(ItaniumOperator::NaNewArray);
         return true;
     case AllocationFunction::Delete:
-        enc.write(ItaniumOperator::dl_delete_);
+        enc.write(ItaniumOperator::DlDelete);
         return true;
     case AllocationFunction::DeleteArray:
-        enc.write(ItaniumOperator::da_delete_array);
+        enc.write(ItaniumOperator::DaDeleteArray);
         return true;
     default:
         break;

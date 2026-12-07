@@ -38,6 +38,10 @@ OUT = os.path.join(R, 'src', 'include', 'frontend', 'cplusplus', 'syntax-views.i
 KINDS = os.path.join(R, 'src', 'frontend', 'cplusplus', 'parser', 'syntax-kinds.inc')
 SYNTAX_H = os.path.join(R, 'src', 'include', 'frontend', 'cplusplus', 'syntax.h')
 
+
+def enumerator(kind):
+    return ''.join(w[:1].upper() + w[1:] for w in kind.split('_'))
+
 # the view of a sum's own node: the alternative of the nonterminal that is
 # not a single nonterminal
 OWN = {
@@ -474,7 +478,9 @@ class Grammar:
             if alternative:
                 self.g.setdefault(nonterminal, set()).add(refs.normalize(alternative))
         text = open(KINDS, encoding='utf-8').read()
-        self.kinds = re.findall(r'^SYNTAX_NODE\((\w+), "([^"]+)"', text, re.M)
+        # (a kind is known here by its nonterminal's words; enumerator() spells it)
+        self.kinds = [(nt.strip('()').replace('-', '_'), nt)
+                      for nt in re.findall(r'^SYNTAX_NODE\(\w+, "([^"]+)"', text, re.M)]
         self.nonterminal_of = dict(self.kinds)
         self.kind_of = {nt: k for k, nt in self.kinds}
         self.memo = {}
@@ -801,7 +807,7 @@ def generate():
         w('{')
         ks = sorted(kinds_of_type(t))
         if len(ks) == 1:
-            w('    return k == SyntaxKind::%s;' % ks[0])
+            w('    return k == SyntaxKind::%s;' % enumerator(ks[0]))
         else:
             words = [0] * ((len(G.kinds) + 63) // 64)
             order = [k for k, _ in G.kinds]
@@ -825,7 +831,7 @@ def generate():
             w('{')
             w('    if (!*this)')
             w('        return {};')
-            cond = ' || '.join('is(SyntaxKind::%s)' % k for k in own)
+            cond = ' || '.join('is(SyntaxKind::%s)' % enumerator(k) for k in own)
             w('    if (%s)' % cond)
             w('        return SyntaxRange<%s>(children(), size());' % nt_type[e])
             w('    return SyntaxRange<%s>(child());' % nt_type[e])
@@ -853,7 +859,7 @@ def generate():
     w('        return f(s);')
     w('    switch (s.kind()) {')
     for k, _ in G.kinds:
-        w('    case SyntaxKind::%s:' % k)
+        w('    case SyntaxKind::%s:' % enumerator(k))
         w('        if constexpr (syntax_converts<%s, S>)' % kind_type[k])
         within = sorted((x for x in sums if k in sums[x] and x != kind_type[k]),
                         key=lambda x: (len(sums[x]), x))
@@ -931,7 +937,7 @@ def generate():
     w('    switch (n.kind()) {')
     for t in sorted(alternative_views):
         k = [k for k, v in kind_type.items() if v == t][0]
-        w('    case SyntaxKind::%s:' % k)
+        w('    case SyntaxKind::%s:' % enumerator(k))
         w('        return %s;' % ' || '.join('static_cast<bool>(%s(n))' % v['type'] for v in alternative_views[t]))
     w('    default:')
     w('        return true;')
@@ -993,7 +999,7 @@ def alternative_views_of(G, kind_type, nt_type):
                         if G.member_kinds(b) and known:
                             # a child the parser puts here (KNOWN_CHILDREN)
                             accepts = '[](SyntaxKind k) { return %s::accepts(k) || %s; }' % (
-                                nt_type[b], ' || '.join('k == SyntaxKind::%s' % x for x in known))
+                                nt_type[b], ' || '.join('k == SyntaxKind::%s' % enumerator(x) for x in known))
                         elif G.member_kinds(b):
                             accepts = '&%s::accepts' % nt_type[b]
                         elif not G.derives_token(b):

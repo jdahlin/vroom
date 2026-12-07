@@ -84,7 +84,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
         const SemanticNode &item = node(items[i]);
-        if (item.kind == SemanticNode::Kind::entity && item.op) {
+        if (item.kind == SemanticNode::Kind::Entity && item.op) {
             a = handed_on_argument(item, parameters[i], at);
         } else if (i < ft.parameter_count && collecting &&
                    nontrivial_object(parameters[i]))
@@ -158,11 +158,11 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
         object = dereference(c_variable(c, s, pointer_to(t)), t);
     t = ast_unqualified_type(t);
     /* a constructor's call on an object the tree names (new's) */
-    if (x.kind == SemanticNode::Kind::construct && x.a)
+    if (x.kind == SemanticNode::Kind::Construct && x.a)
         return expression(n);
     QualifiedType element;
     element_destructor(object_type, element);
-    if (x.kind == SemanticNode::Kind::construct && !x.a) {
+    if (x.kind == SemanticNode::Kind::Construct && !x.a) {
         uint64_t count = element_count(object_type, element);
         if (!count)
             return construct_at(x, object, 0, x.at);
@@ -174,7 +174,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
         return statement_expression(void_type, block(&loop, 1));
     }
     /* [expr.comma]/1: the right operand initializes the object */
-    if (x.kind == SemanticNode::Kind::comma && !is_glvalue(x) &&
+    if (x.kind == SemanticNode::Kind::Comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t a = discard_written(x.a);
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
@@ -182,7 +182,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
             return 0;
         return comma(void_type, a, cast(b, void_type, cc::AstCastVoid));
     }
-    if (x.kind == SemanticNode::Kind::conditional && x.b && !is_glvalue(x)) {
+    if (x.kind == SemanticNode::Kind::Conditional && x.b && !is_glvalue(x)) {
         uint32_t cond = truth(expression(x.a));
         conditional_depth++;
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
@@ -194,16 +194,16 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
                     cast(b, void_type, cc::AstCastVoid),
                     cast(c_, void_type, cc::AstCastVoid), 0, 0);
     }
-    if (x.kind == SemanticNode::Kind::initializer_list &&
+    if (x.kind == SemanticNode::Kind::InitializerList &&
         piecewise_initializer(n))
         return initialize_list_into(object, object_type, t, n);
     uint32_t value = 0;
-    if (x.kind == SemanticNode::Kind::initializer_list)
+    if (x.kind == SemanticNode::Kind::InitializerList)
         /* a braced-init-list's object, its value stored */
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, t);
-    else if (x.kind == SemanticNode::Kind::zero)
+    else if (x.kind == SemanticNode::Kind::Zero)
         value = scalar_zero(x.type, t, x.at);
     else
         value = initializer(n);
@@ -215,7 +215,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
 bool CLowering::zeroed_in_place(const SemanticNode &x,
                                 QualifiedType object_type)
 {
-    return x.kind == SemanticNode::Kind::zero &&
+    return x.kind == SemanticNode::Kind::Zero &&
            (record(object_type).kind == Type::Kind::ClassType ||
             record(object_type).kind == Type::Kind::Array) &&
            !holds_data_member_pointer(object_type);
@@ -279,23 +279,23 @@ void CLowering::guard_element(uint32_t lvalue, QualifiedType element,
 bool CLowering::piecewise_initializer(uint32_t n) const
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::construct ||
-        x.kind == SemanticNode::Kind::default_member_initializer)
+    if (x.kind == SemanticNode::Kind::Construct ||
+        x.kind == SemanticNode::Kind::DefaultMemberInitializer)
         return true;
     /* [dcl.init]/17.6.1, [class.copy.elision]/1: a call's (or a
        conditional's) prvalue of a class that must be built where it is
        initializes the element itself */
-    if (x.kind != SemanticNode::Kind::initializer_list &&
-        x.kind != SemanticNode::Kind::zero && !is_glvalue(x) &&
+    if (x.kind != SemanticNode::Kind::InitializerList &&
+        x.kind != SemanticNode::Kind::Zero && !is_glvalue(x) &&
         built_in_place(x.type))
         return true;
     /* [intro.object]/8: an empty class element's byte may be another
        member's ([[no_unique_address]]); a compound literal would store a
        byte over it, store() copies nothing */
-    if (x.kind != SemanticNode::Kind::initializer_list &&
-        x.kind != SemanticNode::Kind::zero && empty_object(x.type))
+    if (x.kind != SemanticNode::Kind::InitializerList &&
+        x.kind != SemanticNode::Kind::Zero && empty_object(x.type))
         return true;
-    if (x.kind == SemanticNode::Kind::initializer_list) {
+    if (x.kind == SemanticNode::Kind::InitializerList) {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (piecewise_initializer(items[i]))
@@ -309,11 +309,11 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
                                          cc::AstQualifiedType t, uint32_t n)
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::construct && !x.a)
+    if (x.kind == SemanticNode::Kind::Construct && !x.a)
         return construct_at(x, object, 0, x.at);
     /* [dcl.init.aggr]/5.1: an element from its default member initializer
        is initialized by it as by an initializer of its own: in place */
-    if (x.kind == SemanticNode::Kind::default_member_initializer &&
+    if (x.kind == SemanticNode::Kind::DefaultMemberInitializer &&
         piecewise_initializer(x.a)) {
         uint32_t bound = aggregate_this(x);
         if (!bound)
@@ -323,7 +323,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
             return 0;
         return comma(void_type, bound, cast(inner, void_type, cc::AstCastVoid));
     }
-    if (x.kind == SemanticNode::Kind::comma && !is_glvalue(x) &&
+    if (x.kind == SemanticNode::Kind::Comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t a = discard_written(x.a);
         uint32_t b = initialize_list_into(object, object_type, t, x.b);
@@ -332,7 +332,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
         return comma(void_type, a, cast(b, void_type, cc::AstCastVoid));
     }
     /* [expr.cond]/7: the operand chosen initializes the element */
-    if (x.kind == SemanticNode::Kind::conditional && x.b && !is_glvalue(x) &&
+    if (x.kind == SemanticNode::Kind::Conditional && x.b && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t cond = truth(expression(x.a));
         conditional_depth++;
@@ -345,7 +345,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
                     cast(b, void_type, cc::AstCastVoid),
                     cast(c_, void_type, cc::AstCastVoid), 0, 0);
     }
-    if (x.kind == SemanticNode::Kind::initializer_list) {
+    if (x.kind == SemanticNode::Kind::InitializerList) {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         OwnedArray<uint32_t> stmts;
         OwnedArray<uint32_t> aggregate_guards;
@@ -422,11 +422,11 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
         }
     }
     uint32_t value = 0;
-    if (x.kind == SemanticNode::Kind::initializer_list)
+    if (x.kind == SemanticNode::Kind::InitializerList)
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, ast_unqualified_type(t));
-    else if (x.kind == SemanticNode::Kind::zero &&
+    else if (x.kind == SemanticNode::Kind::Zero &&
              record(x.type).kind != Type::Kind::ClassType)
         value = scalar_zero(x.type, t, x.at);
     else
@@ -489,16 +489,16 @@ uint32_t CLowering::temporary_object(uint32_t n)
 const SemanticNode *CLowering::backing_array(uint32_t init) const
 {
     const SemanticNode &x = node(init);
-    if (x.kind != SemanticNode::Kind::initializer_list || x.count != 2 ||
+    if (x.kind != SemanticNode::Kind::InitializerList || x.count != 2 ||
         record(x.type).kind != Type::Kind::ClassType)
         return nullptr;
     /* (the initializer_list's pointer: its conversion is marked as a read
        of the array's compound literal) */
     const SemanticNode &first = node(analysis.semantics.items(x.first)[0]);
-    if (first.kind != SemanticNode::Kind::conversion ||
+    if (first.kind != SemanticNode::Kind::Conversion ||
         static_cast<ConversionKind>(first.op) !=
             ConversionKind::LvalueToRvalue ||
-        node(first.a).kind != SemanticNode::Kind::compound_literal)
+        node(first.a).kind != SemanticNode::Kind::CompoundLiteral)
         return nullptr;
     return &node(node(first.a).a);
 }
@@ -669,22 +669,22 @@ const SemanticNode *CLowering::bound_temporary(uint32_t reference) const
     for (;;) {
         /* a member of a class prvalue, or of such a member (an xvalue,
            [expr.ref]/6.2): a subobject of the temporary */
-        if (root->kind == SemanticNode::Kind::member &&
+        if (root->kind == SemanticNode::Kind::Member &&
             (!is_glvalue(node(root->a)) ||
-             node(root->a).kind == SemanticNode::Kind::member)) {
+             node(root->a).kind == SemanticNode::Kind::Member)) {
             root = &node(root->a);
             continue;
         }
-        if (root->kind != SemanticNode::Kind::indirection)
+        if (root->kind != SemanticNode::Kind::Indirection)
             return root;
         const SemanticNode &operand = node(root->a);
         /* [dcl.init.ref]/5.3: a base class subobject of the temporary,
            *(Base *)&temporary, through each base on the way: the temporary
            is what lives on */
-        if (operand.kind == SemanticNode::Kind::conversion &&
+        if (operand.kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(operand.op) ==
                 ConversionKind::DerivedToBase &&
-            node(operand.a).kind == SemanticNode::Kind::address) {
+            node(operand.a).kind == SemanticNode::Kind::Address) {
             root = &node(node(operand.a).a);
             through_base = true;
             continue;
@@ -692,11 +692,11 @@ const SemanticNode *CLowering::bound_temporary(uint32_t reference) const
         /* [class.temporary]/6.6: a cast to a reference, *&prvalue
            ([expr.static.cast]/4), designates the prvalue's temporary; a
            cast of such a cast, what the inner one designates */
-        if (operand.kind == SemanticNode::Kind::address && operand.a) {
+        if (operand.kind == SemanticNode::Kind::Address && operand.a) {
             const SemanticNode &designated = node(operand.a);
             if (!is_glvalue(designated))
                 return &designated;
-            if (designated.kind == SemanticNode::Kind::indirection) {
+            if (designated.kind == SemanticNode::Kind::Indirection) {
                 root = &designated;
                 continue;
             }
@@ -715,11 +715,11 @@ void CLowering::extend_members(uint32_t list)
 {
     const SemanticNode &x = node(list);
     /* (op 1: from parentheses, which extend nothing) */
-    if (x.kind != SemanticNode::Kind::initializer_list || x.op)
+    if (x.kind != SemanticNode::Kind::InitializerList || x.op)
         return;
     CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++) {
-        if (node(items[i]).kind == SemanticNode::Kind::bind_reference)
+        if (node(items[i]).kind == SemanticNode::Kind::BindReference)
             extended_members.append(bound_temporary(items[i]));
         else
             extend_members(items[i]);
@@ -763,20 +763,20 @@ EntityIndex CLowering::returned_variable(uint32_t operand) const
         return 0;
     const SemanticNode &n = node(operand);
     uint32_t argument = 0;
-    if (n.kind == SemanticNode::Kind::conversion &&
+    if (n.kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
         /* a class trivially copyable but non-trivial for the purposes of
            calls (a non-trivial destructor): its copy is the bytes, still
            elided as clang does */
         argument = n.a;
-    else if (n.kind != SemanticNode::Kind::construct || n.a || n.count != 1)
+    else if (n.kind != SemanticNode::Kind::Construct || n.a || n.count != 1)
         return 0;
     else
         argument = analysis.semantics.items(n.first)[0];
-    if (node(argument).kind == SemanticNode::Kind::bind_reference)
+    if (node(argument).kind == SemanticNode::Kind::BindReference)
         argument = node(argument).a;
     const SemanticNode &named = node(argument);
-    if (named.kind != SemanticNode::Kind::entity)
+    if (named.kind != SemanticNode::Kind::Entity)
         return 0;
     const Entity &x = analysis.entity_table[named.entity_a()];
     if (x.kind != Entity::Kind::Variable || !x.automatic ||
@@ -794,27 +794,27 @@ void CLowering::find_named_return(uint32_t statement, EntityIndex &found,
     if (!statement || statement >= analysis.semantics.size())
         return;
     const SemanticNode &n = node(statement);
-    if (n.kind < SemanticNode::Kind::block ||
-        n.kind > SemanticNode::Kind::null_statement)
+    if (n.kind < SemanticNode::Kind::Block ||
+        n.kind > SemanticNode::Kind::NullStatement)
         return;
-    if (n.kind == SemanticNode::Kind::return_statement) {
+    if (n.kind == SemanticNode::Kind::ReturnStatement) {
         EntityIndex e = returned_variable(n.a);
         if (!e || (found && found != e))
             mixed = true;
         found = e;
         return;
     }
-    if (n.kind == SemanticNode::Kind::block ||
-        n.kind == SemanticNode::Kind::declarations) {
+    if (n.kind == SemanticNode::Kind::Block ||
+        n.kind == SemanticNode::Kind::Declarations) {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             find_named_return(items[i], found, mixed);
         return;
     }
-    if (n.kind == SemanticNode::Kind::declaration_statement)
+    if (n.kind == SemanticNode::Kind::DeclarationStatement)
         return;
     /* [except.pre]: the handlers are the list, the try block is a */
-    if (n.kind == SemanticNode::Kind::try_statement) {
+    if (n.kind == SemanticNode::Kind::TryStatement) {
         CheckedSpan<const uint32_t> handlers =
             analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
@@ -955,7 +955,7 @@ bool CLowering::extends_to_static_owner(uint32_t root,
     const SemanticNode &x = node(root);
     if (&x == &n)
         return true;
-    if (x.kind != SemanticNode::Kind::initializer_list || x.op)
+    if (x.kind != SemanticNode::Kind::InitializerList || x.op)
         return false;
     CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++)
@@ -987,7 +987,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
     if (record(bound.type).kind == Type::Kind::ClassType &&
         (analysis.entity_table[cls].details().destructor ||
          (built_in_place(bound.type) &&
-          bound.kind == SemanticNode::Kind::call))) {
+          bound.kind == SemanticNode::Kind::Call))) {
         /* [class.temporary]/4 and /6: a temporary with a destructor,
            destroyed by the full-expression or as the reference dies: the
            object construct() or call() made */
@@ -997,7 +997,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
         return address_of(held, pointer);
     }
     if (built_in_place(bound.type) &&
-        bound.kind == SemanticNode::Kind::construct && collecting) {
+        bound.kind == SemanticNode::Kind::Construct && collecting) {
         /* constructed in its temporary, never copied there */
         uint32_t held = temporary_object(n.a);
         if (!held)
@@ -1073,23 +1073,23 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
 uint32_t CLowering::cast_temporary(uint32_t glvalue,
                                    uint32_t &materialized) const
 {
-    if (node(glvalue).kind != SemanticNode::Kind::indirection)
+    if (node(glvalue).kind != SemanticNode::Kind::Indirection)
         return 0;
     uint32_t p = node(glvalue).a;
     for (;;) {
         const SemanticNode &x = node(p);
-        if (x.kind == SemanticNode::Kind::conversion && x.a &&
+        if (x.kind == SemanticNode::Kind::Conversion && x.a &&
             record(x.type).kind == Type::Kind::Pointer) {
             p = x.a;
             continue;
         }
-        if (x.kind == SemanticNode::Kind::address && x.a &&
-            node(x.a).kind == SemanticNode::Kind::indirection) {
+        if (x.kind == SemanticNode::Kind::Address && x.a &&
+            node(x.a).kind == SemanticNode::Kind::Indirection) {
             /* (a cast of a cast: (A &)(const A &)A{1}) */
             p = node(x.a).a;
             continue;
         }
-        if (x.kind != SemanticNode::Kind::address || !x.a ||
+        if (x.kind != SemanticNode::Kind::Address || !x.a ||
             is_glvalue(node(x.a)))
             return 0;
         materialized = p;
@@ -1100,7 +1100,7 @@ uint32_t CLowering::cast_temporary(uint32_t glvalue,
 bool CLowering::constant_extended_temporary(uint32_t binding) const
 {
     const SemanticNode &n = node(binding);
-    if (n.kind != SemanticNode::Kind::bind_reference || !n.a)
+    if (n.kind != SemanticNode::Kind::BindReference || !n.a)
         return false;
     uint32_t materialized = 0;
     uint32_t prvalue = n.a;
@@ -1130,9 +1130,9 @@ bool CLowering::constant_extended_temporary(uint32_t binding) const
 uint32_t CLowering::temporary_of_member(uint32_t glvalue) const
 {
     uint32_t p = glvalue;
-    if (node(p).kind != SemanticNode::Kind::member)
+    if (node(p).kind != SemanticNode::Kind::Member)
         return 0;
-    while (node(p).kind == SemanticNode::Kind::member && node(p).a)
+    while (node(p).kind == SemanticNode::Kind::Member && node(p).a)
         p = node(p).a;
     if (p == glvalue || is_glvalue(node(p)))
         return 0;
@@ -1242,7 +1242,7 @@ uint32_t CLowering::compound_literal(uint32_t n)
     const SemanticNode &held = node(n);
     if (!in_function)
         return fail("a temporary of static storage", held.at);
-    if (held.kind == SemanticNode::Kind::initializer_list &&
+    if (held.kind == SemanticNode::Kind::InitializerList &&
         piecewise_initializer(n)) {
         cc::AstQualifiedType t = type(held.type, held.at);
         uint32_t temp = full_expression_temporary(t);
@@ -1327,7 +1327,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
                         .details()
                         .virtual_base_count ||
                     node(items[item]).kind !=
-                        SemanticNode::Kind::initializer_list)
+                        SemanticNode::Kind::InitializerList)
                     return fail("an initializer of a base whose tail padding "
                                 "is reused",
                                 n.at);

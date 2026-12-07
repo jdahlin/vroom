@@ -17,10 +17,10 @@ namespace cplusplus
 
 void Preprocessor::gnu_ident_directive(const PreprocessingToken &name)
 {
-    diagnostics.issue(DiagnosticId::ext_pp_ident_directive, name.location);
+    diagnostics.issue(DiagnosticId::ExtPpIdentDirective, name.location);
     PreprocessingToken s = directive_token();
     if (!is_string_literal(s))
-        diagnostics.issue(DiagnosticId::err_pp_malformed_ident, s.location);
+        diagnostics.issue(DiagnosticId::ErrPpMalformedIdent, s.location);
     skip_rest_of_directive();
 }
 

@@ -82,11 +82,11 @@ struct TemplateParametersInEffect {
  */
 NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
 {
-    if (!at(PreprocessingOpOrPunc::LESS, 1))
+    if (!at(PreprocessingOpOrPunc::Less, 1))
         return explicit_instantiation(declaration);
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(PreprocessingOpOrPunc::GREATER, 2)) {
+    if (at(PreprocessingOpOrPunc::Greater, 2)) {
         /* [temp.expl.spec]/1: template < > declaration.  The declaration
            declares no template: its name is a template-id or names one
            already declared */
@@ -101,7 +101,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
         (this->*declaration)();
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::explicit_specialization, mark, first);
+        return finish_node(SyntaxKind::ExplicitSpecialization, mark, first);
     }
     DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
     TemplateParametersInEffect in_effect(names, names.current());
@@ -111,7 +111,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
     /* [temp.pre]/2: the declaration of a template-declaration declares
        something: a static_assert-declaration does not (clang: "a
        static_assert declaration cannot be a template") */
-    if (at(StandardKeyword::static_assert_))
+    if (at(StandardKeyword::StaticAssert))
         return violates("a declaration that declares a name in a "
                         "template-declaration",
                         "temp.pre", position);
@@ -121,13 +121,13 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
                                              names.declaring_scope());
     FlagSet not_explicit(explicit_declaration, false);
     FlagSet not_instantiation(explicit_instantiation_, false);
-    if (at(StandardKeyword::concept_))
+    if (at(StandardKeyword::Concept))
         concept_definition();
     else
         (this->*declaration)();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::template_declaration, mark, first);
+    return finish_node(SyntaxKind::TemplateDeclaration, mark, first);
 }
 
 /*
@@ -141,8 +141,8 @@ NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(StandardKeyword::extern_)) {
-        if (!tokens.files.behavior.has(LanguageFeature::extern_templates))
+    if (at(StandardKeyword::Extern)) {
+        if (!tokens.files.behavior.has(LanguageFeature::ExternTemplates))
             return beyond_this_step();
         add_token();
     }
@@ -154,7 +154,7 @@ NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
     FlagSet instantiation(explicit_instantiation_, true);
     /* [temp.explicit]/3: the declaration is no explicit-instantiation, an
        explicit-specialization or a template-declaration of its own */
-    if (at(StandardKeyword::template_))
+    if (at(StandardKeyword::Template))
         return expected("a declaration after template", "temp.explicit");
     /* [dcl.attr.grammar]/5 as clang reads it: no attribute-specifier-seq
        begins an explicit instantiation's declaration; a GNU attribute is
@@ -167,7 +167,7 @@ NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
     (this->*declaration)();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::explicit_instantiation, mark, first);
+    return finish_node(SyntaxKind::ExplicitInstantiation, mark, first);
 }
 
 bool Parser::template_declarator_violates(const DeclSpecifierFacts &specifiers,
@@ -197,7 +197,7 @@ NodeIndex Parser::template_head()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* template */
-    if (!accept(PreprocessingOpOrPunc::LESS))
+    if (!accept(PreprocessingOpOrPunc::Less))
         return expected("'<' after template", "temp.pre");
     {
         /* [temp.param]/16: "When parsing a default template-argument for a
@@ -217,12 +217,12 @@ NodeIndex Parser::template_head()
     }
     if (!accept_closing_angle())
         return expected("'>' to end the template-parameter-list", "temp.pre");
-    if (at(StandardKeyword::requires_)) {
+    if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
             return 0;
     }
-    return finish_node(SyntaxKind::template_head, mark, first);
+    return finish_node(SyntaxKind::TemplateHead, mark, first);
 }
 
 NodeIndex Parser::template_parameter_list()
@@ -235,12 +235,12 @@ NodeIndex Parser::template_parameter_list()
         if (failed())
             return 0;
         count++;
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count == 1)
         return 0;
-    return finish_node(SyntaxKind::template_parameter_list, mark, first);
+    return finish_node(SyntaxKind::TemplateParameterList, mark, first);
 }
 
 /*
@@ -252,7 +252,7 @@ NodeIndex Parser::template_parameter_list()
  */
 NodeIndex Parser::requires_clause()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::concepts))
+    if (!tokens.files.behavior.has(LanguageFeature::Concepts))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -260,7 +260,7 @@ NodeIndex Parser::requires_clause()
     constraint_logical_or_expression();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::requires_clause, mark, first);
+    return finish_node(SyntaxKind::RequiresClause, mark, first);
 }
 
 NodeIndex Parser::constraint_logical_or_expression()
@@ -284,22 +284,22 @@ NodeIndex Parser::constraint_logical_or_expression()
            whatever the names are: in a declarator, a trailing-return-type
            after the requires-clause is clang's "trailing return type must
            appear before trailing requires clause" ([dcl.decl]/1) */
-        if (at(PreprocessingOpOrPunc::DOT) ||
-            at(PreprocessingOpOrPunc::ARROW) ||
-            at(PreprocessingOpOrPunc::PLUS_PLUS) ||
-            at(PreprocessingOpOrPunc::MINUS_MINUS))
+        if (at(PreprocessingOpOrPunc::Dot) ||
+            at(PreprocessingOpOrPunc::Arrow) ||
+            at(PreprocessingOpOrPunc::PlusPlus) ||
+            at(PreprocessingOpOrPunc::MinusMinus))
             return violates_whatever_the_names(
                 "parentheses around a postfix-expression in a "
                 "requires-clause; a trailing-return-type comes before "
                 "the requires-clause",
                 "temp.pre", at_first);
         if ((binary_operator_follows() &&
-             !at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) &&
-             !at(PreprocessingOpOrPunc::BAR_BAR)) ||
-            (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
+             !at(PreprocessingOpOrPunc::AmpersandAmpersand) &&
+             !at(PreprocessingOpOrPunc::BarBar)) ||
+            (at(PreprocessingOpOrPunc::LeftBracket) &&
              !at_attribute_specifier()) ||
             (type && position == at_first + length &&
-             at(PreprocessingOpOrPunc::LEFT_BRACE)))
+             at(PreprocessingOpOrPunc::LeftBrace)))
             return violates("parentheses around an expression that is no "
                             "primary-expression in a requires-clause",
                             "temp.pre", at_first);
@@ -311,11 +311,11 @@ NodeIndex Parser::constraint_logical_or_expression()
         NodeIndex n = primary();
         if (failed())
             return 0;
-        while (accept(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
+        while (accept(PreprocessingOpOrPunc::AmpersandAmpersand)) {
             primary();
             if (failed())
                 return 0;
-            n = finish_node(SyntaxKind::constraint_logical_and_expression, mark,
+            n = finish_node(SyntaxKind::ConstraintLogicalAndExpression, mark,
                             first);
         }
         return n;
@@ -325,12 +325,11 @@ NodeIndex Parser::constraint_logical_or_expression()
     NodeIndex n = and_expression();
     if (failed())
         return 0;
-    while (accept(PreprocessingOpOrPunc::BAR_BAR)) {
+    while (accept(PreprocessingOpOrPunc::BarBar)) {
         and_expression();
         if (failed())
             return 0;
-        n = finish_node(SyntaxKind::constraint_logical_or_expression, mark,
-                        first);
+        n = finish_node(SyntaxKind::ConstraintLogicalOrExpression, mark, first);
     }
     return n;
 }

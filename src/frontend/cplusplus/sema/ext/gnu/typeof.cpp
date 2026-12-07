@@ -30,7 +30,7 @@ AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
         return not_supported_because(
             n, "ext.gnu", "a typeof specifier that is not typeof ( operand )");
     SyntaxElement operand = n[2];
-    if (operand.is(SyntaxKind::type_id)) {
+    if (operand.is(SyntaxKind::TypeId)) {
         variable_type_id = true;
         return type_id(operand).into(type);
     }

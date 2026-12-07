@@ -30,19 +30,19 @@ FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
                               FundamentalType type)
 {
     switch (type) {
-    case FundamentalType::float16:
+    case FundamentalType::Float16:
         return {.fraction_bits = 10,
                 .maximum_exponent = 0x1F,
                 .bias = 15,
                 .maximum = "6.5504E+4",
                 .minimum = "5.9604645E-8"};
-    case FundamentalType::float_:
+    case FundamentalType::Float:
         return {.fraction_bits = 23,
                 .maximum_exponent = 0xFF,
                 .bias = 127,
                 .maximum = "3.40282347E+38",
                 .minimum = "1.40129846E-45"};
-    case FundamentalType::long_double:
+    case FundamentalType::LongDouble:
         if (b.long_double_fraction_bits == 112)
             return {.fraction_bits = 112,
                     .maximum_exponent = 0x7FFF,
@@ -143,13 +143,13 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
 {
     out.literal = LiteralKind::FloatingPointLiteral;
     if (a.float_suffix)
-        out.type = FundamentalType::float_;
+        out.type = FundamentalType::Float;
     else if (a.long_suffix)
-        out.type = FundamentalType::long_double;
+        out.type = FundamentalType::LongDouble;
     else if (a.float16_suffix)
-        out.type = FundamentalType::float16;
+        out.type = FundamentalType::Float16;
     else
-        out.type = FundamentalType::double_;
+        out.type = FundamentalType::Double;
 
     /*
      * [lex.fcon]/2: "In the significand, the sequence of digits or
@@ -200,18 +200,18 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
     int type_length = snprintf(type_name.data(), sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
     if (bits == infinity)
-        diagnostics.issue(DiagnosticId::warn_float_overflow, out.location)
+        diagnostics.issue(DiagnosticId::WarnFloatOverflow, out.location)
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.maximum;
     else if (bits == 0 && nonzero)
-        diagnostics.issue(DiagnosticId::warn_float_underflow, out.location)
+        diagnostics.issue(DiagnosticId::WarnFloatUnderflow, out.location)
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.minimum;
     LiteralValue &v = add_value(out);
-    if (out.type == FundamentalType::long_double) {
+    if (out.type == FundamentalType::LongDouble) {
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(rounded_literals, significand_and_exponent.data(),
-                            n, format_of(behavior, FundamentalType::double_)));
+                            n, format_of(behavior, FundamentalType::Double)));
         auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(

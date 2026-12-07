@@ -23,10 +23,10 @@ namespace cplusplus
  */
 SyntaxElement SemanticAnalysis::destructor_id(SyntaxElement id) const
 {
-    if (id.is(SyntaxKind::qualified_id) && id.size() == 2)
+    if (id.is(SyntaxKind::QualifiedId) && id.size() == 2)
         id = id[1];
-    if (id.is(SyntaxKind::unqualified_id) && id.size() == 2 &&
-        id[0].is(PreprocessingOpOrPunc::TILDE))
+    if (id.is(SyntaxKind::UnqualifiedId) && id.size() == 2 &&
+        id[0].is(PreprocessingOpOrPunc::Tilde))
         return id;
     return SyntaxElement{};
 }
@@ -38,7 +38,7 @@ bool SemanticAnalysis::scalar_type(TypeIndex t) const
 {
     const struct Type &x = type_table[t];
     if (x.kind == Type::Kind::Fundamental)
-        return x.fundamental != FundamentalType::void_;
+        return x.fundamental != FundamentalType::Void;
     return x.kind == Type::Kind::Pointer || x.kind == Type::Kind::Enumeration ||
            x.kind == Type::Kind::PointerToMember;
 }
@@ -60,7 +60,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
        name's use is not recorded) */
     size_t uses_before = name_uses.size();
     SyntaxElement written = name[1];
-    if (written.is(SyntaxKind::simple_template_id)) {
+    if (written.is(SyntaxKind::SimpleTemplateId)) {
         Qualifiers cv = cv_none;
         in_destructor_name = true;
         AnalysisResult r = template_type(written, scope, in_scope, type, cv);
@@ -144,8 +144,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                                  ExpressionMeaning &m)
 {
     SyntaxElement access = n[0];
-    bool arrow = access[1].is(PreprocessingOpOrPunc::ARROW);
-    bool qualified = access[2].is(SyntaxKind::qualified_id);
+    bool arrow = access[1].is(PreprocessingOpOrPunc::Arrow);
+    bool qualified = access[2].is(SyntaxKind::QualifiedId);
     SyntaxElement name = destructor_id(access[2]);
     TokenIndex at = n.first_token();
     VTRY(r, member_object(access, arrow, true, m));
@@ -154,9 +154,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     bool scalar = scalar_type(object_type);
     if (object.kind != Type::Kind::ClassType && !scalar) {
         /* (void: a Microsoft extension, a pseudo-destructor on type void) */
-        if ((fundamental_of(m.type) == FundamentalType::none &&
+        if ((fundamental_of(m.type) == FundamentalType::None &&
              object.kind != Type::Kind::Pointer) ||
-            fundamental_of(m.type) == FundamentalType::void_)
+            fundamental_of(m.type) == FundamentalType::Void)
             return not_supported_because(
                 n, "expr.ref",
                 "a destructor call on a type that is not a scalar or a class");
@@ -337,7 +337,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     /* the call's value */
     ExpressionMeaning result;
     result.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::void_), cv_none);
+        type_table.fundamental(FundamentalType::Void), cv_none);
     result.category = ValueCategory::Prvalue;
     result.evaluation = Constness::NotConstant;
     EntityIndex destructor = 0;
@@ -384,22 +384,22 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
         address.node =
-            expression_node(SemanticNode::Kind::address, address, at, m.node);
+            expression_node(SemanticNode::Kind::Address, address, at, m.node);
         ExpressionMeaning named_function;
         named_function.type = entity_table[destructor].type;
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
         named_function.entity = destructor;
         uint32_t callee = expression_node(
-            SemanticNode::Kind::entity, named_function, at, destructor.index());
-        result.node = expression_node(SemanticNode::Kind::call, result, at,
+            SemanticNode::Kind::Entity, named_function, at, destructor.index());
+        result.node = expression_node(SemanticNode::Kind::Call, result, at,
                                       callee, address.node);
         semantics[result.node].c = 1;
         semantics.set_list(result.node, {});
         m = result;
         return AnalysisResult::WellFormed;
     }
-    result.node = expression_node(SemanticNode::Kind::destroy, result, at,
+    result.node = expression_node(SemanticNode::Kind::Destroy, result, at,
                                   m.node, destructor.index());
     m = result;
     return AnalysisResult::WellFormed;

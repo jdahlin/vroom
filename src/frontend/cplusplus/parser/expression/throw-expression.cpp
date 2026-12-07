@@ -22,11 +22,11 @@ namespace
 bool ends_operand(Parser &p)
 {
     static const auto ends = std::to_array<const PreprocessingOpOrPunc>(
-        {PreprocessingOpOrPunc::SEMICOLON,
-         PreprocessingOpOrPunc::RIGHT_PARENTHESIS,
-         PreprocessingOpOrPunc::RIGHT_BRACKET,
-         PreprocessingOpOrPunc::RIGHT_BRACE, PreprocessingOpOrPunc::COMMA,
-         PreprocessingOpOrPunc::COLON, PreprocessingOpOrPunc::ELLIPSIS});
+        {PreprocessingOpOrPunc::Semicolon,
+         PreprocessingOpOrPunc::RightParenthesis,
+         PreprocessingOpOrPunc::RightBracket, PreprocessingOpOrPunc::RightBrace,
+         PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Colon,
+         PreprocessingOpOrPunc::Ellipsis});
     if (p.at_end())
         return true;
     for (PreprocessingOpOrPunc op : ends)
@@ -46,7 +46,7 @@ NodeIndex Parser::throw_expression()
         if (failed())
             return 0;
     }
-    return finish_node(SyntaxKind::throw_expression, mark, first);
+    return finish_node(SyntaxKind::ThrowExpression, mark, first);
 }
 
 } // namespace cplusplus

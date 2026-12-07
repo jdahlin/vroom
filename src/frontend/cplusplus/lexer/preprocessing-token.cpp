@@ -87,7 +87,7 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
         p += t.extent;
     }
     bool unicode_and_raw =
-        l.behavior.has(LanguageFeature::unicode_and_raw_string_literals);
+        l.behavior.has(LanguageFeature::UnicodeAndRawStringLiterals);
     int i = 0;
     EncodingPrefix prefix = EncodingPrefix::None;
     if (letters[0] == 'u' && letters[1] == '8' && unicode_and_raw)
@@ -109,7 +109,7 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
         return false;
     if (letters[static_cast<size_t>(i)] == '\'' &&
         prefix == EncodingPrefix::U8 &&
-        !l.behavior.has(LanguageFeature::utf8_character_literals))
+        !l.behavior.has(LanguageFeature::Utf8CharacterLiterals))
         return false;
     *start = {.prefix = prefix,
               .raw = raw,
@@ -251,8 +251,8 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
             /* [ext:clang_unicode_white_space] */
             if (n && is_unicode_white_space(code_point) &&
                 !options.preprocessed_input &&
-                behavior.has(Extension::clang_unicode_white_space)) {
-                diagnostics.issue(DiagnosticId::ext_unicode_whitespace, start);
+                behavior.has(Extension::ClangUnicodeWhiteSpace)) {
+                diagnostics.issue(DiagnosticId::ExtUnicodeWhitespace, start);
                 position = start + t.extent - 1 + n;
                 after_white_space = true;
                 if (options.retain_white_space) {
@@ -362,11 +362,10 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
             scan_universal_character_name(start, &code_point, true);
             if (code_point >= 0x20 && code_point < 0x7F) {
                 char basic = static_cast<char>(code_point);
-                diagnostics.issue(DiagnosticId::err_ucn_escape_basic_scs, start)
+                diagnostics.issue(DiagnosticId::ErrUcnEscapeBasicScs, start)
                     .text(&basic, 1);
             } else if (code_point < 0xA0)
-                diagnostics.issue(DiagnosticId::err_ucn_control_character,
-                                  start);
+                diagnostics.issue(DiagnosticId::ErrUcnControlCharacter, start);
         }
         /* clang does not diagnose it in phase 4's output */
         if (n && !options.preprocessed_input) {
@@ -378,21 +377,18 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
             size_t length = format_code_point(code_point, hex.data());
             if (is_identifier_continue(code_point))
                 diagnostics
-                        .issue(
-                            DiagnosticId::err_character_not_allowed_identifier,
-                            start)
+                        .issue(DiagnosticId::ErrCharacterNotAllowedIdentifier,
+                               start)
                         .text(hex.data(), length)
                     << 1;
             else if (previous_identifier && previous_end == start)
                 diagnostics
-                        .issue(
-                            DiagnosticId::err_character_not_allowed_identifier,
-                            start)
+                        .issue(DiagnosticId::ErrCharacterNotAllowedIdentifier,
+                               start)
                         .text(hex.data(), length)
                     << 0;
             else
-                diagnostics
-                    .issue(DiagnosticId::err_character_not_allowed, start)
+                diagnostics.issue(DiagnosticId::ErrCharacterNotAllowed, start)
                     .text(hex.data(), length);
         }
     }

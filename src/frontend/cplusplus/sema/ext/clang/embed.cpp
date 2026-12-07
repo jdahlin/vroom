@@ -59,8 +59,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
     using Op = PreprocessingOpOrPunc;
     for (size_t i = 0; i < n;) {
         if (!is_identifier(t[i])) {
-            diagnostics.issue(DiagnosticId::err_pp_expected_after,
-                              t[i].location)
+            diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, t[i].location)
                 << "'#embed'"
                 << "an embed parameter";
             return -1;
@@ -68,7 +67,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         OwnedBuffer scope, name, spelling;
         files.spelling(t[i], spelling.get());
         SourceLocation at = t[i].location;
-        if (i + 2 < n && is_operator(t[i + 1], Op::COLON_COLON) &&
+        if (i + 2 < n && is_operator(t[i + 1], Op::ColonColon) &&
             is_identifier(t[i + 2])) {
             parameter_name(spelling.data(), spelling.size(), scope);
             spelling.clear();
@@ -79,19 +78,19 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         i++;
         /* ( balanced-token-sequence_opt ) */
         OwnedArray<PreprocessingToken> inside;
-        bool parenthesized = i < n && is_operator(t[i], Op::LEFT_PARENTHESIS);
+        bool parenthesized = i < n && is_operator(t[i], Op::LeftParenthesis);
         if (parenthesized) {
             unsigned depth = 0;
             for (i++; i < n; i++) {
-                if (is_operator(t[i], Op::LEFT_PARENTHESIS))
+                if (is_operator(t[i], Op::LeftParenthesis))
                     depth++;
-                else if (is_operator(t[i], Op::RIGHT_PARENTHESIS) &&
+                else if (is_operator(t[i], Op::RightParenthesis) &&
                          depth-- == 0)
                     break;
                 inside.append(t[i]);
             }
             if (i >= n) {
-                diagnostics.issue(DiagnosticId::err_pp_expected_after,
+                diagnostics.issue(DiagnosticId::ErrPpExpectedAfter,
                                   directive_end)
                     << "'('"
                     << "')'";
@@ -119,7 +118,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 common::buffer_append(full.get(), "::", 2);
             }
             common::buffer_append(full.get(), name.data(), name.size());
-            (diagnostics.issue(DiagnosticId::err_pp_unknown_parameter, at) << 1)
+            (diagnostics.issue(DiagnosticId::ErrPpUnknownParameter, at) << 1)
                 .text(full.data(), full.size());
             return -1;
         }
@@ -133,13 +132,13 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 common::buffer_append(full.get(), "::", 2);
             }
             common::buffer_append(full.get(), name.data(), name.size());
-            diagnostics.issue(DiagnosticId::err_pp_embed_dup_params, at)
+            diagnostics.issue(DiagnosticId::ErrPpEmbedDupParams, at)
                 .text(full.data(), full.size());
             return -1;
         }
         *seen[static_cast<size_t>(which)] = true;
         if (!parenthesized) {
-            diagnostics.issue(DiagnosticId::err_pp_expected_after, at)
+            diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, at)
                 << "embed parameter"
                 << "'('";
             return -1;
@@ -149,7 +148,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                defined unary operator"; the value is not negative */
             for (const PreprocessingToken &k : inside)
                 if (spelled_as(files, k, "defined")) {
-                    diagnostics.issue(DiagnosticId::err_defined_in_pp_embed,
+                    diagnostics.issue(DiagnosticId::ErrDefinedInPpEmbed,
                                       k.location);
                     return -1;
                 }
@@ -162,7 +161,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 char text[24];
                 snprintf(text, sizeof text, "%lld",
                          static_cast<long long>(value));
-                (diagnostics.issue(DiagnosticId::err_requires_positive_value,
+                (diagnostics.issue(DiagnosticId::ErrRequiresPositiveValue,
                                    inside[0].location)
                  << text)
                     << 0;
@@ -226,9 +225,9 @@ bool Preprocessor::embedded_size(const char *path, const EmbedParameters &p,
 
 void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
 {
-    diagnostics.issue(DiagnosticId::ext_pp_embed_directive, name.location) << 1;
+    diagnostics.issue(DiagnosticId::ExtPpEmbedDirective, name.location) << 1;
     if (collecting_arguments) {
-        diagnostics.issue(DiagnosticId::err_embedded_directive, name.location)
+        diagnostics.issue(DiagnosticId::ErrEmbeddedDirective, name.location)
             << 1 << "embed";
         skip_rest_of_directive();
         return;
@@ -240,8 +239,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
     for (PreprocessingToken t = first; !is_end(t); t = directive_token())
         line.append(t);
     if (line.empty()) {
-        diagnostics.issue(DiagnosticId::err_pp_expects_filename,
-                          first.location);
+        diagnostics.issue(DiagnosticId::ErrPpExpectsFilename, first.location);
         return;
     }
     OwnedBuffer header;
@@ -261,18 +259,18 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
         if (!tokens.empty() && is_string_literal(tokens[0]))
             files.spelling(tokens[0], header.get());
         else if (!tokens.empty() &&
-                 is_operator(tokens[0], PreprocessingOpOrPunc::LESS)) {
+                 is_operator(tokens[0], PreprocessingOpOrPunc::Less)) {
             common::buffer_append(header.get(), "<", 1);
             for (; parameters_at < tokens.size(); parameters_at++) {
                 const PreprocessingToken &t = tokens[parameters_at];
-                if (is_operator(t, PreprocessingOpOrPunc::GREATER))
+                if (is_operator(t, PreprocessingOpOrPunc::Greater))
                     break;
                 if (t.after_white_space && parameters_at > 1)
                     common::buffer_append(header.get(), " ", 1);
                 files.spelling(t, header.get());
             }
             if (parameters_at == tokens.size()) {
-                diagnostics.issue(DiagnosticId::err_pp_expects_filename,
+                diagnostics.issue(DiagnosticId::ErrPpExpectsFilename,
                                   tokens[0].location);
                 return;
             }
@@ -282,7 +280,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
             SourceLocation at = first.location;
             if (!tokens.empty())
                 at = tokens[0].location;
-            diagnostics.issue(DiagnosticId::err_pp_expects_filename, at);
+            diagnostics.issue(DiagnosticId::ErrPpExpectsFilename, at);
             return;
         }
     }
@@ -291,7 +289,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
                                tokens.size() - parameters_at, p, false) < 0)
         return;
     if (header.size() <= 2) {
-        diagnostics.issue(DiagnosticId::err_pp_empty_filename, first.location);
+        diagnostics.issue(DiagnosticId::ErrPpEmptyFilename, first.location);
         return;
     }
     OwnedBuffer path;
@@ -300,20 +298,19 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
     (void)directory, (void)system;
     if (!find_embed(header.data() + 1, header.size() - 2,
                     header.data()[0] == '<', path)) {
-        diagnostics.issue(DiagnosticId::err_pp_file_not_found, first.location)
+        diagnostics.issue(DiagnosticId::ErrPpFileNotFound, first.location)
             .text(header.data() + 1, header.size() - 2);
         return;
     }
     struct stat st;
     if (stat_file(path.data(), &st) == 0 && !S_ISREG(st.st_mode)) {
-        diagnostics.issue(DiagnosticId::err_pp_embed_device_file,
-                          first.location);
+        diagnostics.issue(DiagnosticId::ErrPpEmbedDeviceFile, first.location);
         return;
     }
     /* the file went away after find_embed saw it: not found, as there */
     uint64_t size;
     if (!embedded_size(path.data(), p, &size)) {
-        diagnostics.issue(DiagnosticId::err_pp_file_not_found, first.location)
+        diagnostics.issue(DiagnosticId::ErrPpFileNotFound, first.location)
             .text(header.data() + 1, header.size() - 2);
         return;
     }

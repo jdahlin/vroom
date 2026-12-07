@@ -88,7 +88,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                                    bool pack_brackets, uint32_t limit,
                                    bool close)
 {
-    enc.write(Terminal::I_template_args);
+    enc.write(Terminal::ITemplateArgs);
     uint32_t count = analysis.specialization_argument_count(c);
     if (limit < count)
         count = limit;
@@ -113,8 +113,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                the type is then not deduced from the arguments */
             if (pack == 1 ||
                 analysis.dependent_parameter_type(function, i, declared)) {
-                enc.write(Terminal::Tp_pack_parameter_decl);
-                enc.write(Terminal::Tn_non_type_parameter_decl);
+                enc.write(Terminal::TpPackParameterDecl);
+                enc.write(Terminal::TnNonTypeParameterDecl);
                 ScopedValue<const char *> in_type(
                     mangling_part, "a non-type template parameter's type");
                 if (!type(value_type))
@@ -125,7 +125,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             if (pack)
                 return refuse("a non-type template parameter pack of a "
                               "dependent type");
-            enc.write(Terminal::Tn_non_type_parameter_decl);
+            enc.write(Terminal::TnNonTypeParameterDecl);
             ScopedValue<const char *> in_type(
                 mangling_part, "a non-type template parameter's type");
             if (!non_type_parameter_type(c, i, declared))
@@ -145,7 +145,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
         if (q) {
             /* (a pack's, empty or not: "Tp" before) */
             if (pack)
-                enc.write(Terminal::Tp_pack_parameter_decl);
+                enc.write(Terminal::TpPackParameterDecl);
             if (!constrained_parameter_decl(function, q))
                 return false;
         }
@@ -185,7 +185,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                <template-arg> ::= J <template-arg>* E
         */
         if (pack_brackets)
-            enc.write(Terminal::J_template_arg_pack);
+            enc.write(Terminal::JTemplateArgPack);
         for (uint32_t k = 1; k < pack; k++) {
             /* a template's own pack expanded (res<A...> in its own
                declaration): [abi:mangle.function-type]'s pack expansion of the
@@ -194,10 +194,10 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 /* a non-type pack: the expansion of the parameter as an expression
                    (sp), in a template argument (X ... E) */
                 if (analysis.entity_table[own].kind == Entity::Kind::None) {
-                    enc.write(Terminal::X_template_arg_expression);
-                    enc.write(Terminal::sp_pack_expansion_expression);
+                    enc.write(Terminal::XTemplateArgExpression);
+                    enc.write(Terminal::SpPackExpansionExpression);
                     template_param(analysis.entity_table[own].value);
-                    enc.write(Terminal::E_end);
+                    enc.write(Terminal::EEnd);
                     continue;
                 }
                 /* a pattern written as a type-id (tup<T&&...>): the pack
@@ -207,7 +207,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                     const Entity &w = analysis.entity_table[own];
                     auto pattern =
                         SyntaxRef(NodeIndex(static_cast<uint32_t>(w.value)));
-                    if (!pattern.is(SyntaxKind::type_id)) {
+                    if (!pattern.is(SyntaxKind::TypeId)) {
                         /* an expression's (A<f(Ts)()...>): X sp
                            <expression> E */
                         ScopedValue<uint32_t> first(written_first,
@@ -216,11 +216,11 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                                                     w.member_count);
                         ScopedValue<uint32_t> in_value(
                             dependent_value_depth, dependent_value_depth + 1);
-                        enc.write(Terminal::X_template_arg_expression);
-                        enc.write(Terminal::sp_pack_expansion_expression);
+                        enc.write(Terminal::XTemplateArgExpression);
+                        enc.write(Terminal::SpPackExpansionExpression);
                         if (!expression_of_written(pattern))
                             return false;
-                        enc.write(Terminal::E_end);
+                        enc.write(Terminal::EEnd);
                         continue;
                     }
                     bool found = false;
@@ -241,7 +241,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                    <template-template-param> */
                 if (analysis.entity_table[own].kind ==
                     Entity::Kind::TemplateEntity) {
-                    enc.write(Terminal::Dp_pack_expansion);
+                    enc.write(Terminal::DpPackExpansion);
                     auto position =
                         static_cast<uint32_t>(analysis.entity_table[own].value);
                     if (!template_template_arg(own, position + 1))
@@ -259,10 +259,10 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 return false;
         }
         if (pack_brackets)
-            enc.write(Terminal::E_end);
+            enc.write(Terminal::EEnd);
     }
     if (close)
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -277,7 +277,7 @@ bool ItaniumMangler::constrained_parameter_decl(EntityIndex t, SyntaxRef q)
     if (!named || !named.concept_name().is_identifier() ||
         (named.nested_name_specifier() && named.open()))
         return false;
-    enc.write(Terminal::Tk_constrained_parameter_decl);
+    enc.write(Terminal::TkConstrainedParameterDecl);
     return type_constraint(t, q);
 }
 
@@ -302,7 +302,7 @@ bool ItaniumMangler::own_pack_expansion(QualifiedType pattern)
             return true;
         }
     }
-    enc.write(Terminal::Dp_pack_expansion);
+    enc.write(Terminal::DpPackExpansion);
     if (!type(pattern))
         return false;
     Candidate c;
@@ -343,10 +343,10 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
         if (table[scope].kind != Entity::Kind::NamespaceEntity &&
             table[scope].kind != Entity::Kind::ClassType)
             return false;
-        enc.write(Terminal::N_nested_name);
+        enc.write(Terminal::NNestedName);
         if (!prefix(scope) || !unqualified_name(t))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     } else if (!unscoped_name(t)) {
         return false;
     }
@@ -396,7 +396,7 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
         bool done = false;
         bool pattern = false;
         /* a pack expansion whose pattern is a type: <type>, Dp */
-        if (n.is(SyntaxKind::type_id))
+        if (n.is(SyntaxKind::TypeId))
             for (uint32_t i = 0; i < written_count && !pattern; i++) {
                 const auto &b = analysis.written_bindings[written_first + i];
                 if (b.identifier || b.cast != SyntaxRef(n).index().index() ||
@@ -406,16 +406,16 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
                 done = type(b.type);
             }
         if (!pattern) {
-            enc.write(Terminal::X_template_arg_expression);
+            enc.write(Terminal::XTemplateArgExpression);
             done = expression_of_written(n);
-            enc.write(Terminal::E_end);
+            enc.write(Terminal::EEnd);
         }
         return done;
     }
-    enc.write(Terminal::X_template_arg_expression);
+    enc.write(Terminal::XTemplateArgExpression);
     if (!expression_of_dependent_value(d))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -424,9 +424,9 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
 bool ItaniumMangler::zero_object_value(uint32_t node) const
 {
     const SemanticNode &x = analysis.semantics[node];
-    if (x.kind == SemanticNode::Kind::constant)
+    if (x.kind == SemanticNode::Kind::Constant)
         return !x.value;
-    if (x.kind != SemanticNode::Kind::initializer_list)
+    if (x.kind != SemanticNode::Kind::InitializerList)
         return false;
     if (x.a) {
         /* a union: zero only with its first member active */
@@ -492,15 +492,15 @@ void ItaniumMangler::parameter_object_elements(
 bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
 {
     const SemanticNode x = analysis.semantics[node];
-    if (x.kind == SemanticNode::Kind::initializer_list) {
-        enc.write(Terminal::tl_braced_cast);
+    if (x.kind == SemanticNode::Kind::InitializerList) {
+        enc.write(Terminal::TlBracedCast);
         if (!type(QualifiedType::make(t.unqualified(), cv_none)))
             return false;
         CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         if (x.a) {
             if (!zero_object_value(node)) {
                 EntityIndex member = entity_index_in(x.a);
-                enc.write(Terminal::di_designator);
+                enc.write(Terminal::DiDesignator);
                 if (!source_name(analysis.entity_table[member].name) ||
                     !parameter_object_value(analysis.entity_table[member].type,
                                             items[0]))
@@ -520,24 +520,24 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
                         return false;
                     continue;
                 }
-                enc.write(Terminal::tl_braced_cast);
+                enc.write(Terminal::TlBracedCast);
                 if (!type(QualifiedType::make(e.type.unqualified(), cv_none)))
                     return false;
-                enc.write(Terminal::E_end);
+                enc.write(Terminal::EEnd);
             }
         }
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
-    if (x.kind == SemanticNode::Kind::address ||
-        x.kind == SemanticNode::Kind::member_pointer) {
+    if (x.kind == SemanticNode::Kind::Address ||
+        x.kind == SemanticNode::Kind::MemberPointer) {
         uint32_t named = x.a;
-        if (x.kind == SemanticNode::Kind::address)
+        if (x.kind == SemanticNode::Kind::Address)
             named = analysis.semantics[x.a].a;
-        enc.write(ItaniumOperator::ad_address_of);
+        enc.write(ItaniumOperator::AdAddressOf);
         return expr_primary_external(entity_index_in(named));
     }
-    if (x.kind != SemanticNode::Kind::constant)
+    if (x.kind != SemanticNode::Kind::Constant)
         return refuse("a template parameter object's value of this kind");
     QualifiedType unqualified = QualifiedType::make(t.unqualified(), cv_none);
     const struct Type r = record(unqualified);
@@ -547,17 +547,17 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
         fundamental_type_is_floating(r.fundamental)) {
         /* [abi:mangling.literal]: a floating literal is its bytes in hex,
            high-order first */
-        if (r.fundamental != FundamentalType::float_ &&
-            r.fundamental != FundamentalType::double_)
+        if (r.fundamental != FundamentalType::Float &&
+            r.fundamental != FundamentalType::Double)
             return refuse("a floating value in a template parameter object");
-        enc.write(Terminal::L_expr_primary);
+        enc.write(Terminal::LExprPrimary);
         if (!type(unqualified))
             return false;
-        if (r.fundamental == FundamentalType::float_)
+        if (r.fundamental == FundamentalType::Float)
             enc.hexadecimal(float_storage_bits(x.value), 8);
         else
             enc.hexadecimal(x.value, 16);
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     bool negative = analysis.signed_literal(unqualified) &&
@@ -573,18 +573,18 @@ bool ItaniumMangler::parameter_object_arg(EntityIndex object)
 {
     QualifiedType t = analysis.entity_table[object].type;
     uint32_t node = analysis.entity_table[object].definition;
-    enc.write(Terminal::X_template_arg_expression);
+    enc.write(Terminal::XTemplateArgExpression);
     if (!parameter_object_value(t, node))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
 /* [impl.clang] _ZTA and the value as a template argument */
 bool ItaniumMangler::template_parameter_object_name(EntityIndex object)
 {
-    enc.write(Terminal::underscore_Z_mangled_name);
-    enc.write(Terminal::TA_template_parameter_object);
+    enc.write(Terminal::UnderscoreZMangledName);
+    enc.write(Terminal::TATemplateParameterObject);
     return parameter_object_arg(object);
 }
 
@@ -637,26 +637,26 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             !element_of && parameter_type.operand != object_type &&
             analysis.entity_table[c].kind == Entity::Kind::Function;
         if (converted) {
-            enc.write(Terminal::X_template_arg_expression);
-            enc.write(Terminal::cv_cast);
+            enc.write(Terminal::XTemplateArgExpression);
+            enc.write(Terminal::CvCast);
             if (!type(argument_type))
                 return false;
         } else if (!reference) {
-            enc.write(Terminal::X_template_arg_expression);
+            enc.write(Terminal::XTemplateArgExpression);
         }
         if (!reference)
-            enc.write(ItaniumOperator::ad_address_of);
+            enc.write(ItaniumOperator::AdAddressOf);
         if (element_of) {
-            enc.write(Terminal::so_subobject);
+            enc.write(Terminal::SoSubobject);
             if (!type(parameter_type.operand))
                 return false;
         }
         if (!expr_primary_external(named))
             return false;
         if (element_of)
-            enc.write(Terminal::E_end);
+            enc.write(Terminal::EEnd);
         if (converted || !reference)
-            enc.write(Terminal::E_end);
+            enc.write(Terminal::EEnd);
         return true;
     }
     if (analysis.specialization_parameter_object(c, i, named, element))
@@ -672,7 +672,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
 
                <template-arg> ::= X <expression> E
         */
-        enc.write(Terminal::X_template_arg_expression);
+        enc.write(Terminal::XTemplateArgExpression);
         /* (in a requires-clause, the constraint's own parameter keeps its
            level: TL) */
         EntityIndex own{};
@@ -685,7 +685,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
         } else {
             template_param(parameter - 1);
         }
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     QualifiedType of = analysis.specialization_argument(c, i, element);
@@ -694,11 +694,11 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            the member, member_pointer_argument): the address of the
            member's external name, X ad L _Z <encoding> E E; a null one is
            the <expr-primary> below, L <type> 0 E */
-        enc.write(Terminal::X_template_arg_expression);
-        enc.write(ItaniumOperator::ad_address_of);
+        enc.write(Terminal::XTemplateArgExpression);
+        enc.write(ItaniumOperator::AdAddressOf);
         if (!expr_primary_external(entity_index_in(v)))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     if (!expr_primary_value(of, negative, v))
@@ -717,17 +717,17 @@ namespace cplusplus
    pack's), E */
 void ItaniumMangler::template_template_param_decl(EntityIndex parameter)
 {
-    enc.write(Terminal::Tt_template_parameter_decl);
+    enc.write(Terminal::TtTemplateParameterDecl);
     uint32_t count = analysis.template_parameter_count(parameter);
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
         analysis.template_parameter_kind(parameter, k, pack, value_type);
         if (pack)
-            enc.write(Terminal::Tp_pack_parameter_decl);
-        enc.write(Terminal::Ty_type_parameter_decl);
+            enc.write(Terminal::TpPackParameterDecl);
+        enc.write(Terminal::TyTypeParameterDecl);
     }
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
 }
 
 } // namespace cplusplus

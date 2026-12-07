@@ -116,12 +116,11 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
             value = code_point_of_unicode_name(name, length);
         if (issue) {
             if (value == UINT32_MAX)
-                diagnostics.issue(DiagnosticId::err_invalid_ucn_name, at)
+                diagnostics.issue(DiagnosticId::ErrInvalidUcnName, at)
                     .text(name, length);
             else if (!behavior.has(
-                         LanguageFeature::named_universal_character_names))
-                diagnostics.issue(DiagnosticId::ext_delimited_escape_sequence,
-                                  at)
+                         LanguageFeature::NamedUniversalCharacterNames))
+                diagnostics.issue(DiagnosticId::ExtDelimitedEscapeSequence, at)
                     << 1 << 0;
         }
         if (value == UINT32_MAX)
@@ -154,25 +153,25 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
     if (delimited) {
         TranslationCharacter close = peek(p);
         if (close.character != '}' || !found) {
-            DiagnosticId unfinished = DiagnosticId::warn_delimited_ucn_empty;
+            DiagnosticId unfinished = DiagnosticId::WarnDelimitedUcnEmpty;
             if (found)
-                unfinished = DiagnosticId::warn_delimited_ucn_incomplete;
+                unfinished = DiagnosticId::WarnDelimitedUcnIncomplete;
             if (issue && !diagnostics.suppressed)
                 diagnostics.issue(unfinished, at) << "u";
             return 0;
         }
         p += close.extent;
-        if (issue && !behavior.has(LanguageFeature::delimited_escape_sequences))
-            diagnostics.issue(DiagnosticId::ext_delimited_escape_sequence, at)
+        if (issue && !behavior.has(LanguageFeature::DelimitedEscapeSequences))
+            diagnostics.issue(DiagnosticId::ExtDelimitedEscapeSequence, at)
                 << 0 << 1;
     } else if (found != digits) {
         if (issue && !diagnostics.suppressed) {
             if (!found) {
                 char k = static_cast<char>(kind.character);
-                diagnostics.issue(DiagnosticId::warn_ucn_escape_no_digits, at)
+                diagnostics.issue(DiagnosticId::WarnUcnEscapeNoDigits, at)
                     .text(&k, 1);
             } else
-                diagnostics.issue(DiagnosticId::warn_ucn_escape_incomplete, at);
+                diagnostics.issue(DiagnosticId::WarnUcnEscapeIncomplete, at);
         }
         return 0;
     }
@@ -180,7 +179,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
        is a surrogate code point." */
     if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         if (issue)
-            diagnostics.issue(DiagnosticId::err_ucn_escape_invalid, at);
+            diagnostics.issue(DiagnosticId::ErrUcnEscapeInvalid, at);
     }
     *code_point = value;
     return p - at;

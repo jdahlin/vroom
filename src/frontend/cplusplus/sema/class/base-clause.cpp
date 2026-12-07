@@ -33,7 +33,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
                                                  SyntaxRef n, EntityIndex &base,
                                                  TokenIndex &id)
 {
-    if (name.is(SyntaxKind::simple_template_id)) {
+    if (name.is(SyntaxKind::SimpleTemplateId)) {
         TypeIndex t = 0;
         VTRY(r, template_type(name, 0, false, t));
         id = name.first_token();
@@ -44,12 +44,12 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
         base = type_table[t].entity;
         return AnalysisResult::WellFormed;
     }
-    if (name.is(SyntaxKind::class_or_decltype) &&
-        ((name.size() == 2 && name[0].is(SyntaxKind::nested_name_specifier) &&
-          name[1].is(SyntaxKind::simple_template_id)) ||
-         (name.size() == 3 && name[0].is(SyntaxKind::nested_name_specifier) &&
-          name[1].is(StandardKeyword::template_) &&
-          name[2].is(SyntaxKind::simple_template_id)))) {
+    if (name.is(SyntaxKind::ClassOrDecltype) &&
+        ((name.size() == 2 && name[0].is(SyntaxKind::NestedNameSpecifier) &&
+          name[1].is(SyntaxKind::SimpleTemplateId)) ||
+         (name.size() == 3 && name[0].is(SyntaxKind::NestedNameSpecifier) &&
+          name[1].is(StandardKeyword::Template) &&
+          name[2].is(SyntaxKind::SimpleTemplateId)))) {
         TypeIndex t = 0;
         Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
         return AnalysisResult::WellFormed;
     }
     /* [class.derived]: class-or-decltype's decltype-specifier */
-    if (name.is(SyntaxKind::decltype_specifier)) {
+    if (name.is(SyntaxKind::DecltypeSpecifier)) {
         QualifiedType t;
         VTRY(r, decltype_type(name, t));
         id = name.first_token();
@@ -78,7 +78,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
                                          "a base that is an unnamed class");
         return AnalysisResult::WellFormed;
     }
-    if (!name.is_token() && !name.is(SyntaxKind::class_or_decltype))
+    if (!name.is_token() && !name.is(SyntaxKind::ClassOrDecltype))
         return not_supported_because(
             n, "class.derived",
             "a base specified by a node that is no class-or-decltype");
@@ -144,15 +144,15 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     OwnedArray<SyntaxElement> listed;
     OwnedArray<bool> expanded;
     for (auto item : n.elements(1)) {
-        if (!item.is(SyntaxKind::base_specifier_list)) {
+        if (!item.is(SyntaxKind::BaseSpecifierList)) {
             listed.append(item);
             expanded.append(false);
             continue;
         }
         for (SyntaxElement one : item.elements()) {
-            if (one.is(PreprocessingOpOrPunc::COMMA))
+            if (one.is(PreprocessingOpOrPunc::Comma))
                 continue;
-            if (one.is(PreprocessingOpOrPunc::ELLIPSIS)) {
+            if (one.is(PreprocessingOpOrPunc::Ellipsis)) {
                 if (expanded.empty())
                     return not_supported_because(
                         n, "temp.variadic",
@@ -223,7 +223,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     OwnedArray<TokenIndex> named_ids;
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement name = specifiers[si];
-        if (name.is(SyntaxKind::base_specifier))
+        if (name.is(SyntaxKind::BaseSpecifier))
             name = name[name.size() - 1];
         TokenIndex id = 0;
         EntityIndex base = 0;
@@ -260,10 +260,10 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         SyntaxElement specifier = specifiers[si];
         Access access = Access::Public;
         bool is_virtual = false;
-        if (key == StandardKeyword::class_)
+        if (key == StandardKeyword::Class)
             access = Access::Private;
         SyntaxElement name = specifier;
-        if (specifier.is(SyntaxKind::base_specifier)) {
+        if (specifier.is(SyntaxKind::BaseSpecifier)) {
             auto b = specifier;
             name = b[b.size() - 1];
             for (uint32_t k = 0; k + 1 < b.size(); k++) {
@@ -274,16 +274,16 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
                         "a base-specifier with a part before the name that is "
                         "no keyword (such as an attribute)");
                 switch (b[k].keyword()) {
-                case StandardKeyword::public_:
+                case StandardKeyword::Public:
                     access = Access::Public;
                     break;
-                case StandardKeyword::protected_:
+                case StandardKeyword::Protected:
                     access = Access::Protected;
                     break;
-                case StandardKeyword::private_:
+                case StandardKeyword::Private:
                     access = Access::Private;
                     break;
-                case StandardKeyword::virtual_:
+                case StandardKeyword::Virtual:
                     is_virtual = true;
                     break;
                 default:
@@ -503,7 +503,7 @@ bool SemanticAnalysis::dependent_base_specifier(EntityIndex c,
         if (t > first &&
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                PreprocessingOpOrPunc::COLON_COLON)
+                PreprocessingOpOrPunc::ColonColon)
             continue;
         /* the class's own names before its members: the
            injected-class-name and the template-parameters' */
@@ -976,7 +976,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
         if (result.evaluation == Constness::Constant)
             result.evaluation = Constness::Unknown;
         if (entity_table[step].field != UINT32_MAX) {
-            result.node = expression_node(SemanticNode::Kind::member, result,
+            result.node = expression_node(SemanticNode::Kind::Member, result,
                                           at, m.node, step.index());
         } else {
             /* an empty base, at the object's address: *(B *)&object (an
@@ -997,7 +997,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                              type_table.rvalue_reference_to(m.type), cv_none)));
                 m.category = ValueCategory::Xvalue;
                 m.evaluation = Constness::NotConstant;
-                m.node = expression_node(SemanticNode::Kind::indirection, m, at,
+                m.node = expression_node(SemanticNode::Kind::Indirection, m, at,
                                          bound.node);
             }
             ExpressionMeaning address;
@@ -1005,13 +1005,13 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                 QualifiedType::make(type_table.pointer_to(m.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::NotConstant;
-            address.node = expression_node(SemanticNode::Kind::address, address,
+            address.node = expression_node(SemanticNode::Kind::Address, address,
                                            at, m.node);
             address.type = QualifiedType::make(
                 type_table.pointer_to(result.type), cv_none);
             converted(address, ConversionKind::DerivedToBase);
             semantics[address.node].set_entity_b(step);
-            result.node = expression_node(SemanticNode::Kind::indirection,
+            result.node = expression_node(SemanticNode::Kind::Indirection,
                                           result, at, address.node);
         }
         m = result;
@@ -1390,7 +1390,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
         m.category = ValueCategory::Xvalue;
         m.evaluation = Constness::NotConstant;
         m.node =
-            expression_node(SemanticNode::Kind::indirection, m, at, bound.node);
+            expression_node(SemanticNode::Kind::Indirection, m, at, bound.node);
     }
     ValueCategory category = m.category;
     if (category != ValueCategory::Lvalue && category != ValueCategory::Xvalue)
@@ -1418,12 +1418,12 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::NotConstant;
     address.node =
-        expression_node(SemanticNode::Kind::address, address, at, m.node);
+        expression_node(SemanticNode::Kind::Address, address, at, m.node);
     address.type =
         QualifiedType::make(type_table.pointer_to(result.type), cv_none);
     converted(address, ConversionKind::DerivedToBase);
     semantics[address.node].set_entity_b(virtual_base_of(c, v));
-    result.node = expression_node(SemanticNode::Kind::indirection, result, at,
+    result.node = expression_node(SemanticNode::Kind::Indirection, result, at,
                                   address.node);
     m = result;
     return AnalysisResult::WellFormed;

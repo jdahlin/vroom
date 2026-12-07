@@ -25,8 +25,8 @@ ImplementationDefinedBehavior::for_edition(StandardEdition edition,
        feature."  [impl.clang] clang keeps trigraphs in the strict modes before
        C++17. */
     behavior.trigraphs =
-        !gnu_extensions && behavior.has(LanguageFeature::trigraphs);
-    behavior.char8_t_keyword = behavior.has(LanguageFeature::char8_t_type);
+        !gnu_extensions && behavior.has(LanguageFeature::Trigraphs);
+    behavior.char8_t_keyword = behavior.has(LanguageFeature::Char8TType);
     return behavior;
 }
 
@@ -47,33 +47,33 @@ unsigned fundamental_type_width(const ImplementationDefinedBehavior &behavior,
                                 FundamentalType type)
 {
     switch (type) {
-    case FundamentalType::bool_:
+    case FundamentalType::Bool:
         return 1;
-    case FundamentalType::char_:
-    case FundamentalType::signed_char:
-    case FundamentalType::unsigned_char:
-    case FundamentalType::char8_t_:
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
         return 8;
-    case FundamentalType::short_int:
-    case FundamentalType::unsigned_short_int:
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
         return 16;
-    case FundamentalType::char16_t_:
+    case FundamentalType::Char16T:
         return 16;
-    case FundamentalType::char32_t_:
+    case FundamentalType::Char32T:
         return 32;
-    case FundamentalType::wchar_t_:
+    case FundamentalType::WcharT:
         return behavior.wchar_t_width;
-    case FundamentalType::int_:
-    case FundamentalType::unsigned_int:
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
         return behavior.int_width;
-    case FundamentalType::long_int:
-    case FundamentalType::unsigned_long_int:
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
         return behavior.long_width;
-    case FundamentalType::long_long_int:
-    case FundamentalType::unsigned_long_long_int:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
         return behavior.long_long_width;
-    case FundamentalType::int128:
-    case FundamentalType::unsigned_int128:
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
         return 128;
     default:
         return 0;
@@ -84,18 +84,18 @@ bool fundamental_type_is_signed(const ImplementationDefinedBehavior &behavior,
                                 FundamentalType type)
 {
     switch (type) {
-    case FundamentalType::char_:
+    case FundamentalType::Char:
         /* [basic.fundamental]/7: "It is implementation-defined whether a char
            object can hold negative values." */
         return behavior.plain_char_is_signed;
-    case FundamentalType::wchar_t_:
+    case FundamentalType::WcharT:
         return behavior.wchar_t_is_signed;
-    case FundamentalType::signed_char:
-    case FundamentalType::short_int:
-    case FundamentalType::int_:
-    case FundamentalType::long_int:
-    case FundamentalType::long_long_int:
-    case FundamentalType::int128:
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::Int128:
         return true;
     default:
         return false;

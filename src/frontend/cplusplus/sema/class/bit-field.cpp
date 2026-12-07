@@ -43,12 +43,12 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     if (k < d.size() && d[k].is_token() && d[k].is_identifier())
         id = d[k++].token();
     SyntaxRef default_init = 0;
-    if (k + 3 == d.size() && d[k].is(PreprocessingOpOrPunc::COLON) &&
-        d[k + 2].is(SyntaxKind::brace_or_equal_initializer,
-                    SyntaxKind::braced_init_list) &&
+    if (k + 3 == d.size() && d[k].is(PreprocessingOpOrPunc::Colon) &&
+        d[k + 2].is(SyntaxKind::BraceOrEqualInitializer,
+                    SyntaxKind::BracedInitList) &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
         default_init = d[k + 2];
-    } else if (k + 2 != d.size() || !d[k].is(PreprocessingOpOrPunc::COLON)) {
+    } else if (k + 2 != d.size() || !d[k].is(PreprocessingOpOrPunc::Colon)) {
         /* attributes, a brace-or-equal-initializer */
         return not_supported_because(
             d, "class.bit",

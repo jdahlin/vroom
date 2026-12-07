@@ -159,10 +159,10 @@ def lexer_diagnostics():
             parts = parts[1:]  # a clause's parser or analysis half
         if parts[0] not in ('lex', 'intro', 'basic', 'diff'):
             continue
-        used.update(re.findall(r'diagnostic_id::(\w+)', open(path).read()))
+        used.update(re.findall(r'DiagnosticId::(\w+)', open(path).read()))
     out = {}
     inc = open(os.path.join(FRONTEND, 'intro', 'diagnostic-messages.inc')).read()
-    for m in re.finditer(r'^DIAGNOSTIC\((\w+), \w+, \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
+    for m in re.finditer(r'^DIAGNOSTIC\((\w+), "\w+", \w+, \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
         name, fmt = m.group(1), bytes(m.group(2), 'utf-8').decode('unicode_escape')
         if name in used:
             out[name] = format_regex(fmt)

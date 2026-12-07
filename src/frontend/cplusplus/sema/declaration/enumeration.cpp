@@ -33,8 +33,8 @@ void Enum::declare(bool scoped, bool is_fixed, FundamentalType fixed) const
 void Enum::abandon() const
 {
     EnumProperties unfinished = properties();
-    unfinished.underlying = FundamentalType::none;
-    unfinished.promoted = FundamentalType::none;
+    unfinished.underlying = FundamentalType::None;
+    unfinished.promoted = FundamentalType::None;
     unfinished.abandoned = true;
     publish(unfinished);
 }
@@ -57,22 +57,21 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
     bool fits = true;
     if (!known.fixed_underlying) {
         static constexpr auto signed_types = std::to_array<FundamentalType>(
-            {FundamentalType::signed_char, FundamentalType::short_int,
-             FundamentalType::int_, FundamentalType::long_int,
-             FundamentalType::long_long_int});
+            {FundamentalType::SignedChar, FundamentalType::ShortInt,
+             FundamentalType::Int, FundamentalType::LongInt,
+             FundamentalType::LongLongInt});
         static constexpr auto unsigned_types = std::to_array<FundamentalType>(
-            {FundamentalType::unsigned_char,
-             FundamentalType::unsigned_short_int, FundamentalType::unsigned_int,
-             FundamentalType::unsigned_long_int,
-             FundamentalType::unsigned_long_long_int});
+            {FundamentalType::UnsignedChar, FundamentalType::UnsignedShortInt,
+             FundamentalType::UnsignedInt, FundamentalType::UnsignedLongInt,
+             FundamentalType::UnsignedLongLongInt});
         /* the first type of the right signedness that holds the bits: from
            int ([dcl.enum]/7, clang's choice), from char when packed */
         size_t first = 2;
         if (packed)
             first = 0;
-        unsigned int_width = fundamental_type_width(b, FundamentalType::int_);
+        unsigned int_width = fundamental_type_width(b, FundamentalType::Int);
         for (size_t k = first;
-             k < 5 && known.underlying == FundamentalType::none; k++) {
+             k < 5 && known.underlying == FundamentalType::None; k++) {
             unsigned width = fundamental_type_width(b, signed_types[k]);
             if (negative_bits) {
                 if (negative_bits <= width && positive_bits < width)
@@ -85,16 +84,16 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
                     known.promoted = known.underlying;
             }
             /* [conv.prom]/3: what is narrower than int promotes to int */
-            if (known.underlying != FundamentalType::none && width < int_width)
-                known.promoted = FundamentalType::int_;
+            if (known.underlying != FundamentalType::None && width < int_width)
+                known.promoted = FundamentalType::Int;
         }
         /* [dcl.enum]/7: none holds them (the caller's diagnostic): the
            widest of the signedness, the values wrapped in it */
-        if (known.underlying == FundamentalType::none) {
+        if (known.underlying == FundamentalType::None) {
             fits = false;
-            known.underlying = FundamentalType::unsigned_long_long_int;
+            known.underlying = FundamentalType::UnsignedLongLongInt;
             if (negative_bits)
-                known.underlying = FundamentalType::long_long_int;
+                known.underlying = FundamentalType::LongLongInt;
             known.promoted = known.underlying;
         }
         known.positive_bits = static_cast<uint8_t>(positive_bits);
@@ -494,7 +493,7 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
 AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
                                                         EntityIndex scope)
 {
-    if (n.size() != 3 || !n[1].is(SyntaxKind::elaborated_enum_specifier))
+    if (n.size() != 3 || !n[1].is(SyntaxKind::ElaboratedEnumSpecifier))
         return not_supported_because(
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
@@ -540,7 +539,7 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t, EntityIndex e,
         /* after an enumerator whose initializer analysis refused: no value */
         m.evaluation = Constness::Unknown;
     m.value = x.value;
-    m.node = expression_node(SemanticNode::Kind::constant, m, t);
+    m.node = expression_node(SemanticNode::Kind::Constant, m, t);
     return AnalysisResult::WellFormed;
 }
 

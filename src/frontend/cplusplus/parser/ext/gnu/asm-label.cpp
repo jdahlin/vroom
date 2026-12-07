@@ -25,9 +25,9 @@ bool Parser::gnu_declarator_suffix_follows(const DeclaratorFacts &facts)
 {
     if (!facts.has_id)
         return false;
-    if (at(StandardKeyword::asm_) &&
-        at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
-        has(Extension::gnu_asm_labels))
+    if (at(StandardKeyword::Asm) &&
+        at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
+        has(Extension::GnuAsmLabels))
         return true;
     return at_gnu_attribute();
 }
@@ -35,11 +35,11 @@ bool Parser::gnu_declarator_suffix_follows(const DeclaratorFacts &facts)
 NodeIndex Parser::gnu_declarator_suffix(size_t mark, TokenIndex first,
                                         DeclaratorFacts &facts)
 {
-    if (at(StandardKeyword::asm_) && has(Extension::gnu_asm_labels)) {
+    if (at(StandardKeyword::Asm) && has(Extension::GnuAsmLabels)) {
         size_t label_mark = begin_node();
         TokenIndex label_first = position;
         add_token();
-        if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after asm", "ext.gnu");
         /* clang: "cannot use wide string literal in 'asm'", nor a unicode
            one, nor one with a ud-suffix */
@@ -53,14 +53,14 @@ NodeIndex Parser::gnu_declarator_suffix(size_t mark, TokenIndex first,
             return expected("an ordinary string-literal, the assembler name",
                             "ext.gnu");
         add_token();
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to end the asm label", "ext.gnu");
-        finish_node(SyntaxKind::gnu_asm_label, label_mark, label_first);
+        finish_node(SyntaxKind::GnuAsmLabel, label_mark, label_first);
     }
     gnu_attributes_opt();
     if (failed())
         return 0;
-    facts.node = finish_node(SyntaxKind::gnu_declarator, mark, first);
+    facts.node = finish_node(SyntaxKind::GnuDeclarator, mark, first);
     return facts.node;
 }
 

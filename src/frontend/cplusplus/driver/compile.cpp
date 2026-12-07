@@ -208,8 +208,7 @@ static bool report_psabi(void *context, uint32_t location, const char *text)
 {
     DiagnosticConsumer &diagnostics =
         *static_cast<DiagnosticConsumer *>(context);
-    DiagnosticMessage &m =
-        diagnostics.issue(DiagnosticId::sema_psabi, location);
+    DiagnosticMessage &m = diagnostics.issue(DiagnosticId::SemaPsabi, location);
     m << text;
     return m.severity == DiagnosticSeverity::Error;
 }
@@ -260,7 +259,7 @@ static int analyse_translation_unit(
         return 0;
     }
     SemanticAnalysis analysis(tree, tokens, parse, diagnostics);
-    analysis.keep_instantiation_uses = request.has(DumpOutput::bindings);
+    analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
     analysis.analyse_all_templates = analysis.keep_instantiation_uses;
     const char *path = o->path;
     if (!prefix)
@@ -343,7 +342,7 @@ static int analyse_translation_unit(
         }
     }
     if (request.phase() == DumpPhase::Analysis) {
-        if (request.has(DumpOutput::type_claims))
+        if (request.has(DumpOutput::TypeClaims))
             analysis.evaluate_analysed_expressions();
         dump_analysis(request, analysis, tree, tokens, out);
     }
@@ -462,8 +461,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         }
     }
-    if (r.has(DumpOutput::parser_tokens) &&
-        r.outputs != (1u << static_cast<uint32_t>(DumpOutput::parser_tokens))) {
+    if (r.has(DumpOutput::ParserTokens) &&
+        r.outputs != (1u << static_cast<uint32_t>(DumpOutput::ParserTokens))) {
         dprintf(o->errfd, "vcc: error: -fcxx-dump=parser-tokens goes alone\n");
         return false;
     }
@@ -504,7 +503,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;
     int status = 0;
-    if (request.has(DumpOutput::selftest)) {
+    if (request.has(DumpOutput::Selftest)) {
         if (!dump_selftest(out.get()))
             status = 1;
         if (!compile_write(co->outfd, out))
@@ -571,7 +570,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         cc::Context *lowered = nullptr;
         {
             TokenStream tokens(pp);
-            if (request.has(DumpOutput::parser_tokens))
+            if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
             else

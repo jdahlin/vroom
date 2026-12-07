@@ -71,8 +71,8 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
 {
     if (t.kind != TokenKind::Literal || !t.value_known ||
         t.literal == LiteralKind::UserDefinedLiteral ||
-        t.type == FundamentalType::bit_precise_int ||
-        t.type == FundamentalType::unsigned_bit_precise_int)
+        t.type == FundamentalType::BitPreciseInt ||
+        t.type == FundamentalType::UnsignedBitPreciseInt)
         return;
     const char *type = fundamental_type_name(t.type);
     const LiteralValue &v = l.value_of(t);
@@ -81,11 +81,11 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
         /* the bits of the value: __builtin_bit_cast to an unsigned integer
            of the format's width */
         const char *bits = "unsigned __int128";
-        if (t.type == FundamentalType::float16)
+        if (t.type == FundamentalType::Float16)
             bits = "unsigned short";
-        else if (t.type == FundamentalType::float_)
+        else if (t.type == FundamentalType::Float)
             bits = "unsigned int";
-        else if (t.type == FundamentalType::double_)
+        else if (t.type == FundamentalType::Double)
             bits = "unsigned long long";
         common::buffer_format_append(
             out,
@@ -171,9 +171,9 @@ void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
         if (t.kind == PreprocessingTokenKind::EndOfFile)
             break;
     }
-    if (r.has(DumpOutput::definitions))
+    if (r.has(DumpOutput::Definitions))
         pp.write_definitions(out);
-    if (r.has(DumpOutput::preprocessed)) {
+    if (r.has(DumpOutput::Preprocessed)) {
         /* the preprocessing tokens, a new line where a line started, a
            space where white space was (clang -E -P without its spacing
            heuristics) */
@@ -191,8 +191,8 @@ void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
         if (!first)
             common::buffer_append(out, "\n", 1);
     }
-    bool dump_tokens = r.has(DumpOutput::tokens);
-    bool claims = r.has(DumpOutput::literal_claims);
+    bool dump_tokens = r.has(DumpOutput::Tokens);
+    bool claims = r.has(DumpOutput::LiteralClaims);
     if (!dump_tokens && !claims)
         return;
 

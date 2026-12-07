@@ -310,7 +310,7 @@ bool SemanticAnalysis::declares_move_assignment(EntityIndex c,
                                                 bool unknown_declares)
 {
     LookupResult found = lookup_qualified(
-        c, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
+        c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
     /* an ambiguous name is found in several bases: c declares none (its own
        declarations hide theirs, [class.member.lookup]/1) */
     if (found.ambiguous)
@@ -360,7 +360,7 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
     /* [class.copy.assign]/2: a user-declared copy assignment operator
        is deleted only if declared = delete (not because of a move
        constructor or subobject) */
-    uint32_t eq = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t eq = operator_name(PreprocessingOpOrPunc::Equal);
     for (EntityIndex f = entity_table.find(c, eq);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {

@@ -714,8 +714,8 @@ enum class StandardKeyword : uint8_t {
 /* [class.pre]/1: class-key: class, struct or union */
 inline bool is_class_key(StandardKeyword k)
 {
-    return k == StandardKeyword::class_ || k == StandardKeyword::struct_ ||
-           k == StandardKeyword::union_;
+    return k == StandardKeyword::Class || k == StandardKeyword::Struct ||
+           k == StandardKeyword::Union;
 }
 
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
@@ -1116,12 +1116,12 @@ class Parser
             if (failed())
                 return false;
             count++;
-            if (accept(PreprocessingOpOrPunc::ELLIPSIS))
+            if (accept(PreprocessingOpOrPunc::Ellipsis))
                 ellipsis = true;
             after();
             if (failed())
                 return false;
-            if (!accept(PreprocessingOpOrPunc::COMMA))
+            if (!accept(PreprocessingOpOrPunc::Comma))
                 break;
         }
         if (count > 1 || ellipsis)
@@ -1144,7 +1144,7 @@ class Parser
         const char *expected = nullptr, *subclause = nullptr;
         /* parse_expected: "expected WHAT"; parse_violation: a rule the
            tokens break, quoted */
-        DiagnosticId id = DiagnosticId::parse_expected;
+        DiagnosticId id = DiagnosticId::ParseExpected;
         /* a violation whatever the names in the declaration are (a type, a
            template, a later step's entity): the declaration is erroneous
            even when it named something the parser does not know */

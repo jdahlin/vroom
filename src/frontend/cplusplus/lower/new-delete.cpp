@@ -225,13 +225,13 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
                       offset_pointer(variable(raw, bytes),
                                      static_cast<int64_t>(n.value), t))));
     }
-    if (n.b && node(n.b).kind == SemanticNode::Kind::zero) {
+    if (n.b && node(n.b).kind == SemanticNode::Kind::Zero) {
         /* [dcl.init]/8: the elements zero-initialized, all at once */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
-    } else if (n.b && node(n.b).kind == SemanticNode::Kind::initializer_list) {
+    } else if (n.b && node(n.b).kind == SemanticNode::Kind::InitializerList) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         QualifiedType whole = node(n.b).type;

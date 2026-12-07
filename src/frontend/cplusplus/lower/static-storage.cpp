@@ -73,7 +73,7 @@ uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
-    if (node(init).kind == SemanticNode::Kind::initializer_list &&
+    if (node(init).kind == SemanticNode::Kind::InitializerList &&
         record(t).kind == Type::Kind::Array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
@@ -89,7 +89,7 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
     Collection k = collect(in_function);
     OwnedArray<uint32_t> after;
     uint32_t list = init;
-    if (list && node(list).kind == SemanticNode::Kind::bind_reference)
+    if (list && node(list).kind == SemanticNode::Kind::BindReference)
         list = node(list).a;
     static_backing = nullptr;
     if (list)
@@ -97,12 +97,12 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
     /* [class.temporary]/6: a local static reference's temporary has static
        storage as a namespace-scope one's does */
     bool local = !static_owner && init &&
-                 (node(init).kind == SemanticNode::Kind::bind_reference ||
+                 (node(init).kind == SemanticNode::Kind::BindReference ||
                   static_backing);
     if (local) {
         static_owner = e;
         static_temporaries = 0;
-        if (node(init).kind == SemanticNode::Kind::bind_reference)
+        if (node(init).kind == SemanticNode::Kind::BindReference)
             static_root = init;
     }
     uint32_t done = initialization(e, init, at);

@@ -90,13 +90,13 @@ void CLowering::psabi_definition(EntityIndex e, uint32_t s,
     TokenIndex end = body.at, result_at = body.at;
     if (first) {
         result_at = first;
-        if (definition.is(SyntaxKind::template_declaration))
+        if (definition.is(SyntaxKind::TemplateDeclaration))
             for (uint32_t i = 0; i < definition.size(); i++)
-                if (definition[i].is(SyntaxKind::function_definition) ||
-                    definition[i].is(SyntaxKind::member_declaration))
+                if (definition[i].is(SyntaxKind::FunctionDefinition) ||
+                    definition[i].is(SyntaxKind::MemberDeclaration))
                     definition = definition[i];
         for (uint32_t i = 0; i < definition.size(); i++)
-            if (definition[i].is(SyntaxKind::decl_specifier_seq)) {
+            if (definition[i].is(SyntaxKind::DeclSpecifierSeq)) {
                 result_at = type_specifier_token(definition[i].first_token());
                 break;
             }
@@ -150,7 +150,7 @@ void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
         analysis.token_in_system_header(n.at))
         return;
     uint32_t named = n.a;
-    if (node(named).kind == SemanticNode::Kind::conversion)
+    if (node(named).kind == SemanticNode::Kind::Conversion)
         named = node(named).a;
     TokenIndex at = n.at;
     if (node(named).at)

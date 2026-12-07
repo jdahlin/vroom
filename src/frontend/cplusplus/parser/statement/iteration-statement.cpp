@@ -35,37 +35,37 @@ NodeIndex Parser::iteration_statement()
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     StandardKeyword k = keyword_of(peek());
     add_token();
-    if (k == StandardKeyword::do_) {
+    if (k == StandardKeyword::Do) {
         substatement();
         if (failed())
             return 0;
-        if (!accept(StandardKeyword::while_))
+        if (!accept(StandardKeyword::While))
             return expected("while after the substatement of do", "stmt.do");
-        if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after while", "stmt.do");
         expression();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' after the expression", "stmt.do");
-        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the do statement", "stmt.do");
-        return finish_node(SyntaxKind::iteration_statement, mark, first);
+        return finish_node(SyntaxKind::IterationStatement, mark, first);
     }
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'('", "stmt.iter");
     DeclarativeRegion statement_scope(names, ScopeKind::Block);
-    if (k == StandardKeyword::while_) {
-        condition(PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
+    if (k == StandardKeyword::While) {
+        condition(PreprocessingOpOrPunc::RightParenthesis);
         if (failed())
             return 0;
     } else {
         ParenthesizedParts parts = scan_parenthesized(*this);
         if (parts.range_colon) {
-            if (!b.has(LanguageFeature::range_based_for))
+            if (!b.has(LanguageFeature::RangeBasedFor))
                 return beyond_this_step();
             if (parts.semicolons) {
-                if (!b.has(LanguageFeature::range_for_init_statement))
+                if (!b.has(LanguageFeature::RangeForInitStatement))
                     return beyond_this_step();
                 init_statement();
                 if (failed())
@@ -74,10 +74,10 @@ NodeIndex Parser::iteration_statement()
             for_range_declaration();
             if (failed())
                 return 0;
-            if (!accept(PreprocessingOpOrPunc::COLON))
+            if (!accept(PreprocessingOpOrPunc::Colon))
                 return expected("':' after the for-range-declaration",
                                 "stmt.ranged");
-            if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+            if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (list_initialization_missing())
                     return 0;
                 braced_init_list();
@@ -90,26 +90,26 @@ NodeIndex Parser::iteration_statement()
             init_statement();
             if (failed())
                 return 0;
-            if (!at(PreprocessingOpOrPunc::SEMICOLON)) {
-                condition(PreprocessingOpOrPunc::SEMICOLON);
+            if (!at(PreprocessingOpOrPunc::Semicolon)) {
+                condition(PreprocessingOpOrPunc::Semicolon);
                 if (failed())
                     return 0;
             }
-            if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+            if (!accept(PreprocessingOpOrPunc::Semicolon))
                 return expected("';' after the condition", "stmt.for");
-            if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+            if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
                 expression();
                 if (failed())
                     return 0;
             }
         }
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')'", "stmt.iter");
     substatement();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::iteration_statement, mark, first);
+    return finish_node(SyntaxKind::IterationStatement, mark, first);
 }
 
 /* the name is declared in the for statement's scope ([basic.scope.block]/3) */
@@ -131,7 +131,7 @@ NodeIndex Parser::for_range_declaration()
         structured_binding_identifiers();
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::for_range_declaration, mark, first);
+        return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);
     }
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Concrete, facts);
@@ -139,7 +139,7 @@ NodeIndex Parser::for_range_declaration()
         return 0;
     if (facts.name && !facts.qualified_id)
         names.declare(facts.name, NameKind::Other);
-    return finish_node(SyntaxKind::for_range_declaration, mark, first);
+    return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);
 }
 
 } // namespace cplusplus

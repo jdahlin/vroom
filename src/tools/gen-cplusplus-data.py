@@ -59,6 +59,10 @@ OTHER_DIAGNOSTICS = {'warn_float_overflow', 'warn_float_underflow'}
 OTHER_GROUPS = {'psabi'}
 
 
+def camel(name):
+    return ''.join(w[:1].upper() + w[1:] for w in name.split('_'))
+
+
 def diagnostics(td):
     diags, groups, _ = clangdiag.load(td)
     version = os.path.basename(td.rstrip('/'))
@@ -71,9 +75,12 @@ def diagnostics(td):
              '/* DIAGNOSTIC(name, class, default mapping, -W group or "", format) */']
     for n in names:
         r = diags[n]
-        lines.append('DIAGNOSTIC(%s, %s, %s, %s, %s)' % (
-            n, 'EXTENSION_WARNING' if r.get('extwarn') else r['class'].upper(),
-            ('WARNING' if r.get('extwarn') and r['default'] == 'ignore' else r['default']).upper().replace('-', 'NONE'),
+        mapping = r['default']
+        if r.get('extwarn') and mapping == 'ignore':
+            mapping = 'warning'
+        kind = 'extension_warning' if r.get('extwarn') else r['class'].lower()
+        lines.append('DIAGNOSTIC(%s, "%s", %s, %s, %s, %s)' % (
+            camel(n), n, camel(kind), camel(mapping.lower().replace('-', 'none')),
             c_string(r['group'] or ''), c_string(r['text'])))
     by_def = {d: g for d, g in groups.items()}
     glines = [HEADER % f"clang {version}'s DiagnosticGroups.td",

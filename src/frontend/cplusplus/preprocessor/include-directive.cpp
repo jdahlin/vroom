@@ -136,7 +136,7 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
         pop_context();
     header.clear();
     if (expanded.empty()) {
-        diagnostics.issue(DiagnosticId::err_pp_expects_filename, directive_end);
+        diagnostics.issue(DiagnosticId::ErrPpExpectsFilename, directive_end);
         return false;
     }
     *at = expanded[0].location;
@@ -144,16 +144,16 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
     if (expanded[0].kind == PreprocessingTokenKind::StringLiteral &&
         expanded[0].prefix == EncodingPrefix::None && !expanded[0].raw)
         files.spelling(expanded[0], header.get());
-    else if (is_operator(expanded[0], PreprocessingOpOrPunc::LESS)) {
+    else if (is_operator(expanded[0], PreprocessingOpOrPunc::Less)) {
         common::buffer_append(header.get(), "<", 1);
         for (;; used++) {
             if (used == expanded.size()) {
-                diagnostics.issue(DiagnosticId::err_pp_expects_filename,
+                diagnostics.issue(DiagnosticId::ErrPpExpectsFilename,
                                   expanded[0].location);
                 return false;
             }
             const PreprocessingToken &t = expanded[used];
-            if (is_operator(t, PreprocessingOpOrPunc::GREATER)) {
+            if (is_operator(t, PreprocessingOpOrPunc::Greater)) {
                 common::buffer_append(header.get(), ">", 1);
                 used++;
                 break;
@@ -163,12 +163,12 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
             files.spelling(t, header.get());
         }
     } else {
-        diagnostics.issue(DiagnosticId::err_pp_expects_filename,
+        diagnostics.issue(DiagnosticId::ErrPpExpectsFilename,
                           expanded[0].location);
         return false;
     }
     if (used < expanded.size())
-        diagnostics.issue(DiagnosticId::ext_pp_extra_tokens_at_eol,
+        diagnostics.issue(DiagnosticId::ExtPpExtraTokensAtEol,
                           expanded[used].location)
             << "include";
     return true;
@@ -194,16 +194,16 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
              static_cast<int>(directive.size()), directive.data());
     /* [ext:gnu_include_next], [ext:clang_import_directive] */
     if (kind == DirectiveKind::IncludeNext)
-        diagnostics.issue(DiagnosticId::ext_pp_include_next_directive,
+        diagnostics.issue(DiagnosticId::ExtPpIncludeNextDirective,
                           name.location);
     if (kind == DirectiveKind::Import)
-        diagnostics.issue(DiagnosticId::ext_pp_import_directive, name.location);
+        diagnostics.issue(DiagnosticId::ExtPpImportDirective, name.location);
 
     PreprocessingToken t = directive_token(true);
     OwnedBuffer header;
     SourceLocation at = t.location;
     if (is_end(t)) {
-        diagnostics.issue(DiagnosticId::err_pp_expects_filename, t.location);
+        diagnostics.issue(DiagnosticId::ErrPpExpectsFilename, t.location);
         return;
     }
     if (t.kind == PreprocessingTokenKind::HeaderName) {
@@ -212,7 +212,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     } else if (!header_name_from_tokens(t, header, &at))
         return;
     if (header.size() <= 2) {
-        diagnostics.issue(DiagnosticId::err_pp_empty_filename, at);
+        diagnostics.issue(DiagnosticId::ErrPpEmptyFilename, at);
         return;
     }
     bool angled = header.data()[0] == '<';
@@ -225,7 +225,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     bool system;
     if (!find_header(header.data() + 1, header.size() - 2, angled, after, path,
                      &directory, &system)) {
-        diagnostics.issue(DiagnosticId::err_pp_file_not_found, at)
+        diagnostics.issue(DiagnosticId::ErrPpFileNotFound, at)
             .text(header.data() + 1, header.size() - 2);
         return;
     }
@@ -235,7 +235,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     if (inclusions.size() > options.include_nesting_limit) {
         /* [impl.clang] once, and no file is included after it (an
            inclusion cycle ends) */
-        diagnostics.issue(DiagnosticId::err_pp_include_too_deep, at);
+        diagnostics.issue(DiagnosticId::ErrPpIncludeTooDeep, at);
         include_limit_reached = true;
         return;
     }
@@ -267,7 +267,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     }
     SourceFiles::Entry *file = files.open(path.data());
     if (!file) {
-        diagnostics.issue(DiagnosticId::err_pp_file_not_found, at)
+        diagnostics.issue(DiagnosticId::ErrPpFileNotFound, at)
             .text(header.data() + 1, header.size() - 2);
         return;
     }

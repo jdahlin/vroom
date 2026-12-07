@@ -70,7 +70,7 @@ NodeIndex Parser::lambda_expression()
        is an operator */
     FlagSet greater(greater_is_operator, true);
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    if (!b.has(LanguageFeature::lambda_expressions))
+    if (!b.has(LanguageFeature::LambdaExpressions))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -81,10 +81,10 @@ NodeIndex Parser::lambda_expression()
     /* lambda-introducer < template-parameter-list > requires-clause_opt
        lambda-declarator compound-statement (P0428R2, C++20) */
     DeclarativeRegion template_parameters(names, ScopeKind::TemplateParameter);
-    if (at(PreprocessingOpOrPunc::LESS)) {
+    if (at(PreprocessingOpOrPunc::Less)) {
         /* [ext:clang_lambda_template_parameters] */
-        if (!b.has(LanguageFeature::lambda_template_parameters) &&
-            !b.has(Extension::clang_lambda_template_parameters))
+        if (!b.has(LanguageFeature::LambdaTemplateParameters) &&
+            !b.has(Extension::ClangLambdaTemplateParameters))
             return beyond_this_step();
         add_token();
         {
@@ -98,7 +98,7 @@ NodeIndex Parser::lambda_expression()
         if (!accept_closing_angle())
             return expected("'>' to end the template-parameter-list",
                             "expr.prim.lambda");
-        if (at(StandardKeyword::requires_)) {
+        if (at(StandardKeyword::Requires)) {
             requires_clause();
             if (failed())
                 return 0;
@@ -111,17 +111,16 @@ NodeIndex Parser::lambda_expression()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         ScopeIndex parameters = 0;
         lambda_declarator(&parameters);
         if (failed())
             return 0;
         names.reenter(parameters);
-    } else if (at(StandardKeyword::mutable_) ||
-               at(StandardKeyword::constexpr_) ||
-               at(StandardKeyword::consteval_) ||
-               at(StandardKeyword::static_) || at(StandardKeyword::noexcept_) ||
-               at(PreprocessingOpOrPunc::ARROW)) {
+    } else if (at(StandardKeyword::Mutable) || at(StandardKeyword::Constexpr) ||
+               at(StandardKeyword::Consteval) || at(StandardKeyword::Static) ||
+               at(StandardKeyword::Noexcept) ||
+               at(PreprocessingOpOrPunc::Arrow)) {
         /* P1102R2 (C++23): decl-specifiers, a noexcept-specifier or a
            trailing-return-type with no parameters */
         ScopeIndex parameters = 0;
@@ -129,11 +128,11 @@ NodeIndex Parser::lambda_expression()
         if (failed())
             return 0;
         names.reenter(parameters);
-    } else if (!at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    } else if (!at(PreprocessingOpOrPunc::LeftBrace)) {
         /* P1102R2 (C++23): attributes with no parameters */
         return beyond_this_step();
     }
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    if (!at(PreprocessingOpOrPunc::LeftBrace)) {
         names.reenter(enclosing);
         return expected("'{' to begin the lambda's compound-statement",
                         "expr.prim.lambda");
@@ -142,7 +141,7 @@ NodeIndex Parser::lambda_expression()
     names.reenter(enclosing);
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::lambda_expression, mark, first);
+    return finish_node(SyntaxKind::LambdaExpression, mark, first);
 }
 
 NodeIndex Parser::lambda_introducer()
@@ -150,14 +149,14 @@ NodeIndex Parser::lambda_introducer()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* [ */
-    if (!at(PreprocessingOpOrPunc::RIGHT_BRACKET)) {
+    if (!at(PreprocessingOpOrPunc::RightBracket)) {
         lambda_capture();
         if (failed())
             return 0;
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+    if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the lambda-introducer", "expr.prim.lambda");
-    return finish_node(SyntaxKind::lambda_introducer, mark, first);
+    return finish_node(SyntaxKind::LambdaIntroducer, mark, first);
 }
 
 /*
@@ -170,13 +169,13 @@ NodeIndex Parser::lambda_capture()
     size_t mark = begin_node();
     TokenIndex first = position;
     bool capture_default = false;
-    if (at(PreprocessingOpOrPunc::EQUAL) ||
-        (at(PreprocessingOpOrPunc::AMPERSAND) &&
-         (at(PreprocessingOpOrPunc::COMMA, 1) ||
-          at(PreprocessingOpOrPunc::RIGHT_BRACKET, 1)))) {
+    if (at(PreprocessingOpOrPunc::Equal) ||
+        (at(PreprocessingOpOrPunc::Ampersand) &&
+         (at(PreprocessingOpOrPunc::Comma, 1) ||
+          at(PreprocessingOpOrPunc::RightBracket, 1)))) {
         add_token();
         capture_default = true;
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             return 0;
     }
     size_t list_mark = begin_node();
@@ -187,14 +186,14 @@ NodeIndex Parser::lambda_capture()
         if (failed())
             return 0;
         count++;
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count > 1)
-        finish_node(SyntaxKind::capture_list, list_mark, list_first);
+        finish_node(SyntaxKind::CaptureList, list_mark, list_first);
     if (!capture_default)
         return 0;
-    return finish_node(SyntaxKind::lambda_capture, mark, first);
+    return finish_node(SyntaxKind::LambdaCapture, mark, first);
 }
 
 /*
@@ -207,22 +206,22 @@ NodeIndex Parser::capture()
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(StandardKeyword::this_)) {
+    if (at(StandardKeyword::This)) {
         add_token();
         return 0;
     }
-    if (at(PreprocessingOpOrPunc::STAR) && at(StandardKeyword::this_, 1)) {
-        if (!b.has(LanguageFeature::star_this_capture))
+    if (at(PreprocessingOpOrPunc::Star) && at(StandardKeyword::This, 1)) {
+        if (!b.has(LanguageFeature::StarThisCapture))
             return beyond_this_step();
         add_token();
         add_token();
-        return finish_node(SyntaxKind::simple_capture, mark, first);
+        return finish_node(SyntaxKind::SimpleCapture, mark, first);
     }
-    bool reference = accept(PreprocessingOpOrPunc::AMPERSAND);
+    bool reference = accept(PreprocessingOpOrPunc::Ampersand);
     /* init-capture: &_opt ... identifier initializer (P0780R2, C++20) */
     bool init_pack = false;
-    if (at(PreprocessingOpOrPunc::ELLIPSIS)) {
-        if (!b.has(LanguageFeature::init_capture_packs))
+    if (at(PreprocessingOpOrPunc::Ellipsis)) {
+        if (!b.has(LanguageFeature::InitCapturePacks))
             return beyond_this_step();
         add_token();
         init_pack = true;
@@ -232,29 +231,29 @@ NodeIndex Parser::capture()
     uint32_t name = tokens.identifier(position);
     add_token();
     /* simple-capture ... : a pack expansion ([temp.variadic]/5) */
-    if (!init_pack && at(PreprocessingOpOrPunc::ELLIPSIS)) {
+    if (!init_pack && at(PreprocessingOpOrPunc::Ellipsis)) {
         add_token();
-        return finish_node(SyntaxKind::simple_capture, mark, first);
+        return finish_node(SyntaxKind::SimpleCapture, mark, first);
     }
-    if (init_pack && !at(PreprocessingOpOrPunc::EQUAL) &&
-        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-        !at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (init_pack && !at(PreprocessingOpOrPunc::Equal) &&
+        !at(PreprocessingOpOrPunc::LeftParenthesis) &&
+        !at(PreprocessingOpOrPunc::LeftBrace))
         return expected("an initializer after the init-capture pack",
                         "expr.prim.lambda.capture");
-    if (at(PreprocessingOpOrPunc::EQUAL) ||
-        at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-        at(PreprocessingOpOrPunc::LEFT_BRACE)) {
-        if (!b.has(LanguageFeature::init_captures))
+    if (at(PreprocessingOpOrPunc::Equal) ||
+        at(PreprocessingOpOrPunc::LeftParenthesis) ||
+        at(PreprocessingOpOrPunc::LeftBrace)) {
+        if (!b.has(LanguageFeature::InitCaptures))
             return beyond_this_step();
         initializer();
         if (failed())
             return 0;
         names.declare(name, NameKind::Other);
-        return finish_node(SyntaxKind::init_capture, mark, first);
+        return finish_node(SyntaxKind::InitCapture, mark, first);
     }
     if (!reference)
         return 0;
-    return finish_node(SyntaxKind::simple_capture, mark, first);
+    return finish_node(SyntaxKind::SimpleCapture, mark, first);
 }
 
 /*
@@ -274,7 +273,7 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
     *parameters = names.enter(ScopeKind::FunctionPrototype);
     /* P1102R2 (C++23): the parentheses may be left out when no
        parameter-declaration-clause follows */
-    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         add_token(); /* ( */
         {
             /* [temp.res]/5: a parameter-declaration in a lambda-declarator */
@@ -283,7 +282,7 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
         }
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the lambda's parameters",
                             "expr.prim.lambda");
     }
@@ -300,15 +299,15 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
          seen_static = false;
     for (;;) {
         bool *seen = nullptr;
-        if (at(StandardKeyword::mutable_)) {
+        if (at(StandardKeyword::Mutable)) {
             seen = &seen_mutable;
-        } else if (at(StandardKeyword::consteval_)) {
+        } else if (at(StandardKeyword::Consteval)) {
             seen = &seen_consteval;
-        } else if (at(StandardKeyword::constexpr_)) {
-            if (!b.has(LanguageFeature::constexpr_lambdas))
+        } else if (at(StandardKeyword::Constexpr)) {
+            if (!b.has(LanguageFeature::ConstexprLambdas))
                 return beyond_this_step();
             seen = &seen_constexpr;
-        } else if (at(StandardKeyword::static_)) {
+        } else if (at(StandardKeyword::Static)) {
             /* P1169R4 (C++23): static; the analysis has no rules for it */
             seen = &seen_static;
         } else {
@@ -322,29 +321,29 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
         specifiers++;
     }
     if (specifiers > 1)
-        finish_node(SyntaxKind::decl_specifier_seq, specifiers_mark,
+        finish_node(SyntaxKind::DeclSpecifierSeq, specifiers_mark,
                     specifiers_first);
-    if (at(StandardKeyword::noexcept_))
+    if (at(StandardKeyword::Noexcept))
         noexcept_specifier();
-    else if (at(StandardKeyword::throw_))
+    else if (at(StandardKeyword::Throw))
         dynamic_exception_specification();
     if (failed())
         return 0;
     attribute_specifier_seq(true);
     if (failed())
         return 0;
-    if (at(PreprocessingOpOrPunc::ARROW)) {
+    if (at(PreprocessingOpOrPunc::Arrow)) {
         trailing_return_type();
         if (failed())
             return 0;
     }
-    if (at(StandardKeyword::requires_)) {
+    if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
             return 0;
     }
     names.reenter(enclosing);
-    return finish_node(SyntaxKind::lambda_declarator, mark, first);
+    return finish_node(SyntaxKind::LambdaDeclarator, mark, first);
 }
 
 } // namespace cplusplus

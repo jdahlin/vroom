@@ -165,7 +165,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         for (TokenIndex t = first; t < end && member; t++)
             if (tokens[t].kind == TokenKind::Keyword &&
                 this->syntax_parser.keyword_of(tokens[t]) ==
-                    StandardKeyword::this_)
+                    StandardKeyword::This)
                 return ill_formed(p.declaration,
                                   "the keyword this shall not be used in a "
                                   "default argument of a member function",
@@ -179,10 +179,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             if (tokens[k].kind != TokenKind::Keyword)
                 return false;
             StandardKeyword kw = this->syntax_parser.keyword_of(tokens[k]);
-            return kw == StandardKeyword::sizeof_ ||
-                   kw == StandardKeyword::alignof_ ||
-                   kw == StandardKeyword::decltype_ ||
-                   kw == StandardKeyword::noexcept_;
+            return kw == StandardKeyword::Sizeof ||
+                   kw == StandardKeyword::Alignof ||
+                   kw == StandardKeyword::Decltype ||
+                   kw == StandardKeyword::Noexcept;
         };
         /* [basic.lookup.qual]/1: the lookup of a name followed by ::
            considers only namespaces, types and templates whose
@@ -191,13 +191,13 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         auto before_scope_operator = [&](TokenIndex k) {
             return k + 1 < end &&
                    is_operator(tokens[k + 1],
-                               PreprocessingOpOrPunc::COLON_COLON);
+                               PreprocessingOpOrPunc::ColonColon);
         };
         /* (a lambda-expression may declare names of its own: the scan
            below is not made for one) */
         bool declares_names = false;
         for (TokenIndex t = first; t < end; t++)
-            if (is_operator(tokens[t], PreprocessingOpOrPunc::LEFT_BRACKET))
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBracket))
                 declares_names = true;
         /* the names a lambda-declarator's parameter-declaration-clause
            declares: the identifiers of the parenthesized group after a
@@ -205,27 +205,27 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         auto lambda_parameter_name = [&](uint32_t name) {
             for (TokenIndex k = first; k + 1 < end; k++) {
                 if (!is_operator(tokens[k],
-                                 PreprocessingOpOrPunc::RIGHT_BRACKET) ||
+                                 PreprocessingOpOrPunc::RightBracket) ||
                     !is_operator(tokens[k + 1],
-                                 PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+                                 PreprocessingOpOrPunc::LeftParenthesis))
                     continue;
                 int level = 0;
                 for (TokenIndex j = k + 1; j < end; j++) {
                     if (is_operator(tokens[j],
-                                    PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+                                    PreprocessingOpOrPunc::LeftParenthesis))
                         level++;
                     else if (is_operator(
                                  tokens[j],
-                                 PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+                                 PreprocessingOpOrPunc::RightParenthesis)) {
                         if (--level == 0)
                             break;
                     } else if (tokens[j].kind == TokenKind::Identifier &&
                                tokens.identifier(j) == name && j + 1 < end &&
                                (is_operator(tokens[j + 1],
-                                            PreprocessingOpOrPunc::COMMA) ||
+                                            PreprocessingOpOrPunc::Comma) ||
                                 is_operator(
                                     tokens[j + 1],
-                                    PreprocessingOpOrPunc::RIGHT_PARENTHESIS)))
+                                    PreprocessingOpOrPunc::RightParenthesis)))
                         return true;
                 }
             }
@@ -235,7 +235,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         int unevaluated_depth = -1;
         for (TokenIndex t = first; t < end; t++) {
             if (is_operator(tokens[t],
-                            PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+                            PreprocessingOpOrPunc::LeftParenthesis)) {
                 if (unevaluated_depth < 0 && t > first &&
                     unevaluated_operand(t - 1))
                     unevaluated_depth = depth;
@@ -243,7 +243,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                 continue;
             }
             if (is_operator(tokens[t],
-                            PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+                            PreprocessingOpOrPunc::RightParenthesis)) {
                 depth--;
                 if (depth == unevaluated_depth)
                     unevaluated_depth = -1;
@@ -254,9 +254,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                 continue;
             if (t > first &&
                 (is_operator(tokens[t - 1],
-                             PreprocessingOpOrPunc::COLON_COLON) ||
-                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::DOT) ||
-                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::ARROW)))
+                             PreprocessingOpOrPunc::ColonColon) ||
+                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::Dot) ||
+                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::Arrow)))
                 continue;
             /* /9: "Parameters of a function declared before a default
                argument are in scope and can hide namespace and class member
@@ -568,8 +568,8 @@ SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
                    tokens[TokenIndex(t)].op_or_punc) == op;
     };
     auto ends = [&](uint32_t t) {
-        return punctuator(t, PreprocessingOpOrPunc::COMMA) ||
-               punctuator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
+        return punctuator(t, PreprocessingOpOrPunc::Comma) ||
+               punctuator(t, PreprocessingOpOrPunc::RightParenthesis);
     };
     auto plain_literal = [&](uint32_t t) {
         LiteralKind k = tokens[TokenIndex(t)].literal;
@@ -579,9 +579,9 @@ SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
                k == LiteralKind::PointerLiteral;
     };
     for (uint32_t start = at; start + 1 >= at && start >= 1; start--) {
-        if (!punctuator(start - 1, PreprocessingOpOrPunc::EQUAL))
+        if (!punctuator(start - 1, PreprocessingOpOrPunc::Equal))
             continue;
-        bool negated = punctuator(start, PreprocessingOpOrPunc::MINUS);
+        bool negated = punctuator(start, PreprocessingOpOrPunc::Minus);
         uint32_t literal = start;
         if (negated)
             literal = start + 1;

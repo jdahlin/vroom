@@ -27,7 +27,7 @@ NodeIndex Parser::using_declaration()
     TokenIndex first = position;
     add_token(); /* using */
     if (!comma_list(
-            SyntaxKind::using_declarator_list, [this] { using_declarator(); },
+            SyntaxKind::UsingDeclaratorList, [this] { using_declarator(); },
             [this] {
                 /* GNU attributes after a using-declarator (clang's
                    extension; libc++'s using_if_exists) */
@@ -40,9 +40,9 @@ NodeIndex Parser::using_declaration()
                     attribute_specifier_seq();
             }))
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-declaration", "namespace.udecl");
-    return finish_node(SyntaxKind::using_declaration, mark, first);
+    return finish_node(SyntaxKind::UsingDeclaration, mark, first);
 }
 
 /*
@@ -58,7 +58,7 @@ NodeIndex Parser::using_declarator()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    bool typename_ = accept(StandardKeyword::typename_);
+    bool typename_ = accept(StandardKeyword::Typename);
     ScopeIndex scope = 0;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
@@ -69,24 +69,24 @@ NodeIndex Parser::using_declarator()
     /* the unqualified-id's own template-id would overwrite it */
     uint32_t qualifier_name = last_qualifier_name;
     /* unqualified-id: no template keyword before it */
-    if (at(StandardKeyword::template_))
+    if (at(StandardKeyword::Template))
         return expected("an unqualified-id after the nested-name-specifier",
                         "namespace.udecl");
     uint32_t name = 0;
-    if (at(StandardKeyword::operator_)) {
+    if (at(StandardKeyword::Operator)) {
         operator_unqualified_id();
         if (failed())
             return 0;
-    } else if (at(PreprocessingOpOrPunc::TILDE)) {
+    } else if (at(PreprocessingOpOrPunc::Tilde)) {
         size_t tilde_mark = begin_node();
         TokenIndex tilde_first = position;
         add_token();
-        if (at(StandardKeyword::decltype_))
+        if (at(StandardKeyword::Decltype))
             return beyond_this_step();
         if (!at_identifier())
             return expected("a type-name after '~'", "expr.prim.id.unqual");
         add_token();
-        finish_node(SyntaxKind::unqualified_id, tilde_mark, tilde_first);
+        finish_node(SyntaxKind::UnqualifiedId, tilde_mark, tilde_first);
     } else if (at_identifier()) {
         name = tokens.identifier(position);
         add_token();
@@ -95,7 +95,7 @@ NodeIndex Parser::using_declarator()
     }
     /* [namespace.udecl]/5: "A using-declarator shall not name a
        template-id." */
-    if (at(PreprocessingOpOrPunc::LESS))
+    if (at(PreprocessingOpOrPunc::Less))
         return violates_whatever_the_names(
             "no template-id in a using-declarator", "namespace.udecl",
             position);
@@ -149,7 +149,7 @@ NodeIndex Parser::using_declarator()
         if (kind != NameKind::NotDeclared && kind != NameKind::NamespaceName)
             names.declare(name, kind, owned, dependent);
     }
-    return finish_node(SyntaxKind::using_declarator, mark, first);
+    return finish_node(SyntaxKind::UsingDeclarator, mark, first);
 }
 
 } // namespace cplusplus

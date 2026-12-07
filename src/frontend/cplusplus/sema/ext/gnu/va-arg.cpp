@@ -20,12 +20,12 @@ namespace cplusplus
 bool SemanticAnalysis::is_va_list(QualifiedType t, Qualifiers &cv) const
 {
     cv = t.cv();
-    if (fundamental_of(t) == FundamentalType::builtin_va_list)
+    if (fundamental_of(t) == FundamentalType::BuiltinVaList)
         return true;
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::Array && r.kind != Type::Kind::Pointer)
         return false;
-    if (fundamental_of(r.operand) != FundamentalType::builtin_va_list_tag)
+    if (fundamental_of(r.operand) != FundamentalType::BuiltinVaListTag)
         return false;
     cv = r.operand.cv();
     return true;
@@ -52,8 +52,8 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
     if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
     kept = is_pointer(t) || record.kind == Type::Kind::PointerToMember ||
-           f == FundamentalType::double_ || f == FundamentalType::long_double ||
-           (fundamental_type_is_integral(f) && f != FundamentalType::bool_ &&
+           f == FundamentalType::Double || f == FundamentalType::LongDouble ||
+           (fundamental_type_is_integral(f) && f != FundamentalType::Bool &&
             fundamental_type_width(b, f) >= b.int_width);
     return AnalysisResult::WellFormed;
 }
@@ -101,7 +101,7 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
     m.type = t;
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::va_arg_, m, n.first_token(),
+    m.node = expression_node(SemanticNode::Kind::VaArg, m, n.first_token(),
                              list.node);
     return AnalysisResult::WellFormed;
 }

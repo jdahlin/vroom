@@ -49,9 +49,8 @@ NodeIndex with_attributes(Parser &p, Alternative parse)
        apply to it ("'code_align' attribute only applies to ..."), an
        error whichever the attribute */
     if (attributes && has_gnu_attribute(p.tree, attributes) &&
-        (p.at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-         p.at(StandardKeyword::if_) || p.at(StandardKeyword::switch_) ||
-         p.at(StandardKeyword::try_)))
+        (p.at(PreprocessingOpOrPunc::LeftBrace) || p.at(StandardKeyword::If) ||
+         p.at(StandardKeyword::Switch) || p.at(StandardKeyword::Try)))
         return p.violates("GCC's attributes only before a declaration, a "
                           "label, a loop, or an expression or null statement",
                           "ext.gnu", first);
@@ -60,7 +59,7 @@ NodeIndex with_attributes(Parser &p, Alternative parse)
         return {};
     if (!attributes)
         return n;
-    return p.finish_node(SyntaxKind::statement, mark, first);
+    return p.finish_node(SyntaxKind::Statement, mark, first);
 }
 
 /* whether the decl-specifiers in tokens [first, end) are type-specifiers
@@ -84,18 +83,18 @@ bool type_specifiers_or_constexpr(Parser &p, TokenIndex first, TokenIndex end,
         if (depth)
             continue;
         switch (p.keyword_of(t)) {
-        case StandardKeyword::static_:
-        case StandardKeyword::thread_local_:
-        case StandardKeyword::extern_:
-        case StandardKeyword::mutable_:
-        case StandardKeyword::typedef_:
-        case StandardKeyword::consteval_:
-        case StandardKeyword::constinit_:
-        case StandardKeyword::inline_:
-        case StandardKeyword::friend_:
-        case StandardKeyword::virtual_:
-        case StandardKeyword::explicit_:
-        case StandardKeyword::register_:
+        case StandardKeyword::Static:
+        case StandardKeyword::ThreadLocal:
+        case StandardKeyword::Extern:
+        case StandardKeyword::Mutable:
+        case StandardKeyword::Typedef:
+        case StandardKeyword::Consteval:
+        case StandardKeyword::Constinit:
+        case StandardKeyword::Inline:
+        case StandardKeyword::Friend:
+        case StandardKeyword::Virtual:
+        case StandardKeyword::Explicit:
+        case StandardKeyword::Register:
             *other = i;
             return false;
         default:
@@ -120,13 +119,13 @@ VPRIV ParenthesizedParts scan_parenthesized(Parser &p)
             depth--;
         } else if (depth) {
             continue;
-        } else if (is_operator(t, PreprocessingOpOrPunc::SEMICOLON)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Semicolon)) {
             parts.semicolons++;
             parts.range_colon = false;
             conditionals = 0;
-        } else if (is_operator(t, PreprocessingOpOrPunc::QUESTION)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Question)) {
             conditionals++;
-        } else if (is_operator(t, PreprocessingOpOrPunc::COLON)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Colon)) {
             if (conditionals)
                 conditionals--;
             else
@@ -150,41 +149,40 @@ NodeIndex Parser::statement_alternative()
         return {};
     unsigned after = attribute_specifier_seq_end(0);
     StandardKeyword k = keyword_of(peek(after));
-    if ((at_identifier(after) && at(PreprocessingOpOrPunc::COLON, after + 1)) ||
-        k == StandardKeyword::case_ ||
-        (k == StandardKeyword::default_ &&
-         at(PreprocessingOpOrPunc::COLON, after + 1)))
+    if ((at_identifier(after) && at(PreprocessingOpOrPunc::Colon, after + 1)) ||
+        k == StandardKeyword::Case ||
+        (k == StandardKeyword::Default &&
+         at(PreprocessingOpOrPunc::Colon, after + 1)))
         return labeled_statement();
     /* [ext:gnu_asm_statements] a statement; elsewhere the standard's
        asm-declaration (a block-declaration) */
-    if (k == StandardKeyword::asm_ && !after &&
-        has(Extension::gnu_asm_statements))
+    if (k == StandardKeyword::Asm && !after && has(Extension::GnuAsmStatements))
         return gnu_asm_statement();
     switch (k) {
-    case StandardKeyword::if_:
-    case StandardKeyword::switch_:
+    case StandardKeyword::If:
+    case StandardKeyword::Switch:
         return with_attributes(*this, [&] { return selection_statement(); });
-    case StandardKeyword::while_:
-    case StandardKeyword::do_:
-    case StandardKeyword::for_:
+    case StandardKeyword::While:
+    case StandardKeyword::Do:
+    case StandardKeyword::For:
         return with_attributes(*this, [&] { return iteration_statement(); });
-    case StandardKeyword::break_:
-    case StandardKeyword::continue_:
-    case StandardKeyword::return_:
-    case StandardKeyword::goto_:
+    case StandardKeyword::Break:
+    case StandardKeyword::Continue:
+    case StandardKeyword::Return:
+    case StandardKeyword::Goto:
         return with_attributes(*this, [&] { return jump_statement(); });
-    case StandardKeyword::try_:
+    case StandardKeyword::Try:
         return with_attributes(*this, [&] { return try_block(); });
     /* coroutine-return-statement ([stmt.return.coroutine]) */
-    case StandardKeyword::co_return_:
+    case StandardKeyword::CoReturn:
         return with_attributes(*this,
                                [&] { return coroutine_return_statement(); });
     default:
         break;
     }
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE, after))
+    if (at(PreprocessingOpOrPunc::LeftBrace, after))
         return with_attributes(*this, [&] { return compound_statement(); });
-    if (at(PreprocessingOpOrPunc::SEMICOLON, after))
+    if (at(PreprocessingOpOrPunc::Semicolon, after))
         return with_attributes(*this, [&] { return expression_statement(); });
     return declaration_or_expression(
         reading_at(after), [&] { return block_declaration(); },
@@ -243,7 +241,7 @@ NodeIndex Parser::statement()
        erroneous whatever its names are (a label there is P2324R2's) */
     bool unterminated = !ended && !(position > first &&
                                     is_operator(tokens[position - 1],
-                                                PreprocessingOpOrPunc::COLON));
+                                                PreprocessingOpOrPunc::Colon));
     if (!unterminated &&
         (failed_with.beyond_step || unknown ||
          statement_uses_later_grammar(*this, first, position))) {
@@ -252,10 +250,10 @@ NodeIndex Parser::statement()
     }
     pending.resize(pending.size() - 1);
     tree.truncate(n.index());
-    n = tree.make(SyntaxKind::erroneous, {}, first, position);
+    n = tree.make(SyntaxKind::Erroneous, {}, first, position);
     add(n);
     if (failed_with.beyond_step || failed_with.at > position) {
-        diagnostics.issue(DiagnosticId::parse_expected,
+        diagnostics.issue(DiagnosticId::ParseExpected,
                           tokens.location(position))
             << "';' or '}' to end the statement" << "stmt.pre";
         return n;
@@ -281,21 +279,21 @@ NodeIndex Parser::unparsed_statement(bool *ended)
     OwnedArray<PreprocessingOpOrPunc> closers;
     /* a lambda-expression's compound-statement does not end the statement
        ([](){ ... }();) */
-    bool lambda = at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
-                  !at(PreprocessingOpOrPunc::LEFT_BRACKET, 1);
-    bool do_pending = at(StandardKeyword::do_);
+    bool lambda = at(PreprocessingOpOrPunc::LeftBracket) &&
+                  !at(PreprocessingOpOrPunc::LeftBracket, 1);
+    bool do_pending = at(StandardKeyword::Do);
     bool statement_brace = false;
     while (!at_end()) {
         const Token &t = peek();
         bool outside = closers.empty();
-        if (outside && is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACE))
+        if (outside && is_operator(t, PreprocessingOpOrPunc::RightBrace))
             break;
-        if (outside && is_operator(t, PreprocessingOpOrPunc::SEMICOLON)) {
+        if (outside && is_operator(t, PreprocessingOpOrPunc::Semicolon)) {
             consume();
             *ended = true;
-            if (at(StandardKeyword::else_) || at(StandardKeyword::catch_))
+            if (at(StandardKeyword::Else) || at(StandardKeyword::Catch))
                 continue;
-            if (do_pending && at(StandardKeyword::while_)) {
+            if (do_pending && at(StandardKeyword::While)) {
                 do_pending = false;
                 continue;
             }
@@ -303,23 +301,22 @@ NodeIndex Parser::unparsed_statement(bool *ended)
         }
         PreprocessingOpOrPunc closing = closing_bracket(t);
         if (closing != PreprocessingOpOrPunc::Count) {
-            if (outside && is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE)) {
+            if (outside && is_operator(t, PreprocessingOpOrPunc::LeftBrace)) {
                 const Token &before = tokens[position - 1];
                 StandardKeyword k = keyword_of(before);
                 statement_brace =
                     position == first ||
                     (is_operator(before,
-                                 PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
+                                 PreprocessingOpOrPunc::RightParenthesis) &&
                      !lambda) ||
-                    k == StandardKeyword::else_ || k == StandardKeyword::do_ ||
-                    k == StandardKeyword::try_ ||
-                    k == StandardKeyword::consteval_ ||
-                    is_operator(before, PreprocessingOpOrPunc::COLON) ||
-                    (is_operator(before,
-                                 PreprocessingOpOrPunc::RIGHT_BRACKET) &&
+                    k == StandardKeyword::Else || k == StandardKeyword::Do ||
+                    k == StandardKeyword::Try ||
+                    k == StandardKeyword::Consteval ||
+                    is_operator(before, PreprocessingOpOrPunc::Colon) ||
+                    (is_operator(before, PreprocessingOpOrPunc::RightBracket) &&
                      position >= first + 2 &&
                      is_operator(tokens[position - 2],
-                                 PreprocessingOpOrPunc::RIGHT_BRACKET));
+                                 PreprocessingOpOrPunc::RightBracket));
             }
             closers.append(closing);
             consume();
@@ -335,12 +332,12 @@ NodeIndex Parser::unparsed_statement(bool *ended)
             if (i == 0)
                 continue; /* closes nothing: skipped */
             closers.resize(i - 1);
-            if (closers.empty() && kind == PreprocessingOpOrPunc::RIGHT_BRACE &&
+            if (closers.empty() && kind == PreprocessingOpOrPunc::RightBrace &&
                 statement_brace) {
                 *ended = true;
-                if (at(StandardKeyword::else_) || at(StandardKeyword::catch_))
+                if (at(StandardKeyword::Else) || at(StandardKeyword::Catch))
                     continue;
-                if (do_pending && at(StandardKeyword::while_)) {
+                if (do_pending && at(StandardKeyword::While)) {
                     do_pending = false;
                     continue;
                 }
@@ -350,7 +347,7 @@ NodeIndex Parser::unparsed_statement(bool *ended)
         }
         consume();
     }
-    NodeIndex n = tree.make(SyntaxKind::unparsed, {}, first, position);
+    NodeIndex n = tree.make(SyntaxKind::Unparsed, {}, first, position);
     add(n);
     return n;
 }
@@ -365,14 +362,14 @@ NodeIndex Parser::init_statement()
     unsigned after = attribute_specifier_seq_end(0);
     Reading r = Reading::Declaration;
     if (!after) {
-        if (at(PreprocessingOpOrPunc::SEMICOLON))
+        if (at(PreprocessingOpOrPunc::Semicolon))
             return expression_statement();
         r = reading_at(0);
     }
-    if (at(StandardKeyword::using_, after)) {
+    if (at(StandardKeyword::Using, after)) {
         /* P2360R0's alias-declaration; before C++23 clang's extension,
            [ext:clang_later_edition_features] */
-        if (after || !at_identifier(1) || !at(PreprocessingOpOrPunc::EQUAL, 2))
+        if (after || !at_identifier(1) || !at(PreprocessingOpOrPunc::Equal, 2))
             return beyond_this_step();
         FlagSet block(block_scope, true);
         return alias_declaration();
@@ -401,7 +398,7 @@ NodeIndex Parser::condition(PreprocessingOpOrPunc closing)
     if (!after)
         r = reading_at(0);
     const char *what = "')' after the condition";
-    if (closing == PreprocessingOpOrPunc::SEMICOLON)
+    if (closing == PreprocessingOpOrPunc::Semicolon)
         what = "';' after the condition";
     return declaration_or_expression(
         r,
@@ -433,16 +430,16 @@ NodeIndex Parser::condition(PreprocessingOpOrPunc closing)
                 return {};
             if (facts.name && !facts.qualified_id)
                 names.declare(facts.name, NameKind::Other);
-            if (at(PreprocessingOpOrPunc::EQUAL)) {
+            if (at(PreprocessingOpOrPunc::Equal)) {
                 size_t initializer_mark = begin_node();
                 TokenIndex initializer_first = position;
                 add_token();
                 initializer_clause();
                 if (failed())
                     return {};
-                finish_node(SyntaxKind::brace_or_equal_initializer,
+                finish_node(SyntaxKind::BraceOrEqualInitializer,
                             initializer_mark, initializer_first);
-            } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+            } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (list_initialization_missing())
                     return {};
                 braced_init_list();
@@ -453,7 +450,7 @@ NodeIndex Parser::condition(PreprocessingOpOrPunc closing)
             }
             if (!at(closing))
                 return expected(what, "stmt.pre");
-            return finish_node(SyntaxKind::condition, mark, first);
+            return finish_node(SyntaxKind::Condition, mark, first);
         },
         [&]() -> NodeIndex {
             NodeIndex n = expression();

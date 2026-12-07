@@ -23,7 +23,7 @@ namespace cplusplus
 static unsigned integer_bits(const ImplementationDefinedBehavior &b,
                              FundamentalType f)
 {
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         return 8;
     return fundamental_type_width(b, f);
 }
@@ -77,7 +77,7 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
             return Constness::Unknown;
     }
     FundamentalType f = fundamental_of(semantics[items[0]].type);
-    if (f == FundamentalType::none)
+    if (f == FundamentalType::None)
         return Constness::Unknown;
     unsigned width = integer_bits(tokens.files.behavior, f);
     unsigned __int128 result = 0;
@@ -110,7 +110,7 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
 /* a floating value of a float argument kept as the double it converts to */
 static bool is_single(FundamentalType f)
 {
-    return f == FundamentalType::float_;
+    return f == FundamentalType::Float;
 }
 
 /* the classes of fpclassify, in clang's order of its five arguments */
@@ -299,7 +299,7 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < call.count && i < 3; i++) {
         nodes[i] = items[i];
-        while (semantics[nodes[i]].kind == SemanticNode::Kind::conversion &&
+        while (semantics[nodes[i]].kind == SemanticNode::Kind::Conversion &&
                (static_cast<ConversionKind>(semantics[nodes[i]].op) ==
                     ConversionKind::Pointer ||
                 static_cast<ConversionKind>(semantics[nodes[i]].op) ==
@@ -334,7 +334,7 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     else
         return Constness::Unknown;
     FundamentalType f = fundamental_of(element);
-    if (f == FundamentalType::none)
+    if (f == FundamentalType::None)
         return Constness::Unknown;
     unsigned width = integer_bits(tokens.files.behavior, f);
     bool narrow = op != BuiltinStringOp::Wcslen &&
@@ -441,9 +441,9 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
     switch (r.kind) {
     case Type::Kind::Fundamental: {
         FundamentalType f = fundamental_of(t);
-        if (f == FundamentalType::void_)
+        if (f == FundamentalType::Void)
             number = 0;
-        else if (f == FundamentalType::bool_)
+        else if (f == FundamentalType::Bool)
             number = 4;
         else if (fundamental_type_is_floating(f))
             number = 8;
@@ -481,24 +481,24 @@ bool SemanticAnalysis::effect_free(uint32_t n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::constant:
-    case SemanticNode::Kind::string_literal:
-    case SemanticNode::Kind::entity:
-    case SemanticNode::Kind::zero:
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::Entity:
+    case SemanticNode::Kind::Zero:
         return true;
-    case SemanticNode::Kind::conversion:
-    case SemanticNode::Kind::unary:
-    case SemanticNode::Kind::address:
-    case SemanticNode::Kind::indirection:
-    case SemanticNode::Kind::member:
+    case SemanticNode::Kind::Conversion:
+    case SemanticNode::Kind::Unary:
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Indirection:
+    case SemanticNode::Kind::Member:
         return effect_free(x.a);
-    case SemanticNode::Kind::binary:
-    case SemanticNode::Kind::subscript:
-    case SemanticNode::Kind::logical_and:
-    case SemanticNode::Kind::logical_or:
-    case SemanticNode::Kind::comma:
+    case SemanticNode::Kind::Binary:
+    case SemanticNode::Kind::Subscript:
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr:
+    case SemanticNode::Kind::Comma:
         return effect_free(x.a) && effect_free(x.b);
-    case SemanticNode::Kind::conditional:
+    case SemanticNode::Kind::Conditional:
         return effect_free(x.a) && effect_free(x.b) && effect_free(x.c);
     default:
         return false;
@@ -511,24 +511,24 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
         return false;
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::conversion:
+    case SemanticNode::Kind::Conversion:
         if (static_cast<ConversionKind>(x.op) ==
                 ConversionKind::LvalueToRvalue &&
             !semantics[x.a].type.cv().has(cv_const))
             return true;
         return reads_a_value(x.a);
-    case SemanticNode::Kind::unary:
-    case SemanticNode::Kind::address:
-    case SemanticNode::Kind::indirection:
-    case SemanticNode::Kind::member:
+    case SemanticNode::Kind::Unary:
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Indirection:
+    case SemanticNode::Kind::Member:
         return reads_a_value(x.a);
-    case SemanticNode::Kind::binary:
-    case SemanticNode::Kind::subscript:
-    case SemanticNode::Kind::logical_and:
-    case SemanticNode::Kind::logical_or:
-    case SemanticNode::Kind::comma:
+    case SemanticNode::Kind::Binary:
+    case SemanticNode::Kind::Subscript:
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr:
+    case SemanticNode::Kind::Comma:
         return reads_a_value(x.a) || reads_a_value(x.b);
-    case SemanticNode::Kind::conditional:
+    case SemanticNode::Kind::Conditional:
         return reads_a_value(x.a) || reads_a_value(x.b) || reads_a_value(x.c);
     default:
         return false;
@@ -553,7 +553,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         return Constness::Unknown;
     /* (the pointer as written, before the conversion to const void *) */
     uint32_t node = items[0];
-    while (semantics[node].kind == SemanticNode::Kind::conversion &&
+    while (semantics[node].kind == SemanticNode::Kind::Conversion &&
            (static_cast<ConversionKind>(semantics[node].op) ==
                 ConversionKind::Pointer ||
             static_cast<ConversionKind>(semantics[node].op) ==
@@ -564,7 +564,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
        comma; another operand with an effect has no answer) */
     bool skipped = false;
     while (!effect_free(node) &&
-           semantics[node].kind == SemanticNode::Kind::comma) {
+           semantics[node].kind == SemanticNode::Kind::Comma) {
         node = semantics[node].b;
         skipped = true;
     }
@@ -577,22 +577,22 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
            the minimum ones (2 and 3); __builtin_dynamic_object_size is
            left unanswered */
         uint32_t root = node;
-        while (semantics[root].kind == SemanticNode::Kind::conversion ||
-               semantics[root].kind == SemanticNode::Kind::address ||
-               semantics[root].kind == SemanticNode::Kind::member ||
-               semantics[root].kind == SemanticNode::Kind::indirection ||
-               semantics[root].kind == SemanticNode::Kind::subscript)
+        while (semantics[root].kind == SemanticNode::Kind::Conversion ||
+               semantics[root].kind == SemanticNode::Kind::Address ||
+               semantics[root].kind == SemanticNode::Kind::Member ||
+               semantics[root].kind == SemanticNode::Kind::Indirection ||
+               semantics[root].kind == SemanticNode::Kind::Subscript)
             root = semantics[root].a;
-        if (dynamic || semantics[root].kind != SemanticNode::Kind::call)
+        if (dynamic || semantics[root].kind != SemanticNode::Kind::Call)
             return Constness::Unknown;
         /* (the run below is in the caller's evaluation, which the operand
            must not change: only a free function of no arguments, which
            reaches none of the caller's objects, is run or answered) */
         uint32_t callee = semantics[root].a;
-        if (semantics[callee].kind == SemanticNode::Kind::conversion)
+        if (semantics[callee].kind == SemanticNode::Kind::Conversion)
             callee = semantics[callee].a;
         if (semantics[root].b || semantics[root].count ||
-            semantics[callee].kind != SemanticNode::Kind::entity)
+            semantics[callee].kind != SemanticNode::Kind::Entity)
             return Constness::Unknown;
         if (evaluate_node(state, node, pointer) != Constness::Constant) {
             ConstantValue which;
@@ -650,7 +650,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
            the whole-object types 0 and 2 it leaves to run time) */
         FundamentalType f =
             fundamental_of(type_table[from.unqualified()].operand);
-        if (f == FundamentalType::none)
+        if (f == FundamentalType::None)
             return Constness::Unknown;
         step = integer_bits(tokens.files.behavior, f) / 8;
         offset = pointer.offset * step;
@@ -694,8 +694,8 @@ Constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
     FundamentalType fb = fundamental_of(semantics[items[1]].type);
     FundamentalType fr = fundamental_of(
         type_table[semantics[items[2]].type.unqualified()].operand);
-    if (fa == FundamentalType::none || fb == FundamentalType::none ||
-        fr == FundamentalType::none ||
+    if (fa == FundamentalType::None || fb == FundamentalType::None ||
+        fr == FundamentalType::None ||
         fundamental_type_width(tokens.files.behavior, fa) > 64 ||
         fundamental_type_width(tokens.files.behavior, fb) > 64 ||
         fundamental_type_width(tokens.files.behavior, fr) > 64)
@@ -761,7 +761,7 @@ Constness SemanticAnalysis::evaluate_carry_builtin(ConstantEvaluation &state,
         x[1].kind != ConstantValue::Kind::Integer ||
         x[2].kind != ConstantValue::Kind::Integer ||
         x[3].kind != ConstantValue::Kind::Pointer || !x[3].count ||
-        x[3].extent > 1 || t == FundamentalType::none ||
+        x[3].extent > 1 || t == FundamentalType::None ||
         fundamental_type_width(tokens.files.behavior, t) > 64)
         return Constness::Unknown;
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;

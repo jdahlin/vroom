@@ -26,35 +26,35 @@ NodeIndex Parser::gnu_offsetof_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __builtin_offsetof */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __builtin_offsetof", "ext.gnu");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the type-id", "ext.gnu");
     if (!at_identifier())
         return expected("a member's name", "ext.gnu");
     add_token();
     for (;;) {
-        if (accept(PreprocessingOpOrPunc::DOT)) {
+        if (accept(PreprocessingOpOrPunc::Dot)) {
             if (!at_identifier())
                 return expected("a member's name after '.'", "ext.gnu");
             add_token();
-        } else if (accept(PreprocessingOpOrPunc::LEFT_BRACKET)) {
+        } else if (accept(PreprocessingOpOrPunc::LeftBracket)) {
             expression();
             if (failed())
                 return 0;
-            if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+            if (!accept(PreprocessingOpOrPunc::RightBracket))
                 return expected("']' to end the subscript", "ext.gnu");
         } else {
             break;
         }
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_offsetof", "ext.gnu");
-    return finish_node(SyntaxKind::gnu_offsetof_expression, mark, first);
+    return finish_node(SyntaxKind::GnuOffsetofExpression, mark, first);
 }
 
 } // namespace cplusplus

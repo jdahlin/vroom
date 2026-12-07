@@ -123,14 +123,14 @@ bool dump_parsing_selftest(common::Buffer *out)
     }
     {
         SyntaxTree tree;
-        NodeIndex a = tree.make(SyntaxKind::unparsed, {}, 0, TokenIndex{2});
+        NodeIndex a = tree.make(SyntaxKind::Unparsed, {}, 0, TokenIndex{2});
         size_t size = tree.size();
         NodeIndex b =
-            tree.make(SyntaxKind::unparsed, {}, TokenIndex{2}, TokenIndex{3});
+            tree.make(SyntaxKind::Unparsed, {}, TokenIndex{2}, TokenIndex{3});
         SyntaxChild both[] = {SyntaxChild::node(a), SyntaxChild::node(b),
                               SyntaxChild::token(TokenIndex{3})};
         NodeIndex seq =
-            tree.make(SyntaxKind::declaration_seq, {both, 3}, 0, TokenIndex{4});
+            tree.make(SyntaxKind::DeclarationSeq, {both, 3}, 0, TokenIndex{4});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -138,16 +138,16 @@ bool dump_parsing_selftest(common::Buffer *out)
                                 tree.children(seq)[2].is_token() &&
                                 tree.children(seq)[2].index() == 3,
                             "a node's children");
-        ok &= parsing_check(out, tree.count(SyntaxKind::unparsed) == 2,
+        ok &= parsing_check(out, tree.count(SyntaxKind::Unparsed) == 2,
                             "nodes are counted by kind");
         tree.truncate(size);
         ok &= parsing_check(out,
                             tree.size() == size &&
-                                tree.count(SyntaxKind::unparsed) == 1 &&
-                                tree.count(SyntaxKind::declaration_seq) == 0,
+                                tree.count(SyntaxKind::Unparsed) == 1 &&
+                                tree.count(SyntaxKind::DeclarationSeq) == 0,
                             "truncate takes back the nodes of a failed parse");
         NodeIndex c =
-            tree.make(SyntaxKind::declaration_seq, {both, 1}, 0, TokenIndex{2});
+            tree.make(SyntaxKind::DeclarationSeq, {both, 1}, 0, TokenIndex{2});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,
@@ -194,22 +194,22 @@ static void dump_parenthesized(const SyntaxTree &tree, TokenStream &tokens,
     TokenIndex split_written = TokenIndex{UINT32_MAX};
     auto enter = [&](NodeIndex n) {
         const SyntaxNode &s = tree[n];
-        if (s.kind == SyntaxKind::decltype_specifier ||
-            s.kind == SyntaxKind::unparsed || s.kind == SyntaxKind::erroneous) {
+        if (s.kind == SyntaxKind::DecltypeSpecifier ||
+            s.kind == SyntaxKind::Unparsed || s.kind == SyntaxKind::Erroneous) {
             dump_spelled_tokens(tokens, s.first_token, s.end_token, out);
             return;
         }
         bool parentheses = syntax_kind_is_expression(s.kind) &&
-                           s.kind != SyntaxKind::qualified_id &&
-                           s.kind != SyntaxKind::primary_expression;
-        if (s.kind == SyntaxKind::postfix_expression && s.child_count) {
+                           s.kind != SyntaxKind::QualifiedId &&
+                           s.kind != SyntaxKind::PrimaryExpression;
+        if (s.kind == SyntaxKind::PostfixExpression && s.child_count) {
             SyntaxChild last = tree.children(n)[s.child_count - 1];
             if (last.is_token() &&
                 tokens[TokenIndex{last.index()}].kind ==
                     TokenKind::OperatorOrPunctuator &&
                 preprocessing_op_or_punc_primary(
                     tokens[TokenIndex{last.index()}].op_or_punc) ==
-                    PreprocessingOpOrPunc::RIGHT_PARENTHESIS)
+                    PreprocessingOpOrPunc::RightParenthesis)
                 parentheses = false;
         }
         if (parentheses)
@@ -272,7 +272,7 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
                 return;
     }
     if (declaration && syntax_kind_is_expression(s.kind) &&
-        s.kind != SyntaxKind::qualified_id) {
+        s.kind != SyntaxKind::QualifiedId) {
         const SyntaxNode &d = tree[declaration];
         SourcePosition end = tokens.position(d.end_token - 1);
         uint32_t extent = tokens[d.end_token - 1].extent;
@@ -294,7 +294,7 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
         SyntaxChild c = tree.children(n)[i];
         if (!c.is_token())
             dump_expression_claims(tree, tokens, c.node(), declaration,
-                                   s.kind == SyntaxKind::declaration_seq, out);
+                                   s.kind == SyntaxKind::DeclarationSeq, out);
     }
 }
 
@@ -349,13 +349,13 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
 void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                   TokenStream &tokens, Parser &p, common::Buffer *out)
 {
-    if (r.has(DumpOutput::syntax))
+    if (r.has(DumpOutput::Syntax))
         tree.dump(tree.root, tokens, out);
-    if (r.has(DumpOutput::expression_claims))
+    if (r.has(DumpOutput::ExpressionClaims))
         dump_expression_claims(tree, tokens, tree.root, 0, false, out);
     if (r.has(DumpOutput::DeclaratorClaims))
         DeclaratorClaims(tree, tokens, p, out).write(SyntaxRef(tree.root));
-    if (r.has(DumpOutput::declarations)) {
+    if (r.has(DumpOutput::Declarations)) {
         /* translation-unit: declaration-seq_opt; per declaration, whether
            it has an erroneous node, and whether a declaration in it was
            kept as tokens because it uses a later step's grammar (an
@@ -372,7 +372,7 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                 const SyntaxNode &d = tree[c.node()];
                 bool erroneous = false, fallback = false;
                 OwnedBuffer opaque;
-                if (d.kind == SyntaxKind::unparsed)
+                if (d.kind == SyntaxKind::Unparsed)
                     fallback = true;
                 OwnedArray<NodeIndex> work;
                 work.append(c.node());
@@ -380,9 +380,9 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                     NodeIndex n = work.back();
                     work.resize(work.size() - 1);
                     const SyntaxNode &x = tree[n];
-                    if (x.kind == SyntaxKind::erroneous)
+                    if (x.kind == SyntaxKind::Erroneous)
                         erroneous = true;
-                    if (x.kind == SyntaxKind::unparsed &&
+                    if (x.kind == SyntaxKind::Unparsed &&
                         x.end_token > x.first_token) {
                         /* a part kept as tokens: where it starts, and where
                            its last token ends */
@@ -399,9 +399,9 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                         SyntaxChild y = tree.children(n)[k];
                         if (y.is_token())
                             continue;
-                        if (tree[y.node()].kind == SyntaxKind::unparsed &&
-                            (x.kind == SyntaxKind::declaration_seq ||
-                             x.kind == SyntaxKind::linkage_specification))
+                        if (tree[y.node()].kind == SyntaxKind::Unparsed &&
+                            (x.kind == SyntaxKind::DeclarationSeq ||
+                             x.kind == SyntaxKind::LinkageSpecification))
                             fallback = true;
                         work.append(y.node());
                     }
@@ -428,9 +428,9 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
             }
         }
     }
-    if (r.has(DumpOutput::syntax_conformance))
+    if (r.has(DumpOutput::SyntaxConformance))
         dump_syntax_conformance(tree, tokens, p, out);
-    if (r.has(DumpOutput::parser_stats)) {
+    if (r.has(DumpOutput::ParserStats)) {
         ParserStatistics s = p.statistics();
         common::buffer_format_append(
             out,

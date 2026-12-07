@@ -26,10 +26,10 @@ NodeIndex Parser::ctor_initializer()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* : */
-    if (!comma_list(SyntaxKind::mem_initializer_list,
+    if (!comma_list(SyntaxKind::MemInitializerList,
                     [this] { mem_initializer(); }))
         return 0;
-    return finish_node(SyntaxKind::ctor_initializer, mark, first);
+    return finish_node(SyntaxKind::CtorInitializer, mark, first);
 }
 
 /*
@@ -49,11 +49,11 @@ NodeIndex Parser::mem_initializer()
     class_or_decltype(&base);
     if (failed())
         return 0;
-    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         if (!parenthesized_expression_list("')' to close the mem-initializer",
                                            "class.base.init"))
             return 0;
-    } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
             return 0;
         braced_init_list();
@@ -63,7 +63,7 @@ NodeIndex Parser::mem_initializer()
         return expected("'(' or '{' after the mem-initializer-id",
                         "class.base.init");
     }
-    return finish_node(SyntaxKind::mem_initializer, mark, first);
+    return finish_node(SyntaxKind::MemInitializer, mark, first);
 }
 
 } // namespace cplusplus

@@ -39,16 +39,16 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
     cv = cv_none;
     /* a type-requirement ([expr.prim.req.type]) is one with a ';' */
     uint32_t count = n.size();
-    if (n.is(SyntaxKind::type_requirement))
+    if (n.is(SyntaxKind::TypeRequirement))
         count--;
-    if (n.is(SyntaxKind::type_requirement) && count == 2 &&
-        n[1].is(SyntaxKind::simple_template_id))
+    if (n.is(SyntaxKind::TypeRequirement) && count == 2 &&
+        n[1].is(SyntaxKind::SimpleTemplateId))
         return template_type(n[1], 0, false, type, cv);
-    if (count < 3 || count > 4 || !n[1].is(SyntaxKind::nested_name_specifier))
+    if (count < 3 || count > 4 || !n[1].is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(
             n, "temp.res", "a typename-specifier of an unhandled form");
     SyntaxElement last = n[count - 1];
-    if (last.is(SyntaxKind::simple_template_id)) {
+    if (last.is(SyntaxKind::SimpleTemplateId)) {
         /* typename nested-name-specifier template_opt simple-template-id:
            [temp.names]/1's template of the class or namespace named (a
            member alias template, a member class template).  Of a
@@ -58,7 +58,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
            substituted class */
         VTRY_VALUE(scope, nested_name_specifier(n[1], true));
         if (scope.dependent) {
-            if (n.is(SyntaxKind::type_requirement)) {
+            if (n.is(SyntaxKind::TypeRequirement)) {
                 const struct Type &qr = type_table[scope.dependent];
                 if (qr.kind == Type::Kind::ClassType) {
                     scope.entity = qr.entity;

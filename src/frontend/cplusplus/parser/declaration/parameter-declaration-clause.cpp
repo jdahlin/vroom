@@ -23,10 +23,10 @@ namespace cplusplus
  */
 bool Parser::parameters_follow(DeclaratorForm form)
 {
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return false;
-    if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 1) ||
-        at(PreprocessingOpOrPunc::ELLIPSIS, 1))
+    if (at(PreprocessingOpOrPunc::RightParenthesis, 1) ||
+        at(PreprocessingOpOrPunc::Ellipsis, 1))
         return true;
     if (at_attribute_specifier(1))
         return true; /* a parameter's attribute-specifier-seq */
@@ -69,17 +69,17 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     parameter_declaration_clause();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the parameters", "dcl.fct");
     cv_qualifier_seq();
     /* ref-qualifier: & or && */
-    if (!accept(PreprocessingOpOrPunc::AMPERSAND))
-        accept(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND);
-    if (at(StandardKeyword::noexcept_)) {
+    if (!accept(PreprocessingOpOrPunc::Ampersand))
+        accept(PreprocessingOpOrPunc::AmpersandAmpersand);
+    if (at(StandardKeyword::Noexcept)) {
         noexcept_specifier();
         if (failed())
             return 0;
-    } else if (at(StandardKeyword::throw_)) {
+    } else if (at(StandardKeyword::Throw)) {
         /* C++14's parameters-and-qualifiers has exception-specification_opt
            here, a dynamic-exception-specification or noexcept-specifier */
         dynamic_exception_specification();
@@ -89,7 +89,7 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     attribute_specifier_seq(true);
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::parameters_and_qualifiers, mark, first);
+    return finish_node(SyntaxKind::ParametersAndQualifiers, mark, first);
 }
 
 /*
@@ -109,11 +109,10 @@ NodeIndex Parser::parameter_declaration_clause()
     TokenIndex first = position;
     bool explicit_object = explicit_object_clause;
     explicit_object_clause = false;
-    if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (at(PreprocessingOpOrPunc::RightParenthesis))
         return 0;
-    if (accept(PreprocessingOpOrPunc::ELLIPSIS))
-        return finish_node(SyntaxKind::parameter_declaration_clause, mark,
-                           first);
+    if (accept(PreprocessingOpOrPunc::Ellipsis))
+        return finish_node(SyntaxKind::ParameterDeclarationClause, mark, first);
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
     unsigned count = 0;
@@ -124,31 +123,31 @@ NodeIndex Parser::parameter_declaration_clause()
         if (failed())
             return 0;
         count++;
-        if (at(PreprocessingOpOrPunc::COMMA) &&
-            at(PreprocessingOpOrPunc::ELLIPSIS, 1)) {
+        if (at(PreprocessingOpOrPunc::Comma) &&
+            at(PreprocessingOpOrPunc::Ellipsis, 1)) {
             if (count > 1)
-                finish_node(SyntaxKind::parameter_declaration_list, list_mark,
+                finish_node(SyntaxKind::ParameterDeclarationList, list_mark,
                             list_first);
             add_token();
             add_token();
             ellipsis = true;
             break;
         }
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (!ellipsis) {
         if (count > 1)
-            finish_node(SyntaxKind::parameter_declaration_list, list_mark,
+            finish_node(SyntaxKind::ParameterDeclarationList, list_mark,
                         list_first);
         /* parameter-declaration-list ...: [dcl.fct]/4 "Where syntactically
            correct and where ... is not part of an abstract-declarator, , ...
            is synonymous with ..." */
-        ellipsis = accept(PreprocessingOpOrPunc::ELLIPSIS);
+        ellipsis = accept(PreprocessingOpOrPunc::Ellipsis);
     }
     if (!ellipsis)
         return 0; /* parameter-declaration-list alone passes through */
-    return finish_node(SyntaxKind::parameter_declaration_clause, mark, first);
+    return finish_node(SyntaxKind::ParameterDeclarationClause, mark, first);
 }
 
 /*
@@ -182,7 +181,7 @@ NodeIndex Parser::parameter_declaration()
        parser keeps `this` as a token of the parameter-declaration; which
        parameter it may be and what it means are the analysis's
        ([dcl.fct]/6 of C++23: the first parameter of a member function) */
-    if (at(StandardKeyword::this_)) {
+    if (at(StandardKeyword::This)) {
         /* only the first parameter of a function's declarator.  In a
            template too: what is not analysed before instantiation is
            refused then (parameter_declaration's analysis); a
@@ -197,7 +196,7 @@ NodeIndex Parser::parameter_declaration()
        a requires-expression's, a template-parameter's ...) */
     specifiers.implicit_typename =
         parameters_implicit_typename &&
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -214,7 +213,7 @@ NodeIndex Parser::parameter_declaration()
         return 0;
     if (facts.name && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, NameKind::Other);
-    if (accept(PreprocessingOpOrPunc::EQUAL)) {
+    if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
         FlagSet implicit(parameters_implicit_typename, false);
         if (list_initialization_missing())
@@ -224,9 +223,9 @@ NodeIndex Parser::parameter_declaration()
                ([class.mem]/6): not read in the first pass over the
                member-specification (member-declaration.cpp) */
             static const PreprocessingOpOrPunc stops[] = {
-                PreprocessingOpOrPunc::COMMA,
-                PreprocessingOpOrPunc::RIGHT_PARENTHESIS,
-                PreprocessingOpOrPunc::ELLIPSIS};
+                PreprocessingOpOrPunc::Comma,
+                PreprocessingOpOrPunc::RightParenthesis,
+                PreprocessingOpOrPunc::Ellipsis};
             unparsed_until(stops, 3);
         } else if (member_declarator_context) {
             CompleteClassContext context(names);
@@ -237,7 +236,7 @@ NodeIndex Parser::parameter_declaration()
         if (failed())
             return 0;
     }
-    return finish_node(SyntaxKind::parameter_declaration, mark, first);
+    return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 
 } // namespace cplusplus

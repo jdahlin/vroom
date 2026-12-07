@@ -51,14 +51,13 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
     if (!is_identifier_start(code_point))
         return at;
 
-    if (!behavior.has(LanguageFeature::user_defined_literals)) {
+    if (!behavior.has(LanguageFeature::UserDefinedLiterals)) {
         if (t.character == '_')
-            diagnostics.issue(
-                DiagnosticId::warn_cxx11_compat_user_defined_literal, at);
+            diagnostics.issue(DiagnosticId::WarnCxx11CompatUserDefinedLiteral,
+                              at);
         else
             diagnostics.issue(
-                DiagnosticId::warn_cxx11_compat_reserved_user_defined_literal,
-                at);
+                DiagnosticId::WarnCxx11CompatReservedUserDefinedLiteral, at);
         return at;
     }
     if (!extended && t.character != '_') {
@@ -67,7 +66,7 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
            the ones numeric literals use; at most three characters */
         bool library = false;
         if (token.kind == PreprocessingTokenKind::StringLiteral &&
-            behavior.has(LanguageFeature::library_ud_suffixes)) {
+            behavior.has(LanguageFeature::LibraryUdSuffixes)) {
             std::array<char, 4> suffix;
             uint32_t length = 0, q = at;
             for (;;) {
@@ -88,11 +87,11 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
         }
         if (!library) {
             if (behavior.microsoft_compatibility)
-                diagnostics.issue(
-                    DiagnosticId::ext_ms_reserved_user_defined_literal, at);
+                diagnostics.issue(DiagnosticId::ExtMsReservedUserDefinedLiteral,
+                                  at);
             else
-                diagnostics.issue(
-                    DiagnosticId::ext_reserved_user_defined_literal, at);
+                diagnostics.issue(DiagnosticId::ExtReservedUserDefinedLiteral,
+                                  at);
             return at;
         }
     }

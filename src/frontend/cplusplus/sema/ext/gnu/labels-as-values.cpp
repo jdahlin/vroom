@@ -42,13 +42,12 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
     g.node = n;
     function_state.label_addresses.append(g);
     QualifiedType pointee = QualifiedType::make(
-        type_table.fundamental(FundamentalType::void_), cv_none);
+        type_table.fundamental(FundamentalType::Void), cv_none);
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node =
-        expression_node(SemanticNode::Kind::label_address, m, n[0].token());
+    m.node = expression_node(SemanticNode::Kind::LabelAddress, m, n[0].token());
     semantics[m.node].value = g.name;
     return AnalysisResult::WellFormed;
 }
@@ -66,7 +65,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     VTRY(r, expression(n[2], m));
     VTRY_SET(r, operand_value(n, m));
     QualifiedType pointee = QualifiedType::make(
-        type_table.fundamental(FundamentalType::void_), cv_const);
+        type_table.fundamental(FundamentalType::Void), cv_const);
     QualifiedType target =
         QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     VTRY_SET(r, implicit_conversion(n, m, target, false));
@@ -75,7 +74,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     g.point.at = n[0].token();
     g.node = n;
     function_state.indirect_gotos.append(g);
-    built = statement_node(SemanticNode::Kind::indirect_goto_statement,
+    built = statement_node(SemanticNode::Kind::IndirectGotoStatement,
                            n[0].token(), m.node);
     return r;
 }

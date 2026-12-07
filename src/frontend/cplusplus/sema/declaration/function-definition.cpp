@@ -52,29 +52,29 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
         return;
     const SemanticNode &x = tree[n];
     switch (x.kind) {
-    case SemanticNode::Kind::block:
-    case SemanticNode::Kind::declarations: {
+    case SemanticNode::Kind::Block:
+    case SemanticNode::Kind::Declarations: {
         CheckedSpan<const uint32_t> items = tree.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             walk_constexpr_body(tree, items[i], found);
         return;
     }
-    case SemanticNode::Kind::return_statement:
+    case SemanticNode::Kind::ReturnStatement:
         found.returns = true;
         return;
-    case SemanticNode::Kind::declaration_statement:
+    case SemanticNode::Kind::DeclarationStatement:
         found.variables.append(n);
         return;
-    case SemanticNode::Kind::indirect_goto_statement:
+    case SemanticNode::Kind::IndirectGotoStatement:
         if (!found.computed_goto)
             found.computed_goto = x.at;
         return;
     /* (clang allows the other statements as extensions, expression
        statements too; an evaluation that modifies an object is what C++11
        cannot run, its "never produces a constant expression") */
-    case SemanticNode::Kind::while_statement:
-    case SemanticNode::Kind::do_statement:
-    case SemanticNode::Kind::for_statement:
+    case SemanticNode::Kind::WhileStatement:
+    case SemanticNode::Kind::DoStatement:
+    case SemanticNode::Kind::ForStatement:
         if (!found.not_in_cplusplus_11)
             found.not_in_cplusplus_11 = x.at;
         break;
@@ -82,21 +82,21 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
         break;
     }
     switch (x.kind) {
-    case SemanticNode::Kind::if_statement:
+    case SemanticNode::Kind::IfStatement:
         walk_constexpr_body(tree, x.b, found);
         walk_constexpr_body(tree, x.c, found);
         return;
-    case SemanticNode::Kind::while_statement:
-    case SemanticNode::Kind::switch_statement:
+    case SemanticNode::Kind::WhileStatement:
+    case SemanticNode::Kind::SwitchStatement:
         walk_constexpr_body(tree, x.b, found);
         return;
-    case SemanticNode::Kind::do_statement:
-    case SemanticNode::Kind::case_label:
-    case SemanticNode::Kind::default_label:
-    case SemanticNode::Kind::identifier_label:
+    case SemanticNode::Kind::DoStatement:
+    case SemanticNode::Kind::CaseLabel:
+    case SemanticNode::Kind::DefaultLabel:
+    case SemanticNode::Kind::IdentifierLabel:
         walk_constexpr_body(tree, x.a, found);
         return;
-    case SemanticNode::Kind::for_statement:
+    case SemanticNode::Kind::ForStatement:
         walk_constexpr_body(tree, x.d, found);
         return;
     default:
@@ -141,10 +141,10 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
         const Token &k = tokens[i];
         if (k.kind == TokenKind::OperatorOrPunctuator)
             attributes =
-                k.op_or_punc == PreprocessingOpOrPunc::LEFT_BRACKET &&
+                k.op_or_punc == PreprocessingOpOrPunc::LeftBracket &&
                 i + 1 < body &&
                 tokens[i + 1].kind == TokenKind::OperatorOrPunctuator &&
-                tokens[i + 1].op_or_punc == PreprocessingOpOrPunc::LEFT_BRACKET;
+                tokens[i + 1].op_or_punc == PreprocessingOpOrPunc::LeftBracket;
         else if (k.kind == TokenKind::Keyword)
             attributes = syntax_parser.extension_keyword_of(k) ==
                          ExtensionKeyword::Attribute;
@@ -188,9 +188,9 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
     for (TokenIndex i = first; i < body; i++) {
         /* [[gnu::target("...")]] */
         if (!in_attribute && i + 4 < body && word(i, gnu, gnu_) &&
-            punctuator(i + 1, PreprocessingOpOrPunc::COLON_COLON) &&
+            punctuator(i + 1, PreprocessingOpOrPunc::ColonColon) &&
             word(i + 2, target, target_) &&
-            punctuator(i + 3, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+            punctuator(i + 3, PreprocessingOpOrPunc::LeftParenthesis)) {
             append_target(i + 4);
             continue;
         }
@@ -199,14 +199,14 @@ void SemanticAnalysis::record_target_features(SyntaxRef definition,
                            ExtensionKeyword::Attribute;
             continue;
         }
-        if (punctuator(i, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        if (punctuator(i, PreprocessingOpOrPunc::LeftParenthesis)) {
             depth++;
-        } else if (punctuator(i, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+        } else if (punctuator(i, PreprocessingOpOrPunc::RightParenthesis)) {
             depth--;
             if (!depth)
                 in_attribute = false;
         } else if (depth == 2 && i + 2 < body && word(i, target, target_) &&
-                   punctuator(i + 1, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+                   punctuator(i + 1, PreprocessingOpOrPunc::LeftParenthesis)) {
             append_target(i + 2);
         }
     }
@@ -407,7 +407,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         entity_table[f].special == Entity::SpecialMember::Constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
     else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
-             !(compound.is(SyntaxKind::compound_statement) &&
+             !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
         /* [class.cdtor]/4: in the destructor, a virtual call finds this
@@ -444,10 +444,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            constructor shall not be a function-try-block; clang's extension */
         if (entity_table[f].constexpr_ &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus20)
-            result = worse(result,
-                           recoverable_extension_used(
-                               DiagnosticId::sema_constexpr_function_try_block,
-                               first_token(handlers)));
+            result =
+                worse(result, recoverable_extension_used(
+                                  DiagnosticId::SemaConstexprFunctionTryBlock,
+                                  first_token(handlers)));
     }
     result = finish_return_deduction(definition, result, returns);
     uint32_t destructions = 0;
@@ -478,7 +478,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     /* the function's semantic tree: its outermost block and parameters */
     uint32_t body =
-        statement_node(SemanticNode::Kind::function_body, first_token(compound),
+        statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),
                        block, members, destructions, handled);
     if (!parameter_entities.empty()) {
         semantics.set_list(body,
@@ -531,7 +531,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         specialization) {
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         bool literal = true;
-        if (!b.has(LanguageFeature::constexpr_without_constant_result)) {
+        if (!b.has(LanguageFeature::ConstexprWithoutConstantResult)) {
             if (literal_type(returns) == Constness::NotConstant)
                 literal = false;
             TypeIndex ft = entity_table[f].type.unqualified();
@@ -550,7 +550,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         ConstexprBody found;
         walk_constexpr_body(semantics, block, found);
-        bool returns_void = fundamental_of(returns) == FundamentalType::void_;
+        bool returns_void = fundamental_of(returns) == FundamentalType::Void;
         /* clang: "statement not allowed in constexpr function" for GNU's
            computed goto in every edition (a goto is allowed from C++23) */
         if (found.computed_goto)
@@ -566,7 +566,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            -directives "and exactly one return statement", the return type
            a literal type (void is not one there); clang allows the
            other statements as extensions */
-        if (!b.has(LanguageFeature::relaxed_constexpr)) {
+        if (!b.has(LanguageFeature::RelaxedConstexpr)) {
             if (found.not_in_cplusplus_11)
                 result = worse(
                     result,
@@ -589,7 +589,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            literal type"; and (/3.5.3) its body shall not contain "a
            definition of a variable of non-literal type" (P2448R2,
            P2242R3) */
-        if (!b.has(LanguageFeature::constexpr_without_constant_result)) {
+        if (!b.has(LanguageFeature::ConstexprWithoutConstantResult)) {
             if (literal_type(returns) == Constness::NotConstant)
                 result = worse(result, ill_formed_at_token(
                                            first_token(compound),
@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         }
         TokenIndex non_literal = non_literal_variable(block);
         if (non_literal &&
-            !b.has(LanguageFeature::non_literal_constexpr_variables))
+            !b.has(LanguageFeature::NonLiteralConstexprVariables))
             result = worse(
                 result, ill_formed_at_token(
                             non_literal,
@@ -625,7 +625,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            ill-formed, no diagnostic required": a function that returns a
            value and has no return statement flows off its end
            ([stmt.return]/2), which clang diagnoses until C++23 */
-        if (!b.has(LanguageFeature::constexpr_without_constant_result) &&
+        if (!b.has(LanguageFeature::ConstexprWithoutConstantResult) &&
             !returns_void && !found.returns && !entity_table[f].deleted)
             result =
                 worse(result,
@@ -640,14 +640,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            "constexpr function never produces a constant expression"; not
            in a system header, where libstdc++ declares constexpr functions
            on builtins [impl.clang] clang does not fold) */
-        else if (!b.has(LanguageFeature::constexpr_without_constant_result) &&
+        else if (!b.has(LanguageFeature::ConstexprWithoutConstantResult) &&
                  !in_system_header(first_token(compound)) &&
                  !defaulted_comparison && !instantiated_member &&
                  potential_constant(body) == Constness::NotConstant)
             result = worse(
-                result,
-                extension_used(DiagnosticId::sema_constexpr_never_constant,
-                               first_token(compound)));
+                result, extension_used(DiagnosticId::SemaConstexprNeverConstant,
+                                       first_token(compound)));
     }
     DefinitionRecord record;
     record.declaration = current_declaration;
@@ -782,7 +781,7 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
                                           uint32_t block, uint32_t members,
                                           uint32_t destructions)
 {
-    uint32_t body = statement_node(SemanticNode::Kind::function_body, at, block,
+    uint32_t body = statement_node(SemanticNode::Kind::FunctionBody, at, block,
                                    members, destructions);
     semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;

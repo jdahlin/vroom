@@ -166,8 +166,8 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
         if (!matches)
             continue;
         /* <=> is C++20's; before it, <= and > ([diff.cpp17.expr]) */
-        if (i == static_cast<int>(PreprocessingOpOrPunc::SPACESHIP) &&
-            !behavior.has(LanguageFeature::three_way_comparison_operator))
+        if (i == static_cast<int>(PreprocessingOpOrPunc::Spaceship) &&
+            !behavior.has(LanguageFeature::ThreeWayComparisonOperator))
             continue;
         /* .* and ->* are operators, but clang's raw lexer forms them too */
         best = i;
@@ -177,10 +177,10 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
     if (best < 0)
         return 0;
     /* [lex.pptoken]/3.2: <:: not followed by : or > */
-    if (best == static_cast<int>(PreprocessingOpOrPunc::LESS_COLON) &&
+    if (best == static_cast<int>(PreprocessingOpOrPunc::LessColon) &&
         c[2] == ':' && c[3] != ':' && c[3] != '>' &&
-        behavior.has(LanguageFeature::less_colon_colon_is_less)) {
-        best = static_cast<int>(PreprocessingOpOrPunc::LESS);
+        behavior.has(LanguageFeature::LessColonColonIsLess)) {
+        best = static_cast<int>(PreprocessingOpOrPunc::Less);
         best_length = 1;
     }
     *op = static_cast<PreprocessingOpOrPunc>(best);

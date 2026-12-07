@@ -70,8 +70,7 @@ inline ItaniumOperator operator_written(SyntaxElement op, unsigned arity)
    mangled yet, and co_await is a keyword */
 inline ItaniumOperator prefix_operator(ItaniumOperator o)
 {
-    if (o == ItaniumOperator::pp_increment ||
-        o == ItaniumOperator::mm_decrement)
+    if (o == ItaniumOperator::PpIncrement || o == ItaniumOperator::MmDecrement)
         return ItaniumOperator::None;
     return o;
 }
@@ -99,32 +98,27 @@ inline FundamentalType simple_type_keyword_alone(StandardKeyword k)
         StandardKeyword keyword;
         FundamentalType type;
     } alone[] = {
-        {.keyword = StandardKeyword::void_, .type = FundamentalType::void_},
-        {.keyword = StandardKeyword::bool_, .type = FundamentalType::bool_},
-        {.keyword = StandardKeyword::char_, .type = FundamentalType::char_},
-        {.keyword = StandardKeyword::wchar_t_,
-         .type = FundamentalType::wchar_t_},
-        {.keyword = StandardKeyword::char8_t_,
-         .type = FundamentalType::char8_t_},
-        {.keyword = StandardKeyword::char16_t_,
-         .type = FundamentalType::char16_t_},
-        {.keyword = StandardKeyword::char32_t_,
-         .type = FundamentalType::char32_t_},
-        {.keyword = StandardKeyword::short_,
-         .type = FundamentalType::short_int},
-        {.keyword = StandardKeyword::int_, .type = FundamentalType::int_},
-        {.keyword = StandardKeyword::signed_, .type = FundamentalType::int_},
-        {.keyword = StandardKeyword::unsigned_,
-         .type = FundamentalType::unsigned_int},
-        {.keyword = StandardKeyword::long_, .type = FundamentalType::long_int},
-        {.keyword = StandardKeyword::float_, .type = FundamentalType::float_},
-        {.keyword = StandardKeyword::double_, .type = FundamentalType::double_},
+        {.keyword = StandardKeyword::Void, .type = FundamentalType::Void},
+        {.keyword = StandardKeyword::Bool, .type = FundamentalType::Bool},
+        {.keyword = StandardKeyword::Char, .type = FundamentalType::Char},
+        {.keyword = StandardKeyword::WcharT, .type = FundamentalType::WcharT},
+        {.keyword = StandardKeyword::Char8T, .type = FundamentalType::Char8T},
+        {.keyword = StandardKeyword::Char16T, .type = FundamentalType::Char16T},
+        {.keyword = StandardKeyword::Char32T, .type = FundamentalType::Char32T},
+        {.keyword = StandardKeyword::Short, .type = FundamentalType::ShortInt},
+        {.keyword = StandardKeyword::Int, .type = FundamentalType::Int},
+        {.keyword = StandardKeyword::Signed, .type = FundamentalType::Int},
+        {.keyword = StandardKeyword::Unsigned,
+         .type = FundamentalType::UnsignedInt},
+        {.keyword = StandardKeyword::Long, .type = FundamentalType::LongInt},
+        {.keyword = StandardKeyword::Float, .type = FundamentalType::Float},
+        {.keyword = StandardKeyword::Double, .type = FundamentalType::Double},
     };
     if (k != StandardKeyword::None)
         for (const auto &a : alone)
             if (k == a.keyword)
                 return a.type;
-    return FundamentalType::none;
+    return FundamentalType::None;
 }
 
 /* [abi:mangling-compression]: a substitution candidate, as the builder
@@ -238,11 +232,11 @@ class ItaniumMangler
            the object points to; what 2: the <type> alone, the
            string's characters */
         if (what == 0) {
-            enc.write(Terminal::underscore_Z_mangled_name);
-            enc.write(Terminal::TI_typeinfo);
+            enc.write(Terminal::UnderscoreZMangledName);
+            enc.write(Terminal::TITypeinfo);
         } else if (what == 1) {
-            enc.write(Terminal::underscore_Z_mangled_name);
-            enc.write(Terminal::TS_typeinfo_name);
+            enc.write(Terminal::UnderscoreZMangledName);
+            enc.write(Terminal::TSTypeinfoName);
         }
         return type(QualifiedType::make(t, cv_none));
     }
@@ -255,28 +249,28 @@ class ItaniumMangler
     {
         if (analysis.entity_table[e].kind != Entity::Kind::Variable)
             return false;
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::GR_reference_temporary);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::GRReferenceTemporary);
         if (!encoding(e))
             return false;
         if (index)
             enc.seq_id(index - 1);
-        enc.write(Terminal::underscore);
+        enc.write(Terminal::Underscore);
         return true;
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TV <type> */
     bool vtable_name(EntityIndex c)
     {
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::TV_virtual_table);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::TVVirtualTable);
         return type(analysis.entity_table[c].type);
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TT <type>, the VTT
        ([abi:vtable-ctor-vtt]) */
     bool vtt_name(EntityIndex c)
     {
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::TT_vtt);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::TTVtt);
         return type(analysis.entity_table[c].type);
     }
     /* [[impl.clang]] a construction virtual table ([abi:vtable-ctor]):
@@ -284,12 +278,12 @@ class ItaniumMangler
     bool construction_vtable_name(EntityIndex c, uint64_t offset,
                                   EntityIndex base)
     {
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::TC_construction_virtual_table);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::TCConstructionVirtualTable);
         if (!type(analysis.entity_table[c].type))
             return false;
         enc.number(offset);
-        enc.write(Terminal::underscore);
+        enc.write(Terminal::Underscore);
         return type(analysis.entity_table[base].type);
     }
 
@@ -301,8 +295,8 @@ class ItaniumMangler
         const Entity &x = analysis.entity_table[e];
         if (x.kind != Entity::Kind::Variable)
             return refuse("a guard variable of an entity that is no variable");
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::GV_guard_variable);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::GVGuardVariable);
         return encoding(e);
     }
     /* [abi:mangling-special-thunks]:
@@ -316,18 +310,18 @@ class ItaniumMangler
        the virtual table */
     bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall)
     {
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::T_thunk);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::TThunk);
         if (vcall) {
-            enc.write(Terminal::v_virtual_offset);
+            enc.write(Terminal::VVirtualOffset);
             enc.signed_number(adjustment);
-            enc.write(Terminal::underscore);
+            enc.write(Terminal::Underscore);
             enc.signed_number(vcall);
         } else {
-            enc.write(Terminal::h_non_virtual_offset);
+            enc.write(Terminal::HNonVirtualOffset);
             enc.signed_number(adjustment);
         }
-        enc.write(Terminal::underscore);
+        enc.write(Terminal::Underscore);
         return encoding(f);
     }
     /* [abi:rtti-layout]: the virtual table of the run-time library's
@@ -335,12 +329,12 @@ class ItaniumMangler
        <nested-name> */
     void runtime_vtable_name(const char *name)
     {
-        enc.write(Terminal::underscore_Z_mangled_name);
-        enc.write(Terminal::TV_virtual_table);
-        enc.write(Terminal::N_nested_name);
+        enc.write(Terminal::UnderscoreZMangledName);
+        enc.write(Terminal::TVVirtualTable);
+        enc.write(Terminal::NNestedName);
         enc.source_name("__cxxabiv1");
         enc.source_name(name);
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     }
 
   private:
@@ -511,7 +505,7 @@ class ItaniumMangler
     void template_param(uint64_t position)
     {
         template_params_written++;
-        enc.write(Terminal::T_template_param);
+        enc.write(Terminal::TTemplateParam);
         enc.ordinal_underscore(position);
     }
     bool class_template_args(EntityIndex c);
@@ -719,12 +713,12 @@ inline void template_arguments_written(SyntaxElement id,
         arguments = c.arguments();
     if (!arguments)
         return;
-    if (!arguments.is(SyntaxKind::template_argument_list)) {
+    if (!arguments.is(SyntaxKind::TemplateArgumentList)) {
         out.append(arguments);
         return;
     }
     for (SyntaxElement x : arguments.elements())
-        if (!x.is(PreprocessingOpOrPunc::COMMA))
+        if (!x.is(PreprocessingOpOrPunc::Comma))
             out.append(x);
 }
 
@@ -751,33 +745,33 @@ inline BinaryParts binary_of(SyntaxElement e)
     if (!e.is_node())
         return {};
     switch (e.kind()) {
-    case SyntaxKind::constraint_logical_or_expression:
+    case SyntaxKind::ConstraintLogicalOrExpression:
         return binary_parts_of(ConstraintDisjunction(e).binary());
-    case SyntaxKind::constraint_logical_and_expression:
+    case SyntaxKind::ConstraintLogicalAndExpression:
         return binary_parts_of(ConstraintConjunction(e).binary());
-    case SyntaxKind::logical_or_expression:
+    case SyntaxKind::LogicalOrExpression:
         return binary_parts_of(LogicalOrOperation(e).binary());
-    case SyntaxKind::logical_and_expression:
+    case SyntaxKind::LogicalAndExpression:
         return binary_parts_of(LogicalAndOperation(e).binary());
-    case SyntaxKind::inclusive_or_expression:
+    case SyntaxKind::InclusiveOrExpression:
         return binary_parts_of(InclusiveOrOperation(e).binary());
-    case SyntaxKind::exclusive_or_expression:
+    case SyntaxKind::ExclusiveOrExpression:
         return binary_parts_of(ExclusiveOrOperation(e).binary());
-    case SyntaxKind::and_expression:
+    case SyntaxKind::AndExpression:
         return binary_parts_of(AndOperation(e).binary());
-    case SyntaxKind::equality_expression:
+    case SyntaxKind::EqualityExpression:
         return binary_parts_of(EqualityOperation(e).binary());
-    case SyntaxKind::relational_expression:
+    case SyntaxKind::RelationalExpression:
         return binary_parts_of(RelationalOperation(e).binary());
-    case SyntaxKind::compare_expression:
+    case SyntaxKind::CompareExpression:
         return binary_parts_of(ThreeWayComparison(e).binary());
-    case SyntaxKind::shift_expression:
+    case SyntaxKind::ShiftExpression:
         return binary_parts_of(ShiftOperation(e).binary());
-    case SyntaxKind::additive_expression:
+    case SyntaxKind::AdditiveExpression:
         return binary_parts_of(AdditiveOperation(e).binary());
-    case SyntaxKind::multiplicative_expression:
+    case SyntaxKind::MultiplicativeExpression:
         return binary_parts_of(MultiplicativeOperation(e).binary());
-    case SyntaxKind::pm_expression:
+    case SyntaxKind::PmExpression:
         return binary_parts_of(PointerToMemberOperation(e).binary());
     default:
         return {};
@@ -852,7 +846,7 @@ inline bool qualifier_name_list(SyntaxElement e, OwnedArray<SyntaxElement> &out)
    two children: the pattern and the ...); {} otherwise */
 inline SyntaxElement expansion_pattern(SyntaxElement e)
 {
-    if (!e.is_node() || !e.is(SyntaxKind::type_id) || e.size() != 2)
+    if (!e.is_node() || !e.is(SyntaxKind::TypeId) || e.size() != 2)
         return {};
     SyntaxElement pattern;
     bool ellipsis = false;
@@ -860,7 +854,7 @@ inline SyntaxElement expansion_pattern(SyntaxElement e)
         if (!pattern)
             pattern = x;
         else
-            ellipsis = x.is(PreprocessingOpOrPunc::ELLIPSIS);
+            ellipsis = x.is(PreprocessingOpOrPunc::Ellipsis);
     }
     if (!ellipsis)
         return {};
@@ -871,7 +865,7 @@ inline SyntaxElement expansion_pattern(SyntaxElement e)
    another node or a token */
 inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
 {
-    if (!e.is(SyntaxKind::simple_template_id))
+    if (!e.is(SyntaxKind::SimpleTemplateId))
         return {};
     return SimpleTemplateId(e).template_id();
 }
@@ -882,16 +876,16 @@ inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
 inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
                              OwnedArray<SyntaxElement> &arguments)
 {
-    if (!e.is(SyntaxKind::clang_type_trait_expression))
+    if (!e.is(SyntaxKind::ClangTypeTraitExpression))
         return false;
     bool first = true;
     for (SyntaxElement x : e.elements()) {
         if (first) {
             trait = x;
             first = false;
-        } else if (!x.is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-                   !x.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
-                   !x.is(PreprocessingOpOrPunc::COMMA)) {
+        } else if (!x.is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                   !x.is(PreprocessingOpOrPunc::RightParenthesis) &&
+                   !x.is(PreprocessingOpOrPunc::Comma)) {
             arguments.append(x);
         }
     }
@@ -907,7 +901,7 @@ struct WrittenCallParts {
 
 inline WrittenCallParts parenthesized_of(SyntaxElement e)
 {
-    if (!e.is(SyntaxKind::postfix_expression))
+    if (!e.is(SyntaxKind::PostfixExpression))
         return {};
     PostfixOperation operation = e.postfix_expression().postfix_operation();
     if (PostfixOperationCall call = operation.call())
@@ -923,7 +917,7 @@ inline WrittenCallParts parenthesized_of(SyntaxElement e)
 inline BracedInitListBraced braced_conversion_of(SyntaxElement e,
                                                  SyntaxElement &type)
 {
-    if (!e.is(SyntaxKind::postfix_expression))
+    if (!e.is(SyntaxKind::PostfixExpression))
         return {};
     PostfixOperationTypeConversion conversion =
         e.postfix_expression().postfix_operation().type_conversion();

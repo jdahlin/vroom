@@ -33,15 +33,15 @@ NodeIndex Parser::concept_definition()
         return expected("a concept-name", "temp.concept");
     uint32_t name = tokens.identifier(position);
     add_token();
-    if (!accept(PreprocessingOpOrPunc::EQUAL))
+    if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' after the concept-name", "temp.concept");
     names.declare(name, NameKind::ConceptName);
     binary_expression(0); /* logical-or-expression */
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the concept-definition", "temp.concept");
-    return finish_node(SyntaxKind::concept_definition, mark, first);
+    return finish_node(SyntaxKind::ConceptDefinition, mark, first);
 }
 
 /*
@@ -69,16 +69,15 @@ NodeIndex Parser::concept_definition()
 bool Parser::deduction_guide_follows()
 {
     unsigned i = attribute_specifier_seq_end(0);
-    if (at(StandardKeyword::explicit_, i)) {
+    if (at(StandardKeyword::Explicit, i)) {
         i++;
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, i))
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, i))
             i = group_end(i);
     }
-    if (!at_identifier(i) ||
-        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, i + 1))
+    if (!at_identifier(i) || !at(PreprocessingOpOrPunc::LeftParenthesis, i + 1))
         return false;
     unsigned after = group_end(i + 1);
-    if (!at(PreprocessingOpOrPunc::ARROW, after))
+    if (!at(PreprocessingOpOrPunc::Arrow, after))
         return false;
     return names.lookup_unqualified(tokens.identifier(position + i)) ==
            NameKind::TemplateName;
@@ -86,15 +85,15 @@ bool Parser::deduction_guide_follows()
 
 NodeIndex Parser::deduction_guide()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::deduction_guides))
+    if (!tokens.files.behavior.has(LanguageFeature::DeductionGuides))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (at(StandardKeyword::explicit_)) {
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1))
+    if (at(StandardKeyword::Explicit)) {
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, 1))
             explicit_specifier();
         else
             add_token();
@@ -108,19 +107,19 @@ NodeIndex Parser::deduction_guide()
     parameters_and_qualifiers(none_value);
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::ARROW))
+    if (!accept(PreprocessingOpOrPunc::Arrow))
         return expected("'->' in the deduction-guide", "temp.deduct.guide");
-    if (!at_identifier() || !at(PreprocessingOpOrPunc::LESS, 1))
+    if (!at_identifier() || !at(PreprocessingOpOrPunc::Less, 1))
         return expected("a simple-template-id", "temp.deduct.guide");
     size_t id_mark = begin_node();
     TokenIndex id_first = position;
     add_token();
-    template_id_rest(id_mark, id_first, SyntaxKind::simple_template_id);
+    template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the deduction-guide", "temp.deduct.guide");
-    return finish_node(SyntaxKind::deduction_guide, mark, first);
+    return finish_node(SyntaxKind::DeductionGuide, mark, first);
 }
 
 } // namespace cplusplus

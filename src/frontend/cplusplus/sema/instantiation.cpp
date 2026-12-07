@@ -106,13 +106,13 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         placeholder_allowed = true;
         /* (a constructor template's: no type, the decl-specifier-seq
            optional, [class.ctor]/1) */
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::decl_specifier_seq);
+        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
         bool constructor = t.special == Entity::SpecialMember::Constructor;
         SyntaxRef conversion;
         if (!is_namespace(t.enclosing))
             conversion = conversion_function_id_of(ft.declarator);
         AnalysisResult r = AnalysisResult::WellFormed;
-        bool lambda = ft.declarator.is(SyntaxKind::lambda_expression);
+        bool lambda = ft.declarator.is(SyntaxKind::LambdaExpression);
         /* [temp.deduct.guide]/1: a deduction guide's function type, its
            parameters returning the class template's specialization */
         bool guide = ft.guide_of != 0;
@@ -543,7 +543,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
        template's defined by a namespace-qualified declarator-id) */
     if (ft.definition != ft.declarator ||
         (is_namespace(entity_table[template_entity].enclosing) &&
-         ft.definition.is(SyntaxKind::function_definition) &&
+         ft.definition.is(SyntaxKind::FunctionDefinition) &&
          out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -553,7 +553,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
            (the parameters), then its function-body */
         auto d_syntax = ft.definition;
         uint32_t d_skip = leading_gnu_attributes(ft.definition);
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::decl_specifier_seq);
+        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
         QualifiedType type;
         DeclaratorMeaning m;
         function_cv = cv_none;
@@ -572,7 +572,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
                    .conversion_function) {
         auto d_syntax = ft.definition;
         uint32_t d_skip = leading_gnu_attributes(ft.definition);
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::decl_specifier_seq);
+        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
         function_parameters.clear();
         last_declared = instantiations.at_index(index).specialization;
         auto body =
@@ -580,7 +580,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
                      (static_cast<bool>(trailing_constraint(ft.declaration)))]
                 .function_body();
         r = analyse_any_function_body(ft.definition, body);
-    } else if (ft.definition.is(SyntaxKind::lambda_expression)) {
+    } else if (ft.definition.is(SyntaxKind::LambdaExpression)) {
         /* a generic lambda's ([expr.prim.lambda.closure]/3) */
         QualifiedType type;
         r = lambda_specialization(
@@ -647,7 +647,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
        ill-formed body is the enclosing declaration's error (its use there
        instantiated it, [temp.point]; [impl.clang] reports it there) */
     if (r == AnalysisResult::IllFormed &&
-        ft.definition.is(SyntaxKind::lambda_expression))
+        ft.definition.is(SyntaxKind::LambdaExpression))
         lambda_error_in_enclosing(ft.definition);
     if (r == AnalysisResult::IllFormed && dependent &&
         instantiations.at_index(index).wanted_by)
@@ -680,7 +680,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     if (r != AnalysisResult::WellFormed &&
         unsupported.size() > unsupported_before && requester &&
         requester != ft.declaration &&
-        requester.is(SyntaxKind::explicit_instantiation))
+        requester.is(SyntaxKind::ExplicitInstantiation))
         charge_requester(requester, unsupported_before);
     if (r == AnalysisResult::Unsupported &&
         unsupported.size() > unsupported_before &&
@@ -1134,10 +1134,10 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
          t + 1 < specifier.end_token(); t++)
         if (tokens[t].kind == TokenKind::Identifier &&
             tokens.identifier(t) == name &&
-            punctuator(t - 1, PreprocessingOpOrPunc::LESS,
-                       PreprocessingOpOrPunc::COMMA) &&
-            punctuator(t + 1, PreprocessingOpOrPunc::GREATER,
-                       PreprocessingOpOrPunc::COMMA))
+            punctuator(t - 1, PreprocessingOpOrPunc::Less,
+                       PreprocessingOpOrPunc::Comma) &&
+            punctuator(t + 1, PreprocessingOpOrPunc::Greater,
+                       PreprocessingOpOrPunc::Comma))
             return true;
     return false;
 }
@@ -1204,7 +1204,7 @@ bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
             const TemplateMemberDefinition o = template_member_definitions[m];
             if (o.template_entity != outer_rec.template_entity ||
                 o.pattern != outer_rec.pattern || !o.inner || o.member_class ||
-                o.definition.is(SyntaxKind::simple_declaration))
+                o.definition.is(SyntaxKind::SimpleDeclaration))
                 continue;
             SyntaxRef nested = out_of_class_nested(o.definition);
             if (nested && nested.size() == 4 && nested[2].is_identifier() &&
@@ -1241,7 +1241,7 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
         const TemplateMemberDefinition o = template_member_definitions[m];
         if (o.template_entity != record.template_entity ||
             o.pattern != record.pattern || o.inner ||
-            !o.definition.is(SyntaxKind::simple_declaration))
+            !o.definition.is(SyntaxKind::SimpleDeclaration))
             continue;
         TokenIndex name = 0;
         if (!out_of_class_class_member(sole_decl_specifier(o.definition),
@@ -1459,7 +1459,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
        unscoped member enumerations"), a scoped one where its scope is
        named (define_member_enumeration) */
     TokenIndex enum_name = {};
-    if (!now && o.definition.is(SyntaxKind::simple_declaration) &&
+    if (!now && o.definition.is(SyntaxKind::SimpleDeclaration) &&
         out_of_class_member_enum(sole_decl_specifier(o.definition),
                                  enum_name)) {
         EntityIndex me =
@@ -1469,7 +1469,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         if (!member || !member->scoped())
             now = true;
     }
-    if (!now && o.definition.is(SyntaxKind::simple_declaration) &&
+    if (!now && o.definition.is(SyntaxKind::SimpleDeclaration) &&
         out_of_class_class_member(sole_decl_specifier(o.definition),
                                   class_name)) {
         /* (one already needed complete within the class's instantiation:
@@ -1486,7 +1486,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
        constant expressions: defined with the class; [temp.expl.spec]/7:
        an explicitly specialized static data member is never instantiated from
        the template */
-    if (!now && o.definition.is(SyntaxKind::simple_declaration)) {
+    if (!now && o.definition.is(SyntaxKind::SimpleDeclaration)) {
         TokenIndex name = member_definition_name(o);
         EntityIndex v = 0;
         if (name)
@@ -1524,7 +1524,7 @@ TokenIndex
 SemanticAnalysis::member_definition_name(const TemplateMemberDefinition &o)
 {
     TokenIndex name = 0;
-    if (o.definition.is(SyntaxKind::simple_declaration)) {
+    if (o.definition.is(SyntaxKind::SimpleDeclaration)) {
         out_of_class_variable_member(o.definition, name);
         if (!name)
             out_of_class_member_enum(sole_decl_specifier(o.definition), name);
@@ -1596,7 +1596,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
         TokenIndex name = {};
         const TemplateMemberDefinition o =
             template_member_definitions[b.member_definition - 1];
-        if (!o.definition.is(SyntaxKind::simple_declaration) ||
+        if (!o.definition.is(SyntaxKind::SimpleDeclaration) ||
             !out_of_class_member_enum(sole_decl_specifier(o.definition),
                                       name) ||
             tokens.identifier(name) != entity_table[e].name)
@@ -1634,7 +1634,7 @@ void SemanticAnalysis::complete_static_member_array(EntityIndex e)
             continue;
         const TemplateMemberDefinition o =
             template_member_definitions[b.member_definition - 1];
-        if (!o.definition.is(SyntaxKind::simple_declaration))
+        if (!o.definition.is(SyntaxKind::SimpleDeclaration))
             continue;
         TokenIndex name = member_definition_name(o);
         if (!name || tokens.identifier(name) != entity_table[e].name)
@@ -1698,18 +1698,18 @@ SemanticAnalysis::member_definition_lookup_id(const TemplateMemberDefinition &o,
 {
     TokenIndex op = 0;
     if (name &&
-        syntax_parser.keyword_of(tokens[name]) == StandardKeyword::operator_ &&
+        syntax_parser.keyword_of(tokens[name]) == StandardKeyword::Operator &&
         name + 1 < o.definition.end_token() &&
         tokens[name + 1].kind == TokenKind::OperatorOrPunctuator) {
         op = name;
     } else if (name) {
         /* (a conversion function is entered under the keyword's name) */
         return tokens.identifier(name);
-    } else if (o.definition.is(SyntaxKind::function_definition)) {
+    } else if (o.definition.is(SyntaxKind::FunctionDefinition)) {
         SyntaxRef nested = out_of_class_nested(o.definition, none_value);
         if (nested && nested.end_token() + 1 < o.definition.end_token() &&
             syntax_parser.keyword_of(tokens[nested.end_token()]) ==
-                StandardKeyword::operator_)
+                StandardKeyword::Operator)
             op = nested.end_token();
     }
     if (!op || op + 1 >= o.definition.end_token() ||
@@ -1729,16 +1729,16 @@ static int clause_parameters(SyntaxElement c)
     for (uint32_t i = 0; i < c.size(); i++) {
         SyntaxElement k = c[i];
         if (k.is_token()) {
-            if (k.is(PreprocessingOpOrPunc::ELLIPSIS))
+            if (k.is(PreprocessingOpOrPunc::Ellipsis))
                 return -1;
             continue;
         }
-        if (k.is(SyntaxKind::parameter_declaration)) {
+        if (k.is(SyntaxKind::ParameterDeclaration)) {
             count++;
             continue;
         }
-        if (k.is(SyntaxKind::parameter_declaration_list) ||
-            k.is(SyntaxKind::parameter_declaration_clause)) {
+        if (k.is(SyntaxKind::ParameterDeclarationList) ||
+            k.is(SyntaxKind::ParameterDeclarationClause)) {
             int inner = clause_parameters(k);
             if (inner < 0)
                 return -1;
@@ -1750,7 +1750,7 @@ static int clause_parameters(SyntaxElement c)
 
 int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
 {
-    if (!definition.is(SyntaxKind::function_definition) ||
+    if (!definition.is(SyntaxKind::FunctionDefinition) ||
         !out_of_class_nested(definition, none_value))
         return -1;
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
@@ -1762,13 +1762,13 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
     SyntaxRef n = d.noptr;
     for (uint32_t i = 0; i < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (!c.is(SyntaxKind::parameters_and_qualifiers))
+        if (!c.is(SyntaxKind::ParametersAndQualifiers))
             continue;
         /* a parameter pack declares as many parameters as the
            specialization's pack has: any count */
         for (TokenIndex k = c.first_token(); k < c.end_token(); k++)
             if (tokens[k].kind == TokenKind::OperatorOrPunctuator &&
-                is_operator(tokens[k], PreprocessingOpOrPunc::ELLIPSIS))
+                is_operator(tokens[k], PreprocessingOpOrPunc::Ellipsis))
                 return -1;
         int count = clause_parameters(c);
         /* (void): no parameter, [dcl.fct]/4 */
@@ -1778,7 +1778,7 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
                     c[k].first_token() + 1 == c[k].end_token() &&
                     tokens[c[k].first_token()].kind == TokenKind::Keyword &&
                     this->syntax_parser.keyword_of(
-                        tokens[c[k].first_token()]) == StandardKeyword::void_)
+                        tokens[c[k].first_token()]) == StandardKeyword::Void)
                     return -1;
         return count;
     }

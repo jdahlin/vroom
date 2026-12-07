@@ -51,18 +51,17 @@ AnalysisResult SemanticAnalysis::complex_type(SyntaxRef seq,
 {
     if (k.complex > 1)
         return ill_formed(seq, "_Complex appears at most once", "ext.gnu");
-    FundamentalType t = FundamentalType::double_;
+    FundamentalType t = FundamentalType::Double;
     if (k.double_ && k.long_ == 1 && keywords == 2)
-        t = FundamentalType::long_double;
+        t = FundamentalType::LongDouble;
     else if (k.double_ && keywords == 1)
-        t = FundamentalType::double_;
-    else if (k.alone && keywords == 1 &&
-             k.alone_type == FundamentalType::float_)
-        t = FundamentalType::float_;
+        t = FundamentalType::Double;
+    else if (k.alone && keywords == 1 && k.alone_type == FundamentalType::Float)
+        t = FundamentalType::Float;
     else if (k.float128 == 1 && keywords == 1)
-        t = FundamentalType::float128;
+        t = FundamentalType::Float128;
     else if (k.float16 == 1 && keywords == 1)
-        t = FundamentalType::float16;
+        t = FundamentalType::Float16;
     else if (keywords != 0)
         return not_supported_because(
             seq, "ext.gnu",
@@ -99,7 +98,7 @@ AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
                           "ext.gnu");
     if (k.complex)
         return complex_type(seq, k, keywords, type);
-    FundamentalType t = FundamentalType::none;
+    FundamentalType t = FundamentalType::None;
     if (k.float16 || k.bfloat16) {
         /* [ext:clang_float16] each alone */
         if (k.float16 + k.bfloat16 != 1 || keywords != 1)
@@ -107,9 +106,9 @@ AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
                               "_Float16 and __bf16 are not combined with "
                               "other type specifiers",
                               "ext.clang");
-        FundamentalType half = FundamentalType::bfloat16;
+        FundamentalType half = FundamentalType::Bfloat16;
         if (k.float16)
-            half = FundamentalType::float16;
+            half = FundamentalType::Float16;
         type = type_table.fundamental(half);
         return AnalysisResult::WellFormed;
     }
@@ -120,7 +119,7 @@ AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
                               "__float128 is not combined with other "
                               "type specifiers",
                               "ext.gnu");
-        t = FundamentalType::float128;
+        t = FundamentalType::Float128;
     } else if (k.int128) {
         /* [ext:gnu_int128] (GCC manual 6.9): "__int128 for signed 128-bit
            integers, and unsigned __int128 for unsigned 128-bit integers" */
@@ -130,9 +129,9 @@ AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
                               "__int128 combined only with signed or "
                               "unsigned",
                               "ext.gnu");
-        t = FundamentalType::int128;
+        t = FundamentalType::Int128;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_int128;
+            t = FundamentalType::UnsignedInt128;
     } else if (k.alone) {
         /* bool, float, void, wchar_t, char8_t, char16_t, char32_t: a row of
            their own */
@@ -148,34 +147,34 @@ AnalysisResult SemanticAnalysis::simple_type(SyntaxRef seq,
     } else if (k.double_) {
         if (k.signed_ || k.unsigned_)
             return ill_formed(seq, rule, "dcl.type");
-        t = FundamentalType::double_;
+        t = FundamentalType::Double;
         if (k.long_)
-            t = FundamentalType::long_double;
+            t = FundamentalType::LongDouble;
     } else if (k.char_) {
         /* char, unsigned char and signed char are three distinct types
            ([basic.fundamental]/7) */
-        t = FundamentalType::char_;
+        t = FundamentalType::Char;
         if (k.signed_)
-            t = FundamentalType::signed_char;
+            t = FundamentalType::SignedChar;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_char;
+            t = FundamentalType::UnsignedChar;
     } else if (k.short_) {
-        t = FundamentalType::short_int;
+        t = FundamentalType::ShortInt;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_short_int;
+            t = FundamentalType::UnsignedShortInt;
     } else if (k.long_ == 2) {
-        t = FundamentalType::long_long_int;
+        t = FundamentalType::LongLongInt;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_long_long_int;
+            t = FundamentalType::UnsignedLongLongInt;
     } else if (k.long_ == 1) {
-        t = FundamentalType::long_int;
+        t = FundamentalType::LongInt;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_long_int;
+            t = FundamentalType::UnsignedLongInt;
     } else {
         /* int, signed, unsigned, with or without int */
-        t = FundamentalType::int_;
+        t = FundamentalType::Int;
         if (k.unsigned_)
-            t = FundamentalType::unsigned_int;
+            t = FundamentalType::UnsignedInt;
     }
     type = type_table.fundamental(t);
     return AnalysisResult::WellFormed;

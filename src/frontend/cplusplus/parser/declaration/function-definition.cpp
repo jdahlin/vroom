@@ -49,22 +49,22 @@ void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
                  "dcl.fct.def.default", at_id);
         return;
     }
-    if (keyword_of(tokens[at_id]) != StandardKeyword::operator_)
+    if (keyword_of(tokens[at_id]) != StandardKeyword::Operator)
         return; /* ~ class-name: a destructor */
     static const auto comparisons = std::to_array<const PreprocessingOpOrPunc>(
-        {PreprocessingOpOrPunc::EQUAL_EQUAL,
-         PreprocessingOpOrPunc::EXCLAMATION_EQUAL, PreprocessingOpOrPunc::LESS,
-         PreprocessingOpOrPunc::GREATER, PreprocessingOpOrPunc::LESS_EQUAL,
-         PreprocessingOpOrPunc::GREATER_EQUAL,
-         PreprocessingOpOrPunc::SPACESHIP});
+        {PreprocessingOpOrPunc::EqualEqual,
+         PreprocessingOpOrPunc::ExclamationEqual, PreprocessingOpOrPunc::Less,
+         PreprocessingOpOrPunc::Greater, PreprocessingOpOrPunc::LessEqual,
+         PreprocessingOpOrPunc::GreaterEqual,
+         PreprocessingOpOrPunc::Spaceship});
     const Token &op = tokens[at_id + 1];
-    if (is_operator(op, PreprocessingOpOrPunc::EQUAL))
+    if (is_operator(op, PreprocessingOpOrPunc::Equal))
         return;
     for (PreprocessingOpOrPunc c : comparisons) {
         if (!is_operator(op, c))
             continue;
         if (!tokens.files.behavior.has(
-                LanguageFeature::three_way_comparison_operator))
+                LanguageFeature::ThreeWayComparisonOperator))
             beyond_this_step();
         return;
     }
@@ -88,10 +88,10 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
     FlagSet implicit(parameters_implicit_typename, false);
     size_t mark = begin_node();
     TokenIndex first = position;
-    bool function_try = at(StandardKeyword::try_);
+    bool function_try = at(StandardKeyword::Try);
     if (member && collecting_members &&
-        (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-         at(PreprocessingOpOrPunc::COLON) || function_try)) {
+        (at(PreprocessingOpOrPunc::LeftBrace) ||
+         at(PreprocessingOpOrPunc::Colon) || function_try)) {
         /* a complete-class context: the first pass over the
            member-specification (member-declaration.cpp) keeps it as its tokens,
            a ctor-initializer's up to the compound-statement, which follows a
@@ -99,20 +99,20 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
            function-try-block's handlers */
         if (function_try)
             consume();
-        if (at(PreprocessingOpOrPunc::COLON)) {
+        if (at(PreprocessingOpOrPunc::Colon)) {
             consume();
-            while (!at_end() && !at(PreprocessingOpOrPunc::SEMICOLON)) {
+            while (!at_end() && !at(PreprocessingOpOrPunc::Semicolon)) {
                 bool after_group =
                     is_operator(tokens[position - 1],
-                                PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
+                                PreprocessingOpOrPunc::RightParenthesis) ||
                     is_operator(tokens[position - 1],
-                                PreprocessingOpOrPunc::RIGHT_BRACE) ||
+                                PreprocessingOpOrPunc::RightBrace) ||
                     is_operator(tokens[position - 1],
-                                PreprocessingOpOrPunc::ELLIPSIS);
-                if (at(PreprocessingOpOrPunc::LEFT_BRACE) && after_group)
+                                PreprocessingOpOrPunc::Ellipsis);
+                if (at(PreprocessingOpOrPunc::LeftBrace) && after_group)
                     break;
-                if (at(PreprocessingOpOrPunc::RIGHT_BRACE) ||
-                    at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+                if (at(PreprocessingOpOrPunc::RightBrace) ||
+                    at(PreprocessingOpOrPunc::RightParenthesis))
                     break;
                 unsigned end = group_end(0);
                 if (end)
@@ -121,20 +121,20 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
                     consume();
             }
         }
-        if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+        if (at(PreprocessingOpOrPunc::LeftBrace))
             position += group_end(0);
-        while (function_try && at(StandardKeyword::catch_)) {
+        while (function_try && at(StandardKeyword::Catch)) {
             consume();
-            if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+            if (at(PreprocessingOpOrPunc::LeftParenthesis))
                 position += group_end(0);
-            if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+            if (at(PreprocessingOpOrPunc::LeftBrace))
                 position += group_end(0);
         }
-        add(tree.make(SyntaxKind::unparsed, {}, first, position));
-        return finish_node(SyntaxKind::function_body, mark, first);
+        add(tree.make(SyntaxKind::Unparsed, {}, first, position));
+        return finish_node(SyntaxKind::FunctionBody, mark, first);
     }
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-        at(PreprocessingOpOrPunc::COLON) || function_try) {
+    if (at(PreprocessingOpOrPunc::LeftBrace) ||
+        at(PreprocessingOpOrPunc::Colon) || function_try) {
         /* in a class, a complete-class context ([class.mem]/6) */
         unsigned contexts = names.complete_contexts;
         if (member)
@@ -144,10 +144,10 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
             names.reenter(declarator.parameters);
         if (function_try)
             add_token(); /* try */
-        if (at(PreprocessingOpOrPunc::COLON))
+        if (at(PreprocessingOpOrPunc::Colon))
             ctor_initializer();
         if (!failed()) {
-            if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+            if (at(PreprocessingOpOrPunc::LeftBrace))
                 compound_statement();
             else
                 expected("'{' to begin the function-body",
@@ -164,36 +164,36 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
             return 0;
         /* function-body: function-try-block passes it through */
         if (function_try)
-            return finish_node(SyntaxKind::function_try_block, mark, first);
+            return finish_node(SyntaxKind::FunctionTryBlock, mark, first);
     } else {
-        if (at(StandardKeyword::default_, 1)) {
+        if (at(StandardKeyword::Default, 1)) {
             defaultable_declarator(declarator, member);
             if (failed())
                 return 0;
         }
         add_token(); /* = */
-        bool deleted = at(StandardKeyword::delete_);
+        bool deleted = at(StandardKeyword::Delete);
         add_token(); /* default or delete */
         /* C++26's
                = delete deleted-function-message_opt ;   (P2573R2)
            with deleted-function-message: ( string-literal ); in an earlier
            edition [ext:clang_deleted_function_message] (above) */
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
-        if (deleted && at(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-            (b.has(LanguageFeature::deleted_function_message) ||
-             b.has(Extension::clang_deleted_function_message))) {
+        if (deleted && at(PreprocessingOpOrPunc::LeftParenthesis) &&
+            (b.has(LanguageFeature::DeletedFunctionMessage) ||
+             b.has(Extension::ClangDeletedFunctionMessage))) {
             add_token();
             if (peek().literal != LiteralKind::StringLiteral)
                 return expected("a string-literal", "dcl.fct.def.delete");
             add_token();
-            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')'", "dcl.fct.def.delete");
         }
-        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the function-body",
                             "dcl.fct.def.general");
     }
-    return finish_node(SyntaxKind::function_body, mark, first);
+    return finish_node(SyntaxKind::FunctionBody, mark, first);
 }
 
 } // namespace cplusplus

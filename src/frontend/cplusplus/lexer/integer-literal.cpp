@@ -41,12 +41,12 @@ FundamentalType first_type_in_list(const ImplementationDefinedBehavior &b,
                                    uint64_t value, bool *represented)
 {
     static constexpr auto types = std::to_array<FundamentalType>({
-        FundamentalType::int_,
-        FundamentalType::unsigned_int,
-        FundamentalType::long_int,
-        FundamentalType::unsigned_long_int,
-        FundamentalType::long_long_int,
-        FundamentalType::unsigned_long_long_int,
+        FundamentalType::Int,
+        FundamentalType::UnsignedInt,
+        FundamentalType::LongInt,
+        FundamentalType::UnsignedLongInt,
+        FundamentalType::LongLongInt,
+        FundamentalType::UnsignedLongLongInt,
     });
     bool decimal = a.base == 10;
     *represented = true;
@@ -69,7 +69,7 @@ FundamentalType first_type_in_list(const ImplementationDefinedBehavior &b,
             return t;
     }
     *represented = false;
-    return FundamentalType::unsigned_long_long_int;
+    return FundamentalType::UnsignedLongLongInt;
 }
 
 } // namespace
@@ -114,15 +114,15 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
            2); clang's widest is BITINT_MAXWIDTH, 128 here */
         unsigned width = value_bits + !a.unsigned_suffix;
         unsigned narrowest = 2;
-        out.type = FundamentalType::bit_precise_int;
+        out.type = FundamentalType::BitPreciseInt;
         if (a.unsigned_suffix) {
             narrowest = 1;
-            out.type = FundamentalType::unsigned_bit_precise_int;
+            out.type = FundamentalType::UnsignedBitPreciseInt;
         }
         if (width < narrowest)
             width = narrowest;
         if (beyond_128_bits || width > behavior.bit_precise_maximum_width) {
-            diagnostics.issue(DiagnosticId::err_integer_literal_too_large, at)
+            diagnostics.issue(DiagnosticId::ErrIntegerLiteralTooLarge, at)
                 << static_cast<int>(a.unsigned_suffix);
             out.value_known = false;
             return;
@@ -135,27 +135,26 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
            units contains an integer-literal that cannot be represented by
            any of the allowed types."  No extended integer type is wider than
            unsigned long long here. */
-        DiagnosticId too_large_id = DiagnosticId::err_integer_literal_too_large;
+        DiagnosticId too_large_id = DiagnosticId::ErrIntegerLiteralTooLarge;
         if (a.size_suffix)
-            too_large_id = DiagnosticId::err_size_t_literal_too_large;
+            too_large_id = DiagnosticId::ErrSizeTLiteralTooLarge;
         diagnostics.issue(too_large_id, at) << 1;
-        out.type = FundamentalType::unsigned_long_long_int;
+        out.type = FundamentalType::UnsignedLongLongInt;
         out.value_known = false;
         return;
     }
     if (a.size_suffix) {
         /* P0330R8 (C++23): z is the signed integer type corresponding to
            std::size_t, uz is std::size_t */
-        DiagnosticId suffix_id = DiagnosticId::ext_cxx23_size_t_suffix;
-        if (behavior.has(LanguageFeature::size_t_suffix))
-            suffix_id = DiagnosticId::warn_cxx20_compat_size_t_suffix;
+        DiagnosticId suffix_id = DiagnosticId::ExtCxx23SizeTSuffix;
+        if (behavior.has(LanguageFeature::SizeTSuffix))
+            suffix_id = DiagnosticId::WarnCxx20CompatSizeTSuffix;
         diagnostics.issue(suffix_id, at);
-        out.type = FundamentalType::long_int;
+        out.type = FundamentalType::LongInt;
         if (a.unsigned_suffix)
-            out.type = FundamentalType::unsigned_long_int;
+            out.type = FundamentalType::UnsignedLongInt;
         if (!a.unsigned_suffix && value >> 63)
-            diagnostics.issue(DiagnosticId::err_size_t_literal_too_large, at)
-                << 0;
+            diagnostics.issue(DiagnosticId::ErrSizeTLiteralTooLarge, at) << 0;
         return;
     }
     bool represented;
@@ -166,8 +165,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
            type in its list and an extended integer type can represent its
            value, it may have that extended integer type."  clang uses
            unsigned long long, as if the list had it, with a warning. */
-        diagnostics.issue(
-            DiagnosticId::ext_integer_literal_too_large_for_signed, at);
+        diagnostics.issue(DiagnosticId::ExtIntegerLiteralTooLargeForSigned, at);
 }
 
 } // namespace cplusplus

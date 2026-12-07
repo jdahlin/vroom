@@ -46,7 +46,7 @@ bool arithmetic_type(FundamentalType t)
        from every floating type but x87's long double, which clang refuses
        (binary128_conversion) */
     return fundamental_type_is_integral(t) || fundamental_type_is_floating(t) ||
-           t == FundamentalType::float128;
+           t == FundamentalType::Float128;
 }
 
 } // namespace
@@ -115,7 +115,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             std::to_array<const QualifiedType>({f.operand, t.operand});
         for (QualifiedType element : elements)
             if (is_floating(element) ||
-                fundamental_of(element) == FundamentalType::bfloat16)
+                fundamental_of(element) == FundamentalType::Bfloat16)
                 return of_form(Sequence::Form::Bad);
         /* integer vectors of the same size convert (a Conversion, as
            clang ranks its vector conversion); of another size not */
@@ -130,7 +130,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        (vector_initialization; bool is not analysed): as clang ranks it,
        worse than every standard conversion to a scalar */
     if (t.kind == Type::Kind::ExtVector && arithmetic_type(ff) &&
-        ff != FundamentalType::bool_) {
+        ff != FundamentalType::Bool) {
         s.rank = 3;
         return s;
     }
@@ -166,10 +166,10 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
     if (arithmetic_type(ff) && arithmetic_type(tf)) {
         /* (x87's long double and __float128 hold none of the other's
            values: clang has no conversion between them) */
-        if ((ff == FundamentalType::float128 &&
-             tf == FundamentalType::long_double) ||
-            (ff == FundamentalType::long_double &&
-             tf == FundamentalType::float128))
+        if ((ff == FundamentalType::Float128 &&
+             tf == FundamentalType::LongDouble) ||
+            (ff == FundamentalType::LongDouble &&
+             tf == FundamentalType::Float128))
             return of_form(Sequence::Form::Bad);
         /* [conv.prom]: the integral promotions; [conv.fpprom]/1: "A prvalue
            of type float can be converted to a prvalue of type double."
@@ -177,11 +177,11 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
            ([conv.integral], [conv.double], [conv.fpint], [conv.bool]) */
         if (fundamental_type_is_integral(ff) && integral_promotion(a) == tf)
             s.rank = 1;
-        if (ff == FundamentalType::float_ && tf == FundamentalType::double_)
+        if (ff == FundamentalType::Float && tf == FundamentalType::Double)
             s.rank = 1;
         return s;
     }
-    if (tf == FundamentalType::bool_) {
+    if (tf == FundamentalType::Bool) {
         /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
            pointer, or pointer-to-member type can be converted to a prvalue
            of type bool."  std::nullptr_t converts to bool only in a
@@ -195,16 +195,16 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         return of_form(Sequence::Form::Bad);
     }
     bool null_pointer_constant =
-        a.zero_literal || ff == FundamentalType::std_nullptr_t;
+        a.zero_literal || ff == FundamentalType::StdNullptrT;
     /* an integral constant expression of value zero that is no literal:
        C++03's null pointer constant ([diff.cpp03.expr]), which
        implicit_conversion does not analyse */
     bool maybe_null =
         fundamental_type_is_integral(ff) &&
-        !tokens.files.behavior.has(LanguageFeature::list_initialization) &&
+        !tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
         a.evaluation != Constness::NotConstant &&
         (a.evaluation != Constness::Constant || a.value == 0);
-    if (tf == FundamentalType::std_nullptr_t) {
+    if (tf == FundamentalType::StdNullptrT) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */
         if (null_pointer_constant)
@@ -310,7 +310,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        object type, can be converted to a prvalue of type "pointer to cv
        void"" (then a qualification conversion) */
     if (tp.kind == Type::Kind::Fundamental &&
-        tp.fundamental == FundamentalType::void_ && is_object_pointer(from)) {
+        tp.fundamental == FundamentalType::Void && is_object_pointer(from)) {
         if (!cv_kept)
             return of_form(Sequence::Form::Bad);
         s.to_void_pointer = true;
@@ -348,7 +348,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
     if (a.string_literal &&
         pointee.unqualified() == target_pointee.unqualified() &&
         !target_pointee.cv()) {
-        if (!tokens.files.behavior.has(LanguageFeature::list_initialization))
+        if (!tokens.files.behavior.has(LanguageFeature::ListInitialization))
             return of_form(Sequence::Form::Unknown);
         s.string_literal_to_char_pointer = true;
         return s;

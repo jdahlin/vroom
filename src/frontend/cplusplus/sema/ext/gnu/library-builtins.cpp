@@ -44,14 +44,14 @@ QualifiedType SemanticAnalysis::builtin_scalar(FundamentalType f)
 static FundamentalType unsigned_integer(FundamentalType f)
 {
     switch (f) {
-    case FundamentalType::int_:
-        return FundamentalType::unsigned_int;
-    case FundamentalType::long_int:
-        return FundamentalType::unsigned_long_int;
-    case FundamentalType::long_long_int:
-        return FundamentalType::unsigned_long_long_int;
+    case FundamentalType::Int:
+        return FundamentalType::UnsignedInt;
+    case FundamentalType::LongInt:
+        return FundamentalType::UnsignedLongInt;
+    case FundamentalType::LongLongInt:
+        return FundamentalType::UnsignedLongLongInt;
     default:
-        return FundamentalType::unsigned_int128;
+        return FundamentalType::UnsignedInt128;
     }
 }
 
@@ -81,69 +81,69 @@ bool SemanticAnalysis::library_type(const char *&p, QualifiedType &t)
         else if (*p != 'I')
             break;
     }
-    FundamentalType f = FundamentalType::none;
+    FundamentalType f = FundamentalType::None;
     switch (*p++) {
     case 'v':
-        f = FundamentalType::void_;
+        f = FundamentalType::Void;
         break;
     case 'b':
-        f = FundamentalType::bool_;
+        f = FundamentalType::Bool;
         break;
     case 'c':
-        f = FundamentalType::char_;
+        f = FundamentalType::Char;
         if (is_unsigned)
-            f = FundamentalType::unsigned_char;
+            f = FundamentalType::UnsignedChar;
         else if (is_signed)
-            f = FundamentalType::signed_char;
+            f = FundamentalType::SignedChar;
         break;
     case 's':
-        f = FundamentalType::short_int;
+        f = FundamentalType::ShortInt;
         if (is_unsigned)
-            f = FundamentalType::unsigned_short_int;
+            f = FundamentalType::UnsignedShortInt;
         break;
     case 'i':
         if (longs == 0)
-            f = FundamentalType::int_;
+            f = FundamentalType::Int;
         else if (longs == 1)
-            f = FundamentalType::long_int;
+            f = FundamentalType::LongInt;
         else if (longs == 2)
-            f = FundamentalType::long_long_int;
+            f = FundamentalType::LongLongInt;
         else
-            f = FundamentalType::int128;
+            f = FundamentalType::Int128;
         if (is_unsigned)
             f = unsigned_integer(f);
         longs = 0;
         break;
     case 'f':
-        f = FundamentalType::float_;
+        f = FundamentalType::Float;
         break;
     case 'd':
         if (longs > 1)
             return false;
-        f = FundamentalType::double_;
+        f = FundamentalType::Double;
         if (longs)
-            f = FundamentalType::long_double;
+            f = FundamentalType::LongDouble;
         longs = 0;
         break;
     case 'z':
         /* [support.types.layout]/3: "The type size_t is an
            implementation-defined unsigned integer type", sizeof's */
-        f = FundamentalType::unsigned_long_int;
+        f = FundamentalType::UnsignedLongInt;
         break;
     case 'Y':
-        f = FundamentalType::long_int;
+        f = FundamentalType::LongInt;
         break;
     case 'w':
-        f = FundamentalType::wchar_t_;
+        f = FundamentalType::WcharT;
         break;
     case 'P':
-        f = FundamentalType::void_;
+        f = FundamentalType::Void;
         break;
     case 'W':
-        f = FundamentalType::long_int;
+        f = FundamentalType::LongInt;
         break;
     case 'Z':
-        f = FundamentalType::int_;
+        f = FundamentalType::Int;
         break;
     default:
         return false;
@@ -193,38 +193,38 @@ EntityIndex SemanticAnalysis::declare_builtin(
    types */
 static const char signature_letters[] = "vbcChiulLwWzfdDFBHIQENUGxg";
 static const FundamentalType signature_types[] = {
-    FundamentalType::void_,
-    FundamentalType::bool_,
-    FundamentalType::char_,
-    FundamentalType::unsigned_char,
-    FundamentalType::unsigned_short_int,
-    FundamentalType::int_,
-    FundamentalType::unsigned_int,
-    FundamentalType::long_int,
-    FundamentalType::unsigned_long_int,
-    FundamentalType::long_long_int,
-    FundamentalType::unsigned_long_long_int,
-    FundamentalType::unsigned_long_int,
-    FundamentalType::float_,
-    FundamentalType::double_,
-    FundamentalType::long_double,
+    FundamentalType::Void,
+    FundamentalType::Bool,
+    FundamentalType::Char,
+    FundamentalType::UnsignedChar,
+    FundamentalType::UnsignedShortInt,
+    FundamentalType::Int,
+    FundamentalType::UnsignedInt,
+    FundamentalType::LongInt,
+    FundamentalType::UnsignedLongInt,
+    FundamentalType::LongLongInt,
+    FundamentalType::UnsignedLongLongInt,
+    FundamentalType::UnsignedLongInt,
+    FundamentalType::Float,
+    FundamentalType::Double,
+    FundamentalType::LongDouble,
     /* F, B and H: the x86 builtins' vectors of 16 bytes (v4sf, v16qi, v8hi),
        made from these elements */
-    FundamentalType::float_,
-    FundamentalType::char_,
-    FundamentalType::short_int,
+    FundamentalType::Float,
+    FundamentalType::Char,
+    FundamentalType::ShortInt,
     /* I, Q and E: vectors of 16 bytes of int, long long and double (v4si,
        v2di, v2df); N: short */
-    FundamentalType::int_,
-    FundamentalType::long_long_int,
-    FundamentalType::double_,
-    FundamentalType::short_int,
+    FundamentalType::Int,
+    FundamentalType::LongLongInt,
+    FundamentalType::Double,
+    FundamentalType::ShortInt,
     /* U and G: vectors of unsigned char and unsigned short */
-    FundamentalType::unsigned_char,
-    FundamentalType::unsigned_short_int,
+    FundamentalType::UnsignedChar,
+    FundamentalType::UnsignedShortInt,
     /* x and g: _Float16 and __bf16 */
-    FundamentalType::float16,
-    FundamentalType::bfloat16,
+    FundamentalType::Float16,
+    FundamentalType::Bfloat16,
 };
 
 enum class FloatingBuiltin {
@@ -270,26 +270,26 @@ bool SemanticAnalysis::builtin_letter_type(char letter, QualifiedType &t)
 {
     switch (letter) {
     case 'p':
-        t = builtin_pointer(FundamentalType::void_, cv_none);
+        t = builtin_pointer(FundamentalType::Void, cv_none);
         return true;
     case 'P':
-        t = builtin_pointer(FundamentalType::void_, cv_const);
+        t = builtin_pointer(FundamentalType::Void, cv_const);
         return true;
     case 's':
-        t = builtin_pointer(FundamentalType::char_, cv_none);
+        t = builtin_pointer(FundamentalType::Char, cv_none);
         return true;
     case 'S':
-        t = builtin_pointer(FundamentalType::char_, cv_const);
+        t = builtin_pointer(FundamentalType::Char, cv_const);
         return true;
     case 'V':
         if (tokens.files.behavior.va_list_is_array) {
             QualifiedType tag = QualifiedType::make(
-                type_table.fundamental(FundamentalType::builtin_va_list_tag),
+                type_table.fundamental(FundamentalType::BuiltinVaListTag),
                 cv_none);
             t = QualifiedType::make(type_table.pointer_to(tag), cv_none);
         } else {
             t = QualifiedType::make(
-                type_table.fundamental(FundamentalType::builtin_va_list),
+                type_table.fundamental(FundamentalType::BuiltinVaList),
                 cv_none);
         }
         return true;
@@ -364,7 +364,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     if (registered && registered->form == BuiltinForm::Library)
         return 0;
     QualifiedType void_type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::void_), cv_none);
+        type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
     EntityIndex e = 0;
     BuiltinForm form = BuiltinForm::Signature;
@@ -388,7 +388,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
         QualifiedType result;
         builtin_letter_type(signature[0], result);
         QualifiedType parameter =
-            builtin_pointer(FundamentalType::char_, cv_const);
+            builtin_pointer(FundamentalType::Char, cv_const);
         e = declare_builtin(name, name, result,
                             {&parameter, signature[1] == 'S'}, false, flags);
     } else {
@@ -503,7 +503,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
     }
     if (!known || !types_of.size()) {
         EntityIndex e =
-            declare_builtin(name, name, builtin_scalar(FundamentalType::void_),
+            declare_builtin(name, name, builtin_scalar(FundamentalType::Void),
                             {}, true, GnuFlag::CompilerBuiltin);
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
                          gnu_builtin_unsupported_row);
@@ -538,7 +538,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
 
 EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
 {
-    if (!tokens.files.behavior.has(Extension::gnu_library_builtins))
+    if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return 0;
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
@@ -547,7 +547,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
        itself; a call lowers to the instruction */
     if (length == 7 && !memcmp(spelling, "__rdtsc", 7) && x86_64_target())
         return declare_builtin(
-            name, name, builtin_scalar(FundamentalType::unsigned_long_long_int),
+            name, name, builtin_scalar(FundamentalType::UnsignedLongLongInt),
             {}, false, {}, true);
     if (length <= 10 || memcmp(spelling, "__builtin_", 10))
         return compiler_builtin(name, spelling, length);
@@ -560,15 +560,15 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
     static const char evaluated[] = "__builtin_is_constant_evaluated";
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
-                               builtin_scalar(FundamentalType::bool_), {},
-                               false, GnuFlag::IsConstantEvaluated, true);
+                               builtin_scalar(FundamentalType::Bool), {}, false,
+                               GnuFlag::IsConstantEvaluated, true);
     /* [ext:clang_builtin_functions] coroutine handle builtins */
     if (length >= 15 && !memcmp(spelling, "__builtin_coro_", 15)) {
-        QualifiedType void_t = builtin_scalar(FundamentalType::void_);
+        QualifiedType void_t = builtin_scalar(FundamentalType::Void);
         QualifiedType void_ptr =
             QualifiedType::make(type_table.pointer_to(void_t), cv_none);
-        QualifiedType bool_t = builtin_scalar(FundamentalType::bool_);
-        QualifiedType int_t = builtin_scalar(FundamentalType::int_);
+        QualifiedType bool_t = builtin_scalar(FundamentalType::Bool);
+        QualifiedType int_t = builtin_scalar(FundamentalType::Int);
         const char *rest = spelling + 15;
         size_t rlen = length - 15;
         if ((rlen == 6 && !memcmp(rest, "resume", 6)) ||
@@ -644,7 +644,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         uint32_t object = nodes[i];
-        while (semantics[object].kind == SemanticNode::Kind::conversion &&
+        while (semantics[object].kind == SemanticNode::Kind::Conversion &&
                (static_cast<ConversionKind>(semantics[object].op) ==
                     ConversionKind::LvalueToRvalue ||
                 static_cast<ConversionKind>(semantics[object].op) ==
@@ -701,21 +701,21 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
                           "pointer to the result",
                           "ext.gnu");
     const char *signature = cc::ast_builder_builtin_signature(spelling, length);
-    FundamentalType typed = FundamentalType::none;
+    FundamentalType typed = FundamentalType::None;
     if (signature && signature[1] != '.')
         typed = signature_types[strchr(signature_letters, signature[1]) -
                                 signature_letters];
     for (size_t i = 0; i < 2; i++) {
         QualifiedType t = semantics[nodes[i]].type;
         FundamentalType f = fundamental_of(t);
-        if (f == FundamentalType::none && !enumeration_of(t))
+        if (f == FundamentalType::None && !enumeration_of(t))
             return not_supported_builtin(
                 n, "ext.gnu", called,
                 "with an operand of a type that is neither an integer nor an "
                 "enumeration");
         if (!enumeration_of(t) && !fundamental_type_is_integral(f)) {
             /* the typed forms convert any arithmetic operand */
-            if (typed == FundamentalType::none)
+            if (typed == FundamentalType::None)
                 return ill_formed(n,
                                   "operand argument to overflow builtin must "
                                   "be an integer",
@@ -733,7 +733,7 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
                           "ext.gnu");
     QualifiedType pointee = type_table[third.unqualified()].operand;
     FundamentalType f = fundamental_of(pointee);
-    if (f == FundamentalType::none && !enumeration_of(pointee))
+    if (f == FundamentalType::None && !enumeration_of(pointee))
         return not_supported_builtin(n, "ext.gnu", called,
                                      "with a result of a type that is neither "
                                      "an integer nor an enumeration");
@@ -745,15 +745,15 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
                           "ext.gnu");
     /* (a bool result: the code generator compares the stored byte with the
        exact value, clang the one bit: not supported) */
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         return not_supported_builtin(n, "ext.gnu", called,
                                      "with a bool result");
-    if (typed != FundamentalType::none && f != typed)
+    if (typed != FundamentalType::None && f != typed)
         return ill_formed(n,
                           "the result argument of a typed overflow builtin "
                           "points to its type",
                           "ext.gnu");
-    result = QualifiedType::make(type_table.fundamental(FundamentalType::bool_),
+    result = QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                                  cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -784,7 +784,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
     case BuiltinForm::VaList: {
         VTRY(r, va_list_builtin_result(n, called, row.which, nodes));
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         return AnalysisResult::WellFormed;
     }
     case BuiltinForm::Overflow:
@@ -894,7 +894,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
             type_table[pointee.unqualified()].kind == Type::Kind::ClassType;
         QualifiedType moved_class = pointee;
         if (class_object && c11)
-            f = FundamentalType::unsigned_long_int;
+            f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
             bool known = false;
             EntityIndex c = type_table[pointee.unqualified()].entity;
@@ -911,11 +911,11 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
                     n, "ext.gnu", called,
                     "on an object of a class whose size is not 1, 2, 4, 8 or "
                     "16 bytes");
-            f = FundamentalType::unsigned_long_int;
+            f = FundamentalType::UnsignedLongInt;
         }
         if (!pointer &&
-            (f == FundamentalType::none || f == FundamentalType::void_ ||
-             f == FundamentalType::std_nullptr_t ||
+            (f == FundamentalType::None || f == FundamentalType::Void ||
+             f == FundamentalType::StdNullptrT ||
              fundamental_type_width(tokens.files.behavior, f) > 64))
             return not_supported_builtin(
                 n, "ext.gnu", called,
@@ -929,7 +929,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
                          spelled_with(spelling, length, "nand");
         if (computes && ((pointer && selecting) ||
                          (!pointer && (!fundamental_type_is_integral(f) ||
-                                       f == FundamentalType::bool_))))
+                                       f == FundamentalType::Bool))))
             return not_supported_builtin(
                 n, "ext.gnu", called,
                 "with an operation its operand type does not take");
@@ -958,7 +958,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
                                   "ext.gnu");
             /* (an unscoped enumeration converts to an integer: the
                memory_order of <stdatomic.h>) */
-            if (fundamental_of(t) == FundamentalType::none && !is_pointer(t) &&
+            if (fundamental_of(t) == FundamentalType::None && !is_pointer(t) &&
                 !enumeration_of(t) &&
                 !(class_object && c11 &&
                   t.unqualified() == moved_class.unqualified()))
@@ -971,22 +971,22 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
     switch (kind) {
     case 1:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::bool_), cv_none);
+            type_table.fundamental(FundamentalType::Bool), cv_none);
         break;
     case 2:
         result = pointee;
         break;
     case 3:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::int_), cv_none);
+            type_table.fundamental(FundamentalType::Int), cv_none);
         break;
     case 4:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::unsigned_int), cv_none);
+            type_table.fundamental(FundamentalType::UnsignedInt), cv_none);
         break;
     default:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         break;
     }
     return AnalysisResult::WellFormed;
@@ -1019,8 +1019,8 @@ SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
                           "the operands of __builtin_complex shall have the "
                           "same type",
                           "ext.gnu");
-    if (f != FundamentalType::float_ && f != FundamentalType::double_ &&
-        f != FundamentalType::long_double)
+    if (f != FundamentalType::Float && f != FundamentalType::Double &&
+        f != FundamentalType::LongDouble)
         return ill_formed(n,
                           "the operands of __builtin_complex shall have real "
                           "floating-point type",
@@ -1058,7 +1058,7 @@ SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     QualifiedType pointee = type_table[t.unqualified()].operand;
     if (type_table[pointee.unqualified()].kind == Type::Kind::Function ||
-        fundamental_of(pointee) == FundamentalType::void_)
+        fundamental_of(pointee) == FundamentalType::Void)
         return ill_formed(n,
                           "the argument of __builtin_launder shall be a "
                           "pointer to an object type",
@@ -1089,12 +1089,12 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     QualifiedType pointee = type_table[t.unqualified()].operand;
     if (type_table[pointee.unqualified()].kind == Type::Kind::Function ||
-        fundamental_of(pointee) == FundamentalType::void_)
+        fundamental_of(pointee) == FundamentalType::Void)
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
                           "pointer to an object type",
                           "ext.clang");
-    result = QualifiedType::make(type_table.fundamental(FundamentalType::void_),
+    result = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -1118,14 +1118,14 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
         return not_supported_because(
             n, "temp.dep.constexpr",
             "__builtin_bswapg of a dependent argument");
-    if (f == FundamentalType::none || !fundamental_type_is_integral(f))
+    if (f == FundamentalType::None || !fundamental_type_is_integral(f))
         return ill_formed(n,
                           "the argument of __builtin_bswapg shall be an "
                           "integer",
                           "ext.clang");
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
     /* (a bool has one byte of storage, and swapping it changes nothing) */
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         width = 8;
     if (width % 8 || width > 64)
         return not_supported_builtin(n, "ext.clang", called,
@@ -1159,9 +1159,9 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
             n, "temp.dep.constexpr",
             "an alignment builtin with a dependent argument");
     FundamentalType f = fundamental_of(t);
-    bool integer = f != FundamentalType::none &&
+    bool integer = f != FundamentalType::None &&
                    fundamental_type_is_integral(f) &&
-                   f != FundamentalType::bool_;
+                   f != FundamentalType::Bool;
     const struct Type &tk = type_table[t.unqualified()];
     bool pointer = tk.kind == Type::Kind::Pointer;
     if (pointer) {
@@ -1175,8 +1175,8 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
                           "type is required",
                           "ext.clang");
     FundamentalType af = fundamental_of(a);
-    if (af == FundamentalType::none || !fundamental_type_is_integral(af) ||
-        af == FundamentalType::bool_)
+    if (af == FundamentalType::None || !fundamental_type_is_integral(af) ||
+        af == FundamentalType::Bool)
         return ill_formed(n, "used a type where integer is required",
                           "ext.clang");
     /* a constant alignment is at least 1, a power of two and at most the
@@ -1202,7 +1202,7 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
     }
     if (row.which == 2) {
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::bool_), cv_none);
+            type_table.fundamental(FundamentalType::Bool), cv_none);
         return AnalysisResult::WellFormed;
     }
     result = QualifiedType::make(t.unqualified(), cv_none);
@@ -1255,7 +1255,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     result = QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_const)),
+            type_table.fundamental(FundamentalType::Void), cv_const)),
         cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -1292,7 +1292,7 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
         return not_supported_because(
             n, "temp.dep.constexpr",
             "a bit function builtin with a dependent argument");
-    if (f == FundamentalType::none)
+    if (f == FundamentalType::None)
         return not_supported_builtin(n, "ext.gnu", called,
                                      "of an operand that is not an integer");
     if (!fundamental_type_is_integral(f))
@@ -1303,14 +1303,14 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
                           "1st argument must be a scalar unsigned integer "
                           "type",
                           "ext.gnu");
-    if (!reverse && !rotation && f == FundamentalType::bool_)
+    if (!reverse && !rotation && f == FundamentalType::Bool)
         return ill_formed(n,
                           "1st argument must not be a boolean or "
                           "enumeration type",
                           "ext.gnu");
     if (rotation) {
         FundamentalType g = fundamental_of(semantics[nodes[1]].type);
-        if (g == FundamentalType::none)
+        if (g == FundamentalType::None)
             return not_supported_builtin(
                 n, "ext.gnu", called,
                 "with a rotation count that is not an integer");
@@ -1321,7 +1321,7 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
     switch (op) {
     case BuiltinStdcOp::HasSingleBit:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::bool_), cv_none);
+            type_table.fundamental(FundamentalType::Bool), cv_none);
         break;
     case BuiltinStdcOp::BitCeil:
     case BuiltinStdcOp::BitFloor:
@@ -1332,7 +1332,7 @@ SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
         break;
     default:
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::unsigned_int), cv_none);
+            type_table.fundamental(FundamentalType::UnsignedInt), cv_none);
         break;
     }
     return AnalysisResult::WellFormed;
@@ -1356,7 +1356,7 @@ Constness SemanticAnalysis::evaluate_stdc_bits(ConstantEvaluation &state,
     }
     FundamentalType f = fundamental_of(semantics[items[0]].type);
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         width = 1;
     /* a count of a signed type is negative by its value */
     unsigned __int128 count = 0;
@@ -1399,7 +1399,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     bool pointer = type_table[t.unqualified()].kind == Type::Kind::Pointer;
     FundamentalType f = fundamental_of(t);
     if (!pointer &&
-        (f == FundamentalType::none || !fundamental_type_is_integral(f)))
+        (f == FundamentalType::None || !fundamental_type_is_integral(f)))
         return Constness::Unknown;
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < 2; i++) {
@@ -1415,7 +1415,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     else
         width = fundamental_type_width(tokens.files.behavior, f);
     FundamentalType g = fundamental_of(semantics[items[1]].type);
-    if (g == FundamentalType::none || !width)
+    if (g == FundamentalType::None || !width)
         return Constness::Unknown;
     unsigned __int128 a = x[1].integer;
     /* [impl.clang] clang's constant evaluation of the alignment: "requested
@@ -1541,7 +1541,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
         QualifiedType t = semantics[nodes[i]].type;
         FundamentalType f = fundamental_of(t);
         if (!is_pointer(t) &&
-            (f == FundamentalType::none || f == FundamentalType::void_))
+            (f == FundamentalType::None || f == FundamentalType::Void))
             return not_supported_builtin(
                 n, "ext.gnu", called,
                 "of an operand that is not an arithmetic, enumeration or "
@@ -1549,16 +1549,16 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
     }
     if (which == 1) {
         result = QualifiedType::make(
-            type_table.fundamental(FundamentalType::int_), cv_none);
+            type_table.fundamental(FundamentalType::Int), cv_none);
         return AnalysisResult::WellFormed;
     }
     FundamentalType f = fundamental_of(semantics[nodes[0]].type);
-    if (!fundamental_type_is_integral(f) && f != FundamentalType::none)
+    if (!fundamental_type_is_integral(f) && f != FundamentalType::None)
         return not_supported_builtin(n, "ext.gnu", called,
                                      "with a size that is not an integer");
     if (nodes.size() == 2 && !is_pointer(semantics[nodes[1]].type) &&
         fundamental_of(semantics[nodes[1]].type) !=
-            FundamentalType::std_nullptr_t &&
+            FundamentalType::StdNullptrT &&
         !fundamental_type_is_integral(fundamental_of(semantics[nodes[1]].type)))
         return not_supported_builtin(
             n, "ext.gnu", called,
@@ -1577,7 +1577,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
         return ill_formed(n, "the argument must be a constant integer",
                           "ext.gnu");
     }
-    result = QualifiedType::make(type_table.fundamental(FundamentalType::bool_),
+    result = QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                                  cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -1615,17 +1615,17 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     if (call.count) {
         const SemanticNode &argument =
             semantics[semantics.items(call.first)[0]];
-        if (argument.kind != SemanticNode::Kind::conversion ||
+        if (argument.kind != SemanticNode::Kind::Conversion ||
             static_cast<ConversionKind>(argument.op) !=
                 ConversionKind::ArrayToPointer)
             return Constness::Unknown;
         const SemanticNode &literal = semantics[argument.a];
-        if (literal.kind != SemanticNode::Kind::string_literal)
+        if (literal.kind != SemanticNode::Kind::StringLiteral)
             return Constness::Unknown;
         OwnedBuffer payload;
         gnu_asm_string_value(tokens, literal.at, payload);
         int precision = 52;
-        if (fundamental_of(call.type) == FundamentalType::float_)
+        if (fundamental_of(call.type) == FundamentalType::Float)
             precision = 23;
         bool signaling = kind == FloatingBuiltin::SignalingNan;
         unsigned __int128 bits;
@@ -1687,7 +1687,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
        in a constant evaluation too ([class.union]/2; a pointer operand
        clang folds as it does, (int *)123 is 1, not decided here) */
     FundamentalType operand = fundamental_of(semantics[items[0]].type);
-    bool arithmetic = operand != FundamentalType::none ||
+    bool arithmetic = operand != FundamentalType::None ||
                       enumeration_of(semantics[items[0]].type);
     if (which == 1 && c == Constness::NotConstant && !state.potential &&
         (arithmetic || evaluation_read_inactive_member() ||
@@ -1736,8 +1736,8 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
         /* nullptr: a constant of type std::nullptr_t, no value of its own
            (evaluate_node does not model it) */
         const SemanticNode &pointer = semantics[items[1]];
-        if (pointer.kind == SemanticNode::Kind::constant &&
-            fundamental_of(pointer.type) == FundamentalType::std_nullptr_t) {
+        if (pointer.kind == SemanticNode::Kind::Constant &&
+            fundamental_of(pointer.type) == FundamentalType::StdNullptrT) {
             p.kind = ConstantValue::Kind::Pointer;
             c = Constness::Constant;
         } else {
@@ -1787,14 +1787,14 @@ SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
     QualifiedType first = semantics[nodes[0]].type;
     const struct Type &fr = type_table[first.unqualified()];
     if (fr.kind == Type::Kind::BitInt) {
-        if (fr.fundamental != FundamentalType::unsigned_int)
+        if (fr.fundamental != FundamentalType::UnsignedInt)
             return ill_formed(n,
                               "1st argument must be a scalar unsigned integer "
                               "type",
                               "ext.gnu");
     } else {
         FundamentalType f = fundamental_of(first);
-        if (f == FundamentalType::none)
+        if (f == FundamentalType::None)
             return not_supported_builtin(
                 n, "ext.gnu", called, "of an operand that is not an integer");
         if (!fundamental_type_is_integral(f) ||
@@ -1806,13 +1806,13 @@ SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
     }
     if (nodes.size() == 2) {
         FundamentalType g = fundamental_of(semantics[nodes[1]].type);
-        if (g == FundamentalType::none)
+        if (g == FundamentalType::None)
             return not_supported_builtin(
                 n, "ext.gnu", called, "with a fallback that is not an integer");
         if (!fundamental_type_is_integral(g) ||
             fundamental_type_width(tokens.files.behavior, g) >
                 fundamental_type_width(tokens.files.behavior,
-                                       FundamentalType::int_))
+                                       FundamentalType::Int))
             return ill_formed(n,
                               "2nd argument must have type int after "
                               "integer promotion",
@@ -1880,7 +1880,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
         return Constness::Unknown;
     FundamentalType f = fundamental_of(call.type);
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
-    if (f == FundamentalType::bool_)
+    if (f == FundamentalType::Bool)
         width = 8;
     unsigned __int128 bits = x.integer, swapped = 0;
     for (unsigned i = 0; i < width / 8; i++) {
@@ -1901,8 +1901,8 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
 bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
 {
     if (n.size() != 4 || !n[0].is_identifier() ||
-        n[2].is(SyntaxKind::initializer_list) ||
-        !tokens.files.behavior.has(Extension::gnu_library_builtins))
+        n[2].is(SyntaxKind::InitializerList) ||
+        !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
     static const char spelled[] = "__builtin_addressof";
     uint32_t name = tokens.identifier(n[0].token());
@@ -1930,13 +1930,13 @@ AnalysisResult SemanticAnalysis::builtin_addressof(SyntaxRef n,
        parameter of type T &: [impl.clang] clang rejects it ("reference to
        overloaded function could not be resolved") */
     SyntaxElement named = operand;
-    while (named.is(SyntaxKind::primary_expression) && named.size() == 3 &&
-           named[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    while (named.is(SyntaxKind::PrimaryExpression) && named.size() == 3 &&
+           named[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         named = named[1];
     /* (not in a specialization's definition: clang's instantiation of the
        call finds the one function the arguments name, [impl.clang]; nor
        with a dependent type) */
-    if (named.is(SyntaxKind::simple_template_id) && !instantiating &&
+    if (named.is(SyntaxKind::SimpleTemplateId) && !instantiating &&
         !instantiation_depth && !depends_on_template_parameter(m.type) &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)
         return ill_formed(n,
@@ -2002,7 +2002,7 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                              n.first_token(), operands[0], operands[0], kind);
     semantics.set_list(m.node, {operands.data(), operands.size()});
     return AnalysisResult::WellFormed;
@@ -2107,7 +2107,7 @@ SemanticAnalysis::nontemporal_access(SyntaxRef n,
     }
     ExpressionMeaning value;
     VTRY_SET(r, expression(clauses[0], value));
-    return assignment_of(n, at, PreprocessingOpOrPunc::EQUAL, clauses[1],
+    return assignment_of(n, at, PreprocessingOpOrPunc::Equal, clauses[1],
                          clauses[0], pointer, value, m);
 }
 
@@ -2116,13 +2116,13 @@ SemanticAnalysis::nontemporal_access(SyntaxRef n,
 bool SemanticAnalysis::builtin_shufflevector_call(SyntaxRef n)
 {
     if (n.size() != 4 || !n[0].is_identifier() ||
-        !tokens.files.behavior.has(Extension::gnu_library_builtins))
+        !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
     uint32_t name = tokens.identifier(n[0].token());
     int kind = vector_builtin_kind(name);
     if (kind == 0)
         return false;
-    if (kind < 7 && !n[2].is(SyntaxKind::initializer_list))
+    if (kind < 7 && !n[2].is(SyntaxKind::InitializerList))
         return false;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
     return !x.entity && !x.unknown && !x.ambiguous;
@@ -2144,7 +2144,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     Optional<OwnedArray<uint32_t> &> index_expansions;
     if (kind == 1)
         index_expansions = index_packs;
-    if (n[2].is(SyntaxKind::initializer_list)) {
+    if (n[2].is(SyntaxKind::InitializerList)) {
         VTRY_SET(r, list_clauses(n[2], clauses, index_expansions));
     } else {
         clauses.append(n[2]);
@@ -2175,7 +2175,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                                  n.first_token(), a.node, a.node,
                                  static_cast<uint8_t>(kind));
         return AnalysisResult::WellFormed;
@@ -2193,7 +2193,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
             et = t.operand;
         FundamentalType f = fundamental_of(et);
         if (!is_floating(et) &&
-            !(is_integral(et) && f != FundamentalType::bool_ &&
+            !(is_integral(et) && f != FundamentalType::Bool &&
               fundamental_type_is_signed(tokens.files.behavior, f)))
             return ill_formed(n,
                               "argument to '__builtin_elementwise_abs' must be "
@@ -2205,7 +2205,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                                  n.first_token(), a.node, a.node,
                                  static_cast<uint8_t>(kind));
         return AnalysisResult::WellFormed;
@@ -2237,7 +2237,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                                  n.first_token(), a.node, b.node,
                                  static_cast<uint8_t>(kind));
         return AnalysisResult::WellFormed;
@@ -2265,7 +2265,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                                  n.first_token(), a.node, b.node,
                                  static_cast<uint8_t>(kind));
         return AnalysisResult::WellFormed;
@@ -2307,7 +2307,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::vector_shuffle, m,
+    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
                              n.first_token(), a.node, b.node);
     semantics.set_list(m.node, {indices.data(), indices.size()});
     return AnalysisResult::WellFormed;
@@ -2335,7 +2335,7 @@ static int complex_builtin_kind(const char *s, size_t len)
 bool SemanticAnalysis::builtin_complex_call(SyntaxRef n)
 {
     if (n.size() != 4 || !n[0].is_identifier() ||
-        !tokens.files.behavior.has(Extension::gnu_library_builtins))
+        !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
     uint32_t name = tokens.identifier(n[0].token());
     size_t len = 0;
@@ -2354,7 +2354,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
     const char *s = tokens.pp.identifier_spelling(name - 1, &len);
     int kind = complex_builtin_kind(s, len);
     OwnedArray<SyntaxElement> clauses;
-    if (n[2].is(SyntaxKind::initializer_list)) {
+    if (n[2].is(SyntaxKind::InitializerList)) {
         VTRY(r, list_clauses(n[2], clauses));
     } else {
         clauses.append(n[2]);
@@ -2384,7 +2384,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
             im.evaluation == Constness::NotConstant)
             m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::complex_value, m,
+        m.node = expression_node(SemanticNode::Kind::ComplexValue, m,
                                  n.first_token(), re.node, im.node);
         return AnalysisResult::WellFormed;
     }
@@ -2408,7 +2408,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
     m.evaluation = arg.evaluation;
     m.beyond_integral_constant = true;
     m.node =
-        expression_node(SemanticNode::Kind::complex_part, m, n.first_token(),
+        expression_node(SemanticNode::Kind::ComplexPart, m, n.first_token(),
                         arg.node, 0, static_cast<uint8_t>(kind - 2));
     return AnalysisResult::WellFormed;
 }

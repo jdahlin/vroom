@@ -345,21 +345,21 @@ inline bool is_operator(const Token &t, PreprocessingOpOrPunc op)
    count if t opens none */
 inline PreprocessingOpOrPunc closing_bracket(const Token &t)
 {
-    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
-        return PreprocessingOpOrPunc::RIGHT_PARENTHESIS;
-    if (is_operator(t, PreprocessingOpOrPunc::LEFT_BRACKET))
-        return PreprocessingOpOrPunc::RIGHT_BRACKET;
-    if (is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE))
-        return PreprocessingOpOrPunc::RIGHT_BRACE;
+    if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis))
+        return PreprocessingOpOrPunc::RightParenthesis;
+    if (is_operator(t, PreprocessingOpOrPunc::LeftBracket))
+        return PreprocessingOpOrPunc::RightBracket;
+    if (is_operator(t, PreprocessingOpOrPunc::LeftBrace))
+        return PreprocessingOpOrPunc::RightBrace;
     return PreprocessingOpOrPunc::Count;
 }
 
 /* whether t closes a bracket: ) ] or } */
 inline bool is_closing_bracket(const Token &t)
 {
-    return is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-           is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
-           is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACE);
+    return is_operator(t, PreprocessingOpOrPunc::RightParenthesis) ||
+           is_operator(t, PreprocessingOpOrPunc::RightBracket) ||
+           is_operator(t, PreprocessingOpOrPunc::RightBrace);
 }
 
 /* [expr.ass]/6: the binary operator of a compound assignment op=, or
@@ -368,26 +368,26 @@ inline PreprocessingOpOrPunc
 compound_assignment_operator(PreprocessingOpOrPunc o)
 {
     switch (o) {
-    case PreprocessingOpOrPunc::PLUS_EQUAL:
-        return PreprocessingOpOrPunc::PLUS;
-    case PreprocessingOpOrPunc::MINUS_EQUAL:
-        return PreprocessingOpOrPunc::MINUS;
-    case PreprocessingOpOrPunc::STAR_EQUAL:
-        return PreprocessingOpOrPunc::STAR;
-    case PreprocessingOpOrPunc::SLASH_EQUAL:
-        return PreprocessingOpOrPunc::SLASH;
-    case PreprocessingOpOrPunc::PERCENT_EQUAL:
-        return PreprocessingOpOrPunc::PERCENT;
-    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
-        return PreprocessingOpOrPunc::LESS_LESS;
-    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
-        return PreprocessingOpOrPunc::GREATER_GREATER;
-    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
-        return PreprocessingOpOrPunc::AMPERSAND;
-    case PreprocessingOpOrPunc::CARET_EQUAL:
-        return PreprocessingOpOrPunc::CARET;
-    case PreprocessingOpOrPunc::BAR_EQUAL:
-        return PreprocessingOpOrPunc::BAR;
+    case PreprocessingOpOrPunc::PlusEqual:
+        return PreprocessingOpOrPunc::Plus;
+    case PreprocessingOpOrPunc::MinusEqual:
+        return PreprocessingOpOrPunc::Minus;
+    case PreprocessingOpOrPunc::StarEqual:
+        return PreprocessingOpOrPunc::Star;
+    case PreprocessingOpOrPunc::SlashEqual:
+        return PreprocessingOpOrPunc::Slash;
+    case PreprocessingOpOrPunc::PercentEqual:
+        return PreprocessingOpOrPunc::Percent;
+    case PreprocessingOpOrPunc::LessLessEqual:
+        return PreprocessingOpOrPunc::LessLess;
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+        return PreprocessingOpOrPunc::GreaterGreater;
+    case PreprocessingOpOrPunc::AmpersandEqual:
+        return PreprocessingOpOrPunc::Ampersand;
+    case PreprocessingOpOrPunc::CaretEqual:
+        return PreprocessingOpOrPunc::Caret;
+    case PreprocessingOpOrPunc::BarEqual:
+        return PreprocessingOpOrPunc::Bar;
     default:
         return PreprocessingOpOrPunc::Count;
     }
@@ -399,17 +399,17 @@ inline bool is_assignment_operator(const Token &t)
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
-    case PreprocessingOpOrPunc::EQUAL:
-    case PreprocessingOpOrPunc::STAR_EQUAL:
-    case PreprocessingOpOrPunc::SLASH_EQUAL:
-    case PreprocessingOpOrPunc::PERCENT_EQUAL:
-    case PreprocessingOpOrPunc::PLUS_EQUAL:
-    case PreprocessingOpOrPunc::MINUS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
-    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
-    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
-    case PreprocessingOpOrPunc::CARET_EQUAL:
-    case PreprocessingOpOrPunc::BAR_EQUAL:
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::BarEqual:
         return true;
     default:
         return false;

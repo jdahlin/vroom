@@ -42,15 +42,15 @@ AnalysisResult SemanticAnalysis::friend_class_template(EntityIndex c,
     SyntaxElement elaborated = {};
     bool other_type = false;
     for (SyntaxElement x : seq.elements()) {
-        if (x.is(SyntaxKind::gnu_attribute_specifier) ||
-            attributes_without_effect(x) || x.is(StandardKeyword::friend_))
+        if (x.is(SyntaxKind::GnuAttributeSpecifier) ||
+            attributes_without_effect(x) || x.is(StandardKeyword::Friend))
             continue;
-        if (x.is(SyntaxKind::elaborated_type_specifier) && !elaborated) {
+        if (x.is(SyntaxKind::ElaboratedTypeSpecifier) && !elaborated) {
             elaborated = x;
             continue;
         }
-        if (is_keyword(x, StandardKeyword::const_) ||
-            is_keyword(x, StandardKeyword::volatile_))
+        if (is_keyword(x, StandardKeyword::Const) ||
+            is_keyword(x, StandardKeyword::Volatile))
             /* [class.friend]/3: the forms have no cv-qualifier */
             return ill_formed_at_token(x.token(),
                                        "a friend declaration that does not "
@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(EntityIndex c,
         if (x.is_token() &&
             syntax_parser.keyword_of(tokens[x.token()]) !=
                 StandardKeyword::None &&
-            !is_keyword(x, StandardKeyword::typename_))
+            !is_keyword(x, StandardKeyword::Typename))
             return not_supported_because(
                 n, "temp.friend",
                 "a friend class template with a keyword type specifier");
@@ -86,7 +86,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(EntityIndex c,
             n, "temp.friend",
             "a friend class template declared with the key enum");
     if (elaborated.size() == 2 &&
-        elaborated[1].is(SyntaxKind::simple_template_id))
+        elaborated[1].is(SyntaxKind::SimpleTemplateId))
         /* /7: "Friend declarations shall not declare partial
            specializations." */
         return ill_formed(elaborated,
@@ -141,10 +141,10 @@ static SyntaxElement last_component(SyntaxElement nested, bool &earlier_id)
     SyntaxElement last = {};
     earlier_id = false;
     for (SyntaxElement x : nested.elements()) {
-        if (x.is(PreprocessingOpOrPunc::COLON_COLON) ||
-            x.is(StandardKeyword::template_))
+        if (x.is(PreprocessingOpOrPunc::ColonColon) ||
+            x.is(StandardKeyword::Template))
             continue;
-        if (last && last.is(SyntaxKind::simple_template_id))
+        if (last && last.is(SyntaxKind::SimpleTemplateId))
             earlier_id = true;
         last = x;
     }
@@ -191,13 +191,13 @@ SemanticAnalysis::friend_member_template(EntityIndex c, TemplateDeclaration n,
 AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     EntityIndex c, TemplateDeclaration n, SyntaxElement elaborated)
 {
-    if (!elaborated[1].is(SyntaxKind::nested_name_specifier))
+    if (!elaborated[1].is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(
             n, "temp.friend",
             "a qualified friend class template with no nested-name-specifier");
     bool earlier_id = false;
     SyntaxElement last = last_component(elaborated[1], earlier_id);
-    if (last.is(SyntaxKind::simple_template_id))
+    if (last.is(SyntaxKind::SimpleTemplateId))
         return dependent_member_friend(c, n, elaborated, last);
     if (earlier_id)
         return ill_formed(elaborated[1],
@@ -298,7 +298,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     for (SyntaxElement x : id.elements())
-        if (x.is(SyntaxKind::template_argument_list) &&
+        if (x.is(SyntaxKind::TemplateArgumentList) &&
             !expansion_list(x, written, expansion))
             return not_supported_because(
                 n, "temp.friend",
@@ -334,7 +334,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
                                              TokenKind::OperatorOrPunctuator &&
                                          preprocessing_op_or_punc_primary(
                                              tokens[last_token].op_or_punc) ==
-                                             PreprocessingOpOrPunc::ELLIPSIS);
+                                             PreprocessingOpOrPunc::Ellipsis);
             if (pack && a + 1 != written.size())
                 continue;
             for (TokenIndex t = written[a].first_token();
@@ -347,7 +347,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
             unused++;
     }
     if (unused == parameters.size() &&
-        declaration.is(SyntaxKind::elaborated_type_specifier))
+        declaration.is(SyntaxKind::ElaboratedTypeSpecifier))
         return friend_member_template(c, n, declaration);
     if (unnamed)
         return not_supported_because(
@@ -386,7 +386,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
        access control for" the granting class, every specialization of
        it (Sema::ActOnTemplatedFriendTag, FriendDecl's unsupported
        friend) */
-    if (declaration.is(SyntaxKind::elaborated_type_specifier)) {
+    if (declaration.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         entity_table[c].access_unchecked = true;
         if (entity_table[c].instantiation)
             entity_table[specialized_template(c)].access_unchecked = true;
@@ -418,8 +418,8 @@ void SemanticAnalysis::member_friends_of(EntityIndex s, bool complete)
         instantiations[InstantiationRef::from_number(i)].template_entity;
     for (uint32_t k = 0; k < member_friends.size(); k++)
         if (member_friends[k].template_entity == t &&
-            member_friends[k].member.is(
-                SyntaxKind::elaborated_type_specifier) != complete)
+            member_friends[k].member.is(SyntaxKind::ElaboratedTypeSpecifier) !=
+                complete)
             befriend_member(k, s);
 }
 
@@ -471,7 +471,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
        analyses there, [basic.lookup.qual]/3, keeping the parameters' names
        as a member template's out-of-class definition does) */
     EntityIndex outer = enclosing_namespace(f.granting);
-    if (!f.member.is(SyntaxKind::elaborated_type_specifier))
+    if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
@@ -495,7 +495,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
            friend declaration": its names are used as the granting class's
            (typename T::type with T = the class itself, a private member) */
         ScopedValue<EntityIndex> access(access_class, f.granting);
-        if (f.member.is(SyntaxKind::elaborated_type_specifier))
+        if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
             member = redeclared_member_function(f.member, s);
@@ -538,7 +538,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     bool no_type = !sp.has_type;
     if (no_type)
         type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
     /* [class.conv.fct]/1: a conversion function's declarator has no type
        before it; its conversion-type-id is the function's return type */
     SyntaxRef conversion = conversion_function_id_of(inner);
@@ -640,7 +640,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
     SyntaxRef head = n.template_head();
     OwnedArray<SyntaxElement> parts;
     for (SyntaxElement x : head.elements()) {
-        if (x.is(SyntaxKind::template_parameter_list)) {
+        if (x.is(SyntaxKind::TemplateParameterList)) {
             for (SyntaxElement y : x.elements())
                 parts.append(y);
         } else {
@@ -654,9 +654,9 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
            type-constraint (same_as<T> U: its first part when that is no
            class or typename); not a default template argument */
         SyntaxElement constraint = {};
-        if (x.is(SyntaxKind::requires_clause))
+        if (x.is(SyntaxKind::RequiresClause))
             constraint = x;
-        else if (x.is(SyntaxKind::type_parameter) && x.size() &&
+        else if (x.is(SyntaxKind::TypeParameter) && x.size() &&
                  !x[0].is_token())
             constraint = x[0];
         if (constraint && names_dependent(constraint.first_token(),
@@ -664,12 +664,12 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
             return true;
     }
     for (TokenIndex t = tree[head].end_token; t < tree[n].end_token; t++) {
-        if (syntax_parser.keyword_of(tokens[t]) != StandardKeyword::requires_)
+        if (syntax_parser.keyword_of(tokens[t]) != StandardKeyword::Requires)
             continue;
         TokenIndex end = tree[n].end_token;
         /* a definition: up to its body */
         SyntaxRef inner = n[1];
-        if (inner.is(SyntaxKind::function_definition))
+        if (inner.is(SyntaxKind::FunctionDefinition))
             end = inner.function_definition().function_body().first_token();
         return names_dependent(t + 1, end);
     }
@@ -688,9 +688,9 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                           "local class",
                           "temp.friend");
     uint32_t lead = leading_gnu_attributes(inner);
-    if (inner.is(SyntaxKind::member_declaration) && inner.size() == lead + 2 &&
-        inner[lead].is(SyntaxKind::decl_specifier_seq) &&
-        inner[lead + 1].is(PreprocessingOpOrPunc::SEMICOLON))
+    if (inner.is(SyntaxKind::MemberDeclaration) && inner.size() == lead + 2 &&
+        inner[lead].is(SyntaxKind::DeclSpecifierSeq) &&
+        inner[lead + 1].is(PreprocessingOpOrPunc::Semicolon))
         return friend_class_template(c, n, inner[lead]);
     /* a definition with a trailing requires-clause between its declarator
        and its body ([dcl.decl]/1; function_template_definition checks it,
@@ -699,24 +699,24 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
        template parameter from an enclosing template shall be a
        definition." */
     bool enclosing_constraint = constraint_names_enclosing_parameter(c, n);
-    if (inner.is(SyntaxKind::member_declaration) && enclosing_constraint)
+    if (inner.is(SyntaxKind::MemberDeclaration) && enclosing_constraint)
         return ill_formed(n,
                           "a friend function template with a constraint "
                           "that depends on a template parameter from an "
                           "enclosing template shall be a definition",
                           "temp.friend");
-    bool trailing = inner.is(SyntaxKind::function_definition) &&
+    bool trailing = inner.is(SyntaxKind::FunctionDefinition) &&
                     inner.size() == lead + 4 &&
-                    inner[lead + 2].is(SyntaxKind::requires_clause);
-    if (!inner.is(SyntaxKind::member_declaration,
-                  SyntaxKind::function_definition) ||
+                    inner[lead + 2].is(SyntaxKind::RequiresClause);
+    if (!inner.is(SyntaxKind::MemberDeclaration,
+                  SyntaxKind::FunctionDefinition) ||
         (inner.size() != lead + 3 && !trailing))
         return not_supported_because(
             n, "temp.friend",
             "a friend function template declaration of an unhandled form");
     /* [temp.friend]/1: a member function template of another class befriended:
        template <class T> friend R G::f(P); */
-    if (inner.is(SyntaxKind::member_declaration) &&
+    if (inner.is(SyntaxKind::MemberDeclaration) &&
         !inner[lead + 1].is_token()) {
         DeclaratorParts d(inner[lead + 1]);
         /* /4: a member function of a dependent type, A<T>::f; one whose
@@ -725,7 +725,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
         if (d.noptr && d.qualifier()) {
             bool earlier_id = false;
             SyntaxElement last = last_component(d.qualifier(), earlier_id);
-            if (last.is(SyntaxKind::simple_template_id))
+            if (last.is(SyntaxKind::SimpleTemplateId))
                 return dependent_member_friend(c, n, inner, last);
             if (earlier_id)
                 return ill_formed(d.qualifier(),
@@ -738,7 +738,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
             VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
             /* ([temp.friend]/1 with [dcl.meaning]/1: or a function
                template of the namespace its qualified name nominates) */
-            bool in_namespace = inner.is(SyntaxKind::member_declaration) &&
+            bool in_namespace = inner.is(SyntaxKind::MemberDeclaration) &&
                                 is_namespace(ns.entity);
             if (is_class_entity(ns.entity) || in_namespace) {
                 EntityIndex target = ns.entity;
@@ -846,7 +846,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
     function_templates[last_function_template].friend_class = c;
     /* (a record this declaration made: one redeclaring a template declared
        before leaves that one as visible as it was) */
-    if (!inner.is(SyntaxKind::function_definition) &&
+    if (!inner.is(SyntaxKind::FunctionDefinition) &&
         function_templates.size() != records)
         function_templates[last_function_template].friend_declaration = true;
     befriend_template(c, function_templates[last_function_template].entity);

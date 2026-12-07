@@ -67,9 +67,9 @@ static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
     if (x.operator_function) {
         common::buffer_string_append(out.get(), "operator");
         /* the call and subscript operators are two tokens */
-        if (x.details().implemented == PreprocessingOpOrPunc::LEFT_PARENTHESIS)
+        if (x.details().implemented == PreprocessingOpOrPunc::LeftParenthesis)
             common::buffer_string_append(out.get(), "()");
-        else if (x.details().implemented == PreprocessingOpOrPunc::LEFT_BRACKET)
+        else if (x.details().implemented == PreprocessingOpOrPunc::LeftBracket)
             common::buffer_string_append(out.get(), "[]");
         else
             common::buffer_string_append(
@@ -167,7 +167,7 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
     QualifiedType t = a.specialization_argument(spec, i, element);
     const Type &r = a.type_table[t.unqualified()];
     if (r.kind == Type::Kind::Fundamental &&
-        r.fundamental == FundamentalType::bool_) {
+        r.fundamental == FundamentalType::Bool) {
         if (v)
             append(out, "true");
         else
@@ -179,19 +179,19 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
     append_number(out, v);
     if (r.kind == Type::Kind::Fundamental) {
         switch (r.fundamental) {
-        case FundamentalType::unsigned_int:
+        case FundamentalType::UnsignedInt:
             append(out, "U");
             break;
-        case FundamentalType::long_int:
+        case FundamentalType::LongInt:
             append(out, "L");
             break;
-        case FundamentalType::unsigned_long_int:
+        case FundamentalType::UnsignedLongInt:
             append(out, "UL");
             break;
-        case FundamentalType::long_long_int:
+        case FundamentalType::LongLongInt:
             append(out, "LL");
             break;
-        case FundamentalType::unsigned_long_long_int:
+        case FundamentalType::UnsignedLongLongInt:
             append(out, "ULL");
             break;
         default:
@@ -372,7 +372,7 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
     switch (r.kind) {
     case Type::Kind::Fundamental:
         /* [impl.clang] std::nullptr_t, as clang prints decltype(nullptr) */
-        if (r.fundamental == FundamentalType::std_nullptr_t)
+        if (r.fundamental == FundamentalType::StdNullptrT)
             append(base, "std::nullptr_t");
         else
             append(base, fundamental_type_name(r.fundamental));
@@ -608,11 +608,11 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
             join_token(a, d.token(), out);
         return true;
     }
-    if (d.is(SyntaxKind::ptr_operator)) {
+    if (d.is(SyntaxKind::PtrOperator)) {
         join_element(a, d, out);
         return true;
     }
-    if (d.is(SyntaxKind::parameters_and_qualifiers)) {
+    if (d.is(SyntaxKind::ParametersAndQualifiers)) {
         /* a function type's parameters ((*)(int)); a parameter of function
            type, adjusted to a pointer, is not followed */
         if (top)
@@ -625,7 +625,7 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
         common::buffer_append(out.get(), ")", 1);
         return true;
     }
-    if (d.is(SyntaxKind::qualified_id))
+    if (d.is(SyntaxKind::QualifiedId))
         return true;
     bool brackets = false;
     /* (a group, (&a)[3]: the brackets after it are the type's, not the
@@ -638,7 +638,7 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
         SyntaxElement c = d[i];
         if (c.is_token() && spelled_token(a, c.token(), "[")) {
             brackets = true;
-            if (top && d.is(SyntaxKind::noptr_declarator) && !grouped) {
+            if (top && d.is(SyntaxKind::NoptrDeclarator) && !grouped) {
                 array = true;
                 /* the bound is dropped with the adjustment */
                 while (i < d.size() && !(d[i].is_token() &&
@@ -669,9 +669,9 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
         /* (the outermost part is the noptr-declarator of the name, under
            ptr-operators: a group's inner declarator, or the function type
            after it, is not) */
-        bool inner_top = top && !c.is(SyntaxKind::ptr_operator) &&
-                         (d.is(SyntaxKind::ptr_declarator) ||
-                          (d.is(SyntaxKind::noptr_declarator) && !grouped));
+        bool inner_top = top && !c.is(SyntaxKind::PtrOperator) &&
+                         (d.is(SyntaxKind::PtrDeclarator) ||
+                          (d.is(SyntaxKind::NoptrDeclarator) && !grouped));
         if (!written_declarator(a, c, f, out, inner_top, array))
             return false;
     }
@@ -682,13 +682,13 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
 static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
                               EntityIndex f, OwnedBuffer &out)
 {
-    if (!p.is(SyntaxKind::parameter_declaration))
+    if (!p.is(SyntaxKind::ParameterDeclaration))
         return false;
     SyntaxElement seq;
     SyntaxElement declarator;
     for (uint32_t i = 0; i < p.size(); i++) {
         SyntaxElement c = p[i];
-        if (c.is(SyntaxKind::decl_specifier_seq)) {
+        if (c.is(SyntaxKind::DeclSpecifierSeq)) {
             seq = c;
             continue;
         }
@@ -751,9 +751,9 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
             after_parameter = false;
             continue;
         }
-        after_parameter = c.is(SyntaxKind::parameter_declaration);
-        if (c.is(SyntaxKind::parameter_declaration_clause) ||
-            c.is(SyntaxKind::parameter_declaration_list)) {
+        after_parameter = c.is(SyntaxKind::ParameterDeclaration);
+        if (c.is(SyntaxKind::ParameterDeclarationClause) ||
+            c.is(SyntaxKind::ParameterDeclarationList)) {
             OwnedBuffer inner;
             if (!written_parameters(a, c, f, inner))
                 return false;
@@ -765,7 +765,7 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
             }
             continue;
         }
-        if (c.is(SyntaxKind::parameter_declaration)) {
+        if (c.is(SyntaxKind::ParameterDeclaration)) {
             if (!first)
                 append(out, ", ");
             if (!written_parameter(a, c, f, out))
@@ -796,10 +796,10 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         a.entity_table[closure].details().call_operator == f) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
         for (uint32_t i = 0; i < l.size(); i++)
-            if (SyntaxElement(l[i]).is(SyntaxKind::lambda_declarator)) {
+            if (SyntaxElement(l[i]).is(SyntaxKind::LambdaDeclarator)) {
                 SyntaxElement d = l[i];
                 for (uint32_t k = 0; k < d.size(); k++)
-                    if (d[k].is(SyntaxKind::trailing_return_type))
+                    if (d[k].is(SyntaxKind::TrailingReturnType))
                         trailing = true;
                 parameters = d;
             }
@@ -808,33 +808,33 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
     if (!x.first_declaration)
         return false;
     SyntaxElement n = a.entity_table.declaration(x.first_declaration).node;
-    if (n.is(SyntaxKind::template_declaration)) {
+    if (n.is(SyntaxKind::TemplateDeclaration)) {
         for (uint32_t i = 0; i < n.size(); i++)
-            if (n[i].is(SyntaxKind::function_definition) ||
-                n[i].is(SyntaxKind::member_declaration) ||
-                n[i].is(SyntaxKind::simple_declaration))
+            if (n[i].is(SyntaxKind::FunctionDefinition) ||
+                n[i].is(SyntaxKind::MemberDeclaration) ||
+                n[i].is(SyntaxKind::SimpleDeclaration))
                 n = n[i];
     }
     SyntaxElement declarator;
     for (uint32_t i = 0; i < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(SyntaxKind::decl_specifier_seq))
+        if (c.is(SyntaxKind::DeclSpecifierSeq))
             seq = c;
-        else if (c.is(SyntaxKind::ptr_declarator) ||
-                 c.is(SyntaxKind::noptr_declarator) ||
-                 c.is(SyntaxKind::declarator))
+        else if (c.is(SyntaxKind::PtrDeclarator) ||
+                 c.is(SyntaxKind::NoptrDeclarator) ||
+                 c.is(SyntaxKind::Declarator))
             declarator = c;
-        else if ((c.is(SyntaxKind::member_declarator_list) ||
-                  c.is(SyntaxKind::member_declarator) ||
-                  c.is(SyntaxKind::init_declarator_list) ||
-                  c.is(SyntaxKind::init_declarator)) &&
+        else if ((c.is(SyntaxKind::MemberDeclaratorList) ||
+                  c.is(SyntaxKind::MemberDeclarator) ||
+                  c.is(SyntaxKind::InitDeclaratorList) ||
+                  c.is(SyntaxKind::InitDeclarator)) &&
                  !declarator) {
             SyntaxElement d = c;
             while (d.is_node() &&
-                   (d.is(SyntaxKind::member_declarator_list) ||
-                    d.is(SyntaxKind::member_declarator) ||
-                    d.is(SyntaxKind::init_declarator_list) ||
-                    d.is(SyntaxKind::init_declarator)) &&
+                   (d.is(SyntaxKind::MemberDeclaratorList) ||
+                    d.is(SyntaxKind::MemberDeclarator) ||
+                    d.is(SyntaxKind::InitDeclaratorList) ||
+                    d.is(SyntaxKind::InitDeclarator)) &&
                    d.size())
                 d = d[0];
             declarator = d;
@@ -843,40 +843,40 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
     if (!declarator)
         return false;
     /* noptr-declarator parameters-and-qualifiers trailing-return-type */
-    if (declarator.is(SyntaxKind::declarator)) {
+    if (declarator.is(SyntaxKind::Declarator)) {
         SyntaxElement inner;
         for (uint32_t i = 0; i < declarator.size(); i++) {
-            if (declarator[i].is(SyntaxKind::trailing_return_type))
+            if (declarator[i].is(SyntaxKind::TrailingReturnType))
                 trailing = true;
-            else if (declarator[i].is(SyntaxKind::ptr_declarator) ||
-                     declarator[i].is(SyntaxKind::noptr_declarator))
+            else if (declarator[i].is(SyntaxKind::PtrDeclarator) ||
+                     declarator[i].is(SyntaxKind::NoptrDeclarator))
                 inner = declarator[i];
         }
         if (!inner)
             return false;
         declarator = inner;
     }
-    while (declarator.is(SyntaxKind::ptr_declarator)) {
+    while (declarator.is(SyntaxKind::PtrDeclarator)) {
         uint32_t last = declarator.size() - 1;
         for (uint32_t i = 0; i < last; i++) {
-            if (!declarator[i].is(SyntaxKind::ptr_operator))
+            if (!declarator[i].is(SyntaxKind::PtrOperator))
                 return false;
             join_element(a, declarator[i], operators);
         }
         declarator = declarator[last];
     }
-    if (!declarator.is(SyntaxKind::noptr_declarator))
+    if (!declarator.is(SyntaxKind::NoptrDeclarator))
         return false;
     for (uint32_t i = 0; i < declarator.size(); i++) {
         SyntaxElement c = declarator[i];
-        if (c.is(SyntaxKind::trailing_return_type))
+        if (c.is(SyntaxKind::TrailingReturnType))
             trailing = true;
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && spelled_token(a, c.token(), "("))
             return false;
-        if (c.is(SyntaxKind::parameters_and_qualifiers)) {
+        if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (uint32_t k = 0; k < c.size(); k++)
-                if (c[k].is(SyntaxKind::trailing_return_type))
+                if (c[k].is(SyntaxKind::TrailingReturnType))
                     trailing = true;
             parameters = c;
         }
@@ -1206,14 +1206,14 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
             current_declaration, "ext.clang",
             "a predefined function name whose text is not available");
     QualifiedType element = QualifiedType::make(
-        type_table.fundamental(FundamentalType::char_), cv_const);
+        type_table.fundamental(FundamentalType::Char), cv_const);
     m = ExpressionMeaning();
     m.type = QualifiedType::make(
         type_table.array_of(element, static_cast<uint64_t>(text.size()) + 1),
         cv_none);
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::predefined_name, m, t, 0,
+    m.node = expression_node(SemanticNode::Kind::PredefinedName, m, t, 0,
                              f.index(), static_cast<uint8_t>(form));
     return AnalysisResult::WellFormed;
 }

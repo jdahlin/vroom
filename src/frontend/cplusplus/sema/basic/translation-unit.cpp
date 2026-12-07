@@ -210,13 +210,13 @@ SemanticAnalysis::default_argument_closure_context(EntityIndex function) const
         !entity_table[pattern].inline_for_linkage)
         return 1;
     /* (inline written on the definition, outside the class) */
-    while (definition.is(SyntaxKind::template_declaration) &&
+    while (definition.is(SyntaxKind::TemplateDeclaration) &&
            definition.back().is_node())
         definition = definition.back();
     for (SyntaxElement part : definition.elements())
-        if (part.is(SyntaxKind::decl_specifier_seq))
+        if (part.is(SyntaxKind::DeclSpecifierSeq))
             for (SyntaxElement specifier : part.elements())
-                if (specifier.keyword() == StandardKeyword::inline_)
+                if (specifier.keyword() == StandardKeyword::Inline)
                     return 1;
     return 2;
 }
@@ -808,7 +808,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "extern specifier",
                                        "dcl.ref");
         bool is_void = record.kind == Type::Kind::Fundamental &&
-                       record.fundamental == FundamentalType::void_;
+                       record.fundamental == FundamentalType::Void;
         /* [basic.def]/5: "In the definition of an object, the type of that
            object shall not be an incomplete type" */
         if (definition && !initialized &&
@@ -1158,7 +1158,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         } else if (kind == Entity::Kind::Function) {
             /* (a function of the same parameters: overloads above) */
             if (e.implicit && e.operator_function &&
-                e.details().implemented == PreprocessingOpOrPunc::EQUAL_EQUAL)
+                e.details().implemented == PreprocessingOpOrPunc::EqualEqual)
                 return not_supported_because(
                     declaration, "class.compare.default",
                     "a redeclaration of the == a friend defaulted <=> "
@@ -1186,9 +1186,9 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                             ExceptionSpecification::Allowance::Implicit &&
                         e.operator_function &&
                         (e.details().implemented ==
-                             PreprocessingOpOrPunc::SPACESHIP ||
+                             PreprocessingOpOrPunc::Spaceship ||
                          e.details().implemented ==
-                             PreprocessingOpOrPunc::EQUAL_EQUAL);
+                             PreprocessingOpOrPunc::EqualEqual);
                     if (!deduced &&
                         !same_exceptions(e.exceptions, exceptions)) {
                         VTRY(r, mismatched_exceptions(id));
@@ -1256,8 +1256,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                    e.linkage_of_name == Entity::Linkage::External &&
                    tokens.files.behavior.microsoft_extensions) {
             /* Microsoft's extension: the name keeps its external linkage */
-            VTRY(r, extension_used(DiagnosticId::sema_static_after_non_static,
-                                   id));
+            VTRY(r, extension_used(DiagnosticId::SemaStaticAfterNonStatic, id));
         } else if (implied == Entity::Linkage::Internal && !in_unnamed &&
                    e.linkage_of_name == Entity::Linkage::External)
             return ill_formed_at_token(id,
@@ -1406,7 +1405,7 @@ SemanticAnalysis::compatible_exceptions(TokenIndex id, EntityIndex prior,
        an error clang recovers from without making the declaration invalid,
        which redeclares the function */
     if (!tokens.files.behavior.has(
-            LanguageFeature::exception_specification_in_type)) {
+            LanguageFeature::ExceptionSpecificationInType)) {
         return AnalysisResult::WellFormed;
     }
     return mismatched_exceptions(id);
@@ -1419,7 +1418,7 @@ AnalysisResult SemanticAnalysis::mismatched_exceptions(TokenIndex id)
 {
     if (in_system_header(id) || tokens.files.behavior.microsoft_extensions)
         return recoverable_extension_used(
-            DiagnosticId::sema_mismatched_exception_specification, id);
+            DiagnosticId::SemaMismatchedExceptionSpecification, id);
     return ill_formed_at_token(id,
                                "all declarations of a function shall have a "
                                "compatible exception specification",
@@ -1527,7 +1526,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "class.pre",
                 "a block extern variable of an unanalysed class");
         if (record.kind == Type::Kind::Fundamental &&
-            record.fundamental == FundamentalType::void_)
+            record.fundamental == FundamentalType::Void)
             return not_supported_because(
                 declaration, "basic.types",
                 "a block extern variable of type void");

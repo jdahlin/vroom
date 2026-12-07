@@ -40,45 +40,45 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         for (size_t i = 0; i < spelling.size(); i++)
             value =
                 value * 10 + static_cast<uint64_t>(spelling.data()[i] - '0');
-        expr_primary_value(FundamentalType::int_, false, value);
+        expr_primary_value(FundamentalType::Int, false, value);
         return true;
     }
     switch (c.kind()) {
-    case SyntaxKind::constraint_logical_or_expression:
-    case SyntaxKind::constraint_logical_and_expression:
-    case SyntaxKind::logical_or_expression:
-    case SyntaxKind::logical_and_expression: {
+    case SyntaxKind::ConstraintLogicalOrExpression:
+    case SyntaxKind::ConstraintLogicalAndExpression:
+    case SyntaxKind::LogicalOrExpression:
+    case SyntaxKind::LogicalAndExpression: {
         BinaryParts b = binary_of(c);
         if (!b)
             return false;
-        if (c.kind() == SyntaxKind::constraint_logical_or_expression ||
-            c.kind() == SyntaxKind::logical_or_expression)
-            enc.write(ItaniumOperator::oo_logical_or);
+        if (c.kind() == SyntaxKind::ConstraintLogicalOrExpression ||
+            c.kind() == SyntaxKind::LogicalOrExpression)
+            enc.write(ItaniumOperator::OoLogicalOr);
         else
-            enc.write(ItaniumOperator::aa_logical_and);
+            enc.write(ItaniumOperator::AaLogicalAnd);
         return expression_of_constraint(t, b.left) &&
                expression_of_constraint(t, b.right);
     }
-    case SyntaxKind::primary_expression: {
+    case SyntaxKind::PrimaryExpression: {
         ParenthesizedOrThisParenthesized p =
             ParenthesizedOrThis(c).parenthesized();
         if (!p)
             return false;
         return expression_of_constraint(t, p.expression());
     }
-    case SyntaxKind::unary_expression: {
+    case SyntaxKind::UnaryExpression: {
         UnaryOperation u(c);
         if (UnaryOperationOfType of = u.of_type()) {
             /* sizeof ( T ), T a template parameter: st <type> */
             SyntaxElement a = of.type();
-            while (a.is(SyntaxKind::type_id, SyntaxKind::type_specifier_seq) &&
+            while (a.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq) &&
                    only_child(a))
                 a = only_child(a);
-            if (!of.keyword().is(StandardKeyword::sizeof_) || !a.is_token())
+            if (!of.keyword().is(StandardKeyword::Sizeof) || !a.is_token())
                 return false;
             EntityIndex pe = analysis.constraint_parameter(t, a.token());
             if (pe) {
-                enc.write(Terminal::st_sizeof_type);
+                enc.write(Terminal::StSizeofType);
                 return template_param_of_constraint(t, pe);
             }
             /* [abi:expressions]: a non-dependent sizeof(T) folds to its
@@ -94,8 +94,8 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                 uint64_t sz =
                     analysis.size_of_type(analysis.entity_table[named].type);
                 if (sz)
-                    return expr_primary_value(
-                        FundamentalType::unsigned_long_int, false, sz);
+                    return expr_primary_value(FundamentalType::UnsignedLongInt,
+                                              false, sz);
             }
             return false;
         }
@@ -112,15 +112,15 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         }
         UnaryOperationPrefix prefix = u.prefix();
         if (!prefix ||
-            !punctuator(prefix.op(), PreprocessingOpOrPunc::EXCLAMATION))
+            !punctuator(prefix.op(), PreprocessingOpOrPunc::Exclamation))
             return false;
-        enc.write(ItaniumOperator::nt_logical_not);
+        enc.write(ItaniumOperator::NtLogicalNot);
         return expression_of_constraint(t, prefix.operand());
     }
-    case SyntaxKind::multiplicative_expression:
-    case SyntaxKind::additive_expression:
-    case SyntaxKind::relational_expression:
-    case SyntaxKind::equality_expression: {
+    case SyntaxKind::MultiplicativeExpression:
+    case SyntaxKind::AdditiveExpression:
+    case SyntaxKind::RelationalExpression:
+    case SyntaxKind::EqualityExpression: {
         BinaryParts b = binary_of(c);
         if (!b)
             return false;
@@ -131,15 +131,15 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         return expression_of_constraint(t, b.left) &&
                expression_of_constraint(t, b.right);
     }
-    case SyntaxKind::postfix_expression: {
+    case SyntaxKind::PostfixExpression: {
         /* [abi:expressions] e.name, e->name: dt <expression>
            <unresolved-name>, pt <expression> <unresolved-name>
            (V8's requires(kTagRange.Size() == 1)) */
         if (PostfixOperationMemberAccess access = member_access_written(c)) {
-            if (access.op().is(PreprocessingOpOrPunc::DOT))
-                enc.write(Terminal::dt_member_access);
+            if (access.op().is(PreprocessingOpOrPunc::Dot))
+                enc.write(Terminal::DtMemberAccess);
             else
-                enc.write(ItaniumOperator::pt_arrow);
+                enc.write(ItaniumOperator::PtArrow);
             return expression_of_constraint(t, access.object()) &&
                    source_name(
                        analysis.token_identifier(access.member().token()));
@@ -153,28 +153,28 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         /* Q<args>::name() and f<args>(), f a function of the template's
            scope: cl <unresolved-name> E ([abi:expressions]) */
         SyntaxElement callee = call.callee();
-        enc.write(ItaniumOperator::cl_call);
-        if (callee.is(SyntaxKind::qualified_id) ||
+        enc.write(ItaniumOperator::ClCall);
+        if (callee.is(SyntaxKind::QualifiedId) ||
             member_access_written(callee)) {
             if (!expression_of_constraint(t, callee))
                 return false;
         } else if (!function_id_of_constraint(t, callee)) {
             return false;
         }
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
-    case SyntaxKind::fold_expression: {
+    case SyntaxKind::FoldExpression: {
         /* [abi:expressions]: a unary fold, fl or fr, the operator, the
            pattern: ( pattern op ... ) is a right fold */
         FoldExpression fold(c);
         SyntaxElement pattern, op;
         if (FoldExpressionUnaryRightFold right = fold.unary_right_fold()) {
-            enc.write(Terminal::fr_right_fold);
+            enc.write(Terminal::FrRightFold);
             pattern = right.pattern();
             op = right.op();
         } else if (FoldExpressionUnaryLeftFold left = fold.unary_left_fold()) {
-            enc.write(Terminal::fl_left_fold);
+            enc.write(Terminal::FlLeftFold);
             pattern = left.pattern();
             op = left.op();
         } else {
@@ -186,7 +186,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         enc.write(o);
         return expression_of_constraint(t, pattern);
     }
-    case SyntaxKind::requires_expression: {
+    case SyntaxKind::RequiresExpression: {
         /* [abi:expressions]: requires-expression without parameter list
            ("rq" <requirement>+ "E"), simple-requirement ("X" <expression>),
            compound-requirement ("X" <expression> ["N"]
@@ -199,7 +199,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             return false;
         /* (one requirement, or a requirement-seq of them) */
         OwnedArray<SyntaxElement> requirements;
-        if (body.requirements().is(SyntaxKind::requirement_seq)) {
+        if (body.requirements().is(SyntaxKind::RequirementSeq)) {
             for (SyntaxElement r : body.requirements().elements())
                 requirements.append(r);
         } else {
@@ -214,7 +214,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             if (!analysis.constraint_requirement_parameters(
                     t, written.parameters(), signature, parameters))
                 return false;
-            enc.write(Terminal::rQ_requires_parameters);
+            enc.write(Terminal::RQRequiresParameters);
             ScopedValue<EntityIndex> in_template(encoding_template, t);
             EntityIndex level_of = 0;
             if (constraint_level(t))
@@ -222,9 +222,9 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             ScopedValue<EntityIndex> in_level(leveled_template, level_of);
             if (!bare_function_type(signature))
                 return false;
-            enc.write(Terminal::underscore);
+            enc.write(Terminal::Underscore);
         } else {
-            enc.write(Terminal::rq_requires_expression);
+            enc.write(Terminal::RqRequiresExpression);
         }
         ScopedValue<const OwnedArray<SemanticAnalysis::RequirementParameter> *>
             in_parameters(requirement_parameters, &parameters);
@@ -236,23 +236,23 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             own_level = t;
         ScopedValue<EntityIndex> requirement_level(leveled_template, own_level);
         for (SyntaxElement req : requirements) {
-            if (req.is(SyntaxKind::simple_requirement)) {
+            if (req.is(SyntaxKind::SimpleRequirement)) {
                 SimpleRequirementWritten simple =
                     SimpleRequirement(req).written();
-                enc.write(Terminal::X_requirement);
+                enc.write(Terminal::XRequirement);
                 if (!simple || !expression_of_written(simple.expression()))
                     return false;
-            } else if (req.is(SyntaxKind::compound_requirement)) {
+            } else if (req.is(SyntaxKind::CompoundRequirement)) {
                 if (!compound_requirement(t, req))
                     return false;
             } else {
                 return false;
             }
         }
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
-    case SyntaxKind::clang_type_trait_expression: {
+    case SyntaxKind::ClangTypeTraitExpression: {
         /* [abi:expressions] a clang type trait of types, as clang mangles
            it: u <source-name> <template-arg>* E.  The trait's token, then
            its arguments between the parentheses, separated by commas */
@@ -262,15 +262,15 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             return false;
         OwnedBuffer spelling;
         analysis.token_spelling(trait.token(), spelling.get());
-        enc.write(Terminal::u_vendor_type);
+        enc.write(Terminal::UVendorType);
         enc.source_name(spelling.data(), spelling.size());
         for (SyntaxElement a : arguments)
             if (!type_argument_of_constraint(t, a))
                 return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
-    case SyntaxKind::simple_template_id: {
+    case SyntaxKind::SimpleTemplateId: {
         SimpleTemplateIdTemplateId id = SimpleTemplateId(c).template_id();
         if (!id || !id.name().is_token())
             return false;
@@ -282,7 +282,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             return false;
         return template_args_of_constraint(t, c);
     }
-    case SyntaxKind::qualified_id: {
+    case SyntaxKind::QualifiedId: {
         /* Q<args>::name, Q a class template of the template's scope:
            [abi:expressions]' <unresolved-name>, [impl.clang] in its
            qualifier-level form,
@@ -292,7 +292,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
            the level Q's name and template-args */
         QualifiedIdWritten id = QualifiedId(c).written();
         if (!id || id.template_keyword() ||
-            !id.qualifier().is(SyntaxKind::nested_name_specifier))
+            !id.qualifier().is(SyntaxKind::NestedNameSpecifier))
             return false;
         SyntaxElement qualifier = id.qualifier();
         SyntaxElement name = id.name();
@@ -305,7 +305,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             EntityIndex parameter =
                 analysis.constraint_parameter(t, sole.token());
             if (parameter && !analysis.template_template_parameter(parameter)) {
-                enc.write(Terminal::sr_unresolved_scope);
+                enc.write(Terminal::SrUnresolvedScope);
                 return template_param_of_constraint(t, parameter) &&
                        source_name(analysis.token_identifier(name.token()));
             }
@@ -335,10 +335,10 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             if (of &&
                 analysis.entity_table[of].kind == Entity::Kind::ClassType &&
                 analysis.entity_table[of].instantiation) {
-                enc.write(Terminal::sr_unresolved_scope);
+                enc.write(Terminal::SrUnresolvedScope);
                 if (!source_name(analysis.token_identifier(sole.token())))
                     return false;
-                enc.write(Terminal::E_end);
+                enc.write(Terminal::EEnd);
                 return source_name(analysis.token_identifier(name.token()));
             }
         }
@@ -355,7 +355,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             for (NestedNameSpecifier::Part part : parts_of.parts()) {
                 levels.append(part.name);
                 all_levels =
-                    all_levels && part.name.is(SyntaxKind::simple_template_id);
+                    all_levels && part.name.is(SyntaxKind::SimpleTemplateId);
             }
             if (all_levels && levels.size() >= 2) {
                 SimpleTemplateIdTemplateId first =
@@ -364,7 +364,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                     analysis.constraint_class_template(
                         analysis.entity_table[t].enclosing,
                         first.name().token())) {
-                    enc.write(Terminal::sr_unresolved_scope);
+                    enc.write(Terminal::SrUnresolvedScope);
                     for (SyntaxElement level : levels) {
                         SimpleTemplateIdTemplateId id2 =
                             SimpleTemplateId(level).template_id();
@@ -374,18 +374,18 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                             !template_args_of_constraint(t, level))
                             return false;
                     }
-                    enc.write(Terminal::E_end);
+                    enc.write(Terminal::EEnd);
                     return source_name(analysis.token_identifier(name.token()));
                 }
             }
         }
-        if (name.is(SyntaxKind::simple_template_id))
+        if (name.is(SyntaxKind::SimpleTemplateId))
             return unresolved_name_of_constraint_member(t, qualifier, name);
         if (!sole && qualifier_names(qualifier) && name.is_identifier())
             return unresolved_name_of_namespace_template_member(t, qualifier,
                                                                 name);
         SimpleTemplateIdTemplateId q;
-        if (sole.is(SyntaxKind::simple_template_id))
+        if (sole.is(SyntaxKind::SimpleTemplateId))
             q = SimpleTemplateId(sole).template_id();
         if (!q || !name.is_identifier() || !q.name().is_token())
             return false;
@@ -400,18 +400,18 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             if (!analysis.constraint_type(t, sole, qualifier_type))
                 return false;
             ScopedValue<EntityIndex> in_template(encoding_template, t);
-            enc.write(Terminal::sr_unresolved_scope);
+            enc.write(Terminal::SrUnresolvedScope);
             return type(qualifier_type) &&
                    source_name(analysis.token_identifier(name.token()));
         }
         if (!analysis.constraint_class_template(
                 analysis.entity_table[t].enclosing, q.name().token()))
             return false;
-        enc.write(Terminal::sr_unresolved_scope);
+        enc.write(Terminal::SrUnresolvedScope);
         if (!source_name(analysis.token_identifier(q.name().token())) ||
             !template_args_of_constraint(t, sole))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return source_name(analysis.token_identifier(name.token()));
     }
     default:
@@ -432,11 +432,11 @@ bool ItaniumMangler::call_of_constraint(EntityIndex t, SyntaxElement c)
         c.postfix_expression().postfix_operation().call();
     if (!call)
         return false;
-    if (call.callee().is(SyntaxKind::simple_template_id)) {
+    if (call.callee().is(SyntaxKind::SimpleTemplateId)) {
         /* f<args>(...), f a function template of the template's scope: cl
            <source-name> <template-args> <expression>* E, as clang mangles it
            ([abi:expressions] <unresolved-name>) */
-        enc.write(ItaniumOperator::cl_call);
+        enc.write(ItaniumOperator::ClCall);
         if (!function_id_of_constraint(t, call.callee()))
             return false;
     } else {
@@ -456,21 +456,21 @@ bool ItaniumMangler::call_of_constraint(EntityIndex t, SyntaxElement c)
              analysis.entity_table[x.enclosing].kind !=
                  Entity::Kind::ClassType))
             return false;
-        enc.write(ItaniumOperator::cl_call);
+        enc.write(ItaniumOperator::ClCall);
         if (!expr_primary_external(called))
             return false;
     }
     /* (more than one argument: an expression-list, commas between) */
     SyntaxElement list = call.arguments();
-    if (list.is_node() && list.is(SyntaxKind::initializer_list)) {
+    if (list.is_node() && list.is(SyntaxKind::InitializerList)) {
         for (SyntaxElement argument : list.elements())
-            if (!argument.is(PreprocessingOpOrPunc::COMMA) &&
+            if (!argument.is(PreprocessingOpOrPunc::Comma) &&
                 !expression_of_constraint(t, argument))
                 return false;
     } else if (!expression_of_constraint(t, list)) {
         return false;
     }
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -479,7 +479,7 @@ bool ItaniumMangler::call_of_constraint(EntityIndex t, SyntaxElement c)
 bool ItaniumMangler::function_id_of_constraint(EntityIndex t, SyntaxElement id)
 {
     SimpleTemplateIdTemplateId written;
-    if (id.is(SyntaxKind::simple_template_id))
+    if (id.is(SyntaxKind::SimpleTemplateId))
         written = SimpleTemplateId(id).template_id();
     if (!written || !written.name().is_identifier())
         return false;
@@ -503,21 +503,21 @@ bool ItaniumMangler::compound_requirement(EntityIndex t, SyntaxElement req)
     CompoundRequirementWritten written = CompoundRequirement(req).written();
     if (!written)
         return false;
-    enc.write(Terminal::X_requirement);
+    enc.write(Terminal::XRequirement);
     if (!expression_of_written(written.expression()))
         return false;
     if (written.noexcept_keyword())
-        enc.write(Terminal::N_noexcept_requirement);
+        enc.write(Terminal::NNoexceptRequirement);
     if (!written.return_type())
         return true;
     ReturnTypeRequirementWritten return_type =
         ReturnTypeRequirement(written.return_type()).written();
     TypeConstraintNamed q;
-    if (return_type && return_type.constraint().is(SyntaxKind::type_constraint))
+    if (return_type && return_type.constraint().is(SyntaxKind::TypeConstraint))
         q = return_type.constraint().type_constraint().named();
     if (!q || !q.concept_name().is_identifier())
         return false;
-    enc.write(Terminal::R_return_type_requirement);
+    enc.write(Terminal::RReturnTypeRequirement);
     return type_constraint(t, return_type.constraint());
 }
 
@@ -569,11 +569,11 @@ bool ItaniumMangler::unresolved_name_of_constraint_member(
     if (!constraint_namespace(t, qualifier, scope) ||
         !analysis.constraint_namespace_template(scope, written.name().token()))
         return false;
-    enc.write(Terminal::sr_unresolved_scope);
+    enc.write(Terminal::SrUnresolvedScope);
     for (SyntaxElement name : names)
         if (!source_name(analysis.token_identifier(name.token())))
             return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     if (!source_name(analysis.token_identifier(written.name().token())))
         return false;
     return template_args_of_constraint(t, id);
@@ -594,7 +594,7 @@ bool ItaniumMangler::unresolved_name_of_namespace_template_member(
     SyntaxElement q = names.back();
     names.resize(names.size() - 1);
     SimpleTemplateIdTemplateId template_id;
-    if (q.is(SyntaxKind::simple_template_id))
+    if (q.is(SyntaxKind::SimpleTemplateId))
         template_id = SimpleTemplateId(q).template_id();
     if (!template_id || !template_id.name().is_token())
         return false;
@@ -614,14 +614,14 @@ bool ItaniumMangler::unresolved_name_of_namespace_template_member(
     }
     if (!analysis.constraint_class_template(scope, template_id.name().token()))
         return false;
-    enc.write(Terminal::sr_unresolved_scope);
+    enc.write(Terminal::SrUnresolvedScope);
     for (SyntaxElement namespace_name : names)
         if (!source_name(analysis.token_identifier(namespace_name.token())))
             return false;
     if (!source_name(analysis.token_identifier(template_id.name().token())) ||
         !template_args_of_constraint(t, q))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return source_name(analysis.token_identifier(name.token()));
 }
 
@@ -637,22 +637,22 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (expansion)
         a = pattern;
     /* a type-id that is one template parameter's name */
-    while (a.is(SyntaxKind::type_id, SyntaxKind::type_specifier_seq) &&
+    while (a.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq) &&
            only_child(a))
         a = only_child(a);
     /* decltype(p), p a function parameter of t: Dt <function-param> E;
        expanded, a pack's, after Dp ([abi:expressions]) */
     DecltypeSpecifierWritten decltype_;
-    if (a.is(SyntaxKind::decltype_specifier))
+    if (a.is(SyntaxKind::DecltypeSpecifier))
         decltype_ = a.decltype_specifier().written();
     if (decltype_ && decltype_.operand().is_token()) {
         if (uint32_t parameter = analysis.function_parameter_position(
                 t, decltype_.operand().token())) {
             if (expansion)
-                enc.write(Terminal::Dp_pack_expansion);
-            enc.write(Terminal::Dt_decltype_entity);
+                enc.write(Terminal::DpPackExpansion);
+            enc.write(Terminal::DtDecltypeEntity);
             function_param(parameter);
-            enc.write(Terminal::E_end);
+            enc.write(Terminal::EEnd);
             return true;
         }
     }
@@ -672,9 +672,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     /* [abi:mangle.template-arg] a qualified class template name as a
        template-template argument (e.g. absl::FunctionRef): its <name> */
     if (!a.is_token() &&
-        a.is(SyntaxKind::qualified_id, SyntaxKind::simple_type_specifier)) {
+        a.is(SyntaxKind::QualifiedId, SyntaxKind::SimpleTypeSpecifier)) {
         SyntaxElement qual, u;
-        if (a.is(SyntaxKind::qualified_id)) {
+        if (a.is(SyntaxKind::QualifiedId)) {
             QualifiedId q(a);
             qual = q.nested_name_specifier();
             u = q.unqualified_id();
@@ -687,7 +687,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
                 else
                     u = part;
             }
-            if (!qual.is(SyntaxKind::nested_name_specifier))
+            if (!qual.is(SyntaxKind::NestedNameSpecifier))
                 qual = SyntaxElement();
         }
         EntityIndex scope = 0;
@@ -717,10 +717,10 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (!a.is_token()) {
         if (constraint_written_type(t, written))
             return true;
-        enc.write(Terminal::X_template_arg_expression);
+        enc.write(Terminal::XTemplateArgExpression);
         if (!expression_of_constraint(t, a))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     EntityIndex pe = analysis.constraint_parameter(t, a.token());
@@ -732,17 +732,17 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (pe && !analysis.template_template_parameter(pe) &&
         record(analysis.entity_table[pe].type).kind !=
             Type::Kind::TemplateParameter) {
-        enc.write(Terminal::X_template_arg_expression);
+        enc.write(Terminal::XTemplateArgExpression);
         if (!template_param_of_constraint(t, pe))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
         return true;
     }
     if (pe)
         return template_param_of_constraint(t, pe);
     /* a fundamental type keyword (int, long, char, ...) */
     FundamentalType ft = simple_type_keyword_alone(a.keyword());
-    if (ft != FundamentalType::none)
+    if (ft != FundamentalType::None)
         return builtin_type(ft);
     /* a decimal literal: its value, [abi:mangling.literal] */
     OwnedBuffer literal;
@@ -790,14 +790,14 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
    a class of t's scope), E */
 bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
 {
-    enc.write(Terminal::I_template_args);
+    enc.write(Terminal::ITemplateArgs);
     /* (more than one argument: a template-argument-list) */
     OwnedArray<SyntaxElement> written;
     template_arguments_written(c, written);
     for (SyntaxElement a : written)
         if (!type_argument_of_constraint(t, a))
             return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -842,7 +842,7 @@ uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
 bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
 {
     TypeConstraintNamed named;
-    if (q.is(SyntaxKind::type_constraint))
+    if (q.is(SyntaxKind::TypeConstraint))
         named = q.type_constraint().named();
     if (!named || !named.concept_name().is_token())
         return false;
@@ -869,7 +869,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
        or <nested-name> ::= N <template-prefix> <template-args> E, the
        template-prefix the concept's prefix and name, or its substitution */
     if (wrapped)
-        enc.write(Terminal::N_nested_name);
+        enc.write(Terminal::NNestedName);
     if (!substitution(found)) {
         if (wrapped) {
             if (!prefix(scope) || !unqualified_name(found))
@@ -882,7 +882,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
     if (!template_args_of_constraint(t, q))
         return false;
     if (wrapped)
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -943,12 +943,12 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
     if (is_type && substitution(parameter))
         return true;
     uint64_t position = table[parameter].value;
-    enc.write(Terminal::TL_leveled_template_param);
+    enc.write(Terminal::TLLeveledTemplateParam);
     enc.number(level - 1);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
     if (position)
         enc.number(position - 1);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
     if (!is_type)
         return true;
     add_candidate(parameter);

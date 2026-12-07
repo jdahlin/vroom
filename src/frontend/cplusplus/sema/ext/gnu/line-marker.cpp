@@ -29,7 +29,7 @@ void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
         return;
     OwnedBuffer presumed;
     if (operands.size() > 1 && !string_contents(operands[1], presumed)) {
-        diagnostics.issue(DiagnosticId::err_pp_linemarker_invalid_filename,
+        diagnostics.issue(DiagnosticId::ErrPpLinemarkerInvalidFilename,
                           operands[1].location);
         return;
     }
@@ -39,7 +39,7 @@ void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
         files.spelling(operands[i], flag.get());
         if (operands[i].kind != PreprocessingTokenKind::PpNumber ||
             flag.size() != 1 || flag.data()[0] < '1' || flag.data()[0] > '4') {
-            diagnostics.issue(DiagnosticId::err_pp_linemarker_invalid_flag,
+            diagnostics.issue(DiagnosticId::ErrPpLinemarkerInvalidFlag,
                               operands[i].location);
             return;
         }
@@ -50,7 +50,7 @@ void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
        with -pedantic), not of those in its predefined macros' */
     if (inclusions.back().file->index != predefines_file)
         diagnostics.issue(
-            DiagnosticId::ext_pp_gnu_line_directive,
+            DiagnosticId::ExtPpGnuLineDirective,
             location_of(operands.data(), operands.size(), 1, directive_end));
     if (operands.size() > 1)
         set_presumed_line(number, presumed.data(), presumed.size());

@@ -84,47 +84,47 @@ struct BinaryProduction {
 };
 
 constexpr auto binary_productions = std::to_array<BinaryProduction>({
-    {.kind = SyntaxKind::logical_or_expression,
-     .operators = {PreprocessingOpOrPunc::BAR_BAR},
+    {.kind = SyntaxKind::LogicalOrExpression,
+     .operators = {PreprocessingOpOrPunc::BarBar},
      .operator_count = 1},
-    {.kind = SyntaxKind::logical_and_expression,
-     .operators = {PreprocessingOpOrPunc::AMPERSAND_AMPERSAND},
+    {.kind = SyntaxKind::LogicalAndExpression,
+     .operators = {PreprocessingOpOrPunc::AmpersandAmpersand},
      .operator_count = 1},
-    {.kind = SyntaxKind::inclusive_or_expression,
-     .operators = {PreprocessingOpOrPunc::BAR},
+    {.kind = SyntaxKind::InclusiveOrExpression,
+     .operators = {PreprocessingOpOrPunc::Bar},
      .operator_count = 1},
-    {.kind = SyntaxKind::exclusive_or_expression,
-     .operators = {PreprocessingOpOrPunc::CARET},
+    {.kind = SyntaxKind::ExclusiveOrExpression,
+     .operators = {PreprocessingOpOrPunc::Caret},
      .operator_count = 1},
-    {.kind = SyntaxKind::and_expression,
-     .operators = {PreprocessingOpOrPunc::AMPERSAND},
+    {.kind = SyntaxKind::AndExpression,
+     .operators = {PreprocessingOpOrPunc::Ampersand},
      .operator_count = 1},
-    {.kind = SyntaxKind::equality_expression,
-     .operators = {PreprocessingOpOrPunc::EQUAL_EQUAL,
-                   PreprocessingOpOrPunc::EXCLAMATION_EQUAL},
+    {.kind = SyntaxKind::EqualityExpression,
+     .operators = {PreprocessingOpOrPunc::EqualEqual,
+                   PreprocessingOpOrPunc::ExclamationEqual},
      .operator_count = 2},
-    {.kind = SyntaxKind::relational_expression,
-     .operators = {PreprocessingOpOrPunc::LESS, PreprocessingOpOrPunc::GREATER,
-                   PreprocessingOpOrPunc::LESS_EQUAL,
-                   PreprocessingOpOrPunc::GREATER_EQUAL},
+    {.kind = SyntaxKind::RelationalExpression,
+     .operators = {PreprocessingOpOrPunc::Less, PreprocessingOpOrPunc::Greater,
+                   PreprocessingOpOrPunc::LessEqual,
+                   PreprocessingOpOrPunc::GreaterEqual},
      .operator_count = 4},
-    {.kind = SyntaxKind::compare_expression,
-     .operators = {PreprocessingOpOrPunc::SPACESHIP},
+    {.kind = SyntaxKind::CompareExpression,
+     .operators = {PreprocessingOpOrPunc::Spaceship},
      .operator_count = 1},
-    {.kind = SyntaxKind::shift_expression,
-     .operators = {PreprocessingOpOrPunc::LESS_LESS,
-                   PreprocessingOpOrPunc::GREATER_GREATER},
+    {.kind = SyntaxKind::ShiftExpression,
+     .operators = {PreprocessingOpOrPunc::LessLess,
+                   PreprocessingOpOrPunc::GreaterGreater},
      .operator_count = 2},
-    {.kind = SyntaxKind::additive_expression,
-     .operators = {PreprocessingOpOrPunc::PLUS, PreprocessingOpOrPunc::MINUS},
+    {.kind = SyntaxKind::AdditiveExpression,
+     .operators = {PreprocessingOpOrPunc::Plus, PreprocessingOpOrPunc::Minus},
      .operator_count = 2},
-    {.kind = SyntaxKind::multiplicative_expression,
-     .operators = {PreprocessingOpOrPunc::STAR, PreprocessingOpOrPunc::SLASH,
-                   PreprocessingOpOrPunc::PERCENT},
+    {.kind = SyntaxKind::MultiplicativeExpression,
+     .operators = {PreprocessingOpOrPunc::Star, PreprocessingOpOrPunc::Slash,
+                   PreprocessingOpOrPunc::Percent},
      .operator_count = 3},
-    {.kind = SyntaxKind::pm_expression,
-     .operators = {PreprocessingOpOrPunc::DOT_STAR,
-                   PreprocessingOpOrPunc::ARROW_STAR},
+    {.kind = SyntaxKind::PmExpression,
+     .operators = {PreprocessingOpOrPunc::DotStar,
+                   PreprocessingOpOrPunc::ArrowStar},
      .operator_count = 2},
 });
 constexpr unsigned binary_production_count =
@@ -184,10 +184,10 @@ NodeIndex Parser::binary_expression(unsigned lowest_level)
            still the operator after an expression, [impl.clang] as clang takes
            it (only after a type-id is it split: accept_closing_angle) */
         if (!greater_is_operator && at_closing_angle() &&
-            !at(PreprocessingOpOrPunc::GREATER_EQUAL))
+            !at(PreprocessingOpOrPunc::GreaterEqual))
             break;
         /* [expr.prim.fold]/1: a fold-expression is parenthesized */
-        if (at(PreprocessingOpOrPunc::ELLIPSIS, 1))
+        if (at(PreprocessingOpOrPunc::Ellipsis, 1))
             return expected("'(' around the fold-expression", "expr.prim.fold");
         add_token();
         binary_expression(level + 1);
@@ -214,16 +214,16 @@ NodeIndex Parser::expression()
     NodeIndex n = assignment_expression();
     if (failed())
         return 0;
-    while (at(PreprocessingOpOrPunc::COMMA)) {
+    while (at(PreprocessingOpOrPunc::Comma)) {
         /* , ... ends a pack's list (an initializer-list, a
            template-argument-list): its caller's */
-        if (at(PreprocessingOpOrPunc::ELLIPSIS, 1))
+        if (at(PreprocessingOpOrPunc::Ellipsis, 1))
             break;
         add_token();
         assignment_expression();
         if (failed())
             return 0;
-        n = finish_node(SyntaxKind::expression, mark, first);
+        n = finish_node(SyntaxKind::Expression, mark, first);
     }
     return n;
 }

@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
                                      "node of the expected form");
     auto t = id[1];
     SyntaxRef seq = t;
-    if (t.is(SyntaxKind::conversion_type_id))
+    if (t.is(SyntaxKind::ConversionTypeId))
         seq = t[0];
     Specified s;
     VTRY(r, decl_specifier_seq(seq, s, false));
@@ -86,13 +86,13 @@ AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
     while (!work.empty()) {
         SyntaxRef k = work.back();
         work.resize(work.size() - 1);
-        if (k.is(SyntaxKind::conversion_declarator)) {
+        if (k.is(SyntaxKind::ConversionDeclarator)) {
             for (uint32_t i = k.size(); i-- > 0;)
                 if (!k[i].is_token())
                     work.append(k[i]);
             continue;
         }
-        if (!k.is(SyntaxKind::ptr_operator))
+        if (!k.is(SyntaxKind::PtrOperator))
             return not_supported_because(
                 k, "class.conv.fct",
                 "a conversion-declarator part that is no ptr-operator");
@@ -129,7 +129,7 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
         VTRY(r, gnu_attribute_specifier(n[first], s));
         first++;
     }
-    if (first < n.size() && n[first].is(SyntaxKind::decl_specifier_seq)) {
+    if (first < n.size() && n[first].is(SyntaxKind::DeclSpecifierSeq)) {
         auto seq = n[first];
         first++;
         bool outer_virtual = virtual_allowed, outer_explicit = explicit_allowed;
@@ -167,9 +167,9 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
         while (!work.empty()) {
             SyntaxRef k = work.back();
             work.resize(work.size() - 1);
-            if (k.is(SyntaxKind::function_body, SyntaxKind::compound_statement))
+            if (k.is(SyntaxKind::FunctionBody, SyntaxKind::CompoundStatement))
                 continue;
-            if (k.is(SyntaxKind::trailing_return_type))
+            if (k.is(SyntaxKind::TrailingReturnType))
                 return ill_formed(k,
                                   "a conversion function shall not have a "
                                   "trailing-return-type",
@@ -226,7 +226,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_type(
 SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
 {
     SyntaxElement id = DeclaratorParts::of_declaration(n).unqualified();
-    if (!id.is(SyntaxKind::conversion_function_id))
+    if (!id.is(SyntaxKind::ConversionFunctionId))
         return 0;
     return id;
 }
@@ -703,11 +703,10 @@ bool SemanticAnalysis::conversion_template_explicit(TemplateRef g)
         StandardKeyword k = StandardKeyword::None;
         if (tokens[t].kind == TokenKind::Keyword)
             k = syntax_parser.keyword_of(tokens[t]);
-        if (k == StandardKeyword::operator_)
+        if (k == StandardKeyword::Operator)
             break;
-        if (k == StandardKeyword::explicit_ &&
-            !is_operator(tokens[t + 1],
-                         PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (k == StandardKeyword::Explicit &&
+            !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis))
             return true;
     }
     return false;
@@ -952,7 +951,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::NotConstant;
     address.node =
-        expression_node(SemanticNode::Kind::address, address, t, m.node);
+        expression_node(SemanticNode::Kind::Address, address, t, m.node);
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */

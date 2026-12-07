@@ -34,13 +34,13 @@ void Preprocessor::rest_of_line(SourceLocation from, OwnedBuffer &out)
 void Preprocessor::directive_error(const PreprocessingToken &name, bool warning)
 {
     /* C++23's; [ext:clang_later_edition_features] before */
-    DiagnosticId id = DiagnosticId::err_pp_hash_error;
+    DiagnosticId id = DiagnosticId::ErrPpHashError;
     if (warning) {
-        DiagnosticId edition = DiagnosticId::ext_pp_warning_directive;
-        if (behavior.has(LanguageFeature::warning_directive))
-            edition = DiagnosticId::warn_cxx23_compat_warning_directive;
+        DiagnosticId edition = DiagnosticId::ExtPpWarningDirective;
+        if (behavior.has(LanguageFeature::WarningDirective))
+            edition = DiagnosticId::WarnCxx23CompatWarningDirective;
         diagnostics.issue(edition, name.location) << 1;
-        id = DiagnosticId::pp_hash_warning;
+        id = DiagnosticId::PpHashWarning;
     }
     OwnedBuffer message;
     rest_of_line(name.location + name.extent, message);

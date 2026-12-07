@@ -106,23 +106,23 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
         return 0;
     SyntaxRef id = 0;
     for (uint32_t i = 0; i < declaration.size(); i++)
-        if (declaration[i].is(SyntaxKind::defining_type_id))
+        if (declaration[i].is(SyntaxKind::DefiningTypeId))
             id = declaration[i];
     if (!id || id.size() != 1 || id[0].is_token())
         return 0;
     SyntaxRef specifiers = id[0];
     if (specifiers.size() != 1 ||
-        !specifiers[0].is(SyntaxKind::simple_template_id))
+        !specifiers[0].is(SyntaxKind::SimpleTemplateId))
         return 0;
     SyntaxRef target = specifiers[0];
-    if (target.size() < 3 || target[0].is(SyntaxKind::nested_name_specifier))
+    if (target.size() < 3 || target[0].is(SyntaxKind::NestedNameSpecifier))
         return 0;
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     for (uint32_t i = 2; i + 1 < target.size(); i++) {
-        if (target[i].is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (target[i].is(PreprocessingOpOrPunc::Ellipsis))
             return 0;
-        if (target[i].is(SyntaxKind::template_argument_list)) {
+        if (target[i].is(SyntaxKind::TemplateArgumentList)) {
             if (!expansion_list(target[i], written, expansion))
                 return 0;
         } else {
@@ -219,16 +219,16 @@ static SyntaxRef alias_template_id(SyntaxRef alias)
 {
     SyntaxElement e;
     for (uint32_t i = 0; i < alias.size(); i++)
-        if (alias[i].is(SyntaxKind::defining_type_id))
+        if (alias[i].is(SyntaxKind::DefiningTypeId))
             e = alias[i];
     while (e && e.is_node()) {
         SyntaxRef n = e;
-        if (n.is(SyntaxKind::simple_template_id))
+        if (n.is(SyntaxKind::SimpleTemplateId))
             return n;
         if (n.size() == 1)
             e = n[0];
-        else if (n.is(SyntaxKind::simple_type_specifier) && n.size() == 2 &&
-                 n[0].is(SyntaxKind::nested_name_specifier))
+        else if (n.is(SyntaxKind::SimpleTypeSpecifier) && n.size() == 2 &&
+                 n[0].is(SyntaxKind::NestedNameSpecifier))
             e = n[1];
         else
             return {};
@@ -245,12 +245,12 @@ static SyntaxRef alias_template_id(SyntaxRef alias)
 bool SemanticAnalysis::kept_alias_argument(const KeptAliasArguments &k,
                                            SyntaxElement a)
 {
-    if (!a || a.is_token() || a.is(SyntaxKind::type_id))
+    if (!a || a.is_token() || a.is(SyntaxKind::TypeId))
         return false;
     SyntaxElement inner = a;
-    while (inner.is(SyntaxKind::primary_expression) && inner.size() == 3 &&
-           inner[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-           inner[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    while (inner.is(SyntaxKind::PrimaryExpression) && inner.size() == 3 &&
+           inner[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+           inner[2].is(PreprocessingOpOrPunc::RightParenthesis))
         inner = inner[1];
     if (inner.is_token())
         return false;
@@ -272,7 +272,7 @@ template <class F> static bool any_alias_argument(SyntaxRef id, F f)
 {
     for (uint32_t i = 1; i < id.size(); i++) {
         SyntaxElement c = id[i];
-        if (!c.is(SyntaxKind::template_argument_list)) {
+        if (!c.is(SyntaxKind::TemplateArgumentList)) {
             if (f(c))
                 return true;
             continue;

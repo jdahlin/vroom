@@ -23,20 +23,20 @@ NodeIndex Parser::clang_bit_cast_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __builtin_bit_cast */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __builtin_bit_cast", "ext.clang");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the type-id", "ext.clang");
     assignment_expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_bit_cast", "ext.clang");
-    return finish_node(SyntaxKind::clang_bit_cast_expression, mark, first);
+    return finish_node(SyntaxKind::ClangBitCastExpression, mark, first);
 }
 
 } // namespace cplusplus

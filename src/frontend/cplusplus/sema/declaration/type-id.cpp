@@ -74,7 +74,7 @@ bool SemanticAnalysis::has_trailing_return_type(SyntaxElement d) const
 {
     if (d.is_token())
         return false;
-    if (d.is(SyntaxKind::trailing_return_type))
+    if (d.is(SyntaxKind::TrailingReturnType))
         return true;
     for (SyntaxElement c : d.elements())
         if (has_trailing_return_type(c))
@@ -93,7 +93,7 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     uint32_t count = n.size();
     bool expansion = type_id_expansion;
     type_id_expansion = false;
-    if (expansion && count == 2 && n[1].is(PreprocessingOpOrPunc::ELLIPSIS))
+    if (expansion && count == 2 && n[1].is(PreprocessingOpOrPunc::Ellipsis))
         count = 1;
     bool run_time_bounds = variable_type_id && function_state.active;
     variable_type_id = false;
@@ -102,7 +102,7 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     placeholder_forbidden = {};
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator
        with a trailing-return-type, in a type-id too (auto(*)() -> void) */
-    if (count == 2 && n[1].is(SyntaxKind::abstract_declarator) &&
+    if (count == 2 && n[1].is(SyntaxKind::AbstractDeclarator) &&
         (!forbidden || has_trailing_return_type(n[1])))
         placeholder_allowed = true;
     if (!placeholder_allowed)

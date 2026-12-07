@@ -31,16 +31,16 @@ namespace
 double floating_operation(FundamentalType t, PreprocessingOpOrPunc op, double a,
                           double b)
 {
-    if (t == FundamentalType::float_) {
+    if (t == FundamentalType::Float) {
         float x = static_cast<float>(a), y = static_cast<float>(b), r = 0;
         switch (op) {
-        case PreprocessingOpOrPunc::PLUS:
+        case PreprocessingOpOrPunc::Plus:
             r = x + y;
             break;
-        case PreprocessingOpOrPunc::MINUS:
+        case PreprocessingOpOrPunc::Minus:
             r = x - y;
             break;
-        case PreprocessingOpOrPunc::STAR:
+        case PreprocessingOpOrPunc::Star:
             r = x * y;
             break;
         default:
@@ -51,20 +51,20 @@ double floating_operation(FundamentalType t, PreprocessingOpOrPunc op, double a,
     }
     double r = 0;
     switch (op) {
-    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::Plus:
         r = a + b;
         break;
-    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::Minus:
         r = a - b;
         break;
-    case PreprocessingOpOrPunc::STAR:
+    case PreprocessingOpOrPunc::Star:
         r = a * b;
         break;
     default:
         r = a / b;
         break;
     }
-    if (t == FundamentalType::float16)
+    if (t == FundamentalType::Float16)
         return half_rounded(r);
     return r;
 }
@@ -72,12 +72,12 @@ double floating_operation(FundamentalType t, PreprocessingOpOrPunc op, double a,
 bool folded_comparison(PreprocessingOpOrPunc op)
 {
     switch (op) {
-    case PreprocessingOpOrPunc::LESS:
-    case PreprocessingOpOrPunc::GREATER:
-    case PreprocessingOpOrPunc::LESS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
-    case PreprocessingOpOrPunc::EQUAL_EQUAL:
-    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
         return true;
     default:
         return false;
@@ -89,15 +89,15 @@ bool folded_comparison(PreprocessingOpOrPunc op)
 bool comparison_value(PreprocessingOpOrPunc op, bool less, bool equal)
 {
     switch (op) {
-    case PreprocessingOpOrPunc::LESS:
+    case PreprocessingOpOrPunc::Less:
         return less;
-    case PreprocessingOpOrPunc::GREATER:
+    case PreprocessingOpOrPunc::Greater:
         return !less && !equal;
-    case PreprocessingOpOrPunc::LESS_EQUAL:
+    case PreprocessingOpOrPunc::LessEqual:
         return less || equal;
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
+    case PreprocessingOpOrPunc::GreaterEqual:
         return !less;
-    case PreprocessingOpOrPunc::EQUAL_EQUAL:
+    case PreprocessingOpOrPunc::EqualEqual:
         return equal;
     default:
         return !equal;
@@ -130,11 +130,11 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
 {
     bool comparison = folded_comparison(op);
     /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
-    if (t == FundamentalType::float128 || right == FundamentalType::float128)
+    if (t == FundamentalType::Float128 || right == FundamentalType::Float128)
         return Constness::Unknown;
     /* a long double's values are exact in a double, its results need not
        be: comparisons only */
-    if (t == FundamentalType::long_double && !comparison)
+    if (t == FundamentalType::LongDouble && !comparison)
         return Constness::Unknown;
     if (fundamental_type_is_floating(t)) {
         double p = floating_value(x), q = floating_value(y);
@@ -152,7 +152,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
            mathematical result (a NaN) is undefined; a result beyond the
            type's range is the infinity, as clang folds it ([impl.clang]; a conversion
            to a narrower type does the same) */
-        if ((op == PreprocessingOpOrPunc::SLASH && q == 0) || isnan(r))
+        if ((op == PreprocessingOpOrPunc::Slash && q == 0) || isnan(r))
             return Constness::NotConstant;
         out = floating_kept(r);
         return Constness::Constant;
@@ -169,17 +169,17 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
     __int128 q = integer_value(b, right, y);
     bool is_signed = fundamental_type_is_signed(b, t);
     unsigned width = fundamental_type_width(b, t);
-    bool shift = op == PreprocessingOpOrPunc::LESS_LESS ||
-                 op == PreprocessingOpOrPunc::GREATER_GREATER;
+    bool shift = op == PreprocessingOpOrPunc::LessLess ||
+                 op == PreprocessingOpOrPunc::GreaterGreater;
     __int128 r = 0;
     switch (op) {
-    case PreprocessingOpOrPunc::PLUS:
+    case PreprocessingOpOrPunc::Plus:
         r = p + q;
         break;
-    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::Minus:
         r = p - q;
         break;
-    case PreprocessingOpOrPunc::STAR:
+    case PreprocessingOpOrPunc::Star:
         if (is_signed)
             r = p * q;
         else
@@ -187,8 +187,8 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
                                           static_cast<unsigned __int128>(q) &
                                       ~static_cast<uint64_t>(0));
         break;
-    case PreprocessingOpOrPunc::SLASH:
-    case PreprocessingOpOrPunc::PERCENT:
+    case PreprocessingOpOrPunc::Slash:
+    case PreprocessingOpOrPunc::Percent:
         /* [expr.mul]/4: "If the second operand of / or % is zero the
            behavior is undefined. ... if the quotient a/b is representable
            in the type of the result, (a/b)*b + a%b is equal to a; otherwise,
@@ -197,28 +197,28 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
             return Constness::NotConstant;
         if (is_signed && !integer_holds(b, t, p / q))
             return Constness::NotConstant;
-        if (op == PreprocessingOpOrPunc::SLASH)
+        if (op == PreprocessingOpOrPunc::Slash)
             r = p / q;
         else
             r = p % q;
         break;
-    case PreprocessingOpOrPunc::AMPERSAND:
+    case PreprocessingOpOrPunc::Ampersand:
         r = p & q;
         break;
-    case PreprocessingOpOrPunc::CARET:
+    case PreprocessingOpOrPunc::Caret:
         r = p ^ q;
         break;
-    case PreprocessingOpOrPunc::BAR:
+    case PreprocessingOpOrPunc::Bar:
         r = p | q;
         break;
-    case PreprocessingOpOrPunc::LESS_LESS:
-    case PreprocessingOpOrPunc::GREATER_GREATER:
+    case PreprocessingOpOrPunc::LessLess:
+    case PreprocessingOpOrPunc::GreaterGreater:
         /* [expr.shift]/1: "The behavior is undefined if the right operand
            is negative, or greater than or equal to the width of the
            promoted left operand." */
         if (q < 0 || q >= width)
             return Constness::NotConstant;
-        if (op == PreprocessingOpOrPunc::GREATER_GREATER) {
+        if (op == PreprocessingOpOrPunc::GreaterGreater) {
             /* [expr.shift]/3: "The value of E1 >> E2 is E1/2^E2, rounded
                down." */
             r = p >> static_cast<int>(q);
@@ -233,7 +233,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
            (C++17 [expr.shift]/2, CWG1457) */
         r = static_cast<__int128>(static_cast<unsigned __int128>(p)
                                   << static_cast<int>(q));
-        if (is_signed && !b.has(LanguageFeature::modular_left_shift) &&
+        if (is_signed && !b.has(LanguageFeature::ModularLeftShift) &&
             (p < 0 || (r >> width) != 0))
             return Constness::NotConstant;
         break;
@@ -255,16 +255,16 @@ Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out)
 {
-    if (op == PreprocessingOpOrPunc::PLUS) {
+    if (op == PreprocessingOpOrPunc::Plus) {
         out = x;
         return Constness::Constant;
     }
-    if (op == PreprocessingOpOrPunc::EXCLAMATION) {
+    if (op == PreprocessingOpOrPunc::Exclamation) {
         out = !x;
         return Constness::Constant;
     }
     if (fundamental_type_is_floating(t)) {
-        if (op != PreprocessingOpOrPunc::MINUS)
+        if (op != PreprocessingOpOrPunc::Minus)
             return Constness::Unknown;
         out = floating_kept(-floating_value(x));
         return Constness::Constant;
@@ -273,11 +273,11 @@ Constness fold_unary(const ImplementationDefinedBehavior &b,
     if (fundamental_type_width(b, t) >= 128)
         return Constness::Unknown;
     __int128 v = integer_value(b, t, x);
-    if (op == PreprocessingOpOrPunc::TILDE) {
+    if (op == PreprocessingOpOrPunc::Tilde) {
         out = integer_wrap(b, t, ~static_cast<unsigned __int128>(v));
         return Constness::Constant;
     }
-    if (op != PreprocessingOpOrPunc::MINUS)
+    if (op != PreprocessingOpOrPunc::Minus)
         return Constness::Unknown;
     /* [expr.unary.op]/8: "The negative of an unsigned quantity is computed
        by subtracting its value from 2^n"; a signed one that overflows is

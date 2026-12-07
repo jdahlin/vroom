@@ -55,7 +55,7 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
             braces = true;
             continue;
         }
-        if (x.is(SyntaxKind::declaration_seq)) {
+        if (x.is(SyntaxKind::DeclarationSeq)) {
             for (SyntaxElement y : x.elements()) {
                 if (!y.is_token())
                     inner.append(y);
@@ -81,7 +81,7 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
            is what it declares (declaration() holds the whole
            linkage-specification when it is refused as a whole) */
         if (r != AnalysisResult::WellFormed &&
-            !(parsed && d.is(SyntaxKind::linkage_specification)))
+            !(parsed && d.is(SyntaxKind::LinkageSpecification)))
             hold_names(d);
         result = worse(result, r);
     }

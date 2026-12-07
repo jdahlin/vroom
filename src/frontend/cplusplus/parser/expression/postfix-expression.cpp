@@ -58,12 +58,12 @@ NodeIndex Parser::postfix_expression()
     StandardKeyword k = keyword_of(peek());
     bool type = false;
     switch (k) {
-    case StandardKeyword::dynamic_cast_:
-    case StandardKeyword::static_cast_:
-    case StandardKeyword::reinterpret_cast_:
-    case StandardKeyword::const_cast_:
+    case StandardKeyword::DynamicCast:
+    case StandardKeyword::StaticCast:
+    case StandardKeyword::ReinterpretCast:
+    case StandardKeyword::ConstCast:
         add_token();
-        if (!accept(PreprocessingOpOrPunc::LESS))
+        if (!accept(PreprocessingOpOrPunc::Less))
             return expected("'<' after the cast's keyword", "expr.post");
         {
             FlagSet closing(greater_is_operator, false);
@@ -75,18 +75,18 @@ NodeIndex Parser::postfix_expression()
             return 0;
         if (!accept_closing_angle())
             return expected("'>' after the type-id", "expr.post");
-        if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' before the cast's operand", "expr.post");
         expression();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' after the cast's operand", "expr.post");
-        n = finish_node(SyntaxKind::postfix_expression, mark, first);
+        n = finish_node(SyntaxKind::PostfixExpression, mark, first);
         break;
-    case StandardKeyword::typeid_:
+    case StandardKeyword::Typeid:
         add_token();
-        if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (!at(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after typeid", "expr.typeid");
         /* typeid ( type-id ) when the operand can be one
            ([dcl.ambig.res]/2) */
@@ -97,32 +97,32 @@ NodeIndex Parser::postfix_expression()
             expression();
             if (failed())
                 return 0;
-            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' after the operand of typeid",
                                 "expr.typeid");
         }
-        n = finish_node(SyntaxKind::postfix_expression, mark, first);
+        n = finish_node(SyntaxKind::PostfixExpression, mark, first);
         break;
-    case StandardKeyword::typename_:
+    case StandardKeyword::Typename:
         /* [expr.type.conv]: typename-specifier ( expression-list_opt ) or
            braced-init-list */
         typename_specifier();
         type = true;
         break;
-    case StandardKeyword::auto_:
+    case StandardKeyword::Auto:
         /* P0849R8 (C++23), [expr.type.conv]: auto ( expression-list_opt )
            and auto braced-init-list, a simple-type-specifier that is the
            placeholder; any other use of auto here is not an expression */
-        if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1) &&
-            !at(PreprocessingOpOrPunc::LEFT_BRACE, 1))
+        if (!at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
+            !at(PreprocessingOpOrPunc::LeftBrace, 1))
             return beyond_this_step();
         add_token();
         type = true;
         break;
-    case StandardKeyword::decltype_:
+    case StandardKeyword::Decltype:
         /* decltype-specifier :: begins a qualified-id */
-        if (!at(PreprocessingOpOrPunc::COLON_COLON, group_end(1))) {
-            if (at(StandardKeyword::auto_, 2))
+        if (!at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
+            if (at(StandardKeyword::Auto, 2))
                 return beyond_this_step(); /* decltype(auto)(x): P0849R8 */
             decltype_specifier();
             type = true;
@@ -132,14 +132,14 @@ NodeIndex Parser::postfix_expression()
         if (is_simple_type_keyword(k)) {
             add_token();
             type = true;
-        } else if (at_identifier() || at(PreprocessingOpOrPunc::COLON_COLON)) {
+        } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {
             unsigned length = 0;
             if (classify_name(0, &length, false) == NameClass::Type &&
-                !at(PreprocessingOpOrPunc::COLON_COLON, length)) {
-                if (at(PreprocessingOpOrPunc::LESS, length))
+                !at(PreprocessingOpOrPunc::ColonColon, length)) {
+                if (at(PreprocessingOpOrPunc::Less, length))
                     return beyond_this_step(); /* a template-id: P7 */
-                if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, length) ||
-                    at(PreprocessingOpOrPunc::LEFT_BRACE, length)) {
+                if (at(PreprocessingOpOrPunc::LeftParenthesis, length) ||
+                    at(PreprocessingOpOrPunc::LeftBrace, length)) {
                     simple_type_specifier_with_name();
                     type = true;
                 }
@@ -150,11 +150,11 @@ NodeIndex Parser::postfix_expression()
     if (failed())
         return 0;
     if (type) {
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
             if (!parenthesized_expression_list(
                     "')' to close the expression-list", "expr.type.conv"))
                 return 0;
-        } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+        } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
             if (list_initialization_missing())
                 return 0;
             braced_init_list();
@@ -165,7 +165,7 @@ NodeIndex Parser::postfix_expression()
                             "simple-type-specifier",
                             "expr.type.conv");
         }
-        n = finish_node(SyntaxKind::postfix_expression, mark, first);
+        n = finish_node(SyntaxKind::PostfixExpression, mark, first);
     } else if (!n) {
         n = primary_expression();
         if (failed())
@@ -181,19 +181,19 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     for (;;) {
-        if (at(PreprocessingOpOrPunc::LEFT_BRACKET)) {
+        if (at(PreprocessingOpOrPunc::LeftBracket)) {
             /* [dcl.attr.grammar]/7: "Two consecutive left square bracket
                tokens shall appear only when introducing an
                attribute-specifier": a[[]{ return 0; }()] is ill-formed */
-            if (at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))
+            if (at(PreprocessingOpOrPunc::LeftBracket, 1))
                 return misplaced_attribute_brackets();
             add_token();
-            if (b.has(LanguageFeature::multidimensional_subscript)) {
+            if (b.has(LanguageFeature::MultidimensionalSubscript)) {
                 /* P2128R6 (C++23):
                        postfix-expression [ expression-list_opt ] */
-                if (!at(PreprocessingOpOrPunc::RIGHT_BRACKET))
+                if (!at(PreprocessingOpOrPunc::RightBracket))
                     expression_list();
-            } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+            } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 if (!list_initialization_missing())
                     braced_init_list();
             } else {
@@ -201,25 +201,25 @@ NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,
             }
             if (failed())
                 return 0;
-            if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+            if (!accept(PreprocessingOpOrPunc::RightBracket))
                 return expected("']' to close the subscript", "expr.sub");
-        } else if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        } else if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
             if (!parenthesized_expression_list(
                     "')' to close the expression-list", "expr.call"))
                 return 0;
-        } else if (at(PreprocessingOpOrPunc::DOT) ||
-                   at(PreprocessingOpOrPunc::ARROW)) {
+        } else if (at(PreprocessingOpOrPunc::Dot) ||
+                   at(PreprocessingOpOrPunc::Arrow)) {
             add_token();
             id_expression(true);
             if (failed())
                 return 0;
-        } else if (at(PreprocessingOpOrPunc::PLUS_PLUS) ||
-                   at(PreprocessingOpOrPunc::MINUS_MINUS)) {
+        } else if (at(PreprocessingOpOrPunc::PlusPlus) ||
+                   at(PreprocessingOpOrPunc::MinusMinus)) {
             add_token();
         } else {
             break;
         }
-        n = finish_node(SyntaxKind::postfix_expression, mark, first);
+        n = finish_node(SyntaxKind::PostfixExpression, mark, first);
     }
     return n;
 }
@@ -237,12 +237,12 @@ bool Parser::parenthesized_expression_list(const char *what,
                                            const char *subclause)
 {
     add_token(); /* ( */
-    if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         expression_list();
         if (failed())
             return false;
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis)) {
         expected(what, subclause);
         return false;
     }

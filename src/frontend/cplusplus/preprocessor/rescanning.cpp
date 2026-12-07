@@ -113,7 +113,7 @@ bool Preprocessor::peek_left_parenthesis()
     stop_at_file_end = false;
     if (!more)
         return false;
-    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis))
         return true;
     if (read_from_file)
         unread_file_token(t);
@@ -186,7 +186,7 @@ void Preprocessor::finish_replacement(const PreprocessingToken &name,
         t.expansion = expansion;
         /* [cpp.concat]/5 Example 2: a ## that a replacement produces "is not
            the ## operator" (nor a token of phase 7: clang's unknown) */
-        if (is_operator(t, PreprocessingOpOrPunc::HASH_HASH))
+        if (is_operator(t, PreprocessingOpOrPunc::HashHash))
             t.kind = PreprocessingTokenKind::OtherCharacter;
         result[kept++] = t;
     }

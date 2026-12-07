@@ -73,21 +73,21 @@ Token Lexer::convert(const PreprocessingToken &pp)
                nullptr." */
             if (k == true_keyword)
                 out.literal = LiteralKind::BooleanLiteral,
-                out.type = FundamentalType::bool_, add_value(out).value = 1,
+                out.type = FundamentalType::Bool, add_value(out).value = 1,
                 out.value_known = true;
             else if (k == false_keyword)
                 /* its value is 0, as value_of() gives without an entry */
                 out.literal = LiteralKind::BooleanLiteral,
-                out.type = FundamentalType::bool_, out.value_known = true;
+                out.type = FundamentalType::Bool, out.value_known = true;
             else if (k == nullptr_keyword)
                 out.literal = LiteralKind::PointerLiteral,
-                out.type = FundamentalType::std_nullptr_t;
+                out.type = FundamentalType::StdNullptrT;
             else if (k == null_keyword)
                 /* [ext.gnu] GCC's and clang's __null: a null pointer
                    constant of the integer type as wide as a pointer, long;
                    it has the literal's value 0 */
                 out.literal = LiteralKind::IntegerLiteral,
-                out.type = FundamentalType::long_int, add_value(out).value = 0,
+                out.type = FundamentalType::LongInt, add_value(out).value = 0,
                 out.value_known = true;
         } else {
             out.kind = TokenKind::Identifier;

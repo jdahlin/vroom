@@ -158,7 +158,7 @@ void TokenStream::make_more(TokenIndex i)
                 if (!(lookahead.kind ==
                           PreprocessingTokenKind::PreprocessingOpOrPunc &&
                       preprocessing_op_or_punc_primary(lookahead.op_or_punc) ==
-                          PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+                          PreprocessingOpOrPunc::LeftParenthesis))
                     made.kind = TokenKind::Identifier;
             }
         }

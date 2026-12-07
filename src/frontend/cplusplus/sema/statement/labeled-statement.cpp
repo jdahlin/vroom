@@ -23,9 +23,9 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
 {
     if (s.is_token())
         return;
-    if (s.is(SyntaxKind::lambda_expression, SyntaxKind::class_specifier))
+    if (s.is(SyntaxKind::LambdaExpression, SyntaxKind::ClassSpecifier))
         return;
-    if (s.is(SyntaxKind::labeled_statement) && s.size() && s[0].is_token() &&
+    if (s.is(SyntaxKind::LabeledStatement) && s.size() && s[0].is_token() &&
         s[0].is_identifier()) {
         LabelRecord l;
         l.name = tokens.identifier(s[0].token());
@@ -53,8 +53,8 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
        passed over [impl.clang] */
     uint32_t lead = 0;
     while (lead < n.size() && !n[lead].is_token()) {
-        if (!n[lead].is(SyntaxKind::attribute_specifier,
-                        SyntaxKind::attribute_specifier_seq) ||
+        if (!n[lead].is(SyntaxKind::AttributeSpecifier,
+                        SyntaxKind::AttributeSpecifierSeq) ||
             !attributes_without_effect(n[lead]))
             return not_supported_because(
                 n, "dcl.attr", "attributes of a label that change something");
@@ -79,13 +79,13 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             }
         uint32_t labelled = 0;
         AnalysisResult r = statement(last, labelled);
-        built = statement_node(SemanticNode::Kind::identifier_label, first,
+        built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
                                labelled);
         semantics[built].value = tokens.identifier(first);
         return r;
     }
     StandardKeyword k = syntax_parser.keyword_of(t);
-    if (k != StandardKeyword::case_ && k != StandardKeyword::default_)
+    if (k != StandardKeyword::Case && k != StandardKeyword::Default)
         return not_supported_because(
             n, "stmt.label", "a label that is no identifier, case or default");
     JumpPoint here;
@@ -103,10 +103,10 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
         return worse(result, statement(last, ignored));
     }
     size_t innermost = function_state.switches.size() - 1;
-    SemanticNode::Kind kind = SemanticNode::Kind::default_label;
+    SemanticNode::Kind kind = SemanticNode::Kind::DefaultLabel;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
-    if (k == StandardKeyword::default_) {
+    if (k == StandardKeyword::Default) {
         if (m.size() != 3)
             return not_supported_because(n, "stmt.label",
                                          "a default label of unexpected shape");
@@ -122,7 +122,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
         /* case constant-expression : statement, or GNU case lo ... hi :
            statement */
         SyntaxElement high;
-        if (m.size() == 6 && m[2].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (m.size() == 6 && m[2].is(PreprocessingOpOrPunc::Ellipsis)) {
             high = m[3];
             is_range = true;
         } else if (m.size() != 4) {
@@ -130,7 +130,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                                          "a case label of unexpected shape");
         }
         result = case_label(n, m[1], high, innermost, lo, hi);
-        kind = SemanticNode::Kind::case_label;
+        kind = SemanticNode::Kind::CaseLabel;
     }
     if (result != AnalysisResult::IllFormed &&
         jump_bypasses(function_state.switches[innermost].point, here))
@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::case_value(SyntaxRef n, SyntaxElement value,
     ExpressionMeaning m;
     VTRY(r, expression(value, m));
     FundamentalType adjusted = function_state.switches[innermost].type;
-    if (adjusted == FundamentalType::none)
+    if (adjusted == FundamentalType::None)
         return not_supported_because(
             n, "stmt.switch", "a case in a switch with no condition type");
     const char *rule = "the constant-expression shall be a converted "
@@ -185,7 +185,7 @@ AnalysisResult SemanticAnalysis::case_value(SyntaxRef n, SyntaxElement value,
     if (!promote_enumeration(m))
         enumeration_as_underlying(m);
     if (!is_integral(m.type)) {
-        if (fundamental_of(m.type) == FundamentalType::none &&
+        if (fundamental_of(m.type) == FundamentalType::None &&
             !is_pointer(m.type))
             return not_supported_because(n, "stmt.switch",
                                          "a case value of non-integral type");

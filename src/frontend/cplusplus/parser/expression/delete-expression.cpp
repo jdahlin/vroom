@@ -20,17 +20,17 @@ NodeIndex Parser::delete_expression()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    accept(PreprocessingOpOrPunc::COLON_COLON);
+    accept(PreprocessingOpOrPunc::ColonColon);
     add_token(); /* delete */
-    if (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
-        at(PreprocessingOpOrPunc::RIGHT_BRACKET, 1)) {
+    if (at(PreprocessingOpOrPunc::LeftBracket) &&
+        at(PreprocessingOpOrPunc::RightBracket, 1)) {
         add_token();
         add_token();
     }
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::delete_expression, mark, first);
+    return finish_node(SyntaxKind::DeleteExpression, mark, first);
 }
 
 } // namespace cplusplus

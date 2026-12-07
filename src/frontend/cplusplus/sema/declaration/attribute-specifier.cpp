@@ -159,9 +159,8 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
        warning), whose __has_cpp_attribute is 0 */
     bool is_attribute_syntax =
         !n.is_token() &&
-        n.is(SyntaxKind::attribute_specifier_seq,
-             SyntaxKind::attribute_specifier, SyntaxKind::attribute_list,
-             SyntaxKind::attribute);
+        n.is(SyntaxKind::AttributeSpecifierSeq, SyntaxKind::AttributeSpecifier,
+             SyntaxKind::AttributeList, SyntaxKind::Attribute);
     auto ignorable = [&](const char *ns, size_t ns_length, const char *name,
                          size_t length) {
         /* clang::reinitializes: for use-after-move checkers only */
@@ -209,8 +208,8 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 return false;
             continue;
         }
-        if (c.is(SyntaxKind::attribute_specifier) && c.size() > 2 &&
-            c[2].is(SyntaxKind::attribute_using_prefix)) {
+        if (c.is(SyntaxKind::AttributeSpecifier) && c.size() > 2 &&
+            c[2].is(SyntaxKind::AttributeUsingPrefix)) {
             /* [dcl.attr.grammar]/3: "If an attribute-specifier contains an
                attribute-using-prefix, ... each attribute-token in that
                attribute-list is treated as if its identifier were prefixed
@@ -231,7 +230,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 names.resize(names.size() - 1);
                 if (!a.is_token()) {
                     auto an = a;
-                    if (an.is(SyntaxKind::attribute_list)) {
+                    if (an.is(SyntaxKind::AttributeList)) {
                         for (uint32_t i = 0; i < an.size(); i++)
                             names.append(a[i]);
                         continue;
@@ -239,7 +238,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                     /* an attribute: its token and an argument clause,
                        which none of these takes for anything vcc
                        generates */
-                    if (!an.is(SyntaxKind::attribute) || !an.size() ||
+                    if (!an.is(SyntaxKind::Attribute) || !an.size() ||
                         !a[0].is_token())
                         return false;
                     a = a[0];
@@ -262,21 +261,21 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             }
             continue;
         }
-        if (c.is(SyntaxKind::attribute_specifier_seq,
-                 SyntaxKind::attribute_specifier, SyntaxKind::attribute_list)) {
+        if (c.is(SyntaxKind::AttributeSpecifierSeq,
+                 SyntaxKind::AttributeSpecifier, SyntaxKind::AttributeList)) {
             for (auto child : c.elements())
                 work.append(child);
             continue;
         }
-        if (c.is(SyntaxKind::attribute)) {
+        if (c.is(SyntaxKind::Attribute)) {
             /* the token and an attribute-argument-clause, which none of
                these takes for anything vcc generates */
-            if (!c.size() || c[0].is(SyntaxKind::attribute))
+            if (!c.size() || c[0].is(SyntaxKind::Attribute))
                 return false;
             work.append(c[0]);
             continue;
         }
-        if (!c.is(SyntaxKind::attribute_scoped_token) || c.size() != 3 ||
+        if (!c.is(SyntaxKind::AttributeScopedToken) || c.size() != 3 ||
             !c[0].is_token() || !c[2].is_token())
             /* an attribute-using-prefix, an alignment-specifier */
             return false;
@@ -315,17 +314,17 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
         work.resize(work.size() - 1);
         SyntaxElement name_token = c;
         if (!c.is_token()) {
-            if (c.is(SyntaxKind::gnu_attribute_specifier,
-                     SyntaxKind::gnu_attribute_list,
-                     SyntaxKind::attribute_specifier_seq)) {
+            if (c.is(SyntaxKind::GnuAttributeSpecifier,
+                     SyntaxKind::GnuAttributeList,
+                     SyntaxKind::AttributeSpecifierSeq)) {
                 for (auto child : c.elements())
                     work.append(child);
                 continue;
             }
-            if (c.is(SyntaxKind::attribute_using_prefix))
+            if (c.is(SyntaxKind::AttributeUsingPrefix))
                 continue;
             /* an attribute with arguments: its name first */
-            if (!c.is(SyntaxKind::gnu_attribute) || !c.size() ||
+            if (!c.is(SyntaxKind::GnuAttribute) || !c.size() ||
                 !c[0].is_token())
                 return false;
             name_token = c[0];
@@ -350,7 +349,7 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
         /* __attribute__ ( ( , ) ): not names; nor an attribute-namespace */
         if (tokens[name_token.token()].kind != TokenKind::Identifier ||
             is_operator(tokens[name_token.token() + 1],
-                        PreprocessingOpOrPunc::COLON_COLON))
+                        PreprocessingOpOrPunc::ColonColon))
             continue;
         OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
@@ -374,7 +373,7 @@ bool SemanticAnalysis::attribute_arguments_are_messages(SyntaxElement c) const
 {
     if (c.is_token())
         return true;
-    if (!c.is(SyntaxKind::attribute_argument_clause)) {
+    if (!c.is(SyntaxKind::AttributeArgumentClause)) {
         for (auto child : c.elements())
             if (!attribute_arguments_are_messages(child))
                 return false;
@@ -389,9 +388,9 @@ bool SemanticAnalysis::attribute_arguments_are_messages(SyntaxElement c) const
             return false;
         PreprocessingOpOrPunc op =
             preprocessing_op_or_punc_primary(x.op_or_punc);
-        if (op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
-            op != PreprocessingOpOrPunc::RIGHT_PARENTHESIS &&
-            op != PreprocessingOpOrPunc::COMMA)
+        if (op != PreprocessingOpOrPunc::LeftParenthesis &&
+            op != PreprocessingOpOrPunc::RightParenthesis &&
+            op != PreprocessingOpOrPunc::Comma)
             return false;
     }
     return true;
@@ -452,7 +451,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         bool gnu;
     };
     OwnedArray<Pending> work;
-    work.append({.e = c, .gnu = c.is(SyntaxKind::gnu_attribute_specifier)});
+    work.append({.e = c, .gnu = c.is(SyntaxKind::GnuAttributeSpecifier)});
     while (!work.empty()) {
         Pending p = work.back();
         work.resize(work.size() - 1);
@@ -462,7 +461,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         /* [dcl.align]/1: "An alignment-specifier may be applied to a
            variable or to a class data member" (and to a class, [dcl.align]/1
            of C++23 by CWG2354; not to an enumeration) */
-        if (e.is(SyntaxKind::alignment_specifier)) {
+        if (e.is(SyntaxKind::AlignmentSpecifier)) {
             use.rule.known = true;
             use.rule.subclause = "dcl.align";
             use.rule.subjects = AttributeSubject::Variable |
@@ -473,9 +472,9 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
             continue;
         }
         if (e.is_node() &&
-            !e.is(SyntaxKind::attribute, SyntaxKind::gnu_attribute)) {
-            bool gnu = p.gnu || e.is(SyntaxKind::gnu_attribute_specifier);
-            if (!e.is(SyntaxKind::attribute_using_prefix))
+            !e.is(SyntaxKind::Attribute, SyntaxKind::GnuAttribute)) {
+            bool gnu = p.gnu || e.is(SyntaxKind::GnuAttributeSpecifier);
+            if (!e.is(SyntaxKind::AttributeUsingPrefix))
                 for (auto child : e.elements())
                     work.append({.e = child, .gnu = gnu});
             continue;
@@ -486,7 +485,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         TokenIndex ns;
         if (e.is_node()) {
             name_token = e[0];
-            if (name_token.is(SyntaxKind::attribute_scoped_token) &&
+            if (name_token.is(SyntaxKind::AttributeScopedToken) &&
                 name_token.size() == 3) {
                 ns = name_token[0].token();
                 name_token = name_token[2];
@@ -497,7 +496,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
             }
         } else if (tokens[e.token()].kind != TokenKind::Identifier ||
                    is_operator(tokens[e.token() + 1],
-                               PreprocessingOpOrPunc::COLON_COLON)) {
+                               PreprocessingOpOrPunc::ColonColon)) {
             /* punctuation, __attribute__, an attribute-namespace */
             continue;
         }
@@ -507,7 +506,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         size_t length;
         attribute_name(spelling, &name, &length);
         /* GCC's __attribute__ and [[gnu::NAME]], clang's [[clang::NAME]] */
-        bool standard_syntax = !p.gnu && !e.is(SyntaxKind::gnu_attribute);
+        bool standard_syntax = !p.gnu && !e.is(SyntaxKind::GnuAttribute);
         OwnedBuffer ns_spelling;
         if (ns)
             tokens.spelling(ns, ns_spelling.get());
@@ -575,11 +574,11 @@ bool SemanticAnalysis::class_head_attributes_without_effect(
 {
     if (c.is_token() || has_visibility_attribute(c))
         return false;
-    if (c.is(SyntaxKind::gnu_attribute_specifier))
+    if (c.is(SyntaxKind::GnuAttributeSpecifier))
         return gnu_attributes_without_effect(c);
-    if (c.is(SyntaxKind::attribute_specifier))
+    if (c.is(SyntaxKind::AttributeSpecifier))
         return attributes_without_effect(c);
-    if (!c.is(SyntaxKind::attribute_specifier_seq))
+    if (!c.is(SyntaxKind::AttributeSpecifierSeq))
         return false;
     for (auto child : c.elements())
         if (!class_head_attributes_without_effect(child))
@@ -592,10 +591,10 @@ bool SemanticAnalysis::class_head_attributes_without_effect(
    ([[nodiscard]] alignas(16), llvm's Repeated) */
 bool SemanticAnalysis::alignment_attribute_seq(SyntaxElement c) const
 {
-    if (!c.is(SyntaxKind::attribute_specifier_seq))
+    if (!c.is(SyntaxKind::AttributeSpecifierSeq))
         return false;
     for (auto k : c.elements())
-        if (!k.is(SyntaxKind::alignment_specifier) &&
+        if (!k.is(SyntaxKind::AlignmentSpecifier) &&
             !class_head_attributes_without_effect(k))
             return false;
     return true;

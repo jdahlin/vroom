@@ -39,10 +39,10 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
 {
     OwnedArray<SyntaxElement> items;
     for (auto c : n.elements()) {
-        if (c.is(PreprocessingOpOrPunc::LEFT_BRACE,
-                 PreprocessingOpOrPunc::RIGHT_BRACE))
+        if (c.is(PreprocessingOpOrPunc::LeftBrace,
+                 PreprocessingOpOrPunc::RightBrace))
             continue;
-        if (c.is(SyntaxKind::statement_seq)) {
+        if (c.is(SyntaxKind::StatementSeq)) {
             for (auto child : c.elements())
                 items.append(child);
             continue;
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
            has one between the fallthrough and default) */
         size_t next = i + 1;
         while (next < items.size() &&
-               items[next].is(SyntaxKind::static_assert_declaration))
+               items[next].is(SyntaxKind::StaticAssertDeclaration))
             next++;
         if (fallthrough_statement(s) &&
             ((next < items.size() && !case_or_default_label(items[next])) ||

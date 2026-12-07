@@ -31,7 +31,7 @@ namespace cplusplus
 
 NodeIndex Parser::clang_atomic_type_specifier()
 {
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, 1))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis, 1))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -41,9 +41,9 @@ NodeIndex Parser::clang_atomic_type_specifier()
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the atomic type specifier", "ext.clang");
-    return finish_node(SyntaxKind::clang_atomic_type_specifier, mark, first);
+    return finish_node(SyntaxKind::ClangAtomicTypeSpecifier, mark, first);
 }
 
 } // namespace cplusplus

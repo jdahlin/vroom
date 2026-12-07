@@ -29,7 +29,7 @@ NodeIndex Parser::gnu_typeof_specifier()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* typeof */
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after typeof", "ext.gnu");
     if (!parenthesized_type_id(false)) {
         if (failed())
@@ -38,10 +38,10 @@ NodeIndex Parser::gnu_typeof_specifier()
         expression();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the operand of typeof", "ext.gnu");
     }
-    return finish_node(SyntaxKind::gnu_typeof_specifier, mark, first);
+    return finish_node(SyntaxKind::GnuTypeofSpecifier, mark, first);
 }
 
 } // namespace cplusplus

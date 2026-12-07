@@ -25,11 +25,11 @@ struct EnumProperties {
     bool scoped = false, fixed_underlying = false;
     /* its underlying type once it is complete (none before: [dcl.enum]/6, a
        fixed one is complete after its enum-base) */
-    FundamentalType underlying = FundamentalType::none;
+    FundamentalType underlying = FundamentalType::None;
     /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
        promotion, else the first of int, unsigned int, ... holding its
        values), none while it is incomplete */
-    FundamentalType promoted = FundamentalType::none;
+    FundamentalType promoted = FundamentalType::None;
     /* its underlying type not fixed: the bits of its values' range
        ([dcl.enum]/8): of the largest enumerator value and of the most
        negative one (0: none negative) */
@@ -41,7 +41,7 @@ struct EnumProperties {
     /* [dcl.enum]/6: complete once its underlying type is known */
     bool complete() const
     {
-        return underlying != FundamentalType::none;
+        return underlying != FundamentalType::None;
     }
 };
 

@@ -268,7 +268,7 @@ TypeIndex Types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
     t.kind = Type::Kind::BitInt;
     /* (fundamental_type::unsigned_int marks unsigned _BitInt) */
     if (is_unsigned)
-        t.fundamental = FundamentalType::unsigned_int;
+        t.fundamental = FundamentalType::UnsignedInt;
     t.bound = width;
     t.entity = EntityIndex{parameter};
     return intern(t, {});

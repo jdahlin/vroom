@@ -25,7 +25,7 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
     /* t[0] is "diagnostic"; the kind is not macro-replaced */
     /* [impl.clang] these warnings are at the end of the directive */
     if (count < 2 || !is_identifier(t[1])) {
-        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid,
+        diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticInvalid,
                           pragma_end);
         return;
     }
@@ -34,12 +34,11 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
         if (spelled_as(files, kind, "push"))
             diagnostics.push_mappings();
         else if (!diagnostics.pop_mappings())
-            diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_cannot_pop,
+            diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticCannotPop,
                               pragma_end);
         if (count > 2)
-            diagnostics.issue(
-                DiagnosticId::warn_pragma_diagnostic_invalid_token,
-                t[2].location);
+            diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticInvalidToken,
+                              t[2].location);
         return;
     }
     DiagnosticSeverity severity;
@@ -53,7 +52,7 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
         severity = DiagnosticSeverity::Fatal;
     else {
         /* at the token after the kind */
-        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid,
+        diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticInvalid,
                           location_of(t, count, 2, pragma_end));
         return;
     }
@@ -66,20 +65,20 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
         common::buffer_append(option.get(), piece.data(), piece.size());
     }
     if (i == 2) {
-        (diagnostics.issue(DiagnosticId::err_expected_string_literal,
+        (diagnostics.issue(DiagnosticId::ErrExpectedStringLiteral,
                            location_of(t, count, i, directive_end))
          << 0)
             << "pragma diagnostic";
         return;
     }
     if (i < count) {
-        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid_token,
+        diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticInvalidToken,
                           t[i].location);
         return;
     }
     if (option.size() < 3 || option.data()[0] != '-' ||
         (option.data()[1] != 'W' && option.data()[1] != 'R')) {
-        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid_option,
+        diagnostics.issue(DiagnosticId::WarnPragmaDiagnosticInvalidOption,
                           t[2].location);
         return;
     }
@@ -88,7 +87,7 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
              static_cast<int>(option.size()) - 2, option.data() + 2);
     if (!diagnostics.map_group(group.data(), severity))
         diagnostics
-            .issue(DiagnosticId::warn_pragma_diagnostic_unknown_warning,
+            .issue(DiagnosticId::WarnPragmaDiagnosticUnknownWarning,
                    t[2].location)
             .text(option.data(), option.size());
 }

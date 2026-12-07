@@ -159,7 +159,7 @@ struct Type {
 
     Kind kind = Kind::None;
     /* kind fundamental: which */
-    FundamentalType fundamental = FundamentalType::none;
+    FundamentalType fundamental = FundamentalType::None;
     /* function: [dcl.fct]/2 "the parameter-declaration-clause terminates
        with an ellipsis" */
     bool variadic = false;
@@ -386,19 +386,19 @@ inline constexpr struct {
     PreprocessingOpOrPunc op;
 } dependent_value_operators[] = {
     {.form = DependentValueForm::LogicalAnd,
-     .op = PreprocessingOpOrPunc::AMPERSAND_AMPERSAND},
+     .op = PreprocessingOpOrPunc::AmpersandAmpersand},
     {.form = DependentValueForm::LogicalOr,
-     .op = PreprocessingOpOrPunc::BAR_BAR},
-    {.form = DependentValueForm::Greater, .op = PreprocessingOpOrPunc::GREATER},
-    {.form = DependentValueForm::Less, .op = PreprocessingOpOrPunc::LESS},
+     .op = PreprocessingOpOrPunc::BarBar},
+    {.form = DependentValueForm::Greater, .op = PreprocessingOpOrPunc::Greater},
+    {.form = DependentValueForm::Less, .op = PreprocessingOpOrPunc::Less},
     {.form = DependentValueForm::LessEqual,
-     .op = PreprocessingOpOrPunc::LESS_EQUAL},
+     .op = PreprocessingOpOrPunc::LessEqual},
     {.form = DependentValueForm::GreaterEqual,
-     .op = PreprocessingOpOrPunc::GREATER_EQUAL},
+     .op = PreprocessingOpOrPunc::GreaterEqual},
     {.form = DependentValueForm::Equal,
-     .op = PreprocessingOpOrPunc::EQUAL_EQUAL},
+     .op = PreprocessingOpOrPunc::EqualEqual},
     {.form = DependentValueForm::NotEqual,
-     .op = PreprocessingOpOrPunc::EXCLAMATION_EQUAL},
+     .op = PreprocessingOpOrPunc::ExclamationEqual},
 };
 
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
@@ -1055,7 +1055,7 @@ struct Entity {
        `declarations`: the first and the last */
     uint32_t first_declaration = 0, last_declaration = 0;
     /* the semantic tree of its definition: a function's
-       semantic_node::Kind::function_body, a variable's initializer (0: none) */
+       semantic_node::Kind::FunctionBody, a variable's initializer (0: none) */
     uint32_t definition = 0;
     /* a non-static member function: [class.mfct.non-static]/5 the
        cv-qualifier-seq of its declarator, which qualifies `this`, and
@@ -2157,13 +2157,13 @@ struct SemanticNode {
      * statement node none.
      */
     enum class Kind : uint8_t {
-#define SEMANTIC_KIND(name) name,
+#define SEMANTIC_KIND(name, text) name,
 #include "../../../frontend/cplusplus/sema/semantic-kinds.inc"
 #undef SEMANTIC_KIND
         Count
     };
 
-    Kind kind = Kind::none;
+    Kind kind = Kind::None;
     uint8_t op = 0;
     ValueCategory category = ValueCategory::Prvalue;
     Constness evaluation = Constness::Unknown;
@@ -2192,30 +2192,30 @@ struct SemanticNode {
     }
     void set_entity_a(EntityIndex e)
     {
-        check_payload(kind == Kind::none || holds_entity_a());
+        check_payload(kind == Kind::None || holds_entity_a());
         a = e.index();
     }
     void set_entity_b(EntityIndex e)
     {
-        check_payload(kind == Kind::none || holds_entity_b());
+        check_payload(kind == Kind::None || holds_entity_b());
         b = e.index();
     }
 
   private:
     bool holds_entity_a() const
     {
-        return kind == Kind::entity || kind == Kind::declaration_statement ||
-               kind == Kind::member_pointer || kind == Kind::initializer_list;
+        return kind == Kind::Entity || kind == Kind::DeclarationStatement ||
+               kind == Kind::MemberPointer || kind == Kind::InitializerList;
     }
     bool holds_entity_b() const
     {
-        return kind == Kind::member || kind == Kind::bound_member_function ||
-               kind == Kind::construct || kind == Kind::destroy ||
-               kind == Kind::vtable_pointer_store ||
-               kind == Kind::SourceLocation || kind == Kind::predefined_name ||
-               kind == Kind::default_argument ||
-               kind == Kind::default_member_initializer ||
-               kind == Kind::conversion;
+        return kind == Kind::Member || kind == Kind::BoundMemberFunction ||
+               kind == Kind::Construct || kind == Kind::Destroy ||
+               kind == Kind::VtablePointerStore ||
+               kind == Kind::SourceLocation || kind == Kind::PredefinedName ||
+               kind == Kind::DefaultArgument ||
+               kind == Kind::DefaultMemberInitializer ||
+               kind == Kind::Conversion;
     }
     static void check_payload(bool holds)
     {
@@ -3345,7 +3345,7 @@ class SemanticAnalysis
         unsigned signed_ = 0, unsigned_ = 0, short_ = 0, long_ = 0, char_ = 0,
                  int_ = 0, double_ = 0, alone = 0, int128 = 0, float128 = 0,
                  complex = 0, float16 = 0, bfloat16 = 0;
-        FundamentalType alone_type = FundamentalType::none;
+        FundamentalType alone_type = FundamentalType::None;
         TokenIndex first = 0;
     };
     AnalysisResult simple_type(SyntaxRef seq, const SimpleTypeKeywords &k,
@@ -7156,9 +7156,8 @@ class SemanticAnalysis
     bool aggregate_prvalue(const ExpressionMeaning &m) const
     {
         return m.category == ValueCategory::Prvalue && m.node &&
-               (semantics[m.node].kind ==
-                    SemanticNode::Kind::initializer_list ||
-                semantics[m.node].kind == SemanticNode::Kind::zero);
+               (semantics[m.node].kind == SemanticNode::Kind::InitializerList ||
+                semantics[m.node].kind == SemanticNode::Kind::Zero);
     }
     /* [class.temporary]/6: the initializer of a declared variable is being
        analysed (declared_initializer), and the binding of its reference
@@ -7359,7 +7358,7 @@ class SemanticAnalysis
     QualifiedType switched_enumeration;
     struct SwitchRecord {
         /* the adjusted type of the condition, none if unknown */
-        FundamentalType type = FundamentalType::none;
+        FundamentalType type = FundamentalType::None;
         /* the condition's scoped enumeration type, if it has one */
         QualifiedType enumeration;
         JumpPoint point;
@@ -8687,7 +8686,7 @@ class SemanticAnalysis
         /* ... the type they name when they are simple-type-specifier
            keywords alone ([dcl.type.simple]): int for a scoped
            enumeration without an enum-base ([dcl.enum]/5) */
-        FundamentalType keyword_base = FundamentalType::none;
+        FundamentalType keyword_base = FundamentalType::None;
     };
     void written_enum_head(TokenIndex name, WrittenEnumHead &out) const;
     /* [dcl.enum]/3, [temp.mem.enum]/1: how the enum-head of the definition
@@ -9727,7 +9726,7 @@ class SemanticAnalysis
        literal_kind::none for any other (or none) */
     struct WrittenDefaultLiteral {
         LiteralKind literal = LiteralKind::None;
-        FundamentalType type = FundamentalType::none;
+        FundamentalType type = FundamentalType::None;
         uint64_t value = 0;
         bool negated = false;
     };

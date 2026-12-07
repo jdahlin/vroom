@@ -82,13 +82,13 @@ static Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at,
         if (c == '?' && p[at + 1] == '?' && trigraph_replacement(p[at + 2])) {
             if (!l.behavior.trigraphs) {
                 if (issue)
-                    l.diagnostics.issue(DiagnosticId::trigraph_ignored, at);
+                    l.diagnostics.issue(DiagnosticId::TrigraphIgnored, at);
                 return {.character = '?', .extent = at + 1 - start};
             }
             c = trigraph_replacement(p[at + 2]);
             length = 3;
             if (issue && c != '\\')
-                l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
+                l.diagnostics.issue(DiagnosticId::TrigraphConverted, at)
                     .text(chars_of(&c), 1);
         }
         if (c != '\\')
@@ -110,15 +110,15 @@ static Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at,
             eol = end_of_line_length(p + after);
         if (!eol) {
             if (issue && length == 3)
-                l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
+                l.diagnostics.issue(DiagnosticId::TrigraphConverted, at)
                     .text("\\", 1);
             return {.character = '\\', .extent = at + length - start};
         }
         if (issue && after != at + length)
-            l.diagnostics.issue(DiagnosticId::backslash_newline_space,
+            l.diagnostics.issue(DiagnosticId::BackslashNewlineSpace,
                                 at + length);
         if (issue && length == 3)
-            l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
+            l.diagnostics.issue(DiagnosticId::TrigraphConverted, at)
                 .text("\\", 1);
         at = after + eol;
     }
@@ -132,7 +132,7 @@ void Lexer::diagnose_ignored_trigraph(uint32_t at)
     const unsigned char *p = file.physical_characters;
     if (!behavior.trigraphs && p[at] == '?' && p[at + 1] == '?' &&
         trigraph_replacement(p[at + 2]))
-        diagnostics.issue(DiagnosticId::trigraph_ignored, at);
+        diagnostics.issue(DiagnosticId::TrigraphIgnored, at);
 }
 
 Lexer::TranslationCharacter Lexer::peek(uint32_t at) const

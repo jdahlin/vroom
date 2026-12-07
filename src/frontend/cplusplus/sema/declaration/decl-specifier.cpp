@@ -33,21 +33,21 @@ namespace
 const char *specifier_subclause(StandardKeyword k)
 {
     switch (k) {
-    case StandardKeyword::auto_:
+    case StandardKeyword::Auto:
         return "dcl.spec.auto";
-    case StandardKeyword::constexpr_:
-    case StandardKeyword::consteval_:
+    case StandardKeyword::Constexpr:
+    case StandardKeyword::Consteval:
         return "dcl.constexpr";
-    case StandardKeyword::constinit_:
+    case StandardKeyword::Constinit:
         return "dcl.constinit";
-    case StandardKeyword::thread_local_:
-    case StandardKeyword::register_:
-    case StandardKeyword::mutable_:
+    case StandardKeyword::ThreadLocal:
+    case StandardKeyword::Register:
+    case StandardKeyword::Mutable:
         return "dcl.stc";
-    case StandardKeyword::virtual_:
-    case StandardKeyword::explicit_:
+    case StandardKeyword::Virtual:
+    case StandardKeyword::Explicit:
         return "dcl.fct.spec";
-    case StandardKeyword::friend_:
+    case StandardKeyword::Friend:
         return "class.friend";
     case StandardKeyword::Extension:
         return "ext";
@@ -61,7 +61,7 @@ const char *specifier_subclause(StandardKeyword k)
 bool SemanticAnalysis::class_specifier_before(SyntaxRef seq, uint32_t i) const
 {
     for (uint32_t k = 0; k < i; k++)
-        if (seq[k].is(SyntaxKind::class_specifier))
+        if (seq[k].is(SyntaxKind::ClassSpecifier))
             return true;
     return false;
 }
@@ -118,23 +118,21 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     for (uint32_t i = 0; i < seq.size(); i++) {
         SyntaxElement c = seq[i];
         if (c.is_token() ||
-            c.is(SyntaxKind::class_specifier,
-                 SyntaxKind::elaborated_type_specifier,
-                 SyntaxKind::enum_specifier,
-                 SyntaxKind::elaborated_enum_specifier,
-                 SyntaxKind::simple_type_specifier,
-                 SyntaxKind::typename_specifier, SyntaxKind::simple_template_id,
-                 SyntaxKind::decltype_specifier,
-                 SyntaxKind::gnu_typeof_specifier,
-                 SyntaxKind::clang_type_transformation,
-                 SyntaxKind::clang_atomic_type_specifier,
-                 SyntaxKind::clang_bit_int_type_specifier,
-                 SyntaxKind::clang_pack_index_specifier,
-                 SyntaxKind::placeholder_type_specifier))
+            c.is(SyntaxKind::ClassSpecifier,
+                 SyntaxKind::ElaboratedTypeSpecifier, SyntaxKind::EnumSpecifier,
+                 SyntaxKind::ElaboratedEnumSpecifier,
+                 SyntaxKind::SimpleTypeSpecifier, SyntaxKind::TypenameSpecifier,
+                 SyntaxKind::SimpleTemplateId, SyntaxKind::DecltypeSpecifier,
+                 SyntaxKind::GnuTypeofSpecifier,
+                 SyntaxKind::ClangTypeTransformation,
+                 SyntaxKind::ClangAtomicTypeSpecifier,
+                 SyntaxKind::ClangBitIntTypeSpecifier,
+                 SyntaxKind::ClangPackIndexSpecifier,
+                 SyntaxKind::PlaceholderTypeSpecifier))
             continue;
         /* [ext:clang_ext_vector_type] [[clang::ext_vector_type(N)]] after
            the type-specifier: the type is a vector (applied below) */
-        if (c.is(SyntaxKind::attribute_specifier)) {
+        if (c.is(SyntaxKind::AttributeSpecifier)) {
             bool is = false;
             VTRY(vr, clang_ext_vector_attribute(c, vector_attribute, is));
             if (is) {
@@ -146,15 +144,15 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
            among the specifiers */
         bool defines_class = false;
         for (auto child : seq.elements())
-            if (child.is(SyntaxKind::class_specifier))
+            if (child.is(SyntaxKind::ClassSpecifier))
                 defines_class = true;
-        if (!defines_class && c.is(SyntaxKind::gnu_attribute_specifier))
+        if (!defines_class && c.is(SyntaxKind::GnuAttributeSpecifier))
             continue;
         /* [ext:gnu_attributes] aligned after the class-specifier's closing
            brace: GCC raises the class's alignment (clang's layout too);
            [ext:microsoft_declspec] clang gives a __declspec there to the
            declarators, not analysed */
-        if (c.is(SyntaxKind::gnu_attribute_specifier) &&
+        if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
             class_specifier_before(seq, i)) {
@@ -171,8 +169,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         /* the class names the declaration would define are held, as
            hold_names holds its declarators' */
         for (auto spec : seq.elements()) {
-            if (!spec.is(SyntaxKind::class_specifier) || !spec.size() ||
-                !spec[0].is(SyntaxKind::class_head))
+            if (!spec.is(SyntaxKind::ClassSpecifier) || !spec.size() ||
+                !spec[0].is(SyntaxKind::ClassHead))
                 continue;
             auto head = spec[0];
             for (SyntaxElement t : head.elements()) {
@@ -194,10 +192,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         }
         /* [dcl.align]/2: "the constant-expression shall be an integral
            constant expression" */
-        bool alignment = c.is(SyntaxKind::alignment_specifier);
-        if (c.is(SyntaxKind::attribute_specifier_seq))
+        bool alignment = c.is(SyntaxKind::AlignmentSpecifier);
+        if (c.is(SyntaxKind::AttributeSpecifierSeq))
             for (auto child : c.elements())
-                if (child.is(SyntaxKind::alignment_specifier))
+                if (child.is(SyntaxKind::AlignmentSpecifier))
                     alignment = true;
         if (alignment)
             return not_supported_because(
@@ -214,52 +212,52 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                elaborated-type-specifier: the class is the type */
             TypeIndex class_type = 0;
             AnalysisResult r;
-            if (c.is(SyntaxKind::class_specifier))
+            if (c.is(SyntaxKind::ClassSpecifier))
                 r = class_specifier(c, class_type);
-            else if (c.is(SyntaxKind::elaborated_type_specifier))
+            else if (c.is(SyntaxKind::ElaboratedTypeSpecifier))
                 r = elaborated_type_specifier(c, class_type);
-            else if (c.is(SyntaxKind::enum_specifier)) {
+            else if (c.is(SyntaxKind::EnumSpecifier)) {
                 r = enum_specifier(c, class_type);
                 declares_enumeration = true;
-            } else if (c.is(SyntaxKind::elaborated_enum_specifier))
+            } else if (c.is(SyntaxKind::ElaboratedEnumSpecifier))
                 r = elaborated_enum_specifier(c, class_type);
-            else if (c.is(SyntaxKind::simple_template_id)) {
+            else if (c.is(SyntaxKind::SimpleTemplateId)) {
                 Qualifiers named_cv = cv_none;
                 r = template_type(c, 0, false, class_type, named_cv);
                 cv |= named_cv;
-            } else if (c.is(SyntaxKind::simple_type_specifier)) {
+            } else if (c.is(SyntaxKind::SimpleTypeSpecifier)) {
                 Qualifiers named_cv = cv_none;
                 r = qualified_type_name(c, class_type, named_cv,
                                         allow_placeholder);
                 cv |= named_cv;
-            } else if (c.is(SyntaxKind::typename_specifier)) {
+            } else if (c.is(SyntaxKind::TypenameSpecifier)) {
                 Qualifiers named_cv = cv_none;
                 r = typename_type(c, class_type, named_cv);
                 cv |= named_cv;
-            } else if (c.is(SyntaxKind::decltype_specifier)) {
+            } else if (c.is(SyntaxKind::DecltypeSpecifier)) {
                 /* [dcl.type.decltype] */
                 QualifiedType denoted;
                 r = decltype_type(c, denoted);
                 class_type = denoted.unqualified();
                 cv |= denoted.cv();
-            } else if (c.is(SyntaxKind::gnu_typeof_specifier)) {
+            } else if (c.is(SyntaxKind::GnuTypeofSpecifier)) {
                 /* [ext:gnu_typeof] */
                 QualifiedType denoted;
                 r = gnu_typeof_type(c, denoted);
                 class_type = denoted.unqualified();
                 cv |= denoted.cv();
-            } else if (c.is(SyntaxKind::clang_type_transformation)) {
+            } else if (c.is(SyntaxKind::ClangTypeTransformation)) {
                 /* [ext:clang_type_traits] */
                 QualifiedType denoted;
                 r = clang_type_transformation(c, denoted);
                 class_type = denoted.unqualified();
                 cv |= denoted.cv();
-            } else if (c.is(SyntaxKind::clang_atomic_type_specifier)) {
+            } else if (c.is(SyntaxKind::ClangAtomicTypeSpecifier)) {
                 /* [ext:clang_atomic] */
                 QualifiedType denoted;
                 r = clang_atomic_type(c, denoted);
                 class_type = denoted.unqualified();
-            } else if (c.is(SyntaxKind::clang_bit_int_type_specifier)) {
+            } else if (c.is(SyntaxKind::ClangBitIntTypeSpecifier)) {
                 /* [ext:clang_bit_int] */
                 QualifiedType denoted;
                 bool unsigned_bit_int = k.unsigned_ == 1 && !k.signed_;
@@ -270,14 +268,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     unsigned_bit_int = false;
                 r = clang_bit_int_type(c, unsigned_bit_int, denoted);
                 class_type = denoted.unqualified();
-            } else if (c.is(SyntaxKind::clang_pack_index_specifier)) {
+            } else if (c.is(SyntaxKind::ClangPackIndexSpecifier)) {
                 /* [ext:clang_pack_indexing] */
                 QualifiedType denoted;
                 Qualifiers named_cv = cv_none;
                 r = pack_index_type(c, denoted, named_cv);
                 class_type = denoted.unqualified();
                 cv |= named_cv;
-            } else if (c.is(SyntaxKind::placeholder_type_specifier)) {
+            } else if (c.is(SyntaxKind::PlaceholderTypeSpecifier)) {
                 /* [dcl.spec.auto]: decltype(auto); a type-constraint is
                    [temp.param]'s */
                 QualifiedType invented;
@@ -292,7 +290,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                        of a concept-name alone, C<U> ([temp.param]/4) */
                     EntityIndex named_concept = 0;
                     uint32_t last = c.size() - 1;
-                    if (c[0].is(SyntaxKind::type_constraint)) {
+                    if (c[0].is(SyntaxKind::TypeConstraint)) {
                         /* [temp.param]/4: C<A...> or a qualified name; its
                            concept is looked up when the constraint is
                            checked (type_constraint_satisfied) */
@@ -331,7 +329,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                   tokens[t + 1].kind ==
                                       TokenKind::OperatorOrPunctuator &&
                                   tokens[t + 1].op_or_punc ==
-                                      PreprocessingOpOrPunc::ELLIPSIS))
+                                      PreprocessingOpOrPunc::Ellipsis))
                                 return not_supported_because(
                                     c[0], "temp.variadic",
                                     "a template parameter pack named in a "
@@ -348,12 +346,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     }
                     bool decltype_auto =
                         !c[last].is_token() ||
-                        c[last].keyword() != StandardKeyword::auto_;
+                        c[last].keyword() != StandardKeyword::Auto;
                     if (!allow_placeholder && forbidden)
                         return placeholder_not_allowed(c[last].first_token());
                     if (!allow_placeholder ||
                         !tokens.files.behavior.has(
-                            LanguageFeature::return_type_deduction))
+                            LanguageFeature::ReturnTypeDeduction))
                         return not_supported_because(
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
@@ -362,7 +360,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                      .unqualified();
                     r = AnalysisResult::WellFormed;
                 }
-            } else if (c.is(SyntaxKind::gnu_attribute_specifier)) {
+            } else if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
                 /* (after a class-specifier: the class's alignment, taken
                    above) */
                 if (class_specifier_before(seq, i))
@@ -376,7 +374,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 continue;
-            } else if (vector_given && c.is(SyntaxKind::attribute_specifier)) {
+            } else if (vector_given && c.is(SyntaxKind::AttributeSpecifier)) {
                 /* (analysed above) */
                 continue;
             } else
@@ -391,16 +389,16 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 k.alone++;
             named = class_type;
             named_at = c.first_token();
-            if (!c.is(SyntaxKind::simple_type_specifier,
-                      SyntaxKind::simple_template_id,
-                      SyntaxKind::typename_specifier,
-                      SyntaxKind::decltype_specifier,
-                      SyntaxKind::gnu_typeof_specifier,
-                      SyntaxKind::clang_type_transformation,
-                      SyntaxKind::clang_atomic_type_specifier,
-                      SyntaxKind::clang_bit_int_type_specifier,
-                      SyntaxKind::clang_pack_index_specifier,
-                      SyntaxKind::placeholder_type_specifier))
+            if (!c.is(SyntaxKind::SimpleTypeSpecifier,
+                      SyntaxKind::SimpleTemplateId,
+                      SyntaxKind::TypenameSpecifier,
+                      SyntaxKind::DecltypeSpecifier,
+                      SyntaxKind::GnuTypeofSpecifier,
+                      SyntaxKind::ClangTypeTransformation,
+                      SyntaxKind::ClangAtomicTypeSpecifier,
+                      SyntaxKind::ClangBitIntTypeSpecifier,
+                      SyntaxKind::ClangPackIndexSpecifier,
+                      SyntaxKind::PlaceholderTypeSpecifier))
                 declares_class = true;
             continue;
         }
@@ -558,84 +556,83 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             continue;
         }
         StandardKeyword kw = syntax_parser.keyword_of(tok);
-        if (!k.first && kw != StandardKeyword::const_ &&
-            kw != StandardKeyword::volatile_ &&
-            kw != StandardKeyword::typedef_ && kw != StandardKeyword::static_ &&
-            kw != StandardKeyword::extern_ && kw != StandardKeyword::mutable_ &&
-            kw != StandardKeyword::register_ &&
-            kw != StandardKeyword::inline_ && kw != StandardKeyword::virtual_ &&
-            kw != StandardKeyword::explicit_ &&
-            kw != StandardKeyword::constexpr_ &&
-            kw != StandardKeyword::consteval_)
+        if (!k.first && kw != StandardKeyword::Const &&
+            kw != StandardKeyword::Volatile && kw != StandardKeyword::Typedef &&
+            kw != StandardKeyword::Static && kw != StandardKeyword::Extern &&
+            kw != StandardKeyword::Mutable && kw != StandardKeyword::Register &&
+            kw != StandardKeyword::Inline && kw != StandardKeyword::Virtual &&
+            kw != StandardKeyword::Explicit &&
+            kw != StandardKeyword::Constexpr &&
+            kw != StandardKeyword::Consteval)
             k.first = t;
         switch (kw) {
-        case StandardKeyword::const_:
+        case StandardKeyword::Const:
             count(const_, t, "const");
             cv |= cv_const;
             break;
-        case StandardKeyword::volatile_:
+        case StandardKeyword::Volatile:
             count(volatile_, t, "volatile");
             cv |= cv_volatile;
             break;
-        case StandardKeyword::signed_:
+        case StandardKeyword::Signed:
             k.signed_++;
             break;
-        case StandardKeyword::unsigned_:
+        case StandardKeyword::Unsigned:
             k.unsigned_++;
             break;
-        case StandardKeyword::short_:
+        case StandardKeyword::Short:
             k.short_++;
             break;
-        case StandardKeyword::long_:
+        case StandardKeyword::Long:
             k.long_++;
             break;
-        case StandardKeyword::char_:
+        case StandardKeyword::Char:
             k.char_++;
             break;
-        case StandardKeyword::int_:
+        case StandardKeyword::Int:
             k.int_++;
             break;
-        case StandardKeyword::double_:
+        case StandardKeyword::Double:
             k.double_++;
             break;
-        case StandardKeyword::bool_:
+        case StandardKeyword::Bool:
             k.alone++;
-            k.alone_type = FundamentalType::bool_;
+            k.alone_type = FundamentalType::Bool;
             break;
-        case StandardKeyword::float_:
+        case StandardKeyword::Float:
             k.alone++;
-            k.alone_type = FundamentalType::float_;
+            k.alone_type = FundamentalType::Float;
             break;
-        case StandardKeyword::void_:
+        case StandardKeyword::Void:
             k.alone++;
-            k.alone_type = FundamentalType::void_;
+            k.alone_type = FundamentalType::Void;
             break;
-        case StandardKeyword::wchar_t_:
+        case StandardKeyword::WcharT:
             k.alone++;
-            k.alone_type = FundamentalType::wchar_t_;
+            k.alone_type = FundamentalType::WcharT;
             break;
-        case StandardKeyword::char8_t_:
+        case StandardKeyword::Char8T:
             k.alone++;
-            k.alone_type = FundamentalType::char8_t_;
+            k.alone_type = FundamentalType::Char8T;
             break;
-        case StandardKeyword::char16_t_:
+        case StandardKeyword::Char16T:
             k.alone++;
-            k.alone_type = FundamentalType::char16_t_;
+            k.alone_type = FundamentalType::Char16T;
             break;
-        case StandardKeyword::char32_t_:
+        case StandardKeyword::Char32T:
             k.alone++;
-            k.alone_type = FundamentalType::char32_t_;
+            k.alone_type = FundamentalType::Char32T;
             break;
-        case StandardKeyword::typedef_:
+        case StandardKeyword::Typedef:
             count(typedef_, t, "typedef");
             break;
-        case StandardKeyword::static_:
+        case StandardKeyword::Static:
             count(static_, t, "static");
             break;
-        case StandardKeyword::extern_:
+        case StandardKeyword::Extern:
             count(extern_, t, "extern");
             break;
-        case StandardKeyword::mutable_:
+        case StandardKeyword::Mutable:
             /* [dcl.stc]/8: "The mutable specifier shall appear only in the
                declaration of a non-static data member": analysed on a
                member-declaration's decl-specifier-seq (member_declarator) */
@@ -645,33 +642,33 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     "mutable outside a member declaration");
             count(mutable_, t, "mutable");
             break;
-        case StandardKeyword::register_:
+        case StandardKeyword::Register:
             count(register_, t, "register");
             register_at = t;
             break;
-        case StandardKeyword::inline_:
+        case StandardKeyword::Inline:
             count(inline_, t, "inline");
             break;
-        case StandardKeyword::constexpr_:
+        case StandardKeyword::Constexpr:
             count(constexpr_, t, "constexpr");
             break;
-        case StandardKeyword::consteval_:
+        case StandardKeyword::Consteval:
             /* [dcl.constexpr]/2: "The consteval specifier shall be applied
                only to the declaration of a function or function template";
                an immediate function is a constexpr function */
             count(consteval_, t, "consteval");
             break;
-        case StandardKeyword::constinit_:
+        case StandardKeyword::Constinit:
             /* [dcl.constinit]/1: applied only to a variable with static or
                thread storage duration (simple_declaration) */
             count(constinit_, t, "constinit");
             break;
-        case StandardKeyword::thread_local_:
+        case StandardKeyword::ThreadLocal:
             /* [dcl.stc]/3: only on a variable, a structured binding or a
                static data member (simple_declaration, member_declarator) */
             count(thread_local_, t, "thread_local");
             break;
-        case StandardKeyword::virtual_:
+        case StandardKeyword::Virtual:
             /* [dcl.fct.spec]/2: "The virtual specifier shall be used only
                in the initial declaration of a non-static member
                function": analysed on a member-declaration
@@ -682,7 +679,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     "virtual outside a member function declaration");
             count(virtual_, t, "virtual");
             break;
-        case StandardKeyword::auto_: {
+        case StandardKeyword::Auto: {
             /* [dcl.fct]/22: a generic parameter type placeholder, the type
                of its invented template-parameter */
             QualifiedType invented;
@@ -702,21 +699,21 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 const char *context = "in a declaration that takes none";
                 if (parameter)
                     context = "in a parameter-declaration";
-                else if (seq.is(SyntaxKind::type_specifier_seq))
+                else if (seq.is(SyntaxKind::TypeSpecifierSeq))
                     context = "in a type-id";
                 return not_supported_because(seq, specifier_subclause(kw),
                                              context);
             }
             if (!tokens.files.behavior.has(
-                    LanguageFeature::auto_type_specifier)) {
+                    LanguageFeature::AutoTypeSpecifier)) {
                 /* [ext.clang] before C++11: auto with no other type
                    specifier is the placeholder, as [dcl.spec.auto]/1;
                    with one it is [dcl.stc]'s (C++03) storage class */
                 bool other_type = false;
                 for (auto child : seq.elements()) {
                     if (!child.is_token()) {
-                        if (!child.is(SyntaxKind::gnu_attribute_specifier,
-                                      SyntaxKind::attribute_specifier_seq))
+                        if (!child.is(SyntaxKind::GnuAttributeSpecifier,
+                                      SyntaxKind::AttributeSpecifierSeq))
                             other_type = true;
                         continue;
                     }
@@ -736,7 +733,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             named_at = t;
             break;
         }
-        case StandardKeyword::explicit_:
+        case StandardKeyword::Explicit:
             /* [dcl.fct.spec]/3: "An explicit-specifier shall be used only
                in the declaration of a constructor or conversion function
                within its class definition" */
@@ -747,7 +744,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     specifier_subclause(kw));
             count(explicit_, t, "explicit");
             break;
-        case StandardKeyword::friend_:
+        case StandardKeyword::Friend:
             if (!friend_allowed)
                 return not_supported_because(
                     seq, specifier_subclause(kw),
@@ -896,16 +893,16 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 register_at,
                 "register shall not appear in the declaration of a member",
                 "dcl.stc");
-        DiagnosticId id = DiagnosticId::sema_removed_register;
-        if (tokens.files.behavior.has(LanguageFeature::register_storage_class))
-            id = DiagnosticId::sema_deprecated_register;
+        DiagnosticId id = DiagnosticId::SemaRemovedRegister;
+        if (tokens.files.behavior.has(LanguageFeature::RegisterStorageClass))
+            id = DiagnosticId::SemaDeprecatedRegister;
         VTRY(r, extension_used(id, register_at, "register"));
     }
     TypeIndex type = 0;
     bool keywords = k.signed_ || k.unsigned_ || k.short_ || k.long_ ||
                     k.char_ || k.int_ || k.double_ || k.int128 || k.float128 ||
                     k.float16 || k.bfloat16 || k.complex ||
-                    k.alone_type != FundamentalType::none;
+                    k.alone_type != FundamentalType::None;
     if (named && keywords)
         /* [dcl.type]/2: "As a general rule, at most one
            defining-type-specifier is allowed in the complete
@@ -929,8 +926,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     /* [dcl.spec]/2: "Each decl-specifier shall appear at most once in a
        complete decl-specifier-seq, except that long may appear twice." */
     if (duplicate) {
-        VTRY(r, extension_used(DiagnosticId::sema_duplicate_specifier,
-                               duplicate, duplicate_spelling));
+        VTRY(r, extension_used(DiagnosticId::SemaDuplicateSpecifier, duplicate,
+                               duplicate_spelling));
     }
     s.has_type = type != 0;
     s.declares_class = declares_class;
@@ -1021,15 +1018,15 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                                      bool allow_placeholder)
 {
     cv = cv_none;
-    if (n.size() != 2 || !n[0].is(SyntaxKind::nested_name_specifier) ||
+    if (n.size() != 2 || !n[0].is(SyntaxKind::NestedNameSpecifier) ||
         !n[1].is_identifier()) {
         /* [temp.names]: nested-name-specifier template_opt
            simple-template-id */
-        if ((n.size() == 2 && n[0].is(SyntaxKind::nested_name_specifier) &&
-             n[1].is(SyntaxKind::simple_template_id)) ||
-            (n.size() == 3 && n[0].is(SyntaxKind::nested_name_specifier) &&
-             n[1].is(StandardKeyword::template_) &&
-             n[2].is(SyntaxKind::simple_template_id))) {
+        if ((n.size() == 2 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
+             n[1].is(SyntaxKind::SimpleTemplateId)) ||
+            (n.size() == 3 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
+             n[1].is(StandardKeyword::Template) &&
+             n[2].is(SyntaxKind::SimpleTemplateId))) {
             VTRY_VALUE(scope, nested_name_specifier(n[0]));
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
@@ -1212,8 +1209,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
         id = name.token();
         found = lookup_unqualified(tokens.identifier(id), LookupFilter::Types);
     } else {
-        if (name.size() != 2 ||
-            !name[0].is(SyntaxKind::nested_name_specifier) ||
+        if (name.size() != 2 || !name[0].is(SyntaxKind::NestedNameSpecifier) ||
             !name[1].is_identifier())
             /* a simple-template-id, a decltype-specifier */
             return not_supported_because(

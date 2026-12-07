@@ -46,9 +46,9 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     const Type &record = table[t];
     switch (record.kind) {
     case Type::Kind::Fundamental:
-        if (record.fundamental == FundamentalType::bit_precise_int ||
-            record.fundamental == FundamentalType::unsigned_bit_precise_int ||
-            record.fundamental == FundamentalType::none)
+        if (record.fundamental == FundamentalType::BitPreciseInt ||
+            record.fundamental == FundamentalType::UnsignedBitPreciseInt ||
+            record.fundamental == FundamentalType::None)
             return false;
         common::buffer_string_append(out,
                                      fundamental_type_name(record.fundamental));

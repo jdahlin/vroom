@@ -66,15 +66,15 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
             take = true;
         else if ((c == '+' || c == '-') && (previous == 'p' || previous == 'P'))
             take = behavior.has(
-                       LanguageFeature::hexadecimal_floating_point_literals) ||
+                       LanguageFeature::HexadecimalFloatingPointLiterals) ||
                    (hexadecimal && !underscore);
-        else if (c == '\'' && behavior.has(LanguageFeature::digit_separators)) {
+        else if (c == '\'' && behavior.has(LanguageFeature::DigitSeparators)) {
             /* pp-number ''' digit, pp-number ''' nondigit: C++14's digit
                separators (N3781) */
             TranslationCharacter after = peek(at + t.extent);
             if (is_digit(after.character) || is_nondigit(after.character)) {
-                diagnostics.issue(
-                    DiagnosticId::warn_cxx11_compat_digit_separator, at);
+                diagnostics.issue(DiagnosticId::WarnCxx11CompatDigitSeparator,
+                                  at);
                 if (t.extent != 1)
                     read(at);
                 *spelling_differs |= t.extent != 1 || after.extent != 1;
@@ -133,11 +133,11 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
 VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
                               const char *s, size_t n)
 {
-    if (!b.has(LanguageFeature::user_defined_literals) || !n)
+    if (!b.has(LanguageFeature::UserDefinedLiterals) || !n)
         return false;
     if (s[0] == '_')
         return n < 2 || s[1] != '_';
-    if (!b.has(LanguageFeature::library_ud_suffixes))
+    if (!b.has(LanguageFeature::LibraryUdSuffixes))
         return false;
     static constexpr auto library_suffixes = std::to_array<const char *>(
         {"h", "min", "s", "ms", "us", "ns", "il", "i", "if"});
@@ -145,7 +145,7 @@ VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
         if (strlen(l) == n && !memcmp(l, s, n))
             return true;
     /* C++20's chrono literals d and y */
-    return b.has(LanguageFeature::chrono_ud_suffixes) && n == 1 &&
+    return b.has(LanguageFeature::ChronoUdSuffixes) && n == 1 &&
            (s[0] == 'd' || s[0] == 'y');
 }
 
@@ -175,7 +175,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
             return;
         if (s[q] != '\'')
             return;
-        diagnostics.issue(DiagnosticId::err_digit_separator_not_between_digits,
+        diagnostics.issue(DiagnosticId::ErrDigitSeparatorNotBetweenDigits,
                           at + static_cast<uint32_t>(q))
             << static_cast<int64_t>(after_digits);
         a.error = true;
@@ -202,7 +202,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
     auto invalid_digit = [&](size_t j, int form) {
         char digit = s[j];
         diagnostics
-                .issue(DiagnosticId::err_invalid_digit,
+                .issue(DiagnosticId::ErrInvalidDigit,
                        at + static_cast<uint32_t>(j))
                 .text(&digit, 1)
             << form;
@@ -226,7 +226,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
         size_t end = skip_digits(j, 10);
         if (!contains_digits(j, end)) {
             if (!a.error)
-                diagnostics.issue(DiagnosticId::err_exponent_has_no_digits,
+                diagnostics.issue(DiagnosticId::ErrExponentHasNoDigits,
                                   at + static_cast<uint32_t>(exponent));
             a.error = true;
             return j;
@@ -294,7 +294,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
         }
         if (!significand_digits) {
             /* [lex.fcon]: the significand needs a hexadecimal-digit */
-            diagnostics.issue(DiagnosticId::err_hex_constant_requires,
+            diagnostics.issue(DiagnosticId::ErrHexConstantRequires,
                               at + static_cast<uint32_t>(i))
                 << 1 << 1;
             return false;
@@ -306,16 +306,16 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
             /* hexadecimal floating-point literals are C++17's (P0245R1);
                clang takes them as an extension in the GNU modes */
             if (!behavior.has(
-                    LanguageFeature::hexadecimal_floating_point_literals) &&
+                    LanguageFeature::HexadecimalFloatingPointLiterals) &&
                 !behavior.gnu_extensions)
-                diagnostics.issue(DiagnosticId::ext_hex_literal_invalid, at);
+                diagnostics.issue(DiagnosticId::ExtHexLiteralInvalid, at);
             else if (behavior.has(
-                         LanguageFeature::hexadecimal_floating_point_literals))
-                diagnostics.issue(DiagnosticId::warn_cxx17_hex_literal, at);
+                         LanguageFeature::HexadecimalFloatingPointLiterals))
+                diagnostics.issue(DiagnosticId::WarnCxx17HexLiteral, at);
         } else if (a.period) {
             /* "hexadecimal-prefix hexadecimal-fractional-constant
                binary-exponent-part": the exponent is not optional */
-            diagnostics.issue(DiagnosticId::err_hex_constant_requires,
+            diagnostics.issue(DiagnosticId::ErrHexConstantRequires,
                               at + static_cast<uint32_t>(i))
                 << 1 << 0;
             a.error = true;
@@ -329,11 +329,10 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
          *
          * C++14's (N3472), an extension before.
          */
-        if (behavior.has(LanguageFeature::binary_literals))
-            diagnostics.issue(DiagnosticId::warn_cxx11_compat_binary_literal,
-                              at);
+        if (behavior.has(LanguageFeature::BinaryLiterals))
+            diagnostics.issue(DiagnosticId::WarnCxx11CompatBinaryLiteral, at);
         else
-            diagnostics.issue(DiagnosticId::ext_binary_literal_cxx14, at);
+            diagnostics.issue(DiagnosticId::ExtBinaryLiteralCxx14, at);
         a.base = 2;
         a.digits_begin = i = 2;
         i = skip_digits(i, 2);
@@ -480,7 +479,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
         }
         if (i != n) {
             diagnostics
-                    .issue(DiagnosticId::err_invalid_suffix_constant,
+                    .issue(DiagnosticId::ErrInvalidSuffixConstant,
                            at + static_cast<uint32_t>(a.suffix_begin))
                     .text(s + a.suffix_begin, n - a.suffix_begin)
                 << static_cast<int64_t>(a.floating);

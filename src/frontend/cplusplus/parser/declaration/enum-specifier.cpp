@@ -31,9 +31,9 @@ void enum_key(Parser &p, bool *scoped)
     TokenIndex first = p.position;
     p.add_token(); /* enum */
     *scoped =
-        p.accept(StandardKeyword::class_) || p.accept(StandardKeyword::struct_);
+        p.accept(StandardKeyword::Class) || p.accept(StandardKeyword::Struct);
     if (*scoped)
-        p.finish_node(SyntaxKind::enum_key, mark, first);
+        p.finish_node(SyntaxKind::EnumKey, mark, first);
 }
 
 /*
@@ -67,7 +67,7 @@ NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified)
     p.add_token();
     /* enum-head-name: nested-name-specifier_opt identifier: no
        simple-template-id names an enumeration */
-    if (p.at(PreprocessingOpOrPunc::LESS))
+    if (p.at(PreprocessingOpOrPunc::Less))
         return p.expected("no template-argument-list after an enum-name",
                           "dcl.enum");
     if (!qualifier) {
@@ -75,7 +75,7 @@ NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified)
         return {};
     }
     *qualified = true;
-    return p.finish_node(SyntaxKind::enum_head_name, mark, first);
+    return p.finish_node(SyntaxKind::EnumHeadName, mark, first);
 }
 
 /*
@@ -93,13 +93,13 @@ NodeIndex enum_base(Parser &p)
     if (p.failed())
         return {};
     if (!base.node &&
-        (p.at_identifier() || p.at(PreprocessingOpOrPunc::COLON_COLON)))
+        (p.at_identifier() || p.at(PreprocessingOpOrPunc::ColonColon)))
         /* a name the parser cannot classify (declared in a class, a
            template, or by a declaration kept as tokens) */
         return p.beyond_this_step();
     if (!base.node)
         return p.expected("a type-specifier-seq after ':'", "dcl.enum");
-    return p.finish_node(SyntaxKind::enum_base, mark, first);
+    return p.finish_node(SyntaxKind::EnumBase, mark, first);
 }
 } // namespace
 
@@ -114,48 +114,48 @@ NodeIndex enum_base(Parser &p)
 bool Parser::opaque_enum_declaration_follows()
 {
     unsigned i = 1;
-    if (at(StandardKeyword::class_, i) || at(StandardKeyword::struct_, i))
+    if (at(StandardKeyword::Class, i) || at(StandardKeyword::Struct, i))
         i++;
     i = attribute_specifier_seq_end(i);
-    if (at(PreprocessingOpOrPunc::COLON_COLON, i))
+    if (at(PreprocessingOpOrPunc::ColonColon, i))
         i++;
     while (at_identifier(i)) {
-        if (at(PreprocessingOpOrPunc::COLON_COLON, i + 1)) {
+        if (at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
             i += 2;
             continue;
         }
         /* [temp.expl.spec]/1.7: an explicit specialization's head names a
            member enumeration of a specialization, template<> enum class
            A<int>::E; */
-        if (!explicit_declaration || !at(PreprocessingOpOrPunc::LESS, i + 1))
+        if (!explicit_declaration || !at(PreprocessingOpOrPunc::Less, i + 1))
             break;
         unsigned end = angle_group_end(i + 1);
-        if (!end || !at(PreprocessingOpOrPunc::COLON_COLON, end))
+        if (!end || !at(PreprocessingOpOrPunc::ColonColon, end))
             return false;
         i = end + 1;
     }
     if (!at_identifier(i))
         return false;
     i++;
-    if (at(PreprocessingOpOrPunc::SEMICOLON, i))
+    if (at(PreprocessingOpOrPunc::Semicolon, i))
         return true;
-    if (!at(PreprocessingOpOrPunc::COLON, i))
+    if (!at(PreprocessingOpOrPunc::Colon, i))
         return false;
     unsigned depth = 0;
     for (i++;; i++) {
         const Token &t = peek(i);
         if (t.kind == TokenKind::EndOfFile)
             return false;
-        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-            is_operator(t, PreprocessingOpOrPunc::LEFT_BRACKET))
+        if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis) ||
+            is_operator(t, PreprocessingOpOrPunc::LeftBracket))
             depth++;
-        else if ((is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-                  is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACKET)) &&
+        else if ((is_operator(t, PreprocessingOpOrPunc::RightParenthesis) ||
+                  is_operator(t, PreprocessingOpOrPunc::RightBracket)) &&
                  depth)
             depth--;
-        else if (!depth && is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE))
+        else if (!depth && is_operator(t, PreprocessingOpOrPunc::LeftBrace))
             return false;
-        else if (!depth && is_operator(t, PreprocessingOpOrPunc::SEMICOLON))
+        else if (!depth && is_operator(t, PreprocessingOpOrPunc::Semicolon))
             return true;
     }
 }
@@ -188,7 +188,7 @@ NodeIndex Parser::opaque_enum_declaration()
                         "specialization",
                         "dcl.enum", name_first);
     bool base = false;
-    if (at(PreprocessingOpOrPunc::COLON)) {
+    if (at(PreprocessingOpOrPunc::Colon)) {
         enum_base(*this);
         if (failed())
             return {};
@@ -198,12 +198,12 @@ NodeIndex Parser::opaque_enum_declaration()
         return violates("an enum-base in the opaque-enum-declaration of an "
                         "unscoped enumeration",
                         "dcl.enum", position);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the opaque-enum-declaration", "dcl.enum");
     /* [dcl.enum]/3: a redeclaration; the definition's enumerators stay */
     if (name && !names.declares_here(name))
         names.declare(name, NameKind::TypeName);
-    return finish_node(SyntaxKind::opaque_enum_declaration, mark, first);
+    return finish_node(SyntaxKind::OpaqueEnumDeclaration, mark, first);
 }
 
 /*
@@ -243,7 +243,7 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return {};
     bool has_name = position > name_first;
     bool base = false;
-    if (at(PreprocessingOpOrPunc::COLON)) {
+    if (at(PreprocessingOpOrPunc::Colon)) {
         enum_base(*this);
         if (failed())
             return {};
@@ -251,12 +251,12 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     }
     /* [class.friend]/2 [impl.clang] as clang reads it: no type is defined in a
        friend declaration */
-    if (facts.friend_ && at(PreprocessingOpOrPunc::LEFT_BRACE) &&
+    if (facts.friend_ && at(PreprocessingOpOrPunc::LeftBrace) &&
         !facts.type_specifier_seq)
         return violates("no enumeration defined in a friend declaration",
                         "class.friend", facts.friend_at);
     facts.declares_type = true;
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACE) || facts.type_specifier_seq) {
+    if (!at(PreprocessingOpOrPunc::LeftBrace) || facts.type_specifier_seq) {
         if (scoped || attributes || base)
             return expected("'{' to begin the enum-specifier's "
                             "enumerator-list",
@@ -272,14 +272,14 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
             names.declare(name, NameKind::TypeName);
         facts.elaborated = true;
         facts.elaborated_at = first;
-        return finish_node(SyntaxKind::elaborated_enum_specifier, mark, first);
+        return finish_node(SyntaxKind::ElaboratedEnumSpecifier, mark, first);
     }
     if (scoped && !has_name)
         return violates("an enum-head-name in the declaration of a scoped "
                         "enumeration",
                         "dcl.enum", position);
     if (pending.size() - mark > 1)
-        finish_node(SyntaxKind::enum_head, mark, first);
+        finish_node(SyntaxKind::EnumHead, mark, first);
     /* [basic.scope.enum]/1: the enumerators' region */
     ScopeIndex region = names.enter(ScopeKind::Enumeration);
     names.leave();
@@ -289,9 +289,9 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     enumerator_list(scoped, region);
     if (failed())
         return {};
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the enumerator-list", "dcl.enum");
-    return finish_node(SyntaxKind::enum_specifier, mark, first);
+    return finish_node(SyntaxKind::EnumSpecifier, mark, first);
 }
 
 /*
@@ -315,7 +315,7 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
-    while (!at(PreprocessingOpOrPunc::RIGHT_BRACE)) {
+    while (!at(PreprocessingOpOrPunc::RightBrace)) {
         size_t definition_mark = begin_node();
         TokenIndex definition_first = position;
         if (!at_identifier())
@@ -326,31 +326,31 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
             attribute_specifier_seq();
             if (failed())
                 return {};
-            finish_node(SyntaxKind::enumerator, definition_mark,
+            finish_node(SyntaxKind::Enumerator, definition_mark,
                         definition_first);
         }
-        if (accept(PreprocessingOpOrPunc::EQUAL)) {
+        if (accept(PreprocessingOpOrPunc::Equal)) {
             constant_expression();
             if (failed())
                 return {};
-            finish_node(SyntaxKind::enumerator_definition, definition_mark,
+            finish_node(SyntaxKind::EnumeratorDefinition, definition_mark,
                         definition_first);
         }
         names.declare_in(region, name, NameKind::Other);
         if (!scoped)
             names.declare(name, NameKind::Other);
         count++;
-        if (at(PreprocessingOpOrPunc::COMMA) &&
-            at(PreprocessingOpOrPunc::RIGHT_BRACE, 1))
+        if (at(PreprocessingOpOrPunc::Comma) &&
+            at(PreprocessingOpOrPunc::RightBrace, 1))
             break;
-        if (!at(PreprocessingOpOrPunc::COMMA))
+        if (!at(PreprocessingOpOrPunc::Comma))
             break;
         add_token();
     }
     NodeIndex list = 0;
     if (count > 1)
-        list = finish_node(SyntaxKind::enumerator_list, mark, first);
-    accept(PreprocessingOpOrPunc::COMMA);
+        list = finish_node(SyntaxKind::EnumeratorList, mark, first);
+    accept(PreprocessingOpOrPunc::Comma);
     return list;
 }
 
@@ -373,7 +373,7 @@ NodeIndex Parser::using_enum_declaration()
     size_t specifier_mark = begin_node();
     TokenIndex specifier_first = position;
     add_token(); /* enum */
-    if (at(StandardKeyword::class_) || at(StandardKeyword::struct_))
+    if (at(StandardKeyword::Class) || at(StandardKeyword::Struct))
         return expected("a nested-name-specifier or identifier after 'enum' "
                         "(an elaborated-enum-specifier has no 'class')",
                         "dcl.type.elab");
@@ -385,13 +385,13 @@ NodeIndex Parser::using_enum_declaration()
     if (!at_identifier())
         return expected("an enum-name", "dcl.type.elab");
     add_token();
-    if (at(PreprocessingOpOrPunc::LESS))
+    if (at(PreprocessingOpOrPunc::Less))
         return beyond_this_step(); /* a simple-template-id: P7 */
-    finish_node(SyntaxKind::elaborated_enum_specifier, specifier_mark,
+    finish_node(SyntaxKind::ElaboratedEnumSpecifier, specifier_mark,
                 specifier_first);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-enum-declaration", "enum.udecl");
-    return finish_node(SyntaxKind::using_enum_declaration, mark, first);
+    return finish_node(SyntaxKind::UsingEnumDeclaration, mark, first);
 }
 
 } // namespace cplusplus

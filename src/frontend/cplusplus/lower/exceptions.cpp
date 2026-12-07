@@ -554,18 +554,18 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
     uint32_t count = 1;
     uint32_t single[1] = {initializations};
     CheckedSpan<const uint32_t> items(single, 1);
-    if (group.kind == SemanticNode::Kind::block ||
-        group.kind == SemanticNode::Kind::declarations) {
+    if (group.kind == SemanticNode::Kind::Block ||
+        group.kind == SemanticNode::Kind::Declarations) {
         items = analysis.semantics.items(group.first);
         count = group.count;
     }
     for (uint32_t i = 0; i < count; i++) {
         const SemanticNode &s = node(items[i]);
         PartialArray elements;
-        if (s.kind == SemanticNode::Kind::array_loop && !s.b) {
+        if (s.kind == SemanticNode::Kind::ArrayLoop && !s.b) {
             const SemanticNode &each = node(s.a);
-            if (each.kind == SemanticNode::Kind::expression_statement &&
-                each.a && node(each.a).kind == SemanticNode::Kind::construct &&
+            if (each.kind == SemanticNode::Kind::ExpressionStatement &&
+                each.a && node(each.a).kind == SemanticNode::Kind::Construct &&
                 node(each.a).a)
                 elements = partial_array_cleanup(node(each.a).type,
                                                  node(each.a).at, out);
@@ -594,7 +594,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
             guarded++;
             continue;
         }
-        if (s.kind != SemanticNode::Kind::expression_statement || !s.a ||
+        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a ||
             (s.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
             (s.d != SemanticAnalysis::complete_object_only &&
@@ -603,8 +603,8 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         const SemanticNode &x = node(s.a);
         /* a constructor's call on the subobject, or a member's store of
            its initialization (subobject_store) */
-        if (!(x.kind == SemanticNode::Kind::construct && x.a) &&
-            !(x.kind == SemanticNode::Kind::assignment && x.d))
+        if (!(x.kind == SemanticNode::Kind::Construct && x.a) &&
+            !(x.kind == SemanticNode::Kind::Assignment && x.d))
             continue;
         QualifiedType object;
         EntityIndex destructor = element_destructor(x.type, object);
@@ -642,8 +642,8 @@ static CheckedSpan<const uint32_t>
 statements_of(const SemanticAnalysis &analysis, const uint32_t &single)
 {
     const SemanticNode &group = analysis.semantics[single];
-    if (group.kind == SemanticNode::Kind::block ||
-        group.kind == SemanticNode::Kind::declarations)
+    if (group.kind == SemanticNode::Kind::Block ||
+        group.kind == SemanticNode::Kind::Declarations)
         return {analysis.semantics.items(group.first).data(), group.count};
     return {&single, 1};
 }
@@ -663,7 +663,7 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
         destruction_guards.append(0);
     for (size_t i = items.size(); i-- > 0;) {
         const SemanticNode &s = node(items[i]);
-        if (s.kind == SemanticNode::Kind::array_loop) {
+        if (s.kind == SemanticNode::Kind::ArrayLoop) {
             /* a member array's elements (no virtual base) */
             uint32_t array = destroyed_array(items[i]);
             if (!array)
@@ -679,14 +679,14 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
                                                     node(array).at, out);
             continue;
         }
-        if (s.kind != SemanticNode::Kind::expression_statement || !s.a ||
+        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a ||
             (s.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
             (s.d != SemanticAnalysis::complete_object_only &&
              structor_variant == 3))
             continue;
         const SemanticNode &x = node(s.a);
-        if (x.kind != SemanticNode::Kind::destroy || !x.a)
+        if (x.kind != SemanticNode::Kind::Destroy || !x.a)
             continue;
         QualifiedType object = node(x.a).type, element;
         EntityIndex destructor = element_destructor(object, element);
@@ -744,17 +744,17 @@ uint32_t CLowering::subobject_destructions(uint32_t subobjects)
 uint32_t CLowering::destroyed_array(uint32_t s) const
 {
     const SemanticNode &d = node(s);
-    if (d.kind == SemanticNode::Kind::array_loop && d.a) {
+    if (d.kind == SemanticNode::Kind::ArrayLoop && d.a) {
         /* an array_loop of the elements' destructions: destroy (a[i]) */
         const SemanticNode &each = node(d.a);
-        if (each.kind != SemanticNode::Kind::expression_statement || !each.a ||
-            node(each.a).kind != SemanticNode::Kind::destroy || !node(each.a).a)
+        if (each.kind != SemanticNode::Kind::ExpressionStatement || !each.a ||
+            node(each.a).kind != SemanticNode::Kind::Destroy || !node(each.a).a)
             return 0;
         const SemanticNode &element = node(node(each.a).a);
-        if (element.kind != SemanticNode::Kind::subscript || !element.a)
+        if (element.kind != SemanticNode::Kind::Subscript || !element.a)
             return 0;
         uint32_t decayed = element.a;
-        if (node(decayed).kind != SemanticNode::Kind::conversion ||
+        if (node(decayed).kind != SemanticNode::Kind::Conversion ||
             !node(decayed).a)
             return 0;
         uint32_t array = node(decayed).a;
@@ -762,8 +762,8 @@ uint32_t CLowering::destroyed_array(uint32_t s) const
             return 0;
         return array;
     }
-    if (d.kind != SemanticNode::Kind::expression_statement || !d.a ||
-        node(d.a).kind != SemanticNode::Kind::destroy || !node(d.a).a)
+    if (d.kind != SemanticNode::Kind::ExpressionStatement || !d.a ||
+        node(d.a).kind != SemanticNode::Kind::Destroy || !node(d.a).a)
         return 0;
     uint32_t array = node(d.a).a;
     if (record(node(array).type).kind != Type::Kind::Array)
@@ -889,7 +889,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     saved_addresses.clear();
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
         !n.b || !temporaries_in_block ||
-        node(n.a).kind != SemanticNode::Kind::call)
+        node(n.a).kind != SemanticNode::Kind::Call)
         return true;
     CheckedSpan<const uint32_t> passed =
         analysis.semantics.items(node(n.a).first);

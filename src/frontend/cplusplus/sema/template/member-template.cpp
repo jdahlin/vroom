@@ -52,17 +52,17 @@ AnalysisResult SemanticAnalysis::allocation_template_form(
     if (allocation) {
         fine = result.kind == Type::Kind::Pointer && !fn.operand.cv() &&
                !result.operand.cv() &&
-               fundamental_of(result.operand) == FundamentalType::void_ &&
+               fundamental_of(result.operand) == FundamentalType::Void &&
                ps[0] ==
-                   QualifiedType::make(type_table.fundamental(
-                                           FundamentalType::unsigned_long_int),
-                                       cv_none);
+                   QualifiedType::make(
+                       type_table.fundamental(FundamentalType::UnsignedLongInt),
+                       cv_none);
     } else {
         fine = result.kind == Type::Kind::Fundamental &&
-               result.fundamental == FundamentalType::void_ &&
+               result.fundamental == FundamentalType::Void &&
                !fn.operand.cv() && first2.kind == Type::Kind::Pointer &&
                !ps[0].cv() && !first2.operand.cv() &&
-               fundamental_of(first2.operand) == FundamentalType::void_;
+               fundamental_of(first2.operand) == FundamentalType::Void;
     }
     if (!fine)
         return not_supported_because(n, subclause,
@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     /* a constructor template's decl-specifier-seq is optional
        ([class.ctor]/1) */
     uint32_t specifiers =
-        tail.size() > 0 && tail[0].is(SyntaxKind::decl_specifier_seq);
+        tail.size() > 0 && tail[0].is(SyntaxKind::DeclSpecifierSeq);
     bool constructor = declares_special_member(c, tail[specifiers]);
     /* [temp.mem]/1: a conversion function template ([class.conv.fct]) */
     bool conversion = static_cast<bool>(conversion_function_id_of(definition));
@@ -109,12 +109,12 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     /* [temp.mem]/1: a member template declared in the class, defined
        outside it (member_template_definition_of_template): a
        member-declaration of a decl-specifier-seq and a declarator */
-    bool defines = definition.is(SyntaxKind::function_definition);
+    bool defines = definition.is(SyntaxKind::FunctionDefinition);
     if (!defines &&
         ((!specifiers && !constructor && !conversion) ||
          tail.size() != 2 + specifiers + trailing ||
          tail[specifiers].is_token() ||
-         !tail[specifiers + 1 + trailing].is(PreprocessingOpOrPunc::SEMICOLON)))
+         !tail[specifiers + 1 + trailing].is(PreprocessingOpOrPunc::Semicolon)))
         return not_supported_because(
             n, "temp.mem",
             "a member template declaration of an unhandled form");
@@ -122,8 +122,8 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         (tail.size() != 2 + specifiers + trailing ||
          (!specifiers && !constructor && !conversion) ||
          tail[specifiers].is_token() ||
-         !tail[specifiers + 1 + trailing].is(SyntaxKind::function_body,
-                                             SyntaxKind::function_try_block)))
+         !tail[specifiers + 1 + trailing].is(SyntaxKind::FunctionBody,
+                                             SyntaxKind::FunctionTryBlock)))
         return not_supported_because(
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;
@@ -148,7 +148,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
                 "an explicit object parameter of a conversion function "
                 "template");
         if (m.operator_function &&
-            m.implemented == PreprocessingOpOrPunc::EQUAL)
+            m.implemented == PreprocessingOpOrPunc::Equal)
             return not_supported_because(
                 n, "class.copy.assign",
                 "an operator= template with an explicit object parameter");
@@ -600,7 +600,7 @@ __attribute__((noinline)) AnalysisResult SemanticAnalysis::explicit_object_body(
     for (TokenIndex t = body.first_token(); t < body.end_token(); t++) {
         const Token &k = tokens[t];
         if (k.kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(k) == StandardKeyword::this_)
+            syntax_parser.keyword_of(k) == StandardKeyword::This)
             return not_supported_because(
                 n, "class.mfct.non.static",
                 "`this` in the body of an explicit object member function "
@@ -610,9 +610,9 @@ __attribute__((noinline)) AnalysisResult SemanticAnalysis::explicit_object_body(
             continue;
         const Token &before = tokens[t - 1];
         if (before.kind == TokenKind::OperatorOrPunctuator &&
-            (before.op_or_punc == PreprocessingOpOrPunc::DOT ||
-             before.op_or_punc == PreprocessingOpOrPunc::ARROW ||
-             before.op_or_punc == PreprocessingOpOrPunc::COLON_COLON))
+            (before.op_or_punc == PreprocessingOpOrPunc::Dot ||
+             before.op_or_punc == PreprocessingOpOrPunc::Arrow ||
+             before.op_or_punc == PreprocessingOpOrPunc::ColonColon))
             continue;
         LookupResult found =
             lookup_qualified(c, tokens.identifier(t), LookupFilter::Any);
@@ -705,7 +705,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
                 early.append(e);
                 continue;
             }
-            if (a.is(SyntaxKind::braced_init_list)) {
+            if (a.is(SyntaxKind::BracedInitList)) {
                 /* [temp.deduct.call]/1, as template_call's */
                 VTRY(r, braced_deduction_elements(a, e));
                 braced = true;
@@ -882,9 +882,9 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     callee.evaluation = Constness::Constant;
     callee.entity = f;
     callee.node =
-        expression_node(SemanticNode::Kind::entity, callee, at, f.index());
+        expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
     if (object)
-        callee.node = expression_node(SemanticNode::Kind::comma, callee, at,
+        callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                       object.value().node, callee.node);
     return call_with(n, callee, entity_table[f].type, 0, 0, arguments, early,
                      m);
@@ -980,7 +980,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::NotConstant;
     address.node =
-        expression_node(SemanticNode::Kind::address, address, at, e.node);
+        expression_node(SemanticNode::Kind::Address, address, at, e.node);
     return call_with(n, callee, x.type, address.node, f, arguments, early, m);
 }
 

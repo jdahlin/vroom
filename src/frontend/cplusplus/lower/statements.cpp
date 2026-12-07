@@ -17,9 +17,9 @@ uint32_t CLowering::block(const uint32_t *items, uint32_t count)
 /* a case, default or identifier label */
 static bool is_label(SemanticNode::Kind k)
 {
-    return k == SemanticNode::Kind::identifier_label ||
-           k == SemanticNode::Kind::case_label ||
-           k == SemanticNode::Kind::default_label;
+    return k == SemanticNode::Kind::IdentifierLabel ||
+           k == SemanticNode::Kind::CaseLabel ||
+           k == SemanticNode::Kind::DefaultLabel;
 }
 
 /* labels, one or more, of a declaration-statement (of one declarator or
@@ -30,8 +30,8 @@ bool CLowering::labels_declaration(uint32_t item) const
         return false;
     while (is_label(node(item).kind))
         item = node(item).a;
-    return node(item).kind == SemanticNode::Kind::declaration_statement ||
-           node(item).kind == SemanticNode::Kind::declarations;
+    return node(item).kind == SemanticNode::Kind::DeclarationStatement ||
+           node(item).kind == SemanticNode::Kind::Declarations;
 }
 
 /* label item on an empty statement */
@@ -39,14 +39,14 @@ uint32_t CLowering::empty_label(uint32_t item)
 {
     const SemanticNode &n = node(item);
     uint32_t empty = c_statement(c, 0);
-    if (n.kind == SemanticNode::Kind::case_label) {
+    if (n.kind == SemanticNode::Kind::CaseLabel) {
         auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
         return cc::ast_builder_case_range(c, lo, hi, empty);
     }
-    if (n.kind == SemanticNode::Kind::default_label)
+    if (n.kind == SemanticNode::Kind::DefaultLabel)
         return cc::ast_builder_node(c, cc::AstNodeDefault, void_type, 0, 0,
                                     empty, 0, 0);
     return cc::ast_builder_label_define(
@@ -74,16 +74,16 @@ void CLowering::block_items(uint32_t first, uint32_t count,
         if (item != items[i])
             returned = false;
         const SemanticNode &s = node(item);
-        if (s.kind == SemanticNode::Kind::declarations) {
+        if (s.kind == SemanticNode::Kind::Declarations) {
             block_items(s.first, s.count, out);
             continue;
         }
-        if (s.kind == SemanticNode::Kind::return_statement)
+        if (s.kind == SemanticNode::Kind::ReturnStatement)
             returned = true;
-        else if (s.kind != SemanticNode::Kind::declaration_statement &&
-                 s.kind != SemanticNode::Kind::expression_statement)
+        else if (s.kind != SemanticNode::Kind::DeclarationStatement &&
+                 s.kind != SemanticNode::Kind::ExpressionStatement)
             returned = false;
-        if (s.kind == SemanticNode::Kind::declaration_statement) {
+        if (s.kind == SemanticNode::Kind::DeclarationStatement) {
             if (returned && unreached_static(s))
                 continue;
             declaration_items(s, out);
@@ -203,7 +203,7 @@ void CLowering::initialized_variable(const SemanticNode &n,
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
     if (n.b && x.automatic &&
-        node(n.b).kind == SemanticNode::Kind::bind_reference) {
+        node(n.b).kind == SemanticNode::Kind::BindReference) {
         /* [class.temporary]/6: "The temporary object to which the
            reference is bound ... persists for the lifetime of the
            reference" (through the base subobjects it names) */
@@ -216,7 +216,7 @@ void CLowering::initialized_variable(const SemanticNode &n,
         /* [dcl.init.list]/6: the backing array lives as long as the
            initializer_list object */
         uint32_t list = n.b;
-        if (node(list).kind == SemanticNode::Kind::bind_reference)
+        if (node(list).kind == SemanticNode::Kind::BindReference)
             list = node(list).a;
         if (const SemanticNode *array = backing_array(list))
             extended_temporary = array;
@@ -240,8 +240,8 @@ void CLowering::initialized_variable(const SemanticNode &n,
             out.append(c_statement(c, made));
         }
     } else if (!n.b ||
-               (node(n.b).kind != SemanticNode::Kind::construct &&
-                !(node(n.b).kind == SemanticNode::Kind::initializer_list &&
+               (node(n.b).kind != SemanticNode::Kind::Construct &&
+                !(node(n.b).kind == SemanticNode::Kind::InitializerList &&
                   piecewise_initializer(n.b)) &&
                 !built_in_place(x.type)) ||
                !x.automatic) {
@@ -312,7 +312,7 @@ uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
                          uint32_t body_node, TokenIndex at)
 {
     bool declares = cond_node && node(cond_node).kind ==
-                                     SemanticNode::Kind::condition_declaration;
+                                     SemanticNode::Kind::ConditionDeclaration;
     if (!declares) {
         uint32_t cond = 0, step = 0;
         if (cond_node) {
@@ -388,7 +388,7 @@ uint32_t CLowering::constant_reference_referent(EntityIndex e) const
         (x.automatic || x.c11_thread_local || x.nonstatic_member))
         return 0;
     const SemanticNode &d = node(x.definition);
-    if (d.kind != SemanticNode::Kind::bind_reference || !d.a ||
+    if (d.kind != SemanticNode::Kind::BindReference || !d.a ||
         !is_glvalue(node(d.a)) || !static_lvalue(d.a))
         return 0;
     return d.a;
@@ -398,9 +398,9 @@ bool CLowering::static_lvalue(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     switch (x.kind) {
-    case SemanticNode::Kind::string_literal:
+    case SemanticNode::Kind::StringLiteral:
         return true;
-    case SemanticNode::Kind::entity: {
+    case SemanticNode::Kind::Entity: {
         const Entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
             return constant_reference_referent(x.entity_a()) != 0 ||
@@ -412,18 +412,18 @@ bool CLowering::static_lvalue(uint32_t n) const
                (e.kind == Entity::Kind::Variable && !e.automatic &&
                 !e.nonstatic_member && !e.c11_thread_local);
     }
-    case SemanticNode::Kind::member:
+    case SemanticNode::Kind::Member:
         return static_lvalue(x.a);
     /* [ext:gnu_complex] __real and __imag of a glvalue: a part of it */
-    case SemanticNode::Kind::complex_part:
+    case SemanticNode::Kind::ComplexPart:
         return is_glvalue(node(x.a)) && static_lvalue(x.a);
-    case SemanticNode::Kind::subscript:
+    case SemanticNode::Kind::Subscript:
         return address_constant(x.a) && constant_offset(x.b);
-    case SemanticNode::Kind::indirection:
+    case SemanticNode::Kind::Indirection:
         return address_constant(x.a);
     /* [expr.cond]/4: a glvalue conditional whose condition is a constant
        designates one operand, known statically when both are */
-    case SemanticNode::Kind::conditional:
+    case SemanticNode::Kind::Conditional:
         return node(x.a).evaluation == Constness::Constant &&
                static_lvalue(x.b) && static_lvalue(x.c);
     default:
@@ -437,7 +437,7 @@ bool CLowering::static_lvalue(uint32_t n) const
 bool CLowering::constant_offset(uint32_t n) const
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::constant)
+    if (x.kind == SemanticNode::Kind::Constant)
         return true;
     return !address_constant(n) && constant_initializer(n);
 }
@@ -450,18 +450,18 @@ bool CLowering::address_constant(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     switch (x.kind) {
-    case SemanticNode::Kind::label_address:
+    case SemanticNode::Kind::LabelAddress:
         /* the linker resolves it ([ext:gnu_labels_as_values]) */
         return true;
-    case SemanticNode::Kind::address:
+    case SemanticNode::Kind::Address:
         return static_lvalue(x.a);
-    case SemanticNode::Kind::conversion:
+    case SemanticNode::Kind::Conversion:
         switch (static_cast<ConversionKind>(x.op)) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
             return static_lvalue(x.a);
         case ConversionKind::LvalueToRvalue:
-            if (node(x.a).kind == SemanticNode::Kind::entity) {
+            if (node(x.a).kind == SemanticNode::Kind::Entity) {
                 const Entity &e = analysis.entity_table[node(x.a).entity_a()];
                 if (e.kind == Entity::Kind::Variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
@@ -479,7 +479,7 @@ bool CLowering::address_constant(uint32_t n) const
         default:
             return false;
         }
-    case SemanticNode::Kind::binary: {
+    case SemanticNode::Kind::Binary: {
         /* E1 + E2, E1 - E2 of a pointer and a constant integer */
         if (record(x.type).kind != Type::Kind::Pointer)
             return false;
@@ -500,9 +500,9 @@ bool CLowering::nonnull_address(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     uint32_t object = 0;
-    if (x.kind == SemanticNode::Kind::address)
+    if (x.kind == SemanticNode::Kind::Address)
         object = x.a;
-    else if (x.kind == SemanticNode::Kind::conversion) {
+    else if (x.kind == SemanticNode::Kind::Conversion) {
         switch (static_cast<ConversionKind>(x.op)) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
@@ -517,10 +517,10 @@ bool CLowering::nonnull_address(uint32_t n) const
     } else {
         return false;
     }
-    while (node(object).kind == SemanticNode::Kind::member)
+    while (node(object).kind == SemanticNode::Kind::Member)
         object = node(object).a;
     const SemanticNode &o = node(object);
-    if (o.kind != SemanticNode::Kind::entity)
+    if (o.kind != SemanticNode::Kind::Entity)
         return false;
     const Entity &e = analysis.entity_table[o.entity_a()];
     if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::Weak))
@@ -534,7 +534,7 @@ bool CLowering::nonnull_address(uint32_t n) const
 bool CLowering::null_pointer(uint32_t n) const
 {
     const SemanticNode &x = node(n);
-    return x.kind == SemanticNode::Kind::conversion &&
+    return x.kind == SemanticNode::Kind::Conversion &&
            static_cast<ConversionKind>(x.op) == ConversionKind::NullPointer &&
            node(x.a).evaluation == Constness::Constant;
 }
@@ -549,12 +549,12 @@ bool CLowering::needs_run_time(uint32_t n) const
         return false;
     const SemanticNode &x = node(n);
     switch (x.kind) {
-    case SemanticNode::Kind::call:
-    case SemanticNode::Kind::construct:
-    case SemanticNode::Kind::assignment:
-    case SemanticNode::Kind::increment:
+    case SemanticNode::Kind::Call:
+    case SemanticNode::Kind::Construct:
+    case SemanticNode::Kind::Assignment:
+    case SemanticNode::Kind::Increment:
         return true;
-    case SemanticNode::Kind::bind_reference:
+    case SemanticNode::Kind::BindReference:
         /* [class.temporary]/6: a temporary of static storage, made and
            its destructor registered when the program starts */
         if (!is_glvalue(node(x.a)))
@@ -562,12 +562,12 @@ bool CLowering::needs_run_time(uint32_t n) const
         /* [basic.start.dynamic]: a reference variable whose object is not
            known statically (it is bound by a call) is read when the
            initialization runs */
-        if (node(x.a).kind == SemanticNode::Kind::entity &&
+        if (node(x.a).kind == SemanticNode::Kind::Entity &&
             is_reference(analysis.entity_table[node(x.a).entity_a()].type) &&
             !static_lvalue(x.a))
             return true;
         break;
-    case SemanticNode::Kind::conversion:
+    case SemanticNode::Kind::Conversion:
         if (static_cast<ConversionKind>(x.op) ==
                 ConversionKind::LvalueToRvalue &&
             !constant_initializer(n))
@@ -576,20 +576,20 @@ bool CLowering::needs_run_time(uint32_t n) const
     default:
         break;
     }
-    if (x.kind == SemanticNode::Kind::address ||
-        x.kind == SemanticNode::Kind::bind_reference) {
+    if (x.kind == SemanticNode::Kind::Address ||
+        x.kind == SemanticNode::Kind::BindReference) {
         /* [basic.stc.thread]: a thread's object (or a member of it) has its
            address at run time */
         uint32_t object = x.a;
-        while (node(object).kind == SemanticNode::Kind::member)
+        while (node(object).kind == SemanticNode::Kind::Member)
             object = node(object).a;
-        if (node(object).kind == SemanticNode::Kind::entity &&
+        if (node(object).kind == SemanticNode::Kind::Entity &&
             analysis.entity_table[node(object).entity_a()].c11_thread_local)
             return true;
     }
-    if (x.kind == SemanticNode::Kind::entity ||
-        x.kind == SemanticNode::Kind::member ||
-        x.kind == SemanticNode::Kind::member_pointer)
+    if (x.kind == SemanticNode::Kind::Entity ||
+        x.kind == SemanticNode::Kind::Member ||
+        x.kind == SemanticNode::Kind::MemberPointer)
         return false;
     if (needs_run_time(x.a) || needs_run_time(x.b) || needs_run_time(x.c) ||
         needs_run_time(x.d))
@@ -609,21 +609,21 @@ bool CLowering::needs_run_time(uint32_t n) const
 bool CLowering::wide_constant_arithmetic(uint32_t n) const
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::constant)
+    if (x.kind == SemanticNode::Kind::Constant)
         return true;
     const struct Type &t = record(x.type);
     if (t.kind != Type::Kind::Fundamental ||
-        (t.fundamental != FundamentalType::int128 &&
-         t.fundamental != FundamentalType::unsigned_int128) ||
+        (t.fundamental != FundamentalType::Int128 &&
+         t.fundamental != FundamentalType::UnsignedInt128) ||
         x.evaluation == Constness::NotConstant)
         return false;
-    if (x.kind == SemanticNode::Kind::conversion)
+    if (x.kind == SemanticNode::Kind::Conversion)
         return static_cast<ConversionKind>(x.op) == ConversionKind::Integral &&
-               (node(x.a).kind == SemanticNode::Kind::constant ||
+               (node(x.a).kind == SemanticNode::Kind::Constant ||
                 wide_constant_arithmetic(x.a));
-    if (x.kind == SemanticNode::Kind::unary)
+    if (x.kind == SemanticNode::Kind::Unary)
         return wide_constant_arithmetic(x.a);
-    if (x.kind == SemanticNode::Kind::binary)
+    if (x.kind == SemanticNode::Kind::Binary)
         return wide_constant_arithmetic(x.a) && wide_constant_arithmetic(x.b);
     return false;
 }
@@ -634,23 +634,23 @@ bool CLowering::constant_initializer(uint32_t n) const
     if (wide_constant_arithmetic(n))
         return true;
     switch (x.kind) {
-    case SemanticNode::Kind::constant:
-    case SemanticNode::Kind::zero:
-    case SemanticNode::Kind::string_literal:
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::Zero:
+    case SemanticNode::Kind::StringLiteral:
         return true;
-    case SemanticNode::Kind::initializer_list: {
+    case SemanticNode::Kind::InitializerList: {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (!constant_initializer(items[i]))
                 return false;
         return true;
     }
-    case SemanticNode::Kind::member_pointer:
+    case SemanticNode::Kind::MemberPointer:
     /* [ext:clang_source_location] a number, or the address of data of
        its own (source_location) */
     case SemanticNode::Kind::SourceLocation:
         return true;
-    case SemanticNode::Kind::conversion: {
+    case SemanticNode::Kind::Conversion: {
         if (address_constant(n))
             return true;
         EntityIndex member = 0;
@@ -686,7 +686,7 @@ bool CLowering::constant_initializer(uint32_t n) const
                     ConversionKind::LvalueToRvalue ||
                 folded_read(node(x.a)));
     }
-    case SemanticNode::Kind::bind_reference:
+    case SemanticNode::Kind::BindReference:
         /* a reference bound to an object of static storage duration */
         return static_lvalue(x.a);
     default:
@@ -741,7 +741,7 @@ uint32_t CLowering::condition(uint32_t n, OwnedArray<uint32_t> &out,
                               bool in_block)
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::condition_declaration) {
+    if (x.kind == SemanticNode::Kind::ConditionDeclaration) {
         declaration_items(node(x.a), out);
         n = x.b;
     }
@@ -776,29 +776,29 @@ bool CLowering::contains_label(uint32_t s, bool ignore_cases) const
     if (!s || s >= analysis.semantics.size())
         return false;
     const SemanticNode &n = node(s);
-    if (n.kind < SemanticNode::Kind::block ||
-        n.kind > SemanticNode::Kind::null_statement)
+    if (n.kind < SemanticNode::Kind::Block ||
+        n.kind > SemanticNode::Kind::NullStatement)
         return false;
     switch (n.kind) {
-    case SemanticNode::Kind::identifier_label:
+    case SemanticNode::Kind::IdentifierLabel:
         return true;
-    case SemanticNode::Kind::case_label:
-    case SemanticNode::Kind::default_label:
+    case SemanticNode::Kind::CaseLabel:
+    case SemanticNode::Kind::DefaultLabel:
         if (!ignore_cases)
             return true;
         break;
-    case SemanticNode::Kind::switch_statement:
+    case SemanticNode::Kind::SwitchStatement:
         ignore_cases = true;
         break;
-    case SemanticNode::Kind::block:
-    case SemanticNode::Kind::declarations: {
+    case SemanticNode::Kind::Block:
+    case SemanticNode::Kind::Declarations: {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (contains_label(items[i], ignore_cases))
                 return true;
         return false;
     }
-    case SemanticNode::Kind::declaration_statement:
+    case SemanticNode::Kind::DeclarationStatement:
         return false;
     default:
         break;
@@ -816,11 +816,11 @@ void CLowering::init_statement(uint32_t n, OwnedArray<uint32_t> &out)
     if (!n)
         return;
     const SemanticNode &first = node(n);
-    if (first.kind == SemanticNode::Kind::declarations)
+    if (first.kind == SemanticNode::Kind::Declarations)
         block_items(first.first, first.count, out);
-    else if (first.kind == SemanticNode::Kind::declaration_statement)
+    else if (first.kind == SemanticNode::Kind::DeclarationStatement)
         declaration_items(first, out);
-    else if (first.kind != SemanticNode::Kind::null_statement)
+    else if (first.kind != SemanticNode::Kind::NullStatement)
         out.append(statement(n));
 }
 
@@ -832,24 +832,24 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
     if (!s || s >= analysis.semantics.size())
         return;
     const SemanticNode &n = node(s);
-    if (n.kind == SemanticNode::Kind::condition_declaration) {
+    if (n.kind == SemanticNode::Kind::ConditionDeclaration) {
         label_scopes(n.a, path);
         return;
     }
-    if (n.kind < SemanticNode::Kind::block ||
-        n.kind > SemanticNode::Kind::null_statement)
+    if (n.kind < SemanticNode::Kind::Block ||
+        n.kind > SemanticNode::Kind::NullStatement)
         return;
     switch (n.kind) {
-    case SemanticNode::Kind::declarations: {
+    case SemanticNode::Kind::Declarations: {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             label_scopes(items[i], path);
         return;
     }
-    case SemanticNode::Kind::declaration_statement:
+    case SemanticNode::Kind::DeclarationStatement:
         path.append(n.a);
         return;
-    case SemanticNode::Kind::identifier_label:
+    case SemanticNode::Kind::IdentifierLabel:
         label_paths.append(static_cast<uint32_t>(n.value));
         label_paths.append(static_cast<uint32_t>(path.size()));
         for (uint32_t e : path)
@@ -860,7 +860,7 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
         break;
     }
     size_t mark = path.size();
-    if (n.kind == SemanticNode::Kind::block) {
+    if (n.kind == SemanticNode::Kind::Block) {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             label_scopes(items[i], path);
@@ -1040,10 +1040,10 @@ uint32_t CLowering::statement(uint32_t index)
     const SemanticNode &n = node(index);
     Located here(c, tokens.location(n.at));
     switch (n.kind) {
-    case SemanticNode::Kind::block:
-    case SemanticNode::Kind::declarations:
+    case SemanticNode::Kind::Block:
+    case SemanticNode::Kind::Declarations:
         return scoped_block(n, 0);
-    case SemanticNode::Kind::expression_statement: {
+    case SemanticNode::Kind::ExpressionStatement: {
         if ((n.d == SemanticAnalysis::complete_object_only &&
              structor_variant == 2) ||
             (n.d != SemanticAnalysis::complete_object_only &&
@@ -1066,16 +1066,16 @@ uint32_t CLowering::statement(uint32_t index)
             items.append(a);
         return block(items);
     }
-    case SemanticNode::Kind::assume_statement:
-    case SemanticNode::Kind::null_statement:
+    case SemanticNode::Kind::AssumeStatement:
+    case SemanticNode::Kind::NullStatement:
         return c_statement(c, 0);
-    case SemanticNode::Kind::array_loop:
+    case SemanticNode::Kind::ArrayLoop:
         return array_loop(n);
-    case SemanticNode::Kind::try_statement:
+    case SemanticNode::Kind::TryStatement:
         return try_statement(n);
-    case SemanticNode::Kind::gnu_asm_statement:
+    case SemanticNode::Kind::GnuAsmStatement:
         return asm_statement(n);
-    case SemanticNode::Kind::declaration_statement: {
+    case SemanticNode::Kind::DeclarationStatement: {
         /* a substatement that is a declaration: [stmt.pre]/2 its own block
            scope */
         size_t mark = live.size();
@@ -1085,10 +1085,10 @@ uint32_t CLowering::statement(uint32_t index)
         live.resize(mark);
         return block(items);
     }
-    case SemanticNode::Kind::if_statement:
-    case SemanticNode::Kind::switch_statement: {
+    case SemanticNode::Kind::IfStatement:
+    case SemanticNode::Kind::SwitchStatement: {
         /* if consteval: at run time only the other substatement */
-        if (n.kind == SemanticNode::Kind::if_statement && n.op == 2) {
+        if (n.kind == SemanticNode::Kind::IfStatement && n.op == 2) {
             if (n.c)
                 return statement(n.c);
             return c_statement(c, 0);
@@ -1103,10 +1103,10 @@ uint32_t CLowering::statement(uint32_t index)
         /* [impl.clang]: a switch's constant condition (c) stands for the
            condition's evaluation; a declaration in it is still made */
         uint32_t selector = n.a;
-        if (n.kind == SemanticNode::Kind::switch_statement && n.c) {
+        if (n.kind == SemanticNode::Kind::SwitchStatement && n.c) {
             selector = n.c;
             const SemanticNode &declares = node(n.a);
-            if (declares.kind == SemanticNode::Kind::condition_declaration)
+            if (declares.kind == SemanticNode::Kind::ConditionDeclaration)
                 declaration_items(node(declares.a), items);
         }
         uint32_t cond = condition(selector, items);
@@ -1120,12 +1120,12 @@ uint32_t CLowering::statement(uint32_t index)
             taken = n.c;
             dead = n.b;
         }
-        if (n.kind == SemanticNode::Kind::if_statement && n.op == 1 &&
+        if (n.kind == SemanticNode::Kind::IfStatement && n.op == 1 &&
             !contains_label(dead, false)) {
             made = c_statement(c, 0);
             if (taken)
                 made = statement(taken);
-        } else if (n.kind == SemanticNode::Kind::if_statement)
+        } else if (n.kind == SemanticNode::Kind::IfStatement)
             made = if_statement(cond, statement(n.b), statement(n.c));
         else
             made = cc::ast_builder_node(c, cc::AstNodeSwitch, void_type, cond,
@@ -1137,9 +1137,9 @@ uint32_t CLowering::statement(uint32_t index)
         live.resize(mark);
         return block(items);
     }
-    case SemanticNode::Kind::while_statement:
+    case SemanticNode::Kind::WhileStatement:
         return loop(n.a, 0, n.b, n.at);
-    case SemanticNode::Kind::do_statement: {
+    case SemanticNode::Kind::DoStatement: {
         uint32_t body = loop_body(n.a, false);
         uint32_t cond = full_value(n.b, false);
         if (!cond)
@@ -1147,7 +1147,7 @@ uint32_t CLowering::statement(uint32_t index)
         return cc::ast_builder_node(c, cc::AstNodeDo, void_type, truth(cond),
                                     body, 0, 0, 0);
     }
-    case SemanticNode::Kind::for_statement: {
+    case SemanticNode::Kind::ForStatement: {
         /* [stmt.for]/1: { init-statement while (condition) { statement
            expression ; } } */
         size_t mark = live.size();
@@ -1161,21 +1161,21 @@ uint32_t CLowering::statement(uint32_t index)
         live.resize(mark);
         return block(items);
     }
-    case SemanticNode::Kind::case_label: {
+    case SemanticNode::Kind::CaseLabel: {
         auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
         return cc::ast_builder_case_range(c, lo, hi, statement(n.a));
     }
-    case SemanticNode::Kind::default_label:
+    case SemanticNode::Kind::DefaultLabel:
         return cc::ast_builder_node(c, cc::AstNodeDefault, void_type, 0, 0,
                                     statement(n.a), 0, 0);
-    case SemanticNode::Kind::identifier_label: {
+    case SemanticNode::Kind::IdentifierLabel: {
         uint32_t l = label(static_cast<uint32_t>(n.value));
         return cc::ast_builder_label_define(c, l, statement(n.a));
     }
-    case SemanticNode::Kind::goto_statement: {
+    case SemanticNode::Kind::GotoStatement: {
         /* [stmt.dcl]/2: the objects live here and not at the label are
            destroyed, last constructed first; those the label has in scope
            are the first ones live (a jump into an object's scope past its
@@ -1204,7 +1204,7 @@ uint32_t CLowering::statement(uint32_t index)
         items.append(jump);
         return block(items);
     }
-    case SemanticNode::Kind::indirect_goto_statement: {
+    case SemanticNode::Kind::IndirectGotoStatement: {
         /* [ext:gnu_labels_as_values]: no object's destructor runs: every
            possible target (a label whose address is taken) is in the
            scope of each object live here, which the analysis checked
@@ -1217,9 +1217,9 @@ uint32_t CLowering::statement(uint32_t index)
             return 0;
         return cc::ast_builder_goto_indirect(c, address);
     }
-    case SemanticNode::Kind::break_statement:
-    case SemanticNode::Kind::continue_statement: {
-        bool is_break = n.kind == SemanticNode::Kind::break_statement;
+    case SemanticNode::Kind::BreakStatement:
+    case SemanticNode::Kind::ContinueStatement: {
+        bool is_break = n.kind == SemanticNode::Kind::BreakStatement;
         int op = cc::AstNodeContinue;
         if (is_break)
             op = cc::AstNodeBreak;
@@ -1239,7 +1239,7 @@ uint32_t CLowering::statement(uint32_t index)
         items.append(jump);
         return block(items);
     }
-    case SemanticNode::Kind::return_statement: {
+    case SemanticNode::Kind::ReturnStatement: {
         uint32_t value = 0;
         /* (the value is the result object itself, built in place) */
         bool in_result = false;
@@ -1286,7 +1286,7 @@ uint32_t CLowering::statement(uint32_t index)
                 return 0;
             in_result = true;
         } else if (n.a &&
-                   node(n.a).kind == SemanticNode::Kind::initializer_list) {
+                   node(n.a).kind == SemanticNode::Kind::InitializerList) {
             /* a class's result initialized by a braced-init-list
                ([stmt.return]/2, [dcl.init.list]/3.4): its value; the
                temporaries of its full-expression ([class.temporary]/4)

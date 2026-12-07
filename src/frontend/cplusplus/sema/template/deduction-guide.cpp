@@ -24,10 +24,10 @@ static GuideParts guide_parts_of(SyntaxRef guide)
     GuideParts p;
     for (uint32_t i = 0; i < guide.size(); i++) {
         SyntaxElement c = guide[i];
-        if (c.is(SyntaxKind::parameters_and_qualifiers)) {
+        if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             p.parameters = c;
             p.name = guide[i - 1].token();
-        } else if (c.is(SyntaxKind::simple_template_id)) {
+        } else if (c.is(SyntaxKind::SimpleTemplateId)) {
             p.id = c;
         }
     }
@@ -212,7 +212,7 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
         return;
     rec.guides_made = true;
     const FunctionTemplate c = rec;
-    if (!c.definition || !c.definition.is(SyntaxKind::class_specifier))
+    if (!c.definition || !c.definition.is(SyntaxKind::ClassSpecifier))
         return;
     for (uint32_t i = 0; i < c.parameter_count; i++)
         if (template_parameter_is_pack(c.first_parameter + i) ||
@@ -254,13 +254,13 @@ void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
             size_t u = unsupported.size();
             (void)alias_declaration(ad);
             unsupported.resize(u);
-        } else if (m.is(SyntaxKind::member_declaration) && m.size() >= 2 &&
-                   m[0].is(SyntaxKind::decl_specifier_seq) &&
+        } else if (m.is(SyntaxKind::MemberDeclaration) && m.size() >= 2 &&
+                   m[0].is(SyntaxKind::DeclSpecifierSeq) &&
                    syntax_parser.keyword_of(tokens[m[0].first_token()]) ==
-                       StandardKeyword::typedef_) {
+                       StandardKeyword::Typedef) {
             /* typedef T name; the declarator alone, or in a list of one */
             SyntaxElement declared_name = m[1];
-            if (declared_name.is(SyntaxKind::member_declarator_list) &&
+            if (declared_name.is(SyntaxKind::MemberDeclaratorList) &&
                 declared_name.size() == 1)
                 declared_name = declared_name[0];
             if (!declared_name.is_token() ||
@@ -292,8 +292,8 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     for (uint32_t i = 0; i < c.parameter_count; i++)
         parameters.append(template_parameter_nodes[c.first_parameter + i]);
     SyntaxElement decl = mem;
-    if (mem.is(SyntaxKind::template_declaration)) {
-        if (mem.size() != 2 || !mem[0].is(SyntaxKind::template_head))
+    if (mem.is(SyntaxKind::TemplateDeclaration)) {
+        if (mem.size() != 2 || !mem[0].is(SyntaxKind::TemplateHead))
             return AnalysisResult::Unsupported;
         OwnedArray<SyntaxRef> own;
         if (!template_head_list(mem[0], own))
@@ -302,26 +302,25 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
             parameters.append(p);
         decl = mem[1];
     }
-    if (!decl.is(SyntaxKind::function_definition,
-                 SyntaxKind::member_declaration))
+    if (!decl.is(SyntaxKind::FunctionDefinition, SyntaxKind::MemberDeclaration))
         return AnalysisResult::Unsupported;
     /* [over.match.class.deduct]/1.1: a guide has its constructor's
        associated constraints, which an implicit guide's record does not
        keep: no guide from a constrained constructor template only
        declared, rather than one that is viable regardless */
-    if (mem.is(SyntaxKind::template_declaration) &&
-        decl.is(SyntaxKind::member_declaration) && head_constraint(mem))
+    if (mem.is(SyntaxKind::TemplateDeclaration) &&
+        decl.is(SyntaxKind::MemberDeclaration) && head_constraint(mem))
         return AnalysisResult::Unsupported;
     uint32_t at = leading_gnu_attributes(decl);
     bool is_explicit = false, is_conditional = false;
-    if (at < decl.size() && decl[at].is(SyntaxKind::decl_specifier_seq)) {
+    if (at < decl.size() && decl[at].is(SyntaxKind::DeclSpecifierSeq)) {
         for (TokenIndex t = decl[at].first_token(); t < decl[at].end_token();
              t++)
-            if (SyntaxElement::from_token(t).is(StandardKeyword::explicit_)) {
+            if (SyntaxElement::from_token(t).is(StandardKeyword::Explicit)) {
                 is_explicit = true;
                 if (t + 1 < decl[at].end_token() &&
                     SyntaxElement::from_token(t + 1).is(
-                        PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+                        PreprocessingOpOrPunc::LeftParenthesis))
                     is_conditional = true;
             }
         at++;
@@ -386,7 +385,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     record.explicit_conditional = is_conditional;
     record.guide_constructor = mem;
     record.guide_of_template =
-        mem.is(SyntaxKind::template_declaration) || abbreviated;
+        mem.is(SyntaxKind::TemplateDeclaration) || abbreviated;
     entity_table[record.entity].type = type;
     if (!is_namespace(outer))
         entity_table[record.entity].inline_ = true;
@@ -454,22 +453,22 @@ bool SemanticAnalysis::guide_parameter_names_no_member(
         if (x.kind == TokenKind::OperatorOrPunctuator) {
             PreprocessingOpOrPunc op =
                 preprocessing_op_or_punc_primary(x.op_or_punc);
-            if (op == PreprocessingOpOrPunc::LEFT_PARENTHESIS)
+            if (op == PreprocessingOpOrPunc::LeftParenthesis)
                 depth++;
-            else if (op == PreprocessingOpOrPunc::RIGHT_PARENTHESIS)
+            else if (op == PreprocessingOpOrPunc::RightParenthesis)
                 depth--;
-            else if (op == PreprocessingOpOrPunc::EQUAL && depth == 1)
+            else if (op == PreprocessingOpOrPunc::Equal && depth == 1)
                 in_default = true;
-            else if (op == PreprocessingOpOrPunc::COMMA && depth == 1)
+            else if (op == PreprocessingOpOrPunc::Comma && depth == 1)
                 in_default = false;
             continue;
         }
         if (in_default ||
-            syntax_parser.keyword_of(x) != StandardKeyword::typename_ ||
+            syntax_parser.keyword_of(x) != StandardKeyword::Typename ||
             tokens[t + 1].kind != TokenKind::Identifier ||
             tokens[t + 2].kind != TokenKind::OperatorOrPunctuator ||
             preprocessing_op_or_punc_primary(tokens[t + 2].op_or_punc) !=
-                PreprocessingOpOrPunc::COLON_COLON ||
+                PreprocessingOpOrPunc::ColonColon ||
             tokens[t + 3].kind != TokenKind::Identifier)
             continue;
         for (uint32_t i = 0; i < ft.parameter_count; i++) {

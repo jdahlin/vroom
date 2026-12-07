@@ -409,14 +409,14 @@ VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length)
 
 VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
 {
-    if (tree[n].kind == SyntaxKind::gnu_attribute_specifier)
+    if (tree[n].kind == SyntaxKind::GnuAttributeSpecifier)
         return true;
-    if (tree[n].kind != SyntaxKind::attribute_specifier_seq)
+    if (tree[n].kind != SyntaxKind::AttributeSpecifierSeq)
         return false;
     for (uint32_t i = 0; i < tree[n].child_count; i++) {
         SyntaxChild c = tree.children(n)[i];
         if (!c.is_token() &&
-            tree[c.node()].kind == SyntaxKind::gnu_attribute_specifier)
+            tree[c.node()].kind == SyntaxKind::GnuAttributeSpecifier)
             return true;
     }
     return false;
@@ -424,14 +424,14 @@ VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
 
 VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n)
 {
-    if (tree[n].kind == SyntaxKind::gnu_attribute_specifier)
+    if (tree[n].kind == SyntaxKind::GnuAttributeSpecifier)
         return true;
-    if (tree[n].kind != SyntaxKind::attribute_specifier_seq)
+    if (tree[n].kind != SyntaxKind::AttributeSpecifierSeq)
         return false;
     for (uint32_t i = 0; i < tree[n].child_count; i++) {
         SyntaxChild c = tree.children(n)[i];
         if (c.is_token() ||
-            tree[c.node()].kind != SyntaxKind::gnu_attribute_specifier)
+            tree[c.node()].kind != SyntaxKind::GnuAttributeSpecifier)
             return false;
     }
     return true;
@@ -482,20 +482,18 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_attribute(SyntaxElement c,
                                                             bool &is)
 {
     is = false;
-    if (!c.is(SyntaxKind::attribute_specifier) || c.size() != 5 ||
-        !c[2].is(SyntaxKind::attribute) || c[2].size() != 2 ||
-        !c[2][0].is(SyntaxKind::attribute_scoped_token) ||
-        c[2][0].size() != 3 || !c[2][0][0].is_token() ||
-        !c[2][0][2].is_token() ||
-        !c[2][1].is(SyntaxKind::attribute_argument_clause) ||
-        c[2][1].size() != 3)
+    if (!c.is(SyntaxKind::AttributeSpecifier) || c.size() != 5 ||
+        !c[2].is(SyntaxKind::Attribute) || c[2].size() != 2 ||
+        !c[2][0].is(SyntaxKind::AttributeScopedToken) || c[2][0].size() != 3 ||
+        !c[2][0][0].is_token() || !c[2][0][2].is_token() ||
+        !c[2][1].is(SyntaxKind::AttributeArgumentClause) || c[2][1].size() != 3)
         return AnalysisResult::WellFormed;
     OwnedBuffer ns, name;
     tokens.spelling(c[2][0][0].token(), ns.get());
     tokens.spelling(c[2][0][2].token(), name.get());
     if (ns.size() != 5 || memcmp(ns.data(), "clang", 5) ||
         !spelling_is_ext_vector_type(name) ||
-        !tokens.files.behavior.has(Extension::clang_ext_vector_type))
+        !tokens.files.behavior.has(Extension::ClangExtVectorType))
         return AnalysisResult::WellFormed;
     is = true;
     return clang_ext_vector_count(c, c[2][1][1], g);
@@ -556,7 +554,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     /* (standard attributes without effect, or [[noreturn]]:
        leading_gnu_attributes) */
     GnuFlags standard;
-    if (n.is(SyntaxKind::attribute_specifier) &&
+    if (n.is(SyntaxKind::AttributeSpecifier) &&
         attributes_as_gnu(n, standard)) {
         g.flags |= standard;
         return AnalysisResult::WellFormed;
@@ -568,32 +566,31 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         SyntaxRef next = work.back();
         work.resize(work.size() - 1);
         /* [[gnu::NAME]] (gnu_scoped_attribute_specifier) */
-        bool scoped = next.is(SyntaxKind::gnu_attribute_specifier) &&
+        bool scoped = next.is(SyntaxKind::GnuAttributeSpecifier) &&
                       next.size() &&
-                      next[0].is(PreprocessingOpOrPunc::LEFT_BRACKET);
+                      next[0].is(PreprocessingOpOrPunc::LeftBracket);
         for (uint32_t i = 0; i < next.size(); i++) {
             SyntaxElement c = next[i];
             if (next == n && i == 0 && c.is_token())
                 continue; /* __attribute__ or [ */
             if (scoped) {
-                if (c.is(SyntaxKind::attribute_using_prefix))
+                if (c.is(SyntaxKind::AttributeUsingPrefix))
                     continue;
                 if (c.is_token() &&
                     (tokens[c.token()].kind ==
                          TokenKind::OperatorOrPunctuator ||
                      is_operator(tokens[c.token() + 1],
-                                 PreprocessingOpOrPunc::COLON_COLON)))
+                                 PreprocessingOpOrPunc::ColonColon)))
                     continue; /* punctuation, an attribute-namespace */
-                if (c.is(SyntaxKind::gnu_attribute)) {
+                if (c.is(SyntaxKind::GnuAttribute)) {
                     attributes.append(c);
                     continue;
                 }
                 bool gnu_token =
                     c.is_token() &&
-                    ((i &&
-                      next[i - 1].is(PreprocessingOpOrPunc::COLON_COLON)) ||
+                    ((i && next[i - 1].is(PreprocessingOpOrPunc::ColonColon)) ||
                      (next.size() > 2 &&
-                      next[2].is(SyntaxKind::attribute_using_prefix)));
+                      next[2].is(SyntaxKind::AttributeUsingPrefix)));
                 if (gnu_token) {
                     attributes.append(c);
                     continue;
@@ -606,12 +603,12 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                     n, "ext.gnu",
                     "an attribute with an effect beside a gnu:: attribute");
             }
-            if (c.is(SyntaxKind::gnu_attribute))
+            if (c.is(SyntaxKind::GnuAttribute))
                 attributes.append(c);
-            else if (c.is(SyntaxKind::gnu_attribute_list,
-                          SyntaxKind::gnu_attribute_specifier))
+            else if (c.is(SyntaxKind::GnuAttributeList,
+                          SyntaxKind::GnuAttributeSpecifier))
                 work.append(c);
-            else if (c.is(SyntaxKind::attribute_specifier) &&
+            else if (c.is(SyntaxKind::AttributeSpecifier) &&
                      attributes_as_gnu(c, standard))
                 g.flags |= standard;
             else if (!c.is_token())
@@ -685,7 +682,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             SyntaxElement condition;
             if (count == 6) {
                 condition = a[2];
-            } else if (count == 4 && a[2].is(SyntaxKind::initializer_list) &&
+            } else if (count == 4 && a[2].is(SyntaxKind::InitializerList) &&
                        a[2].size() == 3) {
                 condition = a[2][0];
             } else {
@@ -785,7 +782,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             /* [impl.clang] clang knows no [[gnu::init_priority]]: ignored
                with a warning */
             if (name_token && is_operator(tokens[name_token - 1],
-                                          PreprocessingOpOrPunc::COLON_COLON))
+                                          PreprocessingOpOrPunc::ColonColon))
                 continue;
             /* an integer constant, 0 to 65535 (clang: "'init_priority'
                attribute requires integer constant between 0 and 65535
@@ -1049,42 +1046,42 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
     FundamentalType integer = fundamental_of(type);
     if (type_table[type.unqualified()].kind == Type::Kind::Fundamental &&
         fundamental_type_is_integral(integer) &&
-        integer != FundamentalType::bool_ && name[1] == 'I') {
+        integer != FundamentalType::Bool && name[1] == 'I') {
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         bool negative = fundamental_type_is_signed(b, integer);
-        FundamentalType t = FundamentalType::none;
+        FundamentalType t = FundamentalType::None;
         switch (name[0]) {
         case 'Q':
-            t = FundamentalType::unsigned_char;
+            t = FundamentalType::UnsignedChar;
             if (negative)
-                t = FundamentalType::signed_char;
+                t = FundamentalType::SignedChar;
             break;
         case 'H':
-            t = FundamentalType::unsigned_short_int;
+            t = FundamentalType::UnsignedShortInt;
             if (negative)
-                t = FundamentalType::short_int;
+                t = FundamentalType::ShortInt;
             break;
         case 'S':
-            t = FundamentalType::unsigned_int;
+            t = FundamentalType::UnsignedInt;
             if (negative)
-                t = FundamentalType::int_;
+                t = FundamentalType::Int;
             break;
         case 'D':
             /* 64 bits: long where it has them, as clang's int64_t */
             if (b.long_width == 64) {
-                t = FundamentalType::unsigned_long_int;
+                t = FundamentalType::UnsignedLongInt;
                 if (negative)
-                    t = FundamentalType::long_int;
+                    t = FundamentalType::LongInt;
             } else {
-                t = FundamentalType::unsigned_long_long_int;
+                t = FundamentalType::UnsignedLongLongInt;
                 if (negative)
-                    t = FundamentalType::long_long_int;
+                    t = FundamentalType::LongLongInt;
             }
             break;
         case 'T':
-            t = FundamentalType::unsigned_int128;
+            t = FundamentalType::UnsignedInt128;
             if (negative)
-                t = FundamentalType::int128;
+                t = FundamentalType::Int128;
             break;
         default:
             return not_supported_because(
@@ -1099,7 +1096,7 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
     if (kind == Type::Kind::Complex)
         base = type_table[type.unqualified()].operand;
     if (!fundamental_type_is_floating(fundamental_of(base)) &&
-        fundamental_of(base) != FundamentalType::float128)
+        fundamental_of(base) != FundamentalType::Float128)
         return not_supported_because(at, "ext.gnu",
                                      "a floating mode attribute on a type that "
                                      "is not floating or complex");
@@ -1113,25 +1110,25 @@ AnalysisResult SemanticAnalysis::gnu_mode_type(SyntaxRef at, TokenIndex mode,
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute that changes between real and complex");
-    FundamentalType t = FundamentalType::none;
+    FundamentalType t = FundamentalType::None;
     switch (name[0]) {
     case 'S':
-        t = FundamentalType::float_;
+        t = FundamentalType::Float;
         break;
     case 'D':
-        t = FundamentalType::double_;
+        t = FundamentalType::Double;
         break;
     case 'X':
         if (tokens.files.behavior.long_double_fraction_bits != 63)
             return not_supported_because(
                 at, "ext.gnu",
                 "an XF or XC mode where long double is not the x87 format");
-        t = FundamentalType::long_double;
+        t = FundamentalType::LongDouble;
         break;
     case 'T':
-        t = FundamentalType::float128;
+        t = FundamentalType::Float128;
         if (tokens.files.behavior.long_double_fraction_bits == 112)
-            t = FundamentalType::long_double;
+            t = FundamentalType::LongDouble;
         break;
     default:
         return not_supported_because(
@@ -1161,48 +1158,48 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
     bool valued = false, size_or_alignment = false;
     /* the operands converted to bool, a bit each */
     uint32_t boolean_operands = 0;
-    if (!e.is_token() && e.is(SyntaxKind::postfix_expression) &&
-        e.size() >= 3 && e[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!e.is_token() && e.is(SyntaxKind::PostfixExpression) && e.size() >= 3 &&
+        e[1].is(PreprocessingOpOrPunc::LeftParenthesis))
         return enable_if_call_terms(e);
-    if (e.is(SyntaxKind::primary_expression) && e.size() == 3 &&
-        e[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
+        e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         return enable_if_condition_terms(e[1], boolean);
-    if (e.is(SyntaxKind::unary_expression) &&
-        (e[0].is(StandardKeyword::sizeof_) ||
-         e[0].is(StandardKeyword::alignof_))) {
+    if (e.is(SyntaxKind::UnaryExpression) &&
+        (e[0].is(StandardKeyword::Sizeof) ||
+         e[0].is(StandardKeyword::Alignof))) {
         valued = true;
         size_or_alignment = true;
-    } else if (e.is(SyntaxKind::unary_expression) && e.size() == 2) {
-        if (e[0].is(PreprocessingOpOrPunc::EXCLAMATION))
+    } else if (e.is(SyntaxKind::UnaryExpression) && e.size() == 2) {
+        if (e[0].is(PreprocessingOpOrPunc::Exclamation))
             boolean_operands = 1;
         term.kind = EnableIfTerm::Kind::PrefixOperator;
         term.op = e[0];
         operands[count++] = e[1];
-    } else if (e.is(SyntaxKind::conditional_expression) && e.size() == 5) {
+    } else if (e.is(SyntaxKind::ConditionalExpression) && e.size() == 5) {
         term.kind = EnableIfTerm::Kind::Conditional;
         boolean_operands = 1;
         operands[count++] = e[0];
         operands[count++] = e[2];
         operands[count++] = e[4];
     } else if (!e.is_token() && e.size() == 3 &&
-               (e.is(SyntaxKind::additive_expression,
-                     SyntaxKind::multiplicative_expression,
-                     SyntaxKind::shift_expression,
-                     SyntaxKind::relational_expression,
-                     SyntaxKind::equality_expression) ||
-                e.is(SyntaxKind::and_expression,
-                     SyntaxKind::exclusive_or_expression,
-                     SyntaxKind::inclusive_or_expression,
-                     SyntaxKind::logical_and_expression,
-                     SyntaxKind::logical_or_expression))) {
+               (e.is(SyntaxKind::AdditiveExpression,
+                     SyntaxKind::MultiplicativeExpression,
+                     SyntaxKind::ShiftExpression,
+                     SyntaxKind::RelationalExpression,
+                     SyntaxKind::EqualityExpression) ||
+                e.is(SyntaxKind::AndExpression,
+                     SyntaxKind::ExclusiveOrExpression,
+                     SyntaxKind::InclusiveOrExpression,
+                     SyntaxKind::LogicalAndExpression,
+                     SyntaxKind::LogicalOrExpression))) {
         term.kind = EnableIfTerm::Kind::BinaryOperator;
         term.op = e[1];
-        if (e.is(SyntaxKind::logical_and_expression,
-                 SyntaxKind::logical_or_expression))
+        if (e.is(SyntaxKind::LogicalAndExpression,
+                 SyntaxKind::LogicalOrExpression))
             boolean_operands = 3;
         operands[count++] = e[0];
         operands[count++] = e[2];
-    } else if (e.is_token() || e.is(SyntaxKind::qualified_id)) {
+    } else if (e.is_token() || e.is(SyntaxKind::QualifiedId)) {
         /* a literal or a name */
         valued = true;
     }
@@ -1242,7 +1239,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {
                 term.type = QualifiedType::make(
-                    type_table.fundamental(FundamentalType::bool_), cv_none);
+                    type_table.fundamental(FundamentalType::Bool), cv_none);
                 value = value != 0;
             }
             term.negative = value < 0;
@@ -1270,9 +1267,9 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
     if (r != AnalysisResult::WellFormed)
         return r;
     EnableIfTerm term, callee;
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::call) {
+    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
         uint32_t named = semantics[m.node].a;
-        if (named && semantics[named].kind == SemanticNode::Kind::entity &&
+        if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
             entity_table[semantics[named].entity_a()].kind ==
                 Entity::Kind::Function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
@@ -1285,9 +1282,9 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
     if (term.kind != EnableIfTerm::Kind::Call)
         return AnalysisResult::WellFormed;
     enable_if_terms.append(callee);
-    if (!e[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (!e[2].is(PreprocessingOpOrPunc::RightParenthesis)) {
         SyntaxElement list = e[2];
-        if (!list.is_token() && list.is(SyntaxKind::initializer_list)) {
+        if (!list.is_token() && list.is(SyntaxKind::InitializerList)) {
             for (uint32_t i = 0; i < list.size(); i += 2) {
                 VTRY(one, enable_if_condition_terms(list[i], false));
             }
@@ -1341,7 +1338,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     g.ext_vector = m.ext_vector;
     g.ext_vector.allowed =
         m.ext_vector.allowed &&
-        tokens.files.behavior.has(Extension::clang_ext_vector_type);
+        tokens.files.behavior.has(Extension::ClangExtVectorType);
     g.priority = m.gnu_priority;
     g.cleanup = m.gnu_cleanup;
     g.enable_if = m.enable_if;
@@ -1373,7 +1370,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     g.ext_vector = s.ext_vector;
     g.ext_vector.allowed =
         s.ext_vector.allowed &&
-        tokens.files.behavior.has(Extension::clang_ext_vector_type);
+        tokens.files.behavior.has(Extension::ClangExtVectorType);
     if (s.vector_size_allowed)
         g.vector_bytes = s.vector_bytes;
     AnalysisResult r = gnu_attribute_specifier(n, g);

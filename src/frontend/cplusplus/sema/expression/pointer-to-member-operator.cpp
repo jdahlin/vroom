@@ -26,7 +26,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
 {
     VTRY(r, operand_value(n, right));
     if (!is_member_pointer(right.type)) {
-        if (fundamental_of(right.type) == FundamentalType::none &&
+        if (fundamental_of(right.type) == FundamentalType::None &&
             !is_pointer(right.type))
             return not_supported_because(
                 n, "expr.mptr.oper",
@@ -49,7 +49,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
             type_table[type_table[object.type.unqualified()]
                            .operand.unqualified()]
                     .kind != Type::Kind::ClassType) {
-            if (fundamental_of(object.type) == FundamentalType::none &&
+            if (fundamental_of(object.type) == FundamentalType::None &&
                 !is_pointer(object.type))
                 return not_supported_because(
                     n, "expr.mptr.oper",
@@ -64,7 +64,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
     } else {
         if (type_table[object.type.unqualified()].kind !=
             Type::Kind::ClassType) {
-            if (fundamental_of(object.type) == FundamentalType::none &&
+            if (fundamental_of(object.type) == FundamentalType::None &&
                 !is_pointer(object.type))
                 return not_supported_because(
                     n, "expr.mptr.oper",
@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         m.category = category;
     }
     m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::member_pointer_access, m, at,
+    m.node = expression_node(SemanticNode::Kind::MemberPointerAccess, m, at,
                              object.node, right.node);
     return AnalysisResult::WellFormed;
 }

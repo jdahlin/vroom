@@ -31,9 +31,9 @@ NodeIndex Parser::explicit_specifier()
     constant_expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the explicit-specifier", "dcl.fct.spec");
-    return finish_node(SyntaxKind::explicit_specifier, mark, first);
+    return finish_node(SyntaxKind::ExplicitSpecifier, mark, first);
 }
 
 } // namespace cplusplus

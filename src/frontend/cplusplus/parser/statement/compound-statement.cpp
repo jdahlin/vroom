@@ -26,17 +26,17 @@ NodeIndex Parser::compound_statement()
     size_t sequence_mark = begin_node();
     TokenIndex sequence_first = position;
     unsigned count = 0;
-    while (!at(PreprocessingOpOrPunc::RIGHT_BRACE) && !at_end()) {
+    while (!at(PreprocessingOpOrPunc::RightBrace) && !at_end()) {
         statement();
         if (failed())
             return 0;
         count++;
     }
     if (count > 1)
-        finish_node(SyntaxKind::statement_seq, sequence_mark, sequence_first);
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+        finish_node(SyntaxKind::StatementSeq, sequence_mark, sequence_first);
+    if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the compound-statement", "stmt.block");
-    return finish_node(SyntaxKind::compound_statement, mark, first);
+    return finish_node(SyntaxKind::CompoundStatement, mark, first);
 }
 
 } // namespace cplusplus

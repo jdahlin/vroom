@@ -18,8 +18,8 @@ namespace cplusplus
 static DiagnosticId requires_integer(bool gnu_marker)
 {
     if (gnu_marker)
-        return DiagnosticId::err_pp_linemarker_requires_integer;
-    return DiagnosticId::err_pp_line_requires_integer;
+        return DiagnosticId::ErrPpLinemarkerRequiresInteger;
+    return DiagnosticId::ErrPpLineRequiresInteger;
 }
 
 /* [cpp.line]/3: "If the digit sequence specifies zero or a number greater
@@ -39,8 +39,7 @@ bool Preprocessor::line_number(const PreprocessingToken &t, bool gnu_marker,
         char c = s.data()[i];
         /* a digit separator ([lex.icon]) is not part of a digit-sequence */
         if (c < '0' || c > '9') {
-            diagnostics.issue(DiagnosticId::err_pp_line_digit_sequence,
-                              t.location)
+            diagnostics.issue(DiagnosticId::ErrPpLineDigitSequence, t.location)
                 << static_cast<int>(gnu_marker);
             return false;
         }
@@ -52,7 +51,7 @@ bool Preprocessor::line_number(const PreprocessingToken &t, bool gnu_marker,
         v = next;
     }
     if (s.data()[0] == '0' && v)
-        diagnostics.issue(DiagnosticId::warn_pp_line_decimal, t.location)
+        diagnostics.issue(DiagnosticId::WarnPpLineDecimal, t.location)
             << static_cast<int>(gnu_marker);
     *value = v;
     return true;
@@ -119,7 +118,7 @@ void Preprocessor::directive_line(const PreprocessingToken &name)
     while (contexts.size() > depth)
         pop_context();
     if (operands.empty()) {
-        diagnostics.issue(DiagnosticId::err_pp_line_requires_integer,
+        diagnostics.issue(DiagnosticId::ErrPpLineRequiresInteger,
                           directive_end);
         return;
     }
@@ -130,27 +129,26 @@ void Preprocessor::directive_line(const PreprocessingToken &name)
        greater than 2147483647, the behavior is undefined": [impl.clang]
        both are accepted, with warnings, and C++98's limit is 32767 */
     if (number == 0)
-        diagnostics.issue(DiagnosticId::ext_pp_line_zero, operands[0].location);
+        diagnostics.issue(DiagnosticId::ExtPpLineZero, operands[0].location);
     uint32_t limit = 32768u;
-    if (behavior.has(LanguageFeature::long_long))
+    if (behavior.has(LanguageFeature::LongLong))
         limit = 2147483648u;
     if (number >= limit)
-        diagnostics.issue(DiagnosticId::ext_pp_line_too_big,
-                          operands[0].location)
+        diagnostics.issue(DiagnosticId::ExtPpLineTooBig, operands[0].location)
             << static_cast<int64_t>(limit);
-    else if (behavior.has(LanguageFeature::long_long) && number >= 32768)
-        diagnostics.issue(DiagnosticId::warn_cxx98_compat_pp_line_too_big,
+    else if (behavior.has(LanguageFeature::LongLong) && number >= 32768)
+        diagnostics.issue(DiagnosticId::WarnCxx98CompatPpLineTooBig,
                           operands[0].location);
     OwnedBuffer presumed;
     if (operands.size() > 1 && !string_contents(operands[1], presumed)) {
         /* [cpp.line]/1: "The string-literal of a #line directive, if
            present, shall be a character string literal." */
-        diagnostics.issue(DiagnosticId::err_pp_line_invalid_filename,
+        diagnostics.issue(DiagnosticId::ErrPpLineInvalidFilename,
                           operands[1].location);
         return;
     }
     if (operands.size() > 2)
-        diagnostics.issue(DiagnosticId::ext_pp_extra_tokens_at_eol,
+        diagnostics.issue(DiagnosticId::ExtPpExtraTokensAtEol,
                           operands[2].location)
             << "line";
     if (operands.size() > 1)

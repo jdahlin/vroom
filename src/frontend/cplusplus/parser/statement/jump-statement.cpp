@@ -22,10 +22,9 @@ NodeIndex Parser::jump_statement()
     TokenIndex first = position;
     StandardKeyword k = keyword_of(peek());
     add_token();
-    if (k == StandardKeyword::return_ &&
-        !at(PreprocessingOpOrPunc::SEMICOLON)) {
+    if (k == StandardKeyword::Return && !at(PreprocessingOpOrPunc::Semicolon)) {
         /* expr-or-braced-init-list ([dcl.init]) */
-        if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+        if (at(PreprocessingOpOrPunc::LeftBrace)) {
             if (list_initialization_missing())
                 return 0;
             braced_init_list();
@@ -34,10 +33,10 @@ NodeIndex Parser::jump_statement()
         }
         if (failed())
             return 0;
-    } else if (k == StandardKeyword::goto_) {
-        if (at(PreprocessingOpOrPunc::STAR)) {
+    } else if (k == StandardKeyword::Goto) {
+        if (at(PreprocessingOpOrPunc::Star)) {
             /* [ext:gnu_labels_as_values] */
-            if (tokens.files.behavior.has(Extension::gnu_labels_as_values))
+            if (tokens.files.behavior.has(Extension::GnuLabelsAsValues))
                 return gnu_computed_goto(mark, first);
             return beyond_this_step();
         }
@@ -45,9 +44,9 @@ NodeIndex Parser::jump_statement()
             return expected("an identifier after goto", "stmt.goto");
         add_token();
     }
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the jump-statement", "stmt.jump");
-    return finish_node(SyntaxKind::jump_statement, mark, first);
+    return finish_node(SyntaxKind::JumpStatement, mark, first);
 }
 
 } // namespace cplusplus

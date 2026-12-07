@@ -10,67 +10,67 @@ namespace cplusplus::lowering
 cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
 {
     switch (f) {
-    case FundamentalType::void_:
+    case FundamentalType::Void:
         return void_type;
-    case FundamentalType::bool_:
+    case FundamentalType::Bool:
         return cc::ast_builder_type_basic(cc::AstTypeBool);
-    case FundamentalType::char_:
+    case FundamentalType::Char:
         return cc::ast_builder_type_basic(cc::AstTypeChar);
-    case FundamentalType::signed_char:
+    case FundamentalType::SignedChar:
         return cc::ast_builder_type_basic(cc::AstTypeSignedChar);
-    case FundamentalType::unsigned_char:
-    case FundamentalType::char8_t_:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
         return cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
-    case FundamentalType::short_int:
+    case FundamentalType::ShortInt:
         return cc::ast_builder_type_basic(cc::AstTypeShort);
-    case FundamentalType::unsigned_short_int:
-    case FundamentalType::char16_t_:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::Char16T:
         return cc::ast_builder_type_basic(cc::AstTypeUnsignedShort);
-    case FundamentalType::int_:
+    case FundamentalType::Int:
         return cc::ast_builder_type_basic(cc::AstTypeInt);
-    case FundamentalType::unsigned_int:
-    case FundamentalType::char32_t_:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::Char32T:
         return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-    case FundamentalType::wchar_t_:
+    case FundamentalType::WcharT:
         /* [impl.clang]: the target's wchar_t, as C's (unsigned on Linux
            arm64) */
         if (target_id == pp::PpLinuxAarch64)
             return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
         return cc::ast_builder_type_basic(cc::AstTypeInt);
-    case FundamentalType::long_int:
+    case FundamentalType::LongInt:
         return cc::ast_builder_type_basic(cc::AstTypeLong);
-    case FundamentalType::unsigned_long_int:
+    case FundamentalType::UnsignedLongInt:
         return cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
-    case FundamentalType::long_long_int:
+    case FundamentalType::LongLongInt:
         return cc::ast_builder_type_basic(cc::AstTypeLongLong);
-    case FundamentalType::unsigned_long_long_int:
+    case FundamentalType::UnsignedLongLongInt:
         return cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    case FundamentalType::int128:
+    case FundamentalType::Int128:
         return cc::ast_builder_type_basic(cc::AstTypeInt128);
-    case FundamentalType::unsigned_int128:
+    case FundamentalType::UnsignedInt128:
         return cc::ast_builder_type_basic(cc::AstTypeUint128);
-    case FundamentalType::float_:
+    case FundamentalType::Float:
         return cc::ast_builder_type_basic(cc::AstTypeFloat);
-    case FundamentalType::double_:
+    case FundamentalType::Double:
         return cc::ast_builder_type_basic(cc::AstTypeDouble);
-    case FundamentalType::long_double:
+    case FundamentalType::LongDouble:
         return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
-    case FundamentalType::float16:
+    case FundamentalType::Float16:
         return cc::ast_builder_type_basic(cc::AstTypeFloat16);
-    case FundamentalType::bfloat16:
+    case FundamentalType::Bfloat16:
         return cc::ast_builder_type_basic(cc::AstTypeBfloat16);
-    case FundamentalType::float128:
+    case FundamentalType::Float128:
         /* as C: a type of its own on x86-64, long double elsewhere */
         if (target_id == pp::PpLinuxX8664)
             return cc::ast_builder_type_basic(cc::AstTypeFloat128);
         return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
-    case FundamentalType::std_nullptr_t:
+    case FundamentalType::StdNullptrT:
         /* [basic.fundamental]/14: "A value of type std::nullptr_t is a
            null pointer constant"; it has a pointer's size */
         return pointer_to(void_type);
-    case FundamentalType::builtin_va_list:
+    case FundamentalType::BuiltinVaList:
         return cc::ast_builder_type_va_list(c);
-    case FundamentalType::builtin_va_list_tag:
+    case FundamentalType::BuiltinVaListTag:
         return cc::ast_builder_type_va_list_tag(c);
     default:
         fail("a bit-precise integer type", at);
@@ -138,7 +138,7 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
         made = fundamental(r.fundamental, at);
         break;
     case Type::Kind::BitInt: {
-        bool is_unsigned = r.fundamental == FundamentalType::unsigned_int;
+        bool is_unsigned = r.fundamental == FundamentalType::UnsignedInt;
         if (r.bound <= 8) {
             if (is_unsigned)
                 made = cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
@@ -229,7 +229,7 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
         FundamentalType u = analysis.as_enumeration(t)->underlying();
-        if (u == FundamentalType::none) {
+        if (u == FundamentalType::None) {
             fail("an incomplete enumeration type", at);
             return cc::ast_builder_type_basic(cc::AstTypeInt);
         }

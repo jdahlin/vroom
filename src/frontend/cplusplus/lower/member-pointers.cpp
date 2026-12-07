@@ -64,11 +64,11 @@ bool CLowering::member_pointer_value(uint32_t n, EntityIndex &member,
     adjustment = 0;
     for (;;) {
         const SemanticNode &x = node(n);
-        if (x.kind == SemanticNode::Kind::member_pointer) {
+        if (x.kind == SemanticNode::Kind::MemberPointer) {
             member = x.entity_a();
             return true;
         }
-        if (x.kind != SemanticNode::Kind::conversion)
+        if (x.kind != SemanticNode::Kind::Conversion)
             return false;
         switch (static_cast<ConversionKind>(x.op)) {
         case ConversionKind::NullMemberPointer:
@@ -76,7 +76,7 @@ bool CLowering::member_pointer_value(uint32_t n, EntityIndex &member,
             return true;
         case ConversionKind::LvalueToRvalue:
             /* a variable's value, for rereadable_member_pointer */
-            if (variable && node(x.a).kind == SemanticNode::Kind::entity)
+            if (variable && node(x.a).kind == SemanticNode::Kind::Entity)
                 return *variable = true;
             return false;
         case ConversionKind::MemberPointerToDerived:

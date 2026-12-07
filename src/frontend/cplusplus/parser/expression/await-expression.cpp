@@ -22,7 +22,7 @@ NodeIndex Parser::await_expression()
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::await_expression, mark, first);
+    return finish_node(SyntaxKind::AwaitExpression, mark, first);
 }
 
 } // namespace cplusplus

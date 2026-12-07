@@ -41,13 +41,13 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
     AnalysisResult r = expression(n[0], left);
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (n[2].is(SyntaxKind::braced_init_list)) {
+    if (n[2].is(SyntaxKind::BracedInitList)) {
         /* [expr.ass]/8: a braced-init-list on the right of '=' initializes a
            temporary of the left operand's type, which is then assigned; of a
            class it is the argument of the operator function, compound ones
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
-        if (op != PreprocessingOpOrPunc::EQUAL &&
+        if (op != PreprocessingOpOrPunc::Equal &&
             type_table[left.type.unqualified()].kind == Type::Kind::ClassType)
             return braced_assignment(n, op, left, m);
         if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType) {
@@ -89,7 +89,7 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
         return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
     }
     /* [over.over]/1: "the left side of an assignment" */
-    if (op == PreprocessingOpOrPunc::EQUAL)
+    if (op == PreprocessingOpOrPunc::Equal)
         r = target_expression(n[2], left.type, right);
     else
         VTRY_SET(r, expression(n[2], right));
@@ -118,7 +118,7 @@ AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [over.match.oper]/9: a class has no built-in compound assignment */
-    if (op != PreprocessingOpOrPunc::EQUAL)
+    if (op != PreprocessingOpOrPunc::Equal)
         return ill_formed(n,
                           "no operator function for a compound assignment to "
                           "a class",
@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
     if (r == AnalysisResult::WellFormed && handled &&
-        semantics[m.node].kind == SemanticNode::Kind::call)
+        semantics[m.node].kind == SemanticNode::Kind::Call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
         semantics[m.node].d = 1;
@@ -167,7 +167,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     if (record.kind != Type::Kind::Fundamental &&
         record.kind != Type::Kind::Pointer &&
         !(record.kind == Type::Kind::PointerToMember &&
-          op == PreprocessingOpOrPunc::EQUAL) &&
+          op == PreprocessingOpOrPunc::Equal) &&
         !is_vector_kind(record.kind) &&
         !(record.kind == Type::Kind::Enumeration &&
           enumeration_of(assigned_type)))
@@ -183,7 +183,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
                           "expr.ass");
     QualifiedType target =
         QualifiedType::make(assigned_type.unqualified(), cv_none);
-    if (op == PreprocessingOpOrPunc::EQUAL &&
+    if (op == PreprocessingOpOrPunc::Equal &&
         type_table[right.type.unqualified()].kind == Type::Kind::ClassType) {
         VTRY(conversion,
              conversion_function_call(n, right, target, false).result());
@@ -191,7 +191,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     VTRY_SET(r, operand_value(n, right));
     /* E1 op= E2: the type E1 op E2 is computed in */
     QualifiedType computation = target;
-    if (op == PreprocessingOpOrPunc::EQUAL) {
+    if (op == PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/3: "If the right operand is an expression, it is
            implicitly converted to the cv-unqualified type of the left
            operand." */
@@ -206,8 +206,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
         if (arithmetic_op == PreprocessingOpOrPunc::Count)
             return not_supported_because(
                 n, "expr.ass", "an unrecognised compound assignment operator");
-        bool additive = arithmetic_op == PreprocessingOpOrPunc::PLUS ||
-                        arithmetic_op == PreprocessingOpOrPunc::MINUS;
+        bool additive = arithmetic_op == PreprocessingOpOrPunc::Plus ||
+                        arithmetic_op == PreprocessingOpOrPunc::Minus;
         /* [expr.ass]/6: "E1 shall have arithmetic type": an enumeration
            has none */
         if (record.kind == Type::Kind::Enumeration)
@@ -229,7 +229,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
                     "a compound assignment to a pointer without a sized object "
                     "type");
             if (!is_integral(right.type)) {
-                if (fundamental_of(right.type) == FundamentalType::none &&
+                if (fundamental_of(right.type) == FundamentalType::None &&
                     !is_pointer(right.type))
                     return not_supported_because(
                         n, "expr.ass",
@@ -263,7 +263,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::assignment, m, at, assigned,
+    m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
                              right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = computation;
     return AnalysisResult::WellFormed;
@@ -289,7 +289,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     /* [over.match.oper]/3.3, /4: no operator function was viable, and no
        built-in candidate takes a class left operand (no temporary and no
        user-defined conversion is applied to it): ill-formed */
-    if (op != PreprocessingOpOrPunc::EQUAL)
+    if (op != PreprocessingOpOrPunc::Equal)
         return ill_formed(n,
                           "no operator function for a compound assignment to "
                           "a class",
@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
        no viable function" ([over.match]/3) */
     if (!assigned_bitwise(c)) {
         LookupResult declared = lookup_qualified(
-            c, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
+            c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
             for (EntityIndex o : overloads_of(declared.entity))
@@ -469,11 +469,11 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             QualifiedType::make(type_table.pointer_to(left.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
-        address.node = expression_node(SemanticNode::Kind::address, address,
+        address.node = expression_node(SemanticNode::Kind::Address, address,
                                        n.first_token(), left.node);
         left.category = ValueCategory::Lvalue;
         left.evaluation = Constness::NotConstant;
-        left.node = expression_node(SemanticNode::Kind::indirection, left,
+        left.node = expression_node(SemanticNode::Kind::Indirection, left,
                                     n.first_token(), address.node);
     }
     if (left.category == ValueCategory::Xvalue)
@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::assignment, m, n.first_token(),
+    m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),
                              assigned, right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = left.type;
     return AnalysisResult::WellFormed;

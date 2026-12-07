@@ -46,40 +46,40 @@ const char *syntax_kind_subclause(SyntaxKind kind)
 bool syntax_kind_is_expression(SyntaxKind kind)
 {
     switch (kind) {
-    case SyntaxKind::primary_expression:
-    case SyntaxKind::fold_expression:
-    case SyntaxKind::requires_expression:
-    case SyntaxKind::qualified_id:
-    case SyntaxKind::postfix_expression:
-    case SyntaxKind::unary_expression:
-    case SyntaxKind::noexcept_expression:
-    case SyntaxKind::new_expression:
-    case SyntaxKind::delete_expression:
-    case SyntaxKind::cast_expression:
-    case SyntaxKind::pm_expression:
-    case SyntaxKind::multiplicative_expression:
-    case SyntaxKind::additive_expression:
-    case SyntaxKind::shift_expression:
-    case SyntaxKind::compare_expression:
-    case SyntaxKind::relational_expression:
-    case SyntaxKind::equality_expression:
-    case SyntaxKind::and_expression:
-    case SyntaxKind::exclusive_or_expression:
-    case SyntaxKind::inclusive_or_expression:
-    case SyntaxKind::logical_and_expression:
-    case SyntaxKind::logical_or_expression:
-    case SyntaxKind::conditional_expression:
-    case SyntaxKind::assignment_expression:
-    case SyntaxKind::expression:
-    case SyntaxKind::gnu_extension_expression:
-    case SyntaxKind::gnu_compound_literal:
-    case SyntaxKind::gnu_label_address:
-    case SyntaxKind::clang_type_trait_expression:
-    case SyntaxKind::gnu_offsetof_expression:
-    case SyntaxKind::gnu_va_arg_expression:
-    case SyntaxKind::clang_bit_cast_expression:
-    case SyntaxKind::clang_convertvector_expression:
-    case SyntaxKind::clang_source_location_expression:
+    case SyntaxKind::PrimaryExpression:
+    case SyntaxKind::FoldExpression:
+    case SyntaxKind::RequiresExpression:
+    case SyntaxKind::QualifiedId:
+    case SyntaxKind::PostfixExpression:
+    case SyntaxKind::UnaryExpression:
+    case SyntaxKind::NoexceptExpression:
+    case SyntaxKind::NewExpression:
+    case SyntaxKind::DeleteExpression:
+    case SyntaxKind::CastExpression:
+    case SyntaxKind::PmExpression:
+    case SyntaxKind::MultiplicativeExpression:
+    case SyntaxKind::AdditiveExpression:
+    case SyntaxKind::ShiftExpression:
+    case SyntaxKind::CompareExpression:
+    case SyntaxKind::RelationalExpression:
+    case SyntaxKind::EqualityExpression:
+    case SyntaxKind::AndExpression:
+    case SyntaxKind::ExclusiveOrExpression:
+    case SyntaxKind::InclusiveOrExpression:
+    case SyntaxKind::LogicalAndExpression:
+    case SyntaxKind::LogicalOrExpression:
+    case SyntaxKind::ConditionalExpression:
+    case SyntaxKind::AssignmentExpression:
+    case SyntaxKind::Expression:
+    case SyntaxKind::GnuExtensionExpression:
+    case SyntaxKind::GnuCompoundLiteral:
+    case SyntaxKind::GnuLabelAddress:
+    case SyntaxKind::ClangTypeTraitExpression:
+    case SyntaxKind::GnuOffsetofExpression:
+    case SyntaxKind::GnuVaArgExpression:
+    case SyntaxKind::ClangBitCastExpression:
+    case SyntaxKind::ClangConvertvectorExpression:
+    case SyntaxKind::ClangSourceLocationExpression:
         return true;
     default:
         return false;
@@ -186,7 +186,7 @@ void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
             SourcePosition p = tokens.position(s.first_token);
             common::buffer_format_append(out, " %u:%u", p.line, p.column);
         }
-        if (s.kind == SyntaxKind::unparsed || s.kind == SyntaxKind::erroneous)
+        if (s.kind == SyntaxKind::Unparsed || s.kind == SyntaxKind::Erroneous)
             for (TokenIndex t = s.first_token; t < s.end_token; t++) {
                 common::buffer_append(out, " ", 1);
                 write_spelling(t);
@@ -231,15 +231,15 @@ void SyntaxTree::declarations(OwnedArray<NodeIndex> *out) const
         if (part.is_token())
             continue;
         const SyntaxNode &x = nodes[part.index()];
-        if (x.kind == SyntaxKind::declaration_seq) {
+        if (x.kind == SyntaxKind::DeclarationSeq) {
             add_seq(part.node());
-        } else if (x.kind == SyntaxKind::global_module_fragment ||
-                   x.kind == SyntaxKind::private_module_fragment) {
+        } else if (x.kind == SyntaxKind::GlobalModuleFragment ||
+                   x.kind == SyntaxKind::PrivateModuleFragment) {
             for (uint32_t k = 0; k < x.child_count; k++) {
                 SyntaxChild y = children(part.node())[k];
                 if (y.is_token())
                     continue;
-                if (nodes[y.index()].kind == SyntaxKind::declaration_seq)
+                if (nodes[y.index()].kind == SyntaxKind::DeclarationSeq)
                     add_seq(y.node());
                 else
                     out->append(y.node());

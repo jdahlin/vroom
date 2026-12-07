@@ -31,7 +31,7 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
     QualifiedType a = analysis.specialization_argument(c, 0);
     const struct Type &ar = record(a);
     return !a.cv() && ar.kind == Type::Kind::Fundamental &&
-           ar.fundamental == FundamentalType::char_;
+           ar.fundamental == FundamentalType::Char;
 }
 
 /* [abi:mangling-compression]'s abbreviation of class c, a specialization
@@ -42,7 +42,7 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
     const Entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
         !is_std(x.enclosing) || in_inline_namespace(c))
-        return Terminal::E_end;
+        return Terminal::EEnd;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
     static const struct {
@@ -50,18 +50,16 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
         uint32_t arguments;
         Terminal code;
     } whole[] = {
-        {.name = "basic_string",
-         .arguments = 3,
-         .code = Terminal::Ss_std_string},
+        {.name = "basic_string", .arguments = 3, .code = Terminal::SsStdString},
         {.name = "basic_istream",
          .arguments = 2,
-         .code = Terminal::Si_std_istream},
+         .code = Terminal::SiStdIstream},
         {.name = "basic_ostream",
          .arguments = 2,
-         .code = Terminal::So_std_ostream},
+         .code = Terminal::SoStdOstream},
         {.name = "basic_iostream",
          .arguments = 2,
-         .code = Terminal::Sd_std_iostream},
+         .code = Terminal::SdStdIostream},
     };
     for (const auto &w : whole) {
         if (length != strlen(w.name) || memcmp(identifier, w.name, length) ||
@@ -69,20 +67,20 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
             continue;
         for (uint32_t i = 0; i < w.arguments; i++)
             if (analysis.specialization_pack(c, i))
-                return Terminal::E_end;
+                return Terminal::EEnd;
         QualifiedType first = analysis.specialization_argument(c, 0);
         const struct Type &fr = record(first);
         if (first.cv() || fr.kind != Type::Kind::Fundamental ||
-            fr.fundamental != FundamentalType::char_ ||
+            fr.fundamental != FundamentalType::Char ||
             !is_std_class_of_char(analysis.specialization_argument(c, 1),
                                   "char_traits", 11) ||
             (w.arguments == 3 &&
              !is_std_class_of_char(analysis.specialization_argument(c, 2),
                                    "allocator", 9)))
-            return Terminal::E_end;
+            return Terminal::EEnd;
         return w.code;
     }
-    return Terminal::E_end;
+    return Terminal::EEnd;
 }
 
 /*

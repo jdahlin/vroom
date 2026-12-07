@@ -270,8 +270,8 @@ bool SemanticAnalysis::named_by_elaborated_specifier(uint32_t name,
         if (tokens[t].kind != TokenKind::Keyword)
             continue;
         StandardKeyword key = syntax_parser.keyword_of(tokens[t]);
-        if (key != StandardKeyword::class_ && key != StandardKeyword::struct_ &&
-            key != StandardKeyword::union_)
+        if (key != StandardKeyword::Class && key != StandardKeyword::Struct &&
+            key != StandardKeyword::Union)
             continue;
         TokenIndex id = t + 1;
         if (tokens[id].kind != TokenKind::Identifier)
@@ -280,10 +280,10 @@ bool SemanticAnalysis::named_by_elaborated_specifier(uint32_t name,
         if (tokens[next].kind != TokenKind::OperatorOrPunctuator)
             continue;
         switch (preprocessing_op_or_punc_primary(tokens[next].op_or_punc)) {
-        case PreprocessingOpOrPunc::AMPERSAND:
-        case PreprocessingOpOrPunc::AMPERSAND_AMPERSAND:
-        case PreprocessingOpOrPunc::STAR:
-        case PreprocessingOpOrPunc::RIGHT_PARENTHESIS: {
+        case PreprocessingOpOrPunc::Ampersand:
+        case PreprocessingOpOrPunc::AmpersandAmpersand:
+        case PreprocessingOpOrPunc::Star:
+        case PreprocessingOpOrPunc::RightParenthesis: {
             uint32_t at = tokens.identifier(id);
             while (elaborated_first.size() <= at)
                 elaborated_first.append(0);
@@ -1283,7 +1283,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                a member template of it specialized, is one too, known by
                how the nested-name-specifier is written (an instantiation
                analyses it again in the substituted class) */
-            if (part.name.is(SyntaxKind::simple_template_id)) {
+            if (part.name.is(SyntaxKind::SimpleTemplateId)) {
                 scope.dependent = dependent_written_type(n);
                 scope.pattern = {};
                 break;
@@ -1299,10 +1299,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             continue;
         }
         bool template_id =
-            part.name.is(SyntaxKind::simple_template_id) && part.scoped;
-        bool decltype_specifier =
-            part.name.is(SyntaxKind::decltype_specifier) && part.scoped &&
-            !part.has_template;
+            part.name.is(SyntaxKind::SimpleTemplateId) && part.scoped;
+        bool decltype_specifier = part.name.is(SyntaxKind::DecltypeSpecifier) &&
+                                  part.scoped && !part.has_template;
         if (template_id || decltype_specifier) {
             TypeIndex named = 0;
             if (template_id) {
@@ -1395,7 +1394,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         }
         if (!part.name.is_identifier() || !part.scoped) {
             /* [temp.names]: template before a simple-template-id */
-            if (part.name.is(SyntaxKind::simple_template_id))
+            if (part.name.is(SyntaxKind::SimpleTemplateId))
                 return not_supported_because(n, "temp.names",
                                              "a template-id in this position "
                                              "of a nested-name-specifier");

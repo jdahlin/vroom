@@ -52,47 +52,47 @@ static itanium::Builtin mangle_builtin(int k)
 {
     switch (k) {
     case cc::AstTypeVoid:
-        return itanium::Builtin::void_;
+        return itanium::Builtin::Void;
     case cc::AstTypeBool:
-        return itanium::Builtin::bool_;
+        return itanium::Builtin::Bool;
     case cc::AstTypeChar:
-        return itanium::Builtin::char_;
+        return itanium::Builtin::Char;
     case cc::AstTypeSignedChar:
-        return itanium::Builtin::signed_char;
+        return itanium::Builtin::SignedChar;
     case cc::AstTypeUnsignedChar:
-        return itanium::Builtin::unsigned_char;
+        return itanium::Builtin::UnsignedChar;
     case cc::AstTypeShort:
-        return itanium::Builtin::short_int;
+        return itanium::Builtin::ShortInt;
     case cc::AstTypeUnsignedShort:
-        return itanium::Builtin::unsigned_short_int;
+        return itanium::Builtin::UnsignedShortInt;
     case cc::AstTypeInt:
-        return itanium::Builtin::int_;
+        return itanium::Builtin::Int;
     case cc::AstTypeUnsignedInt:
-        return itanium::Builtin::unsigned_int;
+        return itanium::Builtin::UnsignedInt;
     case cc::AstTypeLong:
-        return itanium::Builtin::long_int;
+        return itanium::Builtin::LongInt;
     case cc::AstTypeUnsignedLong:
-        return itanium::Builtin::unsigned_long_int;
+        return itanium::Builtin::UnsignedLongInt;
     case cc::AstTypeLongLong:
-        return itanium::Builtin::long_long_int;
+        return itanium::Builtin::LongLongInt;
     case cc::AstTypeUnsignedLongLong:
-        return itanium::Builtin::unsigned_long_long_int;
+        return itanium::Builtin::UnsignedLongLongInt;
     case cc::AstTypeInt128:
-        return itanium::Builtin::int128;
+        return itanium::Builtin::Int128;
     case cc::AstTypeUint128:
-        return itanium::Builtin::unsigned_int128;
+        return itanium::Builtin::UnsignedInt128;
     case cc::AstTypeBfloat16:
-        return itanium::Builtin::bfloat16;
+        return itanium::Builtin::Bfloat16;
     case cc::AstTypeFloat16:
-        return itanium::Builtin::float16;
+        return itanium::Builtin::Float16;
     case cc::AstTypeFloat:
-        return itanium::Builtin::float_;
+        return itanium::Builtin::Float;
     case cc::AstTypeDouble:
-        return itanium::Builtin::double_;
+        return itanium::Builtin::Double;
     case cc::AstTypeLongDouble:
-        return itanium::Builtin::long_double;
+        return itanium::Builtin::LongDouble;
     case cc::AstTypeFloat128:
-        return itanium::Builtin::float128;
+        return itanium::Builtin::Float128;
     default:
         return itanium::Builtin::None;
     }
@@ -116,11 +116,11 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
     if (q) {
         /* <qualified-type>, <CV-qualifiers> ::= [r] [V] [K] */
         if (q & cc::AstQualifierRestrict)
-            m->out.write(Terminal::r_restrict_qualifier);
+            m->out.write(Terminal::RRestrictQualifier);
         if (q & cc::AstQualifierVolatile)
-            m->out.write(Terminal::V_volatile_qualifier);
+            m->out.write(Terminal::VVolatileQualifier);
         if (q & cc::AstQualifierConst)
-            m->out.write(Terminal::K_const_qualifier);
+            m->out.write(Terminal::KConstQualifier);
         cc::mangle_type(c, m, AST_QUALIFIED_TYPE_UNQUALIFIED(t));
         cc::mangle_substitution_add(m, t);
         return;
@@ -128,27 +128,27 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
     x = AST_TYPE(c, t);
     switch (k) {
     case cc::AstTypePointer:
-        m->out.write(Terminal::P_pointer);
+        m->out.write(Terminal::PPointer);
         cc::mangle_type(c, m, x->base);
         break;
     case cc::AstTypeArray:
-        m->out.write(Terminal::A_array_type);
+        m->out.write(Terminal::AArrayType);
         if (!(x->flags & (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla)))
             m->out.number(x->n);
-        m->out.write(Terminal::underscore);
+        m->out.write(Terminal::Underscore);
         cc::mangle_type(c, m, x->base);
         break;
     case cc::AstTypeFunction:
-        m->out.write(Terminal::F_function_type);
+        m->out.write(Terminal::FFunctionType);
         cc::mangle_type(c, m, x->base);
         if (!x->n && !(x->flags & cc::AstTypeFlagVariadic))
-            m->out.write(itanium::Builtin::void_);
+            m->out.write(itanium::Builtin::Void);
         for (uint32_t i = 0; i < x->n; i++)
             cc::mangle_type(
                 c, m, AST_QUALIFIED_TYPE_UNQUALIFIED(c->params[x->aux + i]));
         if (x->flags & cc::AstTypeFlagVariadic)
-            m->out.write(Terminal::z_ellipsis);
-        m->out.write(Terminal::E_end);
+            m->out.write(Terminal::ZEllipsis);
+        m->out.write(Terminal::EEnd);
         break;
     default: { /* struct, union, enum */
         const cc::Tag *r = &c->tags[x->aux];
@@ -162,8 +162,8 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
         if (id) {
             cc::mangle_source_name(m, id);
         } else {
-            m->out.write(Terminal::Ut_unnamed_type);
-            m->out.write(Terminal::underscore);
+            m->out.write(Terminal::UtUnnamedType);
+            m->out.write(Terminal::Underscore);
         }
         break;
     }
@@ -185,17 +185,17 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     common::buffer_fixed(&b, storage.data(), sizeof(storage));
     b.flags |= common::VbufferSticky;
     cc::Mangler m(&b);
-    m.out.write(Terminal::underscore_Z_mangled_name);
+    m.out.write(Terminal::UnderscoreZMangledName);
     if (y->sc == cc::AstStorageStatic)
-        m.out.write(Terminal::L_internal_linkage);
+        m.out.write(Terminal::LInternalLinkage);
     cc::mangle_source_name(&m, y->name);
     if (!f->n && !(f->flags & cc::AstTypeFlagVariadic))
-        m.out.write(itanium::Builtin::void_);
+        m.out.write(itanium::Builtin::Void);
     for (uint32_t i = 0; i < f->n; i++)
         cc::mangle_type(c, &m,
                         AST_QUALIFIED_TYPE_UNQUALIFIED(c->params[f->aux + i]));
     if (f->flags & cc::AstTypeFlagVariadic)
-        m.out.write(Terminal::z_ellipsis);
+        m.out.write(Terminal::ZEllipsis);
     if (b.failed)
         return 0;
     keep = static_cast<char *>(cc::heap_allocate(c, b.n + 1));

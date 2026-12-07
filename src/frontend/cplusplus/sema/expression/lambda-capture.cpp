@@ -43,11 +43,11 @@ SemanticAnalysis::lambda_captures_of(SyntaxRef n,
                                      OwnedArray<SyntaxElement> &out)
 {
     for (auto c : n.elements()) {
-        if (c.is(PreprocessingOpOrPunc::COMMA,
-                 PreprocessingOpOrPunc::LEFT_BRACKET,
-                 PreprocessingOpOrPunc::RIGHT_BRACKET))
+        if (c.is(PreprocessingOpOrPunc::Comma,
+                 PreprocessingOpOrPunc::LeftBracket,
+                 PreprocessingOpOrPunc::RightBracket))
             continue;
-        if (c.is(SyntaxKind::lambda_capture, SyntaxKind::capture_list)) {
+        if (c.is(SyntaxKind::LambdaCapture, SyntaxKind::CaptureList)) {
             VTRY(r, lambda_captures_of(c, out));
             continue;
         }
@@ -220,10 +220,10 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
         TokenIndex name = 0;
         if (c.is_token()) {
             const Token &t = tokens[c.token()];
-            if (i == 0 && (c.is(PreprocessingOpOrPunc::EQUAL,
-                                PreprocessingOpOrPunc::AMPERSAND))) {
+            if (i == 0 && (c.is(PreprocessingOpOrPunc::Equal,
+                                PreprocessingOpOrPunc::Ampersand))) {
                 l.default_capture = CaptureDefault::Copy;
-                if (c.is(PreprocessingOpOrPunc::AMPERSAND))
+                if (c.is(PreprocessingOpOrPunc::Ampersand))
                     l.default_capture = CaptureDefault::Reference;
                 /* [expr.prim.lambda.capture]/3: "A lambda-expression shall
                    not have a capture-default or simple-capture in its
@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
                 continue;
             }
             if (t.kind == TokenKind::Keyword &&
-                syntax_parser.keyword_of(t) == StandardKeyword::this_) {
+                syntax_parser.keyword_of(t) == StandardKeyword::This) {
                 record.at = c.token();
             } else if (t.kind == TokenKind::Identifier) {
                 name = c.token();
@@ -257,16 +257,16 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
                     n, "expr.prim.lambda.capture",
                     "a simple-capture of an unhandled form");
             }
-        } else if (c.is(SyntaxKind::init_capture)) {
+        } else if (c.is(SyntaxKind::InitCapture)) {
             VTRY_SET(r, init_capture(c, l, record));
             continue;
-        } else if (c.is(SyntaxKind::simple_capture)) {
-            if (c.size() == 2 && c[0].is(PreprocessingOpOrPunc::STAR)) {
+        } else if (c.is(SyntaxKind::SimpleCapture)) {
+            if (c.size() == 2 && c[0].is(PreprocessingOpOrPunc::Star)) {
                 /* * this: *this captured by copy (/10) */
                 record.at = c[1].token();
                 record.star_this = true;
             } else if (c.size() == 2 &&
-                       c[0].is(PreprocessingOpOrPunc::AMPERSAND) &&
+                       c[0].is(PreprocessingOpOrPunc::Ampersand) &&
                        c[1].is_token() && c[1].is_identifier()) {
                 name = c[1].token();
                 record.by_reference = true;
@@ -280,13 +280,13 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             } else {
                 /* a pack expansion (/17): the capture of each element */
                 bool reference =
-                    c.size() == 3 && c[0].is(PreprocessingOpOrPunc::AMPERSAND);
+                    c.size() == 3 && c[0].is(PreprocessingOpOrPunc::Ampersand);
                 size_t at = reference;
                 if (c.size() != at + 2 ||
                     !c[static_cast<uint32_t>(at)].is_token() ||
                     !c[static_cast<uint32_t>(at)].is_identifier() ||
                     !c[static_cast<uint32_t>(at + 1)].is(
-                        PreprocessingOpOrPunc::ELLIPSIS))
+                        PreprocessingOpOrPunc::Ellipsis))
                     return not_supported_because(
                         c, "temp.variadic",
                         "a capture pack expansion that is not identifier...");
@@ -486,12 +486,12 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                               CaptureRecord &record)
 {
     uint32_t i = 0;
-    bool by_reference = n[0].is(PreprocessingOpOrPunc::AMPERSAND);
+    bool by_reference = n[0].is(PreprocessingOpOrPunc::Ampersand);
     if (by_reference)
         i = 1;
     /* [expr.prim.lambda.capture]/17: an init-capture pack, ... identifier
        initializer */
-    bool pack = n.size() > i && n[i].is(PreprocessingOpOrPunc::ELLIPSIS);
+    bool pack = n.size() > i && n[i].is(PreprocessingOpOrPunc::Ellipsis);
     if (pack)
         i++;
     if (n.size() != i + 2 || !n[i].is_identifier())
@@ -892,9 +892,9 @@ bool SemanticAnalysis::odr_use_in_statement(
     const OwnedArray<ParameterMeaning> &parameters) const
 {
     auto boundary = [&](TokenIndex k) {
-        return is_operator(tokens[k], PreprocessingOpOrPunc::SEMICOLON) ||
-               is_operator(tokens[k], PreprocessingOpOrPunc::LEFT_BRACE) ||
-               is_operator(tokens[k], PreprocessingOpOrPunc::RIGHT_BRACE);
+        return is_operator(tokens[k], PreprocessingOpOrPunc::Semicolon) ||
+               is_operator(tokens[k], PreprocessingOpOrPunc::LeftBrace) ||
+               is_operator(tokens[k], PreprocessingOpOrPunc::RightBrace);
     };
     TokenIndex from = t, to = t;
     while (from > first && !boundary(from - 1))
@@ -903,15 +903,15 @@ bool SemanticAnalysis::odr_use_in_statement(
         to++;
     bool before_equal = true;
     for (TokenIndex k = from; k <= to; k++) {
-        if (is_operator(tokens[k], PreprocessingOpOrPunc::EQUAL))
+        if (is_operator(tokens[k], PreprocessingOpOrPunc::Equal))
             before_equal = false;
         /* a reference declared before the =, its address taken */
         if (k < t && before_equal &&
-            is_operator(tokens[k], PreprocessingOpOrPunc::AMPERSAND) &&
+            is_operator(tokens[k], PreprocessingOpOrPunc::Ampersand) &&
             k + 1 < t)
             return true;
         if (k + 1 == t &&
-            is_operator(tokens[k], PreprocessingOpOrPunc::AMPERSAND))
+            is_operator(tokens[k], PreprocessingOpOrPunc::Ampersand))
             return true;
         if (tokens[k].kind != TokenKind::Identifier)
             continue;
@@ -956,20 +956,20 @@ AnalysisResult SemanticAnalysis::implicit_captures(
             own.append(lambda_captures[i].pack_name);
     int depth = 0, unevaluated_depth = -1;
     for (TokenIndex t = first; t < end; t++) {
-        if (is_operator(tokens[t], PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis)) {
             if (unevaluated_depth < 0 && t > first &&
                 tokens[t - 1].kind == TokenKind::Keyword) {
                 StandardKeyword kw = syntax_parser.keyword_of(tokens[t - 1]);
-                if (kw == StandardKeyword::sizeof_ ||
-                    kw == StandardKeyword::alignof_ ||
-                    kw == StandardKeyword::decltype_ ||
-                    kw == StandardKeyword::noexcept_)
+                if (kw == StandardKeyword::Sizeof ||
+                    kw == StandardKeyword::Alignof ||
+                    kw == StandardKeyword::Decltype ||
+                    kw == StandardKeyword::Noexcept)
                     unevaluated_depth = depth;
             }
             depth++;
             continue;
         }
-        if (is_operator(tokens[t], PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::RightParenthesis)) {
             depth--;
             if (depth == unevaluated_depth)
                 unevaluated_depth = -1;
@@ -979,16 +979,15 @@ AnalysisResult SemanticAnalysis::implicit_captures(
             continue;
         bool names_this =
             tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::this_;
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::This;
         CaptureRecord record;
         if (!names_this) {
             if (tokens[t].kind != TokenKind::Identifier)
                 continue;
             if (t > first &&
-                (is_operator(tokens[t - 1], PreprocessingOpOrPunc::DOT) ||
-                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::ARROW) ||
-                 is_operator(tokens[t - 1],
-                             PreprocessingOpOrPunc::COLON_COLON)))
+                (is_operator(tokens[t - 1], PreprocessingOpOrPunc::Dot) ||
+                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::Arrow) ||
+                 is_operator(tokens[t - 1], PreprocessingOpOrPunc::ColonColon)))
                 continue;
             uint32_t name = tokens.identifier(t);
             bool skip = false;
@@ -1148,7 +1147,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
             m.category = ValueCategory::Prvalue;
             m.type = l.enclosing_this;
             m.evaluation = Constness::NotConstant;
-            m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
+            m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
         if (l.sealed)
@@ -1174,7 +1173,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         return operand_value(current_declaration, m);
     m.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.node = expression_node(SemanticNode::Kind::address, m, t, m.node);
+    m.node = expression_node(SemanticNode::Kind::Address, m, t, m.node);
     return AnalysisResult::WellFormed;
 }
 
@@ -1187,11 +1186,11 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
     VTRY(r, operand_value(at, array));
     OwnedArray<uint32_t> items;
     for (uint64_t i = 0; i < a.bound; i++) {
-        ExpressionMeaning index = integer_constant(FundamentalType::int_, i, t);
+        ExpressionMeaning index = integer_constant(FundamentalType::Int, i, t);
         ExpressionMeaning object;
         object.type = element;
         object.category = ValueCategory::Lvalue;
-        object.node = expression_node(SemanticNode::Kind::subscript, object, t,
+        object.node = expression_node(SemanticNode::Kind::Subscript, object, t,
                                       array.node, index.node);
         if (type_table[element.unqualified()].kind == Type::Kind::Array) {
             uint32_t inner = 0;
@@ -1207,7 +1206,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
     list.type = type;
     list.category = ValueCategory::Prvalue;
     list.evaluation = Constness::NotConstant;
-    list.node = expression_node(SemanticNode::Kind::initializer_list, list, t);
+    list.node = expression_node(SemanticNode::Kind::InitializerList, list, t);
     semantics.set_list(list.node, {items.data(), items.size()});
     node = list.node;
     return AnalysisResult::WellFormed;
@@ -1267,7 +1266,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
     m.type = entity_table[l.closure].type;
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::initializer_list, m, at);
+    m.node = expression_node(SemanticNode::Kind::InitializerList, m, at);
     semantics.set_list(m.node, {elements.data(), elements.size()});
     if (l.capture_ill_formed)
         return AnalysisResult::IllFormed;

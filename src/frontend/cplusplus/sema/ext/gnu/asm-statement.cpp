@@ -88,7 +88,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
 {
     uint32_t i = 0;
     TokenIndex name = 0;
-    if (n[i].is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
+    if (n[i].is(PreprocessingOpOrPunc::LeftBracket)) {
         name = n[i + 1].token();
         i += 3;
     }
@@ -131,7 +131,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         if (k == Type::Kind::Array || k == Type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(SemanticNode::Kind::gnu_asm_operand, m, constraint,
+    built = expression_node(SemanticNode::Kind::GnuAsmOperand, m, constraint,
                             m.node, name.index());
     semantics[built].value = output;
     return AnalysisResult::WellFormed;
@@ -148,13 +148,13 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
 {
     uint64_t flags = 0;
     uint32_t i = 1;
-    for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS);
+    for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LeftParenthesis);
          i++) {
         switch (n[i].keyword()) {
-        case StandardKeyword::volatile_:
+        case StandardKeyword::Volatile:
             flags |= 1;
             break;
-        case StandardKeyword::inline_:
+        case StandardKeyword::Inline:
             flags |= 2;
             break;
         default:
@@ -173,9 +173,9 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
     AnalysisResult result = AnalysisResult::WellFormed;
     for (i += 2; i < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(PreprocessingOpOrPunc::COLON)) {
+        if (c.is(PreprocessingOpOrPunc::Colon)) {
             section += 1;
-        } else if (c.is(PreprocessingOpOrPunc::COLON_COLON)) {
+        } else if (c.is(PreprocessingOpOrPunc::ColonColon)) {
             section += 2;
         } else if (c.is_node()) {
             uint32_t operand = 0;
@@ -192,9 +192,9 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             if (section == 1)
                 outputs++;
         } else if (section == 3 && c.is_token() &&
-                   !c.is(PreprocessingOpOrPunc::COMMA) &&
-                   !c.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
-                   !c.is(PreprocessingOpOrPunc::SEMICOLON)) {
+                   !c.is(PreprocessingOpOrPunc::Comma) &&
+                   !c.is(PreprocessingOpOrPunc::RightParenthesis) &&
+                   !c.is(PreprocessingOpOrPunc::Semicolon)) {
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
@@ -217,8 +217,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
                                   "ext.gnu");
         }
     }
-    built =
-        statement_node(SemanticNode::Kind::gnu_asm_statement, tmpl, outputs);
+    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl, outputs);
     SemanticNode &made = semantics[built];
     made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
     semantics.set_list(built, {operands.data(), operands.size()});

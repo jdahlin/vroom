@@ -34,12 +34,12 @@ NodeIndex Parser::primary_expression()
 {
     /* a literal ([lex.literal.kinds]; true, false and nullptr are keywords
        that are literals) */
-    if (peek().literal != LiteralKind::None || at(StandardKeyword::this_)) {
+    if (peek().literal != LiteralKind::None || at(StandardKeyword::This)) {
         add_token();
         return 0;
     }
-    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
-        if (at(PreprocessingOpOrPunc::LEFT_BRACE, 1)) {
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
+        if (at(PreprocessingOpOrPunc::LeftBrace, 1)) {
             /* [ext:gnu_statement_expressions]:
                  primary-expression:
                      ( compound-statement ) */
@@ -50,10 +50,10 @@ NodeIndex Parser::primary_expression()
             compound_statement();
             if (failed())
                 return 0;
-            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the statement expression",
                                 "expr.prim.paren");
-            return finish_node(SyntaxKind::primary_expression, mark, first);
+            return finish_node(SyntaxKind::PrimaryExpression, mark, first);
         }
         if (fold_expression_follows())
             return fold_expression();
@@ -64,24 +64,24 @@ NodeIndex Parser::primary_expression()
         expression();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the parenthesized expression",
                             "expr.prim.paren");
-        return finish_node(SyntaxKind::primary_expression, mark, first);
+        return finish_node(SyntaxKind::PrimaryExpression, mark, first);
     }
-    if (at(PreprocessingOpOrPunc::LEFT_BRACKET)) {
+    if (at(PreprocessingOpOrPunc::LeftBracket)) {
         /* [dcl.attr.grammar]/7: [[ only for an attribute-specifier, and no
            expression begins with one */
-        if (at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))
+        if (at(PreprocessingOpOrPunc::LeftBracket, 1))
             return misplaced_attribute_brackets();
         return lambda_expression();
     }
     if (pack_index_follows()) /* [ext:clang_pack_indexing] */
-        return clang_pack_index(SyntaxKind::clang_pack_index_expression);
-    if (at_identifier() || at(PreprocessingOpOrPunc::COLON_COLON) ||
-        at(StandardKeyword::decltype_) || at(StandardKeyword::operator_))
+        return clang_pack_index(SyntaxKind::ClangPackIndexExpression);
+    if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon) ||
+        at(StandardKeyword::Decltype) || at(StandardKeyword::Operator))
         return id_expression(false);
-    if (at(StandardKeyword::requires_))
+    if (at(StandardKeyword::Requires))
         return requires_expression();
     if (at(ExtensionKeyword::TypeTrait)) /* [ext.clang] */
         return clang_type_trait_expression();
@@ -102,7 +102,7 @@ NodeIndex Parser::primary_expression()
         return clang_source_location_expression();
     switch (keyword_of(peek())) {
     /* an extension's keyword (__builtin_va_arg, __is_same, ...): P9 */
-    case StandardKeyword::template_:
+    case StandardKeyword::Template:
     case StandardKeyword::Extension:
         return beyond_this_step();
     default:

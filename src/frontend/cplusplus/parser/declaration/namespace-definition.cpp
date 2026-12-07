@@ -33,7 +33,7 @@ NodeIndex Parser::namespace_definition()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    bool inline_ = accept(StandardKeyword::inline_);
+    bool inline_ = accept(StandardKeyword::Inline);
     add_token(); /* namespace */
     TokenIndex attributes_at = position;
     NodeIndex attributes = attribute_specifier_seq();
@@ -41,9 +41,9 @@ NodeIndex Parser::namespace_definition()
         return 0;
     if (at(StandardKeyword::Extension))
         return beyond_this_step();
-    SyntaxKind kind = SyntaxKind::unnamed_namespace_definition;
+    SyntaxKind kind = SyntaxKind::UnnamedNamespaceDefinition;
     unsigned entered = 0;
-    if (at_identifier() && at(PreprocessingOpOrPunc::COLON_COLON, 1)) {
+    if (at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) {
         if (attributes)
             return violates("no attribute-specifier-seq in a "
                             "nested-namespace-definition",
@@ -54,13 +54,13 @@ NodeIndex Parser::namespace_definition()
         if (inline_)
             return expected("no 'inline' before a nested-namespace-definition",
                             "namespace.def");
-        kind = SyntaxKind::nested_namespace_definition;
+        kind = SyntaxKind::NestedNamespaceDefinition;
         size_t enclosing_mark = begin_node();
         TokenIndex enclosing_first = position;
         unsigned names_in_specifier = 0;
         for (;;) {
             bool inline_part = false;
-            if (names_in_specifier && at(StandardKeyword::inline_)) {
+            if (names_in_specifier && at(StandardKeyword::Inline)) {
                 add_token();
                 inline_part = true;
             }
@@ -70,23 +70,23 @@ NodeIndex Parser::namespace_definition()
             entered++;
             add_token();
             names_in_specifier++;
-            if (!at(PreprocessingOpOrPunc::COLON_COLON))
+            if (!at(PreprocessingOpOrPunc::ColonColon))
                 break;
-            if (!at_identifier(1) && !at(StandardKeyword::inline_, 1))
+            if (!at_identifier(1) && !at(StandardKeyword::Inline, 1))
                 return expected("an identifier after '::'", "namespace.def");
             /* the last identifier is the nested-namespace-definition's:
                the specifier is what comes before its '::' */
             bool last =
-                at_identifier(1) && !at(PreprocessingOpOrPunc::COLON_COLON, 2);
-            if (at(StandardKeyword::inline_, 1))
+                at_identifier(1) && !at(PreprocessingOpOrPunc::ColonColon, 2);
+            if (at(StandardKeyword::Inline, 1))
                 last = at_identifier(2) &&
-                       !at(PreprocessingOpOrPunc::COLON_COLON, 3);
+                       !at(PreprocessingOpOrPunc::ColonColon, 3);
             if (last) {
                 if (names_in_specifier > 1)
-                    finish_node(SyntaxKind::enclosing_namespace_specifier,
+                    finish_node(SyntaxKind::EnclosingNamespaceSpecifier,
                                 enclosing_mark, enclosing_first);
                 add_token(); /* :: */
-                bool inline_last = accept(StandardKeyword::inline_);
+                bool inline_last = accept(StandardKeyword::Inline);
                 names.enter_namespace(tokens.identifier(position), inline_last);
                 entered++;
                 add_token();
@@ -95,7 +95,7 @@ NodeIndex Parser::namespace_definition()
             add_token(); /* :: */
         }
     } else if (at_identifier()) {
-        kind = SyntaxKind::named_namespace_definition;
+        kind = SyntaxKind::NamedNamespaceDefinition;
         names.enter_namespace(tokens.identifier(position), inline_);
         entered++;
         add_token();
@@ -105,13 +105,13 @@ NodeIndex Parser::namespace_definition()
     }
     /* [ext.gnu] GCC's attributes of a namespace follow its name
        (namespace std __attribute__ ((__visibility__ ("default"))) { ...) */
-    if (kind == SyntaxKind::nested_namespace_definition && at_gnu_attribute())
+    if (kind == SyntaxKind::NestedNamespaceDefinition && at_gnu_attribute())
         return violates("no attributes on a nested-namespace-definition",
                         "ext.gnu", position);
     gnu_attributes_opt();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::LeftBrace))
         return expected("'{' to begin the namespace-body", "namespace.def");
     enclosing_braces++;
     declaration_seq(true);
@@ -120,7 +120,7 @@ NodeIndex Parser::namespace_definition()
         names.leave();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the namespace-body", "namespace.def");
     return finish_node(kind, mark, first);
 }
@@ -168,13 +168,13 @@ NodeIndex Parser::namespace_alias_definition()
         return beyond_this_step();
     add_token();
     if (qualifier)
-        finish_node(SyntaxKind::qualified_namespace_specifier, specifier_mark,
+        finish_node(SyntaxKind::QualifiedNamespaceSpecifier, specifier_mark,
                     specifier_first);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the namespace-alias-definition",
                         "namespace.alias");
     names.declare_namespace_alias(alias, nominated);
-    return finish_node(SyntaxKind::namespace_alias_definition, mark, first);
+    return finish_node(SyntaxKind::NamespaceAliasDefinition, mark, first);
 }
 
 /*
@@ -218,10 +218,10 @@ NodeIndex Parser::using_directive()
     if (kind != NameKind::NamespaceName)
         return beyond_this_step();
     add_token();
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-directive", "namespace.udir");
     names.use_namespace(nominated);
-    return finish_node(SyntaxKind::using_directive, mark, first);
+    return finish_node(SyntaxKind::UsingDirective, mark, first);
 }
 
 /*
@@ -248,20 +248,20 @@ NodeIndex Parser::linkage_specification()
     }
     add_token(); /* extern */
     add_token(); /* string-literal */
-    if (accept(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    if (accept(PreprocessingOpOrPunc::LeftBrace)) {
         enclosing_braces++;
         declaration_seq(true);
         enclosing_braces--;
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+        if (!accept(PreprocessingOpOrPunc::RightBrace))
             return expected("'}' to end the linkage-specification", "dcl.link");
     } else {
         declaration();
         if (failed())
             return 0;
     }
-    return finish_node(SyntaxKind::linkage_specification, mark, first);
+    return finish_node(SyntaxKind::LinkageSpecification, mark, first);
 }
 
 } // namespace cplusplus

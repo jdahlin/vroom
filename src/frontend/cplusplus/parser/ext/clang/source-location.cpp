@@ -36,11 +36,10 @@ NodeIndex Parser::clang_source_location_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __builtin_source_location, __builtin_FILE, ... */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-        !accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis) ||
+        !accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("'()' after the builtin's name", "ext.clang");
-    return finish_node(SyntaxKind::clang_source_location_expression, mark,
-                       first);
+    return finish_node(SyntaxKind::ClangSourceLocationExpression, mark, first);
 }
 
 } // namespace cplusplus

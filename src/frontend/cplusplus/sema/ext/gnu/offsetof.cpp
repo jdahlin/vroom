@@ -64,10 +64,10 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
     /* node[4 .. child_count - 1): the member-designator */
     for (uint32_t i = 4; i + 1 < n.size(); i++) {
         SyntaxElement c = n[i];
-        if (c.is(PreprocessingOpOrPunc::DOT))
+        if (c.is(PreprocessingOpOrPunc::Dot))
             continue;
         const struct Type record = type_table[t.unqualified()];
-        if (c.is(PreprocessingOpOrPunc::LEFT_BRACKET)) {
+        if (c.is(PreprocessingOpOrPunc::LeftBracket)) {
             if (record.kind != Type::Kind::Array)
                 return ill_formed(n,
                                   "a subscript in the member-designator "
@@ -127,7 +127,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         }
         t = e.type;
     }
-    m = integer_constant(FundamentalType::unsigned_long_int, offset,
+    m = integer_constant(FundamentalType::UnsignedLongInt, offset,
                          n.first_token());
     return AnalysisResult::WellFormed;
 }

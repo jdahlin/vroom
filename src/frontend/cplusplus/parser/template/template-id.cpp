@@ -47,8 +47,7 @@ bool Parser::names_template(NameKind kind, bool qualified,
         return true;
     return !qualified &&
            (kind == NameKind::Function || kind == NameKind::NotDeclared) &&
-           tokens.files.behavior.has(
-               LanguageFeature::function_names_before_less);
+           tokens.files.behavior.has(LanguageFeature::FunctionNamesBeforeLess);
 }
 
 NameKind Parser::lookup_qualified_or_specialization(
@@ -106,18 +105,18 @@ bool Parser::less_than_operator(unsigned i)
     const Token &before = peek(i - 1);
     if (before.kind == TokenKind::Literal)
         return true;
-    if (is_operator(before, PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (is_operator(before, PreprocessingOpOrPunc::RightParenthesis))
         return !(
             i >= 3 &&
-            is_operator(peek(i - 2), PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-            at(StandardKeyword::operator_, i - 3));
+            is_operator(peek(i - 2), PreprocessingOpOrPunc::LeftParenthesis) &&
+            at(StandardKeyword::Operator, i - 3));
     if (!at_identifier(i - 1))
         return false;
     if (i >= 2 &&
-        (is_operator(peek(i - 2), PreprocessingOpOrPunc::COLON_COLON) ||
-         is_operator(peek(i - 2), PreprocessingOpOrPunc::DOT) ||
-         is_operator(peek(i - 2), PreprocessingOpOrPunc::ARROW) ||
-         at(StandardKeyword::template_, i - 2)))
+        (is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) ||
+         is_operator(peek(i - 2), PreprocessingOpOrPunc::Dot) ||
+         is_operator(peek(i - 2), PreprocessingOpOrPunc::Arrow) ||
+         at(StandardKeyword::Template, i - 2)))
         return false;
     uint32_t name = tokens.identifier(position + i - 1);
     return names.lookup_unqualified(name) == NameKind::Other &&
@@ -141,41 +140,41 @@ bool Parser::less_than_operator(unsigned i)
 unsigned Parser::angle_group_end(unsigned ahead)
 {
     bool right_angles =
-        tokens.files.behavior.has(LanguageFeature::right_angle_brackets);
+        tokens.files.behavior.has(LanguageFeature::RightAngleBrackets);
     unsigned depth = 0;
     for (unsigned i = ahead;; i++) {
         if (tokens.at_end(position + i))
             return 0;
         const Token &t = peek(i);
-        if (is_operator(t, PreprocessingOpOrPunc::LESS)) {
+        if (is_operator(t, PreprocessingOpOrPunc::Less)) {
             if (i == ahead || !less_than_operator(i))
                 depth++;
-        } else if (is_operator(t, PreprocessingOpOrPunc::GREATER)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Greater)) {
             if (!--depth)
                 return i + 1;
         } else if (right_angles &&
-                   (is_operator(t, PreprocessingOpOrPunc::GREATER_GREATER) ||
-                    is_operator(
-                        t, PreprocessingOpOrPunc::GREATER_GREATER_EQUAL))) {
+                   (is_operator(t, PreprocessingOpOrPunc::GreaterGreater) ||
+                    is_operator(t,
+                                PreprocessingOpOrPunc::GreaterGreaterEqual))) {
             if (depth == 1)
                 return i;
             if (depth == 2) {
-                if (is_operator(t, PreprocessingOpOrPunc::GREATER_GREATER))
+                if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
                     return i + 1;
                 return i;
             }
             depth -= 2;
-        } else if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-                   is_operator(t, PreprocessingOpOrPunc::LEFT_BRACKET) ||
-                   is_operator(t, PreprocessingOpOrPunc::LEFT_BRACE)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis) ||
+                   is_operator(t, PreprocessingOpOrPunc::LeftBracket) ||
+                   is_operator(t, PreprocessingOpOrPunc::LeftBrace)) {
             unsigned end = group_end(i);
             if (end <= i + 1)
                 return 0;
             i = end - 1;
-        } else if (is_operator(t, PreprocessingOpOrPunc::SEMICOLON) ||
-                   is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-                   is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
-                   is_operator(t, PreprocessingOpOrPunc::RIGHT_BRACE)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Semicolon) ||
+                   is_operator(t, PreprocessingOpOrPunc::RightParenthesis) ||
+                   is_operator(t, PreprocessingOpOrPunc::RightBracket) ||
+                   is_operator(t, PreprocessingOpOrPunc::RightBrace)) {
             return 0;
         }
     }
@@ -192,13 +191,13 @@ unsigned Parser::angle_group_end(unsigned ahead)
  */
 bool Parser::at_closing_angle()
 {
-    if (at(PreprocessingOpOrPunc::GREATER) ||
-        at(PreprocessingOpOrPunc::GREATER_EQUAL))
+    if (at(PreprocessingOpOrPunc::Greater) ||
+        at(PreprocessingOpOrPunc::GreaterEqual))
         return true;
-    if (!tokens.files.behavior.has(LanguageFeature::right_angle_brackets))
+    if (!tokens.files.behavior.has(LanguageFeature::RightAngleBrackets))
         return false;
-    return at(PreprocessingOpOrPunc::GREATER_GREATER) ||
-           at(PreprocessingOpOrPunc::GREATER_GREATER_EQUAL);
+    return at(PreprocessingOpOrPunc::GreaterGreater) ||
+           at(PreprocessingOpOrPunc::GreaterGreaterEqual);
 }
 
 /*
@@ -209,28 +208,28 @@ bool Parser::at_closing_angle()
 bool Parser::angle_group_follows_call()
 {
     unsigned end = angle_group_end(0);
-    return end && (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, end) ||
-                   at(PreprocessingOpOrPunc::COLON_COLON, end));
+    return end && (at(PreprocessingOpOrPunc::LeftParenthesis, end) ||
+                   at(PreprocessingOpOrPunc::ColonColon, end));
 }
 
 bool Parser::accept_closing_angle()
 {
-    if (at(PreprocessingOpOrPunc::GREATER))
-        return accept(PreprocessingOpOrPunc::GREATER);
+    if (at(PreprocessingOpOrPunc::Greater))
+        return accept(PreprocessingOpOrPunc::Greater);
     if (!at_closing_angle())
         return false;
     /* the first '>' of the token ends the list; the rest is the current
        token until it is consumed */
     Token rest = peek();
     switch (preprocessing_op_or_punc_primary(rest.op_or_punc)) {
-    case PreprocessingOpOrPunc::GREATER_GREATER:
-        rest.op_or_punc = PreprocessingOpOrPunc::GREATER;
+    case PreprocessingOpOrPunc::GreaterGreater:
+        rest.op_or_punc = PreprocessingOpOrPunc::Greater;
         break;
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
-        rest.op_or_punc = PreprocessingOpOrPunc::EQUAL;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        rest.op_or_punc = PreprocessingOpOrPunc::Equal;
         break;
     default:
-        rest.op_or_punc = PreprocessingOpOrPunc::GREATER_EQUAL;
+        rest.op_or_punc = PreprocessingOpOrPunc::GreaterEqual;
         break;
     }
     pending.append(SyntaxChild::token(position));
@@ -281,18 +280,18 @@ NodeIndex Parser::template_argument_list()
         if (failed())
             return 0;
         count++;
-        if (at(PreprocessingOpOrPunc::ELLIPSIS)) {
-            if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
+        if (at(PreprocessingOpOrPunc::Ellipsis)) {
+            if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates))
                 return beyond_this_step();
             add_token();
             expansion = true;
         }
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count == 1 && !expansion)
         return 0;
-    return finish_node(SyntaxKind::template_argument_list, mark, first);
+    return finish_node(SyntaxKind::TemplateArgumentList, mark, first);
 }
 
 /*
@@ -307,15 +306,15 @@ NodeIndex Parser::template_argument()
 {
     /* template-argument: braced-init-list (CWG2450, a C++26
        production): a later edition's */
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (at(PreprocessingOpOrPunc::LeftBrace))
         return beyond_this_step();
     FailureState as_type;
     {
         TentativeParse attempt(*this);
         NodeIndex n = type_id();
         if (!failed() &&
-            (at(PreprocessingOpOrPunc::COMMA) ||
-             at(PreprocessingOpOrPunc::ELLIPSIS) || at_closing_angle())) {
+            (at(PreprocessingOpOrPunc::Comma) ||
+             at(PreprocessingOpOrPunc::Ellipsis) || at_closing_angle())) {
             attempt.commit();
             return n;
         }

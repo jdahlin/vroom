@@ -17,13 +17,13 @@ NodeIndex Parser::declaration_seq(bool until_closing_brace)
     size_t mark = begin_node();
     TokenIndex first = position;
     while (!at_end()) {
-        if (until_closing_brace && at(PreprocessingOpOrPunc::RIGHT_BRACE))
+        if (until_closing_brace && at(PreprocessingOpOrPunc::RightBrace))
             break;
         declaration();
     }
     if (position == first)
         return 0;
-    return finish_node(SyntaxKind::declaration_seq, mark, first);
+    return finish_node(SyntaxKind::DeclarationSeq, mark, first);
 }
 namespace
 {
@@ -40,7 +40,7 @@ bool uses_later_grammar(Parser &p, TokenIndex first, TokenIndex end,
     for (TokenIndex i = first; i < end; i++) {
         const Token &t = p.tokens[i];
         switch (p.keyword_of(t)) {
-        case StandardKeyword::asm_:
+        case StandardKeyword::Asm:
         case StandardKeyword::Extension:
             return true;
         default:
@@ -48,7 +48,7 @@ bool uses_later_grammar(Parser &p, TokenIndex first, TokenIndex end,
         }
         /* in a statement a '<' after a name that may be a template's sets
            unknown_name */
-        if (!statement && is_operator(t, PreprocessingOpOrPunc::LESS))
+        if (!statement && is_operator(t, PreprocessingOpOrPunc::Less))
             return true;
         if (t.kind == TokenKind::Identifier) {
             /* the reserved identifiers ([lex.name]/3) the implementations
@@ -216,7 +216,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
                                    "parses";
         speculation_limit_exceeded = false;
         failed_with.subclause = "implimits";
-        failed_with.id = DiagnosticId::parse_violation;
+        failed_with.id = DiagnosticId::ParseViolation;
         unknown_name = false;
         nesting_limit_exceeded = false;
     }
@@ -234,15 +234,15 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
            the region it is in is erroneous in every step (the splitter
            said so) */
         bool runs_into_brace = position > first &&
-                               at(PreprocessingOpOrPunc::RIGHT_BRACE) &&
+                               at(PreprocessingOpOrPunc::RightBrace) &&
                                !is_operator(tokens[position - 1],
-                                            PreprocessingOpOrPunc::SEMICOLON) &&
+                                            PreprocessingOpOrPunc::Semicolon) &&
                                !is_operator(tokens[position - 1],
-                                            PreprocessingOpOrPunc::RIGHT_BRACE);
-        if (tree[n].kind == SyntaxKind::erroneous && runs_into_brace)
+                                            PreprocessingOpOrPunc::RightBrace);
+        if (tree[n].kind == SyntaxKind::Erroneous && runs_into_brace)
             return n;
         counters.beyond_step++;
-        if (tree[n].kind == SyntaxKind::erroneous) {
+        if (tree[n].kind == SyntaxKind::Erroneous) {
             /* the splitter's bracket diagnostics are about tokens a later
                step reads: not reported yet, and the node is unparsed */
             if (diagnostics.messages.size() > messages) {
@@ -251,10 +251,10 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
             }
             pending.resize(pending.size() - 1);
             tree.truncate(n.index());
-            n = tree.make(SyntaxKind::unparsed, {}, first, position);
+            n = tree.make(SyntaxKind::Unparsed, {}, first, position);
             add(n);
         }
-        if (tree[n].kind == SyntaxKind::unparsed) {
+        if (tree[n].kind == SyntaxKind::Unparsed) {
             UnparsedReason why;
             why.first = first;
             why.at = failed_with.at;
@@ -265,12 +265,12 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         }
         return n;
     }
-    if (tree[n].kind == SyntaxKind::unparsed) {
+    if (tree[n].kind == SyntaxKind::Unparsed) {
         /* the declaration is erroneous: the splitter found its end, the
            failed parse where it went wrong */
         pending.resize(pending.size() - 1);
         tree.truncate(n.index());
-        n = tree.make(SyntaxKind::erroneous, {}, first, position);
+        n = tree.make(SyntaxKind::Erroneous, {}, first, position);
         add(n);
         diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
             << failed_with.expected << failed_with.subclause;
@@ -288,18 +288,18 @@ NodeIndex Parser::declaration_alternative()
     TokenIndex first = position;
     unsigned after_attributes = attribute_specifier_seq_end(0);
     if (after_attributes) {
-        if (at(PreprocessingOpOrPunc::SEMICOLON, after_attributes))
+        if (at(PreprocessingOpOrPunc::Semicolon, after_attributes))
             n = attribute_declaration();
-        else if (at(StandardKeyword::using_, after_attributes) &&
-                 at(StandardKeyword::namespace_, after_attributes + 1))
+        else if (at(StandardKeyword::Using, after_attributes) &&
+                 at(StandardKeyword::Namespace, after_attributes + 1))
             n = using_directive();
-        else if (at(StandardKeyword::asm_, after_attributes))
+        else if (at(StandardKeyword::Asm, after_attributes))
             n = asm_declaration();
-        else if (at(StandardKeyword::extern_, after_attributes) &&
+        else if (at(StandardKeyword::Extern, after_attributes) &&
                  peek(after_attributes + 1).literal ==
                      LiteralKind::StringLiteral)
             n = linkage_specification();
-        else if (at(StandardKeyword::using_, after_attributes))
+        else if (at(StandardKeyword::Using, after_attributes))
             /* before a using-declaration or alias-declaration: clang's
                extension, P9's */
             return beyond_this_step();
@@ -307,23 +307,23 @@ NodeIndex Parser::declaration_alternative()
             n = deduction_guide();
         else
             n = block_or_function_declaration();
-    } else if (at(PreprocessingOpOrPunc::SEMICOLON)) {
+    } else if (at(PreprocessingOpOrPunc::Semicolon)) {
         add_token();
-        n = finish_node(SyntaxKind::empty_declaration, mark, first);
-    } else if (at(StandardKeyword::namespace_) ||
-               (at(StandardKeyword::inline_) &&
-                at(StandardKeyword::namespace_, 1))) {
-        if (at_identifier(1) && at(PreprocessingOpOrPunc::EQUAL, 2))
+        n = finish_node(SyntaxKind::EmptyDeclaration, mark, first);
+    } else if (at(StandardKeyword::Namespace) ||
+               (at(StandardKeyword::Inline) &&
+                at(StandardKeyword::Namespace, 1))) {
+        if (at_identifier(1) && at(PreprocessingOpOrPunc::Equal, 2))
             n = namespace_alias_definition();
         else
             n = namespace_definition();
-    } else if (at(StandardKeyword::using_) &&
-               at(StandardKeyword::namespace_, 1)) {
+    } else if (at(StandardKeyword::Using) &&
+               at(StandardKeyword::Namespace, 1)) {
         n = using_directive();
     } else if (shared_declaration_alternative(&n)) {
-    } else if (at(StandardKeyword::asm_)) {
+    } else if (at(StandardKeyword::Asm)) {
         n = asm_declaration();
-    } else if (at(StandardKeyword::extern_) &&
+    } else if (at(StandardKeyword::Extern) &&
                peek(1).literal == LiteralKind::StringLiteral) {
         n = linkage_specification();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
@@ -338,13 +338,13 @@ NodeIndex Parser::declaration_alternative()
         n = expected("a declaration (a module-declaration only at the start "
                      "of the translation unit)",
                      "basic.link");
-    } else if (at(StandardKeyword::template_) ||
-               (at(StandardKeyword::extern_) &&
-                at(StandardKeyword::template_, 1))) {
+    } else if (at(StandardKeyword::Template) ||
+               (at(StandardKeyword::Extern) &&
+                at(StandardKeyword::Template, 1))) {
         n = template_declaration(&Parser::declaration_alternative);
     } else if (deduction_guide_follows()) {
         n = deduction_guide();
-    } else if (at(StandardKeyword::export_)) {
+    } else if (at(StandardKeyword::Export)) {
         n = export_declaration();
     } else {
         n = block_or_function_declaration();
@@ -393,7 +393,7 @@ NodeIndex Parser::block_or_function_declaration()
        simple-declaration or a function-definition in namespace scope" */
     specifiers.implicit_typename =
         !block_scope &&
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -411,7 +411,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (specifiers.friend_)
         return violates("friend only in a member-declaration", "dcl.friend",
                         specifiers.friend_at);
-    if (at(PreprocessingOpOrPunc::SEMICOLON)) {
+    if (at(PreprocessingOpOrPunc::Semicolon)) {
         /* decl-specifier-seq init-declarator-list_opt ; ([dcl.pre]/5:
            "the decl-specifier-seq shall introduce one or more names into
            the program": a semantic rule) */
@@ -433,7 +433,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
            enumeration */
         if (explicit_instantiation_ && specifiers.elaborated &&
             keyword_of(tokens[specifiers.elaborated_at]) ==
-                StandardKeyword::enum_)
+                StandardKeyword::Enum)
             return violates("no enumeration in an explicit-instantiation",
                             "temp.explicit", specifiers.elaborated_at);
         if (specifiers.elaborated && specifiers.count == 1 &&
@@ -443,7 +443,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
                             "identifier ;",
                             "dcl.type.elab", specifiers.elaborated_at);
         add_token();
-        return finish_node(SyntaxKind::simple_declaration, mark, first);
+        return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
     }
     if (structured_binding_follows()) {
         /* attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt
@@ -463,9 +463,9 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
             return expected("an initializer", "dcl.struct.bind");
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the declaration", "dcl.pre");
-        return finish_node(SyntaxKind::simple_declaration, mark, first);
+        return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
     }
 
     DeclaratorFacts facts;
@@ -486,10 +486,10 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
        [dcl.fct.def.general]/1: declarator requires-clause function-body */
     /* [dcl.decl]/3 [impl.clang] as clang reads it: "trailing requires clause
        can only be used when declaring a function" */
-    if (at(StandardKeyword::requires_) && !function)
+    if (at(StandardKeyword::Requires) && !function)
         return violates("a requires-clause only after a function's declarator",
                         "dcl.decl", position);
-    if (at(StandardKeyword::requires_)) {
+    if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
             return 0;
@@ -498,11 +498,11 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
        constructor's ctor-initializer, [class.base.init]),
        function-try-block, = default ;, = delete ; */
     if (function &&
-        (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-         at(PreprocessingOpOrPunc::COLON) || at(StandardKeyword::try_) ||
-         (at(PreprocessingOpOrPunc::EQUAL) &&
-          (at(StandardKeyword::default_, 1) ||
-           at(StandardKeyword::delete_, 1))))) {
+        (at(PreprocessingOpOrPunc::LeftBrace) ||
+         at(PreprocessingOpOrPunc::Colon) || at(StandardKeyword::Try) ||
+         (at(PreprocessingOpOrPunc::Equal) &&
+          (at(StandardKeyword::Default, 1) ||
+           at(StandardKeyword::Delete, 1))))) {
         /* [dcl.typedef]/1: "nor in the decl-specifier-seq of a
            function-definition" */
         if (specifiers.typedef_)
@@ -517,7 +517,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         function_body(facts);
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::function_definition, mark, first);
+        return finish_node(SyntaxKind::FunctionDefinition, mark, first);
     }
     if (!specifiers.node && !facts.qualified_id) {
         /* nodeclspec-function-declaration is a member's, or an
@@ -541,7 +541,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (failed())
         return 0;
     unsigned count = 1;
-    while (accept(PreprocessingOpOrPunc::COMMA)) {
+    while (accept(PreprocessingOpOrPunc::Comma)) {
         if (template_declarator_violates(specifiers, false))
             return 0;
         DeclaratorFacts next;
@@ -551,10 +551,10 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         count++;
     }
     if (count > 1)
-        finish_node(SyntaxKind::init_declarator_list, list_mark, list_first);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        finish_node(SyntaxKind::InitDeclaratorList, list_mark, list_first);
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the declaration", "dcl.pre");
-    return finish_node(SyntaxKind::simple_declaration, mark, first);
+    return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
 }
 
 /*
@@ -564,16 +564,16 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
  */
 bool Parser::shared_declaration_alternative(NodeIndex *n)
 {
-    if (at(StandardKeyword::using_) && at(StandardKeyword::enum_, 1))
+    if (at(StandardKeyword::Using) && at(StandardKeyword::Enum, 1))
         *n = using_enum_declaration();
-    else if (at(StandardKeyword::using_) && at_identifier(1) &&
-             (at(PreprocessingOpOrPunc::EQUAL, 2) || at_attribute_specifier(2)))
+    else if (at(StandardKeyword::Using) && at_identifier(1) &&
+             (at(PreprocessingOpOrPunc::Equal, 2) || at_attribute_specifier(2)))
         *n = alias_declaration();
-    else if (at(StandardKeyword::using_))
+    else if (at(StandardKeyword::Using))
         *n = using_declaration();
-    else if (at(StandardKeyword::static_assert_))
+    else if (at(StandardKeyword::StaticAssert))
         *n = static_assert_declaration();
-    else if (at(StandardKeyword::enum_) && opaque_enum_declaration_follows())
+    else if (at(StandardKeyword::Enum) && opaque_enum_declaration_follows())
         *n = opaque_enum_declaration();
     else
         return false;
@@ -585,21 +585,21 @@ NodeIndex Parser::static_assert_declaration()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token();
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after static_assert", "dcl.pre");
     constant_expression();
     if (failed())
         return 0;
-    if (accept(PreprocessingOpOrPunc::COMMA)) {
+    if (accept(PreprocessingOpOrPunc::Comma)) {
         if (peek().literal != LiteralKind::StringLiteral)
             return expected("a string-literal", "dcl.pre");
         add_token();
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')'", "dcl.pre");
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the static_assert-declaration", "dcl.pre");
-    return finish_node(SyntaxKind::static_assert_declaration, mark, first);
+    return finish_node(SyntaxKind::StaticAssertDeclaration, mark, first);
 }
 
 /*
@@ -620,7 +620,7 @@ NodeIndex Parser::alias_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::EQUAL))
+    if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' in the alias-declaration", "dcl.pre");
     size_t type_mark = begin_node();
     TokenIndex type_first = position;
@@ -628,7 +628,7 @@ NodeIndex Parser::alias_declaration()
     specifiers.alias_type_id = true;
     /* [temp.res]/5: the defining-type-id of an alias-declaration */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;
@@ -638,8 +638,8 @@ NodeIndex Parser::alias_declaration()
     declarator(DeclaratorForm::Abstract, facts);
     if (failed())
         return 0;
-    finish_node(SyntaxKind::defining_type_id, type_mark, type_first);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    finish_node(SyntaxKind::DefiningTypeId, type_mark, type_first);
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the alias-declaration", "dcl.pre");
     /* [dcl.typedef]/2: the typedef-name is a synonym of the type: of a
        class's, its members are found through it ([basic.lookup.qual]) */
@@ -658,7 +658,7 @@ NodeIndex Parser::alias_declaration()
                   specifiers.dependent &&
                       !(alias_kind == NameKind::TemplateName && region) &&
                       names.in_template());
-    return finish_node(SyntaxKind::alias_declaration, mark, first);
+    return finish_node(SyntaxKind::AliasDeclaration, mark, first);
 }
 
 /* attribute-declaration: [dcl.pre]/3 "Except where otherwise specified,
@@ -670,9 +670,9 @@ NodeIndex Parser::attribute_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the attribute-specifier-seq", "dcl.pre");
-    return finish_node(SyntaxKind::attribute_declaration, mark, first);
+    return finish_node(SyntaxKind::AttributeDeclaration, mark, first);
 }
 
 } // namespace cplusplus

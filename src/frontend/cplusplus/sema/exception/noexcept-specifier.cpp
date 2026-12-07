@@ -93,27 +93,26 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
     };
     auto is_noexcept = [&](TokenIndex t) {
         return tokens[t].kind == TokenKind::Keyword &&
-               syntax_parser.keyword_of(tokens[t]) ==
-                   StandardKeyword::noexcept_;
+               syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Noexcept;
     };
     for (TokenIndex t = first; t + 1 < end; t++) {
         if (!is_noexcept(t) ||
-            !is_op(t + 1, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+            !is_op(t + 1, PreprocessingOpOrPunc::LeftParenthesis))
             continue;
         /* within this noexcept's parentheses: another noexcept, then
            N<N> */
         int depth = 0;
         bool asks = false;
         for (TokenIndex u = t + 1; u < end; u++) {
-            if (is_op(u, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+            if (is_op(u, PreprocessingOpOrPunc::LeftParenthesis))
                 depth++;
-            if (is_op(u, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) && !--depth)
+            if (is_op(u, PreprocessingOpOrPunc::RightParenthesis) && !--depth)
                 break;
             if (is_noexcept(u))
                 asks = true;
             if (asks && u + 3 < end && is_name(u) &&
-                is_op(u + 1, PreprocessingOpOrPunc::LESS) && is_name(u + 2) &&
-                is_op(u + 3, PreprocessingOpOrPunc::GREATER))
+                is_op(u + 1, PreprocessingOpOrPunc::Less) && is_name(u + 2) &&
+                is_op(u + 3, PreprocessingOpOrPunc::Greater))
                 return true;
         }
     }
@@ -205,21 +204,21 @@ bool SemanticAnalysis::names_template_or_scope(TokenIndex t) const
     if (t > defining_members_first &&
         tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-            PreprocessingOpOrPunc::EQUAL)
+            PreprocessingOpOrPunc::Equal)
         return true;
     /* [temp.local]/6: the name of a template-parameter in a member
        template's head (class _And = _And, typename T>) is no member */
     if (t > defining_members_first && t + 1 < defining_members_end &&
         tokens[t - 1].kind == TokenKind::Keyword &&
-        (syntax_parser.keyword_of(tokens[t - 1]) == StandardKeyword::class_ ||
+        (syntax_parser.keyword_of(tokens[t - 1]) == StandardKeyword::Class ||
          syntax_parser.keyword_of(tokens[t - 1]) ==
-             StandardKeyword::typename_) &&
+             StandardKeyword::Typename) &&
         tokens[t + 1].kind == TokenKind::OperatorOrPunctuator) {
         PreprocessingOpOrPunc next =
             preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc);
-        if (next == PreprocessingOpOrPunc::EQUAL ||
-            next == PreprocessingOpOrPunc::COMMA ||
-            next == PreprocessingOpOrPunc::GREATER)
+        if (next == PreprocessingOpOrPunc::Equal ||
+            next == PreprocessingOpOrPunc::Comma ||
+            next == PreprocessingOpOrPunc::Greater)
             return true;
     }
     if (t + 1 >= defining_members_end ||
@@ -227,8 +226,8 @@ bool SemanticAnalysis::names_template_or_scope(TokenIndex t) const
         return false;
     PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc);
-    return op == PreprocessingOpOrPunc::LESS ||
-           op == PreprocessingOpOrPunc::COLON_COLON;
+    return op == PreprocessingOpOrPunc::Less ||
+           op == PreprocessingOpOrPunc::ColonColon;
 }
 
 /* the slot of name in member_name_counts (0 when made) */
@@ -299,16 +298,16 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         if (t > first &&
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                PreprocessingOpOrPunc::COLON_COLON)
+                PreprocessingOpOrPunc::ColonColon)
             continue;
         /* ... and after . or ->, in the object's class (not this's) */
         if (t > first + 1 &&
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             (preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::ARROW ||
+                 PreprocessingOpOrPunc::Arrow ||
              preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::DOT) &&
-            syntax_parser.keyword_of(tokens[t - 2]) != StandardKeyword::this_)
+                 PreprocessingOpOrPunc::Dot) &&
+            syntax_parser.keyword_of(tokens[t - 2]) != StandardKeyword::This)
             continue;
         uint32_t name = tokens.identifier(t);
         /* (one outside the noexcept-specifier itself) */
@@ -548,7 +547,7 @@ SemanticAnalysis::dynamic_exception_value(SyntaxRef n,
     value.written = true;
     value.allows = ExceptionSpecification::Allowance::None;
     for (auto c : n.elements())
-        if (c.is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (c.is(PreprocessingOpOrPunc::Ellipsis))
             value.allows = ExceptionSpecification::Allowance::All;
     if (value.allows == ExceptionSpecification::Allowance::None &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus17)

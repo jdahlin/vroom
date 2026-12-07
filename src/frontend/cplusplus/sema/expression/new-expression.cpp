@@ -44,7 +44,7 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
         return AnalysisResult::WellFormed;
     SyntaxElement d = n.new_declarator();
     for (;;) {
-        if (d.is(SyntaxKind::noptr_new_declarator)) {
+        if (d.is(SyntaxKind::NoptrNewDeclarator)) {
             auto bounds = d;
             /* [expr.new]/6: the bounds after the first are constant
                expressions; the allocated type is the array of them, the
@@ -60,13 +60,13 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
             bound = d[1];
             return AnalysisResult::WellFormed;
         }
-        if (!d.is(SyntaxKind::new_declarator))
+        if (!d.is(SyntaxKind::NewDeclarator))
             return not_supported_because(
                 n, "expr.new",
                 "a new type-id followed by something not a new-declarator");
         auto declarator = d;
         if (!declarator.size() || declarator.size() > 2 ||
-            !declarator[0].is(SyntaxKind::ptr_operator))
+            !declarator[0].is(SyntaxKind::PtrOperator))
             return not_supported_because(
                 d, "expr.new",
                 "a new-declarator that does not start with a ptr-operator");
@@ -210,12 +210,12 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         ExpressionMeaning pointer;
         pointer.type = QualifiedType::make(
             type_table.pointer_to(QualifiedType::make(
-                type_table.fundamental(FundamentalType::void_), cv_none)),
+                type_table.fundamental(FundamentalType::Void), cv_none)),
             cv_none);
         pointer.category = ValueCategory::Prvalue;
         pointer.evaluation = Constness::NotConstant;
         pointer.node =
-            expression_node(SemanticNode::Kind::zero, pointer, n.first_token());
+            expression_node(SemanticNode::Kind::Zero, pointer, n.first_token());
         arguments.append(pointer);
         /* deduced against the allocation function's parameter types
            (clang: operator delete(void *, T, T) for operator new(size_t,
@@ -237,7 +237,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                 e.category = ValueCategory::Xvalue;
             e.evaluation = Constness::NotConstant;
             e.node =
-                expression_node(SemanticNode::Kind::zero, e, n.first_token());
+                expression_node(SemanticNode::Kind::Zero, e, n.first_token());
             arguments.append(e);
         }
         OwnedArray<OverloadCandidate> candidates;
@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
 
 uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
 {
-    if (semantics[node].kind == SemanticNode::Kind::bind_reference &&
+    if (semantics[node].kind == SemanticNode::Kind::BindReference &&
         semantics[node].a)
         return semantics[node].a;
     return node;
@@ -300,7 +300,7 @@ AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n)
 {
     /* C++03 has no deleted functions: the implicit default constructor's
        definition is ill-formed there, reported at the class */
-    if (!tokens.files.behavior.has(LanguageFeature::rvalue_references))
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return not_supported_because(
             n, "class.default.ctor",
             "a deleted default constructor before C++11");
@@ -332,13 +332,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        operator, the allocation function's name is looked up in the global
        scope." */
     bool global = false;
-    if (i < count && n[i].is(PreprocessingOpOrPunc::COLON_COLON)) {
+    if (i < count && n[i].is(PreprocessingOpOrPunc::ColonColon)) {
         global = true;
         i++;
     }
     i++; /* new */
     SyntaxElement placement{};
-    if (i < count && n[i].is(SyntaxKind::new_placement))
+    if (i < count && n[i].is(SyntaxKind::NewPlacement))
         placement = n[i++];
     QualifiedType type;
     SyntaxElement bound{};
@@ -347,9 +347,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        the new-type-id or type-id of a new-expression": deduced from the
        new-initializer below */
     placeholder_allowed = true;
-    if (i < count && n[i].is(SyntaxKind::new_type_id)) {
+    if (i < count && n[i].is(SyntaxKind::NewTypeId)) {
         r = new_type_id(n[i++], type, bound);
-    } else if (i + 2 < count && n[i + 1].is(SyntaxKind::type_id)) {
+    } else if (i + 2 < count && n[i + 1].is(SyntaxKind::TypeId)) {
         placeholder_allowed = true;
         r = type_id(n[i + 1]).into(type);
         i += 3;
@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                        allocated.kind != Type::Kind::RvalueReference &&
                        allocated.kind != Type::Kind::Function &&
                        !(allocated.kind == Type::Kind::Fundamental &&
-                         allocated.fundamental == FundamentalType::void_);
+                         allocated.fundamental == FundamentalType::Void);
     if (!object_type)
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
@@ -472,7 +472,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     QualifiedType align_type;
     bool with_alignment = false;
     if (over_aligned &&
-        tokens.files.behavior.has(LanguageFeature::aligned_allocation)) {
+        tokens.files.behavior.has(LanguageFeature::AlignedAllocation)) {
         /* /19: "If the allocated type has new-extended alignment, the
            alignment is passed as std::align_val_t" */
         if (!align_val_type(align_type))
@@ -482,7 +482,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         with_alignment = true;
     }
     QualifiedType size_type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
+        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
     ExpressionMeaning requested;
     /* an array of a class with a constructor or destructor: each element
        initialized ([expr.new]/22), and, with a cookie (array_cookie), the
@@ -500,13 +500,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     uint64_t listed_bound = 0;
     if (array) {
         if (init) {
-            if (init.is(SyntaxKind::braced_init_list))
+            if (init.is(SyntaxKind::BracedInitList))
                 value_initialized = init.size() == 2;
-            else if (init.is(SyntaxKind::new_initializer))
+            else if (init.is(SyntaxKind::NewInitializer))
                 value_initialized = init.size() == 2;
             /* (a type-id of array type: not yet) */
             listed_array =
-                !value_initialized && init.is(SyntaxKind::braced_init_list);
+                !value_initialized && init.is(SyntaxKind::BracedInitList);
             if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
@@ -530,7 +530,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        deleted one is ill-formed (as clang; C++98 has no deleted
        destructors) [impl.clang] */
     if (array && c &&
-        tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
         destructor_deleted(c))
         return ill_formed(n,
                           "a program that refers to a deleted function "
@@ -585,10 +585,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "is erroneous: negative, or the allocated "
                                   "object too large",
                                   "expr.new");
-            requested = integer_constant(FundamentalType::unsigned_long_int,
+            requested = integer_constant(FundamentalType::UnsignedLongInt,
                                          b.value * size + cookie, at);
-            element_count = integer_constant(FundamentalType::unsigned_long_int,
-                                             b.value, at);
+            element_count =
+                integer_constant(FundamentalType::UnsignedLongInt, b.value, at);
         } else {
             requested.type = size_type;
             requested.category = ValueCategory::Prvalue;
@@ -599,9 +599,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 element_count = b;
                 ExpressionMeaning held = b;
                 counted =
-                    expression_node(SemanticNode::Kind::array_count, held, at);
+                    expression_node(SemanticNode::Kind::ArrayCount, held, at);
             }
-            requested.node = expression_node(SemanticNode::Kind::array_size,
+            requested.node = expression_node(SemanticNode::Kind::ArraySize,
                                              requested, at, counted);
             semantics[requested.node].value = size;
             semantics[requested.node].d = static_cast<uint32_t>(cookie);
@@ -614,13 +614,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                               "expr.new");
         if (array) {
             size *= known_count;
-            element_count = integer_constant(FundamentalType::unsigned_long_int,
+            element_count = integer_constant(FundamentalType::UnsignedLongInt,
                                              known_count, at);
         }
         /* [expr.new]/15: "the new-expression passes the amount of space
            requested to the allocation function as the first argument of
            type std::size_t" */
-        requested = integer_constant(FundamentalType::unsigned_long_int,
+        requested = integer_constant(FundamentalType::UnsignedLongInt,
                                      size + cookie, at);
     }
     /* /18: "Overload resolution is performed on a function call created by
@@ -669,7 +669,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             a.category = ValueCategory::Prvalue;
             a.evaluation = Constness::Constant;
             a.value = alignment;
-            a.node = expression_node(SemanticNode::Kind::constant, a, at);
+            a.node = expression_node(SemanticNode::Kind::Constant, a, at);
             arguments.append(a);
         }
         for (const ExpressionMeaning &e : placement_arguments)
@@ -778,7 +778,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        elements' alone (clang's DeclaratorChunk::getFunction places its
        parameters in the Declarator's InlineParams) */
     if (array && cookie && reserved_placement(function)) {
-        if (semantics[requested.node].kind == SemanticNode::Kind::array_size)
+        if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
             semantics[requested.node].d = 0;
         else
             semantics[requested.node].value -= cookie;
@@ -816,12 +816,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     ExpressionMeaning pointer = m;
-    pointer.node = expression_node(SemanticNode::Kind::allocated, pointer, at);
+    pointer.node = expression_node(SemanticNode::Kind::Allocated, pointer, at);
     ExpressionMeaning object;
     object.type = type;
     object.category = ValueCategory::Lvalue;
     object.evaluation = Constness::NotConstant;
-    object.node = expression_node(SemanticNode::Kind::indirection, object, at,
+    object.node = expression_node(SemanticNode::Kind::Indirection, object, at,
                                   pointer.node);
     if (!array)
         new_object_made = object.node;
@@ -832,7 +832,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             type_table.array_of(type, listed_bound), cv_none);
         r = list_initialization(init, whole, true, value);
         if (r == AnalysisResult::WellFormed &&
-            semantics[value.node].kind != SemanticNode::Kind::initializer_list)
+            semantics[value.node].kind != SemanticNode::Kind::InitializerList)
             return not_supported_because(n, "expr.new",
                                          "an array new initialized by a "
                                          "string literal");
@@ -861,13 +861,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "const-default-constructible class type",
                                   "dcl.init");
         }
-    } else if (init.is(SyntaxKind::braced_init_list) && !value_initialized) {
+    } else if (init.is(SyntaxKind::BracedInitList) && !value_initialized) {
         r = list_initialization(init, type, true, value);
-    } else if (init.is(SyntaxKind::new_initializer) || value_initialized) {
+    } else if (init.is(SyntaxKind::NewInitializer) || value_initialized) {
         /* (a lone braced-init-list is no initializer-list node) */
         bool has_list =
-            init.size() == 3 && (init[1].is(SyntaxKind::initializer_list) ||
-                                 init[1].is(SyntaxKind::braced_init_list));
+            init.size() == 3 && (init[1].is(SyntaxKind::InitializerList) ||
+                                 init[1].is(SyntaxKind::BracedInitList));
         OwnedArray<ExpressionMeaning> list;
         /* [over.best.ics]/1: a braced-init-list argument of a constructor,
            converted by [over.ics.list], kept as written; as in a
@@ -877,13 +877,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             VTRY_SET(r, expression_list_meanings(init[1], list, written));
         bool braced = false;
         for (const SyntaxElement &w : written)
-            if (w.is(SyntaxKind::braced_init_list))
+            if (w.is(SyntaxKind::BracedInitList))
                 braced = true;
         /* [dcl.init]: an aggregate's parenthesized braced-init-list, the
            copy of the prvalue it makes elided (clang's): the list
            initializes the object */
         bool listed = braced && c && list.size() == 1 && written.size() == 1 &&
-                      written[0].is(SyntaxKind::braced_init_list) &&
+                      written[0].is(SyntaxKind::BracedInitList) &&
                       written[0].end_token() > written[0].first_token() + 2 &&
                       is_aggregate(c) && !value_initialized;
         if (listed) {
@@ -909,15 +909,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             if (c && entity_table[c].details().first_constructor) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
                 SemanticNode &initialization = semantics[value.node];
-                if (initialization.kind != SemanticNode::Kind::construct &&
-                    initialization.kind != SemanticNode::Kind::zero)
+                if (initialization.kind != SemanticNode::Kind::Construct &&
+                    initialization.kind != SemanticNode::Kind::Zero)
                     return not_supported_because(
                         n, "dcl.init",
                         "a value-initialized new whose initialization is not a "
                         "constructor call");
                 /* [dcl.init]/8.2: value-initialization zeroes the object
                    before calling a non-user-provided default constructor. */
-                if (initialization.kind == SemanticNode::Kind::construct &&
+                if (initialization.kind == SemanticNode::Kind::Construct &&
                     (entity_table[initialization.entity_b()].implicit ||
                      entity_table[c].defaulted_default_constructor))
                     initialization.op = 1;
@@ -936,7 +936,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 zero.category = ValueCategory::Prvalue;
                 zero.evaluation = Constness::Constant;
                 value.node =
-                    expression_node(SemanticNode::Kind::zero, zero, at);
+                    expression_node(SemanticNode::Kind::Zero, zero, at);
             }
         } else if (has_list) {
             /* [dcl.init]/17.6.2: the constructor called with the expanded
@@ -984,15 +984,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         return r;
     if (value.node) {
         SemanticNode &v = semantics[value.node];
-        if (v.kind == SemanticNode::Kind::construct)
+        if (v.kind == SemanticNode::Kind::Construct)
             v.a = object.node;
-        else if (c && v.kind != SemanticNode::Kind::initializer_list &&
-                 v.kind != SemanticNode::Kind::zero &&
+        else if (c && v.kind != SemanticNode::Kind::InitializerList &&
+                 v.kind != SemanticNode::Kind::Zero &&
                  /* a call, or a conditional's operand, whose prvalue the
                     lowering builds in the allocated object */
-                 v.kind != SemanticNode::Kind::call &&
-                 v.kind != SemanticNode::Kind::conditional &&
-                 !(v.kind == SemanticNode::Kind::conversion &&
+                 v.kind != SemanticNode::Kind::Call &&
+                 v.kind != SemanticNode::Kind::Conditional &&
+                 !(v.kind == SemanticNode::Kind::Conversion &&
                    v.op ==
                        static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
             /* a prvalue of the class (a call), stored in the object it
@@ -1003,7 +1003,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                          "a new initializer that is neither a "
                                          "constructor call nor a plain copy");
     }
-    m.node = expression_node(SemanticNode::Kind::new_object, m, at, call.node,
+    m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
                              value.node);
     /* /20: "If the allocation function is a non-allocating form
        ([new.delete.placement]) that returns null, the behavior is
@@ -1048,7 +1048,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         /* without a cookie a runtime count is not recoverable while
            unwinding */
         if (array && sized && !cookie &&
-            semantics[element_count.node].kind != SemanticNode::Kind::constant)
+            semantics[element_count.node].kind != SemanticNode::Kind::Constant)
             return AnalysisResult::WellFormed;
         ExpressionMeaning freed;
         freed.type =
@@ -1057,7 +1057,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = Constness::NotConstant;
-        freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
+        freed.node = expression_node(SemanticNode::Kind::Allocated, freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
         if (sized && array && cookie) {
@@ -1065,20 +1065,20 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                the cookie holds */
             ExpressionMeaning held;
             held.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::unsigned_long_int),
+                type_table.fundamental(FundamentalType::UnsignedLongInt),
                 cv_none);
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
             bytes.node = expression_node(
-                SemanticNode::Kind::array_size, bytes, at,
-                expression_node(SemanticNode::Kind::array_count, held, at));
+                SemanticNode::Kind::ArraySize, bytes, at,
+                expression_node(SemanticNode::Kind::ArrayCount, held, at));
             semantics[bytes.node].value = size;
             semantics[bytes.node].d = static_cast<uint32_t>(cookie);
             release.append(bytes);
         } else if (sized) {
             release.append(
-                integer_constant(FundamentalType::unsigned_long_int, size, at));
+                integer_constant(FundamentalType::UnsignedLongInt, size, at));
         }
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
@@ -1093,7 +1093,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        temporary's address, another's value) */
     const SemanticNode &allocation_call = semantics[call.node];
     bool releasable = value.node && placement_free && !over_aligned &&
-                      allocation_call.kind == SemanticNode::Kind::call;
+                      allocation_call.kind == SemanticNode::Kind::Call;
     /* (a copy: the analysis of the call below adds lists) */
     OwnedArray<uint32_t> passed;
     if (releasable) {
@@ -1112,7 +1112,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = Constness::NotConstant;
-        freed.node = expression_node(SemanticNode::Kind::allocated, freed, at);
+        freed.node = expression_node(SemanticNode::Kind::Allocated, freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
         for (size_t k = 1; k < passed.size(); k++) {

@@ -22,11 +22,11 @@ NodeIndex Parser::labeled_statement()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (accept(StandardKeyword::case_)) {
+    if (accept(StandardKeyword::Case)) {
         constant_expression();
         if (failed())
             return 0;
-        if (accept(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (accept(PreprocessingOpOrPunc::Ellipsis)) {
             /* [ext.gnu] a case range, case lo ... hi: */
             constant_expression();
             if (failed())
@@ -35,10 +35,10 @@ NodeIndex Parser::labeled_statement()
     } else {
         add_token(); /* default, or the identifier */
     }
-    if (!accept(PreprocessingOpOrPunc::COLON))
+    if (!accept(PreprocessingOpOrPunc::Colon))
         return expected("':' after the label", "stmt.label");
-    if (at(PreprocessingOpOrPunc::RIGHT_BRACE)) {
-        if (!tokens.files.behavior.has(LanguageFeature::labels_anywhere))
+    if (at(PreprocessingOpOrPunc::RightBrace)) {
+        if (!tokens.files.behavior.has(LanguageFeature::LabelsAnywhere))
             return beyond_this_step();
     } else {
         /* [implimits]: a run of case labels (case A: case B: ... s;, a
@@ -46,7 +46,7 @@ NodeIndex Parser::labeled_statement()
            in the grammar only: the next label's statement takes no level of
            its own */
         bool label_follows =
-            (at(StandardKeyword::case_) || at(StandardKeyword::default_)) &&
+            (at(StandardKeyword::Case) || at(StandardKeyword::Default)) &&
             nesting;
         if (label_follows)
             nesting--;
@@ -56,7 +56,7 @@ NodeIndex Parser::labeled_statement()
         if (failed())
             return 0;
     }
-    return finish_node(SyntaxKind::labeled_statement, mark, first);
+    return finish_node(SyntaxKind::LabeledStatement, mark, first);
 }
 
 } // namespace cplusplus

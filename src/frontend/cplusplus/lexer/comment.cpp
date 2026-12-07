@@ -58,8 +58,7 @@ uint32_t Lexer::scan_comment(uint32_t at)
                 return at;
             /* a splice continues the comment on the next physical line */
             if (t.extent > 1 && p[at] == '\\')
-                diagnostics.issue(DiagnosticId::ext_multi_line_line_comment,
-                                  at);
+                diagnostics.issue(DiagnosticId::ExtMultiLineLineComment, at);
             at += t.extent;
         }
     }
@@ -70,8 +69,7 @@ uint32_t Lexer::scan_comment(uint32_t at)
         if (at >= file.size) {
             /* [lex.phases]/1.3: "A source file shall not end in a partial
                preprocessing token or in a partial comment." */
-            diagnostics.issue(DiagnosticId::err_unterminated_block_comment,
-                              start);
+            diagnostics.issue(DiagnosticId::ErrUnterminatedBlockComment, start);
             return at;
         }
         unsigned char c = p[at];
@@ -88,7 +86,7 @@ uint32_t Lexer::scan_comment(uint32_t at)
             peek(at + t.extent + peek(at + t.extent).extent).character != '/')
             /* "These comments do not nest": clang warns about what looks
                like an attempt */
-            diagnostics.issue(DiagnosticId::warn_nested_block_comment, at);
+            diagnostics.issue(DiagnosticId::WarnNestedBlockComment, at);
         after_star = t.character == '*';
         if (t.extent)
             at += t.extent;

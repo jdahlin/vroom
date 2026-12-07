@@ -20,18 +20,18 @@ NodeIndex Parser::asm_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(StandardKeyword::asm_))
+    if (!accept(StandardKeyword::Asm))
         return expected("'asm'", "dcl.asm");
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after asm", "dcl.asm");
     if (peek().literal != LiteralKind::StringLiteral)
         return expected("a string-literal", "dcl.asm");
     add_token();
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' after the string-literal", "dcl.asm");
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the asm-declaration", "dcl.asm");
-    return finish_node(SyntaxKind::asm_declaration, mark, first);
+    return finish_node(SyntaxKind::AsmDeclaration, mark, first);
 }
 
 } // namespace cplusplus

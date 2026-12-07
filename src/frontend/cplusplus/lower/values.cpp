@@ -78,7 +78,7 @@ uint32_t CLowering::member_access(const SemanticNode &n, uint32_t object)
 
 uint32_t CLowering::object(uint32_t n)
 {
-    if (node(n).kind == SemanticNode::Kind::member &&
+    if (node(n).kind == SemanticNode::Kind::Member &&
         !is_glvalue(node(node(n).a))) {
         /* [expr.ref]/6.3: a member of a class prvalue is an xvalue; its
            object is the temporary the prvalue is materialized into
@@ -88,9 +88,9 @@ uint32_t CLowering::object(uint32_t n)
             return 0;
         return member_access(node(n), held);
     }
-    if ((node(n).kind == SemanticNode::Kind::conditional ||
-         node(n).kind == SemanticNode::Kind::comma ||
-         node(n).kind == SemanticNode::Kind::initializer_list) &&
+    if ((node(n).kind == SemanticNode::Kind::Conditional ||
+         node(n).kind == SemanticNode::Kind::Comma ||
+         node(n).kind == SemanticNode::Kind::InitializerList) &&
         !is_glvalue(node(n)) &&
         record(node(n).type).kind == Type::Kind::ClassType)
         return temporary_object(n);
@@ -133,7 +133,7 @@ bool CLowering::folded_read(const SemanticNode &x) const
 {
     /* (not x.evaluation: a glvalue naming an automatic variable is no
        constant expression, its read is [expr.const]/5.8) */
-    return x.kind == SemanticNode::Kind::entity &&
+    return x.kind == SemanticNode::Kind::Entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
            analysis.entity_table[x.entity_a()].usable == Constness::Constant &&
@@ -147,9 +147,9 @@ uint32_t CLowering::read(uint32_t n)
 {
     const SemanticNode &x = node(n);
     cc::AstQualifiedType t = type(x.type, x.at);
-    if (x.kind == SemanticNode::Kind::comma)
+    if (x.kind == SemanticNode::Kind::Comma)
         return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
-    if (x.kind == SemanticNode::Kind::conditional && x.b)
+    if (x.kind == SemanticNode::Kind::Conditional && x.b)
         return make(cc::AstNodeConditional, ast_unqualified_type(t),
                     expression(x.a), read(x.b), read(x.c), 0, 0);
     /* [basic.def.odr]/4: a variable usable in constant expressions whose
@@ -159,7 +159,7 @@ uint32_t CLowering::read(uint32_t n)
     /* (an address constant first: a pointer's value is not a scalar the
        fold keeps, "(approximate)" of a static constexpr const char *const
        read through a class member access) */
-    if (x.kind == SemanticNode::Kind::entity) {
+    if (x.kind == SemanticNode::Kind::Entity) {
         const Entity &e = analysis.entity_table[x.entity_a()];
         if (e.kind == Entity::Kind::Variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
@@ -172,7 +172,7 @@ uint32_t CLowering::read(uint32_t n)
         return constant(value);
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
-    if (x.kind == SemanticNode::Kind::entity &&
+    if (x.kind == SemanticNode::Kind::Entity &&
         analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
         analysis.entity_table[x.entity_a()].wide_value)
         return wide_integer(x.type, analysis.wide_variable_value(x.entity_a()));
@@ -192,7 +192,7 @@ uint32_t CLowering::discard(uint32_t n)
     const SemanticNode &x = node(n);
     bool materialize = materialize_discarded;
     materialize_discarded = false;
-    if (x.kind == SemanticNode::Kind::comma) {
+    if (x.kind == SemanticNode::Kind::Comma) {
         /* a first: temporaries are destroyed in the reverse of the order
            they are lowered ([class.temporary]/4) */
         uint32_t a = discard_written(x.a);
@@ -200,14 +200,14 @@ uint32_t CLowering::discard(uint32_t n)
         uint32_t b = discard(x.b);
         return comma(type_of(b), a, b);
     }
-    if (x.kind == SemanticNode::Kind::conditional && x.b && is_glvalue(x))
+    if (x.kind == SemanticNode::Kind::Conditional && x.b && is_glvalue(x))
         return make(cc::AstNodeConditional, void_type, expression(x.a),
                     cast(discard(x.b), void_type, cc::AstCastVoid),
                     cast(discard(x.c), void_type, cc::AstCastVoid), 0, 0);
     /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
-    if (materialize && !is_glvalue(x) && x.kind != SemanticNode::Kind::call &&
+    if (materialize && !is_glvalue(x) && x.kind != SemanticNode::Kind::Call &&
         record(x.type).kind == Type::Kind::ClassType &&
         analysis.entity_table[record(x.type).entity].details().destructor)
         return temporary_object(n);
@@ -223,7 +223,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
     cc::AstQualifiedType t = type(n.type, n.at);
     if (r.kind == Type::Kind::Pointer ||
         (r.kind == Type::Kind::Fundamental &&
-         r.fundamental == FundamentalType::std_nullptr_t))
+         r.fundamental == FundamentalType::StdNullptrT))
         return cast(cc::ast_builder_integer(
                         c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                     ast_unqualified_type(t), cc::AstCastNullPointer);
@@ -234,9 +234,9 @@ uint32_t CLowering::constant(const SemanticNode &n)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,
        bit_cast's, holds a double's value) */
-    if (f == FundamentalType::float128 && n.evaluation == Constness::Constant)
+    if (f == FundamentalType::Float128 && n.evaluation == Constness::Constant)
         return cc::ast_builder_floating(c, t, floating_value(n.value));
-    if (f == FundamentalType::long_double) {
+    if (f == FundamentalType::LongDouble) {
         if (n.evaluation == Constness::Constant)
             return cc::ast_builder_floating(c, t, floating_value(n.value));
         OwnedBuffer sp;
@@ -254,12 +254,11 @@ uint32_t CLowering::constant(const SemanticNode &n)
     if (n.evaluation != Constness::Constant)
         return fail("a constant whose value analysis does not know", n.at);
     switch (f) {
-    case FundamentalType::float_:
-    case FundamentalType::double_: {
+    case FundamentalType::Float:
+    case FundamentalType::Double: {
         /* A float constant normally reaches C as a double. Use an exact
            bit cast when narrowing that double would quiet a signaling NaN. */
-        if (f == FundamentalType::float_ &&
-            floating_is_signaling_nan(n.value)) {
+        if (f == FundamentalType::Float && floating_is_signaling_nan(n.value)) {
             uint32_t bits = cc::ast_builder_integer(
                 c, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt),
                 float_storage_bits(n.value));
@@ -269,13 +268,13 @@ uint32_t CLowering::constant(const SemanticNode &n)
         memcpy(&d, &n.value, sizeof d);
         return cc::ast_builder_floating(c, t, d);
     }
-    case FundamentalType::long_double:
+    case FundamentalType::LongDouble:
         return fail("a floating constant of this type", n.at);
-    case FundamentalType::float16:
-    case FundamentalType::bfloat16: {
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16: {
         /* the 16 bits themselves: no conversion from a double */
         uint32_t half = 0;
-        if (f == FundamentalType::float16)
+        if (f == FundamentalType::Float16)
             half = half_storage_bits(n.value);
         else
             half = float_storage_bits(n.value) >> 16;
@@ -298,19 +297,19 @@ uint32_t CLowering::string_literal(const SemanticNode &n)
     uint8_t size = 1;
     uint8_t kind = lex::LexTokenString;
     switch (e.fundamental) {
-    case FundamentalType::char16_t_:
+    case FundamentalType::Char16T:
         size = 2;
         kind = lex::LexTokenUtf16String;
         break;
-    case FundamentalType::char32_t_:
+    case FundamentalType::Char32T:
         size = 4;
         kind = lex::LexTokenUtf32String;
         break;
-    case FundamentalType::wchar_t_:
+    case FundamentalType::WcharT:
         size = 4;
         kind = lex::LexTokenWideString;
         break;
-    case FundamentalType::char8_t_:
+    case FundamentalType::Char8T:
         kind = lex::LexTokenUtf8String;
         break;
     default:
@@ -491,7 +490,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
            backing array (backing_array): the array's address, said so for
            code generation, which must keep the frame while it is held (no
            sibling call) */
-        if (node(n.a).kind == SemanticNode::Kind::compound_literal &&
+        if (node(n.a).kind == SemanticNode::Kind::CompoundLiteral &&
             record(node(n.a).type).kind == Type::Kind::Array) {
             uint32_t array = object(n.a);
             address_taken(array);
@@ -519,7 +518,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                initializer is (clang folds it: the variable is not emitted
                for a read) */
             const SemanticNode &object = node(n.a);
-            if (object.kind == SemanticNode::Kind::entity) {
+            if (object.kind == SemanticNode::Kind::Entity) {
                 const Entity &x = analysis.entity_table[object.entity_a()];
                 if (x.kind == Entity::Kind::Variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
@@ -544,10 +543,10 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         return cast(expression(n.a), t, cc::AstCastFloatToFloat);
     case ConversionKind::FloatingIntegral: {
         const struct Type &to = record(n.type);
-        bool to_floating = to.fundamental == FundamentalType::float_ ||
-                           to.fundamental == FundamentalType::double_ ||
-                           to.fundamental == FundamentalType::long_double ||
-                           to.fundamental == FundamentalType::float16;
+        bool to_floating = to.fundamental == FundamentalType::Float ||
+                           to.fundamental == FundamentalType::Double ||
+                           to.fundamental == FundamentalType::LongDouble ||
+                           to.fundamental == FundamentalType::Float16;
         if (to_floating)
             return cast(expression(n.a), t, cc::AstCastIntegerToFloat);
         return cast(expression(n.a), t, cc::AstCastFloatToInteger);
@@ -639,7 +638,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         const struct Type &pointee =
             record(analysis.type_table[n.type.unqualified()].operand);
         if (pointee.kind == Type::Kind::Fundamental &&
-            pointee.fundamental == FundamentalType::void_) {
+            pointee.fundamental == FundamentalType::Void) {
             /* [expr.dynamic.cast]/7: the most derived object, the offset to
                top ([abi:vtable-components]) from the object */
             uint32_t second = read_again(r);
@@ -708,7 +707,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 return 0;
             uint32_t second = read_again(r);
             uint32_t third = read_again(r);
-            if (node(n.a).kind == SemanticNode::Kind::address) {
+            if (node(n.a).kind == SemanticNode::Kind::Address) {
                 if (!r.symbol)
                     return virtual_base_address(first, second, k, v, t);
                 /* (first sets the temporary: before either read, the

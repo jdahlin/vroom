@@ -28,7 +28,7 @@ NodeIndex Parser::type_id()
        type-ids nested in it */
     specifiers.implicit_typename =
         type_id_only &&
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     {
         FlagSet nested(type_id_only, false);
         decl_specifier_seq(specifiers, true);
@@ -41,7 +41,7 @@ NodeIndex Parser::type_id()
     declarator(DeclaratorForm::Abstract, facts);
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::type_id, mark, first);
+    return finish_node(SyntaxKind::TypeId, mark, first);
 }
 
 } // namespace cplusplus

@@ -11081,12 +11081,12 @@ template <class F> decltype(auto) AdditiveExpression::visit(F &&f) const
 
 inline bool AdditiveOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::additive_expression;
+    return k == SyntaxKind::AdditiveExpression;
 }
 
 inline bool AliasDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::alias_declaration;
+    return k == SyntaxKind::AliasDeclaration;
 }
 
 inline AttributeSpecifierSeq AliasDeclaration::attribute_specifier_seq() const
@@ -11106,7 +11106,7 @@ inline SyntaxElement AliasDeclaration::identifier() const
 
 inline bool AlignmentSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::alignment_specifier;
+    return k == SyntaxKind::AlignmentSpecifier;
 }
 
 inline ConstantExpression AlignmentSpecifier::constant_expression() const
@@ -11137,12 +11137,12 @@ template <class F> decltype(auto) AndExpression::visit(F &&f) const
 
 inline bool AndOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::and_expression;
+    return k == SyntaxKind::AndExpression;
 }
 
 inline bool AnnotatedBaseSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::base_specifier;
+    return k == SyntaxKind::BaseSpecifier;
 }
 
 inline AttributeSpecifierSeq AnnotatedBaseSpecifier::attribute_specifier_seq() const
@@ -11162,7 +11162,7 @@ inline SyntaxElement AnnotatedBaseSpecifier::identifier() const
 
 inline bool AsmDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::asm_declaration;
+    return k == SyntaxKind::AsmDeclaration;
 }
 
 inline AttributeSpecifierSeq AsmDeclaration::attribute_specifier_seq() const
@@ -11177,7 +11177,7 @@ inline SyntaxElement AsmDeclaration::string_literal() const
 
 inline bool Assignment::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::assignment_expression;
+    return k == SyntaxKind::AssignmentExpression;
 }
 
 inline bool AssignmentExpression::accepts(SyntaxKind k)
@@ -11204,7 +11204,7 @@ template <class F> decltype(auto) Attribute::visit(F &&f) const
 
 inline bool AttributeArgumentClause::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_argument_clause;
+    return k == SyntaxKind::AttributeArgumentClause;
 }
 
 inline BalancedTokenSeq AttributeArgumentClause::balanced_token_seq() const
@@ -11224,7 +11224,7 @@ inline SyntaxElement AttributeArgumentClause::identifier() const
 
 inline bool AttributeDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_declaration;
+    return k == SyntaxKind::AttributeDeclaration;
 }
 
 inline AttributeSpecifierSeq AttributeDeclaration::attribute_specifier_seq() const
@@ -11245,7 +11245,7 @@ template <class F> decltype(auto) AttributeList::visit(F &&f) const
 
 inline bool AttributeScopedToken::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_scoped_token;
+    return k == SyntaxKind::AttributeScopedToken;
 }
 
 inline bool AttributeSpecifier::accepts(SyntaxKind k)
@@ -11272,12 +11272,12 @@ template <class F> decltype(auto) AttributeSpecifierSeq::visit(F &&f) const
 
 inline bool AttributeSpecifiers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_specifier_seq;
+    return k == SyntaxKind::AttributeSpecifierSeq;
 }
 
 inline bool AttributeUsingPrefix::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_using_prefix;
+    return k == SyntaxKind::AttributeUsingPrefix;
 }
 
 inline SyntaxElement AttributeUsingPrefix::identifier() const
@@ -11287,7 +11287,7 @@ inline SyntaxElement AttributeUsingPrefix::identifier() const
 
 inline bool AttributeWithArguments::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute;
+    return k == SyntaxKind::Attribute;
 }
 
 inline AttributeArgumentClause AttributeWithArguments::attribute_argument_clause() const
@@ -11307,7 +11307,7 @@ inline SyntaxElement AttributeWithArguments::identifier() const
 
 inline bool AttributedStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::statement;
+    return k == SyntaxKind::Statement;
 }
 
 inline AttributeSpecifierSeq AttributedStatement::attribute_specifier_seq() const
@@ -11347,12 +11347,12 @@ inline TryBlock AttributedStatement::try_block() const
 
 inline bool Attributes::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_list;
+    return k == SyntaxKind::AttributeList;
 }
 
 inline bool AwaitExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::await_expression;
+    return k == SyntaxKind::AwaitExpression;
 }
 
 inline CastExpression AwaitExpression::cast_expression() const
@@ -11367,7 +11367,7 @@ inline SyntaxElement AwaitExpression::identifier() const
 
 inline bool BalancedToken::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::balanced_token;
+    return k == SyntaxKind::BalancedToken;
 }
 
 inline BalancedTokenSeq BalancedToken::balanced_token_seq() const
@@ -11395,19 +11395,19 @@ inline SyntaxRange<BalancedToken> BalancedTokenSeq::balanced_tokens() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::balanced_token_seq))
+    if (is(SyntaxKind::BalancedTokenSeq))
         return SyntaxRange<BalancedToken>(children(), size());
     return SyntaxRange<BalancedToken>(child());
 }
 
 inline bool BalancedTokens::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::balanced_token_seq;
+    return k == SyntaxKind::BalancedTokenSeq;
 }
 
 inline bool BaseClause::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::base_clause;
+    return k == SyntaxKind::BaseClause;
 }
 
 inline BaseSpecifierList BaseClause::base_specifier_list() const
@@ -11444,7 +11444,7 @@ template <class F> decltype(auto) BaseSpecifierList::visit(F &&f) const
 
 inline bool BaseSpecifiers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::base_specifier_list;
+    return k == SyntaxKind::BaseSpecifierList;
 }
 
 inline bool BlockDeclaration::accepts(SyntaxKind k)
@@ -11471,7 +11471,7 @@ template <class F> decltype(auto) BraceOrEqualInitializer::visit(F &&f) const
 
 inline bool BracedInitList::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::braced_init_list;
+    return k == SyntaxKind::BracedInitList;
 }
 
 inline DesignatedInitializerList BracedInitList::designated_initializer_list() const
@@ -11510,14 +11510,14 @@ inline SyntaxRange<Capture> CaptureList::captures() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::capture_list))
+    if (is(SyntaxKind::CaptureList))
         return SyntaxRange<Capture>(children(), size());
     return SyntaxRange<Capture>(child());
 }
 
 inline bool Captures::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::capture_list;
+    return k == SyntaxKind::CaptureList;
 }
 
 inline bool CastExpression::accepts(SyntaxKind k)
@@ -11533,7 +11533,7 @@ template <class F> decltype(auto) CastExpression::visit(F &&f) const
 
 inline bool CastNotation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::cast_expression;
+    return k == SyntaxKind::CastExpression;
 }
 
 inline CastExpression CastNotation::cast_expression() const
@@ -11553,7 +11553,7 @@ inline SyntaxElement CastNotation::identifier() const
 
 inline bool ClangAtomicTypeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_atomic_type_specifier;
+    return k == SyntaxKind::ClangAtomicTypeSpecifier;
 }
 
 inline TypeId ClangAtomicTypeSpecifier::type_id() const
@@ -11563,7 +11563,7 @@ inline TypeId ClangAtomicTypeSpecifier::type_id() const
 
 inline bool ClangBitCastExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_bit_cast_expression;
+    return k == SyntaxKind::ClangBitCastExpression;
 }
 
 inline AssignmentExpression ClangBitCastExpression::assignment_expression() const
@@ -11583,7 +11583,7 @@ inline SyntaxElement ClangBitCastExpression::identifier() const
 
 inline bool ClangBitIntTypeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_bit_int_type_specifier;
+    return k == SyntaxKind::ClangBitIntTypeSpecifier;
 }
 
 inline ConstantExpression ClangBitIntTypeSpecifier::constant_expression() const
@@ -11598,7 +11598,7 @@ inline SyntaxElement ClangBitIntTypeSpecifier::identifier() const
 
 inline bool ClangConvertvectorExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_convertvector_expression;
+    return k == SyntaxKind::ClangConvertvectorExpression;
 }
 
 inline AssignmentExpression ClangConvertvectorExpression::assignment_expression() const
@@ -11618,7 +11618,7 @@ inline SyntaxElement ClangConvertvectorExpression::identifier() const
 
 inline bool ClangPackIndexExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_pack_index_expression;
+    return k == SyntaxKind::ClangPackIndexExpression;
 }
 
 inline ConstantExpression ClangPackIndexExpression::constant_expression() const
@@ -11628,7 +11628,7 @@ inline ConstantExpression ClangPackIndexExpression::constant_expression() const
 
 inline bool ClangPackIndexSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_pack_index_specifier;
+    return k == SyntaxKind::ClangPackIndexSpecifier;
 }
 
 inline ConstantExpression ClangPackIndexSpecifier::constant_expression() const
@@ -11638,7 +11638,7 @@ inline ConstantExpression ClangPackIndexSpecifier::constant_expression() const
 
 inline bool ClangSourceLocationExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_source_location_expression;
+    return k == SyntaxKind::ClangSourceLocationExpression;
 }
 
 inline bool ClangTypeTraitArgument::accepts(SyntaxKind k)
@@ -11665,7 +11665,7 @@ template <class F> decltype(auto) ClangTypeTraitArgumentList::visit(F &&f) const
 
 inline bool ClangTypeTraitExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_type_trait_expression;
+    return k == SyntaxKind::ClangTypeTraitExpression;
 }
 
 inline ClangTypeTraitArgumentList ClangTypeTraitExpression::clang_type_trait_argument_list() const
@@ -11680,7 +11680,7 @@ inline SyntaxElement ClangTypeTraitExpression::identifier() const
 
 inline bool ClangTypeTransformation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::clang_type_transformation;
+    return k == SyntaxKind::ClangTypeTransformation;
 }
 
 inline TypeId ClangTypeTransformation::type_id() const
@@ -11690,7 +11690,7 @@ inline TypeId ClangTypeTransformation::type_id() const
 
 inline bool ClassHead::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::class_head;
+    return k == SyntaxKind::ClassHead;
 }
 
 inline AttributeSpecifierSeq ClassHead::attribute_specifier_seq() const
@@ -11737,7 +11737,7 @@ template <class F> decltype(auto) ClassOrDecltype::visit(F &&f) const
 
 inline bool ClassSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::class_specifier;
+    return k == SyntaxKind::ClassSpecifier;
 }
 
 inline ClassHead ClassSpecifier::class_head() const
@@ -11752,7 +11752,7 @@ inline MemberSpecification ClassSpecifier::member_specification() const
 
 inline bool CommaExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::expression;
+    return k == SyntaxKind::Expression;
 }
 
 inline bool CompareExpression::accepts(SyntaxKind k)
@@ -11768,7 +11768,7 @@ template <class F> decltype(auto) CompareExpression::visit(F &&f) const
 
 inline bool CompoundRequirement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::compound_requirement;
+    return k == SyntaxKind::CompoundRequirement;
 }
 
 inline Expression CompoundRequirement::expression() const
@@ -11788,7 +11788,7 @@ inline SyntaxElement CompoundRequirement::identifier() const
 
 inline bool CompoundStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::compound_statement;
+    return k == SyntaxKind::CompoundStatement;
 }
 
 inline StatementSeq CompoundStatement::statement_seq() const
@@ -11798,7 +11798,7 @@ inline StatementSeq CompoundStatement::statement_seq() const
 
 inline bool ConceptDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::concept_definition;
+    return k == SyntaxKind::ConceptDefinition;
 }
 
 inline ConstraintExpression ConceptDefinition::constraint_expression() const
@@ -11819,7 +11819,7 @@ template <class F> decltype(auto) Condition::visit(F &&f) const
 
 inline bool ConditionDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::condition;
+    return k == SyntaxKind::Condition;
 }
 
 inline AttributeSpecifierSeq ConditionDeclaration::attribute_specifier_seq() const
@@ -11860,7 +11860,7 @@ template <class F> decltype(auto) ConditionalExpression::visit(F &&f) const
 
 inline bool ConditionalOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::conditional_expression;
+    return k == SyntaxKind::ConditionalExpression;
 }
 
 inline bool ConstantExpression::accepts(SyntaxKind k)
@@ -11876,12 +11876,12 @@ template <class F> decltype(auto) ConstantExpression::visit(F &&f) const
 
 inline bool ConstraintConjunction::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::constraint_logical_and_expression;
+    return k == SyntaxKind::ConstraintLogicalAndExpression;
 }
 
 inline bool ConstraintDisjunction::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::constraint_logical_or_expression;
+    return k == SyntaxKind::ConstraintLogicalOrExpression;
 }
 
 inline bool ConstraintExpression::accepts(SyntaxKind k)
@@ -11930,7 +11930,7 @@ template <class F> decltype(auto) ConversionDeclarator::visit(F &&f) const
 
 inline bool ConversionFunctionId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::conversion_function_id;
+    return k == SyntaxKind::ConversionFunctionId;
 }
 
 inline ConversionTypeId ConversionFunctionId::conversion_type_id() const
@@ -11951,7 +11951,7 @@ template <class F> decltype(auto) ConversionTypeId::visit(F &&f) const
 
 inline bool ConversionTypeWithDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::conversion_type_id;
+    return k == SyntaxKind::ConversionTypeId;
 }
 
 inline ConversionDeclarator ConversionTypeWithDeclarator::conversion_declarator() const
@@ -11966,7 +11966,7 @@ inline TypeSpecifierSeq ConversionTypeWithDeclarator::type_specifier_seq() const
 
 inline bool CoroutineReturnStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::coroutine_return_statement;
+    return k == SyntaxKind::CoroutineReturnStatement;
 }
 
 inline ExprOrBracedInitList CoroutineReturnStatement::expr_or_braced_init_list() const
@@ -11981,7 +11981,7 @@ inline SyntaxElement CoroutineReturnStatement::identifier() const
 
 inline bool CtorInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::ctor_initializer;
+    return k == SyntaxKind::CtorInitializer;
 }
 
 inline MemInitializerList CtorInitializer::mem_initializer_list() const
@@ -11991,7 +11991,7 @@ inline MemInitializerList CtorInitializer::mem_initializer_list() const
 
 inline bool CvQualifierSeq::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::cv_qualifier_seq;
+    return k == SyntaxKind::CvQualifierSeq;
 }
 
 inline CvQualifierSeq CvQualifierSeq::cv_qualifier_seq() const
@@ -12012,7 +12012,7 @@ template <class F> decltype(auto) DeclSpecifier::visit(F &&f) const
 
 inline bool DeclSpecifierSeq::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::decl_specifier_seq;
+    return k == SyntaxKind::DeclSpecifierSeq;
 }
 
 inline DeclSpecifierSeq DeclSpecifierSeq::decl_specifier_seq() const
@@ -12051,7 +12051,7 @@ inline SyntaxRange<Declaration> DeclarationSeq::declarations() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::declaration_seq))
+    if (is(SyntaxKind::DeclarationSeq))
         return SyntaxRange<Declaration>(children(), size());
     return SyntaxRange<Declaration>(child());
 }
@@ -12069,7 +12069,7 @@ template <class F> decltype(auto) DeclarationStatement::visit(F &&f) const
 
 inline bool Declarations::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::declaration_seq;
+    return k == SyntaxKind::DeclarationSeq;
 }
 
 inline bool Declarator::accepts(SyntaxKind k)
@@ -12096,7 +12096,7 @@ template <class F> decltype(auto) DeclaratorId::visit(F &&f) const
 
 inline bool DeclaratorWithInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::init_declarator;
+    return k == SyntaxKind::InitDeclarator;
 }
 
 inline Declarator DeclaratorWithInitializer::declarator() const
@@ -12121,7 +12121,7 @@ inline SyntaxElement DeclaratorWithInitializer::identifier() const
 
 inline bool DecltypeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::decltype_specifier;
+    return k == SyntaxKind::DecltypeSpecifier;
 }
 
 inline Expression DecltypeSpecifier::expression() const
@@ -12136,7 +12136,7 @@ inline SyntaxElement DecltypeSpecifier::identifier() const
 
 inline bool DeductionGuide::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::deduction_guide;
+    return k == SyntaxKind::DeductionGuide;
 }
 
 inline AttributeSpecifierSeq DeductionGuide::attribute_specifier_seq() const
@@ -12166,7 +12166,7 @@ inline SyntaxElement DeductionGuide::identifier() const
 
 inline bool DefaultAndCaptures::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::lambda_capture;
+    return k == SyntaxKind::LambdaCapture;
 }
 
 inline CaptureList DefaultAndCaptures::capture_list() const
@@ -12181,7 +12181,7 @@ inline SyntaxElement DefaultAndCaptures::identifier() const
 
 inline bool DefiningTypeId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::defining_type_id;
+    return k == SyntaxKind::DefiningTypeId;
 }
 
 inline AbstractDeclarator DefiningTypeId::abstract_declarator() const
@@ -12207,7 +12207,7 @@ template <class F> decltype(auto) DefiningTypeSpecifier::visit(F &&f) const
 
 inline bool DefiningTypeSpecifierSeq::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::defining_type_specifier_seq;
+    return k == SyntaxKind::DefiningTypeSpecifierSeq;
 }
 
 inline AttributeSpecifierSeq DefiningTypeSpecifierSeq::attribute_specifier_seq() const
@@ -12232,7 +12232,7 @@ inline SyntaxElement DefiningTypeSpecifierSeq::identifier() const
 
 inline bool DeleteExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::delete_expression;
+    return k == SyntaxKind::DeleteExpression;
 }
 
 inline CastExpression DeleteExpression::cast_expression() const
@@ -12247,7 +12247,7 @@ inline SyntaxElement DeleteExpression::identifier() const
 
 inline bool DesignatedInitializerClause::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::designated_initializer_clause;
+    return k == SyntaxKind::DesignatedInitializerClause;
 }
 
 inline BraceOrEqualInitializer DesignatedInitializerClause::brace_or_equal_initializer() const
@@ -12275,24 +12275,24 @@ inline SyntaxRange<DesignatedInitializerClause> DesignatedInitializerList::desig
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::designated_initializer_list))
+    if (is(SyntaxKind::DesignatedInitializerList))
         return SyntaxRange<DesignatedInitializerClause>(children(), size());
     return SyntaxRange<DesignatedInitializerClause>(child());
 }
 
 inline bool DesignatedInitializers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::designated_initializer_list;
+    return k == SyntaxKind::DesignatedInitializerList;
 }
 
 inline bool Designator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::designator;
+    return k == SyntaxKind::Designator;
 }
 
 inline bool DestructorTypeId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::unqualified_id;
+    return k == SyntaxKind::UnqualifiedId;
 }
 
 inline DecltypeSpecifier DestructorTypeId::decltype_specifier() const
@@ -12312,12 +12312,12 @@ inline SyntaxElement DestructorTypeId::identifier() const
 
 inline bool DynamicExceptionSpecification::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::dynamic_exception_specification;
+    return k == SyntaxKind::DynamicExceptionSpecification;
 }
 
 inline bool ElaboratedClassSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::elaborated_type_specifier;
+    return k == SyntaxKind::ElaboratedTypeSpecifier;
 }
 
 inline AttributeSpecifierSeq ElaboratedClassSpecifier::attribute_specifier_seq() const
@@ -12342,7 +12342,7 @@ inline SyntaxElement ElaboratedClassSpecifier::identifier() const
 
 inline bool ElaboratedEnumSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::elaborated_enum_specifier;
+    return k == SyntaxKind::ElaboratedEnumSpecifier;
 }
 
 inline NestedNameSpecifier ElaboratedEnumSpecifier::nested_name_specifier() const
@@ -12368,12 +12368,12 @@ template <class F> decltype(auto) ElaboratedTypeSpecifier::visit(F &&f) const
 
 inline bool EmptyDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::empty_declaration;
+    return k == SyntaxKind::EmptyDeclaration;
 }
 
 inline bool EnclosingNamespaceSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enclosing_namespace_specifier;
+    return k == SyntaxKind::EnclosingNamespaceSpecifier;
 }
 
 inline EnclosingNamespaceSpecifier EnclosingNamespaceSpecifier::enclosing_namespace_specifier() const
@@ -12383,7 +12383,7 @@ inline EnclosingNamespaceSpecifier EnclosingNamespaceSpecifier::enclosing_namesp
 
 inline bool EnumBase::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enum_base;
+    return k == SyntaxKind::EnumBase;
 }
 
 inline TypeSpecifierSeq EnumBase::type_specifier_seq() const
@@ -12393,7 +12393,7 @@ inline TypeSpecifierSeq EnumBase::type_specifier_seq() const
 
 inline bool EnumHead::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enum_head;
+    return k == SyntaxKind::EnumHead;
 }
 
 inline AttributeSpecifierSeq EnumHead::attribute_specifier_seq() const
@@ -12423,7 +12423,7 @@ inline SyntaxElement EnumHead::identifier() const
 
 inline bool EnumHeadName::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enum_head_name;
+    return k == SyntaxKind::EnumHeadName;
 }
 
 inline NestedNameSpecifier EnumHeadName::nested_name_specifier() const
@@ -12438,12 +12438,12 @@ inline SyntaxElement EnumHeadName::identifier() const
 
 inline bool EnumKey::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enum_key;
+    return k == SyntaxKind::EnumKey;
 }
 
 inline bool EnumSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enum_specifier;
+    return k == SyntaxKind::EnumSpecifier;
 }
 
 inline EnumHead EnumSpecifier::enum_head() const
@@ -12463,7 +12463,7 @@ inline SyntaxElement EnumSpecifier::identifier() const
 
 inline bool Enumerator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enumerator;
+    return k == SyntaxKind::Enumerator;
 }
 
 inline AttributeSpecifierSeq Enumerator::attribute_specifier_seq() const
@@ -12502,14 +12502,14 @@ inline SyntaxRange<EnumeratorDefinition> EnumeratorList::enumerator_definitions(
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::enumerator_list))
+    if (is(SyntaxKind::EnumeratorList))
         return SyntaxRange<EnumeratorDefinition>(children(), size());
     return SyntaxRange<EnumeratorDefinition>(child());
 }
 
 inline bool EnumeratorWithValue::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enumerator_definition;
+    return k == SyntaxKind::EnumeratorDefinition;
 }
 
 inline ConstantExpression EnumeratorWithValue::constant_expression() const
@@ -12524,12 +12524,12 @@ inline Enumerator EnumeratorWithValue::enumerator() const
 
 inline bool Enumerators::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::enumerator_list;
+    return k == SyntaxKind::EnumeratorList;
 }
 
 inline bool EqualInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::brace_or_equal_initializer;
+    return k == SyntaxKind::BraceOrEqualInitializer;
 }
 
 inline InitializerClause EqualInitializer::initializer_clause() const
@@ -12555,17 +12555,17 @@ template <class F> decltype(auto) EqualityExpression::visit(F &&f) const
 
 inline bool EqualityOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::equality_expression;
+    return k == SyntaxKind::EqualityExpression;
 }
 
 inline bool Erroneous::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::erroneous;
+    return k == SyntaxKind::Erroneous;
 }
 
 inline bool ExceptionDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::exception_declaration;
+    return k == SyntaxKind::ExceptionDeclaration;
 }
 
 inline AbstractDeclarator ExceptionDeclaration::abstract_declarator() const
@@ -12606,12 +12606,12 @@ template <class F> decltype(auto) ExclusiveOrExpression::visit(F &&f) const
 
 inline bool ExclusiveOrOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::exclusive_or_expression;
+    return k == SyntaxKind::ExclusiveOrExpression;
 }
 
 inline bool ExplicitInstantiation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::explicit_instantiation;
+    return k == SyntaxKind::ExplicitInstantiation;
 }
 
 inline Declaration ExplicitInstantiation::declaration() const
@@ -12621,7 +12621,7 @@ inline Declaration ExplicitInstantiation::declaration() const
 
 inline bool ExplicitSpecialization::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::explicit_specialization;
+    return k == SyntaxKind::ExplicitSpecialization;
 }
 
 inline Declaration ExplicitSpecialization::declaration() const
@@ -12631,7 +12631,7 @@ inline Declaration ExplicitSpecialization::declaration() const
 
 inline bool ExplicitSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::explicit_specifier;
+    return k == SyntaxKind::ExplicitSpecifier;
 }
 
 inline ConstantExpression ExplicitSpecifier::constant_expression() const
@@ -12646,7 +12646,7 @@ inline SyntaxElement ExplicitSpecifier::identifier() const
 
 inline bool ExportDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::export_declaration;
+    return k == SyntaxKind::ExportDeclaration;
 }
 
 inline bool ExprOrBracedInitList::accepts(SyntaxKind k)
@@ -12684,7 +12684,7 @@ template <class F> decltype(auto) ExpressionList::visit(F &&f) const
 
 inline bool ExpressionStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::expression_statement;
+    return k == SyntaxKind::ExpressionStatement;
 }
 
 inline Expression ExpressionStatement::expression() const
@@ -12699,12 +12699,12 @@ inline SyntaxElement ExpressionStatement::identifier() const
 
 inline bool FoldExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::fold_expression;
+    return k == SyntaxKind::FoldExpression;
 }
 
 inline bool ForRangeDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::for_range_declaration;
+    return k == SyntaxKind::ForRangeDeclaration;
 }
 
 inline AttributeSpecifierSeq ForRangeDeclaration::attribute_specifier_seq() const
@@ -12756,7 +12756,7 @@ template <class F> decltype(auto) FunctionBody::visit(F &&f) const
 
 inline bool FunctionDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::function_definition;
+    return k == SyntaxKind::FunctionDefinition;
 }
 
 inline AttributeSpecifierSeq FunctionDefinition::attribute_specifier_seq() const
@@ -12791,7 +12791,7 @@ inline SyntaxElement FunctionDefinition::identifier() const
 
 inline bool FunctionTryBlock::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::function_try_block;
+    return k == SyntaxKind::FunctionTryBlock;
 }
 
 inline CompoundStatement FunctionTryBlock::compound_statement() const
@@ -12811,7 +12811,7 @@ inline HandlerSeq FunctionTryBlock::handler_seq() const
 
 inline bool GlobalModuleFragment::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::global_module_fragment;
+    return k == SyntaxKind::GlobalModuleFragment;
 }
 
 inline DeclarationSeq GlobalModuleFragment::declaration_seq() const
@@ -12821,7 +12821,7 @@ inline DeclarationSeq GlobalModuleFragment::declaration_seq() const
 
 inline bool GnuAsmLabel::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_asm_label;
+    return k == SyntaxKind::GnuAsmLabel;
 }
 
 inline SyntaxElement GnuAsmLabel::string_literal() const
@@ -12831,7 +12831,7 @@ inline SyntaxElement GnuAsmLabel::string_literal() const
 
 inline bool GnuAsmOperand::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_asm_operand;
+    return k == SyntaxKind::GnuAsmOperand;
 }
 
 inline Expression GnuAsmOperand::expression() const
@@ -12846,7 +12846,7 @@ inline SyntaxElement GnuAsmOperand::string_literal() const
 
 inline bool GnuAsmStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_asm_statement;
+    return k == SyntaxKind::GnuAsmStatement;
 }
 
 inline SyntaxElement GnuAsmStatement::identifier() const
@@ -12861,7 +12861,7 @@ inline SyntaxElement GnuAsmStatement::string_literal() const
 
 inline bool GnuAttribute::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_attribute;
+    return k == SyntaxKind::GnuAttribute;
 }
 
 inline GnuAttributeArguments GnuAttribute::gnu_attribute_arguments() const
@@ -12893,7 +12893,7 @@ template <class F> decltype(auto) GnuAttributeList::visit(F &&f) const
 
 inline bool GnuAttributeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_attribute_specifier;
+    return k == SyntaxKind::GnuAttributeSpecifier;
 }
 
 inline AttributeUsingPrefix GnuAttributeSpecifier::attribute_using_prefix() const
@@ -12908,12 +12908,12 @@ inline SyntaxElement GnuAttributeSpecifier::identifier() const
 
 inline bool GnuAttributes::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_attribute_list;
+    return k == SyntaxKind::GnuAttributeList;
 }
 
 inline bool GnuCompoundLiteral::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_compound_literal;
+    return k == SyntaxKind::GnuCompoundLiteral;
 }
 
 inline BracedInitList GnuCompoundLiteral::braced_init_list() const
@@ -12928,7 +12928,7 @@ inline TypeId GnuCompoundLiteral::type_id() const
 
 inline bool GnuComputedGoto::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_computed_goto;
+    return k == SyntaxKind::GnuComputedGoto;
 }
 
 inline Expression GnuComputedGoto::expression() const
@@ -12943,7 +12943,7 @@ inline SyntaxElement GnuComputedGoto::identifier() const
 
 inline bool GnuDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_declarator;
+    return k == SyntaxKind::GnuDeclarator;
 }
 
 inline bool GnuDesignation::accepts(SyntaxKind k)
@@ -12959,17 +12959,17 @@ template <class F> decltype(auto) GnuDesignation::visit(F &&f) const
 
 inline bool GnuExtensionDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_extension_declaration;
+    return k == SyntaxKind::GnuExtensionDeclaration;
 }
 
 inline bool GnuExtensionExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_extension_expression;
+    return k == SyntaxKind::GnuExtensionExpression;
 }
 
 inline bool GnuInitializerClauses::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_initializer_list;
+    return k == SyntaxKind::GnuInitializerList;
 }
 
 inline GnuDesignation GnuInitializerClauses::gnu_designation() const
@@ -12990,7 +12990,7 @@ template <class F> decltype(auto) GnuInitializerList::visit(F &&f) const
 
 inline bool GnuLabelAddress::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_label_address;
+    return k == SyntaxKind::GnuLabelAddress;
 }
 
 inline SyntaxElement GnuLabelAddress::identifier() const
@@ -13000,7 +13000,7 @@ inline SyntaxElement GnuLabelAddress::identifier() const
 
 inline bool GnuOffsetofExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_offsetof_expression;
+    return k == SyntaxKind::GnuOffsetofExpression;
 }
 
 inline Expression GnuOffsetofExpression::expression() const
@@ -13020,7 +13020,7 @@ inline SyntaxElement GnuOffsetofExpression::identifier() const
 
 inline bool GnuOldDesignation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_designation;
+    return k == SyntaxKind::GnuDesignation;
 }
 
 inline Designator GnuOldDesignation::gnu_designator_list() const
@@ -13057,7 +13057,7 @@ template <class F> decltype(auto) GnuScopedAttributeList::visit(F &&f) const
 
 inline bool GnuTypeofSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_typeof_specifier;
+    return k == SyntaxKind::GnuTypeofSpecifier;
 }
 
 inline Expression GnuTypeofSpecifier::expression() const
@@ -13077,7 +13077,7 @@ inline SyntaxElement GnuTypeofSpecifier::identifier() const
 
 inline bool GnuVaArgExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::gnu_va_arg_expression;
+    return k == SyntaxKind::GnuVaArgExpression;
 }
 
 inline AssignmentExpression GnuVaArgExpression::assignment_expression() const
@@ -13097,7 +13097,7 @@ inline SyntaxElement GnuVaArgExpression::identifier() const
 
 inline bool Handler::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::handler;
+    return k == SyntaxKind::Handler;
 }
 
 inline CompoundStatement Handler::compound_statement() const
@@ -13123,7 +13123,7 @@ template <class F> decltype(auto) HandlerSeq::visit(F &&f) const
 
 inline bool Handlers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::handler_seq;
+    return k == SyntaxKind::HandlerSeq;
 }
 
 inline bool IdExpression::accepts(SyntaxKind k)
@@ -13139,7 +13139,7 @@ template <class F> decltype(auto) IdExpression::visit(F &&f) const
 
 inline bool IdentifierList::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::identifier_list;
+    return k == SyntaxKind::IdentifierList;
 }
 
 inline IdentifierList IdentifierList::identifier_list() const
@@ -13160,12 +13160,12 @@ template <class F> decltype(auto) InclusiveOrExpression::visit(F &&f) const
 
 inline bool InclusiveOrOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::inclusive_or_expression;
+    return k == SyntaxKind::InclusiveOrExpression;
 }
 
 inline bool InitCapture::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::init_capture;
+    return k == SyntaxKind::InitCapture;
 }
 
 inline Initializer InitCapture::initializer() const
@@ -13204,14 +13204,14 @@ inline SyntaxRange<InitDeclarator> InitDeclaratorList::init_declarators() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::init_declarator_list))
+    if (is(SyntaxKind::InitDeclaratorList))
         return SyntaxRange<InitDeclarator>(children(), size());
     return SyntaxRange<InitDeclarator>(child());
 }
 
 inline bool InitDeclarators::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::init_declarator_list;
+    return k == SyntaxKind::InitDeclaratorList;
 }
 
 inline bool InitStatement::accepts(SyntaxKind k)
@@ -13249,7 +13249,7 @@ template <class F> decltype(auto) InitializerClause::visit(F &&f) const
 
 inline bool InitializerClauses::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::initializer_list;
+    return k == SyntaxKind::InitializerList;
 }
 
 inline bool InitializerList::accepts(SyntaxKind k)
@@ -13265,7 +13265,7 @@ template <class F> decltype(auto) InitializerList::visit(F &&f) const
 
 inline bool IterationStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::iteration_statement;
+    return k == SyntaxKind::IterationStatement;
 }
 
 inline ForRangeDeclaration IterationStatement::for_range_declaration() const
@@ -13275,7 +13275,7 @@ inline ForRangeDeclaration IterationStatement::for_range_declaration() const
 
 inline bool Jump::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::jump_statement;
+    return k == SyntaxKind::JumpStatement;
 }
 
 inline ExprOrBracedInitList Jump::expr_or_braced_init_list() const
@@ -13301,7 +13301,7 @@ template <class F> decltype(auto) JumpStatement::visit(F &&f) const
 
 inline bool LabeledStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::labeled_statement;
+    return k == SyntaxKind::LabeledStatement;
 }
 
 inline AttributeSpecifierSeq LabeledStatement::attribute_specifier_seq() const
@@ -13337,7 +13337,7 @@ template <class F> decltype(auto) LambdaCapture::visit(F &&f) const
 
 inline bool LambdaDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::lambda_declarator;
+    return k == SyntaxKind::LambdaDeclarator;
 }
 
 inline AttributeSpecifierSeq LambdaDeclarator::attribute_specifier_seq() const
@@ -13372,7 +13372,7 @@ inline TrailingReturnType LambdaDeclarator::trailing_return_type() const
 
 inline bool LambdaExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::lambda_expression;
+    return k == SyntaxKind::LambdaExpression;
 }
 
 inline AttributeSpecifierSeq LambdaExpression::attribute_specifier_seq() const
@@ -13407,7 +13407,7 @@ inline TemplateParameterList LambdaExpression::template_parameter_list() const
 
 inline bool LambdaIntroducer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::lambda_introducer;
+    return k == SyntaxKind::LambdaIntroducer;
 }
 
 inline LambdaCapture LambdaIntroducer::lambda_capture() const
@@ -13422,7 +13422,7 @@ inline SyntaxElement LambdaIntroducer::identifier() const
 
 inline bool LinkageSpecification::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::linkage_specification;
+    return k == SyntaxKind::LinkageSpecification;
 }
 
 inline SyntaxElement LinkageSpecification::string_literal() const
@@ -13432,7 +13432,7 @@ inline SyntaxElement LinkageSpecification::string_literal() const
 
 inline bool LiteralOperatorId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::literal_operator_id;
+    return k == SyntaxKind::LiteralOperatorId;
 }
 
 inline SyntaxElement LiteralOperatorId::identifier() const
@@ -13458,7 +13458,7 @@ template <class F> decltype(auto) LogicalAndExpression::visit(F &&f) const
 
 inline bool LogicalAndOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::logical_and_expression;
+    return k == SyntaxKind::LogicalAndExpression;
 }
 
 inline bool LogicalOrExpression::accepts(SyntaxKind k)
@@ -13474,12 +13474,12 @@ template <class F> decltype(auto) LogicalOrExpression::visit(F &&f) const
 
 inline bool LogicalOrOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::logical_or_expression;
+    return k == SyntaxKind::LogicalOrExpression;
 }
 
 inline bool MemInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::mem_initializer;
+    return k == SyntaxKind::MemInitializer;
 }
 
 inline bool MemInitializerId::accepts(SyntaxKind k)
@@ -13506,7 +13506,7 @@ template <class F> decltype(auto) MemInitializerList::visit(F &&f) const
 
 inline bool MemInitializers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::mem_initializer_list;
+    return k == SyntaxKind::MemInitializerList;
 }
 
 inline bool MemberDeclaration::accepts(SyntaxKind k)
@@ -13546,14 +13546,14 @@ inline SyntaxRange<MemberDeclarator> MemberDeclaratorList::member_declarators() 
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::member_declarator_list))
+    if (is(SyntaxKind::MemberDeclaratorList))
         return SyntaxRange<MemberDeclarator>(children(), size());
     return SyntaxRange<MemberDeclarator>(child());
 }
 
 inline bool MemberDeclaratorWithParts::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::member_declarator;
+    return k == SyntaxKind::MemberDeclarator;
 }
 
 inline AttributeSpecifierSeq MemberDeclaratorWithParts::attribute_specifier_seq() const
@@ -13583,12 +13583,12 @@ inline VirtSpecifierSeq MemberDeclaratorWithParts::virt_specifier_seq() const
 
 inline bool MemberDeclarators::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::member_declarator_list;
+    return k == SyntaxKind::MemberDeclaratorList;
 }
 
 inline bool MemberSimpleDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::member_declaration;
+    return k == SyntaxKind::MemberDeclaration;
 }
 
 inline AttributeSpecifierSeq MemberSimpleDeclaration::attribute_specifier_seq() const
@@ -13618,7 +13618,7 @@ inline SyntaxElement MemberSimpleDeclaration::identifier() const
 
 inline bool MemberSpecification::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::member_specification;
+    return k == SyntaxKind::MemberSpecification;
 }
 
 inline MemberDeclaration MemberSpecification::member_declaration() const
@@ -13633,7 +13633,7 @@ inline MemberSpecification MemberSpecification::member_specification() const
 
 inline bool ModuleDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::module_declaration;
+    return k == SyntaxKind::ModuleDeclaration;
 }
 
 inline AttributeSpecifierSeq ModuleDeclaration::attribute_specifier_seq() const
@@ -13658,7 +13658,7 @@ inline SyntaxElement ModuleDeclaration::identifier() const
 
 inline bool ModuleImportDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::module_import_declaration;
+    return k == SyntaxKind::ModuleImportDeclaration;
 }
 
 inline AttributeSpecifierSeq ModuleImportDeclaration::attribute_specifier_seq() const
@@ -13683,7 +13683,7 @@ inline SyntaxElement ModuleImportDeclaration::identifier() const
 
 inline bool ModuleName::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::module_name;
+    return k == SyntaxKind::ModuleName;
 }
 
 inline ModuleNameQualifier ModuleName::module_name_qualifier() const
@@ -13698,7 +13698,7 @@ inline SyntaxElement ModuleName::identifier() const
 
 inline bool ModuleNameQualifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::module_name_qualifier;
+    return k == SyntaxKind::ModuleNameQualifier;
 }
 
 inline ModuleNameQualifier ModuleNameQualifier::module_name_qualifier() const
@@ -13713,7 +13713,7 @@ inline SyntaxElement ModuleNameQualifier::identifier() const
 
 inline bool ModulePartition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::module_partition;
+    return k == SyntaxKind::ModulePartition;
 }
 
 inline ModuleNameQualifier ModulePartition::module_name_qualifier() const
@@ -13739,12 +13739,12 @@ template <class F> decltype(auto) MultiplicativeExpression::visit(F &&f) const
 
 inline bool MultiplicativeOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::multiplicative_expression;
+    return k == SyntaxKind::MultiplicativeExpression;
 }
 
 inline bool NamedNamespaceDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::named_namespace_definition;
+    return k == SyntaxKind::NamedNamespaceDefinition;
 }
 
 inline NamespaceBody NamedNamespaceDefinition::namespace_body() const
@@ -13759,7 +13759,7 @@ inline SyntaxElement NamedNamespaceDefinition::identifier() const
 
 inline bool NamespaceAliasDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::namespace_alias_definition;
+    return k == SyntaxKind::NamespaceAliasDefinition;
 }
 
 inline QualifiedNamespaceSpecifier NamespaceAliasDefinition::qualified_namespace_specifier() const
@@ -13791,7 +13791,7 @@ template <class F> decltype(auto) NamespaceDefinition::visit(F &&f) const
 
 inline bool NestedNameSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::nested_name_specifier;
+    return k == SyntaxKind::NestedNameSpecifier;
 }
 
 inline DecltypeSpecifier NestedNameSpecifier::decltype_specifier() const
@@ -13811,7 +13811,7 @@ inline SyntaxElement NestedNameSpecifier::identifier() const
 
 inline bool NestedNamespaceDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::nested_namespace_definition;
+    return k == SyntaxKind::NestedNamespaceDefinition;
 }
 
 inline EnclosingNamespaceSpecifier NestedNamespaceDefinition::enclosing_namespace_specifier() const
@@ -13826,7 +13826,7 @@ inline NamespaceBody NestedNamespaceDefinition::namespace_body() const
 
 inline bool NestedRequirement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::nested_requirement;
+    return k == SyntaxKind::NestedRequirement;
 }
 
 inline ConstraintExpression NestedRequirement::constraint_expression() const
@@ -13852,7 +13852,7 @@ template <class F> decltype(auto) NewDeclarator::visit(F &&f) const
 
 inline bool NewExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::new_expression;
+    return k == SyntaxKind::NewExpression;
 }
 
 inline NewInitializer NewExpression::new_initializer() const
@@ -13888,7 +13888,7 @@ template <class F> decltype(auto) NewInitializer::visit(F &&f) const
 
 inline bool NewPlacement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::new_placement;
+    return k == SyntaxKind::NewPlacement;
 }
 
 inline ExpressionList NewPlacement::expression_list() const
@@ -13903,7 +13903,7 @@ inline SyntaxElement NewPlacement::identifier() const
 
 inline bool NewTypeId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::new_type_id;
+    return k == SyntaxKind::NewTypeId;
 }
 
 inline NewDeclarator NewTypeId::new_declarator() const
@@ -13918,7 +13918,7 @@ inline TypeSpecifierSeq NewTypeId::type_specifier_seq() const
 
 inline bool NoexceptExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::noexcept_expression;
+    return k == SyntaxKind::NoexceptExpression;
 }
 
 inline Expression NoexceptExpression::expression() const
@@ -13933,7 +13933,7 @@ inline SyntaxElement NoexceptExpression::identifier() const
 
 inline bool NoexceptSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::noexcept_specifier;
+    return k == SyntaxKind::NoexceptSpecifier;
 }
 
 inline ConstantExpression NoexceptSpecifier::constant_expression() const
@@ -13948,7 +13948,7 @@ inline SyntaxElement NoexceptSpecifier::identifier() const
 
 inline bool NoptrAbstractDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::noptr_abstract_declarator;
+    return k == SyntaxKind::NoptrAbstractDeclarator;
 }
 
 inline AttributeSpecifierSeq NoptrAbstractDeclarator::attribute_specifier_seq() const
@@ -13984,7 +13984,7 @@ template <class F> decltype(auto) NoptrDeclarator::visit(F &&f) const
 
 inline bool NoptrNewDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::noptr_new_declarator;
+    return k == SyntaxKind::NoptrNewDeclarator;
 }
 
 inline AttributeSpecifierSeq NoptrNewDeclarator::attribute_specifier_seq() const
@@ -14004,7 +14004,7 @@ inline SyntaxElement NoptrNewDeclarator::identifier() const
 
 inline bool OpaqueEnumDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::opaque_enum_declaration;
+    return k == SyntaxKind::OpaqueEnumDeclaration;
 }
 
 inline AttributeSpecifierSeq OpaqueEnumDeclaration::attribute_specifier_seq() const
@@ -14034,12 +14034,12 @@ inline SyntaxElement OpaqueEnumDeclaration::identifier() const
 
 inline bool OperatorFunctionId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::operator_function_id;
+    return k == SyntaxKind::OperatorFunctionId;
 }
 
 inline bool OperatorTemplateId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::template_id;
+    return k == SyntaxKind::TemplateId;
 }
 
 inline SyntaxElement OperatorTemplateId::identifier() const
@@ -14049,7 +14049,7 @@ inline SyntaxElement OperatorTemplateId::identifier() const
 
 inline bool OrdinaryFunctionBody::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::function_body;
+    return k == SyntaxKind::FunctionBody;
 }
 
 inline CompoundStatement OrdinaryFunctionBody::compound_statement() const
@@ -14069,7 +14069,7 @@ inline SyntaxElement OrdinaryFunctionBody::string_literal() const
 
 inline bool PackDeclaratorId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::declarator_id;
+    return k == SyntaxKind::DeclaratorId;
 }
 
 inline IdExpression PackDeclaratorId::id_expression() const
@@ -14084,7 +14084,7 @@ inline SyntaxElement PackDeclaratorId::identifier() const
 
 inline bool ParameterClause::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::parameter_declaration_clause;
+    return k == SyntaxKind::ParameterDeclarationClause;
 }
 
 inline ParameterDeclarationList ParameterClause::parameter_declaration_list() const
@@ -14094,7 +14094,7 @@ inline ParameterDeclarationList ParameterClause::parameter_declaration_list() co
 
 inline bool ParameterDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::parameter_declaration;
+    return k == SyntaxKind::ParameterDeclaration;
 }
 
 inline AbstractDeclarator ParameterDeclaration::abstract_declarator() const
@@ -14138,19 +14138,19 @@ inline SyntaxRange<ParameterDeclaration> ParameterDeclarationList::parameter_dec
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::parameter_declaration_list))
+    if (is(SyntaxKind::ParameterDeclarationList))
         return SyntaxRange<ParameterDeclaration>(children(), size());
     return SyntaxRange<ParameterDeclaration>(child());
 }
 
 inline bool ParameterDeclarations::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::parameter_declaration_list;
+    return k == SyntaxKind::ParameterDeclarationList;
 }
 
 inline bool ParametersAndQualifiers::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::parameters_and_qualifiers;
+    return k == SyntaxKind::ParametersAndQualifiers;
 }
 
 inline AttributeSpecifierSeq ParametersAndQualifiers::attribute_specifier_seq() const
@@ -14175,7 +14175,7 @@ inline ParameterDeclarationClause ParametersAndQualifiers::parameter_declaration
 
 inline bool ParenthesizedInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::initializer;
+    return k == SyntaxKind::Initializer;
 }
 
 inline ExpressionList ParenthesizedInitializer::expression_list() const
@@ -14190,7 +14190,7 @@ inline SyntaxElement ParenthesizedInitializer::identifier() const
 
 inline bool ParenthesizedNewInitializer::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::new_initializer;
+    return k == SyntaxKind::NewInitializer;
 }
 
 inline ExpressionList ParenthesizedNewInitializer::expression_list() const
@@ -14205,7 +14205,7 @@ inline SyntaxElement ParenthesizedNewInitializer::identifier() const
 
 inline bool ParenthesizedOrThis::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::primary_expression;
+    return k == SyntaxKind::PrimaryExpression;
 }
 
 inline CompoundStatement ParenthesizedOrThis::compound_statement() const
@@ -14225,7 +14225,7 @@ inline SyntaxElement ParenthesizedOrThis::identifier() const
 
 inline bool PlaceholderTypeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::placeholder_type_specifier;
+    return k == SyntaxKind::PlaceholderTypeSpecifier;
 }
 
 inline TypeConstraint PlaceholderTypeSpecifier::type_constraint() const
@@ -14251,17 +14251,17 @@ template <class F> decltype(auto) PmExpression::visit(F &&f) const
 
 inline bool PointerAbstractDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::ptr_abstract_declarator;
+    return k == SyntaxKind::PtrAbstractDeclarator;
 }
 
 inline bool PointerConversionDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::conversion_declarator;
+    return k == SyntaxKind::ConversionDeclarator;
 }
 
 inline bool PointerDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::ptr_declarator;
+    return k == SyntaxKind::PtrDeclarator;
 }
 
 inline PtrDeclarator PointerDeclarator::ptr_declarator() const
@@ -14281,12 +14281,12 @@ inline SyntaxElement PointerDeclarator::identifier() const
 
 inline bool PointerNewDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::new_declarator;
+    return k == SyntaxKind::NewDeclarator;
 }
 
 inline bool PointerToMemberOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::pm_expression;
+    return k == SyntaxKind::PmExpression;
 }
 
 inline bool PostfixExpression::accepts(SyntaxKind k)
@@ -14302,7 +14302,7 @@ template <class F> decltype(auto) PostfixExpression::visit(F &&f) const
 
 inline bool PostfixOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::postfix_expression;
+    return k == SyntaxKind::PostfixExpression;
 }
 
 inline TypeId PostfixOperation::type_id() const
@@ -14328,7 +14328,7 @@ template <class F> decltype(auto) PrimaryExpression::visit(F &&f) const
 
 inline bool PrivateModuleFragment::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::private_module_fragment;
+    return k == SyntaxKind::PrivateModuleFragment;
 }
 
 inline DeclarationSeq PrivateModuleFragment::declaration_seq() const
@@ -14360,7 +14360,7 @@ template <class F> decltype(auto) PtrDeclarator::visit(F &&f) const
 
 inline bool PtrOperator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::ptr_operator;
+    return k == SyntaxKind::PtrOperator;
 }
 
 inline AttributeSpecifierSeq PtrOperator::attribute_specifier_seq() const
@@ -14380,12 +14380,12 @@ inline NestedNameSpecifier PtrOperator::nested_name_specifier() const
 
 inline bool PureSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::pure_specifier;
+    return k == SyntaxKind::PureSpecifier;
 }
 
 inline bool QualifiedClassHeadName::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::class_head_name;
+    return k == SyntaxKind::ClassHeadName;
 }
 
 inline SimpleTemplateId QualifiedClassHeadName::class_name() const
@@ -14405,7 +14405,7 @@ inline SyntaxElement QualifiedClassHeadName::identifier() const
 
 inline bool QualifiedClassName::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::class_or_decltype;
+    return k == SyntaxKind::ClassOrDecltype;
 }
 
 inline NestedNameSpecifier QualifiedClassName::nested_name_specifier() const
@@ -14420,7 +14420,7 @@ inline SyntaxElement QualifiedClassName::identifier() const
 
 inline bool QualifiedId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::qualified_id;
+    return k == SyntaxKind::QualifiedId;
 }
 
 inline NestedNameSpecifier QualifiedId::nested_name_specifier() const
@@ -14440,7 +14440,7 @@ inline SyntaxElement QualifiedId::identifier() const
 
 inline bool QualifiedNamespaceSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::qualified_namespace_specifier;
+    return k == SyntaxKind::QualifiedNamespaceSpecifier;
 }
 
 inline NestedNameSpecifier QualifiedNamespaceSpecifier::nested_name_specifier() const
@@ -14466,7 +14466,7 @@ template <class F> decltype(auto) RelationalExpression::visit(F &&f) const
 
 inline bool RelationalOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::relational_expression;
+    return k == SyntaxKind::RelationalExpression;
 }
 
 inline bool Requirement::accepts(SyntaxKind k)
@@ -14482,7 +14482,7 @@ template <class F> decltype(auto) Requirement::visit(F &&f) const
 
 inline bool RequirementBody::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::requirement_body;
+    return k == SyntaxKind::RequirementBody;
 }
 
 inline RequirementSeq RequirementBody::requirement_seq() const
@@ -14492,7 +14492,7 @@ inline RequirementSeq RequirementBody::requirement_seq() const
 
 inline bool RequirementParameterList::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::requirement_parameter_list;
+    return k == SyntaxKind::RequirementParameterList;
 }
 
 inline ParameterDeclarationClause RequirementParameterList::parameter_declaration_clause() const
@@ -14515,19 +14515,19 @@ inline SyntaxRange<Requirement> RequirementSeq::requirements() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::requirement_seq))
+    if (is(SyntaxKind::RequirementSeq))
         return SyntaxRange<Requirement>(children(), size());
     return SyntaxRange<Requirement>(child());
 }
 
 inline bool Requirements::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::requirement_seq;
+    return k == SyntaxKind::RequirementSeq;
 }
 
 inline bool RequiresClause::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::requires_clause;
+    return k == SyntaxKind::RequiresClause;
 }
 
 inline ConstraintLogicalOrExpression RequiresClause::constraint_logical_or_expression() const
@@ -14542,7 +14542,7 @@ inline SyntaxElement RequiresClause::identifier() const
 
 inline bool RequiresExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::requires_expression;
+    return k == SyntaxKind::RequiresExpression;
 }
 
 inline RequirementBody RequiresExpression::requirement_body() const
@@ -14557,7 +14557,7 @@ inline RequirementParameterList RequiresExpression::requirement_parameter_list()
 
 inline bool ReturnTypeRequirement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::return_type_requirement;
+    return k == SyntaxKind::ReturnTypeRequirement;
 }
 
 inline TypeConstraint ReturnTypeRequirement::type_constraint() const
@@ -14572,7 +14572,7 @@ inline SyntaxElement ReturnTypeRequirement::identifier() const
 
 inline bool SelectionStatement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::selection_statement;
+    return k == SyntaxKind::SelectionStatement;
 }
 
 inline Condition SelectionStatement::condition() const
@@ -14598,12 +14598,12 @@ template <class F> decltype(auto) ShiftExpression::visit(F &&f) const
 
 inline bool ShiftOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::shift_expression;
+    return k == SyntaxKind::ShiftExpression;
 }
 
 inline bool SimpleCapture::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::simple_capture;
+    return k == SyntaxKind::SimpleCapture;
 }
 
 inline SyntaxElement SimpleCapture::identifier() const
@@ -14613,7 +14613,7 @@ inline SyntaxElement SimpleCapture::identifier() const
 
 inline bool SimpleDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::simple_declaration;
+    return k == SyntaxKind::SimpleDeclaration;
 }
 
 inline AttributeSpecifierSeq SimpleDeclaration::attribute_specifier_seq() const
@@ -14648,7 +14648,7 @@ inline SyntaxElement SimpleDeclaration::identifier() const
 
 inline bool SimpleRequirement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::simple_requirement;
+    return k == SyntaxKind::SimpleRequirement;
 }
 
 inline Expression SimpleRequirement::expression() const
@@ -14663,7 +14663,7 @@ inline SyntaxElement SimpleRequirement::identifier() const
 
 inline bool SimpleTemplateId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::simple_template_id;
+    return k == SyntaxKind::SimpleTemplateId;
 }
 
 inline TemplateArgumentList SimpleTemplateId::template_argument_list() const
@@ -14673,7 +14673,7 @@ inline TemplateArgumentList SimpleTemplateId::template_argument_list() const
 
 inline bool SimpleTypeName::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::simple_type_specifier;
+    return k == SyntaxKind::SimpleTypeSpecifier;
 }
 
 inline NestedNameSpecifier SimpleTypeName::nested_name_specifier() const
@@ -14699,7 +14699,7 @@ template <class F> decltype(auto) SimpleTypeSpecifier::visit(F &&f) const
 
 inline bool StandardAttributeSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::attribute_specifier;
+    return k == SyntaxKind::AttributeSpecifier;
 }
 
 inline AttributeList StandardAttributeSpecifier::attribute_list() const
@@ -14743,19 +14743,19 @@ inline SyntaxRange<Statement> StatementSeq::statements() const
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::statement_seq))
+    if (is(SyntaxKind::StatementSeq))
         return SyntaxRange<Statement>(children(), size());
     return SyntaxRange<Statement>(child());
 }
 
 inline bool Statements::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::statement_seq;
+    return k == SyntaxKind::StatementSeq;
 }
 
 inline bool StaticAssertDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::static_assert_declaration;
+    return k == SyntaxKind::StaticAssertDeclaration;
 }
 
 inline ConstantExpression StaticAssertDeclaration::constant_expression() const
@@ -14775,7 +14775,7 @@ inline SyntaxElement StaticAssertDeclaration::string_literal() const
 
 inline bool SuffixedDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::noptr_declarator;
+    return k == SyntaxKind::NoptrDeclarator;
 }
 
 inline AttributeSpecifierSeq SuffixedDeclarator::attribute_specifier_seq() const
@@ -14812,12 +14812,12 @@ template <class F> decltype(auto) TemplateArgumentList::visit(F &&f) const
 
 inline bool TemplateArguments::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::template_argument_list;
+    return k == SyntaxKind::TemplateArgumentList;
 }
 
 inline bool TemplateDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::template_declaration;
+    return k == SyntaxKind::TemplateDeclaration;
 }
 
 inline ConceptDefinition TemplateDeclaration::concept_definition() const
@@ -14837,7 +14837,7 @@ inline TemplateHead TemplateDeclaration::template_head() const
 
 inline bool TemplateHead::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::template_head;
+    return k == SyntaxKind::TemplateHead;
 }
 
 inline RequiresClause TemplateHead::requires_clause() const
@@ -14887,24 +14887,24 @@ inline SyntaxRange<TemplateParameter> TemplateParameterList::template_parameters
 {
     if (!*this)
         return {};
-    if (is(SyntaxKind::template_parameter_list))
+    if (is(SyntaxKind::TemplateParameterList))
         return SyntaxRange<TemplateParameter>(children(), size());
     return SyntaxRange<TemplateParameter>(child());
 }
 
 inline bool TemplateParameters::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::template_parameter_list;
+    return k == SyntaxKind::TemplateParameterList;
 }
 
 inline bool ThreeWayComparison::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::compare_expression;
+    return k == SyntaxKind::CompareExpression;
 }
 
 inline bool ThrowExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::throw_expression;
+    return k == SyntaxKind::ThrowExpression;
 }
 
 inline AssignmentExpression ThrowExpression::assignment_expression() const
@@ -14919,7 +14919,7 @@ inline SyntaxElement ThrowExpression::identifier() const
 
 inline bool TrailingAbstractDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::abstract_declarator;
+    return k == SyntaxKind::AbstractDeclarator;
 }
 
 inline NoptrAbstractDeclarator TrailingAbstractDeclarator::noptr_abstract_declarator() const
@@ -14939,7 +14939,7 @@ inline TrailingReturnType TrailingAbstractDeclarator::trailing_return_type() con
 
 inline bool TrailingReturnDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::declarator;
+    return k == SyntaxKind::Declarator;
 }
 
 inline GnuAsmLabel TrailingReturnDeclarator::gnu_asm_label() const
@@ -14969,7 +14969,7 @@ inline SyntaxElement TrailingReturnDeclarator::identifier() const
 
 inline bool TrailingReturnType::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::trailing_return_type;
+    return k == SyntaxKind::TrailingReturnType;
 }
 
 inline TypeId TrailingReturnType::type_id() const
@@ -14979,7 +14979,7 @@ inline TypeId TrailingReturnType::type_id() const
 
 inline bool TranslationUnit::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::translation_unit;
+    return k == SyntaxKind::TranslationUnit;
 }
 
 inline DeclarationSeq TranslationUnit::declaration_seq() const
@@ -15004,7 +15004,7 @@ inline PrivateModuleFragment TranslationUnit::private_module_fragment() const
 
 inline bool TryBlock::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::try_block;
+    return k == SyntaxKind::TryBlock;
 }
 
 inline CompoundStatement TryBlock::compound_statement() const
@@ -15019,7 +15019,7 @@ inline HandlerSeq TryBlock::handler_seq() const
 
 inline bool TypeConstraint::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_constraint;
+    return k == SyntaxKind::TypeConstraint;
 }
 
 inline NestedNameSpecifier TypeConstraint::nested_name_specifier() const
@@ -15034,7 +15034,7 @@ inline TemplateArgumentList TypeConstraint::template_argument_list() const
 
 inline bool TypeId::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_id;
+    return k == SyntaxKind::TypeId;
 }
 
 inline AbstractDeclarator TypeId::abstract_declarator() const
@@ -15049,12 +15049,12 @@ inline TypeSpecifierSeq TypeId::type_specifier_seq() const
 
 inline bool TypeIdList::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_id_list;
+    return k == SyntaxKind::TypeIdList;
 }
 
 inline bool TypeParameter::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_parameter;
+    return k == SyntaxKind::TypeParameter;
 }
 
 inline IdExpression TypeParameter::id_expression() const
@@ -15079,7 +15079,7 @@ inline TypeId TypeParameter::type_id() const
 
 inline bool TypeRequirement::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_requirement;
+    return k == SyntaxKind::TypeRequirement;
 }
 
 inline NestedNameSpecifier TypeRequirement::nested_name_specifier() const
@@ -15110,7 +15110,7 @@ template <class F> decltype(auto) TypeSpecifier::visit(F &&f) const
 
 inline bool TypeSpecifierSeq::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::type_specifier_seq;
+    return k == SyntaxKind::TypeSpecifierSeq;
 }
 
 inline AttributeSpecifierSeq TypeSpecifierSeq::attribute_specifier_seq() const
@@ -15135,7 +15135,7 @@ inline SyntaxElement TypeSpecifierSeq::identifier() const
 
 inline bool TypenameSpecifier::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::typename_specifier;
+    return k == SyntaxKind::TypenameSpecifier;
 }
 
 inline NestedNameSpecifier TypenameSpecifier::nested_name_specifier() const
@@ -15166,7 +15166,7 @@ template <class F> decltype(auto) UnaryExpression::visit(F &&f) const
 
 inline bool UnaryOperation::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::unary_expression;
+    return k == SyntaxKind::UnaryExpression;
 }
 
 inline TypeId UnaryOperation::type_id() const
@@ -15181,7 +15181,7 @@ inline SyntaxElement UnaryOperation::identifier() const
 
 inline bool UnnamedNamespaceDefinition::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::unnamed_namespace_definition;
+    return k == SyntaxKind::UnnamedNamespaceDefinition;
 }
 
 inline NamespaceBody UnnamedNamespaceDefinition::namespace_body() const
@@ -15191,7 +15191,7 @@ inline NamespaceBody UnnamedNamespaceDefinition::namespace_body() const
 
 inline bool Unparsed::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::unparsed;
+    return k == SyntaxKind::Unparsed;
 }
 
 inline bool UnqualifiedId::accepts(SyntaxKind k)
@@ -15207,7 +15207,7 @@ template <class F> decltype(auto) UnqualifiedId::visit(F &&f) const
 
 inline bool UsingDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::using_declaration;
+    return k == SyntaxKind::UsingDeclaration;
 }
 
 inline AttributeSpecifierSeq UsingDeclaration::attribute_specifier_seq() const
@@ -15222,7 +15222,7 @@ inline UsingDeclaratorList UsingDeclaration::using_declarator_list() const
 
 inline bool UsingDeclarator::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::using_declarator;
+    return k == SyntaxKind::UsingDeclarator;
 }
 
 inline NestedNameSpecifier UsingDeclarator::nested_name_specifier() const
@@ -15253,7 +15253,7 @@ template <class F> decltype(auto) UsingDeclaratorList::visit(F &&f) const
 
 inline bool UsingDeclarators::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::using_declarator_list;
+    return k == SyntaxKind::UsingDeclaratorList;
 }
 
 inline AttributeSpecifierSeq UsingDeclarators::attribute_specifier_seq() const
@@ -15263,7 +15263,7 @@ inline AttributeSpecifierSeq UsingDeclarators::attribute_specifier_seq() const
 
 inline bool UsingDirective::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::using_directive;
+    return k == SyntaxKind::UsingDirective;
 }
 
 inline AttributeSpecifierSeq UsingDirective::attribute_specifier_seq() const
@@ -15283,7 +15283,7 @@ inline SyntaxElement UsingDirective::identifier() const
 
 inline bool UsingEnumDeclaration::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::using_enum_declaration;
+    return k == SyntaxKind::UsingEnumDeclaration;
 }
 
 inline ElaboratedEnumSpecifier UsingEnumDeclaration::elaborated_enum_specifier() const
@@ -15293,7 +15293,7 @@ inline ElaboratedEnumSpecifier UsingEnumDeclaration::elaborated_enum_specifier()
 
 inline bool VirtSpecifierSeq::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::virt_specifier_seq;
+    return k == SyntaxKind::VirtSpecifierSeq;
 }
 
 inline GnuAttributeSpecifier VirtSpecifierSeq::gnu_attribute_specifier() const
@@ -15308,7 +15308,7 @@ inline VirtSpecifierSeq VirtSpecifierSeq::virt_specifier_seq() const
 
 inline bool YieldExpression::accepts(SyntaxKind k)
 {
-    return k == SyntaxKind::yield_expression;
+    return k == SyntaxKind::YieldExpression;
 }
 
 inline AssignmentExpression YieldExpression::assignment_expression() const
@@ -15334,12 +15334,12 @@ struct AdditiveOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &AdditiveExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::PLUS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Plus), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &MultiplicativeExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &AdditiveExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MINUS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Minus), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &MultiplicativeExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -15373,7 +15373,7 @@ struct AndOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &AndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AMPERSAND), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ampersand), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &EqualityExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15406,26 +15406,26 @@ struct BracedInitListBraced : SyntaxAlternative<1> {
     explicit BracedInitListBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &InitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COMMA), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &DesignatedInitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COMMA), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &GnuInitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COMMA), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {4, 4, 4, 2};
@@ -15449,9 +15449,9 @@ struct CastNotationCast : SyntaxAlternative<2> {
     explicit CastNotationCast(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15481,7 +15481,7 @@ struct CommaExpressionComma : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COMMA), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15514,12 +15514,12 @@ struct CompoundRequirementWritten : SyntaxAlternative<3> {
     explicit CompoundRequirementWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::noexcept_), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Noexcept), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, &ReturnTypeRequirement::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::SEMICOLON), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {6};
@@ -15552,15 +15552,15 @@ struct ConditionalOperationConditional : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::QUESTION), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Question), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COLON), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::QUESTION), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::COLON), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Question), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -15594,7 +15594,7 @@ struct ConstraintConjunctionBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ConstraintLogicalAndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &PrimaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15628,7 +15628,7 @@ struct ConstraintDisjunctionBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ConstraintLogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BAR_BAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &ConstraintLogicalAndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15661,10 +15661,10 @@ struct DecltypeSpecifierWritten : SyntaxAlternative<1> {
     explicit DecltypeSpecifierWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::decltype_), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Decltype), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -15688,12 +15688,12 @@ struct DestructorTypeIdDestructor : SyntaxAlternative<1> {
     explicit DestructorTypeIdDestructor(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::TILDE), -1, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::TILDE), -1, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, [](SyntaxKind k) { return DecltypeSpecifier::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, [](SyntaxKind k) { return DecltypeSpecifier::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 2};
@@ -15719,7 +15719,7 @@ struct ElaboratedClassSpecifierNamed : SyntaxAlternative<4> {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 1, &AttributeSpecifierSeq::accepts},
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, [](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::alignment_specifier || k == SyntaxKind::attribute_specifier || k == SyntaxKind::attribute_specifier_seq || k == SyntaxKind::gnu_attribute_specifier; }},
+            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, [](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15757,13 +15757,13 @@ struct ElaboratedClassSpecifierTemplated : SyntaxAlternative<4> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, [](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::alignment_specifier || k == SyntaxKind::attribute_specifier || k == SyntaxKind::attribute_specifier_seq || k == SyntaxKind::gnu_attribute_specifier; }},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::template_), 2, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::alignment_specifier || k == SyntaxKind::attribute_specifier || k == SyntaxKind::attribute_specifier_seq || k == SyntaxKind::gnu_attribute_specifier; }},
+            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, [](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::alignment_specifier || k == SyntaxKind::attribute_specifier || k == SyntaxKind::attribute_specifier_seq || k == SyntaxKind::gnu_attribute_specifier; }},
+            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, [](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 2};
@@ -15800,12 +15800,12 @@ struct EqualityOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &EqualityExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::EQUAL_EQUAL), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::EqualEqual), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &RelationalExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &EqualityExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::EXCLAMATION_EQUAL), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ExclamationEqual), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &RelationalExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -15839,7 +15839,7 @@ struct ExclusiveOrOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ExclusiveOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::CARET), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Caret), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -15872,13 +15872,13 @@ struct FoldExpressionBinaryFold : SyntaxAlternative<4> {
     explicit FoldExpressionBinaryFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &CastExpression::accepts},
             {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ELLIPSIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
             {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, &CastExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {7};
@@ -15914,11 +15914,11 @@ struct FoldExpressionUnaryLeftFold : SyntaxAlternative<2> {
     explicit FoldExpressionUnaryLeftFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ELLIPSIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
             {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &CastExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};
@@ -15946,11 +15946,11 @@ struct FoldExpressionUnaryRightFold : SyntaxAlternative<2> {
     explicit FoldExpressionUnaryRightFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &CastExpression::accepts},
             {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ELLIPSIS), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};
@@ -15979,7 +15979,7 @@ struct InclusiveOrOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &InclusiveOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Bar), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &ExclusiveOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16013,7 +16013,7 @@ struct LogicalAndOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &LogicalAndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &InclusiveOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16047,7 +16047,7 @@ struct LogicalOrOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BAR_BAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &LogicalAndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16080,8 +16080,8 @@ struct MemInitializerBraced : SyntaxAlternative<2> {
     explicit MemInitializerBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, [](SyntaxKind k) { return BracedInitList::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, [](SyntaxKind k) { return BracedInitList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -16109,10 +16109,10 @@ struct MemInitializerParenthesized : SyntaxAlternative<2> {
     explicit MemInitializerParenthesized(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 1, [](SyntaxKind k) { return ExpressionList::accepts(k) || k == SyntaxKind::placeholder_type_specifier; }},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, [](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 1, [](SyntaxKind k) { return ExpressionList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -16141,17 +16141,17 @@ struct MultiplicativeOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::STAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Star), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &PmExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::SLASH), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Slash), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &PmExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::PERCENT), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Percent), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &PmExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2};
@@ -16184,9 +16184,9 @@ struct ParenthesizedOrThisParenthesized : SyntaxAlternative<1> {
     explicit ParenthesizedOrThisParenthesized(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16210,9 +16210,9 @@ struct ParenthesizedOrThisStatementExpression : SyntaxAlternative<1> {
     explicit ParenthesizedOrThisStatementExpression(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &CompoundStatement::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16237,12 +16237,12 @@ struct PointerToMemberOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PmExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::DOT_STAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::DotStar), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CastExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PmExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ARROW_STAR), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ArrowStar), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -16276,9 +16276,9 @@ struct PostfixOperationCall : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, &ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -16311,11 +16311,11 @@ struct PostfixOperationIncrement : SyntaxAlternative<2> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::PLUS_PLUS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::PlusPlus), 1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MINUS_MINUS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), 1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 2};
@@ -16344,14 +16344,14 @@ struct PostfixOperationMemberAccess : SyntaxAlternative<4> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::DOT), 1, nullptr},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Dot), 1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, &IdExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ARROW), 1, nullptr},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), 1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, &IdExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -16388,40 +16388,40 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
     explicit PostfixOperationNamedCast(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::dynamic_cast_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::DynamicCast), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::static_cast_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::StaticCast), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::reinterpret_cast_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::ReinterpretCast), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::const_cast_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::ConstCast), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {7, 7, 7, 7};
@@ -16454,15 +16454,15 @@ struct PostfixOperationSubscript : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACKET), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &ExprOrBracedInitList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACKET), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACKET), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, &ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACKET), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -16495,15 +16495,15 @@ struct PostfixOperationTypeConversion : SyntaxAlternative<4> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &SimpleTypeSpecifier::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, &ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &TypenameSpecifier::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, &ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a2[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &SimpleTypeSpecifier::accepts},
@@ -16547,16 +16547,16 @@ struct PostfixOperationTypeidOperation : SyntaxAlternative<1> {
     explicit PostfixOperationTypeidOperation(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::typeid_), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typeid), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::typeid_), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typeid), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -16581,7 +16581,7 @@ struct QualifiedIdWritten : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::template_), 1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &UnqualifiedId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16615,22 +16615,22 @@ struct RelationalOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CompareExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CompareExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS_EQUAL), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LessEqual), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CompareExpression::accepts},
         };
         static const SyntaxPatternItem a3[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER_EQUAL), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterEqual), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &CompareExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
@@ -16663,9 +16663,9 @@ struct RequirementBodyBraced : SyntaxAlternative<1> {
     explicit RequirementBodyBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &RequirementSeq::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_BRACE), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16689,7 +16689,7 @@ struct RequiresClauseClause : SyntaxAlternative<1> {
     explicit RequiresClauseClause(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::requires_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Requires), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ConstraintLogicalOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16714,7 +16714,7 @@ struct RequiresExpressionWritten : SyntaxAlternative<2> {
     explicit RequiresExpressionWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::requires_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Requires), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, &RequirementParameterList::accepts},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, &RequirementBody::accepts},
         };
@@ -16744,7 +16744,7 @@ struct ReturnTypeRequirementWritten : SyntaxAlternative<1> {
     explicit ReturnTypeRequirementWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ARROW), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &TypeConstraint::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16770,12 +16770,12 @@ struct ShiftOperationBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ShiftExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS_LESS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LessLess), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AdditiveExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ShiftExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER_GREATER), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterGreater), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &AdditiveExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -16809,7 +16809,7 @@ struct SimpleRequirementWritten : SyntaxAlternative<1> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::SEMICOLON), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -16834,9 +16834,9 @@ struct SimpleTemplateIdTemplateId : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, &TemplateArgumentList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -16869,7 +16869,7 @@ struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &CompareExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::SPACESHIP), 1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &ShiftExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16908,9 +16908,9 @@ struct TypeConstraintNamed : SyntaxAlternative<4> {
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, &NestedNameSpecifier::accepts},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LESS), 2, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, true, 0, 3, &TemplateArgumentList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GREATER), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 5};
@@ -16946,14 +16946,14 @@ struct TypenameSpecifierNamed : SyntaxAlternative<4> {
     explicit TypenameSpecifierNamed(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::typename_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typename), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::typename_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typename), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, &SimpleTemplateId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -16991,9 +16991,9 @@ struct UnaryOperationDatasizeof : SyntaxAlternative<2> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0, nullptr},
@@ -17062,11 +17062,11 @@ struct UnaryOperationOfExpression : SyntaxAlternative<2> {
     explicit UnaryOperationOfExpression(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::sizeof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::alignof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignof), 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -17095,16 +17095,16 @@ struct UnaryOperationOfType : SyntaxAlternative<2> {
     explicit UnaryOperationOfType(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::sizeof_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::alignof_), 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignof), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -17139,7 +17139,7 @@ struct UnaryOperationPrefix : SyntaxAlternative<2> {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &CastExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MINUS_MINUS), 0, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2};
@@ -17168,11 +17168,11 @@ struct UnaryOperationSizeofPack : SyntaxAlternative<1> {
     explicit UnaryOperationSizeofPack(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::sizeof_), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ELLIPSIS), -1, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LEFT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RIGHT_PARENTHESIS), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};
@@ -17195,875 +17195,875 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
     if (!s)
         return f(s);
     switch (s.kind()) {
-    case SyntaxKind::translation_unit:
+    case SyntaxKind::TranslationUnit:
         if constexpr (syntax_converts<TranslationUnit, S>)
             return syntax_call<>(f, TranslationUnit(s.index()));
         break;
-    case SyntaxKind::declaration_seq:
+    case SyntaxKind::DeclarationSeq:
         if constexpr (syntax_converts<Declarations, S>)
             return syntax_call<DeclarationSeq, NamespaceBody>(f, Declarations(s.index()));
         break;
-    case SyntaxKind::simple_declaration:
+    case SyntaxKind::SimpleDeclaration:
         if constexpr (syntax_converts<SimpleDeclaration, S>)
             return syntax_call<InitStatement, BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, SimpleDeclaration(s.index()));
         break;
-    case SyntaxKind::empty_declaration:
+    case SyntaxKind::EmptyDeclaration:
         if constexpr (syntax_converts<EmptyDeclaration, S>)
             return syntax_call<MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody>(f, EmptyDeclaration(s.index()));
         break;
-    case SyntaxKind::static_assert_declaration:
+    case SyntaxKind::StaticAssertDeclaration:
         if constexpr (syntax_converts<StaticAssertDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, StaticAssertDeclaration(s.index()));
         break;
-    case SyntaxKind::alias_declaration:
+    case SyntaxKind::AliasDeclaration:
         if constexpr (syntax_converts<AliasDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, AliasDeclaration(s.index()));
         break;
-    case SyntaxKind::attribute_declaration:
+    case SyntaxKind::AttributeDeclaration:
         if constexpr (syntax_converts<AttributeDeclaration, S>)
             return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, AttributeDeclaration(s.index()));
         break;
-    case SyntaxKind::decl_specifier_seq:
+    case SyntaxKind::DeclSpecifierSeq:
         if constexpr (syntax_converts<DeclSpecifierSeq, S>)
             return syntax_call<>(f, DeclSpecifierSeq(s.index()));
         break;
-    case SyntaxKind::type_specifier_seq:
+    case SyntaxKind::TypeSpecifierSeq:
         if constexpr (syntax_converts<TypeSpecifierSeq, S>)
             return syntax_call<ConversionTypeId>(f, TypeSpecifierSeq(s.index()));
         break;
-    case SyntaxKind::defining_type_specifier_seq:
+    case SyntaxKind::DefiningTypeSpecifierSeq:
         if constexpr (syntax_converts<DefiningTypeSpecifierSeq, S>)
             return syntax_call<>(f, DefiningTypeSpecifierSeq(s.index()));
         break;
-    case SyntaxKind::simple_type_specifier:
+    case SyntaxKind::SimpleTypeSpecifier:
         if constexpr (syntax_converts<SimpleTypeName, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, SimpleTypeName(s.index()));
         break;
-    case SyntaxKind::elaborated_type_specifier:
+    case SyntaxKind::ElaboratedTypeSpecifier:
         if constexpr (syntax_converts<ElaboratedClassSpecifier, S>)
             return syntax_call<ElaboratedTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ElaboratedClassSpecifier(s.index()));
         break;
-    case SyntaxKind::elaborated_enum_specifier:
+    case SyntaxKind::ElaboratedEnumSpecifier:
         if constexpr (syntax_converts<ElaboratedEnumSpecifier, S>)
             return syntax_call<ElaboratedTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ElaboratedEnumSpecifier(s.index()));
         break;
-    case SyntaxKind::decltype_specifier:
+    case SyntaxKind::DecltypeSpecifier:
         if constexpr (syntax_converts<DecltypeSpecifier, S>)
             return syntax_call<ClassOrDecltype, MemInitializerId, BaseSpecifier, BaseSpecifierList, SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, DecltypeSpecifier(s.index()));
         break;
-    case SyntaxKind::placeholder_type_specifier:
+    case SyntaxKind::PlaceholderTypeSpecifier:
         if constexpr (syntax_converts<PlaceholderTypeSpecifier, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, PlaceholderTypeSpecifier(s.index()));
         break;
-    case SyntaxKind::class_specifier:
+    case SyntaxKind::ClassSpecifier:
         if constexpr (syntax_converts<ClassSpecifier, S>)
             return syntax_call<DefiningTypeSpecifier, DeclSpecifier>(f, ClassSpecifier(s.index()));
         break;
-    case SyntaxKind::enum_specifier:
+    case SyntaxKind::EnumSpecifier:
         if constexpr (syntax_converts<EnumSpecifier, S>)
             return syntax_call<DefiningTypeSpecifier, DeclSpecifier>(f, EnumSpecifier(s.index()));
         break;
-    case SyntaxKind::enum_head:
+    case SyntaxKind::EnumHead:
         if constexpr (syntax_converts<EnumHead, S>)
             return syntax_call<>(f, EnumHead(s.index()));
         break;
-    case SyntaxKind::enum_head_name:
+    case SyntaxKind::EnumHeadName:
         if constexpr (syntax_converts<EnumHeadName, S>)
             return syntax_call<>(f, EnumHeadName(s.index()));
         break;
-    case SyntaxKind::opaque_enum_declaration:
+    case SyntaxKind::OpaqueEnumDeclaration:
         if constexpr (syntax_converts<OpaqueEnumDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, OpaqueEnumDeclaration(s.index()));
         break;
-    case SyntaxKind::enum_key:
+    case SyntaxKind::EnumKey:
         if constexpr (syntax_converts<EnumKey, S>)
             return syntax_call<>(f, EnumKey(s.index()));
         break;
-    case SyntaxKind::enum_base:
+    case SyntaxKind::EnumBase:
         if constexpr (syntax_converts<EnumBase, S>)
             return syntax_call<>(f, EnumBase(s.index()));
         break;
-    case SyntaxKind::enumerator_list:
+    case SyntaxKind::EnumeratorList:
         if constexpr (syntax_converts<Enumerators, S>)
             return syntax_call<EnumeratorList>(f, Enumerators(s.index()));
         break;
-    case SyntaxKind::enumerator_definition:
+    case SyntaxKind::EnumeratorDefinition:
         if constexpr (syntax_converts<EnumeratorWithValue, S>)
             return syntax_call<EnumeratorDefinition, EnumeratorList>(f, EnumeratorWithValue(s.index()));
         break;
-    case SyntaxKind::enumerator:
+    case SyntaxKind::Enumerator:
         if constexpr (syntax_converts<Enumerator, S>)
             return syntax_call<EnumeratorDefinition, EnumeratorList>(f, Enumerator(s.index()));
         break;
-    case SyntaxKind::using_enum_declaration:
+    case SyntaxKind::UsingEnumDeclaration:
         if constexpr (syntax_converts<UsingEnumDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingEnumDeclaration(s.index()));
         break;
-    case SyntaxKind::nested_name_specifier:
+    case SyntaxKind::NestedNameSpecifier:
         if constexpr (syntax_converts<NestedNameSpecifier, S>)
             return syntax_call<>(f, NestedNameSpecifier(s.index()));
         break;
-    case SyntaxKind::qualified_id:
+    case SyntaxKind::QualifiedId:
         if constexpr (syntax_converts<QualifiedId, S>)
             return syntax_call<IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, QualifiedId(s.index()));
         break;
-    case SyntaxKind::unqualified_id:
+    case SyntaxKind::UnqualifiedId:
         if constexpr (syntax_converts<DestructorTypeId, S>)
             return syntax_call<UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, DestructorTypeId(s.index()));
         break;
-    case SyntaxKind::primary_expression:
+    case SyntaxKind::PrimaryExpression:
         if constexpr (syntax_converts<ParenthesizedOrThis, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ParenthesizedOrThis(s.index()));
         break;
-    case SyntaxKind::postfix_expression:
+    case SyntaxKind::PostfixExpression:
         if constexpr (syntax_converts<PostfixOperation, S>)
             return syntax_call<PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, PostfixOperation(s.index()));
         break;
-    case SyntaxKind::unary_expression:
+    case SyntaxKind::UnaryExpression:
         if constexpr (syntax_converts<UnaryOperation, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, UnaryOperation(s.index()));
         break;
-    case SyntaxKind::noexcept_expression:
+    case SyntaxKind::NoexceptExpression:
         if constexpr (syntax_converts<NoexceptExpression, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, NoexceptExpression(s.index()));
         break;
-    case SyntaxKind::await_expression:
+    case SyntaxKind::AwaitExpression:
         if constexpr (syntax_converts<AwaitExpression, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, AwaitExpression(s.index()));
         break;
-    case SyntaxKind::yield_expression:
+    case SyntaxKind::YieldExpression:
         if constexpr (syntax_converts<YieldExpression, S>)
             return syntax_call<AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, YieldExpression(s.index()));
         break;
-    case SyntaxKind::throw_expression:
+    case SyntaxKind::ThrowExpression:
         if constexpr (syntax_converts<ThrowExpression, S>)
             return syntax_call<AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ThrowExpression(s.index()));
         break;
-    case SyntaxKind::lambda_expression:
+    case SyntaxKind::LambdaExpression:
         if constexpr (syntax_converts<LambdaExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, LambdaExpression(s.index()));
         break;
-    case SyntaxKind::lambda_introducer:
+    case SyntaxKind::LambdaIntroducer:
         if constexpr (syntax_converts<LambdaIntroducer, S>)
             return syntax_call<>(f, LambdaIntroducer(s.index()));
         break;
-    case SyntaxKind::lambda_declarator:
+    case SyntaxKind::LambdaDeclarator:
         if constexpr (syntax_converts<LambdaDeclarator, S>)
             return syntax_call<>(f, LambdaDeclarator(s.index()));
         break;
-    case SyntaxKind::lambda_capture:
+    case SyntaxKind::LambdaCapture:
         if constexpr (syntax_converts<DefaultAndCaptures, S>)
             return syntax_call<LambdaCapture>(f, DefaultAndCaptures(s.index()));
         break;
-    case SyntaxKind::capture_list:
+    case SyntaxKind::CaptureList:
         if constexpr (syntax_converts<Captures, S>)
             return syntax_call<CaptureList, LambdaCapture>(f, Captures(s.index()));
         break;
-    case SyntaxKind::simple_capture:
+    case SyntaxKind::SimpleCapture:
         if constexpr (syntax_converts<SimpleCapture, S>)
             return syntax_call<Capture, CaptureList, LambdaCapture>(f, SimpleCapture(s.index()));
         break;
-    case SyntaxKind::init_capture:
+    case SyntaxKind::InitCapture:
         if constexpr (syntax_converts<InitCapture, S>)
             return syntax_call<Capture, CaptureList, LambdaCapture>(f, InitCapture(s.index()));
         break;
-    case SyntaxKind::new_expression:
+    case SyntaxKind::NewExpression:
         if constexpr (syntax_converts<NewExpression, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, NewExpression(s.index()));
         break;
-    case SyntaxKind::new_placement:
+    case SyntaxKind::NewPlacement:
         if constexpr (syntax_converts<NewPlacement, S>)
             return syntax_call<>(f, NewPlacement(s.index()));
         break;
-    case SyntaxKind::new_type_id:
+    case SyntaxKind::NewTypeId:
         if constexpr (syntax_converts<NewTypeId, S>)
             return syntax_call<>(f, NewTypeId(s.index()));
         break;
-    case SyntaxKind::new_declarator:
+    case SyntaxKind::NewDeclarator:
         if constexpr (syntax_converts<PointerNewDeclarator, S>)
             return syntax_call<NewDeclarator>(f, PointerNewDeclarator(s.index()));
         break;
-    case SyntaxKind::noptr_new_declarator:
+    case SyntaxKind::NoptrNewDeclarator:
         if constexpr (syntax_converts<NoptrNewDeclarator, S>)
             return syntax_call<NewDeclarator>(f, NoptrNewDeclarator(s.index()));
         break;
-    case SyntaxKind::new_initializer:
+    case SyntaxKind::NewInitializer:
         if constexpr (syntax_converts<ParenthesizedNewInitializer, S>)
             return syntax_call<NewInitializer>(f, ParenthesizedNewInitializer(s.index()));
         break;
-    case SyntaxKind::delete_expression:
+    case SyntaxKind::DeleteExpression:
         if constexpr (syntax_converts<DeleteExpression, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, DeleteExpression(s.index()));
         break;
-    case SyntaxKind::cast_expression:
+    case SyntaxKind::CastExpression:
         if constexpr (syntax_converts<CastNotation, S>)
             return syntax_call<CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, CastNotation(s.index()));
         break;
-    case SyntaxKind::pm_expression:
+    case SyntaxKind::PmExpression:
         if constexpr (syntax_converts<PointerToMemberOperation, S>)
             return syntax_call<PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, PointerToMemberOperation(s.index()));
         break;
-    case SyntaxKind::multiplicative_expression:
+    case SyntaxKind::MultiplicativeExpression:
         if constexpr (syntax_converts<MultiplicativeOperation, S>)
             return syntax_call<MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, MultiplicativeOperation(s.index()));
         break;
-    case SyntaxKind::additive_expression:
+    case SyntaxKind::AdditiveExpression:
         if constexpr (syntax_converts<AdditiveOperation, S>)
             return syntax_call<AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, AdditiveOperation(s.index()));
         break;
-    case SyntaxKind::shift_expression:
+    case SyntaxKind::ShiftExpression:
         if constexpr (syntax_converts<ShiftOperation, S>)
             return syntax_call<ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ShiftOperation(s.index()));
         break;
-    case SyntaxKind::compare_expression:
+    case SyntaxKind::CompareExpression:
         if constexpr (syntax_converts<ThreeWayComparison, S>)
             return syntax_call<CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ThreeWayComparison(s.index()));
         break;
-    case SyntaxKind::relational_expression:
+    case SyntaxKind::RelationalExpression:
         if constexpr (syntax_converts<RelationalOperation, S>)
             return syntax_call<RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, RelationalOperation(s.index()));
         break;
-    case SyntaxKind::equality_expression:
+    case SyntaxKind::EqualityExpression:
         if constexpr (syntax_converts<EqualityOperation, S>)
             return syntax_call<EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, EqualityOperation(s.index()));
         break;
-    case SyntaxKind::and_expression:
+    case SyntaxKind::AndExpression:
         if constexpr (syntax_converts<AndOperation, S>)
             return syntax_call<AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, AndOperation(s.index()));
         break;
-    case SyntaxKind::exclusive_or_expression:
+    case SyntaxKind::ExclusiveOrExpression:
         if constexpr (syntax_converts<ExclusiveOrOperation, S>)
             return syntax_call<ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ExclusiveOrOperation(s.index()));
         break;
-    case SyntaxKind::inclusive_or_expression:
+    case SyntaxKind::InclusiveOrExpression:
         if constexpr (syntax_converts<InclusiveOrOperation, S>)
             return syntax_call<InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, InclusiveOrOperation(s.index()));
         break;
-    case SyntaxKind::logical_and_expression:
+    case SyntaxKind::LogicalAndExpression:
         if constexpr (syntax_converts<LogicalAndOperation, S>)
             return syntax_call<LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, LogicalAndOperation(s.index()));
         break;
-    case SyntaxKind::logical_or_expression:
+    case SyntaxKind::LogicalOrExpression:
         if constexpr (syntax_converts<LogicalOrOperation, S>)
             return syntax_call<ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, LogicalOrOperation(s.index()));
         break;
-    case SyntaxKind::conditional_expression:
+    case SyntaxKind::ConditionalExpression:
         if constexpr (syntax_converts<ConditionalOperation, S>)
             return syntax_call<ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ConditionalOperation(s.index()));
         break;
-    case SyntaxKind::assignment_expression:
+    case SyntaxKind::AssignmentExpression:
         if constexpr (syntax_converts<Assignment, S>)
             return syntax_call<AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, Assignment(s.index()));
         break;
-    case SyntaxKind::expression:
+    case SyntaxKind::Expression:
         if constexpr (syntax_converts<CommaExpression, S>)
             return syntax_call<Expression, Condition, ExprOrBracedInitList, ForRangeInitializer>(f, CommaExpression(s.index()));
         break;
-    case SyntaxKind::init_declarator_list:
+    case SyntaxKind::InitDeclaratorList:
         if constexpr (syntax_converts<InitDeclarators, S>)
             return syntax_call<InitDeclaratorList>(f, InitDeclarators(s.index()));
         break;
-    case SyntaxKind::init_declarator:
+    case SyntaxKind::InitDeclarator:
         if constexpr (syntax_converts<DeclaratorWithInitializer, S>)
             return syntax_call<InitDeclarator, InitDeclaratorList>(f, DeclaratorWithInitializer(s.index()));
         break;
-    case SyntaxKind::declarator:
+    case SyntaxKind::Declarator:
         if constexpr (syntax_converts<TrailingReturnDeclarator, S>)
             return syntax_call<Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList>(f, TrailingReturnDeclarator(s.index()));
         break;
-    case SyntaxKind::ptr_declarator:
+    case SyntaxKind::PtrDeclarator:
         if constexpr (syntax_converts<PointerDeclarator, S>)
             return syntax_call<PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList>(f, PointerDeclarator(s.index()));
         break;
-    case SyntaxKind::noptr_declarator:
+    case SyntaxKind::NoptrDeclarator:
         if constexpr (syntax_converts<SuffixedDeclarator, S>)
             return syntax_call<NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList>(f, SuffixedDeclarator(s.index()));
         break;
-    case SyntaxKind::declarator_id:
+    case SyntaxKind::DeclaratorId:
         if constexpr (syntax_converts<PackDeclaratorId, S>)
             return syntax_call<DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList>(f, PackDeclaratorId(s.index()));
         break;
-    case SyntaxKind::ptr_operator:
+    case SyntaxKind::PtrOperator:
         if constexpr (syntax_converts<PtrOperator, S>)
             return syntax_call<ConversionDeclarator, NewDeclarator, PtrAbstractDeclarator, AbstractDeclarator>(f, PtrOperator(s.index()));
         break;
-    case SyntaxKind::cv_qualifier_seq:
+    case SyntaxKind::CvQualifierSeq:
         if constexpr (syntax_converts<CvQualifierSeq, S>)
             return syntax_call<>(f, CvQualifierSeq(s.index()));
         break;
-    case SyntaxKind::parameters_and_qualifiers:
+    case SyntaxKind::ParametersAndQualifiers:
         if constexpr (syntax_converts<ParametersAndQualifiers, S>)
             return syntax_call<>(f, ParametersAndQualifiers(s.index()));
         break;
-    case SyntaxKind::trailing_return_type:
+    case SyntaxKind::TrailingReturnType:
         if constexpr (syntax_converts<TrailingReturnType, S>)
             return syntax_call<>(f, TrailingReturnType(s.index()));
         break;
-    case SyntaxKind::type_id:
+    case SyntaxKind::TypeId:
         if constexpr (syntax_converts<TypeId, S>)
             return syntax_call<TemplateArgument, TemplateArgumentList, ClangTypeTraitArgument, ClangTypeTraitArgumentList>(f, TypeId(s.index()));
         break;
-    case SyntaxKind::defining_type_id:
+    case SyntaxKind::DefiningTypeId:
         if constexpr (syntax_converts<DefiningTypeId, S>)
             return syntax_call<>(f, DefiningTypeId(s.index()));
         break;
-    case SyntaxKind::abstract_declarator:
+    case SyntaxKind::AbstractDeclarator:
         if constexpr (syntax_converts<TrailingAbstractDeclarator, S>)
             return syntax_call<AbstractDeclarator>(f, TrailingAbstractDeclarator(s.index()));
         break;
-    case SyntaxKind::ptr_abstract_declarator:
+    case SyntaxKind::PtrAbstractDeclarator:
         if constexpr (syntax_converts<PointerAbstractDeclarator, S>)
             return syntax_call<PtrAbstractDeclarator, AbstractDeclarator>(f, PointerAbstractDeclarator(s.index()));
         break;
-    case SyntaxKind::noptr_abstract_declarator:
+    case SyntaxKind::NoptrAbstractDeclarator:
         if constexpr (syntax_converts<NoptrAbstractDeclarator, S>)
             return syntax_call<PtrAbstractDeclarator, AbstractDeclarator>(f, NoptrAbstractDeclarator(s.index()));
         break;
-    case SyntaxKind::parameter_declaration_clause:
+    case SyntaxKind::ParameterDeclarationClause:
         if constexpr (syntax_converts<ParameterClause, S>)
             return syntax_call<ParameterDeclarationClause>(f, ParameterClause(s.index()));
         break;
-    case SyntaxKind::parameter_declaration_list:
+    case SyntaxKind::ParameterDeclarationList:
         if constexpr (syntax_converts<ParameterDeclarations, S>)
             return syntax_call<ParameterDeclarationList, ParameterDeclarationClause>(f, ParameterDeclarations(s.index()));
         break;
-    case SyntaxKind::parameter_declaration:
+    case SyntaxKind::ParameterDeclaration:
         if constexpr (syntax_converts<ParameterDeclaration, S>)
             return syntax_call<ParameterDeclarationList, TemplateParameter, ParameterDeclarationClause, TemplateParameterList>(f, ParameterDeclaration(s.index()));
         break;
-    case SyntaxKind::noexcept_specifier:
+    case SyntaxKind::NoexceptSpecifier:
         if constexpr (syntax_converts<NoexceptSpecifier, S>)
             return syntax_call<>(f, NoexceptSpecifier(s.index()));
         break;
-    case SyntaxKind::dynamic_exception_specification:
+    case SyntaxKind::DynamicExceptionSpecification:
         if constexpr (syntax_converts<DynamicExceptionSpecification, S>)
             return syntax_call<>(f, DynamicExceptionSpecification(s.index()));
         break;
-    case SyntaxKind::type_id_list:
+    case SyntaxKind::TypeIdList:
         if constexpr (syntax_converts<TypeIdList, S>)
             return syntax_call<>(f, TypeIdList(s.index()));
         break;
-    case SyntaxKind::initializer:
+    case SyntaxKind::Initializer:
         if constexpr (syntax_converts<ParenthesizedInitializer, S>)
             return syntax_call<Initializer>(f, ParenthesizedInitializer(s.index()));
         break;
-    case SyntaxKind::brace_or_equal_initializer:
+    case SyntaxKind::BraceOrEqualInitializer:
         if constexpr (syntax_converts<EqualInitializer, S>)
             return syntax_call<BraceOrEqualInitializer, Initializer>(f, EqualInitializer(s.index()));
         break;
-    case SyntaxKind::braced_init_list:
+    case SyntaxKind::BracedInitList:
         if constexpr (syntax_converts<BracedInitList, S>)
             return syntax_call<BraceOrEqualInitializer, NewInitializer, Initializer, InitializerClause, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, BracedInitList(s.index()));
         break;
-    case SyntaxKind::initializer_list:
+    case SyntaxKind::InitializerList:
         if constexpr (syntax_converts<InitializerClauses, S>)
             return syntax_call<ExpressionList, GnuAttributeArguments, InitializerList>(f, InitializerClauses(s.index()));
         break;
-    case SyntaxKind::designated_initializer_list:
+    case SyntaxKind::DesignatedInitializerList:
         if constexpr (syntax_converts<DesignatedInitializers, S>)
             return syntax_call<DesignatedInitializerList>(f, DesignatedInitializers(s.index()));
         break;
-    case SyntaxKind::designated_initializer_clause:
+    case SyntaxKind::DesignatedInitializerClause:
         if constexpr (syntax_converts<DesignatedInitializerClause, S>)
             return syntax_call<DesignatedInitializerList>(f, DesignatedInitializerClause(s.index()));
         break;
-    case SyntaxKind::designator:
+    case SyntaxKind::Designator:
         if constexpr (syntax_converts<Designator, S>)
             return syntax_call<GnuDesignation>(f, Designator(s.index()));
         break;
-    case SyntaxKind::function_definition:
+    case SyntaxKind::FunctionDefinition:
         if constexpr (syntax_converts<FunctionDefinition, S>)
             return syntax_call<MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody>(f, FunctionDefinition(s.index()));
         break;
-    case SyntaxKind::function_body:
+    case SyntaxKind::FunctionBody:
         if constexpr (syntax_converts<OrdinaryFunctionBody, S>)
             return syntax_call<FunctionBody>(f, OrdinaryFunctionBody(s.index()));
         break;
-    case SyntaxKind::function_try_block:
+    case SyntaxKind::FunctionTryBlock:
         if constexpr (syntax_converts<FunctionTryBlock, S>)
             return syntax_call<FunctionBody>(f, FunctionTryBlock(s.index()));
         break;
-    case SyntaxKind::identifier_list:
+    case SyntaxKind::IdentifierList:
         if constexpr (syntax_converts<IdentifierList, S>)
             return syntax_call<>(f, IdentifierList(s.index()));
         break;
-    case SyntaxKind::class_head:
+    case SyntaxKind::ClassHead:
         if constexpr (syntax_converts<ClassHead, S>)
             return syntax_call<>(f, ClassHead(s.index()));
         break;
-    case SyntaxKind::class_head_name:
+    case SyntaxKind::ClassHeadName:
         if constexpr (syntax_converts<QualifiedClassHeadName, S>)
             return syntax_call<ClassHeadName>(f, QualifiedClassHeadName(s.index()));
         break;
-    case SyntaxKind::member_specification:
+    case SyntaxKind::MemberSpecification:
         if constexpr (syntax_converts<MemberSpecification, S>)
             return syntax_call<>(f, MemberSpecification(s.index()));
         break;
-    case SyntaxKind::member_declaration:
+    case SyntaxKind::MemberDeclaration:
         if constexpr (syntax_converts<MemberSimpleDeclaration, S>)
             return syntax_call<MemberDeclaration>(f, MemberSimpleDeclaration(s.index()));
         break;
-    case SyntaxKind::member_declarator_list:
+    case SyntaxKind::MemberDeclaratorList:
         if constexpr (syntax_converts<MemberDeclarators, S>)
             return syntax_call<MemberDeclaratorList>(f, MemberDeclarators(s.index()));
         break;
-    case SyntaxKind::member_declarator:
+    case SyntaxKind::MemberDeclarator:
         if constexpr (syntax_converts<MemberDeclaratorWithParts, S>)
             return syntax_call<MemberDeclarator, MemberDeclaratorList>(f, MemberDeclaratorWithParts(s.index()));
         break;
-    case SyntaxKind::virt_specifier_seq:
+    case SyntaxKind::VirtSpecifierSeq:
         if constexpr (syntax_converts<VirtSpecifierSeq, S>)
             return syntax_call<>(f, VirtSpecifierSeq(s.index()));
         break;
-    case SyntaxKind::pure_specifier:
+    case SyntaxKind::PureSpecifier:
         if constexpr (syntax_converts<PureSpecifier, S>)
             return syntax_call<>(f, PureSpecifier(s.index()));
         break;
-    case SyntaxKind::base_clause:
+    case SyntaxKind::BaseClause:
         if constexpr (syntax_converts<BaseClause, S>)
             return syntax_call<>(f, BaseClause(s.index()));
         break;
-    case SyntaxKind::base_specifier_list:
+    case SyntaxKind::BaseSpecifierList:
         if constexpr (syntax_converts<BaseSpecifiers, S>)
             return syntax_call<BaseSpecifierList>(f, BaseSpecifiers(s.index()));
         break;
-    case SyntaxKind::base_specifier:
+    case SyntaxKind::BaseSpecifier:
         if constexpr (syntax_converts<AnnotatedBaseSpecifier, S>)
             return syntax_call<BaseSpecifier, BaseSpecifierList>(f, AnnotatedBaseSpecifier(s.index()));
         break;
-    case SyntaxKind::class_or_decltype:
+    case SyntaxKind::ClassOrDecltype:
         if constexpr (syntax_converts<QualifiedClassName, S>)
             return syntax_call<ClassOrDecltype, MemInitializerId, BaseSpecifier, BaseSpecifierList>(f, QualifiedClassName(s.index()));
         break;
-    case SyntaxKind::ctor_initializer:
+    case SyntaxKind::CtorInitializer:
         if constexpr (syntax_converts<CtorInitializer, S>)
             return syntax_call<>(f, CtorInitializer(s.index()));
         break;
-    case SyntaxKind::mem_initializer_list:
+    case SyntaxKind::MemInitializerList:
         if constexpr (syntax_converts<MemInitializers, S>)
             return syntax_call<MemInitializerList>(f, MemInitializers(s.index()));
         break;
-    case SyntaxKind::mem_initializer:
+    case SyntaxKind::MemInitializer:
         if constexpr (syntax_converts<MemInitializer, S>)
             return syntax_call<MemInitializerList>(f, MemInitializer(s.index()));
         break;
-    case SyntaxKind::explicit_specifier:
+    case SyntaxKind::ExplicitSpecifier:
         if constexpr (syntax_converts<ExplicitSpecifier, S>)
             return syntax_call<DeclSpecifier>(f, ExplicitSpecifier(s.index()));
         break;
-    case SyntaxKind::operator_function_id:
+    case SyntaxKind::OperatorFunctionId:
         if constexpr (syntax_converts<OperatorFunctionId, S>)
             return syntax_call<UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, OperatorFunctionId(s.index()));
         break;
-    case SyntaxKind::literal_operator_id:
+    case SyntaxKind::LiteralOperatorId:
         if constexpr (syntax_converts<LiteralOperatorId, S>)
             return syntax_call<UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, LiteralOperatorId(s.index()));
         break;
-    case SyntaxKind::conversion_function_id:
+    case SyntaxKind::ConversionFunctionId:
         if constexpr (syntax_converts<ConversionFunctionId, S>)
             return syntax_call<UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ConversionFunctionId(s.index()));
         break;
-    case SyntaxKind::conversion_type_id:
+    case SyntaxKind::ConversionTypeId:
         if constexpr (syntax_converts<ConversionTypeWithDeclarator, S>)
             return syntax_call<ConversionTypeId>(f, ConversionTypeWithDeclarator(s.index()));
         break;
-    case SyntaxKind::conversion_declarator:
+    case SyntaxKind::ConversionDeclarator:
         if constexpr (syntax_converts<PointerConversionDeclarator, S>)
             return syntax_call<ConversionDeclarator>(f, PointerConversionDeclarator(s.index()));
         break;
-    case SyntaxKind::statement:
+    case SyntaxKind::Statement:
         if constexpr (syntax_converts<AttributedStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, AttributedStatement(s.index()));
         break;
-    case SyntaxKind::condition:
+    case SyntaxKind::Condition:
         if constexpr (syntax_converts<ConditionDeclaration, S>)
             return syntax_call<Condition>(f, ConditionDeclaration(s.index()));
         break;
-    case SyntaxKind::labeled_statement:
+    case SyntaxKind::LabeledStatement:
         if constexpr (syntax_converts<LabeledStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, LabeledStatement(s.index()));
         break;
-    case SyntaxKind::expression_statement:
+    case SyntaxKind::ExpressionStatement:
         if constexpr (syntax_converts<ExpressionStatement, S>)
             return syntax_call<InitStatement, Statement, StatementSeq>(f, ExpressionStatement(s.index()));
         break;
-    case SyntaxKind::compound_statement:
+    case SyntaxKind::CompoundStatement:
         if constexpr (syntax_converts<CompoundStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, CompoundStatement(s.index()));
         break;
-    case SyntaxKind::statement_seq:
+    case SyntaxKind::StatementSeq:
         if constexpr (syntax_converts<Statements, S>)
             return syntax_call<StatementSeq>(f, Statements(s.index()));
         break;
-    case SyntaxKind::selection_statement:
+    case SyntaxKind::SelectionStatement:
         if constexpr (syntax_converts<SelectionStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, SelectionStatement(s.index()));
         break;
-    case SyntaxKind::iteration_statement:
+    case SyntaxKind::IterationStatement:
         if constexpr (syntax_converts<IterationStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, IterationStatement(s.index()));
         break;
-    case SyntaxKind::for_range_declaration:
+    case SyntaxKind::ForRangeDeclaration:
         if constexpr (syntax_converts<ForRangeDeclaration, S>)
             return syntax_call<>(f, ForRangeDeclaration(s.index()));
         break;
-    case SyntaxKind::jump_statement:
+    case SyntaxKind::JumpStatement:
         if constexpr (syntax_converts<Jump, S>)
             return syntax_call<JumpStatement, Statement, StatementSeq>(f, Jump(s.index()));
         break;
-    case SyntaxKind::coroutine_return_statement:
+    case SyntaxKind::CoroutineReturnStatement:
         if constexpr (syntax_converts<CoroutineReturnStatement, S>)
             return syntax_call<JumpStatement, Statement, StatementSeq>(f, CoroutineReturnStatement(s.index()));
         break;
-    case SyntaxKind::try_block:
+    case SyntaxKind::TryBlock:
         if constexpr (syntax_converts<TryBlock, S>)
             return syntax_call<Statement, StatementSeq>(f, TryBlock(s.index()));
         break;
-    case SyntaxKind::handler_seq:
+    case SyntaxKind::HandlerSeq:
         if constexpr (syntax_converts<Handlers, S>)
             return syntax_call<HandlerSeq>(f, Handlers(s.index()));
         break;
-    case SyntaxKind::handler:
+    case SyntaxKind::Handler:
         if constexpr (syntax_converts<Handler, S>)
             return syntax_call<HandlerSeq>(f, Handler(s.index()));
         break;
-    case SyntaxKind::exception_declaration:
+    case SyntaxKind::ExceptionDeclaration:
         if constexpr (syntax_converts<ExceptionDeclaration, S>)
             return syntax_call<>(f, ExceptionDeclaration(s.index()));
         break;
-    case SyntaxKind::named_namespace_definition:
+    case SyntaxKind::NamedNamespaceDefinition:
         if constexpr (syntax_converts<NamedNamespaceDefinition, S>)
             return syntax_call<NamespaceDefinition, Declaration, DeclarationSeq, NamespaceBody>(f, NamedNamespaceDefinition(s.index()));
         break;
-    case SyntaxKind::unnamed_namespace_definition:
+    case SyntaxKind::UnnamedNamespaceDefinition:
         if constexpr (syntax_converts<UnnamedNamespaceDefinition, S>)
             return syntax_call<NamespaceDefinition, Declaration, DeclarationSeq, NamespaceBody>(f, UnnamedNamespaceDefinition(s.index()));
         break;
-    case SyntaxKind::nested_namespace_definition:
+    case SyntaxKind::NestedNamespaceDefinition:
         if constexpr (syntax_converts<NestedNamespaceDefinition, S>)
             return syntax_call<NamespaceDefinition, Declaration, DeclarationSeq, NamespaceBody>(f, NestedNamespaceDefinition(s.index()));
         break;
-    case SyntaxKind::enclosing_namespace_specifier:
+    case SyntaxKind::EnclosingNamespaceSpecifier:
         if constexpr (syntax_converts<EnclosingNamespaceSpecifier, S>)
             return syntax_call<>(f, EnclosingNamespaceSpecifier(s.index()));
         break;
-    case SyntaxKind::namespace_alias_definition:
+    case SyntaxKind::NamespaceAliasDefinition:
         if constexpr (syntax_converts<NamespaceAliasDefinition, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, NamespaceAliasDefinition(s.index()));
         break;
-    case SyntaxKind::qualified_namespace_specifier:
+    case SyntaxKind::QualifiedNamespaceSpecifier:
         if constexpr (syntax_converts<QualifiedNamespaceSpecifier, S>)
             return syntax_call<>(f, QualifiedNamespaceSpecifier(s.index()));
         break;
-    case SyntaxKind::using_directive:
+    case SyntaxKind::UsingDirective:
         if constexpr (syntax_converts<UsingDirective, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingDirective(s.index()));
         break;
-    case SyntaxKind::linkage_specification:
+    case SyntaxKind::LinkageSpecification:
         if constexpr (syntax_converts<LinkageSpecification, S>)
             return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, LinkageSpecification(s.index()));
         break;
-    case SyntaxKind::using_declaration:
+    case SyntaxKind::UsingDeclaration:
         if constexpr (syntax_converts<UsingDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingDeclaration(s.index()));
         break;
-    case SyntaxKind::using_declarator_list:
+    case SyntaxKind::UsingDeclaratorList:
         if constexpr (syntax_converts<UsingDeclarators, S>)
             return syntax_call<UsingDeclaratorList>(f, UsingDeclarators(s.index()));
         break;
-    case SyntaxKind::using_declarator:
+    case SyntaxKind::UsingDeclarator:
         if constexpr (syntax_converts<UsingDeclarator, S>)
             return syntax_call<UsingDeclaratorList>(f, UsingDeclarator(s.index()));
         break;
-    case SyntaxKind::asm_declaration:
+    case SyntaxKind::AsmDeclaration:
         if constexpr (syntax_converts<AsmDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, AsmDeclaration(s.index()));
         break;
-    case SyntaxKind::attribute_specifier_seq:
+    case SyntaxKind::AttributeSpecifierSeq:
         if constexpr (syntax_converts<AttributeSpecifiers, S>)
             return syntax_call<AttributeSpecifierSeq>(f, AttributeSpecifiers(s.index()));
         break;
-    case SyntaxKind::attribute_specifier:
+    case SyntaxKind::AttributeSpecifier:
         if constexpr (syntax_converts<StandardAttributeSpecifier, S>)
             return syntax_call<AttributeSpecifier, AttributeSpecifierSeq>(f, StandardAttributeSpecifier(s.index()));
         break;
-    case SyntaxKind::alignment_specifier:
+    case SyntaxKind::AlignmentSpecifier:
         if constexpr (syntax_converts<AlignmentSpecifier, S>)
             return syntax_call<AttributeSpecifier, AttributeSpecifierSeq>(f, AlignmentSpecifier(s.index()));
         break;
-    case SyntaxKind::attribute_using_prefix:
+    case SyntaxKind::AttributeUsingPrefix:
         if constexpr (syntax_converts<AttributeUsingPrefix, S>)
             return syntax_call<>(f, AttributeUsingPrefix(s.index()));
         break;
-    case SyntaxKind::attribute_list:
+    case SyntaxKind::AttributeList:
         if constexpr (syntax_converts<Attributes, S>)
             return syntax_call<AttributeList>(f, Attributes(s.index()));
         break;
-    case SyntaxKind::attribute:
+    case SyntaxKind::Attribute:
         if constexpr (syntax_converts<AttributeWithArguments, S>)
             return syntax_call<Attribute, AttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, AttributeWithArguments(s.index()));
         break;
-    case SyntaxKind::attribute_scoped_token:
+    case SyntaxKind::AttributeScopedToken:
         if constexpr (syntax_converts<AttributeScopedToken, S>)
             return syntax_call<Attribute, AttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, AttributeScopedToken(s.index()));
         break;
-    case SyntaxKind::attribute_argument_clause:
+    case SyntaxKind::AttributeArgumentClause:
         if constexpr (syntax_converts<AttributeArgumentClause, S>)
             return syntax_call<>(f, AttributeArgumentClause(s.index()));
         break;
-    case SyntaxKind::balanced_token_seq:
+    case SyntaxKind::BalancedTokenSeq:
         if constexpr (syntax_converts<BalancedTokens, S>)
             return syntax_call<BalancedTokenSeq>(f, BalancedTokens(s.index()));
         break;
-    case SyntaxKind::balanced_token:
+    case SyntaxKind::BalancedToken:
         if constexpr (syntax_converts<BalancedToken, S>)
             return syntax_call<BalancedTokenSeq>(f, BalancedToken(s.index()));
         break;
-    case SyntaxKind::template_declaration:
+    case SyntaxKind::TemplateDeclaration:
         if constexpr (syntax_converts<TemplateDeclaration, S>)
             return syntax_call<MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody>(f, TemplateDeclaration(s.index()));
         break;
-    case SyntaxKind::template_head:
+    case SyntaxKind::TemplateHead:
         if constexpr (syntax_converts<TemplateHead, S>)
             return syntax_call<>(f, TemplateHead(s.index()));
         break;
-    case SyntaxKind::template_parameter_list:
+    case SyntaxKind::TemplateParameterList:
         if constexpr (syntax_converts<TemplateParameters, S>)
             return syntax_call<TemplateParameterList>(f, TemplateParameters(s.index()));
         break;
-    case SyntaxKind::requires_clause:
+    case SyntaxKind::RequiresClause:
         if constexpr (syntax_converts<RequiresClause, S>)
             return syntax_call<>(f, RequiresClause(s.index()));
         break;
-    case SyntaxKind::constraint_logical_or_expression:
+    case SyntaxKind::ConstraintLogicalOrExpression:
         if constexpr (syntax_converts<ConstraintDisjunction, S>)
             return syntax_call<ConstraintLogicalOrExpression>(f, ConstraintDisjunction(s.index()));
         break;
-    case SyntaxKind::constraint_logical_and_expression:
+    case SyntaxKind::ConstraintLogicalAndExpression:
         if constexpr (syntax_converts<ConstraintConjunction, S>)
             return syntax_call<ConstraintLogicalAndExpression, ConstraintLogicalOrExpression>(f, ConstraintConjunction(s.index()));
         break;
-    case SyntaxKind::type_parameter:
+    case SyntaxKind::TypeParameter:
         if constexpr (syntax_converts<TypeParameter, S>)
             return syntax_call<TemplateParameter, TemplateParameterList>(f, TypeParameter(s.index()));
         break;
-    case SyntaxKind::type_constraint:
+    case SyntaxKind::TypeConstraint:
         if constexpr (syntax_converts<TypeConstraint, S>)
             return syntax_call<>(f, TypeConstraint(s.index()));
         break;
-    case SyntaxKind::simple_template_id:
+    case SyntaxKind::SimpleTemplateId:
         if constexpr (syntax_converts<SimpleTemplateId, S>)
             return syntax_call<ClassHeadName, TemplateId, ClassOrDecltype, MemInitializerId, BaseSpecifier, BaseSpecifierList, UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, SimpleTypeSpecifier, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, TypeSpecifier, InitDeclaratorList, MemberDeclaratorList, DefiningTypeSpecifier, DeclSpecifier, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, SimpleTemplateId(s.index()));
         break;
-    case SyntaxKind::template_id:
+    case SyntaxKind::TemplateId:
         if constexpr (syntax_converts<OperatorTemplateId, S>)
             return syntax_call<TemplateId, UnqualifiedId, IdExpression, DeclaratorId, NoptrDeclarator, PtrDeclarator, Declarator, InitDeclarator, MemberDeclarator, InitDeclaratorList, MemberDeclaratorList, PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, OperatorTemplateId(s.index()));
         break;
-    case SyntaxKind::template_argument_list:
+    case SyntaxKind::TemplateArgumentList:
         if constexpr (syntax_converts<TemplateArguments, S>)
             return syntax_call<TemplateArgumentList>(f, TemplateArguments(s.index()));
         break;
-    case SyntaxKind::typename_specifier:
+    case SyntaxKind::TypenameSpecifier:
         if constexpr (syntax_converts<TypenameSpecifier, S>)
             return syntax_call<TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, TypenameSpecifier(s.index()));
         break;
-    case SyntaxKind::concept_definition:
+    case SyntaxKind::ConceptDefinition:
         if constexpr (syntax_converts<ConceptDefinition, S>)
             return syntax_call<>(f, ConceptDefinition(s.index()));
         break;
-    case SyntaxKind::explicit_instantiation:
+    case SyntaxKind::ExplicitInstantiation:
         if constexpr (syntax_converts<ExplicitInstantiation, S>)
             return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, ExplicitInstantiation(s.index()));
         break;
-    case SyntaxKind::explicit_specialization:
+    case SyntaxKind::ExplicitSpecialization:
         if constexpr (syntax_converts<ExplicitSpecialization, S>)
             return syntax_call<MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody>(f, ExplicitSpecialization(s.index()));
         break;
-    case SyntaxKind::deduction_guide:
+    case SyntaxKind::DeductionGuide:
         if constexpr (syntax_converts<DeductionGuide, S>)
             return syntax_call<MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody>(f, DeductionGuide(s.index()));
         break;
-    case SyntaxKind::module_declaration:
+    case SyntaxKind::ModuleDeclaration:
         if constexpr (syntax_converts<ModuleDeclaration, S>)
             return syntax_call<>(f, ModuleDeclaration(s.index()));
         break;
-    case SyntaxKind::module_name:
+    case SyntaxKind::ModuleName:
         if constexpr (syntax_converts<ModuleName, S>)
             return syntax_call<>(f, ModuleName(s.index()));
         break;
-    case SyntaxKind::module_partition:
+    case SyntaxKind::ModulePartition:
         if constexpr (syntax_converts<ModulePartition, S>)
             return syntax_call<>(f, ModulePartition(s.index()));
         break;
-    case SyntaxKind::module_name_qualifier:
+    case SyntaxKind::ModuleNameQualifier:
         if constexpr (syntax_converts<ModuleNameQualifier, S>)
             return syntax_call<>(f, ModuleNameQualifier(s.index()));
         break;
-    case SyntaxKind::export_declaration:
+    case SyntaxKind::ExportDeclaration:
         if constexpr (syntax_converts<ExportDeclaration, S>)
             return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, ExportDeclaration(s.index()));
         break;
-    case SyntaxKind::module_import_declaration:
+    case SyntaxKind::ModuleImportDeclaration:
         if constexpr (syntax_converts<ModuleImportDeclaration, S>)
             return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, ModuleImportDeclaration(s.index()));
         break;
-    case SyntaxKind::global_module_fragment:
+    case SyntaxKind::GlobalModuleFragment:
         if constexpr (syntax_converts<GlobalModuleFragment, S>)
             return syntax_call<>(f, GlobalModuleFragment(s.index()));
         break;
-    case SyntaxKind::private_module_fragment:
+    case SyntaxKind::PrivateModuleFragment:
         if constexpr (syntax_converts<PrivateModuleFragment, S>)
             return syntax_call<>(f, PrivateModuleFragment(s.index()));
         break;
-    case SyntaxKind::fold_expression:
+    case SyntaxKind::FoldExpression:
         if constexpr (syntax_converts<FoldExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, FoldExpression(s.index()));
         break;
-    case SyntaxKind::requires_expression:
+    case SyntaxKind::RequiresExpression:
         if constexpr (syntax_converts<RequiresExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, RequiresExpression(s.index()));
         break;
-    case SyntaxKind::requirement_parameter_list:
+    case SyntaxKind::RequirementParameterList:
         if constexpr (syntax_converts<RequirementParameterList, S>)
             return syntax_call<>(f, RequirementParameterList(s.index()));
         break;
-    case SyntaxKind::requirement_body:
+    case SyntaxKind::RequirementBody:
         if constexpr (syntax_converts<RequirementBody, S>)
             return syntax_call<>(f, RequirementBody(s.index()));
         break;
-    case SyntaxKind::requirement_seq:
+    case SyntaxKind::RequirementSeq:
         if constexpr (syntax_converts<Requirements, S>)
             return syntax_call<RequirementSeq>(f, Requirements(s.index()));
         break;
-    case SyntaxKind::simple_requirement:
+    case SyntaxKind::SimpleRequirement:
         if constexpr (syntax_converts<SimpleRequirement, S>)
             return syntax_call<Requirement, RequirementSeq>(f, SimpleRequirement(s.index()));
         break;
-    case SyntaxKind::type_requirement:
+    case SyntaxKind::TypeRequirement:
         if constexpr (syntax_converts<TypeRequirement, S>)
             return syntax_call<Requirement, RequirementSeq>(f, TypeRequirement(s.index()));
         break;
-    case SyntaxKind::compound_requirement:
+    case SyntaxKind::CompoundRequirement:
         if constexpr (syntax_converts<CompoundRequirement, S>)
             return syntax_call<Requirement, RequirementSeq>(f, CompoundRequirement(s.index()));
         break;
-    case SyntaxKind::return_type_requirement:
+    case SyntaxKind::ReturnTypeRequirement:
         if constexpr (syntax_converts<ReturnTypeRequirement, S>)
             return syntax_call<>(f, ReturnTypeRequirement(s.index()));
         break;
-    case SyntaxKind::nested_requirement:
+    case SyntaxKind::NestedRequirement:
         if constexpr (syntax_converts<NestedRequirement, S>)
             return syntax_call<Requirement, RequirementSeq>(f, NestedRequirement(s.index()));
         break;
-    case SyntaxKind::gnu_attribute_specifier:
+    case SyntaxKind::GnuAttributeSpecifier:
         if constexpr (syntax_converts<GnuAttributeSpecifier, S>)
             return syntax_call<AttributeSpecifier, AttributeSpecifierSeq, DeclSpecifier>(f, GnuAttributeSpecifier(s.index()));
         break;
-    case SyntaxKind::gnu_attribute_list:
+    case SyntaxKind::GnuAttributeList:
         if constexpr (syntax_converts<GnuAttributes, S>)
             return syntax_call<GnuAttributeList>(f, GnuAttributes(s.index()));
         break;
-    case SyntaxKind::gnu_attribute:
+    case SyntaxKind::GnuAttribute:
         if constexpr (syntax_converts<GnuAttribute, S>)
             return syntax_call<GnuAttributeList, GnuScopedAttribute, GnuScopedAttributeList>(f, GnuAttribute(s.index()));
         break;
-    case SyntaxKind::gnu_asm_label:
+    case SyntaxKind::GnuAsmLabel:
         if constexpr (syntax_converts<GnuAsmLabel, S>)
             return syntax_call<>(f, GnuAsmLabel(s.index()));
         break;
-    case SyntaxKind::gnu_asm_statement:
+    case SyntaxKind::GnuAsmStatement:
         if constexpr (syntax_converts<GnuAsmStatement, S>)
             return syntax_call<Statement, StatementSeq>(f, GnuAsmStatement(s.index()));
         break;
-    case SyntaxKind::gnu_asm_operand:
+    case SyntaxKind::GnuAsmOperand:
         if constexpr (syntax_converts<GnuAsmOperand, S>)
             return syntax_call<>(f, GnuAsmOperand(s.index()));
         break;
-    case SyntaxKind::gnu_declarator:
+    case SyntaxKind::GnuDeclarator:
         if constexpr (syntax_converts<GnuDeclarator, S>)
             return syntax_call<>(f, GnuDeclarator(s.index()));
         break;
-    case SyntaxKind::gnu_extension_declaration:
+    case SyntaxKind::GnuExtensionDeclaration:
         if constexpr (syntax_converts<GnuExtensionDeclaration, S>)
             return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, GnuExtensionDeclaration(s.index()));
         break;
-    case SyntaxKind::gnu_extension_expression:
+    case SyntaxKind::GnuExtensionExpression:
         if constexpr (syntax_converts<GnuExtensionExpression, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, GnuExtensionExpression(s.index()));
         break;
-    case SyntaxKind::gnu_compound_literal:
+    case SyntaxKind::GnuCompoundLiteral:
         if constexpr (syntax_converts<GnuCompoundLiteral, S>)
             return syntax_call<PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, GnuCompoundLiteral(s.index()));
         break;
-    case SyntaxKind::gnu_label_address:
+    case SyntaxKind::GnuLabelAddress:
         if constexpr (syntax_converts<GnuLabelAddress, S>)
             return syntax_call<UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, GnuLabelAddress(s.index()));
         break;
-    case SyntaxKind::gnu_computed_goto:
+    case SyntaxKind::GnuComputedGoto:
         if constexpr (syntax_converts<GnuComputedGoto, S>)
             return syntax_call<JumpStatement, Statement, StatementSeq>(f, GnuComputedGoto(s.index()));
         break;
-    case SyntaxKind::gnu_initializer_list:
+    case SyntaxKind::GnuInitializerList:
         if constexpr (syntax_converts<GnuInitializerClauses, S>)
             return syntax_call<GnuInitializerList>(f, GnuInitializerClauses(s.index()));
         break;
-    case SyntaxKind::gnu_designation:
+    case SyntaxKind::GnuDesignation:
         if constexpr (syntax_converts<GnuOldDesignation, S>)
             return syntax_call<GnuDesignation>(f, GnuOldDesignation(s.index()));
         break;
-    case SyntaxKind::gnu_offsetof_expression:
+    case SyntaxKind::GnuOffsetofExpression:
         if constexpr (syntax_converts<GnuOffsetofExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, GnuOffsetofExpression(s.index()));
         break;
-    case SyntaxKind::clang_type_trait_expression:
+    case SyntaxKind::ClangTypeTraitExpression:
         if constexpr (syntax_converts<ClangTypeTraitExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangTypeTraitExpression(s.index()));
         break;
-    case SyntaxKind::clang_type_transformation:
+    case SyntaxKind::ClangTypeTransformation:
         if constexpr (syntax_converts<ClangTypeTransformation, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ClangTypeTransformation(s.index()));
         break;
-    case SyntaxKind::gnu_va_arg_expression:
+    case SyntaxKind::GnuVaArgExpression:
         if constexpr (syntax_converts<GnuVaArgExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, GnuVaArgExpression(s.index()));
         break;
-    case SyntaxKind::clang_bit_cast_expression:
+    case SyntaxKind::ClangBitCastExpression:
         if constexpr (syntax_converts<ClangBitCastExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangBitCastExpression(s.index()));
         break;
-    case SyntaxKind::clang_convertvector_expression:
+    case SyntaxKind::ClangConvertvectorExpression:
         if constexpr (syntax_converts<ClangConvertvectorExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangConvertvectorExpression(s.index()));
         break;
-    case SyntaxKind::clang_source_location_expression:
+    case SyntaxKind::ClangSourceLocationExpression:
         if constexpr (syntax_converts<ClangSourceLocationExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangSourceLocationExpression(s.index()));
         break;
-    case SyntaxKind::gnu_typeof_specifier:
+    case SyntaxKind::GnuTypeofSpecifier:
         if constexpr (syntax_converts<GnuTypeofSpecifier, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, GnuTypeofSpecifier(s.index()));
         break;
-    case SyntaxKind::clang_atomic_type_specifier:
+    case SyntaxKind::ClangAtomicTypeSpecifier:
         if constexpr (syntax_converts<ClangAtomicTypeSpecifier, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ClangAtomicTypeSpecifier(s.index()));
         break;
-    case SyntaxKind::clang_bit_int_type_specifier:
+    case SyntaxKind::ClangBitIntTypeSpecifier:
         if constexpr (syntax_converts<ClangBitIntTypeSpecifier, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ClangBitIntTypeSpecifier(s.index()));
         break;
-    case SyntaxKind::clang_pack_index_specifier:
+    case SyntaxKind::ClangPackIndexSpecifier:
         if constexpr (syntax_converts<ClangPackIndexSpecifier, S>)
             return syntax_call<SimpleTypeSpecifier, TypeSpecifier, DefiningTypeSpecifier, DeclSpecifier>(f, ClangPackIndexSpecifier(s.index()));
         break;
-    case SyntaxKind::clang_pack_index_expression:
+    case SyntaxKind::ClangPackIndexExpression:
         if constexpr (syntax_converts<ClangPackIndexExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangPackIndexExpression(s.index()));
         break;
-    case SyntaxKind::unparsed:
+    case SyntaxKind::Unparsed:
         if constexpr (syntax_converts<Unparsed, S>)
             return syntax_call<>(f, Unparsed(s.index()));
         break;
-    case SyntaxKind::erroneous:
+    case SyntaxKind::Erroneous:
         if constexpr (syntax_converts<Erroneous, S>)
             return syntax_call<>(f, Erroneous(s.index()));
         break;
@@ -19936,77 +19936,77 @@ static const uint64_t syntax_list_kinds[4] = {0x10000400002u, 0x1000004008040004
 static bool syntax_alternative_matches(SyntaxRef n)
 {
     switch (n.kind()) {
-    case SyntaxKind::additive_expression:
+    case SyntaxKind::AdditiveExpression:
         return static_cast<bool>(AdditiveOperationBinary(n));
-    case SyntaxKind::and_expression:
+    case SyntaxKind::AndExpression:
         return static_cast<bool>(AndOperationBinary(n));
-    case SyntaxKind::braced_init_list:
+    case SyntaxKind::BracedInitList:
         return static_cast<bool>(BracedInitListBraced(n));
-    case SyntaxKind::cast_expression:
+    case SyntaxKind::CastExpression:
         return static_cast<bool>(CastNotationCast(n));
-    case SyntaxKind::expression:
+    case SyntaxKind::Expression:
         return static_cast<bool>(CommaExpressionComma(n));
-    case SyntaxKind::compound_requirement:
+    case SyntaxKind::CompoundRequirement:
         return static_cast<bool>(CompoundRequirementWritten(n));
-    case SyntaxKind::conditional_expression:
+    case SyntaxKind::ConditionalExpression:
         return static_cast<bool>(ConditionalOperationConditional(n));
-    case SyntaxKind::constraint_logical_and_expression:
+    case SyntaxKind::ConstraintLogicalAndExpression:
         return static_cast<bool>(ConstraintConjunctionBinary(n));
-    case SyntaxKind::constraint_logical_or_expression:
+    case SyntaxKind::ConstraintLogicalOrExpression:
         return static_cast<bool>(ConstraintDisjunctionBinary(n));
-    case SyntaxKind::decltype_specifier:
+    case SyntaxKind::DecltypeSpecifier:
         return static_cast<bool>(DecltypeSpecifierWritten(n));
-    case SyntaxKind::unqualified_id:
+    case SyntaxKind::UnqualifiedId:
         return static_cast<bool>(DestructorTypeIdDestructor(n));
-    case SyntaxKind::elaborated_type_specifier:
+    case SyntaxKind::ElaboratedTypeSpecifier:
         return static_cast<bool>(ElaboratedClassSpecifierNamed(n)) || static_cast<bool>(ElaboratedClassSpecifierTemplated(n));
-    case SyntaxKind::equality_expression:
+    case SyntaxKind::EqualityExpression:
         return static_cast<bool>(EqualityOperationBinary(n));
-    case SyntaxKind::exclusive_or_expression:
+    case SyntaxKind::ExclusiveOrExpression:
         return static_cast<bool>(ExclusiveOrOperationBinary(n));
-    case SyntaxKind::fold_expression:
+    case SyntaxKind::FoldExpression:
         return static_cast<bool>(FoldExpressionBinaryFold(n)) || static_cast<bool>(FoldExpressionUnaryLeftFold(n)) || static_cast<bool>(FoldExpressionUnaryRightFold(n));
-    case SyntaxKind::inclusive_or_expression:
+    case SyntaxKind::InclusiveOrExpression:
         return static_cast<bool>(InclusiveOrOperationBinary(n));
-    case SyntaxKind::logical_and_expression:
+    case SyntaxKind::LogicalAndExpression:
         return static_cast<bool>(LogicalAndOperationBinary(n));
-    case SyntaxKind::logical_or_expression:
+    case SyntaxKind::LogicalOrExpression:
         return static_cast<bool>(LogicalOrOperationBinary(n));
-    case SyntaxKind::mem_initializer:
+    case SyntaxKind::MemInitializer:
         return static_cast<bool>(MemInitializerBraced(n)) || static_cast<bool>(MemInitializerParenthesized(n));
-    case SyntaxKind::multiplicative_expression:
+    case SyntaxKind::MultiplicativeExpression:
         return static_cast<bool>(MultiplicativeOperationBinary(n));
-    case SyntaxKind::primary_expression:
+    case SyntaxKind::PrimaryExpression:
         return static_cast<bool>(ParenthesizedOrThisParenthesized(n)) || static_cast<bool>(ParenthesizedOrThisStatementExpression(n));
-    case SyntaxKind::pm_expression:
+    case SyntaxKind::PmExpression:
         return static_cast<bool>(PointerToMemberOperationBinary(n));
-    case SyntaxKind::postfix_expression:
+    case SyntaxKind::PostfixExpression:
         return static_cast<bool>(PostfixOperationCall(n)) || static_cast<bool>(PostfixOperationIncrement(n)) || static_cast<bool>(PostfixOperationMemberAccess(n)) || static_cast<bool>(PostfixOperationNamedCast(n)) || static_cast<bool>(PostfixOperationSubscript(n)) || static_cast<bool>(PostfixOperationTypeConversion(n)) || static_cast<bool>(PostfixOperationTypeidOperation(n));
-    case SyntaxKind::qualified_id:
+    case SyntaxKind::QualifiedId:
         return static_cast<bool>(QualifiedIdWritten(n));
-    case SyntaxKind::relational_expression:
+    case SyntaxKind::RelationalExpression:
         return static_cast<bool>(RelationalOperationBinary(n));
-    case SyntaxKind::requirement_body:
+    case SyntaxKind::RequirementBody:
         return static_cast<bool>(RequirementBodyBraced(n));
-    case SyntaxKind::requires_clause:
+    case SyntaxKind::RequiresClause:
         return static_cast<bool>(RequiresClauseClause(n));
-    case SyntaxKind::requires_expression:
+    case SyntaxKind::RequiresExpression:
         return static_cast<bool>(RequiresExpressionWritten(n));
-    case SyntaxKind::return_type_requirement:
+    case SyntaxKind::ReturnTypeRequirement:
         return static_cast<bool>(ReturnTypeRequirementWritten(n));
-    case SyntaxKind::shift_expression:
+    case SyntaxKind::ShiftExpression:
         return static_cast<bool>(ShiftOperationBinary(n));
-    case SyntaxKind::simple_requirement:
+    case SyntaxKind::SimpleRequirement:
         return static_cast<bool>(SimpleRequirementWritten(n));
-    case SyntaxKind::simple_template_id:
+    case SyntaxKind::SimpleTemplateId:
         return static_cast<bool>(SimpleTemplateIdTemplateId(n));
-    case SyntaxKind::compare_expression:
+    case SyntaxKind::CompareExpression:
         return static_cast<bool>(ThreeWayComparisonBinary(n));
-    case SyntaxKind::type_constraint:
+    case SyntaxKind::TypeConstraint:
         return static_cast<bool>(TypeConstraintNamed(n));
-    case SyntaxKind::typename_specifier:
+    case SyntaxKind::TypenameSpecifier:
         return static_cast<bool>(TypenameSpecifierNamed(n));
-    case SyntaxKind::unary_expression:
+    case SyntaxKind::UnaryExpression:
         return static_cast<bool>(UnaryOperationDatasizeof(n)) || static_cast<bool>(UnaryOperationGnuPrefix(n)) || static_cast<bool>(UnaryOperationOfExpression(n)) || static_cast<bool>(UnaryOperationOfType(n)) || static_cast<bool>(UnaryOperationPrefix(n)) || static_cast<bool>(UnaryOperationSizeofPack(n));
     default:
         return true;

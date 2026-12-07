@@ -29,9 +29,9 @@ namespace cplusplus
    /7), which may follow a declarator's ellipsis */
 bool Parser::pack_index_follows()
 {
-    return at_identifier() && at(PreprocessingOpOrPunc::ELLIPSIS, 1) &&
-           at(PreprocessingOpOrPunc::LEFT_BRACKET, 2) &&
-           !at(PreprocessingOpOrPunc::LEFT_BRACKET, 3);
+    return at_identifier() && at(PreprocessingOpOrPunc::Ellipsis, 1) &&
+           at(PreprocessingOpOrPunc::LeftBracket, 2) &&
+           !at(PreprocessingOpOrPunc::LeftBracket, 3);
 }
 
 NodeIndex Parser::clang_pack_index(SyntaxKind kind)
@@ -45,7 +45,7 @@ NodeIndex Parser::clang_pack_index(SyntaxKind kind)
     constant_expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+    if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the pack index", "ext.clang");
     return finish_node(kind, mark, first);
 }

@@ -29,7 +29,7 @@ NodeIndex Parser::gnu_compound_literal(size_t mark, TokenIndex first)
     braced_init_list();
     if (failed())
         return 0;
-    NodeIndex n = finish_node(SyntaxKind::gnu_compound_literal, mark, first);
+    NodeIndex n = finish_node(SyntaxKind::GnuCompoundLiteral, mark, first);
     return postfix_expression_suffixes(mark, first, n);
 }
 

@@ -70,8 +70,8 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
             if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
                 g.section || g.abi_tag)
                 break;
-        } else if (!c.is(SyntaxKind::attribute_specifier_seq,
-                         SyntaxKind::attribute_specifier) ||
+        } else if (!c.is(SyntaxKind::AttributeSpecifierSeq,
+                         SyntaxKind::AttributeSpecifier) ||
                    !attributes_without_effect(c))
             break;
         lead++;
@@ -79,7 +79,7 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: analysed as the parameter it declares; the clause
        makes the function one whose object is its first argument */
-    if (n[lead].is(StandardKeyword::this_))
+    if (n[lead].is(StandardKeyword::This))
         lead++;
     /* the children after the attributes left out */
     auto at = [&](uint32_t i) { return n[lead + i]; };
@@ -124,7 +124,7 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
        argument" (default_arguments analyses it) */
     uint32_t declarator_count = child_count;
     for (uint32_t i = 1; i + 1 < child_count; i++)
-        if (at(i).is(Punct::EQUAL)) {
+        if (at(i).is(Punct::Equal)) {
             if (i + 2 != child_count)
                 return not_supported_because(
                     n, "dcl.fct.default",
@@ -238,7 +238,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     SyntaxRef exceptions = 0, dynamic_exceptions = 0;
     for (uint32_t i = parameters.size(); i-- > 0;) {
         auto c = parameters[i];
-        if (c.is(Punct::RIGHT_PARENTHESIS)) {
+        if (c.is(Punct::RightParenthesis)) {
             closed = true;
         } else if (!closed) {
             /* a lambda-declarator's decl-specifier-seq (mutable, constexpr,
@@ -267,9 +267,9 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     StandardKeyword k = StandardKeyword::None;
                     if (q.is_token())
                         k = q.keyword();
-                    if (k == StandardKeyword::const_)
+                    if (k == StandardKeyword::Const)
                         added |= cv_const;
-                    else if (k == StandardKeyword::volatile_)
+                    else if (k == StandardKeyword::Volatile)
                         added |= cv_volatile;
                     else
                         all = false;
@@ -285,20 +285,20 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             StandardKeyword kw = StandardKeyword::None;
             if (c.is_token())
                 kw = c.keyword();
-            if (kw == StandardKeyword::const_ && !qualified->has(cv_const)) {
+            if (kw == StandardKeyword::Const && !qualified->has(cv_const)) {
                 *qualified |= cv_const;
                 continue;
             }
-            if (kw == StandardKeyword::volatile_ &&
+            if (kw == StandardKeyword::Volatile &&
                 !qualified->has(cv_volatile)) {
                 *qualified |= cv_volatile;
                 continue;
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
                beside its cv-qualifier-seq (function_ref) */
-            if (c.is(Punct::AMPERSAND) || c.is(Punct::AMPERSAND_AMPERSAND)) {
+            if (c.is(Punct::Ampersand) || c.is(Punct::AmpersandAmpersand)) {
                 RefQualifier written = RefQualifier::Rvalue;
-                if (c.is(Punct::AMPERSAND))
+                if (c.is(Punct::Ampersand))
                     written = RefQualifier::Lvalue;
                 if (may_qualify) {
                     if (ref != RefQualifier::None)
@@ -346,22 +346,22 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* a function declarator of the parameters is not the member's */
     in_member_declarator = false;
     for (auto c : parameters.elements()) {
-        if (c.is(Punct::RIGHT_PARENTHESIS))
+        if (c.is(Punct::RightParenthesis))
             break;
-        if (!c.is(Punct::LEFT_PARENTHESIS))
+        if (!c.is(Punct::LeftParenthesis))
             work.append(c);
     }
     for (size_t k = 0; k < work.size(); k++) {
         auto c = work[k];
-        if (c.is(Punct::COMMA))
+        if (c.is(Punct::Comma))
             continue;
-        if (c.is(Punct::ELLIPSIS)) {
+        if (c.is(Punct::Ellipsis)) {
             variadic = true;
             clause_ellipsis = c.token();
             continue;
         }
-        if (c.is(SyntaxKind::parameter_declaration_clause,
-                 SyntaxKind::parameter_declaration_list)) {
+        if (c.is(SyntaxKind::ParameterDeclarationClause,
+                 SyntaxKind::ParameterDeclarationList)) {
             for (auto item : c.elements())
                 work.append(item);
             continue;
@@ -385,9 +385,9 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            initializer's, [dcl.fct.default]/8) */
         bool has_this = false;
         for (auto child : declarations2[k].elements()) {
-            if (child.is(SyntaxKind::attribute_specifier_seq))
+            if (child.is(SyntaxKind::AttributeSpecifierSeq))
                 continue;
-            has_this = child.is(StandardKeyword::this_);
+            has_this = child.is(StandardKeyword::This);
             break;
         }
         if (!has_this)
@@ -483,7 +483,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                         "a parameter pack form that is not expanded");
                 const struct Type &element = type_table[t.unqualified()];
                 if ((element.kind == Type::Kind::Fundamental &&
-                     element.fundamental == FundamentalType::void_))
+                     element.fundamental == FundamentalType::Void))
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack expanding to void");
@@ -535,7 +535,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "dcl.fct.default");
             const struct Type &object = type_table[t.unqualified()];
             if (object.kind == Type::Kind::Fundamental &&
-                object.fundamental == FundamentalType::void_)
+                object.fundamental == FundamentalType::Void)
                 return ill_formed(declarations2[k],
                                   "an explicit object parameter shall not "
                                   "have type void",
@@ -569,7 +569,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         const struct Type &record = type_table[t.unqualified()];
         bool is_void = record.kind == Type::Kind::Fundamental &&
-                       record.fundamental == FundamentalType::void_;
+                       record.fundamental == FundamentalType::Void;
         if (is_void) {
             /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
                parameter of non-dependent type void is equivalent to an
@@ -648,17 +648,16 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
        made it with the class) */
     if (dynamic_exceptions &&
         !(may_qualify &&
-          tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
+          tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
           defining_class && entity_table[defining_class].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
            function; an error of the template's definition, whatever the
            arguments, not of a specialization's */
-        if (analysing &&
-            !tokens.files.behavior.has(
-                LanguageFeature::dynamic_exception_specifications)) {
+        if (analysing && !tokens.files.behavior.has(
+                             LanguageFeature::DynamicExceptionSpecifications)) {
             VTRY(r, recoverable_extension_used(
-                        DiagnosticId::sema_dynamic_exception_specification,
+                        DiagnosticId::SemaDynamicExceptionSpecification,
                         dynamic_exceptions.first_token()));
         }
         OwnedArray<uint32_t> types;
@@ -743,7 +742,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     if (!tokens.files.behavior.has(
-            LanguageFeature::exception_specification_in_type))
+            LanguageFeature::ExceptionSpecificationInType))
         non_throwing = false;
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
@@ -769,11 +768,11 @@ SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
                                           OwnedArray<uint32_t> &types)
 {
     for (auto c : n.elements()) {
-        if (c.is(SyntaxKind::type_id_list)) {
+        if (c.is(SyntaxKind::TypeIdList)) {
             VTRY(r, dynamic_exception_types(c, member, types));
             continue;
         }
-        if (!c.is(SyntaxKind::type_id))
+        if (!c.is(SyntaxKind::TypeId))
             continue;
         placeholder_forbidden = "in an exception specification";
         VTRY_VALUE(type, type_id(c));
@@ -788,7 +787,7 @@ SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
             t = &type_table[base.unqualified()];
         }
         if (t->kind == Type::Kind::Fundamental &&
-            (t->fundamental != FundamentalType::void_ || through))
+            (t->fundamental != FundamentalType::Void || through))
             continue;
         if (t->kind == Type::Kind::Enumeration ||
             t->kind == Type::Kind::PointerToMember ||
@@ -816,7 +815,7 @@ bool SemanticAnalysis::generic_placeholder(SyntaxRef seq) const
     for (auto c : seq.elements()) {
         if (c.placeholder_type_specifier())
             c = c.back();
-        if (c.is(StandardKeyword::auto_))
+        if (c.is(StandardKeyword::Auto))
             return true;
     }
     return false;
@@ -829,11 +828,11 @@ static bool declares_pack(SyntaxElement n)
     /* (a parameter-declaration's declarator, or one nested in it; not a
        parameters-and-qualifiers or an array bound's expression) */
     for (auto c : n.elements()) {
-        if (c.is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (c.is(PreprocessingOpOrPunc::Ellipsis))
             return true;
-        if (c.is(SyntaxKind::ptr_declarator, SyntaxKind::noptr_declarator,
-                 SyntaxKind::ptr_abstract_declarator,
-                 SyntaxKind::noptr_abstract_declarator) &&
+        if (c.is(SyntaxKind::PtrDeclarator, SyntaxKind::NoptrDeclarator,
+                 SyntaxKind::PtrAbstractDeclarator,
+                 SyntaxKind::NoptrAbstractDeclarator) &&
             declares_pack(c))
             return true;
     }
@@ -848,7 +847,7 @@ static bool trailing_return_declarator(SyntaxElement parameter)
     for (auto c : parameter.elements()) {
         if (c.is_token() || c.decl_specifier_seq())
             continue;
-        if (c.is(SyntaxKind::trailing_return_type))
+        if (c.is(SyntaxKind::TrailingReturnType))
             return true;
         if (trailing_return_declarator(c))
             return true;
@@ -862,8 +861,8 @@ static void flatten_parameters(SyntaxElement n,
                                OwnedArray<SyntaxElement> &items)
 {
     for (auto c : n.elements()) {
-        if (c.is(SyntaxKind::parameter_declaration_clause,
-                 SyntaxKind::parameter_declaration_list))
+        if (c.is(SyntaxKind::ParameterDeclarationClause,
+                 SyntaxKind::ParameterDeclarationList))
             flatten_parameters(c, items);
         else
             items.append(c);
@@ -879,16 +878,16 @@ bool SemanticAnalysis::abbreviated_parameters(
             return true;
         d = d[1];
     }
-    if (!d.is(SyntaxKind::function_definition, SyntaxKind::simple_declaration,
-              SyntaxKind::member_declaration))
+    if (!d.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
+              SyntaxKind::MemberDeclaration))
         return true;
     /* the parameters-and-qualifiers of the function the declarator
        declares (not those of a function type in its return type) */
     SyntaxElement list;
     for (auto c : d.elements())
-        if (c.is(SyntaxKind::init_declarator, SyntaxKind::declarator,
-                 SyntaxKind::gnu_declarator, SyntaxKind::ptr_declarator,
-                 SyntaxKind::noptr_declarator)) {
+        if (c.is(SyntaxKind::InitDeclarator, SyntaxKind::Declarator,
+                 SyntaxKind::GnuDeclarator, SyntaxKind::PtrDeclarator,
+                 SyntaxKind::NoptrDeclarator)) {
             list = DeclaratorParts(c).parameters();
             break;
         }
@@ -924,7 +923,7 @@ bool SemanticAnalysis::abbreviated_clause(
                invented parameter) */
             bool pack = declares_pack(c);
             if (i + 1 < items.size() &&
-                items[i + 1].is(PreprocessingOpOrPunc::ELLIPSIS) && !pack) {
+                items[i + 1].is(PreprocessingOpOrPunc::Ellipsis) && !pack) {
                 /* the clause's ...: after a declarator-id C's variadic
                    ellipsis ([dcl.fct]/21: auto x...), after no
                    declarator or one of ptr-operators a pack (clang:
@@ -934,10 +933,10 @@ bool SemanticAnalysis::abbreviated_clause(
                 for (auto d : c.elements()) {
                     if (d.decl_specifier_seq() || d.is_token())
                         continue;
-                    if (!d.is(SyntaxKind::ptr_abstract_declarator))
+                    if (!d.is(SyntaxKind::PtrAbstractDeclarator))
                         named = true;
                     for (auto q : d.elements())
-                        if (!q.is(SyntaxKind::ptr_operator))
+                        if (!q.is(SyntaxKind::PtrOperator))
                             plain = false;
                 }
                 if (named)

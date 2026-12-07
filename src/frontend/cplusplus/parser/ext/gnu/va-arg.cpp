@@ -20,20 +20,20 @@ NodeIndex Parser::gnu_va_arg_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __builtin_va_arg */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __builtin_va_arg", "ext.gnu");
     FlagSet greater(greater_is_operator, true);
     assignment_expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the va_list", "ext.gnu");
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_va_arg", "ext.gnu");
-    return finish_node(SyntaxKind::gnu_va_arg_expression, mark, first);
+    return finish_node(SyntaxKind::GnuVaArgExpression, mark, first);
 }
 
 } // namespace cplusplus

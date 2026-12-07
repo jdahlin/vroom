@@ -36,7 +36,7 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
     if (is_integral(t) || r.kind == Type::Kind::Enumeration)
         return true;
     if (r.kind == Type::Kind::Fundamental)
-        return r.fundamental == FundamentalType::std_nullptr_t;
+        return r.fundamental == FundamentalType::StdNullptrT;
     if (r.kind == Type::Kind::PointerToMember)
         return true;
     if (r.kind == Type::Kind::ClassType)
@@ -137,7 +137,7 @@ Entity::Kind SemanticAnalysis::value_argument_entity_kind(QualifiedType t) const
     const struct Type &r = type_table[t.unqualified()];
     if (address_parameter_type(t) || r.kind == Type::Kind::PointerToMember ||
         (r.kind == Type::Kind::Fundamental &&
-         r.fundamental == FundamentalType::std_nullptr_t))
+         r.fundamental == FundamentalType::StdNullptrT))
         return Entity::Kind::None;
     return Entity::Kind::Enumerator;
 }
@@ -477,19 +477,19 @@ bool SemanticAnalysis::same_dependent_structure(EntityIndex e,
 
 EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
 {
-    while (written.is(SyntaxKind::primary_expression) && written.size() == 3 &&
-           written[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-           written[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    while (written.is(SyntaxKind::PrimaryExpression) && written.size() == 3 &&
+           written[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+           written[2].is(PreprocessingOpOrPunc::RightParenthesis))
         written = written[1];
     /* [expr.prim.fold]/2: ( pattern && ... ) over a pack an alias
        template's instantiation bound: pattern(e0) && (pattern(e1) && ...),
        the elements' own value-dependent expressions (likewise ||) */
-    if (written.is(SyntaxKind::fold_expression) && written.size() == 5 &&
-        written[3].is(PreprocessingOpOrPunc::ELLIPSIS) &&
-        (written[2].is(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) ||
-         written[2].is(PreprocessingOpOrPunc::BAR_BAR))) {
+    if (written.is(SyntaxKind::FoldExpression) && written.size() == 5 &&
+        written[3].is(PreprocessingOpOrPunc::Ellipsis) &&
+        (written[2].is(PreprocessingOpOrPunc::AmpersandAmpersand) ||
+         written[2].is(PreprocessingOpOrPunc::BarBar))) {
         uint64_t code = dependent_value_code(DependentValueForm::LogicalAnd);
-        if (written[2].is(PreprocessingOpOrPunc::BAR_BAR))
+        if (written[2].is(PreprocessingOpOrPunc::BarBar))
             code = dependent_value_code(DependentValueForm::LogicalOr);
         SyntaxElement pattern = written[1];
         uint32_t times = 0;
@@ -530,12 +530,12 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
     EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, 0);
     uint64_t binary = 0;
     if (written.size() == 3) {
-        if (written.is(SyntaxKind::logical_and_expression))
+        if (written.is(SyntaxKind::LogicalAndExpression))
             binary = dependent_value_code(DependentValueForm::LogicalAnd);
-        else if (written.is(SyntaxKind::logical_or_expression))
+        else if (written.is(SyntaxKind::LogicalOrExpression))
             binary = dependent_value_code(DependentValueForm::LogicalOr);
-        else if (written.is(SyntaxKind::relational_expression) ||
-                 written.is(SyntaxKind::equality_expression))
+        else if (written.is(SyntaxKind::RelationalExpression) ||
+                 written.is(SyntaxKind::EqualityExpression))
             binary = dependent_comparison_value(written[1]);
     }
     if (binary) {
@@ -554,10 +554,10 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         dependent_values.append(e);
         return e;
     }
-    if (written.is(SyntaxKind::unary_expression) && written.size() == 4 &&
-        written[0].is(StandardKeyword::sizeof_) &&
-        written[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-        written[3].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (written.is(SyntaxKind::UnaryExpression) && written.size() == 4 &&
+        written[0].is(StandardKeyword::Sizeof) &&
+        written[1].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        written[3].is(PreprocessingOpOrPunc::RightParenthesis)) {
         size_t unsupported_before = unsupported.size();
         QualifiedType t;
         AnalysisResult r = type_id(written[2]).into(t);
@@ -604,12 +604,12 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
             return e;
         }
     }
-    if (written.is(SyntaxKind::postfix_expression) && written.size() == 3 &&
-        written[0].is(SyntaxKind::qualified_id) &&
-        written[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-        written[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (written.is(SyntaxKind::PostfixExpression) && written.size() == 3 &&
+        written[0].is(SyntaxKind::QualifiedId) &&
+        written[1].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        written[2].is(PreprocessingOpOrPunc::RightParenthesis)) {
         SyntaxElement qid = written[0];
-        if (qid.size() == 2 && qid[0].is(SyntaxKind::nested_name_specifier) &&
+        if (qid.size() == 2 && qid[0].is(SyntaxKind::NestedNameSpecifier) &&
             qid[0].size() == 2 && qid[0][0].is_identifier() &&
             qid[1].is_identifier()) {
             LookupResult lx = lookup_unqualified(
@@ -640,18 +640,17 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
        <unresolved-name>, Q the qualifier's class (libc++'s
        __check_pair_construction<_T1, _T2>::template
        __is_pair_constructible<_U1, _U2>()) */
-    if (written.is(SyntaxKind::postfix_expression) && written.size() == 3 &&
-        written[0].is(SyntaxKind::qualified_id) &&
-        written[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-        written[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (written.is(SyntaxKind::PostfixExpression) && written.size() == 3 &&
+        written[0].is(SyntaxKind::QualifiedId) &&
+        written[1].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        written[2].is(PreprocessingOpOrPunc::RightParenthesis)) {
         SyntaxElement qid = written[0];
         SyntaxElement member = qid[qid.size() - 1];
         if ((qid.size() == 2 ||
-             (qid.size() == 3 && qid[1].is(StandardKeyword::template_))) &&
-            qid[0].is(SyntaxKind::nested_name_specifier) &&
-            qid[0].size() == 2 &&
-            qid[0][0].is(SyntaxKind::simple_template_id) &&
-            member.is(SyntaxKind::simple_template_id) &&
+             (qid.size() == 3 && qid[1].is(StandardKeyword::Template))) &&
+            qid[0].is(SyntaxKind::NestedNameSpecifier) && qid[0].size() == 2 &&
+            qid[0][0].is(SyntaxKind::SimpleTemplateId) &&
+            member.is(SyntaxKind::SimpleTemplateId) &&
             member[0].is_identifier()) {
             size_t unsupported_before = unsupported.size();
             TypeIndex q = 0;
@@ -706,8 +705,8 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         }
     }
     bool negated = false;
-    if (written.is(SyntaxKind::unary_expression) && written.size() == 2 &&
-        written[0].is(PreprocessingOpOrPunc::EXCLAMATION)) {
+    if (written.is(SyntaxKind::UnaryExpression) && written.size() == 2 &&
+        written[0].is(PreprocessingOpOrPunc::Exclamation)) {
         negated = true;
         written = written[1];
     }
@@ -720,17 +719,17 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
             entity_table[x.entity].kind == Entity::Kind::DependentValue)
             return x.entity;
     }
-    if (written.is(SyntaxKind::simple_template_id))
+    if (written.is(SyntaxKind::SimpleTemplateId))
         return dependent_variable_specialization(written, e, negated);
-    if (!written.is(SyntaxKind::qualified_id) || written.size() != 2)
+    if (!written.is(SyntaxKind::QualifiedId) || written.size() != 2)
         return e;
     SyntaxElement qualifier = written[0];
     SyntaxElement member = written[1];
-    if (!qualifier.is(SyntaxKind::nested_name_specifier))
+    if (!qualifier.is(SyntaxKind::NestedNameSpecifier))
         return e;
     /* ns::v<args> */
     if (qualifier.size() == 2 && qualifier[0].is_identifier() &&
-        member.is(SyntaxKind::simple_template_id)) {
+        member.is(SyntaxKind::SimpleTemplateId)) {
         LookupResult ns = lookup_unqualified(
             tokens.identifier(qualifier[0].token()), LookupFilter::Any);
         if (ns.entity &&
@@ -751,17 +750,17 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
     if (qualifier.size() >= 4 &&
         qualifier[static_cast<uint32_t>(spec_at)].is_identifier() &&
         qualifier[static_cast<uint32_t>(spec_at - 2)].is(
-            SyntaxKind::simple_template_id)) {
+            SyntaxKind::SimpleTemplateId)) {
         level = tokens.identifier(
                     qualifier[static_cast<uint32_t>(spec_at)].token()) +
                 1;
         spec_at -= 2;
     }
     if (qualifier.size() >= 2 && qualifier[static_cast<uint32_t>(spec_at)].is(
-                                     SyntaxKind::simple_template_id)) {
+                                     SyntaxKind::SimpleTemplateId)) {
         uint32_t qi = 0;
         bool qualified = false;
-        if (qualifier[0].is(PreprocessingOpOrPunc::COLON_COLON)) {
+        if (qualifier[0].is(PreprocessingOpOrPunc::ColonColon)) {
             qi = 1;
             qualified = true;
         }
@@ -876,11 +875,11 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
        member_count */
     uint32_t written_count = 0;
     for (uint32_t i = 2; i + 1 < spec_node.size(); i++) {
-        if (spec_node[i].is(SyntaxKind::template_argument_list)) {
+        if (spec_node[i].is(SyntaxKind::TemplateArgumentList)) {
             for (SyntaxElement x : spec_node[i].elements())
-                if (!x.is(PreprocessingOpOrPunc::COMMA))
+                if (!x.is(PreprocessingOpOrPunc::Comma))
                     written_count++;
-        } else if (!spec_node[i].is(PreprocessingOpOrPunc::COMMA)) {
+        } else if (!spec_node[i].is(PreprocessingOpOrPunc::Comma)) {
             written_count++;
         }
     }
@@ -907,16 +906,16 @@ bool SemanticAnalysis::written_type_arguments(
 {
     OwnedArray<SyntaxElement> written;
     for (uint32_t i = 2; i + 1 < id.size(); i++) {
-        if (id[i].is(SyntaxKind::template_argument_list))
+        if (id[i].is(SyntaxKind::TemplateArgumentList))
             for (SyntaxElement x : id[i].elements())
                 written.append(x);
         else
             written.append(id[i]);
     }
     for (SyntaxElement a : written) {
-        if (a.is(PreprocessingOpOrPunc::COMMA))
+        if (a.is(PreprocessingOpOrPunc::Comma))
             continue;
-        if (!a.is(SyntaxKind::type_id))
+        if (!a.is(SyntaxKind::TypeId))
             return false;
         size_t unsupported_before = unsupported.size();
         QualifiedType t;
@@ -1022,12 +1021,12 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (entity_table[e].kind == Entity::Kind::Pack && t >= first + 3 &&
         tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-            PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
+            PreprocessingOpOrPunc::LeftParenthesis &&
         tokens[t - 2].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[t - 2].op_or_punc) ==
-            PreprocessingOpOrPunc::ELLIPSIS &&
+            PreprocessingOpOrPunc::Ellipsis &&
         this->syntax_parser.keyword_of(tokens[t - 3]) ==
-            StandardKeyword::sizeof_)
+            StandardKeyword::Sizeof)
         return 0;
     const Entity &named = entity_table[e];
     /* (or an alias template's parameter bound to such an argument) */
@@ -1208,7 +1207,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
         return template_template_argument(at, p, written, out);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
-        if (written.is(SyntaxKind::qualified_id)) {
+        if (written.is(SyntaxKind::QualifiedId)) {
             TypeIndex qt = 0;
             Qualifiers cv = cv_none;
             VTRY(qr, qualified_type_name(written, qt, cv));
@@ -1244,14 +1243,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                               "a literal is not a type, the template argument "
                               "of a type parameter",
                               "temp.arg.type");
-        if (!written.is(SyntaxKind::type_id))
+        if (!written.is(SyntaxKind::TypeId))
             return ill_formed(at,
                               "a type template argument that is not a type-id",
                               "temp.arg");
         placeholder_forbidden = "in a template argument";
         return type_id(written).into(out.type);
     }
-    if (written.is(SyntaxKind::type_id))
+    if (written.is(SyntaxKind::TypeId))
         return not_supported_because(
             at, "temp.arg",
             "a type-id as the argument of a non-type template parameter");
@@ -1410,7 +1409,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                enumeration, LLVM's PointerSumType) is as an integral one */
             bool integral_from = is_integral(from);
             if (unscoped_enumeration(from) && is_integral(to) &&
-                fundamental_of(to) != FundamentalType::bool_)
+                fundamental_of(to) != FundamentalType::Bool)
                 integral_from = true;
             /* (not in a function parameter's type or a specialization's
                arguments, which deduction matches against: [temp.deduct.type]
@@ -1418,7 +1417,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                check) */
             deferred = deferred ||
                        (integral_from && is_integral(to) &&
-                        fundamental_of(to) != FundamentalType::bool_ &&
+                        fundamental_of(to) != FundamentalType::Bool &&
                         !parameter_specifiers && !declaring_specializations);
             /* (a class parameter's argument is converted from another
                type, checked below: value-dependent) */
@@ -1491,12 +1490,12 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            parameter's name an operator's operand is refused as before) */
         bool qualified = false, other = false;
         for (TokenIndex t = first; t < end; t++) {
-            if (is_operator(tokens[t], PreprocessingOpOrPunc::COLON_COLON))
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::ColonColon))
                 qualified = true;
-            if (is_operator(tokens[t], PreprocessingOpOrPunc::ELLIPSIS) ||
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis) ||
                 (t + 1 < end && tokens[t].kind == TokenKind::Identifier &&
                  is_operator(tokens[t + 1],
-                             PreprocessingOpOrPunc::LEFT_PARENTHESIS)))
+                             PreprocessingOpOrPunc::LeftParenthesis)))
                 other = true;
         }
         for (TokenIndex t = first; qualified && !other && t < end; t++) {
@@ -1556,7 +1555,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         /* [temp.param]/6: a non-type parameter is not of type void */
         if (type_table[deduced.unqualified()].kind == Type::Kind::Fundamental &&
             type_table[deduced.unqualified()].fundamental ==
-                FundamentalType::void_)
+                FundamentalType::Void)
             return ill_formed(at,
                               "a template parameter deduced to the type void",
                               "temp.param");
@@ -1658,17 +1657,17 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         return member_pointer_argument(at, to, written, out);
     const struct Type &tr = type_table[to.unqualified()];
     if (tr.kind == Type::Kind::Fundamental &&
-        tr.fundamental == FundamentalType::std_nullptr_t) {
+        tr.fundamental == FundamentalType::StdNullptrT) {
         /* [temp.arg.nontype]/2: a converted constant expression of the
            type; every one has the null pointer value ([basic.fundamental]).
            A null pointer constant of another type is not followed */
         if (!written.is_token() ||
             this->syntax_parser.keyword_of(tokens[written.token()]) !=
-                StandardKeyword::nullptr_) {
+                StandardKeyword::Nullptr) {
             ExpressionMeaning null;
             VTRY(er, expression(written, null));
             VTRY_SET(er, operand_value(at, null));
-            if (fundamental_of(null.type) != FundamentalType::std_nullptr_t)
+            if (fundamental_of(null.type) != FundamentalType::StdNullptrT)
                 return not_supported_because(
                     at, "temp.arg.nontype",
                     "a std::nullptr_t argument of another type");
@@ -1772,7 +1771,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        ...>, long_short an enumerator) */
     if (auto enumeration = enumeration_of(m.type)) {
         const EnumProperties &en = enumeration->properties();
-        if (!en.scoped && en.promoted != FundamentalType::none)
+        if (!en.scoped && en.promoted != FundamentalType::None)
             m.type = QualifiedType::make(type_table.fundamental(en.promoted),
                                          cv_none);
     }
@@ -1843,12 +1842,12 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     out.kind = TemplateArgument::KindT::Value;
     out.type = to;
     if (!reference && written.is_token() &&
-        written.keyword() == StandardKeyword::nullptr_)
+        written.keyword() == StandardKeyword::Nullptr)
         return AnalysisResult::WellFormed;
     SyntaxElement operand = written;
     bool address_of = false;
-    if (written.is(SyntaxKind::unary_expression) && written.size() == 2 &&
-        written[0].is(PreprocessingOpOrPunc::AMPERSAND)) {
+    if (written.is(SyntaxKind::UnaryExpression) && written.size() == 2 &&
+        written[0].is(PreprocessingOpOrPunc::Ampersand)) {
         operand = written[1];
         address_of = true;
     }
@@ -1869,11 +1868,11 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     if (result != AnalysisResult::WellFormed)
         return result;
     EntityIndex e = m.entity;
-    if (!e && !reference && written.is(SyntaxKind::cast_expression)) {
+    if (!e && !reference && written.is(SyntaxKind::CastExpression)) {
         /* [conv.ptr]/1, [expr.static.cast]: (T)nullptr of the parameter's
            type is its null pointer value */
         SyntaxElement last = written[written.size() - 1];
-        if (last.is_token() && last.keyword() == StandardKeyword::nullptr_ &&
+        if (last.is_token() && last.keyword() == StandardKeyword::Nullptr &&
             m.type.unqualified() == to.unqualified())
             return AnalysisResult::WellFormed;
     }
@@ -1903,8 +1902,8 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         const struct Type &given = type_table[m.type.unqualified()];
         bool arithmetic = given.kind == Type::Kind::Enumeration;
         if (given.kind == Type::Kind::Fundamental)
-            arithmetic = given.fundamental != FundamentalType::std_nullptr_t &&
-                         given.fundamental != FundamentalType::void_;
+            arithmetic = given.fundamental != FundamentalType::StdNullptrT &&
+                         given.fundamental != FundamentalType::Void;
         if (r.kind == Type::Kind::Pointer && arithmetic &&
             m.category == ValueCategory::Prvalue && !contains_placeholder(to) &&
             !depends_on_template_parameter(to) &&
@@ -2023,7 +2022,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         else if (xr.kind == Type::Kind::Enumeration)
             no_conversion = true;
         else if (xr.kind == Type::Kind::Fundamental)
-            no_conversion = xr.fundamental != FundamentalType::std_nullptr_t;
+            no_conversion = xr.fundamental != FundamentalType::StdNullptrT;
         bool placeholder = false;
         contains_placeholder(to, placeholder);
         if (converting && no_conversion && !selected && !placeholder &&
@@ -2057,26 +2056,26 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
 {
     out.kind = TemplateArgument::KindT::Value;
     out.type = to;
-    if (written.is_token() && written.keyword() == StandardKeyword::nullptr_)
+    if (written.is_token() && written.keyword() == StandardKeyword::Nullptr)
         return AnalysisResult::WellFormed;
     ExpressionMeaning m;
     VTRY(r, target_expression(written, to, m));
     /* [expr.const]/10: the name of a constexpr variable that was
        initialized with &C::m has that value: its initializer's node */
     uint32_t value_node = m.node;
-    bool written_address = written.is(SyntaxKind::unary_expression) &&
+    bool written_address = written.is(SyntaxKind::UnaryExpression) &&
                            written.size() == 2 &&
-                           written[0].is(PreprocessingOpOrPunc::AMPERSAND);
+                           written[0].is(PreprocessingOpOrPunc::Ampersand);
     if (!written_address && m.entity &&
         entity_table[m.entity].kind == Entity::Kind::Variable &&
         entity_table[m.entity].constexpr_ &&
         entity_table[m.entity].definition) {
         value_node = entity_table[m.entity].definition;
         while (value_node &&
-               semantics[value_node].kind == SemanticNode::Kind::conversion)
+               semantics[value_node].kind == SemanticNode::Kind::Conversion)
             value_node = semantics[value_node].a;
         written_address = value_node && semantics[value_node].kind ==
-                                            SemanticNode::Kind::member_pointer;
+                                            SemanticNode::Kind::MemberPointer;
     }
     if (!written_address)
         return not_supported_because(at, "temp.arg.nontype",
@@ -2096,7 +2095,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     }
     EntityIndex e = 0;
     if (value_node &&
-        semantics[value_node].kind == SemanticNode::Kind::member_pointer)
+        semantics[value_node].kind == SemanticNode::Kind::MemberPointer)
         e = semantics[value_node].entity_a();
     if (!e ||
         (entity_table[e].kind != Entity::Kind::Variable &&
@@ -2220,13 +2219,13 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     /* the written name: identifier, or nested-name-specifier identifier */
     SyntaxElement name = written;
     SyntaxRef qualifier = 0;
-    if (name.is(SyntaxKind::type_id)) {
+    if (name.is(SyntaxKind::TypeId)) {
         /* (a pack expansion's pattern, TT...: the type-id ends in the
            ellipsis) */
         bool expansion =
-            name.size() == 2 && name[1].is(PreprocessingOpOrPunc::ELLIPSIS);
+            name.size() == 2 && name[1].is(PreprocessingOpOrPunc::Ellipsis);
         if ((name.size() != 1 && !expansion) ||
-            !name[0].is(SyntaxKind::type_specifier_seq))
+            !name[0].is(SyntaxKind::TypeSpecifierSeq))
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument that is not a plain type name");
@@ -2236,28 +2235,28 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 at, "temp.arg.template",
                 "a template template argument with several type specifiers");
         name = name[0];
-        if (name.is(SyntaxKind::simple_type_specifier)) {
+        if (name.is(SyntaxKind::SimpleTypeSpecifier)) {
             auto c = name;
             /* (a template-id, Trait<void>: a type) */
-            if (name.size() == 1 && c[0].is(SyntaxKind::simple_template_id))
+            if (name.size() == 1 && c[0].is(SyntaxKind::SimpleTemplateId))
                 return not_a_template_name(at);
-            if (name.size() != 2 || !c[0].is(SyntaxKind::nested_name_specifier))
+            if (name.size() != 2 || !c[0].is(SyntaxKind::NestedNameSpecifier))
                 return not_supported_because(
                     at, "temp.arg.template",
                     "a template template argument with this type specifier");
             qualifier = c[0];
             name = c[1];
         }
-    } else if (name.is(SyntaxKind::qualified_id)) {
+    } else if (name.is(SyntaxKind::QualifiedId)) {
         auto c = name;
-        if (!c[0].is(SyntaxKind::nested_name_specifier))
+        if (!c[0].is(SyntaxKind::NestedNameSpecifier))
             return not_supported_because(
                 at, "temp.arg.template",
                 "a template template argument with an unhandled qualified-id");
         qualifier = c[0];
         if (name.size() == 2) {
             name = c[1];
-        } else if (name.size() == 3 && c[1].is(StandardKeyword::template_)) {
+        } else if (name.size() == 3 && c[1].is(StandardKeyword::Template)) {
             name = c[2];
         } else {
             return not_supported_because(
@@ -2268,7 +2267,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     /* (a fundamental type's keyword: void) */
     if (name.is_token() && tokens[name.token()].kind == TokenKind::Keyword)
         return not_a_template_name(at);
-    if (name.is(SyntaxKind::simple_template_id))
+    if (name.is(SyntaxKind::SimpleTemplateId))
         return not_a_template_name(at);
     if (!name.is_token() || tokens[name.token()].kind != TokenKind::Identifier)
         return not_supported_because(
@@ -2388,8 +2387,8 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
                 while (
                     from > 0 &&
                     !is_operator(tokens[from - 1],
-                                 PreprocessingOpOrPunc::COMMA) &&
-                    !is_operator(tokens[from - 1], PreprocessingOpOrPunc::LESS))
+                                 PreprocessingOpOrPunc::Comma) &&
+                    !is_operator(tokens[from - 1], PreprocessingOpOrPunc::Less))
                     from--;
                 for (TokenIndex k = from; j != i && k < declared.end_token();
                      k++)
@@ -2432,7 +2431,7 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
                 pending.resize(pending.size() - 1);
                 if (x.is_token())
                     continue;
-                if (x.is(SyntaxKind::parameters_and_qualifiers)) {
+                if (x.is(SyntaxKind::ParametersAndQualifiers)) {
                     for (TokenIndex k = x.first_token(); k < x.end_token(); k++)
                         in_function_parameters =
                             in_function_parameters ||

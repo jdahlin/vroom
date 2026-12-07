@@ -21,20 +21,20 @@ NodeIndex Parser::clang_convertvector_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __builtin_convertvector */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __builtin_convertvector", "ext.clang");
     assignment_expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::COMMA))
+    if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the vector", "ext.clang");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_convertvector", "ext.clang");
-    return finish_node(SyntaxKind::clang_convertvector_expression, mark, first);
+    return finish_node(SyntaxKind::ClangConvertvectorExpression, mark, first);
 }
 
 } // namespace cplusplus

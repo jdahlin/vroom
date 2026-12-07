@@ -22,17 +22,17 @@ namespace cplusplus
 
 bool SemanticAnalysis::deleted_body(SyntaxElement body) const
 {
-    return explicit_body(body, StandardKeyword::delete_);
+    return explicit_body(body, StandardKeyword::Delete);
 }
 
 /* the function-body = delete ... ; or = default ; (keyword k) */
 bool SemanticAnalysis::explicit_body(SyntaxElement body,
                                      StandardKeyword k) const
 {
-    if (body.is_token() || !body || !body.is(SyntaxKind::function_body) ||
+    if (body.is_token() || !body || !body.is(SyntaxKind::FunctionBody) ||
         body.size() < 3)
         return false;
-    return body[0].is(PreprocessingOpOrPunc::EQUAL) && body[1].is_token() &&
+    return body[0].is(PreprocessingOpOrPunc::Equal) && body[1].is_token() &&
            body[1].keyword() == k;
 }
 

@@ -30,7 +30,7 @@ NodeIndex Parser::gnu_label_address()
     TokenIndex first = position;
     add_token(); /* && */
     add_token(); /* identifier */
-    return finish_node(SyntaxKind::gnu_label_address, mark, first);
+    return finish_node(SyntaxKind::GnuLabelAddress, mark, first);
 }
 
 /* after goto, at the '*' */
@@ -40,9 +40,9 @@ NodeIndex Parser::gnu_computed_goto(size_t mark, TokenIndex first)
     expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the computed goto", "ext.gnu");
-    return finish_node(SyntaxKind::gnu_computed_goto, mark, first);
+    return finish_node(SyntaxKind::GnuComputedGoto, mark, first);
 }
 
 } // namespace cplusplus

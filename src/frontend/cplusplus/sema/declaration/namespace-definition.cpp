@@ -89,12 +89,12 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     OwnedArray<SyntaxElement> head;
     for (uint32_t i = 0; i < n.size() && !body; i++) {
         SyntaxElement c = n[i];
-        if (c.is(SyntaxKind::enclosing_namespace_specifier)) {
+        if (c.is(SyntaxKind::EnclosingNamespaceSpecifier)) {
             for (auto child : c.elements())
                 head.append(child);
             continue;
         }
-        if (c.is(SyntaxKind::gnu_attribute_specifier)) {
+        if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
             /* GNU attributes that change nothing a namespace's members
                get (abi_tag: clang writes no tag of a namespace's for its members) */
             /* (visibility: its members' [impl.clang]) */
@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                 n, "dcl.attr",
                 "an attribute on a namespace that has an effect");
         }
-        if (c.is(PreprocessingOpOrPunc::LEFT_BRACE))
+        if (c.is(PreprocessingOpOrPunc::LeftBrace))
             body = true;
         else
             head.append(c);
@@ -142,7 +142,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             components.append(x);
             continue;
         }
-        if (syntax_parser.keyword_of(t) == StandardKeyword::inline_)
+        if (syntax_parser.keyword_of(t) == StandardKeyword::Inline)
             inline_next = true;
     }
     if (components.empty()) {
@@ -313,7 +313,7 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
     SyntaxRef qualifier = 0;
     TokenIndex name = 0;
     for (auto c : n.elements()) {
-        if (c.is(SyntaxKind::nested_name_specifier)) {
+        if (c.is(SyntaxKind::NestedNameSpecifier)) {
             qualifier = c;
             continue;
         }
@@ -366,9 +366,9 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     SyntaxRef qualifier = 0;
     TokenIndex name = 0;
     SyntaxElement named = n[3];
-    if (named.is(SyntaxKind::qualified_namespace_specifier)) {
+    if (named.is(SyntaxKind::QualifiedNamespaceSpecifier)) {
         if (named.size() != 2 ||
-            !named[0].is(SyntaxKind::nested_name_specifier) ||
+            !named[0].is(SyntaxKind::NestedNameSpecifier) ||
             !named[1].is_token())
             return not_supported_because(
                 n, "namespace.alias",

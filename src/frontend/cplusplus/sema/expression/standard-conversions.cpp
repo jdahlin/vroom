@@ -21,7 +21,7 @@ FundamentalType SemanticAnalysis::fundamental_of(QualifiedType t) const
 {
     const struct Type record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::Fundamental)
-        return FundamentalType::none;
+        return FundamentalType::None;
     return record.fundamental;
 }
 
@@ -35,7 +35,7 @@ bool SemanticAnalysis::is_floating(QualifiedType t) const
     /* [ext:gnu_float128] a floating-point type too (its values are not
        folded: fold_binary, expression) */
     FundamentalType f = fundamental_of(t);
-    return fundamental_type_is_floating(f) || f == FundamentalType::float128;
+    return fundamental_type_is_floating(f) || f == FundamentalType::Float128;
 }
 
 bool SemanticAnalysis::is_arithmetic(QualifiedType t) const
@@ -58,7 +58,7 @@ bool SemanticAnalysis::is_object_pointer(QualifiedType t) const
     const struct Type record = type_table[pointee.unqualified()];
     return record.kind != Type::Kind::Function &&
            !(record.kind == Type::Kind::Fundamental &&
-             record.fundamental == FundamentalType::void_);
+             record.fundamental == FundamentalType::Void);
 }
 
 /*
@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                                                ExpressionMeaning &m)
 {
     if (m.node &&
-        semantics[m.node].kind == SemanticNode::Kind::bound_member_function)
+        semantics[m.node].kind == SemanticNode::Kind::BoundMemberFunction)
         /* [expr.ref]/6.3.2: "The expression can be used only as the
            left-hand operand of a member function call." */
         return ill_formed(at,
@@ -80,7 +80,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                           "operand of a member function call",
                           "expr.ref");
     if (m.node &&
-        semantics[m.node].kind == SemanticNode::Kind::member_pointer_access &&
+        semantics[m.node].kind == SemanticNode::Kind::MemberPointerAccess &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -163,31 +163,31 @@ namespace
 unsigned integer_rank(FundamentalType t)
 {
     switch (t) {
-    case FundamentalType::bool_:
+    case FundamentalType::Bool:
         return 0;
-    case FundamentalType::char_:
-    case FundamentalType::signed_char:
-    case FundamentalType::unsigned_char:
-    case FundamentalType::char8_t_:
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
         return 1;
-    case FundamentalType::short_int:
-    case FundamentalType::unsigned_short_int:
+    case FundamentalType::ShortInt:
+    case FundamentalType::UnsignedShortInt:
         return 2;
-    case FundamentalType::int_:
-    case FundamentalType::unsigned_int:
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
         return 3;
-    case FundamentalType::long_int:
-    case FundamentalType::unsigned_long_int:
+    case FundamentalType::LongInt:
+    case FundamentalType::UnsignedLongInt:
         return 4;
-    case FundamentalType::long_long_int:
-    case FundamentalType::unsigned_long_long_int:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::UnsignedLongLongInt:
         return 5;
     /* [conv.rank]/1.3: "The rank of long long int shall be greater than
        the rank of long int"; /1.7 an extended type's rank relative to
        another of the same width is implementation-defined, and wider is
        greater (/1.1 [impl.clang]) */
-    case FundamentalType::int128:
-    case FundamentalType::unsigned_int128:
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
         return 6;
     default:
         return 3;
@@ -197,14 +197,14 @@ unsigned integer_rank(FundamentalType t)
 FundamentalType unsigned_of(FundamentalType t)
 {
     switch (t) {
-    case FundamentalType::int_:
-        return FundamentalType::unsigned_int;
-    case FundamentalType::long_int:
-        return FundamentalType::unsigned_long_int;
-    case FundamentalType::long_long_int:
-        return FundamentalType::unsigned_long_long_int;
-    case FundamentalType::int128:
-        return FundamentalType::unsigned_int128;
+    case FundamentalType::Int:
+        return FundamentalType::UnsignedInt;
+    case FundamentalType::LongInt:
+        return FundamentalType::UnsignedLongInt;
+    case FundamentalType::LongLongInt:
+        return FundamentalType::UnsignedLongLongInt;
+    case FundamentalType::Int128:
+        return FundamentalType::UnsignedInt128;
     default:
         return t;
     }
@@ -215,23 +215,23 @@ FundamentalType promoted_type(const ImplementationDefinedBehavior &b,
                               FundamentalType t)
 {
     switch (t) {
-    case FundamentalType::bool_:
+    case FundamentalType::Bool:
         /* [conv.prom]/6: "A prvalue of type bool can be converted to a
            prvalue of type int" */
-        return FundamentalType::int_;
-    case FundamentalType::char16_t_:
-    case FundamentalType::char32_t_:
-    case FundamentalType::wchar_t_: {
+        return FundamentalType::Int;
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT: {
         /* [conv.prom]/2: "the first of the following types that can
            represent all the values of its underlying type: int, unsigned
            int, long, unsigned long, long long, or unsigned long long" */
         static const auto order = std::to_array<const FundamentalType>({
-            FundamentalType::int_,
-            FundamentalType::unsigned_int,
-            FundamentalType::long_int,
-            FundamentalType::unsigned_long_int,
-            FundamentalType::long_long_int,
-            FundamentalType::unsigned_long_long_int,
+            FundamentalType::Int,
+            FundamentalType::UnsignedInt,
+            FundamentalType::LongInt,
+            FundamentalType::UnsignedLongInt,
+            FundamentalType::LongLongInt,
+            FundamentalType::UnsignedLongLongInt,
         });
         unsigned width = fundamental_type_width(b, t);
         bool is_signed = fundamental_type_is_signed(b, t);
@@ -250,8 +250,8 @@ FundamentalType promoted_type(const ImplementationDefinedBehavior &b,
            char16_t, char32_t, or wchar_t whose integer conversion rank is
            less than the rank of int can be converted to a prvalue of type
            int if int can represent all the values of the source type" */
-        if (integer_rank(t) < integer_rank(FundamentalType::int_))
-            return FundamentalType::int_;
+        if (integer_rank(t) < integer_rank(FundamentalType::Int))
+            return FundamentalType::Int;
         return t;
     }
 }
@@ -280,7 +280,7 @@ SemanticAnalysis::integral_promotion(const ExpressionMeaning &m) const
     if (!fundamental_type_is_integral(t))
         return t;
     FundamentalType to = promoted_type(tokens.files.behavior, t);
-    if (m.bit_field_width && t != FundamentalType::bool_) {
+    if (m.bit_field_width && t != FundamentalType::Bool) {
         /* [conv.prom]/5: "A prvalue for an integral bit-field can be
            converted to a prvalue of type int if int can represent all the
            values of the bit-field; otherwise, it can be converted to
@@ -289,12 +289,12 @@ SemanticAnalysis::integral_promotion(const ExpressionMeaning &m) const
            applies to it." */
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         unsigned width = m.bit_field_width;
-        unsigned int_width = fundamental_type_width(b, FundamentalType::int_);
+        unsigned int_width = fundamental_type_width(b, FundamentalType::Int);
         bool is_signed = fundamental_type_is_signed(b, t);
         if (width < int_width || (is_signed && width == int_width))
-            to = FundamentalType::int_;
+            to = FundamentalType::Int;
         else if (!is_signed && width <= int_width)
-            to = FundamentalType::unsigned_int;
+            to = FundamentalType::UnsignedInt;
         else
             to = t;
     }
@@ -410,10 +410,10 @@ void SemanticAnalysis::convert_arithmetic(ExpressionMeaning &m,
     /* ([ext:gnu_float128] a floating-point type here) */
     auto floating = [](FundamentalType f) {
         return fundamental_type_is_floating(f) ||
-               f == FundamentalType::float128;
+               f == FundamentalType::Float128;
     };
     ConversionKind kind = ConversionKind::Integral;
-    if (to == FundamentalType::bool_)
+    if (to == FundamentalType::Bool)
         kind = ConversionKind::Boolean;
     else if (floating(from) && floating(to))
         kind = ConversionKind::Floating;
@@ -429,12 +429,12 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
     FundamentalType from = fundamental_of(m.type);
     m.type = QualifiedType::make(type_table.fundamental(to), cv_none);
     m.zero_literal = false;
-    if (fundamental_type_is_floating(to) || to == FundamentalType::float128)
+    if (fundamental_type_is_floating(to) || to == FundamentalType::Float128)
         m.beyond_integral_constant = true;
     if (m.evaluation != Constness::Constant || from == to)
         return;
     /* [ext:gnu_float128] its values are not kept */
-    if (from == FundamentalType::float128 || to == FundamentalType::float128) {
+    if (from == FundamentalType::Float128 || to == FundamentalType::Float128) {
         m.evaluation = Constness::Unknown;
         return;
     }
@@ -468,19 +468,19 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
             d = static_cast<double>(static_cast<int64_t>(v));
         else
             d = static_cast<double>(static_cast<uint64_t>(v));
-        if (to == FundamentalType::float_) {
+        if (to == FundamentalType::Float) {
             float f;
             if (fundamental_type_is_signed(b, from))
                 f = static_cast<float>(static_cast<int64_t>(v));
             else
                 f = static_cast<float>(static_cast<uint64_t>(v));
             d = f;
-        } else if (to == FundamentalType::float16) {
+        } else if (to == FundamentalType::Float16) {
             d = half_rounded(d);
         }
         /* an inexact value depends on the rounding mode; a long double is
            evaluated only when a double holds it */
-        if ((floating_pragma_here() || to == FundamentalType::long_double) &&
+        if ((floating_pragma_here() || to == FundamentalType::LongDouble) &&
             (!isfinite(d) || static_cast<__int128>(d) != v)) {
             m.evaluation = Constness::Unknown;
             return;
@@ -489,7 +489,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         return;
     }
     double d = floating_value(m.value);
-    if (to == FundamentalType::bool_) {
+    if (to == FundamentalType::Bool) {
         /* [conv.bool]/1 */
         m.value = integer_wrap(b, to, d != 0);
         return;
@@ -514,7 +514,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
             b, to, static_cast<unsigned __int128>(static_cast<__int128>(t)));
         return;
     }
-    if (to == FundamentalType::float_) {
+    if (to == FundamentalType::Float) {
         /* [conv.double]/1: "If the source value can be exactly represented
            in the destination type, the result of the conversion is that
            exact representation.  If the source value is between two
@@ -524,7 +524,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
            range is the infinity, as clang folds it: no diagnostic) [impl.clang] */
         auto f = static_cast<float>(d);
         m.value = floating_kept(f);
-    } else if (to == FundamentalType::float16) {
+    } else if (to == FundamentalType::Float16) {
         m.value = floating_kept(half_rounded(d));
     }
 }
@@ -539,17 +539,17 @@ bool floating_format(FundamentalType t, int &precision, int &max_exponent,
                      int &min_exponent)
 {
     switch (t) {
-    case FundamentalType::float16:
+    case FundamentalType::Float16:
         precision = 11;
         max_exponent = 16;
         min_exponent = -13;
         return true;
-    case FundamentalType::float_:
+    case FundamentalType::Float:
         precision = 24;
         max_exponent = 128;
         min_exponent = -125;
         return true;
-    case FundamentalType::double_:
+    case FundamentalType::Double:
         precision = 53;
         max_exponent = 1024;
         min_exponent = -1021;
@@ -643,27 +643,27 @@ SemanticAnalysis::usual_arithmetic_conversions(ExpressionMeaning &a,
 {
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     FundamentalType x = fundamental_of(a.type), y = fundamental_of(b.type);
-    FundamentalType common = FundamentalType::none;
+    FundamentalType common = FundamentalType::None;
     /* "If either operand is of type long double, the other shall be
        converted to long double.  Otherwise, if either operand is double,
        the other shall be converted to double.  Otherwise, if either
        operand is float, the other shall be converted to float." */
     /* [ext:gnu_float128] above double (x87's long double and __float128
        together are refused by binary128_conversion, as by clang) */
-    if ((x == FundamentalType::float128 || y == FundamentalType::float128) &&
-        x != FundamentalType::long_double && y != FundamentalType::long_double)
-        common = FundamentalType::float128;
-    else if (x == FundamentalType::long_double ||
-             y == FundamentalType::long_double)
-        common = FundamentalType::long_double;
-    else if (x == FundamentalType::double_ || y == FundamentalType::double_)
-        common = FundamentalType::double_;
-    else if (x == FundamentalType::float_ || y == FundamentalType::float_)
-        common = FundamentalType::float_;
+    if ((x == FundamentalType::Float128 || y == FundamentalType::Float128) &&
+        x != FundamentalType::LongDouble && y != FundamentalType::LongDouble)
+        common = FundamentalType::Float128;
+    else if (x == FundamentalType::LongDouble ||
+             y == FundamentalType::LongDouble)
+        common = FundamentalType::LongDouble;
+    else if (x == FundamentalType::Double || y == FundamentalType::Double)
+        common = FundamentalType::Double;
+    else if (x == FundamentalType::Float || y == FundamentalType::Float)
+        common = FundamentalType::Float;
     /* [ext:clang_float16] below float: an integer converts to it */
-    else if (x == FundamentalType::float16 || y == FundamentalType::float16)
-        common = FundamentalType::float16;
-    if (common == FundamentalType::none) {
+    else if (x == FundamentalType::Float16 || y == FundamentalType::Float16)
+        common = FundamentalType::Float16;
+    if (common == FundamentalType::None) {
         /* "Otherwise, the integral promotions shall be performed on both
            operands." */
         promote(a);
@@ -753,7 +753,7 @@ bool SemanticAnalysis::destroyed_temporary(const ExpressionMeaning &m) const
     const struct Type t = type_table[m.type.unqualified()];
     /* (a call's result is destroyed by lowering: its temporary is the
        call's own) */
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::call)
+    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call)
         return false;
     return m.category == ValueCategory::Prvalue &&
            t.kind == Type::Kind::ClassType &&
@@ -930,7 +930,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             /* [conv.integral]/1: "A prvalue of an integer type can be
                converted to a prvalue of another integer type.": an
                enumeration is none; no standard conversion makes one */
-            if (fundamental_of(m.type) == FundamentalType::none &&
+            if (fundamental_of(m.type) == FundamentalType::None &&
                 !is_pointer(m.type) &&
                 type_table[m.type.unqualified()].kind !=
                     Type::Kind::Enumeration &&
@@ -976,12 +976,12 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         }
         FundamentalType t = target.fundamental;
         if (fundamental_type_is_integral(t) ||
-            fundamental_type_is_floating(t) || t == FundamentalType::float128) {
+            fundamental_type_is_floating(t) || t == FundamentalType::Float128) {
             if (is_arithmetic(m.type)) {
                 convert_arithmetic(m, t);
                 return AnalysisResult::WellFormed;
             }
-            if (t == FundamentalType::bool_ &&
+            if (t == FundamentalType::Bool &&
                 (is_pointer(m.type) || is_member_pointer(m.type))) {
                 /* [conv.bool]/1: "A prvalue of arithmetic, unscoped
                    enumeration, pointer, or pointer-to-member type can be
@@ -992,8 +992,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 converted(m, ConversionKind::Boolean);
                 return AnalysisResult::WellFormed;
             }
-            if (t == FundamentalType::bool_ &&
-                from == FundamentalType::std_nullptr_t && direct) {
+            if (t == FundamentalType::Bool &&
+                from == FundamentalType::StdNullptrT && direct) {
                 /* [dcl.init]/17.8: "if the initialization is
                    direct-initialization, the source type is std::nullptr_t,
                    and the destination type is bool, the initial value of
@@ -1003,18 +1003,18 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 converted(m, ConversionKind::Boolean);
                 return AnalysisResult::WellFormed;
             }
-            if (from == FundamentalType::none &&
+            if (from == FundamentalType::None &&
                 type_table[m.type.unqualified()].kind != Type::Kind::Pointer)
                 return not_supported_because(
                     at, "conv",
                     "an arithmetic or bool conversion from an unhandled type");
             return ill_formed(at, rule, "dcl.init");
         }
-        if (t == FundamentalType::std_nullptr_t) {
+        if (t == FundamentalType::StdNullptrT) {
             /* [conv.ptr]/1: "A null pointer constant of integral type can
                be converted to a prvalue of type std::nullptr_t." */
-            if (from == FundamentalType::std_nullptr_t || m.zero_literal) {
-                bool same = from == FundamentalType::std_nullptr_t;
+            if (from == FundamentalType::StdNullptrT || m.zero_literal) {
+                bool same = from == FundamentalType::StdNullptrT;
                 m.type = to;
                 m.zero_literal = false;
                 if (!same)
@@ -1025,7 +1025,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 return not_supported_because(at, "conv.ptr",
                                              "a non-constant-folded integer "
                                              "converted to std::nullptr_t");
-            if (from == FundamentalType::none &&
+            if (from == FundamentalType::None &&
                 type_table[m.type.unqualified()].kind != Type::Kind::Pointer)
                 return not_supported_because(
                     at, "conv",
@@ -1033,8 +1033,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             return ill_formed(at, rule, "dcl.init");
         }
         /* __bf16 takes no arithmetic conversion; its own value is kept */
-        if (t == FundamentalType::bfloat16 &&
-            from == FundamentalType::bfloat16) {
+        if (t == FundamentalType::Bfloat16 &&
+            from == FundamentalType::Bfloat16) {
             m.type = to;
             return AnalysisResult::WellFormed;
         }
@@ -1051,7 +1051,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t.  A null pointer
        constant can be converted to a pointer type" */
-    if (m.zero_literal || from == FundamentalType::std_nullptr_t) {
+    if (m.zero_literal || from == FundamentalType::StdNullptrT) {
         null_pointer_constant_to(m, to, ConversionKind::NullPointer);
         return AnalysisResult::WellFormed;
     }
@@ -1066,7 +1066,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
            to cv void"", then a qualification conversion */
         const struct Type tp = type_table[target_pointee.unqualified()];
         if (!converts && tp.kind == Type::Kind::Fundamental &&
-            tp.fundamental == FundamentalType::void_ &&
+            tp.fundamental == FundamentalType::Void &&
             is_object_pointer(m.type) &&
             !pointee.cv().without(target_pointee.cv()))
             converts = true;
@@ -1077,8 +1077,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             pointee.unqualified() == target_pointee.unqualified() &&
             !target_pointee.cv()) {
             if (tokens.files.behavior.has(
-                    LanguageFeature::list_initialization)) {
-                VTRY(r, extension_used(DiagnosticId::sema_writable_string,
+                    LanguageFeature::ListInitialization)) {
+                VTRY(r, extension_used(DiagnosticId::SemaWritableString,
                                        m.string_literal));
             }
             converts = true;
@@ -1121,9 +1121,9 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                parameter is not told apart from it) */
             if (fp.kind == Type::Kind::Function &&
                 tp.kind == Type::Kind::Function && m.node &&
-                semantics[m.node].kind == SemanticNode::Kind::address &&
+                semantics[m.node].kind == SemanticNode::Kind::Address &&
                 semantics[semantics[m.node].a].kind ==
-                    SemanticNode::Kind::entity &&
+                    SemanticNode::Kind::Entity &&
                 entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
                     Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
@@ -1156,7 +1156,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             at,
             "an integral constant expression used as a null pointer constant",
             "conv.ptr");
-    if (from == FundamentalType::none) {
+    if (from == FundamentalType::None) {
         /* [expr.prim.lambda.closure]/8: a generic lambda without a
            lambda-capture has a conversion function template to pointer to
            function */
@@ -1228,14 +1228,14 @@ AnalysisResult SemanticAnalysis::contextual_bool(SyntaxRef at,
              conversion_function_call(
                  at, m,
                  QualifiedType::make(
-                     type_table.fundamental(FundamentalType::bool_), cv_none),
+                     type_table.fundamental(FundamentalType::Bool), cv_none),
                  true)
                  .result());
     }
     VTRY_SET(r, operand_value(at, m));
     return implicit_conversion(
         at, m,
-        QualifiedType::make(type_table.fundamental(FundamentalType::bool_),
+        QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                             cv_none),
         true);
 }

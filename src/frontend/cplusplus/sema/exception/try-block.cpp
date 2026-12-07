@@ -46,7 +46,7 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
 {
     if (n.is_token())
         return false;
-    if (n.is(SyntaxKind::labeled_statement)) {
+    if (n.is(SyntaxKind::LabeledStatement)) {
         uint32_t i = 0;
         while (i < n.size() && !n[i].is_token())
             i++;
@@ -59,7 +59,7 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
     if (n.size() && n[0].is_token() &&
         tokens[n[0].token()].kind == TokenKind::Keyword &&
         syntax_parser.keyword_of(tokens[n[0].token()]) ==
-            StandardKeyword::switch_)
+            StandardKeyword::Switch)
         switched = true;
     for (auto c : n.elements())
         if (entry_label(c, switched))
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
     if (entry_label(n, false))
         return not_supported_because(n, "except.handle", "a labeled try block");
     /* try compound-statement handler-seq (one handler alone is a child) */
-    if (n.size() < 3 || !n[1].is(SyntaxKind::compound_statement))
+    if (n.size() < 3 || !n[1].is(SyntaxKind::CompoundStatement))
         return not_supported_because(n, "except.pre",
                                      "a try block of unexpected shape");
     uint32_t body = 0;
@@ -113,7 +113,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
     OwnedArray<uint32_t> handled;
     OwnedArray<SyntaxElement> items;
     for (SyntaxElement part : parts) {
-        if (part.is(SyntaxKind::handler_seq)) {
+        if (part.is(SyntaxKind::HandlerSeq)) {
             for (auto h : part.elements())
                 items.append(h);
         } else {
@@ -121,7 +121,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
         }
     }
     for (size_t i = 0; i < items.size(); i++) {
-        if (!items[i].is(SyntaxKind::handler))
+        if (!items[i].is(SyntaxKind::Handler))
             return worse(result,
                          not_supported_because(
                              n, "except.pre",
@@ -134,7 +134,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
     }
-    built = statement_node(SemanticNode::Kind::try_statement, first_token(n));
+    built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));
     semantics.set_list(built, {handled.data(), handled.size()});
     return result;
 }
@@ -151,8 +151,8 @@ SemanticAnalysis::handlers(SyntaxElement n,
 AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                                          EntityIndex conflicts)
 {
-    if (n.size() != 5 || !n[2].is(SyntaxKind::exception_declaration) ||
-        !n[4].is(SyntaxKind::compound_statement))
+    if (n.size() != 5 || !n[2].is(SyntaxKind::ExceptionDeclaration) ||
+        !n[4].is(SyntaxKind::CompoundStatement))
         return not_supported_because(n, "except.pre",
                                      "a handler of unexpected shape");
     SyntaxElement declaration = n[2];
@@ -166,8 +166,8 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
     if (!catch_all) {
         uint32_t spec = 0, name = 0;
         for (uint32_t i = 0; i < declaration.size(); i++) {
-            if (declaration[i].is(SyntaxKind::decl_specifier_seq,
-                                  SyntaxKind::type_specifier_seq))
+            if (declaration[i].is(SyntaxKind::DeclSpecifierSeq,
+                                  SyntaxKind::TypeSpecifierSeq))
                 spec = i + 1;
             else if (spec && !name)
                 name = i + 1;
@@ -201,8 +201,8 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                 m.type = QualifiedType::make(caught.unqualified(), cv_none);
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::NotConstant;
-                m.node = expression_node(SemanticNode::Kind::exception_object,
-                                         m, n.first_token());
+                m.node = expression_node(SemanticNode::Kind::ExceptionObject, m,
+                                         n.first_token());
                 result = declare_with_initializer(
                     declaration, declaration[name - 1], declaration[name - 1],
                     true, s, false, m);
@@ -249,7 +249,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                                                   handler_scope, body));
     }
     (void)variable;
-    built = statement_node(SemanticNode::Kind::handler, n.first_token(),
+    built = statement_node(SemanticNode::Kind::Handler, n.first_token(),
                            declared, 0, body);
     semantics[built].computation = caught;
     return result;

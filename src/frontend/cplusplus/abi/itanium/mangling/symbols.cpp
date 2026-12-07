@@ -81,7 +81,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
         enc.unmangled(identifier, length);
         return true;
     }
-    enc.write(Terminal::underscore_Z_mangled_name);
+    enc.write(Terminal::UnderscoreZMangledName);
     return encoding(e);
 }
 
@@ -137,7 +137,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
             EntityIndex pattern = analysis.specialized_template(x.enclosing);
             if (!pattern)
                 return false;
-            enc.write(Terminal::Q_requires_clause);
+            enc.write(Terminal::QRequiresClause);
             /* (the class's members named in it) */
             ScopedValue<EntityIndex> members(constraint_members, x.enclosing);
             ScopedValue<EntityIndex> in_partial(partial_class, x.enclosing);
@@ -191,12 +191,12 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         local = local_function(e, local_class);
         if (member && local && !local_name_scope(local))
             return false;
-        enc.write(Terminal::N_nested_name);
+        enc.write(Terminal::NNestedName);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
         else if (member && x.kind == Entity::Kind::Function &&
                  x.explicit_object)
-            enc.write(Terminal::H_explicit_object);
+            enc.write(Terminal::HExplicitObject);
     }
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of
@@ -206,7 +206,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
             if (!prefix(scope))
                 return false;
         } else if (scope) {
-            enc.write(Terminal::St_std_prefix);
+            enc.write(Terminal::StStdPrefix);
         }
         if (!unqualified_name(e))
             return false;
@@ -240,13 +240,13 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         return false;
     if (head_constraint) {
         ScopedValue<bool> in_head(in_head_constraint, true);
-        enc.write(Terminal::Q_requires_clause);
+        enc.write(Terminal::QRequiresClause);
         if (!expression_of_constraint(pattern_of, constraint))
             return false;
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     }
     if (nested)
-        enc.write(Terminal::E_end);
+        enc.write(Terminal::EEnd);
     if (local)
         local_class_discriminator(local_class, local);
     /* a variable template's specialization: <data name> */
@@ -281,7 +281,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     else if ((constraint = analysis.template_trailing_constraint(pattern_of)))
         trailing = true;
     if (constraint && trailing) {
-        enc.write(Terminal::Q_requires_clause);
+        enc.write(Terminal::QRequiresClause);
         return expression_of_constraint(pattern_of, constraint);
     }
     return true;

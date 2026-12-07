@@ -28,29 +28,29 @@ NodeIndex Parser::initializer()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(PreprocessingOpOrPunc::EQUAL)) {
+    if (at(PreprocessingOpOrPunc::Equal)) {
         add_token();
         initializer_clause();
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::brace_or_equal_initializer, mark, first);
+        return finish_node(SyntaxKind::BraceOrEqualInitializer, mark, first);
     }
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
             return 0;
         return braced_init_list();
     }
-    if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         add_token();
-        if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (at(PreprocessingOpOrPunc::RightParenthesis))
             return expected("an expression-list in the initializer",
                             "dcl.init");
         expression_list();
         if (failed())
             return 0;
-        if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the initializer", "dcl.init");
-        return finish_node(SyntaxKind::initializer, mark, first);
+        return finish_node(SyntaxKind::Initializer, mark, first);
     }
     return 0;
 }
@@ -65,8 +65,8 @@ NodeIndex Parser::initializer()
  */
 bool Parser::list_initialization_missing()
 {
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-        tokens.files.behavior.has(LanguageFeature::list_initialization))
+    if (!at(PreprocessingOpOrPunc::LeftBrace) ||
+        tokens.files.behavior.has(LanguageFeature::ListInitialization))
         return false;
     beyond_this_step();
     return true;
@@ -85,7 +85,7 @@ bool Parser::list_initialization_missing()
  */
 NodeIndex Parser::initializer_clause()
 {
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (at(PreprocessingOpOrPunc::LeftBrace))
         return braced_init_list();
     return assignment_expression();
 }
@@ -113,15 +113,15 @@ NodeIndex Parser::braced_init_list()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* { */
-    if (!at(PreprocessingOpOrPunc::RIGHT_BRACE)) {
+    if (!at(PreprocessingOpOrPunc::RightBrace)) {
         if (gnu_initializer_list_needed()) {
             /* [ext:gnu_designated_initializers] */
             gnu_initializer_list();
-        } else if (at(PreprocessingOpOrPunc::DOT)) {
+        } else if (at(PreprocessingOpOrPunc::Dot)) {
             /* P0329R4 (C++20); before it [ext.clang] C99's designators,
                clang's extension: P9 */
             if (!tokens.files.behavior.has(
-                    LanguageFeature::designated_initializers))
+                    LanguageFeature::DesignatedInitializers))
                 return beyond_this_step();
             designated_initializer_list();
         } else {
@@ -129,11 +129,11 @@ NodeIndex Parser::braced_init_list()
         }
         if (failed())
             return 0;
-        accept(PreprocessingOpOrPunc::COMMA);
+        accept(PreprocessingOpOrPunc::Comma);
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to close the braced-init-list", "dcl.init");
-    return finish_node(SyntaxKind::braced_init_list, mark, first);
+    return finish_node(SyntaxKind::BracedInitList, mark, first);
 }
 
 /*
@@ -156,9 +156,9 @@ NodeIndex Parser::initializer_list(bool in_braces)
         /* [ext.clang] C99's designators in C++: an initializer-list that
            mixes clauses with designators, the array designator [n] = (a
            '[' whose group no '=' follows begins a lambda-expression): P9 */
-        if (in_braces && (at(PreprocessingOpOrPunc::DOT) ||
-                          (at(PreprocessingOpOrPunc::LEFT_BRACKET) &&
-                           at(PreprocessingOpOrPunc::EQUAL, group_end(0)))))
+        if (in_braces && (at(PreprocessingOpOrPunc::Dot) ||
+                          (at(PreprocessingOpOrPunc::LeftBracket) &&
+                           at(PreprocessingOpOrPunc::Equal, group_end(0)))))
             return beyond_this_step();
         if (!in_braces && list_initialization_missing())
             return 0;
@@ -167,18 +167,18 @@ NodeIndex Parser::initializer_list(bool in_braces)
             return 0;
         /* [temp.variadic]/5: a pack expansion, the ... the list's child
            after its clause */
-        if (accept(PreprocessingOpOrPunc::ELLIPSIS))
+        if (accept(PreprocessingOpOrPunc::Ellipsis))
             expansion = true;
         count++;
-        if (!at(PreprocessingOpOrPunc::COMMA))
+        if (!at(PreprocessingOpOrPunc::Comma))
             break;
-        if (in_braces && at(PreprocessingOpOrPunc::RIGHT_BRACE, 1))
+        if (in_braces && at(PreprocessingOpOrPunc::RightBrace, 1))
             break;
         add_token();
     }
     if (count < 2 && !expansion)
         return n;
-    return finish_node(SyntaxKind::initializer_list, mark, first);
+    return finish_node(SyntaxKind::InitializerList, mark, first);
 }
 
 /*
@@ -204,7 +204,7 @@ NodeIndex Parser::designated_initializer_list()
     for (;;) {
         size_t clause_mark = begin_node();
         TokenIndex clause_first = position;
-        if (!at(PreprocessingOpOrPunc::DOT))
+        if (!at(PreprocessingOpOrPunc::Dot))
             /* [ext.clang] a clause without a designator after one with
                (C99's mixture, which clang accepts with a warning), or its
                array designator [n] =: the grammar has no such list.  P9 */
@@ -213,21 +213,21 @@ NodeIndex Parser::designated_initializer_list()
         if (!at_identifier())
             return expected("an identifier after '.'", "dcl.init");
         add_token();
-        finish_node(SyntaxKind::designator, clause_mark, clause_first);
-        if (at(PreprocessingOpOrPunc::DOT) ||
-            at(PreprocessingOpOrPunc::LEFT_BRACKET))
+        finish_node(SyntaxKind::Designator, clause_mark, clause_first);
+        if (at(PreprocessingOpOrPunc::Dot) ||
+            at(PreprocessingOpOrPunc::LeftBracket))
             /* [ext.clang] C99's nested designator .a.b = and .a[n] =: P9 */
             return beyond_this_step();
-        if (at(PreprocessingOpOrPunc::EQUAL)) {
+        if (at(PreprocessingOpOrPunc::Equal)) {
             size_t initializer_mark = begin_node();
             TokenIndex initializer_first = position;
             add_token();
             initializer_clause();
             if (failed())
                 return 0;
-            finish_node(SyntaxKind::brace_or_equal_initializer,
-                        initializer_mark, initializer_first);
-        } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+            finish_node(SyntaxKind::BraceOrEqualInitializer, initializer_mark,
+                        initializer_first);
+        } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
             braced_init_list();
             if (failed())
                 return 0;
@@ -236,17 +236,17 @@ NodeIndex Parser::designated_initializer_list()
                             "designator",
                             "dcl.init");
         }
-        n = finish_node(SyntaxKind::designated_initializer_clause, clause_mark,
+        n = finish_node(SyntaxKind::DesignatedInitializerClause, clause_mark,
                         clause_first);
         count++;
-        if (!at(PreprocessingOpOrPunc::COMMA) ||
-            at(PreprocessingOpOrPunc::RIGHT_BRACE, 1))
+        if (!at(PreprocessingOpOrPunc::Comma) ||
+            at(PreprocessingOpOrPunc::RightBrace, 1))
             break;
         add_token();
     }
     if (count < 2)
         return n;
-    return finish_node(SyntaxKind::designated_initializer_list, mark, first);
+    return finish_node(SyntaxKind::DesignatedInitializerList, mark, first);
 }
 
 } // namespace cplusplus

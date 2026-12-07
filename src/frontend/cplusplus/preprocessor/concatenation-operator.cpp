@@ -34,9 +34,9 @@ bool Preprocessor::concatenate(PreprocessingToken &left,
     files.spelling(right, text.get());
     PreprocessingToken result;
     if (!spelled(text.data(), text.size(), &result)) {
-        DiagnosticId id = DiagnosticId::err_pp_bad_paste;
-        if (behavior.has(Extension::microsoft_invalid_paste))
-            id = DiagnosticId::ext_pp_bad_paste_ms;
+        DiagnosticId id = DiagnosticId::ErrPpBadPaste;
+        if (behavior.has(Extension::MicrosoftInvalidPaste))
+            id = DiagnosticId::ExtPpBadPasteMs;
         diagnostics.issue(id, at).text(text.data(), text.size());
         return false;
     }

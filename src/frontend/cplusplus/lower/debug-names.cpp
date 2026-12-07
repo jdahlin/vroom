@@ -84,7 +84,7 @@ void CLowering::debug_value_name(QualifiedType t, uint64_t value,
     std::array<char, 24> text;
     const struct Type &r = record(t);
     if (r.kind == Type::Kind::Fundamental &&
-        r.fundamental == FundamentalType::bool_) {
+        r.fundamental == FundamentalType::Bool) {
         const char *word = "false";
         if (value)
             word = "true";

@@ -66,7 +66,7 @@ bool ItaniumMangler::partial_pattern_args(EntityIndex specialization)
         return true;
     /* (the class's level: T_, not a leveled parameter) */
     ScopedValue<EntityIndex> in_level(leveled_template, EntityIndex());
-    enc.write(Terminal::I_template_args);
+    enc.write(Terminal::ITemplateArgs);
     for (uint32_t i = 0; i < count; i++) {
         QualifiedType argument;
         bool is_value = false;
@@ -82,7 +82,7 @@ bool ItaniumMangler::partial_pattern_args(EntityIndex specialization)
             return false;
         }
     }
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -102,8 +102,8 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     if (space && table[space].kind != Entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
                       "requires-clause");
-    enc.write(Terminal::L_Z_external_name);
-    enc.write(Terminal::N_nested_name);
+    enc.write(Terminal::LZExternalName);
+    enc.write(Terminal::NNestedName);
     size_t seen = enc.candidate_count();
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).pattern && enc.candidate_at(i).scope == written)
@@ -136,8 +136,8 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
         return false;
     if (!source_name(table[member].name))
         return false;
-    enc.write(Terminal::E_end);
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -257,12 +257,12 @@ bool ItaniumMangler::expr_primary_of_integer_literal(TokenIndex token)
         return false;
     /* int, unsigned, long, unsigned long, long long, unsigned long long */
     static const auto ranks = std::to_array<const FundamentalType>({
-        FundamentalType::int_,
-        FundamentalType::unsigned_int,
-        FundamentalType::long_int,
-        FundamentalType::unsigned_long_int,
-        FundamentalType::long_long_int,
-        FundamentalType::unsigned_long_long_int,
+        FundamentalType::Int,
+        FundamentalType::UnsignedInt,
+        FundamentalType::LongInt,
+        FundamentalType::UnsignedLongInt,
+        FundamentalType::LongLongInt,
+        FundamentalType::UnsignedLongLongInt,
     });
     unsigned long_bits = static_cast<unsigned>(analysis.pointer_size()) * 8;
     const auto widths = std::to_array<const unsigned>({32, long_bits, 64});
@@ -291,10 +291,10 @@ bool ItaniumMangler::expr_primary_of_integer_literal(TokenIndex token)
  */
 bool ItaniumMangler::expr_primary_external(EntityIndex e)
 {
-    enc.write(Terminal::L_Z_external_name);
+    enc.write(Terminal::LZExternalName);
     if (!encoding(e))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -309,14 +309,14 @@ bool ItaniumMangler::expr_primary_external(EntityIndex e)
 bool ItaniumMangler::expr_primary_value(QualifiedType t, bool negative,
                                         uint64_t magnitude)
 {
-    enc.write(Terminal::L_expr_primary);
+    enc.write(Terminal::LExprPrimary);
     return type(t) && expr_primary_end(negative, magnitude);
 }
 
 bool ItaniumMangler::expr_primary_value(FundamentalType t, bool negative,
                                         uint64_t magnitude)
 {
-    enc.write(Terminal::L_expr_primary);
+    enc.write(Terminal::LExprPrimary);
     return builtin_type(t) && expr_primary_end(negative, magnitude);
 }
 
@@ -324,7 +324,7 @@ bool ItaniumMangler::expr_primary_value(FundamentalType t, bool negative,
 bool ItaniumMangler::expr_primary_end(bool negative, uint64_t magnitude)
 {
     enc.value_number(negative, magnitude);
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -332,9 +332,9 @@ bool ItaniumMangler::expr_primary_end(bool negative, uint64_t magnitude)
    ([abi:mangling.literal]: its type alone) */
 void ItaniumMangler::expr_primary_nullptr()
 {
-    enc.write(Terminal::L_expr_primary);
-    builtin_type(FundamentalType::std_nullptr_t);
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::LExprPrimary);
+    builtin_type(FundamentalType::StdNullptrT);
+    enc.write(Terminal::EEnd);
 }
 
 /* [abi:mangle.function-param]:
@@ -348,21 +348,21 @@ void ItaniumMangler::function_param(uint32_t position, Qualifiers cv,
                                     bool outer)
 {
     if (outer) {
-        enc.write(Terminal::fL_outer_function_param);
+        enc.write(Terminal::FLOuterFunctionParam);
         enc.number(0);
-        enc.write(Terminal::p_parameter_of_level);
+        enc.write(Terminal::PParameterOfLevel);
     } else {
-        enc.write(Terminal::fp_function_param);
+        enc.write(Terminal::FpFunctionParam);
     }
     if (cv.has(cv_restrict))
-        enc.write(Terminal::r_restrict_qualifier);
+        enc.write(Terminal::RRestrictQualifier);
     if (cv.has(cv_volatile))
-        enc.write(Terminal::V_volatile_qualifier);
+        enc.write(Terminal::VVolatileQualifier);
     if (cv.has(cv_const))
-        enc.write(Terminal::K_const_qualifier);
+        enc.write(Terminal::KConstQualifier);
     if (position > 1)
         enc.number(position - 2);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
 }
 
 /*
@@ -383,19 +383,19 @@ void ItaniumMangler::referenced_function_param(uint32_t position)
         function_param(position);
         return;
     }
-    enc.write(Terminal::fL_outer_function_param);
+    enc.write(Terminal::FLOuterFunctionParam);
     enc.number(level - 1);
-    enc.write(Terminal::p_parameter_of_level);
+    enc.write(Terminal::PParameterOfLevel);
     if (position > 1)
         enc.number(position - 2);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
 }
 
 /* [abi:expressions] <expression> ::= sZ <template-param>, sizeof... of a
    parameter pack */
 void ItaniumMangler::sizeof_pack(uint64_t position)
 {
-    enc.write(Terminal::sZ_sizeof_pack);
+    enc.write(Terminal::SZSizeofPack);
     template_param(position);
 }
 

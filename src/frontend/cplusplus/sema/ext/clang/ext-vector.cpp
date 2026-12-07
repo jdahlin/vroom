@@ -86,7 +86,7 @@ uint64_t SemanticAnalysis::ext_vector_layout(const struct Type &record,
        rounded up to a power of two and aligned to them */
     const struct Type &element = type_table[record.operand.unqualified()];
     if (element.kind == Type::Kind::Fundamental &&
-        element.fundamental == FundamentalType::bool_)
+        element.fundamental == FundamentalType::Bool)
         return power_of_two_at_least((record.bound + 7) / 8);
     uint64_t size =
         power_of_two_at_least(record.bound * size_of_type(record.operand));
@@ -116,11 +116,11 @@ AnalysisResult SemanticAnalysis::gnu_vector_type(SyntaxRef at, uint64_t bytes,
 {
     const struct Type &element = type_table[type.unqualified()];
     bool half = element.kind == Type::Kind::Fundamental &&
-                (element.fundamental == FundamentalType::float16 ||
-                 element.fundamental == FundamentalType::bfloat16);
+                (element.fundamental == FundamentalType::Float16 ||
+                 element.fundamental == FundamentalType::Bfloat16);
     if (!half &&
         (element.kind != Type::Kind::Fundamental ||
-         element.fundamental == FundamentalType::bool_ || !is_arithmetic(type)))
+         element.fundamental == FundamentalType::Bool || !is_arithmetic(type)))
         return ill_formed(at, "invalid vector element type", "ext.gnu");
     uint64_t each = size_of_type(type);
     if (bytes > UINT32_MAX || !vector_size_fits(bytes, each))

@@ -155,47 +155,47 @@ struct BinaryOperator {
 };
 
 constexpr auto binary_operators = std::to_array<BinaryOperator>({
-    {.op = PreprocessingOpOrPunc::STAR,
+    {.op = PreprocessingOpOrPunc::Star,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = PreprocessingOpOrPunc::SLASH,
+    {.op = PreprocessingOpOrPunc::Slash,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = PreprocessingOpOrPunc::PERCENT,
+    {.op = PreprocessingOpOrPunc::Percent,
      .level = BinaryLevel::MultiplicativeExpression},
-    {.op = PreprocessingOpOrPunc::PLUS,
+    {.op = PreprocessingOpOrPunc::Plus,
      .level = BinaryLevel::AdditiveExpression},
-    {.op = PreprocessingOpOrPunc::MINUS,
+    {.op = PreprocessingOpOrPunc::Minus,
      .level = BinaryLevel::AdditiveExpression},
-    {.op = PreprocessingOpOrPunc::LESS_LESS,
+    {.op = PreprocessingOpOrPunc::LessLess,
      .level = BinaryLevel::ShiftExpression},
-    {.op = PreprocessingOpOrPunc::GREATER_GREATER,
+    {.op = PreprocessingOpOrPunc::GreaterGreater,
      .level = BinaryLevel::ShiftExpression},
-    {.op = PreprocessingOpOrPunc::LESS,
+    {.op = PreprocessingOpOrPunc::Less,
      .level = BinaryLevel::RelationalExpression},
-    {.op = PreprocessingOpOrPunc::GREATER,
+    {.op = PreprocessingOpOrPunc::Greater,
      .level = BinaryLevel::RelationalExpression},
-    {.op = PreprocessingOpOrPunc::LESS_EQUAL,
+    {.op = PreprocessingOpOrPunc::LessEqual,
      .level = BinaryLevel::RelationalExpression},
-    {.op = PreprocessingOpOrPunc::GREATER_EQUAL,
+    {.op = PreprocessingOpOrPunc::GreaterEqual,
      .level = BinaryLevel::RelationalExpression},
-    {.op = PreprocessingOpOrPunc::EQUAL_EQUAL,
+    {.op = PreprocessingOpOrPunc::EqualEqual,
      .level = BinaryLevel::EqualityExpression},
-    {.op = PreprocessingOpOrPunc::EXCLAMATION_EQUAL,
+    {.op = PreprocessingOpOrPunc::ExclamationEqual,
      .level = BinaryLevel::EqualityExpression},
-    {.op = PreprocessingOpOrPunc::AMPERSAND,
+    {.op = PreprocessingOpOrPunc::Ampersand,
      .level = BinaryLevel::AndExpression},
-    {.op = PreprocessingOpOrPunc::CARET,
+    {.op = PreprocessingOpOrPunc::Caret,
      .level = BinaryLevel::ExclusiveOrExpression},
-    {.op = PreprocessingOpOrPunc::BAR,
+    {.op = PreprocessingOpOrPunc::Bar,
      .level = BinaryLevel::InclusiveOrExpression},
-    {.op = PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
+    {.op = PreprocessingOpOrPunc::AmpersandAmpersand,
      .level = BinaryLevel::LogicalAndExpression},
-    {.op = PreprocessingOpOrPunc::BAR_BAR,
+    {.op = PreprocessingOpOrPunc::BarBar,
      .level = BinaryLevel::LogicalOrExpression},
-    {.op = PreprocessingOpOrPunc::QUESTION,
+    {.op = PreprocessingOpOrPunc::Question,
      .level = BinaryLevel::ConditionalExpression},
-    {.op = PreprocessingOpOrPunc::COMMA, .level = BinaryLevel::CommaExpression},
-    {.op = PreprocessingOpOrPunc::COLON, .level = BinaryLevel::Colon},
-    {.op = PreprocessingOpOrPunc::RIGHT_PARENTHESIS,
+    {.op = PreprocessingOpOrPunc::Comma, .level = BinaryLevel::CommaExpression},
+    {.op = PreprocessingOpOrPunc::Colon, .level = BinaryLevel::Colon},
+    {.op = PreprocessingOpOrPunc::RightParenthesis,
      .level = BinaryLevel::EndsExpression},
 });
 
@@ -260,13 +260,13 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
     PreprocessingToken defined = r.token;
     r.advance_unexpanded();
     bool parenthesized =
-        is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS);
+        is_operator(r.token, PreprocessingOpOrPunc::LeftParenthesis);
     if (parenthesized)
         r.advance_unexpanded();
     if (!is_identifier(r.token)) {
-        DiagnosticId id = DiagnosticId::err_pp_macro_not_identifier;
+        DiagnosticId id = DiagnosticId::ErrPpMacroNotIdentifier;
         if (is_end(r.token))
-            id = DiagnosticId::err_pp_missing_macro_name;
+            id = DiagnosticId::ErrPpMissingMacroName;
         p.diagnostics.issue(id, r.token.location);
         return false;
     }
@@ -275,7 +275,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         OwnedBuffer s;
         p.files.spelling(r.token, s.get());
         p.diagnostics
-                .issue(DiagnosticId::err_pp_operator_used_as_macro_name,
+                .issue(DiagnosticId::ErrPpOperatorUsedAsMacroName,
                        r.token.location)
                 .text(s.data(), s.size())
             << preprocessing_op_or_punc_spelling(alternative);
@@ -288,8 +288,8 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         p.macros[static_cast<size_t>(m)].used = true;
     if (parenthesized) {
         r.advance_unexpanded();
-        if (!is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
-            p.diagnostics.issue(DiagnosticId::err_pp_expected_after,
+        if (!is_operator(r.token, PreprocessingOpOrPunc::RightParenthesis)) {
+            p.diagnostics.issue(DiagnosticId::ErrPpExpectedAfter,
                                 r.token.location)
                 << "'defined'"
                 << "')'";
@@ -301,9 +301,9 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
        replacement process ... the behavior is undefined": [impl.clang] clang evaluates
        it, with a warning */
     if (defined.expansion) {
-        DiagnosticId id = DiagnosticId::warn_defined_in_object_type_macro;
+        DiagnosticId id = DiagnosticId::WarnDefinedInObjectTypeMacro;
         if (p.expansion_is_function_like(defined))
-            id = DiagnosticId::warn_defined_in_function_type_macro;
+            id = DiagnosticId::WarnDefinedInFunctionTypeMacro;
         p.diagnostics.issue(id, defined.expansion);
     }
     return true;
@@ -330,9 +330,9 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         /* [ext:clang_has_include_next], clang_embed (__has_embed) */
         if (condition_word(p, t, "__has_include") ||
             (condition_word(p, t, "__has_include_next") &&
-             p.behavior.has(Extension::clang_has_include_next)) ||
+             p.behavior.has(Extension::ClangHasIncludeNext)) ||
             (condition_word(p, t, "__has_embed") &&
-             p.behavior.has(Extension::clang_embed))) {
+             p.behavior.has(Extension::ClangEmbed))) {
             int64_t found;
             if (!p.has_include(r, t, condition_word(p, t, "__has_include_next"),
                                &found))
@@ -351,7 +351,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
             return true;
         }
         if (live) {
-            p.quoted(p.diagnostics.issue(DiagnosticId::warn_pp_undef_identifier,
+            p.quoted(p.diagnostics.issue(DiagnosticId::WarnPpUndefIdentifier,
                                          t.location),
                      t);
         }
@@ -365,13 +365,12 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         if (converted.kind == TokenKind::Invalid)
             return false;
         if (converted.literal == LiteralKind::FloatingPointLiteral) {
-            p.diagnostics.issue(DiagnosticId::err_pp_illegal_floating_literal,
+            p.diagnostics.issue(DiagnosticId::ErrPpIllegalFloatingLiteral,
                                 t.location);
             return false;
         }
         if (converted.literal == LiteralKind::UserDefinedLiteral)
-            p.diagnostics.issue(DiagnosticId::err_pp_invalid_udl, t.location)
-                << 1;
+            p.diagnostics.issue(DiagnosticId::ErrPpInvalidUdl, t.location) << 1;
         v.bits = p.condition_lexer.value_of(converted).value;
         v.is_unsigned =
             !fundamental_type_is_signed(p.condition_behavior, converted.type);
@@ -381,8 +380,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
     case PreprocessingTokenKind::CharacterLiteral:
     case PreprocessingTokenKind::UserDefinedCharacterLiteral: {
         if (t.kind == PreprocessingTokenKind::UserDefinedCharacterLiteral)
-            p.diagnostics.issue(DiagnosticId::err_pp_invalid_udl, t.location)
-                << 0;
+            p.diagnostics.issue(DiagnosticId::ErrPpInvalidUdl, t.location) << 0;
         Token converted = p.files.convert(t);
         if (converted.kind == TokenKind::Invalid || !converted.value_known)
             return false;
@@ -406,21 +404,20 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
     default:
         break;
     }
-    if (is_end(t) || is_operator(t, Op::RIGHT_PARENTHESIS)) {
-        p.diagnostics.issue(DiagnosticId::err_pp_expected_value_in_expr,
-                            t.location);
+    if (is_end(t) || is_operator(t, Op::RightParenthesis)) {
+        p.diagnostics.issue(DiagnosticId::ErrPpExpectedValueInExpr, t.location);
         return false;
     }
     switch (operator_of(p, t)) {
-    case Op::LEFT_PARENTHESIS: {
+    case Op::LeftParenthesis: {
         r.advance();
         if (!evaluate_value(p, r, v, live))
             return false;
-        if (!is_operator(r.token, Op::RIGHT_PARENTHESIS)) {
+        if (!is_operator(r.token, Op::RightParenthesis)) {
             if (!evaluate_binary(p, r, v, BinaryLevel::Colon, live))
                 return false;
-            if (!is_operator(r.token, Op::RIGHT_PARENTHESIS)) {
-                p.diagnostics.issue(DiagnosticId::err_pp_expected_rparen,
+            if (!is_operator(r.token, Op::RightParenthesis)) {
+                p.diagnostics.issue(DiagnosticId::ErrPpExpectedRparen,
                                     r.token.location);
                 return false;
             }
@@ -429,13 +426,13 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         r.advance();
         return true;
     }
-    case Op::PLUS:
+    case Op::Plus:
         r.advance();
         if (!evaluate_value(p, r, v, live))
             return false;
         v.identifier = 0;
         return true;
-    case Op::MINUS: {
+    case Op::Minus: {
         r.advance();
         if (!evaluate_value(p, r, v, live))
             return false;
@@ -443,18 +440,17 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         bool overflow = !v.is_unsigned && v.bits == UINT64_C(1) << 63;
         v.bits = 0 - v.bits;
         if (overflow && live)
-            p.diagnostics.issue(DiagnosticId::warn_pp_expr_overflow,
-                                t.location);
+            p.diagnostics.issue(DiagnosticId::WarnPpExprOverflow, t.location);
         return true;
     }
-    case Op::TILDE:
+    case Op::Tilde:
         r.advance();
         if (!evaluate_value(p, r, v, live))
             return false;
         v.identifier = 0;
         v.bits = ~v.bits;
         return true;
-    case Op::EXCLAMATION:
+    case Op::Exclamation:
         r.advance();
         if (!evaluate_value(p, r, v, live))
             return false;
@@ -463,7 +459,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         v.is_unsigned = false;
         return true;
     default:
-        p.diagnostics.issue(DiagnosticId::err_pp_expr_bad_token_start_expr,
+        p.diagnostics.issue(DiagnosticId::ErrPpExprBadTokenStartExpr,
                             t.location);
         return false;
     }
@@ -473,14 +469,13 @@ static void unexpected_operator(Preprocessor &p,
                                 const Preprocessor::value &left,
                                 const PreprocessingToken &t)
 {
-    if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
+    if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis) &&
         left.identifier) {
-        p.quoted(p.diagnostics.issue(DiagnosticId::err_pp_expr_bad_token_lparen,
+        p.quoted(p.diagnostics.issue(DiagnosticId::ErrPpExprBadTokenLparen,
                                      left.identifier_token.location),
                  left.identifier_token);
     } else
-        p.diagnostics.issue(DiagnosticId::err_pp_expr_bad_token_binop,
-                            t.location);
+        p.diagnostics.issue(DiagnosticId::ErrPpExprBadTokenBinop, t.location);
 }
 
 static void converted_to_positive(Preprocessor &p, int side,
@@ -490,7 +485,7 @@ static void converted_to_positive(Preprocessor &p, int side,
     char text[64];
     snprintf(text, sizeof text, "%lld to %llu", static_cast<long long>(v.bits),
              static_cast<unsigned long long>(v.bits));
-    p.diagnostics.issue(DiagnosticId::warn_pp_convert_to_positive, at)
+    p.diagnostics.issue(DiagnosticId::WarnPpConvertToPositive, at)
         << side << text;
 }
 
@@ -512,9 +507,9 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
         PreprocessingOpOrPunc o = operator_of(p, r.token);
         SourceLocation at = r.token.location;
         bool right_live = live;
-        if ((o == Op::AMPERSAND_AMPERSAND && left.bits == 0) ||
-            (o == Op::BAR_BAR && left.bits != 0) ||
-            (o == Op::QUESTION && left.bits == 0))
+        if ((o == Op::AmpersandAmpersand && left.bits == 0) ||
+            (o == Op::BarBar && left.bits != 0) ||
+            (o == Op::Question && left.bits == 0))
             right_live = false;
         r.advance();
         Preprocessor::value right;
@@ -528,7 +523,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
         }
         /* [expr.cond]: the operand after ? is an expression */
         BinaryLevel right_minimum = tighter(this_precedence);
-        if (o == Op::QUESTION)
+        if (o == Op::Question)
             right_minimum = BinaryLevel::CommaExpression;
         if (peek >= right_minimum) {
             if (!evaluate_binary(p, r, right, right_minimum, right_live))
@@ -541,12 +536,12 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
            operators */
         bool is_unsigned = left.is_unsigned;
         switch (o) {
-        case Op::QUESTION:
-        case Op::LESS_LESS:
-        case Op::GREATER_GREATER:
-        case Op::COMMA:
-        case Op::BAR_BAR:
-        case Op::AMPERSAND_AMPERSAND:
+        case Op::Question:
+        case Op::LessLess:
+        case Op::GreaterGreater:
+        case Op::Comma:
+        case Op::BarBar:
+        case Op::AmpersandAmpersand:
             break;
         default:
             is_unsigned = left.is_unsigned || right.is_unsigned;
@@ -563,11 +558,10 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
         auto a = static_cast<int64_t>(left.bits),
              b = static_cast<int64_t>(right.bits);
         switch (o) {
-        case Op::PERCENT:
+        case Op::Percent:
             if (right.bits == 0) {
                 if (live) {
-                    p.diagnostics.issue(DiagnosticId::err_pp_remainder_by_zero,
-                                        at);
+                    p.diagnostics.issue(DiagnosticId::ErrPpRemainderByZero, at);
                     return false;
                 }
             } else if (is_unsigned)
@@ -577,11 +571,10 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             else
                 result = static_cast<uint64_t>(a % b);
             break;
-        case Op::SLASH:
+        case Op::Slash:
             if (right.bits == 0) {
                 if (live) {
-                    p.diagnostics.issue(DiagnosticId::err_pp_division_by_zero,
-                                        at);
+                    p.diagnostics.issue(DiagnosticId::ErrPpDivisionByZero, at);
                     return false;
                 }
             } else if (is_unsigned)
@@ -591,7 +584,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             else
                 result = static_cast<uint64_t>(a / b);
             break;
-        case Op::STAR:
+        case Op::Star:
             if (is_unsigned)
                 result = left.bits * right.bits;
             else {
@@ -600,7 +593,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
                 result = static_cast<uint64_t>(product);
             }
             break;
-        case Op::LESS_LESS: {
+        case Op::LessLess: {
             uint64_t shift = right.bits;
             if (left.is_unsigned) {
                 overflow =
@@ -623,7 +616,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             }
             break;
         }
-        case Op::GREATER_GREATER: {
+        case Op::GreaterGreater: {
             uint64_t shift = right.bits;
             if (shift >= 64) {
                 overflow = true;
@@ -635,7 +628,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
                 result = static_cast<uint64_t>(a >> shift);
             break;
         }
-        case Op::PLUS:
+        case Op::Plus:
             if (is_unsigned)
                 result = left.bits + right.bits;
             else {
@@ -644,7 +637,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
                 result = static_cast<uint64_t>(sum);
             }
             break;
-        case Op::MINUS:
+        case Op::Minus:
             if (is_unsigned)
                 result = left.bits - right.bits;
             else {
@@ -653,72 +646,71 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
                 result = static_cast<uint64_t>(difference);
             }
             break;
-        case Op::LESS_EQUAL:
+        case Op::LessEqual:
             if (is_unsigned)
                 result = left.bits <= right.bits;
             else
                 result = a <= b;
             is_unsigned = false;
             break;
-        case Op::LESS:
+        case Op::Less:
             if (is_unsigned)
                 result = left.bits < right.bits;
             else
                 result = a < b;
             is_unsigned = false;
             break;
-        case Op::GREATER_EQUAL:
+        case Op::GreaterEqual:
             if (is_unsigned)
                 result = left.bits >= right.bits;
             else
                 result = a >= b;
             is_unsigned = false;
             break;
-        case Op::GREATER:
+        case Op::Greater:
             if (is_unsigned)
                 result = left.bits > right.bits;
             else
                 result = a > b;
             is_unsigned = false;
             break;
-        case Op::EXCLAMATION_EQUAL:
+        case Op::ExclamationEqual:
             result = left.bits != right.bits;
             is_unsigned = false;
             break;
-        case Op::EQUAL_EQUAL:
+        case Op::EqualEqual:
             result = left.bits == right.bits;
             is_unsigned = false;
             break;
-        case Op::AMPERSAND:
+        case Op::Ampersand:
             result = left.bits & right.bits;
             break;
-        case Op::CARET:
+        case Op::Caret:
             result = left.bits ^ right.bits;
             break;
-        case Op::BAR:
+        case Op::Bar:
             result = left.bits | right.bits;
             break;
-        case Op::AMPERSAND_AMPERSAND:
+        case Op::AmpersandAmpersand:
             result = left.bits != 0 && right.bits != 0;
             is_unsigned = false;
             break;
-        case Op::BAR_BAR:
+        case Op::BarBar:
             result = left.bits != 0 || right.bits != 0;
             is_unsigned = false;
             break;
-        case Op::COMMA:
+        case Op::Comma:
             /* [expr.const]/5.?: a comma operator is not in a constant
                expression's grammar before C++11's relaxation; [impl.clang] an
                extension in C++ */
             if (live)
-                p.diagnostics.issue(DiagnosticId::ext_pp_comma_expr, at);
+                p.diagnostics.issue(DiagnosticId::ExtPpCommaExpr, at);
             result = right.bits;
             is_unsigned = right.is_unsigned;
             break;
-        case Op::QUESTION: {
-            if (!is_operator(r.token, Op::COLON)) {
-                p.diagnostics.issue(DiagnosticId::err_expected,
-                                    r.token.location)
+        case Op::Question: {
+            if (!is_operator(r.token, Op::Colon)) {
+                p.diagnostics.issue(DiagnosticId::ErrExpected, r.token.location)
                     << "':'";
                 return false;
             }
@@ -738,16 +730,15 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             peek = precedence(p, r.token);
             break;
         }
-        case Op::COLON:
-            p.diagnostics.issue(DiagnosticId::err_pp_colon_without_question,
-                                at);
+        case Op::Colon:
+            p.diagnostics.issue(DiagnosticId::ErrPpColonWithoutQuestion, at);
             return false;
         default:
             unexpected_operator(p, left, r.token);
             return false;
         }
         if (overflow && live)
-            p.diagnostics.issue(DiagnosticId::warn_pp_expr_overflow, at);
+            p.diagnostics.issue(DiagnosticId::WarnPpExprOverflow, at);
         left.bits = result;
         left.is_unsigned = is_unsigned;
         left.identifier = 0;
@@ -772,7 +763,7 @@ bool Preprocessor::evaluate_condition(SourceLocation at)
             break;
         line.append(t);
         if (state == 1 &&
-            is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+            is_operator(t, PreprocessingOpOrPunc::LeftParenthesis))
             state = 2;
         else if (condition_word(*this, t, "__has_include") ||
                  condition_word(*this, t, "__has_include_next") ||
@@ -803,8 +794,7 @@ bool Preprocessor::evaluate_expression(const PreprocessingToken *tokens,
         ok = evaluate_binary(*this, r, v, BinaryLevel::ConditionalExpression,
                              true);
         if (ok && !is_end(r.token)) {
-            diagnostics.issue(DiagnosticId::err_pp_expected_eol,
-                              r.token.location);
+            diagnostics.issue(DiagnosticId::ErrPpExpectedEol, r.token.location);
             ok = false;
         }
     }
@@ -826,12 +816,11 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
     OwnedBuffer directive;
     files.spelling(name, directive.get());
     if (is_end(t)) {
-        diagnostics.issue(DiagnosticId::err_pp_missing_macro_name, t.location);
+        diagnostics.issue(DiagnosticId::ErrPpMissingMacroName, t.location);
         return false;
     }
     if (!is_identifier(t)) {
-        diagnostics.issue(DiagnosticId::err_pp_macro_not_identifier,
-                          t.location);
+        diagnostics.issue(DiagnosticId::ErrPpMacroNotIdentifier, t.location);
         skip_rest_of_directive();
         return false;
     }
@@ -840,8 +829,7 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
         OwnedBuffer s;
         files.spelling(t, s.get());
         diagnostics
-                .issue(DiagnosticId::err_pp_operator_used_as_macro_name,
-                       t.location)
+                .issue(DiagnosticId::ErrPpOperatorUsedAsMacroName, t.location)
                 .text(s.data(), s.size())
             << preprocessing_op_or_punc_spelling(alternative);
         skip_rest_of_directive();
@@ -876,9 +864,9 @@ static void diagnose_elifdef_edition(Preprocessor &p,
                                      const PreprocessingToken &name,
                                      DirectiveKind kind)
 {
-    DiagnosticId id = DiagnosticId::ext_cxx23_pp_directive;
-    if (p.behavior.has(LanguageFeature::elifdef_directives))
-        id = DiagnosticId::warn_cxx23_compat_pp_directive;
+    DiagnosticId id = DiagnosticId::ExtCxx23PpDirective;
+    if (p.behavior.has(LanguageFeature::ElifdefDirectives))
+        id = DiagnosticId::WarnCxx23CompatPpDirective;
     p.diagnostics.issue(id, name.location) << elif_select(kind);
 }
 
@@ -926,9 +914,9 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
     if (kind == DirectiveKind::Elifdef || kind == DirectiveKind::Elifndef)
         diagnose_elifdef_edition(*this, name, kind);
     if (conditionals.size() <= inclusions.back().conditional_depth) {
-        DiagnosticId id = DiagnosticId::pp_err_elif_without_if;
+        DiagnosticId id = DiagnosticId::PpErrElifWithoutIf;
         if (is_else)
-            id = DiagnosticId::pp_err_else_without_if;
+            id = DiagnosticId::PpErrElseWithoutIf;
         diagnostics.issue(id, name.location) << which;
         skip_rest_of_directive();
         return;
@@ -939,9 +927,9 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
     if (in.guard_state == 2 && conditionals.size() - 1 == in.guard_conditional)
         in.guard_state = 4;
     if (c.else_seen) {
-        DiagnosticId id = DiagnosticId::pp_err_elif_after_else;
+        DiagnosticId id = DiagnosticId::PpErrElifAfterElse;
         if (is_else)
-            id = DiagnosticId::pp_err_else_after_else;
+            id = DiagnosticId::PpErrElseAfterElse;
         diagnostics.issue(id, name.location) << which;
     }
     if (kind == DirectiveKind::Else) {
@@ -956,7 +944,7 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
 void Preprocessor::directive_endif(const PreprocessingToken &name)
 {
     if (conditionals.size() <= inclusions.back().conditional_depth) {
-        diagnostics.issue(DiagnosticId::err_pp_endif_without_if, name.location);
+        diagnostics.issue(DiagnosticId::ErrPpEndifWithoutIf, name.location);
         skip_rest_of_directive();
         return;
     }
@@ -1028,7 +1016,7 @@ void Preprocessor::skip_group()
             if (depth)
                 break;
             if (c.else_seen)
-                diagnostics.issue(DiagnosticId::pp_err_else_after_else,
+                diagnostics.issue(DiagnosticId::PpErrElseAfterElse,
                                   name.location);
             c.else_seen = true;
             if (!c.group_taken) {
@@ -1045,7 +1033,7 @@ void Preprocessor::skip_group()
             if (kind != DirectiveKind::Elif)
                 diagnose_elifdef_edition(*this, name, kind);
             if (c.else_seen)
-                diagnostics.issue(DiagnosticId::pp_err_elif_after_else,
+                diagnostics.issue(DiagnosticId::PpErrElifAfterElse,
                                   name.location)
                     << which;
             if (!c.group_taken) {
@@ -1109,7 +1097,7 @@ void Preprocessor::suggest_conditional_directive(const PreprocessingToken &name)
     char first = s.data()[0];
     if (first >= 'a' && first <= 'z' && first != 'i' && first != 'e')
         return;
-    if (diagnostics.severity_now(DiagnosticId::warn_pp_invalid_directive) ==
+    if (diagnostics.severity_now(DiagnosticId::WarnPpInvalidDirective) ==
         DiagnosticSeverity::Ignored)
         return;
     static constexpr auto candidates =
@@ -1117,7 +1105,7 @@ void Preprocessor::suggest_conditional_directive(const PreprocessingToken &name)
                                      "endif", "elifdef", "elifndef"});
     /* #elifdef and #elifndef only where they are directives */
     size_t count = 6;
-    if (behavior.has(LanguageFeature::elifdef_directives))
+    if (behavior.has(LanguageFeature::ElifdefDirectives))
         count = 8;
     const char *best = "";
     size_t n = s.size(), best_distance = SIZE_MAX;
@@ -1140,8 +1128,7 @@ void Preprocessor::suggest_conditional_directive(const PreprocessingToken &name)
         }
     }
     if (*best)
-        (diagnostics.issue(DiagnosticId::warn_pp_invalid_directive,
-                           name.location)
+        (diagnostics.issue(DiagnosticId::WarnPpInvalidDirective, name.location)
          << 1)
             << best;
 }
@@ -1184,8 +1171,8 @@ bool Preprocessor::has_include(ExpressionReader &r,
     snprintf(name_text, sizeof name_text, "%.*s",
              static_cast<int>(spelling.size()), spelling.data());
     r.advance_unexpanded();
-    if (!is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
-        diagnostics.issue(DiagnosticId::err_pp_expected_after, r.token.location)
+    if (!is_operator(r.token, PreprocessingOpOrPunc::LeftParenthesis)) {
+        diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, r.token.location)
             << name_text << "'('";
         return false;
     }
@@ -1197,7 +1184,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
     if (r.token.kind == PreprocessingTokenKind::HeaderName ||
         is_string_literal(r.token)) {
         files.spelling(r.token, header.get());
-    } else if (is_operator(r.token, PreprocessingOpOrPunc::LESS)) {
+    } else if (is_operator(r.token, PreprocessingOpOrPunc::Less)) {
         /* [cpp.cond]/3: "The second form of has-include-expression is
            considered only if the first form does not match, in which case
            the preprocessing tokens are processed just as in normal text" */
@@ -1205,7 +1192,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
         for (;;) {
             r.advance();
             if (is_end(r.token)) {
-                diagnostics.issue(DiagnosticId::err_pp_expected_after,
+                diagnostics.issue(DiagnosticId::ErrPpExpectedAfter,
                                   r.token.location)
                     << name_text << "'>'";
                 return false;
@@ -1213,12 +1200,11 @@ bool Preprocessor::has_include(ExpressionReader &r,
             if (r.token.after_white_space && header.size() > 1)
                 common::buffer_append(header.get(), " ", 1);
             files.spelling(r.token, header.get());
-            if (is_operator(r.token, PreprocessingOpOrPunc::GREATER))
+            if (is_operator(r.token, PreprocessingOpOrPunc::Greater))
                 break;
         }
     } else {
-        diagnostics.issue(DiagnosticId::err_pp_expects_filename,
-                          r.token.location);
+        diagnostics.issue(DiagnosticId::ErrPpExpectsFilename, r.token.location);
         return false;
     }
     angled = header.data()[0] == '<';
@@ -1231,23 +1217,23 @@ bool Preprocessor::has_include(ExpressionReader &r,
         while (
             !is_end(r.token) &&
             (depth ||
-             !is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS))) {
-            if (is_operator(r.token, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+             !is_operator(r.token, PreprocessingOpOrPunc::RightParenthesis))) {
+            if (is_operator(r.token, PreprocessingOpOrPunc::LeftParenthesis))
                 depth++;
             else if (is_operator(r.token,
-                                 PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+                                 PreprocessingOpOrPunc::RightParenthesis))
                 depth--;
             parameter_tokens.append(r.token);
             r.advance();
         }
     }
-    if (!is_operator(r.token, PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
-        diagnostics.issue(DiagnosticId::err_pp_expected_after, r.token.location)
+    if (!is_operator(r.token, PreprocessingOpOrPunc::RightParenthesis)) {
+        diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, r.token.location)
             << name_text << "')'";
         return false;
     }
     if (header.size() <= 2) {
-        diagnostics.issue(DiagnosticId::err_pp_empty_filename, at);
+        diagnostics.issue(DiagnosticId::ErrPpEmptyFilename, at);
         return false;
     }
     int32_t after = -1, directory;
@@ -1352,7 +1338,7 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
             if (strlen(a.name) == length && !memcmp(a.name, name, length))
                 return a.value;
     /* [ext.clang] the attributes clang recognizes */
-    if (!b.has(Extension::clang_feature_checks))
+    if (!b.has(Extension::ClangFeatureChecks))
         return 0;
     OwnedBuffer full;
     if (scope_length)

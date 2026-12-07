@@ -27,15 +27,15 @@ bool Parser::at_module_declaration()
     if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword))
         return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword, 1);
     return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
-           !at(PreprocessingOpOrPunc::SEMICOLON, 1) &&
-           !at(PreprocessingOpOrPunc::COLON, 1);
+           !at(PreprocessingOpOrPunc::Semicolon, 1) &&
+           !at(PreprocessingOpOrPunc::Colon, 1);
 }
 
 bool Parser::at_private_module_fragment()
 {
     return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
-           at(PreprocessingOpOrPunc::COLON, 1) &&
-           at(StandardKeyword::private_, 2);
+           at(PreprocessingOpOrPunc::Colon, 1) &&
+           at(StandardKeyword::Private, 2);
 }
 
 /*
@@ -66,14 +66,14 @@ NodeIndex Parser::module_name()
                             "module.unit", position);
         add_token();
         identifiers++;
-        if (!at(PreprocessingOpOrPunc::DOT))
+        if (!at(PreprocessingOpOrPunc::Dot))
             break;
         add_token();
-        finish_node(SyntaxKind::module_name_qualifier, qualifier_mark, first);
+        finish_node(SyntaxKind::ModuleNameQualifier, qualifier_mark, first);
     }
     if (identifiers == 1)
         return 0;
-    return finish_node(SyntaxKind::module_name, mark, first);
+    return finish_node(SyntaxKind::ModuleName, mark, first);
 }
 
 /*
@@ -88,7 +88,7 @@ NodeIndex Parser::module_partition()
     module_name();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::module_partition, mark, first);
+    return finish_node(SyntaxKind::ModulePartition, mark, first);
 }
 
 /*
@@ -107,7 +107,7 @@ NodeIndex Parser::module_declaration()
     module_name();
     if (failed())
         return 0;
-    if (at(PreprocessingOpOrPunc::COLON)) {
+    if (at(PreprocessingOpOrPunc::Colon)) {
         module_partition();
         if (failed())
             return 0;
@@ -115,9 +115,9 @@ NodeIndex Parser::module_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-declaration", "module.unit");
-    return finish_node(SyntaxKind::module_declaration, mark, first);
+    return finish_node(SyntaxKind::ModuleDeclaration, mark, first);
 }
 
 /*
@@ -140,7 +140,7 @@ NodeIndex Parser::module_import_declaration()
                         "namespace scope",
                         "module.import", position);
     add_token(); /* import-keyword */
-    if (at(PreprocessingOpOrPunc::COLON)) {
+    if (at(PreprocessingOpOrPunc::Colon)) {
         module_partition();
     } else if (at_phase4_keyword(PreprocessingTokenKind::HeaderName)) {
         add_token();
@@ -152,10 +152,10 @@ NodeIndex Parser::module_import_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-import-declaration",
                         "module.import");
-    return finish_node(SyntaxKind::module_import_declaration, mark, first);
+    return finish_node(SyntaxKind::ModuleImportDeclaration, mark, first);
 }
 
 /*
@@ -176,8 +176,8 @@ NodeIndex Parser::module_import_declaration()
 NodeIndex Parser::export_declaration()
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    if (!b.has(LanguageFeature::modules)) {
-        if (at(StandardKeyword::template_, 1))
+    if (!b.has(LanguageFeature::Modules)) {
+        if (at(StandardKeyword::Template, 1))
             return beyond_this_step();
         return expected("template after export", "diff.cpp03.temp");
     }
@@ -196,10 +196,10 @@ NodeIndex Parser::export_declaration()
     } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword) ||
                at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword)) {
         return expected("a declaration after export", "module.interface");
-    } else if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         add_token();
         declaration_seq(true);
-        if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+        if (!accept(PreprocessingOpOrPunc::RightBrace))
             return expected("'}' to end the export-declaration",
                             "module.interface");
     } else {
@@ -207,7 +207,7 @@ NodeIndex Parser::export_declaration()
     }
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::export_declaration, mark, first);
+    return finish_node(SyntaxKind::ExportDeclaration, mark, first);
 }
 
 /*
@@ -233,7 +233,7 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         add_token();
         add_token(); /* module ; */
         declaration_seq_until_module(false);
-        finish_node(SyntaxKind::global_module_fragment, mark, first);
+        finish_node(SyntaxKind::GlobalModuleFragment, mark, first);
         /* no module-declaration: the declarations run to the end */
         if (!at_module_declaration())
             return 0;
@@ -246,11 +246,11 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         add_token();
         add_token();
         add_token();
-        if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        if (!accept(PreprocessingOpOrPunc::Semicolon))
             expected("';' after module : private", "module.private.frag");
         else
             declaration_seq_until_module(false);
-        finish_node(SyntaxKind::private_module_fragment, mark, first);
+        finish_node(SyntaxKind::PrivateModuleFragment, mark, first);
     }
     return 0;
 }
@@ -266,7 +266,7 @@ void Parser::declaration_seq_until_module(bool private_)
         declaration();
     }
     if (position != first)
-        finish_node(SyntaxKind::declaration_seq, mark, first);
+        finish_node(SyntaxKind::DeclarationSeq, mark, first);
 }
 
 } // namespace cplusplus

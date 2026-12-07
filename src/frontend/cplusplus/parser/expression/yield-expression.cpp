@@ -20,7 +20,7 @@ NodeIndex Parser::yield_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* co_yield */
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+    if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
             return 0;
         braced_init_list();
@@ -29,7 +29,7 @@ NodeIndex Parser::yield_expression()
     }
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::yield_expression, mark, first);
+    return finish_node(SyntaxKind::YieldExpression, mark, first);
 }
 
 } // namespace cplusplus

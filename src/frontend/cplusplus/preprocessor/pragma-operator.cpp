@@ -27,19 +27,19 @@ bool Preprocessor::pragma_operator(const PreprocessingToken &name)
         if (!more)
             ok = false;
         else if (i == 0)
-            ok = is_operator(t[0], PreprocessingOpOrPunc::LEFT_PARENTHESIS);
+            ok = is_operator(t[0], PreprocessingOpOrPunc::LeftParenthesis);
         else if (i == 1)
             ok = t[1].kind == PreprocessingTokenKind::StringLiteral &&
                  (t[1].prefix == EncodingPrefix::None ||
                   t[1].prefix == EncodingPrefix::L) &&
                  !t[1].raw;
         else
-            ok = is_operator(t[2], PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
+            ok = is_operator(t[2], PreprocessingOpOrPunc::RightParenthesis);
         if (!ok) {
             SourceLocation at = name.location;
             if (more)
                 at = t[static_cast<size_t>(i)].location;
-            diagnostics.issue(DiagnosticId::err__Pragma_malformed, at);
+            diagnostics.issue(DiagnosticId::ErrPragmaMalformed, at);
             if (more && t[static_cast<size_t>(i)].kind !=
                             PreprocessingTokenKind::EndOfFile)
                 push_tokens(&t[static_cast<size_t>(i)], 1, -1, false);

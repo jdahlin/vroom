@@ -52,7 +52,7 @@ bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
        parameter) */
     if (x.instantiation || !(x.nonstatic_member || x.explicit_object) ||
         x.enclosing != c || !x.operator_function ||
-        x.details().implemented != PreprocessingOpOrPunc::EQUAL)
+        x.details().implemented != PreprocessingOpOrPunc::Equal)
         return false;
     const struct Type &function = type_table[x.type.unqualified()];
     uint32_t object_parameters = 0;
@@ -101,7 +101,7 @@ bool SemanticAnalysis::variant_member_prevents_assignment(EntityIndex u,
     for (EntityIndex m : classes) {
         if (entity_table[m].kind != Entity::Kind::ClassType)
             continue;
-        uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+        uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
         for (EntityIndex f = entity_table.find(m, name);
              f && entity_table[f].enclosing == m;
              f = entity_table[f].details().next_overload)
@@ -233,7 +233,7 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
     if (entity_table[k].kind != Entity::Kind::ClassType)
         return AssignmentUse::Unknown;
     LookupResult found = lookup_qualified(
-        k, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
+        k, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
     if (found.ambiguous)
         return AssignmentUse::Unknown;
     /* [class.copy.assign]/2, /3: beside operator= templates and operators
@@ -304,7 +304,7 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
         }
         if (x.enclosing != k || x.kind != Entity::Kind::Function ||
             !x.nonstatic_member || !x.operator_function ||
-            x.details().implemented != PreprocessingOpOrPunc::EQUAL)
+            x.details().implemented != PreprocessingOpOrPunc::Equal)
             return AssignmentUse::Unknown;
         const struct Type &function = type_table[x.type.unqualified()];
         if (function.parameter_count != 1 || function.variadic ||
@@ -505,7 +505,7 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_access(EntityIndex c,
     if (!copy && !move)
         return AnalysisResult::WellFormed;
     EntityIndex head =
-        entity_table.find(c, operator_name(PreprocessingOpOrPunc::EQUAL));
+        entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal));
     for (EntityIndex f = head; f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         if (!entity_table[f].implicit)
@@ -582,7 +582,7 @@ bool SemanticAnalysis::subobject_moved_by_template(EntityIndex c)
 {
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     for (EntityIndex k : classes) {
         if (entity_table[k].kind != Entity::Kind::ClassType)
             continue;
@@ -665,14 +665,14 @@ void SemanticAnalysis::declare_implicit_assignment(EntityIndex c,
     QualifiedType type = QualifiedType::make(
         type_table.function(result, {&parameter, 1}, false, non_throwing),
         cv_none);
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     EntityIndex e = entity_table.make(Entity::Kind::Function, name, c);
     Entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
     f.operator_function = true;
     entity_table.set(f, &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::EQUAL);
+                     PreprocessingOpOrPunc::Equal);
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
@@ -727,7 +727,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     const Entity x = entity_table[c];
     /* C++03 has no deleted functions or move assignment */
     if (x.union_ || x.kind != Entity::Kind::ClassType ||
-        !tokens.files.behavior.has(LanguageFeature::rvalue_references))
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return AnalysisResult::WellFormed;
     bool restricted = named ||
                       x.details().defaulted_copy_access != Access::Public ||
@@ -744,7 +744,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
        analysed */
     if (x.details().virtual_base_count)
         return AnalysisResult::WellFormed;
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     EntityIndex head = entity_table.find(c, name);
     /* a base's operator= inherited, not brought in by a using-declaration
        (those are hidden or overloaded by the implicit ones,
@@ -884,7 +884,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
     if (x.kind != Entity::Kind::ClassType || !x.details().size ||
         assignment_not_trivial(c))
         return AnalysisResult::WellFormed;
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
@@ -914,7 +914,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
 AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
                                                                  SyntaxRef n)
 {
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     OwnedArray<EntityIndex> operators;
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
@@ -1032,7 +1032,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
             r = initialize_with(n, object, returns, InitForm::Copy).into(value);
         if (r == AnalysisResult::WellFormed)
             statements.append(statement_node(
-                SemanticNode::Kind::return_statement, at, value.node));
+                SemanticNode::Kind::ReturnStatement, at, value.node));
     }
     finish_synthesized(sf, n, at, block_statement(at, statements));
     return r;
@@ -1051,7 +1051,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = Constness::NotConstant;
-        from.node = expression_node(SemanticNode::Kind::entity, from, at,
+        from.node = expression_node(SemanticNode::Kind::Entity, from, at,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
@@ -1074,7 +1074,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                 continue;
             ExpressionMeaning result;
             entity_table[k].assigned_by_implicit = true;
-            r = assignment_of(n, at, PreprocessingOpOrPunc::EQUAL,
+            r = assignment_of(n, at, PreprocessingOpOrPunc::Equal,
                               SyntaxElement(), SyntaxElement(), object, from,
                               result);
             entity_table[k].assigned_by_implicit = false;
@@ -1084,10 +1084,10 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                virtual one is not dispatched to the complete object's
                overrider ([class.virtual]/16; [impl.clang], as clang and
                GCC define it) */
-            if (semantics[result.node].kind == SemanticNode::Kind::call)
+            if (semantics[result.node].kind == SemanticNode::Kind::Call)
                 semantics[result.node].c = 0;
             statements.append(statement_node(
-                SemanticNode::Kind::expression_statement, at, result.node));
+                SemanticNode::Kind::ExpressionStatement, at, result.node));
             continue;
         }
         uint64_t bound = 0;
@@ -1108,12 +1108,12 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
             ExpressionMeaning from_element =
                 array_element_at_index(at, from.node, from_et, source_category);
             ExpressionMeaning result;
-            VTRY_SET(r, assignment_of(n, at, PreprocessingOpOrPunc::EQUAL,
+            VTRY_SET(r, assignment_of(n, at, PreprocessingOpOrPunc::Equal,
                                       SyntaxElement(), SyntaxElement(),
                                       to_element, from_element, result));
             statements.append(array_loop_statement(
                 at, bound, false,
-                statement_node(SemanticNode::Kind::expression_statement, at,
+                statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                result.node)));
             continue;
         }

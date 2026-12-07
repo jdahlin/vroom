@@ -25,7 +25,7 @@ NodeIndex Parser::cast_expression()
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return unary_expression();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -36,12 +36,12 @@ NodeIndex Parser::cast_expression()
     }
     /* (parenthesized_type_id leaves a '{' only for
        [ext:gnu_compound_literals]) */
-    if (at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (at(PreprocessingOpOrPunc::LeftBrace))
         return gnu_compound_literal(mark, first);
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::cast_expression, mark, first);
+    return finish_node(SyntaxKind::CastExpression, mark, first);
 }
 
 } // namespace cplusplus

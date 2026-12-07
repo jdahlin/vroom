@@ -124,11 +124,11 @@ void Preprocessor::define_dynamic_macros()
     };
     for (const auto &d : dynamic)
         define_dynamic(d.name, d.dynamic, d.function_like);
-    if (behavior.has(Extension::gnu_common_predefined_macros))
+    if (behavior.has(Extension::GnuCommonPredefinedMacros))
         gnu_define_dynamic_macros(); /* [ext.gnu] */
-    if (behavior.has(Extension::clang_feature_checks))
+    if (behavior.has(Extension::ClangFeatureChecks))
         clang_define_dynamic_macros(); /* [ext.clang] */
-    if (behavior.has(Extension::microsoft_pragma_operator))
+    if (behavior.has(Extension::MicrosoftPragmaOperator))
         microsoft_define_dynamic_macros(); /* [ext.microsoft] */
 }
 
@@ -172,12 +172,12 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
     operand.clear();
     scope.clear();
     if (!read_unexpanded(t) ||
-        !is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        !is_operator(t, PreprocessingOpOrPunc::LeftParenthesis)) {
         OwnedBuffer s;
         files.spelling(name, s.get());
-        quoted(diagnostics.issue(DiagnosticId::err_pp_expected_after,
-                                 name.location),
-               name)
+        quoted(
+            diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, name.location),
+            name)
             << "'('";
         return false;
     }
@@ -194,21 +194,21 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
         else
             more = read_unexpanded(t);
         if (!more || t.kind == PreprocessingTokenKind::EndOfFile) {
-            diagnostics.issue(DiagnosticId::err_pp_expected_after, t.location)
+            diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, t.location)
                 << "'('"
                 << "')'";
             return false;
         }
-        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis))
             depth++;
-        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
+        else if (is_operator(t, PreprocessingOpOrPunc::RightParenthesis) &&
                  --depth == 0)
             break;
         inside.append(t);
     }
     /* identifier, or scope :: identifier (an attribute-token, [dcl.attr]) */
     if (inside.size() == 3 && is_identifier(inside[0]) &&
-        is_operator(inside[1], PreprocessingOpOrPunc::COLON_COLON) &&
+        is_operator(inside[1], PreprocessingOpOrPunc::ColonColon) &&
         is_identifier(inside[2])) {
         files.spelling(inside[0], scope.get());
         files.spelling(inside[2], operand.get());
@@ -223,7 +223,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
     SourceLocation at = t.location;
     if (!inside.empty())
         at = inside[0].location;
-    diagnostics.issue(DiagnosticId::err_feature_check_malformed, at);
+    diagnostics.issue(DiagnosticId::ErrFeatureCheckMalformed, at);
     return false;
 }
 
@@ -256,7 +256,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
     case DynamicMacro::Time:
         /* [cpp.predefined]/1: "The date of translation of the source file",
            "The time of translation" */
-        diagnostics.issue(DiagnosticId::warn_pp_date_time, name.location);
+        diagnostics.issue(DiagnosticId::WarnPpDateTime, name.location);
         if (m.dynamic == DynamicMacro::Date)
             common::buffer_string_append(text.get(), date);
         else
@@ -274,7 +274,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
            in this subclause"; #if's evaluation reads them itself */
         if (in_condition)
             return false;
-        quoted(diagnostics.issue(DiagnosticId::err_pp_directive_required,
+        quoted(diagnostics.issue(DiagnosticId::ErrPpDirectiveRequired,
                                  name.location),
                name);
         name.not_replaceable = true; /* [impl.clang] left as it is */
@@ -299,10 +299,10 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
     }
     default:
         /* the extensions' */
-        if (behavior.has(Extension::gnu_common_predefined_macros) &&
+        if (behavior.has(Extension::GnuCommonPredefinedMacros) &&
             gnu_dynamic_macro(m, text)) /* [ext.gnu] */
             break;
-        if (behavior.has(Extension::clang_feature_checks)) { /* [ext.clang] */
+        if (behavior.has(Extension::ClangFeatureChecks)) { /* [ext.clang] */
             int done = clang_dynamic_macro(name, m, text);
             if (done == 2)
                 return true;

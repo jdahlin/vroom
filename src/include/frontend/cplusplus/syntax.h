@@ -369,9 +369,9 @@ class SyntaxElement : public SyntaxRef
     /* an attribute-specifier, its seq or an alignment-specifier */
     bool is_attribute() const
     {
-        return is(SyntaxKind::attribute_specifier,
-                  SyntaxKind::attribute_specifier_seq,
-                  SyntaxKind::alignment_specifier);
+        return is(SyntaxKind::AttributeSpecifier,
+                  SyntaxKind::AttributeSpecifierSeq,
+                  SyntaxKind::AlignmentSpecifier);
     }
     bool is(StandardKeyword k) const
     {
@@ -466,7 +466,7 @@ class SyntaxItems
         void skip()
         {
             while (at != end &&
-                   SyntaxElement(*at).is(PreprocessingOpOrPunc::COMMA))
+                   SyntaxElement(*at).is(PreprocessingOpOrPunc::Comma))
                 at++;
         }
         const SyntaxChild *at;
@@ -736,30 +736,30 @@ template <> struct SyntaxExtra<FunctionBody> : SyntaxExtraBase {
     using SyntaxExtraBase::SyntaxExtraBase;
     bool unparsed() const
     {
-        return is(SyntaxKind::function_body) && size() == 1 &&
-               (*this)[0].is(SyntaxKind::unparsed);
+        return is(SyntaxKind::FunctionBody) && size() == 1 &&
+               (*this)[0].is(SyntaxKind::Unparsed);
     }
     bool defaulted() const
     {
-        return is(SyntaxKind::function_body) && size() == 3 &&
-               (*this)[0].is(PreprocessingOpOrPunc::EQUAL) &&
-               (*this)[1].is(StandardKeyword::default_);
+        return is(SyntaxKind::FunctionBody) && size() == 3 &&
+               (*this)[0].is(PreprocessingOpOrPunc::Equal) &&
+               (*this)[1].is(StandardKeyword::Default);
     }
     bool deleted() const
     {
-        return is(SyntaxKind::function_body) && size() >= 3 &&
-               (*this)[0].is(PreprocessingOpOrPunc::EQUAL) &&
-               (*this)[1].is(StandardKeyword::delete_);
+        return is(SyntaxKind::FunctionBody) && size() >= 3 &&
+               (*this)[0].is(PreprocessingOpOrPunc::Equal) &&
+               (*this)[1].is(StandardKeyword::Delete);
     }
     /* ctor-initializer_opt compound-statement: the compound-statement
        ({} for another form) and the ctor-initializer ({} if none) */
     SyntaxElement compound_statement() const
     {
-        if (!is(SyntaxKind::function_body))
+        if (!is(SyntaxKind::FunctionBody))
             return {};
         auto last = back();
-        if (!last.is(SyntaxKind::compound_statement) || size() > 2 ||
-            (size() == 2 && !(*this)[0].is(SyntaxKind::ctor_initializer)))
+        if (!last.is(SyntaxKind::CompoundStatement) || size() > 2 ||
+            (size() == 2 && !(*this)[0].is(SyntaxKind::CtorInitializer)))
             return {};
         return last;
     }
@@ -780,22 +780,22 @@ template <> struct SyntaxExtra<FunctionBody> : SyntaxExtraBase {
        handler alone is the node itself) */
     SyntaxElement try_compound_statement() const
     {
-        if (!is(SyntaxKind::function_try_block) || size() < 3 || size() > 4 ||
-            !(*this)[size() - 2].is(SyntaxKind::compound_statement))
+        if (!is(SyntaxKind::FunctionTryBlock) || size() < 3 || size() > 4 ||
+            !(*this)[size() - 2].is(SyntaxKind::CompoundStatement))
             return {};
         return (*this)[size() - 2];
     }
     SyntaxElement try_ctor_initializer() const
     {
         if (!try_compound_statement() || size() != 4 ||
-            !(*this)[1].is(SyntaxKind::ctor_initializer))
+            !(*this)[1].is(SyntaxKind::CtorInitializer))
             return {};
         return (*this)[1];
     }
     SyntaxElement try_handlers() const
     {
         if (!try_compound_statement() ||
-            !back().is(SyntaxKind::handler_seq, SyntaxKind::handler))
+            !back().is(SyntaxKind::HandlerSeq, SyntaxKind::Handler))
             return {};
         return back();
     }
@@ -833,7 +833,7 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
     SyntaxElement declarator() const
     {
         for (uint32_t i = 0; i + 1 < size(); i++)
-            if ((*this)[i].is(SyntaxKind::decl_specifier_seq))
+            if ((*this)[i].is(SyntaxKind::DeclSpecifierSeq))
                 return (*this)[i + 1];
         return {};
     }
@@ -843,8 +843,8 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
     bool plain() const
     {
         return size() >= 3 &&
-               (*this)[size() - 3].is(SyntaxKind::decl_specifier_seq) &&
-               (*this)[size() - 1].is(SyntaxKind::function_body);
+               (*this)[size() - 3].is(SyntaxKind::DeclSpecifierSeq) &&
+               (*this)[size() - 1].is(SyntaxKind::FunctionBody);
     }
 };
 
@@ -889,8 +889,8 @@ inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
         /* the > that closes a template-argument-list may be half of a >>
            ([temp.names]/4) */
         if (static_cast<PreprocessingOpOrPunc>(p.value) ==
-                PreprocessingOpOrPunc::GREATER &&
-            c.is(PreprocessingOpOrPunc::GREATER_GREATER))
+                PreprocessingOpOrPunc::Greater &&
+            c.is(PreprocessingOpOrPunc::GreaterGreater))
             return true;
         return c.is(static_cast<PreprocessingOpOrPunc>(p.value));
     case SyntaxPatternItem::What::Keyword:
@@ -935,7 +935,7 @@ inline bool syntax_pattern_match(const SyntaxChild *children, uint32_t size,
             return true;
         }
         /* [ext:gnu_attributes]: GCC's attributes where the grammar has none */
-        if (c.is(SyntaxKind::gnu_attribute_specifier) &&
+        if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_pattern_match(children, size, at + 1, items, i, count,
                                  slots))
             return true;
@@ -981,7 +981,7 @@ template <uint32_t Slots> struct SyntaxAlternative {
                     for (auto &child : common::vspan(children, size))
                         attributes = attributes ||
                                      SyntaxElement(child).is(
-                                         SyntaxKind::gnu_attribute_specifier);
+                                         SyntaxKind::GnuAttributeSpecifier);
                     attributes_known = true;
                 }
                 if (!attributes)
@@ -1013,7 +1013,7 @@ template <> struct SyntaxExtra<SimpleTemplateId> : SyntaxExtraBase {
     /* the template-name, an identifier token ({} for another node) */
     SyntaxElement template_name() const
     {
-        if (!is(SyntaxKind::simple_template_id) || size() < 3 ||
+        if (!is(SyntaxKind::SimpleTemplateId) || size() < 3 ||
             !(*this)[0].is_identifier())
             return {};
         return (*this)[0];
@@ -1046,15 +1046,15 @@ struct NoptrDeclaratorParts : SyntaxRef {
     /* ( ptr-declarator ): the declarator in the parentheses */
     SyntaxElement parenthesized() const
     {
-        if (!(*this)[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-            !(*this)[2].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (!(*this)[0].is(PreprocessingOpOrPunc::LeftParenthesis) ||
+            !(*this)[2].is(PreprocessingOpOrPunc::RightParenthesis))
             return {};
         return (*this)[1];
     }
     /* the ... of a parameter pack's declarator */
     SyntaxElement ellipsis() const
     {
-        if (!(*this)[0].is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (!(*this)[0].is(PreprocessingOpOrPunc::Ellipsis))
             return {};
         return (*this)[0];
     }
@@ -1066,9 +1066,9 @@ struct NoptrDeclaratorParts : SyntaxRef {
         if (ellipsis())
             at = 1;
         auto id = (*this)[at];
-        if (!id || id.is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-            id.is(PreprocessingOpOrPunc::LEFT_BRACKET) ||
-            id.is(SyntaxKind::parameters_and_qualifiers))
+        if (!id || id.is(PreprocessingOpOrPunc::LeftParenthesis) ||
+            id.is(PreprocessingOpOrPunc::LeftBracket) ||
+            id.is(SyntaxKind::ParametersAndQualifiers))
             return {};
         return id;
     }
@@ -1124,32 +1124,32 @@ struct DeclaratorParts {
             if (d.is_token()) {
                 if (d.is_identifier())
                     id = d;
-                else if (d.is(PreprocessingOpOrPunc::ELLIPSIS))
+                else if (d.is(PreprocessingOpOrPunc::Ellipsis))
                     ellipsis = d;
                 return;
             }
             switch (d.kind()) {
-            case SyntaxKind::init_declarator:
-            case SyntaxKind::member_declarator:
-            case SyntaxKind::gnu_declarator:
+            case SyntaxKind::InitDeclarator:
+            case SyntaxKind::MemberDeclarator:
+            case SyntaxKind::GnuDeclarator:
                 d = d[0];
                 continue;
-            case SyntaxKind::declarator:
-            case SyntaxKind::abstract_declarator:
-                if (d.back().is(SyntaxKind::trailing_return_type))
+            case SyntaxKind::Declarator:
+            case SyntaxKind::AbstractDeclarator:
+                if (d.back().is(SyntaxKind::TrailingReturnType))
                     trailing_return = d.back();
                 d = d[0];
                 continue;
-            case SyntaxKind::ptr_declarator:
-            case SyntaxKind::ptr_abstract_declarator:
+            case SyntaxKind::PtrDeclarator:
+            case SyntaxKind::PtrAbstractDeclarator:
                 /* ptr-operator ptr-declarator_opt */
                 direct = false;
                 if (d.size() != 2)
                     return;
                 d = d[1];
                 continue;
-            case SyntaxKind::noptr_declarator:
-            case SyntaxKind::noptr_abstract_declarator: {
+            case SyntaxKind::NoptrDeclarator:
+            case SyntaxKind::NoptrAbstractDeclarator: {
                 SyntaxRef node = d;
                 NoptrDeclaratorParts parts(node);
                 if (SyntaxElement inner = parts.parenthesized()) {
@@ -1162,12 +1162,12 @@ struct DeclaratorParts {
                 id = parts.declarator_id();
                 return;
             }
-            case SyntaxKind::qualified_id:
-            case SyntaxKind::unqualified_id:
-            case SyntaxKind::simple_template_id:
-            case SyntaxKind::operator_function_id:
-            case SyntaxKind::literal_operator_id:
-            case SyntaxKind::conversion_function_id:
+            case SyntaxKind::QualifiedId:
+            case SyntaxKind::UnqualifiedId:
+            case SyntaxKind::SimpleTemplateId:
+            case SyntaxKind::OperatorFunctionId:
+            case SyntaxKind::LiteralOperatorId:
+            case SyntaxKind::ConversionFunctionId:
                 id = d;
                 return;
             default:
@@ -1183,21 +1183,20 @@ struct DeclaratorParts {
        that is only its identifier is that token ([dcl.decl.general]/1) */
     static DeclaratorParts of_declaration(SyntaxRef n)
     {
-        while (n.is(SyntaxKind::template_declaration,
-                    SyntaxKind::explicit_specialization) &&
+        while (n.is(SyntaxKind::TemplateDeclaration,
+                    SyntaxKind::ExplicitSpecialization) &&
                n.back().is_node())
             n = n.back();
-        if (!n.is(SyntaxKind::simple_declaration,
-                  SyntaxKind::member_declaration,
-                  SyntaxKind::function_definition))
+        if (!n.is(SyntaxKind::SimpleDeclaration, SyntaxKind::MemberDeclaration,
+                  SyntaxKind::FunctionDefinition))
             return DeclaratorParts(n);
         for (SyntaxElement c : n.elements()) {
-            if (c.is(SyntaxKind::init_declarator_list,
-                     SyntaxKind::member_declarator_list))
+            if (c.is(SyntaxKind::InitDeclaratorList,
+                     SyntaxKind::MemberDeclaratorList))
                 return DeclaratorParts(c[0]);
             if (c.is_identifier())
                 return DeclaratorParts(c);
-            if (!c.is_node() || c.is(SyntaxKind::decl_specifier_seq) ||
+            if (!c.is_node() || c.is(SyntaxKind::DeclSpecifierSeq) ||
                 c.is_attribute())
                 continue;
             DeclaratorParts parts(c);
@@ -1210,8 +1209,8 @@ struct DeclaratorParts {
        ([dcl.meaning]/2), {} for an unqualified one */
     SyntaxElement qualifier() const
     {
-        if (!id.is(SyntaxKind::qualified_id) ||
-            !id[0].is(SyntaxKind::nested_name_specifier))
+        if (!id.is(SyntaxKind::QualifiedId) ||
+            !id[0].is(SyntaxKind::NestedNameSpecifier))
             return {};
         return id[0];
     }
@@ -1237,7 +1236,7 @@ struct DeclaratorParts {
             at++;
         while (noptr[at].is_attribute())
             at++;
-        if (!noptr[at].is(SyntaxKind::parameters_and_qualifiers))
+        if (!noptr[at].is(SyntaxKind::ParametersAndQualifiers))
             return {};
         return noptr[at];
     }
@@ -1285,16 +1284,16 @@ struct InitializerParts {
     {
         if (!init.is_node())
             return;
-        if (init.is(SyntaxKind::braced_init_list)) {
+        if (init.is(SyntaxKind::BracedInitList)) {
             form = SyntaxForm::Braced;
             clause = init;
-        } else if (init.is(SyntaxKind::brace_or_equal_initializer)) {
-            if (init.size() == 2 && init[0].is(PreprocessingOpOrPunc::EQUAL)) {
+        } else if (init.is(SyntaxKind::BraceOrEqualInitializer)) {
+            if (init.size() == 2 && init[0].is(PreprocessingOpOrPunc::Equal)) {
                 form = SyntaxForm::Equals;
                 clause = init[1];
             }
-        } else if (init.is(SyntaxKind::initializer,
-                           SyntaxKind::new_initializer)) {
+        } else if (init.is(SyntaxKind::Initializer,
+                           SyntaxKind::NewInitializer)) {
             SyntaxRef node = init;
             *this = after(node, 0);
         }
@@ -1307,12 +1306,12 @@ struct InitializerParts {
         if (at >= n.size())
             return p;
         uint32_t rest = n.size() - at;
-        if (rest == 1 && n[at].is(SyntaxKind::braced_init_list)) {
+        if (rest == 1 && n[at].is(SyntaxKind::BracedInitList)) {
             p.form = SyntaxForm::Braced;
             p.clause = n[at];
         } else if ((rest == 2 || rest == 3) &&
-                   n[at].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS) &&
-                   n.back().is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+                   n[at].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                   n.back().is(PreprocessingOpOrPunc::RightParenthesis)) {
             p.form = SyntaxForm::Parenthesized;
             if (rest == 3)
                 p.list = n[at + 1];
@@ -1327,7 +1326,7 @@ struct InitializerParts {
        = braced-init-list; the braced-init-list, else {} */
     SyntaxElement braced_list() const
     {
-        if (clause.is(SyntaxKind::braced_init_list))
+        if (clause.is(SyntaxKind::BracedInitList))
             return clause;
         return {};
     }
@@ -1335,7 +1334,7 @@ struct InitializerParts {
        initializer-clause (or a pack expansion) */
     bool list_of_several() const
     {
-        return list.is(SyntaxKind::initializer_list);
+        return list.is(SyntaxKind::InitializerList);
     }
 };
 
@@ -1362,7 +1361,7 @@ template <> struct SyntaxExtra<IterationStatement> : SyntaxExtraBase {
     /* the statement: the do's second child, else the last */
     SyntaxElement body() const
     {
-        if (keyword() == StandardKeyword::do_)
+        if (keyword() == StandardKeyword::Do)
             return (*this)[1];
         return back();
     }
@@ -1384,14 +1383,14 @@ template <> struct SyntaxExtra<IterationStatement> : SyntaxExtraBase {
     SyntaxElement for_condition() const
     {
         auto c = (*this)[3];
-        if (c.is(PreprocessingOpOrPunc::SEMICOLON))
+        if (c.is(PreprocessingOpOrPunc::Semicolon))
             return {};
         return c;
     }
     SyntaxElement for_expression() const
     {
         auto c = (*this)[after_for_condition()];
-        if (c.is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        if (c.is(PreprocessingOpOrPunc::RightParenthesis))
             return {};
         return c;
     }
@@ -1400,13 +1399,13 @@ template <> struct SyntaxExtra<IterationStatement> : SyntaxExtraBase {
     bool for_shaped() const
     {
         uint32_t i = 3;
-        if (!(*this)[i].is(PreprocessingOpOrPunc::SEMICOLON))
+        if (!(*this)[i].is(PreprocessingOpOrPunc::Semicolon))
             i++;
-        if (!(*this)[i].is(PreprocessingOpOrPunc::SEMICOLON))
+        if (!(*this)[i].is(PreprocessingOpOrPunc::Semicolon))
             return false;
         i++;
         if (i < size() &&
-            !(*this)[i].is(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+            !(*this)[i].is(PreprocessingOpOrPunc::RightParenthesis))
             i++;
         return i + 2 == size();
     }
@@ -1416,7 +1415,7 @@ template <> struct SyntaxExtra<IterationStatement> : SyntaxExtraBase {
     uint32_t after_for_condition() const
     {
         uint32_t i = 3;
-        if (!(*this)[i].is(PreprocessingOpOrPunc::SEMICOLON))
+        if (!(*this)[i].is(PreprocessingOpOrPunc::Semicolon))
             i++;
         return i + 1;
     }
@@ -1463,7 +1462,7 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
                 return {.name = node[i],
                         .has_template = has_template,
                         .scoped =
-                            node[i + 1].is(PreprocessingOpOrPunc::COLON_COLON)};
+                            node[i + 1].is(PreprocessingOpOrPunc::ColonColon)};
             }
             Iterator &operator++()
             {
@@ -1481,8 +1480,8 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
           private:
             bool template_before() const
             {
-                return node[at].is(StandardKeyword::template_) &&
-                       node[at + 1].is(SyntaxKind::simple_template_id);
+                return node[at].is(StandardKeyword::Template) &&
+                       node[at + 1].is(SyntaxKind::SimpleTemplateId);
             }
             SyntaxRef node;
             uint32_t at;
@@ -1506,7 +1505,7 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
     /* begins with the :: of the global namespace */
     bool global() const
     {
-        return size() && (*this)[0].is(PreprocessingOpOrPunc::COLON_COLON);
+        return size() && (*this)[0].is(PreprocessingOpOrPunc::ColonColon);
     }
     /* the names, each with whether its :: follows */
     Parts parts() const

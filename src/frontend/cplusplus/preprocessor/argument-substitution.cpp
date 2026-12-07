@@ -62,9 +62,9 @@ uint32_t Preprocessor::va_opt_end(uint32_t open, uint32_t end) const
     unsigned depth = 0;
     for (uint32_t i = open; i < end; i++) {
         const PreprocessingToken &t = elements[i].token;
-        if (is_operator(t, PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis))
             depth++;
-        else if (is_operator(t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) &&
+        else if (is_operator(t, PreprocessingOpOrPunc::RightParenthesis) &&
                  --depth == 0)
             return i;
     }
@@ -128,7 +128,7 @@ uint32_t Preprocessor::paste_operand(Substitution &s, uint32_t at,
                                      OwnedArray<PreprocessingToken> &out)
 {
     const ReplacementElement &e = elements[at];
-    if (is_operator(e.token, PreprocessingOpOrPunc::HASH) &&
+    if (is_operator(e.token, PreprocessingOpOrPunc::Hash) &&
         s.m.function_like && at + 1 < s.end) {
         out.append(stringize_operand(s, at + 1));
         return after_stringize_operand(*this, s, at + 1);
@@ -190,21 +190,21 @@ void Preprocessor::substitute_range(Substitution &s, uint32_t i,
            after a ##) goes to the next token substituted, through empty
            arguments */
         if (i > m.first_element &&
-            !is_operator(elements[i - 1].token, Op::HASH_HASH) &&
+            !is_operator(elements[i - 1].token, Op::HashHash) &&
             e.token.after_white_space)
             s.next_space = true;
         bool paste_follows =
-            i + 1 < s.end && is_operator(elements[i + 1].token, Op::HASH_HASH);
+            i + 1 < s.end && is_operator(elements[i + 1].token, Op::HashHash);
 
         /* [cpp.concat]/3: "each instance of a ## preprocessing token in the
            replacement list (not from an argument) is deleted and the
            preceding preprocessing token is concatenated with the following
            preprocessing token" */
-        if (is_operator(e.token, Op::HASH_HASH) && !out.empty()) {
+        if (is_operator(e.token, Op::HashHash) && !out.empty()) {
             /* [impl.clang] white space before the ## is the deleted ##'s */
             s.next_space = false;
             /* [ext:gnu_comma_paste] */
-            if (behavior.has(Extension::gnu_comma_paste))
+            if (behavior.has(Extension::GnuCommaPaste))
                 if (uint32_t used = gnu_comma_paste(s, i, out)) {
                     i += used;
                     continue;
@@ -224,7 +224,7 @@ void Preprocessor::substitute_range(Substitution &s, uint32_t i,
         /* [cpp.stringize]/2: "If, in the replacement list, a parameter is
            immediately preceded by a # preprocessing token, both are replaced
            by a single character string literal preprocessing token" */
-        if (m.function_like && is_operator(e.token, Op::HASH) &&
+        if (m.function_like && is_operator(e.token, Op::Hash) &&
             i + 1 < s.end) {
             PreprocessingToken string = stringize_operand(s, i + 1);
             string.after_white_space = s.next_space;
@@ -265,7 +265,7 @@ void Preprocessor::substitute_range(Substitution &s, uint32_t i,
         if (s.next_space)
             out.back().after_white_space = true;
         else if (i > s.m.first_element &&
-                 is_operator(elements[i - 1].token, Op::HASH_HASH))
+                 is_operator(elements[i - 1].token, Op::HashHash))
             out.back().after_white_space = false;
         s.next_space = false;
         i++;

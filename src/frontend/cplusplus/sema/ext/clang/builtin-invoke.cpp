@@ -94,7 +94,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                 bool handled = false;
                 VTRY(dereferenced,
                      overloaded_operator(
-                         n, n[1].token(), PreprocessingOpOrPunc::STAR, false,
+                         n, n[1].token(), PreprocessingOpOrPunc::Star, false,
                          operand_syntax, operands, handled, pointee));
                 if (!handled)
                     return not_supported_builtin(
@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
             operands.append(e);
         bool handled = false;
         VTRY(r, overloaded_operator(
-                    n, n[1].token(), PreprocessingOpOrPunc::LEFT_PARENTHESIS,
+                    n, n[1].token(), PreprocessingOpOrPunc::LeftParenthesis,
                     false, operand_syntax, operands, handled, m));
         if (handled)
             return AnalysisResult::WellFormed;
@@ -146,7 +146,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
             /* (an enumeration is no callable: its call is ill-formed,
                a substitution failure in __invoke_of's SFINAE context, as
                std::async(std::launch, F) tries async(F&&, Args&&...)) */
-            if (fundamental_of(f.type) == FundamentalType::none &&
+            if (fundamental_of(f.type) == FundamentalType::None &&
                 !is_pointer(f.type) &&
                 type_table[f.type.unqualified()].kind !=
                     Type::Kind::Enumeration)

@@ -74,7 +74,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* [lex.charset]/2: "The program is ill-formed if that number is not
            a code point or if it is a surrogate code point." */
         if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
-            d.issue(DiagnosticId::err_ucn_escape_invalid, here);
+            d.issue(DiagnosticId::ErrUcnEscapeInvalid, here);
             c.error = true;
             return c;
         }
@@ -89,23 +89,21 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             char text = static_cast<char>(value);
             if (!b.has(
                     LanguageFeature::
-                        universal_character_names_for_basic_characters_in_literals)) {
+                        UniversalCharacterNamesForBasicCharactersInLiterals)) {
                 if (basic)
-                    d.issue(DiagnosticId::err_ucn_escape_basic_scs, here)
+                    d.issue(DiagnosticId::ErrUcnEscapeBasicScs, here)
                         .text(&text, 1);
                 else
-                    d.issue(DiagnosticId::err_ucn_control_character, here);
+                    d.issue(DiagnosticId::ErrUcnControlCharacter, here);
                 c.error = true;
                 return c;
             }
             if (basic)
-                d.issue(DiagnosticId::
-                            warn_cxx98_compat_literal_ucn_escape_basic_scs,
+                d.issue(DiagnosticId::WarnCxx98CompatLiteralUcnEscapeBasicScs,
                         here)
                     .text(&text, 1);
             else
-                d.issue(DiagnosticId::
-                            warn_cxx98_compat_literal_ucn_control_character,
+                d.issue(DiagnosticId::WarnCxx98CompatLiteralUcnControlCharacter,
                         here);
         }
         c.value = value;
@@ -172,7 +170,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
            is not listed in Table 9 are conditionally-supported": GNU's \e is
            ESC */
         char text = static_cast<char>(e);
-        d.issue(DiagnosticId::ext_nonstandard_escape, here).text(&text, 1);
+        d.issue(DiagnosticId::ExtNonstandardEscape, here).text(&text, 1);
         c.value = 27;
         return c;
     }
@@ -198,7 +196,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         }
         if (delimited) {
             if (j >= n || s[j] != '}') {
-                d.issue(DiagnosticId::err_delimited_escape_missing_brace, here)
+                d.issue(DiagnosticId::ErrDelimitedEscapeMissingBrace, here)
                     .text("u", 1);
                 c.error = true;
                 *i = j;
@@ -206,22 +204,21 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             }
             j++;
             if (!digits) {
-                d.issue(DiagnosticId::err_delimited_escape_empty, here);
+                d.issue(DiagnosticId::ErrDelimitedEscapeEmpty, here);
                 c.error = true;
                 *i = j;
                 return c;
             }
-            if (!b.has(LanguageFeature::delimited_escape_sequences))
-                d.issue(DiagnosticId::ext_delimited_escape_sequence, at)
-                    << 0 << 0;
+            if (!b.has(LanguageFeature::DelimitedEscapeSequences))
+                d.issue(DiagnosticId::ExtDelimitedEscapeSequence, at) << 0 << 0;
         } else if (digits != want) {
             /* "'\u' hex-quad": no hexadecimal-digit at all, or too few */
             char kind = static_cast<char>(e);
             if (!digits)
-                d.issue(DiagnosticId::err_hex_escape_no_digits, here)
+                d.issue(DiagnosticId::ErrHexEscapeNoDigits, here)
                     .text(&kind, 1);
             else
-                d.issue(DiagnosticId::err_ucn_escape_incomplete, here);
+                d.issue(DiagnosticId::ErrUcnEscapeIncomplete, here);
             c.error = true;
             *i = j;
             return c;
@@ -238,7 +235,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
          */
         size_t j = start + 2;
         if (j >= n || s[j] != '{') {
-            d.issue(DiagnosticId::err_delimited_escape_missing_brace, here)
+            d.issue(DiagnosticId::ErrDelimitedEscapeMissingBrace, here)
                 .text("N", 1);
             c.error = true;
             return c;
@@ -247,7 +244,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         while (close < n && s[close] != '}')
             close++;
         if (close >= n) {
-            d.issue(DiagnosticId::err_delimited_escape_missing_brace, here)
+            d.issue(DiagnosticId::ErrDelimitedEscapeMissingBrace, here)
                 .text("N", 1);
             c.error = true;
             *i = close;
@@ -255,22 +252,22 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         }
         *i = close + 1;
         if (close == j + 1) {
-            d.issue(DiagnosticId::err_delimited_escape_empty, here);
+            d.issue(DiagnosticId::ErrDelimitedEscapeEmpty, here);
             c.error = true;
             return c;
         }
         uint32_t value = code_point_of_unicode_name(s + j + 1, close - j - 1);
         if (value == UINT32_MAX) {
             /* at the name, after \N{ */
-            d.issue(DiagnosticId::err_invalid_ucn_name,
+            d.issue(DiagnosticId::ErrInvalidUcnName,
                     at + static_cast<uint32_t>(j + 1))
                 .text(s + j + 1, close - j - 1);
             c.error = true;
             return c;
         }
         /* an extension before C++23, diagnosed at the literal */
-        if (!b.has(LanguageFeature::named_universal_character_names))
-            d.issue(DiagnosticId::ext_delimited_escape_sequence, at) << 1 << 0;
+        if (!b.has(LanguageFeature::NamedUniversalCharacterNames))
+            d.issue(DiagnosticId::ExtDelimitedEscapeSequence, at) << 1 << 0;
         return designated(value);
     }
     case 'x':
@@ -286,7 +283,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         if (e == 'x')
             base = 16;
         if (e == 'o' && !delimited) {
-            d.issue(DiagnosticId::err_delimited_escape_missing_brace, here)
+            d.issue(DiagnosticId::ErrDelimitedEscapeMissingBrace, here)
                 .text("o", 1);
             c.error = true;
             return c;
@@ -314,7 +311,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
                 char bad = 0;
                 if (j < n)
                     bad = s[j];
-                d.issue(DiagnosticId::err_delimited_escape_invalid,
+                d.issue(DiagnosticId::ErrDelimitedEscapeInvalid,
                         at + static_cast<uint32_t>(j))
                     .text(&bad, 1);
                 c.error = true;
@@ -323,16 +320,15 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             }
             j++;
             if (!digits) {
-                d.issue(DiagnosticId::err_delimited_escape_empty, here);
+                d.issue(DiagnosticId::ErrDelimitedEscapeEmpty, here);
                 c.error = true;
                 *i = j;
                 return c;
             }
-            if (!b.has(LanguageFeature::delimited_escape_sequences))
-                d.issue(DiagnosticId::ext_delimited_escape_sequence, at)
-                    << 0 << 0;
+            if (!b.has(LanguageFeature::DelimitedEscapeSequences))
+                d.issue(DiagnosticId::ExtDelimitedEscapeSequence, at) << 0 << 0;
         } else if (!digits) {
-            d.issue(DiagnosticId::err_hex_escape_no_digits, here).text("x", 1);
+            d.issue(DiagnosticId::ErrHexEscapeNoDigits, here).text("x", 1);
             c.error = true;
             *i = j;
             return c;
@@ -342,7 +338,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
            ill-formed for u8, u, U; implementation-defined (an error here, as
            clang) for the others */
         if (overflow || value > largest_code_unit(b, prefix)) {
-            d.issue(DiagnosticId::err_escape_too_large, here)
+            d.issue(DiagnosticId::ErrEscapeTooLarge, here)
                 << static_cast<int>(base != 16);
             c.error = true;
         }
@@ -359,7 +355,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
                 value = value * 8 + static_cast<uint32_t>(s[j++] - '0');
             *i = j;
             if (value > largest_code_unit(b, prefix)) {
-                d.issue(DiagnosticId::err_escape_too_large, here) << 1;
+                d.issue(DiagnosticId::ErrEscapeTooLarge, here) << 1;
                 c.error = true;
             }
             c.value = value;
@@ -368,7 +364,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* [lex.ccon]/6: conditionally-supported; clang warns and takes the
            character itself */
         char text = static_cast<char>(e);
-        d.issue(DiagnosticId::ext_unknown_escape, here).text(&text, 1);
+        d.issue(DiagnosticId::ExtUnknownEscape, here).text(&text, 1);
         c.value = e;
         return c;
     }
@@ -423,17 +419,16 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         error |= c.error;
         if (c.invalid_encoding) {
             if (prefix == EncodingPrefix::None)
-                diagnostics.issue(DiagnosticId::warn_bad_character_encoding,
-                                  at);
+                diagnostics.issue(DiagnosticId::WarnBadCharacterEncoding, at);
             else {
-                diagnostics.issue(DiagnosticId::err_bad_character_encoding, at);
+                diagnostics.issue(DiagnosticId::ErrBadCharacterEncoding, at);
                 error = true;
             }
         } else if (c.is_code_point && !c.error && c.value > largest) {
             /* [lex.ccon]/2: "If the value is not representable with a single
                UTF-8 code unit, the program is ill-formed", the same in /3 for
                UTF-16; for the others clang makes it an error too */
-            diagnostics.issue(DiagnosticId::err_character_too_large, at);
+            diagnostics.issue(DiagnosticId::ErrCharacterTooLarge, at);
             error = true;
         }
         last = c.value;
@@ -448,24 +443,24 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         /* [lex.ccon]/2: "a character-literal of type char8_t"; before C++20
            (and with -fno-char8_t) char */
         if (behavior.char8_t_keyword)
-            out.type = FundamentalType::char8_t_;
+            out.type = FundamentalType::Char8T;
         else
-            out.type = FundamentalType::char_;
+            out.type = FundamentalType::Char;
         break;
     case EncodingPrefix::Utf16:
-        out.type = FundamentalType::char16_t_;
+        out.type = FundamentalType::Char16T;
         break;
     case EncodingPrefix::U:
-        out.type = FundamentalType::char32_t_;
+        out.type = FundamentalType::Char32T;
         break;
     case EncodingPrefix::L:
-        out.type = FundamentalType::wchar_t_;
+        out.type = FundamentalType::WcharT;
         break;
     default:
         if (count > 1)
-            out.type = FundamentalType::int_;
+            out.type = FundamentalType::Int;
         else
-            out.type = FundamentalType::char_;
+            out.type = FundamentalType::Char;
         break;
     }
 
@@ -476,13 +471,12 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
                implementation-defined value": the code units one after the
                other, the last the least significant byte, as GCC and clang */
             DiagnosticId multichar =
-                DiagnosticId::warn_multichar_character_literal;
+                DiagnosticId::WarnMulticharCharacterLiteral;
             if (count == 4)
-                multichar = DiagnosticId::warn_four_char_character_literal;
+                multichar = DiagnosticId::WarnFourCharCharacterLiteral;
             diagnostics.issue(multichar, at);
             if (multicharacter_too_long && !error)
-                diagnostics.issue(DiagnosticId::warn_char_constant_too_large,
-                                  at);
+                diagnostics.issue(DiagnosticId::WarnCharConstantTooLarge, at);
             add_value(out).value = static_cast<uint64_t>(
                 static_cast<int64_t>(static_cast<int32_t>(multicharacter)));
             out.value_known = !error;
@@ -491,13 +485,13 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         /* [lex.ccon]/2-4: "A UTF-8 character literal containing multiple
            c-chars is ill-formed", the same for UTF-16 and UTF-32; clang also
            for wide ones ([lex.ccon]/5 leaves them implementation-defined) */
-        diagnostics.issue(DiagnosticId::err_multichar_character_literal, at)
+        diagnostics.issue(DiagnosticId::ErrMulticharCharacterLiteral, at)
             << static_cast<int>(prefix != EncodingPrefix::L);
         error = true;
     }
     uint64_t value = last;
     /* [basic.fundamental]/7: a plain char that is signed sign-extends */
-    if (out.type == FundamentalType::char_ && behavior.plain_char_is_signed &&
+    if (out.type == FundamentalType::Char && behavior.plain_char_is_signed &&
         (value & 0x80))
         value = static_cast<uint64_t>(
             static_cast<int64_t>(static_cast<int8_t>(value)));

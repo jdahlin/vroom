@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
                        "destination type, else the initialization is "
                        "ill-formed";
     if (m.zero_literal ||
-        fundamental_of(m.type) == FundamentalType::std_nullptr_t) {
+        fundamental_of(m.type) == FundamentalType::StdNullptrT) {
         null_pointer_constant_to(m, to, ConversionKind::NullMemberPointer);
         return AnalysisResult::WellFormed;
     }

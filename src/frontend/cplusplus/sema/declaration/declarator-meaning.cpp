@@ -87,9 +87,9 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
         break;
     }
     StandardKeyword kw = syntax_parser.keyword_of(tokens[t]);
-    if (kw == StandardKeyword::const_)
+    if (kw == StandardKeyword::Const)
         type = add_cv(type, cv_const);
-    else if (kw == StandardKeyword::volatile_)
+    else if (kw == StandardKeyword::Volatile)
         type = add_cv(type, cv_volatile);
     else
         return not_supported_because(
@@ -153,7 +153,7 @@ AnalysisResult SemanticAnalysis::reference(SyntaxRef at, bool rvalue,
        void" is ill-formed." (in a substitution, a deduction failure:
        [temp.deduct]/11.4) */
     if (referred.kind == Type::Kind::Fundamental &&
-        referred.fundamental == FundamentalType::void_)
+        referred.fundamental == FundamentalType::Void)
         return ill_formed(at,
                           "a declarator that specifies the type \"reference "
                           "to cv void\" is ill-formed",
@@ -224,7 +224,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             member_class = scope.entity;
             continue;
         }
-        if (c.is(Punct::STAR)) {
+        if (c.is(Punct::Star)) {
             /* [dcl.ref]/5: "There shall be ... no pointers to references." */
             Type::Kind k = type_table[type.unqualified()].kind;
             if (k == Type::Kind::LvalueReference ||
@@ -241,7 +241,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             }
             if (member_class || member_dependent) {
                 /* [dcl.mptr]/3: "or "cv void"" */
-                if (fundamental_of(type) == FundamentalType::void_)
+                if (fundamental_of(type) == FundamentalType::Void)
                     return ill_formed(op,
                                       "a pointer to member shall not point "
                                       "to cv void",
@@ -259,7 +259,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             }
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             type = QualifiedType::make(type_table.pointer_to(type), cv_none);
-        } else if (c.is(Punct::CARET)) {
+        } else if (c.is(Punct::Caret)) {
             /* [ext:clang_blocks] "a block pointer to function type"; clang
                rejects one to any other type */
             if (type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -269,15 +269,14 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                                   "ext.clang");
             type =
                 QualifiedType::make(type_table.block_pointer_to(type), cv_none);
-        } else if (c.is(Punct::AMPERSAND)) {
+        } else if (c.is(Punct::Ampersand)) {
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, false, type, m));
-        } else if (c.is(Punct::AMPERSAND_AMPERSAND)) {
+        } else if (c.is(Punct::AmpersandAmpersand)) {
             /* [ext.clang] before C++11 an rvalue reference is an
                extension clang accepts with a warning, an error with
                -pedantic-errors: the same reference as in C++11 */
-            if (!tokens.files.behavior.has(
-                    LanguageFeature::rvalue_references) &&
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
                 tokens.files.behavior.pedantic_errors)
                 return ill_formed(op, "an rvalue reference before C++11",
                                   "ext.clang");
@@ -335,9 +334,9 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator) {
             PreprocessingOpOrPunc op =
                 preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc);
-            if (op == PreprocessingOpOrPunc::COLON_COLON ||
-                op == PreprocessingOpOrPunc::DOT ||
-                op == PreprocessingOpOrPunc::ARROW)
+            if (op == PreprocessingOpOrPunc::ColonColon ||
+                op == PreprocessingOpOrPunc::Dot ||
+                op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
         if (EntityIndex named =
@@ -363,9 +362,9 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator) {
             PreprocessingOpOrPunc op =
                 preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc);
-            if (op == PreprocessingOpOrPunc::COLON_COLON ||
-                op == PreprocessingOpOrPunc::DOT ||
-                op == PreprocessingOpOrPunc::ARROW)
+            if (op == PreprocessingOpOrPunc::ColonColon ||
+                op == PreprocessingOpOrPunc::Dot ||
+                op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
         if (EntityIndex named = dependent_entity_named(t, n.first_token()))
@@ -428,13 +427,13 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
    name is ([abi:expressions] mangles it as st or at <template-param>) */
 uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
 {
-    if (!n.is(SyntaxKind::unary_expression) || n.size() != 4 ||
-        !n[0].is_token() || !n[1].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!n.is(SyntaxKind::UnaryExpression) || n.size() != 4 ||
+        !n[0].is_token() || !n[1].is(PreprocessingOpOrPunc::LeftParenthesis))
         return 0;
     StructureTag tag = TagSizeofParameter;
-    if (n[0].is(StandardKeyword::alignof_))
+    if (n[0].is(StandardKeyword::Alignof))
         tag = TagAlignofParameter;
-    else if (!n[0].is(StandardKeyword::sizeof_))
+    else if (!n[0].is(StandardKeyword::Sizeof))
         return 0;
     SyntaxElement operand = n[2];
     while (operand.is_node() && SyntaxRef(operand).size() == 1)
@@ -490,9 +489,9 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         if (t > 0 && tokens[t - 1].kind == TokenKind::OperatorOrPunctuator) {
             PreprocessingOpOrPunc op =
                 preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc);
-            if (op == PreprocessingOpOrPunc::COLON_COLON ||
-                op == PreprocessingOpOrPunc::DOT ||
-                op == PreprocessingOpOrPunc::ARROW)
+            if (op == PreprocessingOpOrPunc::ColonColon ||
+                op == PreprocessingOpOrPunc::Dot ||
+                op == PreprocessingOpOrPunc::Arrow)
                 return expression_node_make(TagIdentifier, 0, identifier, 0);
         }
         if (EntityIndex named = value_parameter_named(e))
@@ -559,7 +558,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         element.kind == Type::Kind::Function ||
         (element.kind == Type::Kind::Array && !element.bound_known) ||
         (element.kind == Type::Kind::Fundamental &&
-         element.fundamental == FundamentalType::void_))
+         element.fundamental == FundamentalType::Void))
         return ill_formed(at, rule, "dcl.array");
     /* an array of an abstract class: ill-formed before C++20 (C++17's
        [dcl.array]/1: "T ... shall not be ... an abstract class type"),
@@ -664,7 +663,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
             (!run_time_allowed || initialized_array)) {
             evaluated_meaning(m, folded);
             constant = true;
-            VTRY_SET(r, extension_used(DiagnosticId::sema_folded_array_bound,
+            VTRY_SET(r, extension_used(DiagnosticId::SemaFoldedArrayBound,
                                        at.first_token()));
         }
     }
@@ -680,10 +679,10 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            variable's value ([impl.clang] not folded either; in an
            instantiation reported at the template) */
         uint32_t read = m.node;
-        while (read && semantics[read].kind == SemanticNode::Kind::conversion)
+        while (read && semantics[read].kind == SemanticNode::Kind::Conversion)
             read = semantics[read].a;
         bool automatic_read =
-            read && semantics[read].kind == SemanticNode::Kind::entity &&
+            read && semantics[read].kind == SemanticNode::Kind::Entity &&
             semantics[read].a &&
             entity_table[semantics[read].entity_a()].kind ==
                 Entity::Kind::Variable &&
@@ -705,7 +704,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         if (has_variable_bound(type))
             return not_supported_because(
                 at, "dcl.array", "a multidimensional variable length array");
-        VTRY_SET(r, extension_used(DiagnosticId::sema_variable_length_array,
+        VTRY_SET(r, extension_used(DiagnosticId::SemaVariableLengthArray,
                                    at.first_token()));
         type = QualifiedType::make(
             type_table.array_of_variable_bound(type, m.node), cv_none);
@@ -737,7 +736,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                           "dcl.array");
     /* "N shall be greater than zero": zero is clang's extension */
     if (!value) {
-        VTRY_SET(r, extension_used(DiagnosticId::sema_zero_length_array,
+        VTRY_SET(r, extension_used(DiagnosticId::SemaZeroLengthArray,
                                    at.first_token()));
     }
     type = QualifiedType::make(
@@ -756,15 +755,15 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::constant:
-    case SemanticNode::Kind::entity:
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::Entity:
         return false;
-    case SemanticNode::Kind::conversion:
+    case SemanticNode::Kind::Conversion:
         if (x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
             const SemanticNode &read = semantics[x.a];
-            if (read.kind != SemanticNode::Kind::entity || !read.a)
+            if (read.kind != SemanticNode::Kind::Entity || !read.a)
                 return true;
             const Entity &v = entity_table[read.entity_a()];
             return v.kind != Entity::Kind::Variable || v.automatic ||
@@ -772,17 +771,17 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
         return depends_on_run_time_state(x.a);
-    case SemanticNode::Kind::unary:
-    case SemanticNode::Kind::address:
-    case SemanticNode::Kind::member:
+    case SemanticNode::Kind::Unary:
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Member:
         return depends_on_run_time_state(x.a);
-    case SemanticNode::Kind::binary:
-    case SemanticNode::Kind::logical_and:
-    case SemanticNode::Kind::logical_or:
-    case SemanticNode::Kind::comma:
-    case SemanticNode::Kind::subscript:
+    case SemanticNode::Kind::Binary:
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr:
+    case SemanticNode::Kind::Comma:
+    case SemanticNode::Kind::Subscript:
         return depends_on_run_time_state(x.a) || depends_on_run_time_state(x.b);
-    case SemanticNode::Kind::conditional:
+    case SemanticNode::Kind::Conditional:
         return depends_on_run_time_state(x.a) ||
                depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
     default:
@@ -860,13 +859,13 @@ TokenIndex SemanticAnalysis::declarator_id(SyntaxElement d) const
     SyntaxElement id = DeclaratorParts(d).id;
     if (id.is_identifier())
         return id.token();
-    if (id.is(SyntaxKind::simple_template_id)) {
+    if (id.is(SyntaxKind::SimpleTemplateId)) {
         if (id[0].is_identifier())
             return id[0].token();
         return 0;
     }
-    if (id.is(SyntaxKind::operator_function_id, SyntaxKind::literal_operator_id,
-              SyntaxKind::conversion_function_id))
+    if (id.is(SyntaxKind::OperatorFunctionId, SyntaxKind::LiteralOperatorId,
+              SyntaxKind::ConversionFunctionId))
         return id.first_token();
     return 0;
 }
@@ -879,15 +878,15 @@ static bool declares_by_declarator(SyntaxRef d)
     while ((d.template_declaration() || d.explicit_specialization()) &&
            d.back().is_node())
         d = d.back();
-    if (d.function_definition() || d.is(SyntaxKind::deduction_guide))
+    if (d.function_definition() || d.is(SyntaxKind::DeductionGuide))
         return true;
     /* (a friend function template's: a member-declaration, [temp.friend]) */
-    if (!d.simple_declaration() && !d.is(SyntaxKind::member_declaration))
+    if (!d.simple_declaration() && !d.is(SyntaxKind::MemberDeclaration))
         return false;
     for (auto c : d.elements())
-        if (c.is(SyntaxKind::init_declarator_list, SyntaxKind::init_declarator,
-                 SyntaxKind::declarator, SyntaxKind::noptr_declarator,
-                 SyntaxKind::ptr_declarator))
+        if (c.is(SyntaxKind::InitDeclaratorList, SyntaxKind::InitDeclarator,
+                 SyntaxKind::Declarator, SyntaxKind::NoptrDeclarator,
+                 SyntaxKind::PtrDeclarator))
             return true;
     return false;
 }
@@ -917,20 +916,20 @@ bool SemanticAnalysis::qualified_or_qualifier(TokenIndex t, TokenIndex first,
     };
     if (t > first) {
         TokenIndex before{t.index() - 1};
-        if (punctuator(before, PreprocessingOpOrPunc::COLON_COLON) ||
-            punctuator(before, PreprocessingOpOrPunc::TILDE))
+        if (punctuator(before, PreprocessingOpOrPunc::ColonColon) ||
+            punctuator(before, PreprocessingOpOrPunc::Tilde))
             return true;
     }
     TokenIndex next = t;
     next++;
-    if (next < end && punctuator(next, PreprocessingOpOrPunc::LESS)) {
+    if (next < end && punctuator(next, PreprocessingOpOrPunc::Less)) {
         int angles = 0;
         for (; next < end; next++) {
-            if (punctuator(next, PreprocessingOpOrPunc::LESS))
+            if (punctuator(next, PreprocessingOpOrPunc::Less))
                 angles++;
-            else if (punctuator(next, PreprocessingOpOrPunc::GREATER))
+            else if (punctuator(next, PreprocessingOpOrPunc::Greater))
                 angles--;
-            else if (punctuator(next, PreprocessingOpOrPunc::GREATER_GREATER))
+            else if (punctuator(next, PreprocessingOpOrPunc::GreaterGreater))
                 angles -= 2;
             if (angles <= 0)
                 break;
@@ -938,7 +937,7 @@ bool SemanticAnalysis::qualified_or_qualifier(TokenIndex t, TokenIndex first,
         if (next < end)
             next++;
     }
-    return next < end && punctuator(next, PreprocessingOpOrPunc::COLON_COLON);
+    return next < end && punctuator(next, PreprocessingOpOrPunc::ColonColon);
 }
 
 /*
@@ -951,14 +950,14 @@ bool SemanticAnalysis::qualified_or_qualifier(TokenIndex t, TokenIndex first,
  */
 void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
 {
-    if (!declaration.is(SyntaxKind::simple_declaration))
+    if (!declaration.is(SyntaxKind::SimpleDeclaration))
         return;
     for (SyntaxElement part : declaration.elements()) {
-        if (!part.is(SyntaxKind::decl_specifier_seq))
+        if (!part.is(SyntaxKind::DeclSpecifierSeq))
             continue;
         for (SyntaxElement spec : part.elements()) {
-            if (!spec.is(SyntaxKind::enum_specifier) || !spec.size() ||
-                !spec[0].is(SyntaxKind::enum_head))
+            if (!spec.is(SyntaxKind::EnumSpecifier) || !spec.size() ||
+                !spec[0].is(SyntaxKind::EnumHead))
                 continue;
             for (SyntaxElement c : spec[0].elements()) {
                 if (!c.is_identifier())
@@ -995,14 +994,14 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     for (TokenIndex t = declaration.first_token(); t < declaration.end_token();
          t++)
         if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::operator_) {
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
             operators_held = true;
             if (!operators_held_at) {
                 operators_held_at = t;
                 operators_holder = declaration;
             }
         }
-    if (declaration.is(SyntaxKind::linkage_specification)) {
+    if (declaration.is(SyntaxKind::LinkageSpecification)) {
         /* extern "C" { ... }: the declarations in it are the scope's */
         for (auto c : declaration.elements()) {
             if (c.is_token())
@@ -1022,7 +1021,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
        not known: the class template is held, so that no later use takes
        the primary template's member for it */
     auto hold_specialized_class = [&](SyntaxElement d) {
-        if (!declaration.is(SyntaxKind::explicit_specialization))
+        if (!declaration.is(SyntaxKind::ExplicitSpecialization))
             return;
         SyntaxElement id = DeclaratorParts(d).id;
         if (!id || id.is_token())
@@ -1032,7 +1031,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         next++;
         if (tokens[first].kind == TokenKind::Identifier &&
             next < id.end_token() &&
-            is_operator(tokens[next], PreprocessingOpOrPunc::LESS))
+            is_operator(tokens[next], PreprocessingOpOrPunc::Less))
             ids.append(first);
     };
     /* the declarator-ids of a simple-declaration or function-definition */
@@ -1061,10 +1060,10 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             }
         }
     };
-    bool by_declarator = parsed_completely(declaration) &&
-                         (declaration.is(SyntaxKind::simple_declaration,
-                                         SyntaxKind::function_definition,
-                                         SyntaxKind::condition));
+    bool by_declarator =
+        parsed_completely(declaration) &&
+        (declaration.is(SyntaxKind::SimpleDeclaration,
+                        SyntaxKind::FunctionDefinition, SyntaxKind::Condition));
     /* [dcl.fct.def.general]/1: a function-definition whose body is not
        parsed still has its decl-specifier-seq and declarator: it declares
        the declarator-id and only uses the names of the rest (a return
@@ -1072,21 +1071,20 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     auto function_head_parsed = [&](SyntaxRef f) {
         for (auto c : f.elements())
             if (c.is_node() &&
-                !c.is(SyntaxKind::function_body,
-                      SyntaxKind::function_try_block) &&
+                !c.is(SyntaxKind::FunctionBody, SyntaxKind::FunctionTryBlock) &&
                 !parsed_completely(c))
                 return false;
         return true;
     };
-    if (!by_declarator && declaration.is(SyntaxKind::function_definition))
+    if (!by_declarator && declaration.is(SyntaxKind::FunctionDefinition))
         by_declarator = function_head_parsed(declaration);
     /* the same for a function template's definition: its template-head
        and declarator parsed, its body not (a _BitInt type in it): the
        declarator-id is what it declares, not the names its return type
        uses (size_t) */
     bool template_head_declares = false;
-    bool headed = declaration.is(SyntaxKind::template_declaration,
-                                 SyntaxKind::explicit_specialization);
+    bool headed = declaration.is(SyntaxKind::TemplateDeclaration,
+                                 SyntaxKind::ExplicitSpecialization);
     if (!by_declarator && headed) {
         SyntaxRef last = declaration;
         bool heads_parsed = true;
@@ -1125,10 +1123,10 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     }
     if (inner != declaration && parsed_completely(inner)) {
         for (SyntaxElement part : inner.elements()) {
-            if (!part.is(SyntaxKind::decl_specifier_seq))
+            if (!part.is(SyntaxKind::DeclSpecifierSeq))
                 continue;
             for (SyntaxElement spec : part.elements()) {
-                if (spec.is(SyntaxKind::elaborated_type_specifier) &&
+                if (spec.is(SyntaxKind::ElaboratedTypeSpecifier) &&
                     spec.size()) {
                     SyntaxElement name = spec[spec.size() - 1];
                     if (name.is_identifier()) {
@@ -1141,7 +1139,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                     }
                     continue;
                 }
-                if (!spec.is(SyntaxKind::class_specifier) || !spec.size())
+                if (!spec.is(SyntaxKind::ClassSpecifier) || !spec.size())
                     continue;
                 SyntaxElement name = class_head_name(spec[0]);
                 /* [class.mem]: a member class (template) defined outside its
@@ -1166,13 +1164,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             }
         }
     }
-    if (declaration.is(SyntaxKind::using_directive)) {
+    if (declaration.is(SyntaxKind::UsingDirective)) {
         /* [namespace.udir]: what it makes visible is not known */
         note_unknown_scope(current_scope);
         return;
     }
-    if (declaration.is(SyntaxKind::using_declaration,
-                       SyntaxKind::namespace_alias_definition)) {
+    if (declaration.is(SyntaxKind::UsingDeclaration,
+                       SyntaxKind::NamespaceAliasDefinition)) {
         /* the names they bring into the scope: each using-declarator's
            last identifier, the alias; not the namespaces and classes
            named on the way */
@@ -1181,21 +1179,21 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         while (!work.empty()) {
             SyntaxRef x = work.back();
             work.resize(work.size() - 1);
-            if (x.is(SyntaxKind::nested_name_specifier,
-                     SyntaxKind::qualified_namespace_specifier))
+            if (x.is(SyntaxKind::NestedNameSpecifier,
+                     SyntaxKind::QualifiedNamespaceSpecifier))
                 continue;
             for (uint32_t i = 0; i < x.size(); i++) {
                 SyntaxElement c = x[i];
                 if (!c.is_token())
                     work.append(c);
                 else if (c.is_identifier() &&
-                         (x.is(SyntaxKind::using_declarator) ||
+                         (x.is(SyntaxKind::UsingDeclarator) ||
                           (x == declaration && i == 1)))
                     ids.append(c.token());
             }
         }
     } else if (alias_declaration_of(declaration)
-                   .is(SyntaxKind::alias_declaration)) {
+                   .is(SyntaxKind::AliasDeclaration)) {
         /* [dcl.typedef]/2: an alias-declaration declares the identifier
            after using; the names in its type-id are used, not declared
            (holding them would hide a using-declaration's name from every
@@ -1203,7 +1201,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         SyntaxRef alias = alias_declaration_of(declaration);
         if (alias.size() > 1 && alias[1].is_identifier())
             ids.append(alias[1].token());
-    } else if (declaration.is(SyntaxKind::explicit_instantiation)) {
+    } else if (declaration.is(SyntaxKind::ExplicitInstantiation)) {
         /* [temp.explicit]/1, /3: an explicit instantiation names a
            specialization of a template declared before: the names outside
            parentheses, brackets, braces and template-argument-lists (the
@@ -1216,11 +1214,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
            namespace from every later lookup */
         TokenIndex start = declaration.first_token();
         SyntaxElement instantiated = declaration[declaration.size() - 1];
-        if (instantiated.is(SyntaxKind::simple_declaration)) {
+        if (instantiated.is(SyntaxKind::SimpleDeclaration)) {
             TokenIndex specifiers_end = 0;
             bool declarators = false;
             for (auto c : instantiated.elements()) {
-                if (c.is(SyntaxKind::decl_specifier_seq))
+                if (c.is(SyntaxKind::DeclSpecifierSeq))
                     specifiers_end = c.end_token();
                 else if (c.is_node() && c.init_declarators())
                     declarators = true;
@@ -1234,25 +1232,25 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             const Token &tok = tokens[t];
             if (tok.kind == TokenKind::OperatorOrPunctuator) {
                 switch (preprocessing_op_or_punc_primary(tok.op_or_punc)) {
-                case PreprocessingOpOrPunc::LEFT_PARENTHESIS:
-                case PreprocessingOpOrPunc::LEFT_BRACKET:
-                case PreprocessingOpOrPunc::LEFT_BRACE:
+                case PreprocessingOpOrPunc::LeftParenthesis:
+                case PreprocessingOpOrPunc::LeftBracket:
+                case PreprocessingOpOrPunc::LeftBrace:
                     depth++;
                     break;
-                case PreprocessingOpOrPunc::RIGHT_PARENTHESIS:
-                case PreprocessingOpOrPunc::RIGHT_BRACKET:
-                case PreprocessingOpOrPunc::RIGHT_BRACE:
+                case PreprocessingOpOrPunc::RightParenthesis:
+                case PreprocessingOpOrPunc::RightBracket:
+                case PreprocessingOpOrPunc::RightBrace:
                     depth--;
                     break;
-                case PreprocessingOpOrPunc::LESS:
+                case PreprocessingOpOrPunc::Less:
                     if (!depth)
                         angles++;
                     break;
-                case PreprocessingOpOrPunc::GREATER:
+                case PreprocessingOpOrPunc::Greater:
                     if (!depth && angles)
                         angles--;
                     break;
-                case PreprocessingOpOrPunc::GREATER_GREATER:
+                case PreprocessingOpOrPunc::GreaterGreater:
                     if (!depth && angles)
                         angles--;
                     if (!depth && angles)
@@ -1290,14 +1288,14 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             const Token &x = tokens[at];
             return x.kind == TokenKind::OperatorOrPunctuator &&
                    preprocessing_op_or_punc_primary(x.op_or_punc) ==
-                       PreprocessingOpOrPunc::COLON_COLON;
+                       PreprocessingOpOrPunc::ColonColon;
         };
         /* not a template-head's: its names are the template's parameters
            and what their types and defaults name ([temp.param]) */
         TokenIndex start = declaration.first_token();
         for (SyntaxRef x = declaration;
-             x.is(SyntaxKind::template_declaration) && x.size() >= 2 &&
-             x[0].is(SyntaxKind::template_head) && !x[x.size() - 1].is_token();
+             x.is(SyntaxKind::TemplateDeclaration) && x.size() >= 2 &&
+             x[0].is(SyntaxKind::TemplateHead) && !x[x.size() - 1].is_token();
              x = x[x.size() - 1])
             start = x[0].end_token();
         for (TokenIndex t = start; t < declaration.end_token(); t++) {
@@ -1314,32 +1312,32 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             if (tok.kind == TokenKind::Identifier && !depth && !qualified &&
                 t > declaration.first_token() &&
                 syntax_parser.keyword_of(tokens[t - 1]) ==
-                    StandardKeyword::typename_ &&
+                    StandardKeyword::Typename &&
                 t + 1 < declaration.end_token() &&
-                is_punctuator_at(t + 1, PreprocessingOpOrPunc::LESS)) {
+                is_punctuator_at(t + 1, PreprocessingOpOrPunc::Less)) {
                 TokenIndex close = 0;
                 int angles = 0, nested = 0;
                 for (TokenIndex k = t + 1;
                      k < declaration.end_token() && !close; k++) {
                     if (is_punctuator_at(
-                            k, PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
+                            k, PreprocessingOpOrPunc::LeftParenthesis) ||
                         is_punctuator_at(k,
-                                         PreprocessingOpOrPunc::LEFT_BRACKET) ||
-                        is_punctuator_at(k, PreprocessingOpOrPunc::LEFT_BRACE))
+                                         PreprocessingOpOrPunc::LeftBracket) ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::LeftBrace))
                         nested++;
                     else if (is_punctuator_at(
-                                 k, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
+                                 k, PreprocessingOpOrPunc::RightParenthesis) ||
                              is_punctuator_at(
-                                 k, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
+                                 k, PreprocessingOpOrPunc::RightBracket) ||
                              is_punctuator_at(
-                                 k, PreprocessingOpOrPunc::RIGHT_BRACE))
+                                 k, PreprocessingOpOrPunc::RightBrace))
                         nested--;
                     else if (!nested &&
-                             is_punctuator_at(k, PreprocessingOpOrPunc::LESS))
+                             is_punctuator_at(k, PreprocessingOpOrPunc::Less))
                         angles++;
                     else if (!nested &&
                              is_punctuator_at(k,
-                                              PreprocessingOpOrPunc::GREATER) &&
+                                              PreprocessingOpOrPunc::Greater) &&
                              --angles == 0)
                         close = k;
                     if (nested < 0)
@@ -1357,20 +1355,20 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             if (tok.kind != TokenKind::OperatorOrPunctuator)
                 continue;
             switch (preprocessing_op_or_punc_primary(tok.op_or_punc)) {
-            case PreprocessingOpOrPunc::EQUAL:
+            case PreprocessingOpOrPunc::Equal:
                 if (!depth)
                     initializer = true;
                 break;
-            case PreprocessingOpOrPunc::LESS:
+            case PreprocessingOpOrPunc::Less:
                 if (initializer && !depth &&
                     tokens[t - 1].kind == TokenKind::Identifier)
                     initializer_angles++;
                 break;
-            case PreprocessingOpOrPunc::GREATER:
+            case PreprocessingOpOrPunc::Greater:
                 if (initializer && !depth && initializer_angles)
                     initializer_angles--;
                 break;
-            case PreprocessingOpOrPunc::GREATER_GREATER:
+            case PreprocessingOpOrPunc::GreaterGreater:
                 if (initializer && !depth) {
                     if (initializer_angles > 2)
                         initializer_angles -= 2;
@@ -1378,25 +1376,25 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                         initializer_angles = 0;
                 }
                 break;
-            case PreprocessingOpOrPunc::COMMA:
+            case PreprocessingOpOrPunc::Comma:
                 if (!depth && !initializer_angles)
                     initializer = false;
                 break;
-            case PreprocessingOpOrPunc::LEFT_BRACE:
-            case PreprocessingOpOrPunc::LEFT_BRACKET:
-            case PreprocessingOpOrPunc::LEFT_PARENTHESIS:
+            case PreprocessingOpOrPunc::LeftBrace:
+            case PreprocessingOpOrPunc::LeftBracket:
+            case PreprocessingOpOrPunc::LeftParenthesis:
                 depth++;
                 break;
-            case PreprocessingOpOrPunc::RIGHT_BRACE:
-            case PreprocessingOpOrPunc::RIGHT_BRACKET:
-            case PreprocessingOpOrPunc::RIGHT_PARENTHESIS:
+            case PreprocessingOpOrPunc::RightBrace:
+            case PreprocessingOpOrPunc::RightBracket:
+            case PreprocessingOpOrPunc::RightParenthesis:
                 depth--;
                 break;
             default:
                 break;
             }
         }
-    } else if (declaration.is(SyntaxKind::condition)) {
+    } else if (declaration.is(SyntaxKind::Condition)) {
         if (declaration.size() > 1)
             ids.append(declarator_id(declaration[1]));
     } else if (!headed) {
@@ -1405,21 +1403,21 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     }
     /* a template's declaration: its declarator-ids too, which may be in
        parentheses (template<class T> void (f)(T);) */
-    bool by_template = declaration.is(SyntaxKind::template_declaration,
-                                      SyntaxKind::explicit_specialization);
+    bool by_template = declaration.is(SyntaxKind::TemplateDeclaration,
+                                      SyntaxKind::ExplicitSpecialization);
     for (SyntaxRef inner2 = declaration;
-         inner2.is(SyntaxKind::template_declaration,
-                   SyntaxKind::explicit_specialization);) {
+         inner2.is(SyntaxKind::TemplateDeclaration,
+                   SyntaxKind::ExplicitSpecialization);) {
         auto t = inner2;
         if (!t.size() || inner2[t.size() - 1].is_token())
             break;
         inner2 = inner2[t.size() - 1];
-        if ((inner2.is(SyntaxKind::simple_declaration,
-                       SyntaxKind::member_declaration,
-                       SyntaxKind::function_definition)) &&
+        if ((inner2.is(SyntaxKind::SimpleDeclaration,
+                       SyntaxKind::MemberDeclaration,
+                       SyntaxKind::FunctionDefinition)) &&
             (parsed_completely(inner2) ||
              (template_head_declares &&
-              inner2.is(SyntaxKind::function_definition))))
+              inner2.is(SyntaxKind::FunctionDefinition))))
             declarator_ids(inner2);
     }
     hold_enum_name(declaration);
@@ -1429,9 +1427,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         uint32_t name = tokens.identifier(id);
         EntityIndex found = entity_table.find(current_scope, name);
         bool defines_namespace =
-            declaration.is(SyntaxKind::named_namespace_definition,
-                           SyntaxKind::unnamed_namespace_definition,
-                           SyntaxKind::nested_namespace_definition);
+            declaration.is(SyntaxKind::NamedNamespaceDefinition,
+                           SyntaxKind::UnnamedNamespaceDefinition,
+                           SyntaxKind::NestedNamespaceDefinition);
         if (found && defines_namespace &&
             entity_table[found].kind == Entity::Kind::NamespaceEntity &&
             entity_table[found].name == name &&
@@ -1573,12 +1571,12 @@ namespace
 /* an alignment-specifier, or an attribute-specifier-seq of them alone */
 bool alignments_only(SyntaxElement n)
 {
-    if (n.is(SyntaxKind::alignment_specifier))
+    if (n.is(SyntaxKind::AlignmentSpecifier))
         return true;
-    if (!n.is(SyntaxKind::attribute_specifier_seq))
+    if (!n.is(SyntaxKind::AttributeSpecifierSeq))
         return false;
     for (auto child : n.elements())
-        if (!child.is(SyntaxKind::alignment_specifier))
+        if (!child.is(SyntaxKind::AlignmentSpecifier))
             return false;
     return true;
 }
@@ -1601,7 +1599,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
 {
     using Punct = PreprocessingOpOrPunc;
     if (d.is_token()) {
-        if (d.is(Punct::ELLIPSIS)) {
+        if (d.is(Punct::Ellipsis)) {
             /* [dcl.decl]/1: noptr-abstract-pack-declarator is "...";
                [dcl.fct]/21: only in a parameter-declaration, which then
                declares a pack ([temp.param]/17 for a non-type template
@@ -1623,8 +1621,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     }
     SyntaxRef n = d;
     switch (d.kind()) {
-    case SyntaxKind::ptr_declarator:
-    case SyntaxKind::ptr_abstract_declarator: {
+    case SyntaxKind::PtrDeclarator:
+    case SyntaxKind::PtrAbstractDeclarator: {
         /* ptr-operator ptr-declarator */
         if (!d[0].ptr_operator())
             return not_supported_because(
@@ -1637,24 +1635,23 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 n, "dcl.decl", "a pointer declarator with extra parts");
         return declarator(declaration, d[1], type, m);
     }
-    case SyntaxKind::parameters_and_qualifiers: {
+    case SyntaxKind::ParametersAndQualifiers: {
         /* an abstract declarator that is only its parameters */
         AnalysisResult r = function(n, type);
         m.exceptions = function_exceptions;
         return r;
     }
-    case SyntaxKind::noptr_declarator:
-    case SyntaxKind::noptr_abstract_declarator:
+    case SyntaxKind::NoptrDeclarator:
+    case SyntaxKind::NoptrAbstractDeclarator:
         break;
-    case SyntaxKind::qualified_id: {
+    case SyntaxKind::QualifiedId: {
         /* [dcl.meaning]/1: a member of a class declared again, the
            declarator-id alone (a static data member's definition,
            [class.static.data]): class-name :: identifier */
         auto q = d.qualified_id();
         if (declarator_template_id && q.size() == 2 &&
             q.nested_name_specifier() &&
-            q[1].is(SyntaxKind::simple_template_id) &&
-            q[1][0].is_identifier()) {
+            q[1].is(SyntaxKind::SimpleTemplateId) && q[1][0].is_identifier()) {
             /* [temp.expl.spec]/1: a variable template's specialization
                named by a qualified template-id */
             VTRY(r, declarator_qualifier(q.nested_name_specifier(), m));
@@ -1673,10 +1670,10 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         m.id = q.identifier().token();
         return AnalysisResult::WellFormed;
     }
-    case SyntaxKind::abstract_declarator:
-    case SyntaxKind::declarator:
+    case SyntaxKind::AbstractDeclarator:
+    case SyntaxKind::Declarator:
         return trailing_return(declaration, n, type, m);
-    case SyntaxKind::gnu_declarator: {
+    case SyntaxKind::GnuDeclarator: {
         /* [ext:gnu_asm_labels] declarator gnu-asm-label_opt
            gnu-attribute-specifier-seq_opt: the label is the symbol, one
            ordinary string-literal (concatenated or not) without escape
@@ -1700,11 +1697,11 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         }
         return declarator(declaration, d[0], type, m);
     }
-    case SyntaxKind::operator_function_id:
+    case SyntaxKind::OperatorFunctionId:
         return operator_function_id(n, m);
-    case SyntaxKind::literal_operator_id:
+    case SyntaxKind::LiteralOperatorId:
         return literal_operator_id(n, m);
-    case SyntaxKind::conversion_function_id:
+    case SyntaxKind::ConversionFunctionId:
         /* [class.conv.fct]/1: the type is the declaration's
            (conversion_function_member) */
         m.has_id = true;
@@ -1712,7 +1709,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         m.conversion_function = true;
         tokens.name_token(m.id, conversion_function_name());
         return AnalysisResult::WellFormed;
-    case SyntaxKind::simple_template_id:
+    case SyntaxKind::SimpleTemplateId:
         /* [temp.expl.spec]/1: a specialization's template-id, the whole
            declarator (a variable template's) */
         if (!declarator_template_id || !d[0].is_identifier())
@@ -1739,7 +1736,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     SyntaxElement head = {};
     auto parts = NoptrDeclaratorParts(n);
     auto id = parts.declarator_id();
-    if (d[0].is(Punct::LEFT_PARENTHESIS)) {
+    if (d[0].is(Punct::LeftParenthesis)) {
         auto inner = parts.parenthesized();
         if (!inner)
             return not_supported_because(
@@ -1755,10 +1752,9 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            like `T (min)() const` or `(operator int)() const` keeps the member's cv-qualifier-seq
            ([dcl.meaning]/6). */
         if (!inner.is_identifier() &&
-            !inner.is(SyntaxKind::operator_function_id,
-                      SyntaxKind::conversion_function_id,
-                      SyntaxKind::literal_operator_id,
-                      SyntaxKind::qualified_id))
+            !inner.is(SyntaxKind::OperatorFunctionId,
+                      SyntaxKind::ConversionFunctionId,
+                      SyntaxKind::LiteralOperatorId, SyntaxKind::QualifiedId))
             in_member_declarator = false;
     } else if (parts.ellipsis()) {
         /* [dcl.fct]/21: "A declarator-id or abstract-declarator
@@ -1789,7 +1785,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = id[0];
         i = 1;
-    } else if (declarator_template_id && id.is(SyntaxKind::template_id) &&
+    } else if (declarator_template_id && id.is(SyntaxKind::TemplateId) &&
                id.size() >= 3 && id[0].operator_function_id()) {
         /* [temp.names]/1, [temp.explicit]/3: a specialization of an
            operator function template, operator-function-id < arguments >
@@ -1831,7 +1827,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         /* X::operator@ < arguments >, a specialization of a member
            operator function template ([temp.names]/1) */
         bool operator_template = !m.destructor && declarator_template_id &&
-                                 name.is(SyntaxKind::template_id) &&
+                                 name.is(SyntaxKind::TemplateId) &&
                                  name.size() >= 3 &&
                                  name[0].operator_function_id();
         if (q.size() != 2 || !q.nested_name_specifier() ||
@@ -1919,7 +1915,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 while (!work.empty()) {
                     SyntaxElement e = work.back();
                     work.resize(work.size() - 1);
-                    if (e.is(SyntaxKind::alignment_specifier)) {
+                    if (e.is(SyntaxKind::AlignmentSpecifier)) {
                         uint64_t a = 0;
                         VTRY(ar,
                              alignment_specifier(e.alignment_specifier(), a));
@@ -1971,8 +1967,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 }
             suffixes.append({.function = true, .child = i, .has_bound = false});
             i++;
-        } else if (c.is(Punct::LEFT_BRACKET)) {
-            bool has_bound = d[i + 1] && !d[i + 1].is(Punct::RIGHT_BRACKET);
+        } else if (c.is(Punct::LeftBracket)) {
+            bool has_bound = d[i + 1] && !d[i + 1].is(Punct::RightBracket);
             suffixes.append(
                 {.function = false, .child = i + 1, .has_bound = has_bound});
             i += 2;
@@ -2032,7 +2028,7 @@ void SemanticAnalysis::implicitly_non_throwing(DeclaratorMeaning &m,
     if (f.kind == Type::Kind::Function && !f.non_throwing &&
         !m.exceptions.written && (deallocation || m.destructor) &&
         tokens.files.behavior.has(
-            LanguageFeature::exception_specification_in_type)) {
+            LanguageFeature::ExceptionSpecificationInType)) {
         OwnedArray<QualifiedType> parameters;
         CheckedSpan<const QualifiedType> list =
             type_table.parameters(type.unqualified());

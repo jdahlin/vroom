@@ -46,12 +46,12 @@ bool SemanticAnalysis::template_parameter_form(
     /* [dcl.fct]/22: a parameter's decl-specifier-seq with a generic
        parameter type placeholder: an invented type template-parameter,
        its type-constraint the placeholder's (abbreviated_parameters) */
-    if (p.is(SyntaxKind::decl_specifier_seq)) {
+    if (p.is(SyntaxKind::DeclSpecifierSeq)) {
         out.type = true;
         out.pack = invented_pack(p);
         for (auto child : p.elements())
-            if (child.is(SyntaxKind::placeholder_type_specifier) &&
-                child[0].is(SyntaxKind::type_constraint))
+            if (child.is(SyntaxKind::PlaceholderTypeSpecifier) &&
+                child[0].is(SyntaxKind::TypeConstraint))
                 out.constraint = child[0];
         return true;
     }
@@ -95,22 +95,22 @@ bool SemanticAnalysis::template_parameter_form_of(
 {
     out = TemplateParameterParts();
     uint32_t k = 1;
-    out.type = p.is(SyntaxKind::type_parameter);
+    out.type = p.is(SyntaxKind::TypeParameter);
     if (out.type) {
-        if (p[0].is(SyntaxKind::type_constraint)) {
+        if (p[0].is(SyntaxKind::TypeConstraint)) {
             out.constraint = p[0];
         } else if (!p[0].is_token()) {
-            if (!p[0].is(SyntaxKind::template_head) || p.size() < 2 ||
+            if (!p[0].is(SyntaxKind::TemplateHead) || p.size() < 2 ||
                 !p[1].is_token())
                 return false;
             out.template_template = true;
             out.head = p[0];
             k = 2;
         }
-    } else if (!p[0].is(SyntaxKind::decl_specifier_seq)) {
+    } else if (!p[0].is(SyntaxKind::DeclSpecifierSeq)) {
         return false;
     }
-    if (k < p.size() && p[k].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+    if (k < p.size() && p[k].is(PreprocessingOpOrPunc::Ellipsis)) {
         out.pack = true;
         k++;
     }
@@ -119,8 +119,8 @@ bool SemanticAnalysis::template_parameter_form_of(
         out.id = p[k].token();
         k++;
     } else if (!out.type && !out.pack && k < p.size() &&
-               p[k].is(SyntaxKind::noptr_declarator) && p[k].size() == 2 &&
-               p[k][0].is(PreprocessingOpOrPunc::ELLIPSIS) &&
+               p[k].is(SyntaxKind::NoptrDeclarator) && p[k].size() == 2 &&
+               p[k][0].is(PreprocessingOpOrPunc::Ellipsis) &&
                p[k][1].is_token() && p[k][1].is_identifier()) {
         /* [temp.param]/17: a non-type template parameter pack, int... N
            (the parser's declarator: the ellipsis, then the name) */
@@ -139,7 +139,7 @@ bool SemanticAnalysis::template_parameter_form_of(
         out.named = out.id != 0;
         k++;
     }
-    if (k + 2 == p.size() && p[k].is(PreprocessingOpOrPunc::EQUAL)) {
+    if (k + 2 == p.size() && p[k].is(PreprocessingOpOrPunc::Equal)) {
         out.has_default = true;
         out.default_argument = p[k + 1];
         k += 2;
@@ -153,21 +153,20 @@ bool SemanticAnalysis::template_head_list(
     for (SyntaxElement c : head.elements()) {
         if (c.is_token())
             continue;
-        if (c.is(SyntaxKind::type_parameter,
-                 SyntaxKind::parameter_declaration)) {
+        if (c.is(SyntaxKind::TypeParameter, SyntaxKind::ParameterDeclaration)) {
             parameters.append(c);
             continue;
         }
         /* (its requires-clause: head_constraint) */
-        if (c.is(SyntaxKind::requires_clause))
+        if (c.is(SyntaxKind::RequiresClause))
             continue;
-        if (!c.is(SyntaxKind::template_parameter_list))
+        if (!c.is(SyntaxKind::TemplateParameterList))
             return false;
         for (SyntaxElement p : c.elements()) {
             if (p.is_token())
                 continue;
-            if (!p.is(SyntaxKind::type_parameter,
-                      SyntaxKind::parameter_declaration))
+            if (!p.is(SyntaxKind::TypeParameter,
+                      SyntaxKind::ParameterDeclaration))
                 return false;
             parameters.append(p);
         }
@@ -371,16 +370,16 @@ static bool token_is(TokenStream &tokens, TokenIndex t,
 
 static bool token_opens(TokenStream &tokens, TokenIndex t)
 {
-    return token_is(tokens, t, PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-           token_is(tokens, t, PreprocessingOpOrPunc::LEFT_BRACKET) ||
-           token_is(tokens, t, PreprocessingOpOrPunc::LEFT_BRACE);
+    return token_is(tokens, t, PreprocessingOpOrPunc::LeftParenthesis) ||
+           token_is(tokens, t, PreprocessingOpOrPunc::LeftBracket) ||
+           token_is(tokens, t, PreprocessingOpOrPunc::LeftBrace);
 }
 
 static bool token_closes(TokenStream &tokens, TokenIndex t)
 {
-    return token_is(tokens, t, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-           token_is(tokens, t, PreprocessingOpOrPunc::RIGHT_BRACKET) ||
-           token_is(tokens, t, PreprocessingOpOrPunc::RIGHT_BRACE);
+    return token_is(tokens, t, PreprocessingOpOrPunc::RightParenthesis) ||
+           token_is(tokens, t, PreprocessingOpOrPunc::RightBracket) ||
+           token_is(tokens, t, PreprocessingOpOrPunc::RightBrace);
 }
 
 /* [temp.variadic]/5: the pattern of the pack expansion whose ellipsis is at
@@ -405,15 +404,15 @@ static TokenIndex inner_pattern_start(TokenStream &tokens, TokenIndex first,
         }
         if (depth)
             continue;
-        if (token_is(tokens, p, PreprocessingOpOrPunc::GREATER))
+        if (token_is(tokens, p, PreprocessingOpOrPunc::Greater))
             angles++;
-        else if (token_is(tokens, p, PreprocessingOpOrPunc::GREATER_GREATER))
+        else if (token_is(tokens, p, PreprocessingOpOrPunc::GreaterGreater))
             angles += 2;
-        else if (token_is(tokens, p, PreprocessingOpOrPunc::LESS)) {
+        else if (token_is(tokens, p, PreprocessingOpOrPunc::Less)) {
             if (!angles)
                 return t;
             angles--;
-        } else if (token_is(tokens, p, PreprocessingOpOrPunc::COMMA) && !angles)
+        } else if (token_is(tokens, p, PreprocessingOpOrPunc::Comma) && !angles)
             return t;
     }
     return first;
@@ -431,7 +430,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
        is more than a name (f(g<Ts>(xs)...)...) are its own: [from, to] */
     OwnedArray<TokenIndex> inner;
     for (TokenIndex t = first; t < end; t++) {
-        if (!token_is(tokens, t, PreprocessingOpOrPunc::ELLIPSIS))
+        if (!token_is(tokens, t, PreprocessingOpOrPunc::Ellipsis))
             continue;
         /* (a declarator's T ...A, sizeof...(Ts), a fold-expression's
            operator ...: not such an expansion) */
@@ -441,11 +440,11 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
         TokenIndex before = t - 1;
         /* [expr.sizeof]/5: sizeof...(Ts) names Ts, expands none */
         if (syntax_parser.keyword_of(tokens[before]) ==
-            StandardKeyword::sizeof_) {
+            StandardKeyword::Sizeof) {
             TokenIndex close = t + 1;
             while (close < end &&
                    !token_is(tokens, close,
-                             PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+                             PreprocessingOpOrPunc::RightParenthesis))
                 close++;
             inner.append(before);
             inner.append(close);
@@ -453,7 +452,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
         }
         if (!token_closes(tokens, before) &&
             tokens[before].kind != TokenKind::Identifier &&
-            !token_is(tokens, before, PreprocessingOpOrPunc::GREATER))
+            !token_is(tokens, before, PreprocessingOpOrPunc::Greater))
             return false;
         if (tokens[before].kind == TokenKind::Identifier &&
             syntax_parser.keyword_of(tokens[before]) != StandardKeyword::None)
@@ -472,9 +471,9 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
             continue;
         /* (a member's name after . -> or ::) */
         if (t > first &&
-            (token_is(tokens, t - 1, PreprocessingOpOrPunc::DOT) ||
-             token_is(tokens, t - 1, PreprocessingOpOrPunc::ARROW) ||
-             token_is(tokens, t - 1, PreprocessingOpOrPunc::COLON_COLON)))
+            (token_is(tokens, t - 1, PreprocessingOpOrPunc::Dot) ||
+             token_is(tokens, t - 1, PreprocessingOpOrPunc::Arrow) ||
+             token_is(tokens, t - 1, PreprocessingOpOrPunc::ColonColon)))
             continue;
         EntityIndex e = find_pack(tokens.identifier(t));
         if (!e) {
@@ -503,7 +502,7 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
        declarator's; one in the decl-specifier-seq is a template
        argument's (tuple<Ts...>&) */
     TokenIndex from = first;
-    if (d.size() && d[0].is(SyntaxKind::decl_specifier_seq))
+    if (d.size() && d[0].is(SyntaxKind::DeclSpecifierSeq))
         from = d[0].end_token();
     /* an ellipsis in a function type's parameter list (R f(Args...)) is
        that type's, not the declarator's */
@@ -516,7 +515,7 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
         work.resize(work.size() - 1);
         if (x.is_token())
             continue;
-        if (x.is(SyntaxKind::parameters_and_qualifiers)) {
+        if (x.is(SyntaxKind::ParametersAndQualifiers)) {
             nested.append(x.first_token());
             nested.append(x.end_token());
             continue;
@@ -534,10 +533,10 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
     uint32_t ellipses = 0;
     for (TokenIndex t = from; t < end; t++)
         /* ([expr.sizeof]/5: sizeof... (Ts) is no declarator's ellipsis) */
-        if (token_is(tokens, t, PreprocessingOpOrPunc::ELLIPSIS) &&
+        if (token_is(tokens, t, PreprocessingOpOrPunc::Ellipsis) &&
             !in_nested(t) &&
             !(t > first && syntax_parser.keyword_of(tokens[t - 1]) ==
-                               StandardKeyword::sizeof_)) {
+                               StandardKeyword::Sizeof)) {
             found = t;
             ellipses++;
         }
@@ -592,7 +591,7 @@ bool SemanticAnalysis::has_pack_expansion(SyntaxElement list) const
     if (list.is_token())
         return false;
     for (auto child : list.elements())
-        if (child.is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (child.is(PreprocessingOpOrPunc::Ellipsis))
             return true;
     return false;
 }
@@ -641,7 +640,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
     bool right = false, has_init = false;
     TokenIndex at = 0;
     auto ellipsis = [&](uint32_t i) {
-        return n[i].is(PreprocessingOpOrPunc::ELLIPSIS);
+        return n[i].is(PreprocessingOpOrPunc::Ellipsis);
     };
     uint32_t count = 0;
     if (n.size() == 5 && ellipsis(3)) {
@@ -684,27 +683,27 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             "a fold-expression with no operator or no pack to expand");
     PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[at].op_or_punc);
-    bool comma = op == PreprocessingOpOrPunc::COMMA;
+    bool comma = op == PreprocessingOpOrPunc::Comma;
     switch (op) {
-    case PreprocessingOpOrPunc::PLUS:
-    case PreprocessingOpOrPunc::MINUS:
-    case PreprocessingOpOrPunc::STAR:
-    case PreprocessingOpOrPunc::SLASH:
-    case PreprocessingOpOrPunc::PERCENT:
-    case PreprocessingOpOrPunc::CARET:
-    case PreprocessingOpOrPunc::AMPERSAND:
-    case PreprocessingOpOrPunc::BAR:
-    case PreprocessingOpOrPunc::LESS_LESS:
-    case PreprocessingOpOrPunc::GREATER_GREATER:
-    case PreprocessingOpOrPunc::EQUAL_EQUAL:
-    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
-    case PreprocessingOpOrPunc::LESS:
-    case PreprocessingOpOrPunc::GREATER:
-    case PreprocessingOpOrPunc::LESS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
-    case PreprocessingOpOrPunc::AMPERSAND_AMPERSAND:
-    case PreprocessingOpOrPunc::BAR_BAR:
-    case PreprocessingOpOrPunc::COMMA:
+    case PreprocessingOpOrPunc::Plus:
+    case PreprocessingOpOrPunc::Minus:
+    case PreprocessingOpOrPunc::Star:
+    case PreprocessingOpOrPunc::Slash:
+    case PreprocessingOpOrPunc::Percent:
+    case PreprocessingOpOrPunc::Caret:
+    case PreprocessingOpOrPunc::Ampersand:
+    case PreprocessingOpOrPunc::Bar:
+    case PreprocessingOpOrPunc::LessLess:
+    case PreprocessingOpOrPunc::GreaterGreater:
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+    case PreprocessingOpOrPunc::AmpersandAmpersand:
+    case PreprocessingOpOrPunc::BarBar:
+    case PreprocessingOpOrPunc::Comma:
         break;
     default:
         return not_supported_because(n, "expr.prim.fold",
@@ -728,13 +727,13 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
     bool as_binary =
         !comma &&
         compound_assignment_operator(op) == PreprocessingOpOrPunc::Count &&
-        op != PreprocessingOpOrPunc::EQUAL &&
-        op != PreprocessingOpOrPunc::EQUAL_EQUAL &&
-        op != PreprocessingOpOrPunc::EXCLAMATION_EQUAL &&
-        op != PreprocessingOpOrPunc::LESS &&
-        op != PreprocessingOpOrPunc::GREATER &&
-        op != PreprocessingOpOrPunc::LESS_EQUAL &&
-        op != PreprocessingOpOrPunc::GREATER_EQUAL;
+        op != PreprocessingOpOrPunc::Equal &&
+        op != PreprocessingOpOrPunc::EqualEqual &&
+        op != PreprocessingOpOrPunc::ExclamationEqual &&
+        op != PreprocessingOpOrPunc::Less &&
+        op != PreprocessingOpOrPunc::Greater &&
+        op != PreprocessingOpOrPunc::LessEqual &&
+        op != PreprocessingOpOrPunc::GreaterEqual;
     auto followed = [&](const ExpressionMeaning &x) {
         Type::Kind k = type_table[x.type.unqualified()].kind;
         if (k == Type::Kind::ClassType || k == Type::Kind::Enumeration)
@@ -762,21 +761,21 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             /* Table 15: "," gives void() */
             m = ExpressionMeaning();
             m.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::void_), cv_none);
+                type_table.fundamental(FundamentalType::Void), cv_none);
             m.category = ValueCategory::Prvalue;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::constant, m, at);
+            m.node = expression_node(SemanticNode::Kind::Constant, m, at);
             return AnalysisResult::WellFormed;
         }
-        if (op != PreprocessingOpOrPunc::AMPERSAND_AMPERSAND &&
-            op != PreprocessingOpOrPunc::BAR_BAR)
+        if (op != PreprocessingOpOrPunc::AmpersandAmpersand &&
+            op != PreprocessingOpOrPunc::BarBar)
             return ill_formed(n,
                               "an empty expansion for an operator with no "
                               "fallback value",
                               "temp.variadic");
-        m = integer_constant(FundamentalType::bool_,
-                             op == PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
+        m = integer_constant(FundamentalType::Bool,
+                             op == PreprocessingOpOrPunc::AmpersandAmpersand,
                              n.first_token());
         return AnalysisResult::WellFormed;
     }
@@ -815,7 +814,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
         out.beyond_integral_constant = true;
         out.zero_literal = false;
         out.string_literal = 0;
-        out.node = expression_node(SemanticNode::Kind::comma, out, at, lhs.node,
+        out.node = expression_node(SemanticNode::Kind::Comma, out, at, lhs.node,
                                    rhs.node);
         return AnalysisResult::WellFormed;
     };

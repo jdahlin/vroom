@@ -43,29 +43,29 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             continue;
         const SemanticNode s = a.semantics[k];
         switch (s.kind) {
-        case SemanticNode::Kind::constant:
-        case SemanticNode::Kind::entity:
-        case SemanticNode::Kind::zero:
+        case SemanticNode::Kind::Constant:
+        case SemanticNode::Kind::Entity:
+        case SemanticNode::Kind::Zero:
             break;
-        case SemanticNode::Kind::conversion:
-        case SemanticNode::Kind::unary:
-        case SemanticNode::Kind::address:
-        case SemanticNode::Kind::indirection:
-        case SemanticNode::Kind::bind_reference:
-        case SemanticNode::Kind::member:
+        case SemanticNode::Kind::Conversion:
+        case SemanticNode::Kind::Unary:
+        case SemanticNode::Kind::Address:
+        case SemanticNode::Kind::Indirection:
+        case SemanticNode::Kind::BindReference:
+        case SemanticNode::Kind::Member:
             work.append(s.a);
             break;
-        case SemanticNode::Kind::assignment:
+        case SemanticNode::Kind::Assignment:
             work.append(s.a);
             work.append(s.b);
             break;
-        case SemanticNode::Kind::call:
+        case SemanticNode::Kind::Call:
             /* [class.copy.assign]/12: a trivial implicit assignment is
-               represented as semantic_node::Kind::assignment, not a call; any
+               represented as semantic_node::Kind::Assignment, not a call; any
                call (including a memberwise implicit assignment) is
                non-trivial */
             return Triviality::NotTrivial;
-        case SemanticNode::Kind::construct: {
+        case SemanticNode::Kind::Construct: {
             /* the object an assignment converts its right operand to
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
@@ -102,7 +102,7 @@ bool SemanticAnalysis::mutable_member_assigns_by_template(EntityIndex c)
         if (!k)
             continue;
         LookupResult found = lookup_qualified(
-            k, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
+            k, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
         /* (a member template, and a name analysis does not follow, are
            lookup's unknown entity) */
         if (found.unknown_entity)
@@ -129,11 +129,11 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
     /* the operands have no syntax to analyse again (the overload rules
        would): each a node of its own, as an operand analysed once */
     left.node =
-        expression_node(SemanticNode::Kind::constant, left, n.first_token());
+        expression_node(SemanticNode::Kind::Constant, left, n.first_token());
     right.node =
-        expression_node(SemanticNode::Kind::constant, right, n.first_token());
-    bool void_operand = fundamental_of(left.type) == FundamentalType::void_ ||
-                        fundamental_of(right.type) == FundamentalType::void_;
+        expression_node(SemanticNode::Kind::Constant, right, n.first_token());
+    bool void_operand = fundamental_of(left.type) == FundamentalType::Void ||
+                        fundamental_of(right.type) == FundamentalType::Void;
     /* [expr.ass]/1: the left operand is a modifiable lvalue: no function
        and no array is ("nonmodifiable" [basic.lval]/10, [dcl.array]) */
     bool unassignable =
@@ -154,7 +154,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
         substituting++;
         unevaluated++;
         AnalysisResult r = assignment_of(
-            n, n.first_token(), PreprocessingOpOrPunc::EQUAL, SyntaxElement{},
+            n, n.first_token(), PreprocessingOpOrPunc::Equal, SyntaxElement{},
             SyntaxElement{}, left, right, result);
         unevaluated--;
         substituting--;
@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
             return r;
         }
     }
-    m = integer_constant(FundamentalType::bool_, value, n.first_token());
+    m = integer_constant(FundamentalType::Bool, value, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -226,7 +226,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                      tk.kind == Type::Kind::RvalueReference;
     bool u_reference = uk.kind == Type::Kind::LvalueReference ||
                        uk.kind == Type::Kind::RvalueReference;
-    if (reference && fundamental_of(u) != FundamentalType::void_ &&
+    if (reference && fundamental_of(u) != FundamentalType::Void &&
         uk.kind != Type::Kind::Function && uk.kind != Type::Kind::Array) {
         ExpressionMeaning from = declval_meaning(u);
         if (!u_reference) {
@@ -277,7 +277,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 }
             }
         }
-        from.node = expression_node(SemanticNode::Kind::constant, from,
+        from.node = expression_node(SemanticNode::Kind::Constant, from,
                                     n.first_token());
         InitializedValue made;
         bool ok = false;
@@ -286,7 +286,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                                    ok));
         if (ok) {
             if (!made.node ||
-                semantics[made.node].kind != SemanticNode::Kind::bind_reference)
+                semantics[made.node].kind != SemanticNode::Kind::BindReference)
                 return not_supported_because(
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
@@ -294,8 +294,8 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             uint32_t target = semantics[made.node].a;
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
-                   (semantics[target].kind == SemanticNode::Kind::conversion ||
-                    semantics[target].kind == SemanticNode::Kind::member) &&
+                   (semantics[target].kind == SemanticNode::Kind::Conversion ||
+                    semantics[target].kind == SemanticNode::Kind::Member) &&
                    semantics[target].category != ValueCategory::Prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
                        Type::Kind::ClassType)
@@ -304,7 +304,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 target && semantics[target].category == ValueCategory::Prvalue;
         }
     }
-    m = integer_constant(FundamentalType::bool_, value, n.first_token());
+    m = integer_constant(FundamentalType::Bool, value, n.first_token());
     return AnalysisResult::WellFormed;
 }
 

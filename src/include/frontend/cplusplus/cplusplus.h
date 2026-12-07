@@ -78,7 +78,7 @@ enum class StandardEdition : uint16_t {
    (frontend/cplusplus/diff/language-features.inc has each one's edition and
    where the standard records it) */
 enum class LanguageFeature : uint8_t {
-#define LANGUAGE_FEATURE(name, since, until, reference) name,
+#define LANGUAGE_FEATURE(name, text, since, until, reference) name,
 #include "../../../frontend/cplusplus/diff/language-features.inc"
 #undef LANGUAGE_FEATURE
     Count
@@ -89,7 +89,7 @@ const char *language_feature_name(LanguageFeature feature);
    from (frontend/cplusplus/parser/ext/extensions.inc) */
 enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
 enum class Extension : uint8_t {
-#define EXTENSION(name, vendor, reference) name,
+#define EXTENSION(name, text, vendor, reference) name,
 #include "../../../frontend/cplusplus/parser/ext/extensions.inc"
 #undef EXTENSION
     Count
@@ -227,7 +227,7 @@ struct SourceFile {
 /* ---- diagnostics: [intro.compliance] ---------------------------------- */
 
 enum class DiagnosticId : uint16_t {
-#define DIAGNOSTIC(name, class, mapping, group, format) name,
+#define DIAGNOSTIC(name, text, class, mapping, group, format) name,
 #include "../../../frontend/cplusplus/intro/diagnostic-messages.inc"
 #include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
 #include "../../../frontend/cplusplus/sema/diagnostic-messages.inc"
@@ -522,7 +522,7 @@ inline constexpr LiteralValue no_literal_value = {};
 struct Token {
     TokenKind kind = TokenKind::EndOfFile;
     LiteralKind literal = LiteralKind::None;
-    FundamentalType type = FundamentalType::none; /* of a literal */
+    FundamentalType type = FundamentalType::None; /* of a literal */
     PreprocessingOpOrPunc op_or_punc = PreprocessingOpOrPunc::Count;
     int16_t keyword = -1; /* index in the keyword table ([lex.key]) */
     /* the literal's value is the one lexer::value_of() gives */

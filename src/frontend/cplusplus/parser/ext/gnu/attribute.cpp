@@ -76,8 +76,8 @@ NodeIndex Parser::gnu_attribute_specifier()
     TokenIndex first = position;
     bool ignored = at_ignored_gnu_attribute_specifier();
     add_token(); /* __attribute__ */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-        !accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis) ||
+        !accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'((' after __attribute__", "ext.gnu");
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
@@ -87,25 +87,25 @@ NodeIndex Parser::gnu_attribute_specifier()
             gnu_attribute();
             if (failed())
                 return 0;
-        } else if (!at(PreprocessingOpOrPunc::COMMA) &&
-                   !at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+        } else if (!at(PreprocessingOpOrPunc::Comma) &&
+                   !at(PreprocessingOpOrPunc::RightParenthesis)) {
             return expected("an attribute", "ext.gnu");
         }
         count++;
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count > 1)
-        finish_node(SyntaxKind::gnu_attribute_list, list_mark, list_first);
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-        !accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+        finish_node(SyntaxKind::GnuAttributeList, list_mark, list_first);
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis) ||
+        !accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("'))' to end the attribute-specifier", "ext.gnu");
     if (ignored) {
         /* (attribute-specifier.cpp) */
         pending.resize(mark);
         return 0;
     }
-    return finish_node(SyntaxKind::gnu_attribute_specifier, mark, first);
+    return finish_node(SyntaxKind::GnuAttributeSpecifier, mark, first);
 }
 
 /*
@@ -123,30 +123,30 @@ NodeIndex Parser::gnu_attribute()
     TokenIndex first = position;
     bool availability = at_availability();
     add_token();
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return 0;
     add_token();
     FlagSet greater(greater_is_operator, true);
-    bool more = !availability && !at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS);
+    bool more = !availability && !at(PreprocessingOpOrPunc::RightParenthesis);
     if (availability) {
         clang_availability_arguments();
         if (failed())
             return 0;
     }
     if (more && at_attribute_identifier() &&
-        (at(PreprocessingOpOrPunc::COMMA, 1) ||
-         at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, 1))) {
+        (at(PreprocessingOpOrPunc::Comma, 1) ||
+         at(PreprocessingOpOrPunc::RightParenthesis, 1))) {
         add_token();
-        more = accept(PreprocessingOpOrPunc::COMMA);
+        more = accept(PreprocessingOpOrPunc::Comma);
     }
     if (more) {
         expression_list();
         if (failed())
             return 0;
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the attribute's parameters", "ext.gnu");
-    return finish_node(SyntaxKind::gnu_attribute, mark, first);
+    return finish_node(SyntaxKind::GnuAttribute, mark, first);
 }
 
 /*
@@ -178,12 +178,12 @@ NodeIndex Parser::gnu_attribute()
  */
 bool Parser::at_gnu_scoped_attributes()
 {
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACKET) ||
-        !at(PreprocessingOpOrPunc::LEFT_BRACKET, 1))
+    if (!at(PreprocessingOpOrPunc::LeftBracket) ||
+        !at(PreprocessingOpOrPunc::LeftBracket, 1))
         return false;
     unsigned i = 2;
     bool prefix = false;
-    if (at(StandardKeyword::using_, i)) {
+    if (at(StandardKeyword::Using, i)) {
         prefix = is_gnu_namespace(i + 1);
         if (!prefix)
             return false;
@@ -191,18 +191,18 @@ bool Parser::at_gnu_scoped_attributes()
     }
     while (at_attribute_identifier(i)) {
         bool gnu = prefix;
-        if (at(PreprocessingOpOrPunc::COLON_COLON, i + 1)) {
+        if (at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
             gnu = has_gnu_meaning(i, i + 2);
             i += 2;
         }
         if (gnu && gnu_attribute_has_effect(i))
             return true;
         i++;
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, i))
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, i))
             i += group_end(i) - i;
-        if (!at(PreprocessingOpOrPunc::COMMA, i))
+        if (!at(PreprocessingOpOrPunc::Comma, i))
             return false;
-        while (at(PreprocessingOpOrPunc::COMMA, i))
+        while (at(PreprocessingOpOrPunc::Comma, i))
             i++;
     }
     return false;
@@ -214,22 +214,22 @@ NodeIndex Parser::gnu_scoped_attribute_specifier()
     TokenIndex first = position;
     add_token(); /* [ */
     add_token(); /* [ */
-    bool prefix = at(StandardKeyword::using_);
+    bool prefix = at(StandardKeyword::Using);
     if (prefix) {
         size_t prefix_mark = begin_node();
         TokenIndex prefix_first = position;
         add_token();
         add_token();
-        if (!accept(PreprocessingOpOrPunc::COLON))
+        if (!accept(PreprocessingOpOrPunc::Colon))
             return expected("':' after the attribute-namespace",
                             "dcl.attr.grammar");
-        finish_node(SyntaxKind::attribute_using_prefix, prefix_mark,
+        finish_node(SyntaxKind::AttributeUsingPrefix, prefix_mark,
                     prefix_first);
     }
     AttributeFacts facts;
     for (;;) {
         if (at_attribute_identifier()) {
-            bool scoped = at(PreprocessingOpOrPunc::COLON_COLON, 1);
+            bool scoped = at(PreprocessingOpOrPunc::ColonColon, 1);
             unsigned name = 0;
             if (scoped)
                 name = 2;
@@ -248,18 +248,18 @@ NodeIndex Parser::gnu_scoped_attribute_specifier()
             }
             if (failed())
                 return 0;
-        } else if (!at(PreprocessingOpOrPunc::COMMA) &&
-                   !at(PreprocessingOpOrPunc::RIGHT_BRACKET)) {
+        } else if (!at(PreprocessingOpOrPunc::Comma) &&
+                   !at(PreprocessingOpOrPunc::RightBracket)) {
             return expected("an attribute", "dcl.attr.grammar");
         }
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET) ||
-        !accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+    if (!accept(PreprocessingOpOrPunc::RightBracket) ||
+        !accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']]' to end the attribute-specifier",
                         "dcl.attr.grammar");
-    return finish_node(SyntaxKind::gnu_attribute_specifier, mark, first);
+    return finish_node(SyntaxKind::GnuAttributeSpecifier, mark, first);
 }
 
 /*
@@ -283,33 +283,33 @@ NodeIndex Parser::microsoft_declspec()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* __declspec */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __declspec", "ext.gnu");
-    while (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
-        if (accept(PreprocessingOpOrPunc::COMMA))
+    while (!at(PreprocessingOpOrPunc::RightParenthesis)) {
+        if (accept(PreprocessingOpOrPunc::Comma))
             continue;
         if (!at_attribute_identifier())
             return expected("an attribute", "ext.gnu");
         size_t attribute_mark = begin_node();
         TokenIndex attribute_first = position;
         add_token();
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS)) {
+        if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
             add_token();
             FlagSet greater(greater_is_operator, true);
-            if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+            if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
                 expression_list();
                 if (failed())
                     return 0;
             }
-            if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+            if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to end the attribute's parameters",
                                 "ext.gnu");
-            finish_node(SyntaxKind::gnu_attribute, attribute_mark,
+            finish_node(SyntaxKind::GnuAttribute, attribute_mark,
                         attribute_first);
         }
     }
     add_token(); /* ) */
-    return finish_node(SyntaxKind::gnu_attribute_specifier, mark, first);
+    return finish_node(SyntaxKind::GnuAttributeSpecifier, mark, first);
 }
 
 /* attribute-specifier ... in the places only GCC's syntax has: 0 when
@@ -377,7 +377,7 @@ bool Parser::gnu_attribute_has_effect(unsigned ahead)
    availability (or __availability__) */
 bool Parser::at_availability()
 {
-    if (!tokens.files.behavior.has(Extension::clang_availability))
+    if (!tokens.files.behavior.has(Extension::ClangAvailability))
         return false;
     /* (by identifier number: availability or __availability__, the rule
        lookup's two spellings of it) */
@@ -416,11 +416,11 @@ NodeIndex Parser::clang_availability_arguments()
     if (!at_identifier())
         return expected("a platform name", "ext.clang");
     add_token();
-    while (accept(PreprocessingOpOrPunc::COMMA)) {
+    while (accept(PreprocessingOpOrPunc::Comma)) {
         if (!at_attribute_identifier())
             return expected("an availability clause", "ext.clang");
         add_token();
-        if (!accept(PreprocessingOpOrPunc::EQUAL))
+        if (!accept(PreprocessingOpOrPunc::Equal))
             continue;
         if (peek().preprocessing_kind != PreprocessingTokenKind::PpNumber &&
             peek().literal != LiteralKind::StringLiteral)

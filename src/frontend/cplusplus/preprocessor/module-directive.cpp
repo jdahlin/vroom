@@ -26,8 +26,8 @@ bool Preprocessor::begins_module_directive(const PreprocessingToken &next)
 {
     return !next.at_start_of_line &&
            (is_identifier(next) ||
-            is_operator(next, PreprocessingOpOrPunc::COLON) ||
-            is_operator(next, PreprocessingOpOrPunc::SEMICOLON));
+            is_operator(next, PreprocessingOpOrPunc::Colon) ||
+            is_operator(next, PreprocessingOpOrPunc::Semicolon));
 }
 
 /* [cpp.module]/1: "A pp-module shall not appear in a context where module

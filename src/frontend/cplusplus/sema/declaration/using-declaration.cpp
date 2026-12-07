@@ -41,16 +41,16 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
        ([dcl.attr.grammar]/6: an unrecognized attribute is ignored) */
     OwnedArray<SyntaxElement> items;
     auto append = [&items](SyntaxElement c) {
-        if (c.is(SyntaxKind::attribute_specifier_seq)) {
+        if (c.is(SyntaxKind::AttributeSpecifierSeq)) {
             for (auto each : c.elements())
-                if (each.is(SyntaxKind::gnu_attribute_specifier))
+                if (each.is(SyntaxKind::GnuAttributeSpecifier))
                     items.append(each);
-        } else if (!c.is(SyntaxKind::attribute_specifier)) {
+        } else if (!c.is(SyntaxKind::AttributeSpecifier)) {
             items.append(c);
         }
     };
     for (auto c : n.elements()) {
-        if (c.is(SyntaxKind::using_declarator_list)) {
+        if (c.is(SyntaxKind::UsingDeclaratorList)) {
             for (auto child : c.elements())
                 append(child);
         } else if (!c.is_token()) {
@@ -61,11 +61,11 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
     bool any = false;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement d = items[i];
-        if (d.is(SyntaxKind::using_declarator)) {
+        if (d.is(SyntaxKind::UsingDeclarator)) {
             GnuAttributeSet g;
             for (size_t k = i + 1;
                  k < items.size() &&
-                 items[k].is(SyntaxKind::gnu_attribute_specifier);
+                 items[k].is(SyntaxKind::GnuAttributeSpecifier);
                  k++) {
                 AnalysisResult r = gnu_attribute_specifier(items[k], g);
                 if (r != AnalysisResult::WellFormed)
@@ -80,10 +80,10 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
                                          "than using_if_exists"));
             size_t after = i + 1;
             while (after < items.size() &&
-                   items[after].is(SyntaxKind::gnu_attribute_specifier))
+                   items[after].is(SyntaxKind::GnuAttributeSpecifier))
                 after++;
             if (after < items.size() &&
-                items[after].is(PreprocessingOpOrPunc::ELLIPSIS))
+                items[after].is(PreprocessingOpOrPunc::Ellipsis))
                 result =
                     worse(result, using_declarator_pack(
                                       d, g.flags.has(GnuFlag::UsingIfExists)));
@@ -92,10 +92,10 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
                     result,
                     using_declarator(d, g.flags.has(GnuFlag::UsingIfExists)));
             any = true;
-        } else if (d.is(SyntaxKind::gnu_attribute_specifier) ||
-                   d.is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        } else if (d.is(SyntaxKind::GnuAttributeSpecifier) ||
+                   d.is(PreprocessingOpOrPunc::Ellipsis)) {
             continue; /* the using-declarator's before it */
-        } else if (!d.is(PreprocessingOpOrPunc::COMMA)) {
+        } else if (!d.is(PreprocessingOpOrPunc::Comma)) {
             /* a pack expansion */
             result = worse(
                 result, not_supported_because(
@@ -419,8 +419,8 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
 AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                                   bool if_exists)
 {
-    if (n.size() == 3 && n[0].is(StandardKeyword::typename_) &&
-        n[1].is(SyntaxKind::nested_name_specifier) && n[2].is_identifier())
+    if (n.size() == 3 && n[0].is(StandardKeyword::Typename) &&
+        n[1].is(SyntaxKind::NestedNameSpecifier) && n[2].is_identifier())
         return using_typename(n);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(
@@ -463,7 +463,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         for (auto part : n.nested_name_specifier().parts()) {
             if (part.name.is_identifier()) {
                 last_name = tokens.identifier(part.name.token());
-            } else if (part.name.is(SyntaxKind::simple_template_id)) {
+            } else if (part.name.is(SyntaxKind::SimpleTemplateId)) {
                 SyntaxElement first = part.name[0];
                 if (first.is_identifier())
                     last_name = tokens.identifier(first.token());
@@ -494,7 +494,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        derived class does not hide: libc++'s <variant>, using
        __base_type::operator= */
     if (defining_class && !found.entity && !found.unknown && !found.ambiguous &&
-        name == operator_name(PreprocessingOpOrPunc::EQUAL) &&
+        name == operator_name(PreprocessingOpOrPunc::Equal) &&
         !is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
         entity_table[q.entity].defined &&

@@ -36,21 +36,21 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
     auto item = declaration[skip + 1];
-    if (item.is(SyntaxKind::member_declarator_list) && item.size() == 1)
+    if (item.is(SyntaxKind::MemberDeclaratorList) && item.size() == 1)
         item = item[0];
     bool has_init = false, has_definition = false;
     SyntaxElement decl_part = item;
-    if (item.is(SyntaxKind::init_declarator, SyntaxKind::member_declarator)) {
-        if (item.size() != 2 || item[1].is(SyntaxKind::requires_clause))
+    if (item.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator)) {
+        if (item.size() != 2 || item[1].is(SyntaxKind::RequiresClause))
             return not_supported_because(n, "temp.pre",
                                          "a variable template declarator with "
                                          "a requires-clause or extra parts");
         decl_part = item[0];
         has_init = true;
-    } else if (declaration.is(SyntaxKind::simple_declaration)) {
+    } else if (declaration.is(SyntaxKind::SimpleDeclaration)) {
         /* (no initializer: the declaration is a definition) */
         has_definition = true;
-    } else if (!declaration.is(SyntaxKind::member_declaration)) {
+    } else if (!declaration.is(SyntaxKind::MemberDeclaration)) {
         return not_supported_because(
             n, "temp.pre", "a variable template in this kind of declaration");
     }
@@ -108,9 +108,9 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                      "a variable template declaration with "
                                      "specifiers or a type not handled");
     for (SyntaxElement k : declaration[skip].elements()) {
-        if (k.is(SyntaxKind::class_specifier,
-                 SyntaxKind::elaborated_type_specifier,
-                 SyntaxKind::enum_specifier))
+        if (k.is(SyntaxKind::ClassSpecifier,
+                 SyntaxKind::ElaboratedTypeSpecifier,
+                 SyntaxKind::EnumSpecifier))
             return not_supported_because(n, "temp.pre",
                                          "a variable template whose specifiers "
                                          "declare a class or enumeration");

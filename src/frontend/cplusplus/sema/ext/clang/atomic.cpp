@@ -110,8 +110,7 @@ TypeIndex SemanticAnalysis::atomic_value_type(QualifiedType t) const
        exchanges and assigns as integers of their size: std::atomic<double>;
        the fetch builtins refuse them, library-builtins.cpp) */
     FundamentalType f = fundamental_of(value);
-    bool floating =
-        f == FundamentalType::float_ || f == FundamentalType::double_;
+    bool floating = f == FundamentalType::Float || f == FundamentalType::Double;
     if (!is_integral(value) && !is_pointer(value) && !enumeration_of(value) &&
         !floating)
         return 0;

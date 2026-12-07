@@ -37,9 +37,9 @@ uint32_t SemanticAnalysis::operator_name(PreprocessingOpOrPunc op)
     if (operator_names[at])
         return operator_names[at];
     const char *rest = preprocessing_op_or_punc_spelling(op);
-    if (op == PreprocessingOpOrPunc::LEFT_PARENTHESIS)
+    if (op == PreprocessingOpOrPunc::LeftParenthesis)
         rest = "()";
-    else if (op == PreprocessingOpOrPunc::LEFT_BRACKET)
+    else if (op == PreprocessingOpOrPunc::LeftBracket)
         rest = "[]";
     operator_names[at] = operator_identifier(rest, strlen(rest));
     return operator_names[at];
@@ -84,7 +84,7 @@ SemanticAnalysis::allocation_function_name(AllocationFunction kind) const
 void SemanticAnalysis::name_operator_declarator(SyntaxElement d)
 {
     SyntaxElement id = DeclaratorParts(d).id;
-    if (!id.is(SyntaxKind::operator_function_id))
+    if (!id.is(SyntaxKind::OperatorFunctionId))
         return;
     name_operator_function(id.operator_function_id());
 }
@@ -96,8 +96,8 @@ void SemanticAnalysis::name_operator_function(OperatorFunctionId f)
     if (!f.operator_keyword().is_token() || !f.symbol().is_token())
         return;
     if ((f.size() == 2 || f.size() == 4) &&
-        f.symbol().is(StandardKeyword::new_, StandardKeyword::delete_)) {
-        bool is_new = f.symbol().is(StandardKeyword::new_);
+        f.symbol().is(StandardKeyword::New, StandardKeyword::Delete)) {
+        bool is_new = f.symbol().is(StandardKeyword::New);
         bool array = f.is_array_form();
         AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
@@ -115,8 +115,8 @@ void SemanticAnalysis::name_operator_function(OperatorFunctionId f)
         return;
     PreprocessingOpOrPunc op =
         preprocessing_op_or_punc_primary(tokens[f.symbol().token()].op_or_punc);
-    if (f.size() == 3 && op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
-        op != PreprocessingOpOrPunc::LEFT_BRACKET)
+    if (f.size() == 3 && op != PreprocessingOpOrPunc::LeftParenthesis &&
+        op != PreprocessingOpOrPunc::LeftBracket)
         return;
     tokens.name_token(f.operator_keyword().token(), operator_name(op));
 }
@@ -131,8 +131,8 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
 {
     operators_held = true;
     if ((id.size() == 2 || id.size() == 4) &&
-        id.symbol().is(StandardKeyword::new_, StandardKeyword::delete_)) {
-        bool is_new = id.symbol().is(StandardKeyword::new_);
+        id.symbol().is(StandardKeyword::New, StandardKeyword::Delete)) {
+        bool is_new = id.symbol().is(StandardKeyword::New);
         bool array = id.is_array_form();
         AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
@@ -161,15 +161,15 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
             "an operator function id for co_await or of unrecognized form");
     PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(
         tokens[id.symbol().token()].op_or_punc);
-    if (id.size() == 3 && op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
-        op != PreprocessingOpOrPunc::LEFT_BRACKET)
+    if (id.size() == 3 && op != PreprocessingOpOrPunc::LeftParenthesis &&
+        op != PreprocessingOpOrPunc::LeftBracket)
         return not_supported_because(
             id, "over.oper",
             "an operator function id with extra tokens after the operator");
     switch (op) {
-    case PreprocessingOpOrPunc::SPACESHIP:
+    case PreprocessingOpOrPunc::Spaceship:
         if (!tokens.files.behavior.has(
-                LanguageFeature::three_way_comparison_operator))
+                LanguageFeature::ThreeWayComparisonOperator))
             return not_supported_because(
                 id, "over.oper",
                 "operator<=> without three-way comparison support");
@@ -193,12 +193,12 @@ namespace
 bool has_unary_form(PreprocessingOpOrPunc op)
 {
     switch (op) {
-    case PreprocessingOpOrPunc::PLUS:
-    case PreprocessingOpOrPunc::MINUS:
-    case PreprocessingOpOrPunc::STAR:
-    case PreprocessingOpOrPunc::AMPERSAND:
-    case PreprocessingOpOrPunc::TILDE:
-    case PreprocessingOpOrPunc::EXCLAMATION:
+    case PreprocessingOpOrPunc::Plus:
+    case PreprocessingOpOrPunc::Minus:
+    case PreprocessingOpOrPunc::Star:
+    case PreprocessingOpOrPunc::Ampersand:
+    case PreprocessingOpOrPunc::Tilde:
+    case PreprocessingOpOrPunc::Exclamation:
         return true;
     default:
         return false;
@@ -207,8 +207,8 @@ bool has_unary_form(PreprocessingOpOrPunc op)
 
 bool only_unary(PreprocessingOpOrPunc op)
 {
-    return op == PreprocessingOpOrPunc::TILDE ||
-           op == PreprocessingOpOrPunc::EXCLAMATION;
+    return op == PreprocessingOpOrPunc::Tilde ||
+           op == PreprocessingOpOrPunc::Exclamation;
 }
 } // namespace
 
@@ -231,8 +231,8 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     uint32_t explicit_count = 0;
     if (x.explicit_object)
         explicit_count = 1;
-    bool call = op == PreprocessingOpOrPunc::LEFT_PARENTHESIS;
-    bool subscript = op == PreprocessingOpOrPunc::LEFT_BRACKET;
+    bool call = op == PreprocessingOpOrPunc::LeftParenthesis;
+    bool subscript = op == PreprocessingOpOrPunc::LeftBracket;
     if (call && member && !nonstatic)
         /* C++23's static operator() (P1169), an extension of clang's
            before: any number of parameters, as a non-static one */
@@ -278,7 +278,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
        It may have default arguments."  [over.sub]/1: "A subscripting
        operator function is a function named operator[] that is a
        non-static member function with exactly one parameter." */
-    if ((call || subscript || op == PreprocessingOpOrPunc::EQUAL) && !nonstatic)
+    if ((call || subscript || op == PreprocessingOpOrPunc::Equal) && !nonstatic)
         return ill_formed(n,
                           "a simple assignment, function call or "
                           "subscripting operator function shall be a "
@@ -286,7 +286,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
                           "over.oper");
     if (call)
         return AnalysisResult::WellFormed;
-    if (op == PreprocessingOpOrPunc::ARROW) {
+    if (op == PreprocessingOpOrPunc::Arrow) {
         /* [over.ref]/1: "A class member access operator function is a
            function named operator-> that is a non-static member function
            taking no parameters." */
@@ -302,7 +302,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     if (subscript &&
         (function.parameter_count != 1 + explicit_count || function.variadic)) {
         if (tokens.files.behavior.has(
-                LanguageFeature::multidimensional_subscript))
+                LanguageFeature::MultidimensionalSubscript))
             /* C++23's operator[] of any number of parameters */
             return not_supported_because(
                 n, "over.sub", "an operator[] with other than one parameter");
@@ -326,22 +326,22 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     bool count_ok = operands == 2 && !only_unary(op);
     if (operands == 1)
         count_ok = has_unary_form(op) ||
-                   op == PreprocessingOpOrPunc::PLUS_PLUS ||
-                   op == PreprocessingOpOrPunc::MINUS_MINUS;
+                   op == PreprocessingOpOrPunc::PlusPlus ||
+                   op == PreprocessingOpOrPunc::MinusMinus;
     if (!count_ok || function.variadic)
         return ill_formed(n,
                           "operator functions cannot have more or fewer "
                           "parameters than the number required for the "
                           "corresponding operator",
                           "over.oper");
-    if (op == PreprocessingOpOrPunc::PLUS_PLUS ||
-        op == PreprocessingOpOrPunc::MINUS_MINUS) {
+    if (op == PreprocessingOpOrPunc::PlusPlus ||
+        op == PreprocessingOpOrPunc::MinusMinus) {
         /* [over.inc]/1: "a non-static member function with one parameter
            (which shall be of type int) or a non-member function with two
            parameters (the second of which shall be of type int)" */
         if (operands == 2 &&
             fundamental_of(parameters[function.parameter_count - 1]) !=
-                FundamentalType::int_)
+                FundamentalType::Int)
             return ill_formed(n,
                               "the parameter of a postfix increment or "
                               "decrement operator function shall be of type "
@@ -368,7 +368,7 @@ bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
         return false;
     /* an operator+ or operator== of that parameter is none */
     if (!x.operator_function ||
-        x.details().implemented != PreprocessingOpOrPunc::EQUAL)
+        x.details().implemented != PreprocessingOpOrPunc::Equal)
         return false;
     const struct Type &function = type_table[x.type.unqualified()];
     uint32_t object_parameters = 0;
@@ -410,7 +410,7 @@ bool SemanticAnalysis::copied_bitwise(EntityIndex c)
    may name: protected, private or deleted */
 bool SemanticAnalysis::restricted_trivial_assignment(EntityIndex c)
 {
-    uint32_t name = operator_name(PreprocessingOpOrPunc::EQUAL);
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
@@ -435,7 +435,7 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
          !x.defaulted_copy_assignment))
         return false;
     LookupResult found = lookup_qualified(
-        c, operator_name(PreprocessingOpOrPunc::EQUAL), LookupFilter::Any);
+        c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
     if (found.ambiguous)
         return false;
     /* [class.copy.assign]/1, /3: a copy or move assignment operator is a

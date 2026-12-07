@@ -86,19 +86,19 @@ DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
     } extended[] = {
         {.name = "include_next",
          .kind = DirectiveKind::IncludeNext,
-         .e = Extension::gnu_include_next},
+         .e = Extension::GnuIncludeNext},
         {.name = "ident",
          .kind = DirectiveKind::Ident,
-         .e = Extension::gnu_ident_directive},
+         .e = Extension::GnuIdentDirective},
         {.name = "sccs",
          .kind = DirectiveKind::Ident,
-         .e = Extension::gnu_ident_directive},
+         .e = Extension::GnuIdentDirective},
         {.name = "import",
          .kind = DirectiveKind::Import,
-         .e = Extension::clang_import_directive},
+         .e = Extension::ClangImportDirective},
         {.name = "embed",
          .kind = DirectiveKind::Embed,
-         .e = Extension::clang_embed},
+         .e = Extension::ClangEmbed},
     };
     for (const auto &d : extended)
         if (strlen(d.name) == n && !memcmp(d.name, s, n) && b.has(d.e))
@@ -313,7 +313,7 @@ bool Preprocessor::enter_main(const char *path)
  */
 bool Preprocessor::at_directive(const PreprocessingToken &t)
 {
-    return t.at_start_of_line && is_operator(t, PreprocessingOpOrPunc::HASH);
+    return t.at_start_of_line && is_operator(t, PreprocessingOpOrPunc::Hash);
 }
 
 /*
@@ -356,7 +356,7 @@ PreprocessingToken Preprocessor::read_file_token(bool header_name_permitted)
                as preprocessing directives, the behavior is undefined"; as
                [impl.clang] they act as directives */
             if (collecting_arguments)
-                diagnostics.issue(DiagnosticId::ext_embedded_directive,
+                diagnostics.issue(DiagnosticId::ExtEmbeddedDirective,
                                   t.location);
             size_t depth = contexts.size();
             execute_directive(t);
@@ -409,7 +409,7 @@ void Preprocessor::leave_file()
 {
     Inclusion &in = inclusions.back();
     while (conditionals.size() > in.conditional_depth) {
-        diagnostics.issue(DiagnosticId::err_pp_unterminated_conditional,
+        diagnostics.issue(DiagnosticId::ErrPpUnterminatedConditional,
                           conditionals[conditionals.size() - 1].location);
         conditionals.resize(conditionals.size() - 1);
     }
@@ -458,7 +458,7 @@ void Preprocessor::expect_end_of_directive(const char *directive)
     PreprocessingToken t = directive_token();
     if (is_end(t))
         return;
-    diagnostics.issue(DiagnosticId::ext_pp_extra_tokens_at_eol, t.location)
+    diagnostics.issue(DiagnosticId::ExtPpExtraTokensAtEol, t.location)
         << directive;
     skip_rest_of_directive();
 }
@@ -483,7 +483,7 @@ void Preprocessor::execute_directive(const PreprocessingToken &hash)
         return;
     /* [ext:gnu_line_marker]: # digit-sequence "s-char-sequence" flags */
     if (name.kind == PreprocessingTokenKind::PpNumber &&
-        behavior.has(Extension::gnu_line_marker)) {
+        behavior.has(Extension::GnuLineMarker)) {
         guard_directive(DirectiveKind::Line); /* OPTIMIZATION: the guard */
         gnu_line_marker(name);
         return;
@@ -499,7 +499,7 @@ void Preprocessor::execute_directive(const PreprocessingToken &hash)
     if (collecting_arguments &&
         (kind == DirectiveKind::Include || kind == DirectiveKind::IncludeNext ||
          kind == DirectiveKind::Import || kind == DirectiveKind::Pragma)) {
-        (diagnostics.issue(DiagnosticId::err_embedded_directive, name.location)
+        (diagnostics.issue(DiagnosticId::ErrEmbeddedDirective, name.location)
          << 1)
             .text(spelling.data(), spelling.size());
         skip_rest_of_directive();
@@ -552,7 +552,7 @@ void Preprocessor::execute_directive(const PreprocessingToken &hash)
         /* [cpp.pre]/2: "A conditionally-supported-directive is
            conditionally-supported with implementation-defined semantics":
            [impl.clang] none is supported, as in clang */
-        diagnostics.issue(DiagnosticId::err_pp_invalid_directive, name.location)
+        diagnostics.issue(DiagnosticId::ErrPpInvalidDirective, name.location)
             << 0;
         skip_rest_of_directive();
         return;
@@ -580,7 +580,7 @@ PreprocessingToken Preprocessor::next()
         }
         if (t.kind == PreprocessingTokenKind::Identifier) {
             if (!t.expansion && t.at_start_of_line &&
-                behavior.has(LanguageFeature::modules) &&
+                behavior.has(LanguageFeature::Modules) &&
                 module_or_import_directive(t))
                 break;
             if (t.not_replaceable)
@@ -588,7 +588,7 @@ PreprocessingToken Preprocessor::next()
             uint32_t id = identifier(t);
             /* [impl.clang] only as written in a source file */
             if (identifiers[id].poisoned && !t.expansion)
-                diagnostics.issue(DiagnosticId::err_pp_used_poisoned_id,
+                diagnostics.issue(DiagnosticId::ErrPpUsedPoisonedId,
                                   t.location);
             int32_t m = identifiers[id].macro;
             if (m >= 0 && replace_macro(t, m))

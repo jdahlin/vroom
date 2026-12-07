@@ -82,16 +82,16 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
                                             ExpressionMeaning &m)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    bool integral_only = op != PreprocessingOpOrPunc::STAR &&
-                         op != PreprocessingOpOrPunc::SLASH &&
-                         op != PreprocessingOpOrPunc::PLUS &&
-                         op != PreprocessingOpOrPunc::MINUS;
+    bool integral_only = op != PreprocessingOpOrPunc::Star &&
+                         op != PreprocessingOpOrPunc::Slash &&
+                         op != PreprocessingOpOrPunc::Plus &&
+                         op != PreprocessingOpOrPunc::Minus;
     bool allowed = is_arithmetic(left.type) && is_arithmetic(right.type);
     if (integral_only)
         allowed = is_integral(left.type) && is_integral(right.type);
     if (!allowed) {
         auto known = [&](const ExpressionMeaning &x) {
-            return fundamental_of(x.type) != FundamentalType::none ||
+            return fundamental_of(x.type) != FundamentalType::None ||
                    is_pointer(x.type) || class_operand(x) ||
                    type_table[x.type.unqualified()].kind ==
                        Type::Kind::Enumeration;
@@ -101,9 +101,9 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
                 n, "expr.compound",
                 "an operator on an operand of an unhandled type");
         switch (op) {
-        case PreprocessingOpOrPunc::STAR:
-        case PreprocessingOpOrPunc::SLASH:
-        case PreprocessingOpOrPunc::PERCENT:
+        case PreprocessingOpOrPunc::Star:
+        case PreprocessingOpOrPunc::Slash:
+        case PreprocessingOpOrPunc::Percent:
             /* [expr.mul]/2 */
             return ill_formed(n,
                               "the operands of * and / shall have arithmetic "
@@ -111,24 +111,24 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
                               "% shall have integral or unscoped enumeration "
                               "type",
                               "expr.mul");
-        case PreprocessingOpOrPunc::LESS_LESS:
-        case PreprocessingOpOrPunc::GREATER_GREATER:
+        case PreprocessingOpOrPunc::LessLess:
+        case PreprocessingOpOrPunc::GreaterGreater:
             /* [expr.shift]/1 */
             return ill_formed(n,
                               "the operands shall be of integral or unscoped "
                               "enumeration type",
                               "expr.shift");
-        case PreprocessingOpOrPunc::AMPERSAND:
+        case PreprocessingOpOrPunc::Ampersand:
             return ill_formed(n,
                               "the operands shall be of integral or unscoped "
                               "enumeration type",
                               "expr.bit.and");
-        case PreprocessingOpOrPunc::CARET:
+        case PreprocessingOpOrPunc::Caret:
             return ill_formed(n,
                               "the operands shall be of integral or unscoped "
                               "enumeration type",
                               "expr.xor");
-        case PreprocessingOpOrPunc::BAR:
+        case PreprocessingOpOrPunc::Bar:
             return ill_formed(n,
                               "the operands shall be of integral or unscoped "
                               "enumeration type",
@@ -147,8 +147,8 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
         }
     }
     FundamentalType t;
-    bool shift = op == PreprocessingOpOrPunc::LESS_LESS ||
-                 op == PreprocessingOpOrPunc::GREATER_GREATER;
+    bool shift = op == PreprocessingOpOrPunc::LessLess ||
+                 op == PreprocessingOpOrPunc::GreaterGreater;
     if (shift) {
         /* [expr.shift]/1: "The operands shall be of integral or unscoped
            enumeration type and integral promotions are performed.  The type
@@ -238,12 +238,12 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
 {
     auto null = [&](const ExpressionMeaning &x) {
         return x.zero_literal ||
-               fundamental_of(x.type) == FundamentalType::std_nullptr_t;
+               fundamental_of(x.type) == FundamentalType::StdNullptrT;
     };
     QualifiedType composite;
     if (null(a) && null(b)) {
         composite = QualifiedType::make(
-            type_table.fundamental(FundamentalType::std_nullptr_t), cv_none);
+            type_table.fundamental(FundamentalType::StdNullptrT), cv_none);
     } else if (null(a) && (is_pointer(b.type) || is_member_pointer(b.type))) {
         composite = b.type;
     } else if (null(b) && (is_pointer(a.type) || is_member_pointer(a.type))) {
@@ -287,15 +287,14 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
     } else if (is_pointer(a.type) && is_pointer(b.type)) {
         QualifiedType x = type_table[a.type.unqualified()].operand;
         QualifiedType y = type_table[b.type.unqualified()].operand;
-        bool x_void = fundamental_of(x) == FundamentalType::void_;
-        bool y_void = fundamental_of(y) == FundamentalType::void_;
+        bool x_void = fundamental_of(x) == FundamentalType::Void;
+        bool y_void = fundamental_of(y) == FundamentalType::Void;
         if (a.type.unqualified() == b.type.unqualified()) {
             composite = a.type;
         } else if ((x_void && (is_object_pointer(b.type) || y_void)) ||
                    (y_void && is_object_pointer(a.type))) {
             QualifiedType v = QualifiedType::make(
-                type_table.fundamental(FundamentalType::void_),
-                x.cv() | y.cv());
+                type_table.fundamental(FundamentalType::Void), x.cv() | y.cv());
             composite = QualifiedType::make(type_table.pointer_to(v), cv_none);
         } else if (x.unqualified() == y.unqualified() &&
                    type_table[x.unqualified()].kind != Type::Kind::Array) {
@@ -376,7 +375,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
 bool SemanticAnalysis::arithmetic_or_enumeration(QualifiedType t) const
 {
     if (type_table[t.unqualified()].kind == Type::Kind::Fundamental)
-        return fundamental_of(t) != FundamentalType::void_;
+        return fundamental_of(t) != FundamentalType::Void;
     return type_table[t.unqualified()].kind == Type::Kind::Enumeration;
 }
 
@@ -397,10 +396,10 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
                                             ExpressionMeaning &m)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    bool equality = op == PreprocessingOpOrPunc::EQUAL_EQUAL ||
-                    op == PreprocessingOpOrPunc::EXCLAMATION_EQUAL;
+    bool equality = op == PreprocessingOpOrPunc::EqualEqual ||
+                    op == PreprocessingOpOrPunc::ExclamationEqual;
     m = ExpressionMeaning();
-    m.type = QualifiedType::make(type_table.fundamental(FundamentalType::bool_),
+    m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                                  cv_none);
     m.category = ValueCategory::Prvalue;
     m.beyond_integral_constant =
@@ -420,15 +419,14 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
     bool pointers = is_pointer(left.type) || is_pointer(right.type) ||
                     (equality && (is_member_pointer(left.type) ||
                                   is_member_pointer(right.type)));
-    bool nullptrs =
-        fundamental_of(left.type) == FundamentalType::std_nullptr_t ||
-        fundamental_of(right.type) == FundamentalType::std_nullptr_t;
+    bool nullptrs = fundamental_of(left.type) == FundamentalType::StdNullptrT ||
+                    fundamental_of(right.type) == FundamentalType::StdNullptrT;
     if (!pointers && !nullptrs) {
         /* (an operand of class type: no operator function was viable, and
            no conversion function makes a built-in one so) */
         if (!class_operand(left) && !class_operand(right) &&
-            (fundamental_of(left.type) == FundamentalType::none ||
-             fundamental_of(right.type) == FundamentalType::none))
+            (fundamental_of(left.type) == FundamentalType::None ||
+             fundamental_of(right.type) == FundamentalType::None))
             return not_supported_because(
                 n, "expr.compound",
                 "a comparison with an operand of an unhandled type");
@@ -453,12 +451,12 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
                           "expr.rel");
     VTRY(r, composite_pointer_type(n, left, right));
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
-    if (fundamental_of(left.type) == FundamentalType::std_nullptr_t &&
+    if (fundamental_of(left.type) == FundamentalType::StdNullptrT &&
         m.evaluation == Constness::Constant) {
         /* [expr.eq]/5: "Two operands of type std::nullptr_t or one operand
            of type std::nullptr_t and the other a null pointer constant
            compare equal." */
-        m.value = op == PreprocessingOpOrPunc::EQUAL_EQUAL;
+        m.value = op == PreprocessingOpOrPunc::EqualEqual;
         return AnalysisResult::WellFormed;
     }
     /* addresses are not modelled */
@@ -482,8 +480,8 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
 {
     const char *name = "strong_ordering";
     if (is_arithmetic(left.type) && is_arithmetic(right.type)) {
-        bool left_bool = fundamental_of(left.type) == FundamentalType::bool_;
-        bool right_bool = fundamental_of(right.type) == FundamentalType::bool_;
+        bool left_bool = fundamental_of(left.type) == FundamentalType::Bool;
+        bool right_bool = fundamental_of(right.type) == FundamentalType::Bool;
         if (left_bool != right_bool)
             return ill_formed(n,
                               "if one of the operands is of type bool and "
@@ -510,8 +508,8 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                 n, "expr.spaceship",
                 "a three-way comparison of function pointers");
     } else if ((!class_operand(left) && !class_operand(right)) &&
-               (fundamental_of(left.type) == FundamentalType::none ||
-                fundamental_of(right.type) == FundamentalType::none ||
+               (fundamental_of(left.type) == FundamentalType::None ||
+                fundamental_of(right.type) == FundamentalType::None ||
                 is_pointer(left.type) || is_pointer(right.type))) {
         return not_supported_because(
             n, "expr.spaceship",
@@ -564,7 +562,7 @@ AnalysisResult SemanticAnalysis::binary_built(AnalysisResult r, TokenIndex at,
 {
     if (r != AnalysisResult::WellFormed)
         return r;
-    m.node = expression_node(SemanticNode::Kind::binary, m, at, left.node,
+    m.node = expression_node(SemanticNode::Kind::Binary, m, at, left.node,
                              right.node, static_cast<uint8_t>(op));
     return r;
 }
@@ -614,7 +612,7 @@ SemanticAnalysis::binary_of(SyntaxRef n, TokenIndex at,
     /* [over.match.oper]/2: an operand of class or enumeration type (.*
        is not overloadable) */
     bool handled = false;
-    if (op != PreprocessingOpOrPunc::DOT_STAR) {
+    if (op != PreprocessingOpOrPunc::DotStar) {
         AnalysisResult r = binary_operator_function(
             n, at, op, left_syntax, left, right_syntax, right, handled, m);
         if (r != AnalysisResult::WellFormed || handled)
@@ -631,19 +629,19 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
                                                 ExpressionMeaning &m)
 {
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (op == PreprocessingOpOrPunc::DOT_STAR ||
-        op == PreprocessingOpOrPunc::ARROW_STAR)
+    if (op == PreprocessingOpOrPunc::DotStar ||
+        op == PreprocessingOpOrPunc::ArrowStar)
         /* the built-in pointer-to-member operators
            (pointer-to-member-operator.cpp) */
         return member_pointer_operator(
-            n, at, op == PreprocessingOpOrPunc::ARROW_STAR, left, right, m);
-    if ((op == PreprocessingOpOrPunc::AMPERSAND_AMPERSAND ||
-         op == PreprocessingOpOrPunc::BAR_BAR) &&
+            n, at, op == PreprocessingOpOrPunc::ArrowStar, left, right, m);
+    if ((op == PreprocessingOpOrPunc::AmpersandAmpersand ||
+         op == PreprocessingOpOrPunc::BarBar) &&
         (is_vector_kind(type_table[left.type.unqualified()].kind) ||
          is_vector_kind(type_table[right.type.unqualified()].kind)))
         return vector_logical(n, at, op, left, right, m);
-    if (op == PreprocessingOpOrPunc::AMPERSAND_AMPERSAND ||
-        op == PreprocessingOpOrPunc::BAR_BAR) {
+    if (op == PreprocessingOpOrPunc::AmpersandAmpersand ||
+        op == PreprocessingOpOrPunc::BarBar) {
         /* [expr.log.and]/1: "The operands are both contextually converted
            to bool.  The result is true if both operands are true and false
            otherwise. ... the second operand is not evaluated if the first
@@ -651,7 +649,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
            is not evaluated if the first operand evaluates to true." */
         VTRY_SET(r, contextual_bool(n, left));
         VTRY_SET(r, contextual_bool(n, right));
-        bool is_and = op == PreprocessingOpOrPunc::AMPERSAND_AMPERSAND;
+        bool is_and = op == PreprocessingOpOrPunc::AmpersandAmpersand;
         m = ExpressionMeaning();
         m.type = left.type;
         m.category = ValueCategory::Prvalue;
@@ -666,9 +664,9 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
                 combined_constness(left.evaluation, right.evaluation);
             m.value = right.value;
         }
-        SemanticNode::Kind kind = SemanticNode::Kind::logical_or;
+        SemanticNode::Kind kind = SemanticNode::Kind::LogicalOr;
         if (is_and)
-            kind = SemanticNode::Kind::logical_and;
+            kind = SemanticNode::Kind::LogicalAnd;
         m.node = expression_node(kind, m, at, left.node, right.node);
         return AnalysisResult::WellFormed;
     }
@@ -684,27 +682,27 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
        enumeration operands are promoted; two of one scoped enumeration
        type are compared ([expr.rel]/3, [expr.eq]/7) */
     enumeration_operands(left, right,
-                         op == PreprocessingOpOrPunc::LESS ||
-                             op == PreprocessingOpOrPunc::GREATER ||
-                             op == PreprocessingOpOrPunc::LESS_EQUAL ||
-                             op == PreprocessingOpOrPunc::GREATER_EQUAL ||
-                             op == PreprocessingOpOrPunc::EQUAL_EQUAL ||
-                             op == PreprocessingOpOrPunc::EXCLAMATION_EQUAL ||
-                             op == PreprocessingOpOrPunc::SPACESHIP);
+                         op == PreprocessingOpOrPunc::Less ||
+                             op == PreprocessingOpOrPunc::Greater ||
+                             op == PreprocessingOpOrPunc::LessEqual ||
+                             op == PreprocessingOpOrPunc::GreaterEqual ||
+                             op == PreprocessingOpOrPunc::EqualEqual ||
+                             op == PreprocessingOpOrPunc::ExclamationEqual ||
+                             op == PreprocessingOpOrPunc::Spaceship);
     switch (op) {
-    case PreprocessingOpOrPunc::SPACESHIP:
+    case PreprocessingOpOrPunc::Spaceship:
         r = three_way_comparison(n, left, right, m);
         return binary_built(r, at, op, left, right, m);
-    case PreprocessingOpOrPunc::LESS:
-    case PreprocessingOpOrPunc::GREATER:
-    case PreprocessingOpOrPunc::LESS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
-    case PreprocessingOpOrPunc::EQUAL_EQUAL:
-    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
         r = comparison(n, op, left, right, m);
         return binary_built(r, at, op, left, right, m);
-    case PreprocessingOpOrPunc::PLUS:
-    case PreprocessingOpOrPunc::MINUS:
+    case PreprocessingOpOrPunc::Plus:
+    case PreprocessingOpOrPunc::Minus:
         break;
     default:
         r = arithmetic(n, op, left, right, m);
@@ -756,7 +754,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
            right operand has integral or unscoped enumeration type." */
         QualifiedType x = type_table[left.type.unqualified()].operand;
         QualifiedType y = type_table[right.type.unqualified()].operand;
-        if (op == PreprocessingOpOrPunc::PLUS)
+        if (op == PreprocessingOpOrPunc::Plus)
             return ill_formed(n, rule, "expr.add");
         if (!complete_object(left) || !complete_object(right)) {
             /* [expr.add]/2: a pointer to an incomplete class (one being
@@ -777,7 +775,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
                               "expr.add");
         /* [expr.add]/5: std::ptrdiff_t, long on aarch64 Linux */
         m.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::long_int), cv_none);
+            type_table.fundamental(FundamentalType::LongInt), cv_none);
         return binary_built(AnalysisResult::WellFormed, at, op, left, right, m);
     }
     ExpressionMeaning *pointer_operand = &right, *integer_operand = &left;
@@ -788,13 +786,13 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
     const ExpressionMeaning &pointer = *pointer_operand;
     const ExpressionMeaning &integer = *integer_operand;
     if (!is_integral(integer.type)) {
-        if (fundamental_of(integer.type) == FundamentalType::none)
+        if (fundamental_of(integer.type) == FundamentalType::None)
             return not_supported_because(
                 n, "expr.add",
                 "pointer arithmetic with an offset of an unhandled type");
         return ill_formed(n, rule, "expr.add");
     }
-    if (rp && op == PreprocessingOpOrPunc::MINUS)
+    if (rp && op == PreprocessingOpOrPunc::Minus)
         return ill_formed(n, rule, "expr.add");
     if (!complete_object(pointer))
         /* void * and function pointers: GCC's extensions */
@@ -865,12 +863,10 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
     SyntaxRef n, const ExpressionMeaning &c, const ExpressionMeaning &e2,
     const ExpressionMeaning &e3, ExpressionMeaning &m)
 {
-    bool void2 = fundamental_of(e2.type) == FundamentalType::void_;
-    bool void3 = fundamental_of(e3.type) == FundamentalType::void_;
-    bool throw2 =
-        semantics[e2.node].kind == SemanticNode::Kind::throw_exception;
-    bool throw3 =
-        semantics[e3.node].kind == SemanticNode::Kind::throw_exception;
+    bool void2 = fundamental_of(e2.type) == FundamentalType::Void;
+    bool void3 = fundamental_of(e3.type) == FundamentalType::Void;
+    bool throw2 = semantics[e2.node].kind == SemanticNode::Kind::ThrowException;
+    bool throw3 = semantics[e3.node].kind == SemanticNode::Kind::ThrowException;
     if (throw2 == throw3 && !(void2 && void3))
         return ill_formed(n,
                           "one operand has type void, so the other is a "
@@ -908,7 +904,7 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
     } else {
         m.evaluation = Constness::Unknown;
     }
-    m.node = expression_node(SemanticNode::Kind::conditional, m,
+    m.node = expression_node(SemanticNode::Kind::Conditional, m,
                              n.first_token(), c.node, e2.node);
     semantics[m.node].c = e3.node;
     return AnalysisResult::WellFormed;
@@ -1190,8 +1186,8 @@ AnalysisResult SemanticAnalysis::conditional_operands(
     ExpressionMeaning e3, ExpressionMeaning &m)
 {
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (fundamental_of(e2.type) == FundamentalType::void_ ||
-        fundamental_of(e3.type) == FundamentalType::void_)
+    if (fundamental_of(e2.type) == FundamentalType::Void ||
+        fundamental_of(e3.type) == FundamentalType::Void)
         return conditional_void_operand(n, c, e2, e3, m);
     if (e2.type.unqualified() != e3.type.unqualified() &&
         (is_class_type(e2.type) || is_class_type(e3.type))) {
@@ -1234,7 +1230,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             } else {
                 m.evaluation = unchosen_constness(c, e2, e3);
             }
-            m.node = expression_node(SemanticNode::Kind::conditional, m,
+            m.node = expression_node(SemanticNode::Kind::Conditional, m,
                                      n.first_token(), c.node, e2.node);
             semantics[m.node].c = e3.node;
             return AnalysisResult::WellFormed;
@@ -1262,7 +1258,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         } else {
             m.evaluation = unchosen_constness(c, e2, e3);
         }
-        m.node = expression_node(SemanticNode::Kind::conditional, m,
+        m.node = expression_node(SemanticNode::Kind::Conditional, m,
                                  n.first_token(), c.node, e2.node);
         semantics[m.node].c = e3.node;
         return AnalysisResult::WellFormed;
@@ -1319,8 +1315,8 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         usual_arithmetic_conversions(e2, e3);
     } else if (is_pointer(e2.type) || is_pointer(e3.type) ||
                is_member_pointer(e2.type) || is_member_pointer(e3.type) ||
-               fundamental_of(e2.type) == FundamentalType::std_nullptr_t ||
-               fundamental_of(e3.type) == FundamentalType::std_nullptr_t) {
+               fundamental_of(e2.type) == FundamentalType::StdNullptrT ||
+               fundamental_of(e3.type) == FundamentalType::StdNullptrT) {
         /* "pointer conversions, function pointer conversions, and
            qualification conversions are performed to bring them to their
            composite pointer type"; "Both the second and third operands have
@@ -1328,7 +1324,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
            pointer constant." */
         auto pointer_like = [&](const ExpressionMeaning &x, bool zero) {
             return is_pointer(x.type) || is_member_pointer(x.type) || zero ||
-                   fundamental_of(x.type) == FundamentalType::std_nullptr_t;
+                   fundamental_of(x.type) == FundamentalType::StdNullptrT;
         };
         if (!pointer_like(e2, zero2) || !pointer_like(e3, zero3)) {
             if (is_arithmetic(e2.type) || is_arithmetic(e3.type))
@@ -1355,8 +1351,8 @@ AnalysisResult SemanticAnalysis::conditional_operands(
                 "in qualification");
         VTRY_SET(r, composite_pointer_type(n, e2, e3));
     } else {
-        if (fundamental_of(e2.type) == FundamentalType::none ||
-            fundamental_of(e3.type) == FundamentalType::none)
+        if (fundamental_of(e2.type) == FundamentalType::None ||
+            fundamental_of(e3.type) == FundamentalType::None)
             return not_supported_because(
                 n, "expr.cond", "conditional operands of unhandled types");
         return ill_formed(n,
@@ -1386,7 +1382,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
        evaluator's conditional): not decided here */
     if (m.evaluation == Constness::NotConstant && constant_p_call(c.node))
         m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::conditional, m,
+    m.node = expression_node(SemanticNode::Kind::Conditional, m,
                              n.first_token(), c.node, e2.node);
     semantics[m.node].c = e3.node;
     return AnalysisResult::WellFormed;
@@ -1403,7 +1399,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
     Constness so_far = Constness::Constant;
     bool any = false;
     for (uint32_t i = 0; i < n.size(); i++) {
-        if (n[i].is(PreprocessingOpOrPunc::COMMA))
+        if (n[i].is(PreprocessingOpOrPunc::Comma))
             continue;
         ExpressionMeaning e;
         VTRY(r, expression(n[i], e));
@@ -1416,7 +1412,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
             bool handled = false;
             ExpressionMeaning result;
             VTRY_SET(r, binary_operator_function(
-                            n, n[i - 1].token(), PreprocessingOpOrPunc::COMMA,
+                            n, n[i - 1].token(), PreprocessingOpOrPunc::Comma,
                             left, m, n[i], e, handled, result));
             if (handled) {
                 so_far = combined_constness(so_far, m.evaluation);
@@ -1440,7 +1436,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
         m = e;
         /* the left operand is evaluated first ([expr.comma]/1) */
         if (any)
-            m.node = expression_node(SemanticNode::Kind::comma, e,
+            m.node = expression_node(SemanticNode::Kind::Comma, e,
                                      first_token(n[i]), previous, e.node);
         any = true;
     }

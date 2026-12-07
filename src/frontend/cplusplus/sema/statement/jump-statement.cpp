@@ -35,7 +35,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                                      "a jump statement with no keyword");
     TokenIndex at = n[0].token();
     switch (syntax_parser.keyword_of(tokens[at])) {
-    case StandardKeyword::break_:
+    case StandardKeyword::Break:
         /* [stmt.break]/1: "The break statement shall occur only in an
            iteration-statement or a switch statement" */
         if (!function_state.breakable)
@@ -43,9 +43,9 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                               "the break statement shall occur only in an "
                               "iteration-statement or a switch statement",
                               "stmt.break");
-        built = statement_node(SemanticNode::Kind::break_statement, at);
+        built = statement_node(SemanticNode::Kind::BreakStatement, at);
         return AnalysisResult::WellFormed;
-    case StandardKeyword::continue_:
+    case StandardKeyword::Continue:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
            iteration-statement" */
         if (!function_state.loops)
@@ -53,9 +53,9 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                               "the continue statement shall occur only in an "
                               "iteration-statement",
                               "stmt.cont");
-        built = statement_node(SemanticNode::Kind::continue_statement, at);
+        built = statement_node(SemanticNode::Kind::ContinueStatement, at);
         return AnalysisResult::WellFormed;
-    case StandardKeyword::goto_: {
+    case StandardKeyword::Goto: {
         if (n.size() != 3 || !n[1].is_identifier())
             /* GNU's computed goto */
             return not_supported_because(n, "stmt.goto",
@@ -67,15 +67,15 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         g.point.region = jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        built = statement_node(SemanticNode::Kind::goto_statement, at);
+        built = statement_node(SemanticNode::Kind::GotoStatement, at);
         semantics[built].value = g.name;
         return AnalysisResult::WellFormed;
     }
-    case StandardKeyword::return_: {
+    case StandardKeyword::Return: {
         uint32_t operand = 0;
         AnalysisResult r = return_statement(n, operand);
         built =
-            statement_node(SemanticNode::Kind::return_statement, at, operand);
+            statement_node(SemanticNode::Kind::ReturnStatement, at, operand);
         return r;
     }
     default:
@@ -108,13 +108,13 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                           "of the function-try-block of a constructor",
                           "except.handle");
     QualifiedType returns = function_state.returns;
-    bool returns_void = fundamental_of(returns) == FundamentalType::void_;
+    bool returns_void = fundamental_of(returns) == FundamentalType::Void;
     /* [stmt.if]/2, [dcl.spec.auto]: a discarded return statement neither
        deduces nor, where the type is not deduced yet, is checked against
        it */
     if (function_state.deducing && function_state.discarded) {
         ExpressionMeaning dropped;
-        if (n.size() != 3 || n[1].is(SyntaxKind::braced_init_list))
+        if (n.size() != 3 || n[1].is(SyntaxKind::BracedInitList))
             return AnalysisResult::WellFormed;
         return expression(n[1], dropped);
     }
@@ -125,7 +125,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         returns_void = true;
     }
     if (function_state.deducing && n.size() == 3 &&
-        n[1].is(SyntaxKind::braced_init_list))
+        n[1].is(SyntaxKind::BracedInitList))
         /* [dcl.type.auto.deduct]/3 */
         return ill_formed(n,
                           "if the deduction is for a return statement and E "
@@ -134,7 +134,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (n.size() == 2) {
         if (returns_void)
             return AnalysisResult::WellFormed;
-        return extension_used(DiagnosticId::sema_return_without_value,
+        return extension_used(DiagnosticId::SemaReturnWithoutValue,
                               n[0].token());
     }
     if (n.size() != 3)
@@ -142,7 +142,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                                      "a return statement of unexpected shape");
     SyntaxElement operand = n[1];
     InitializedValue result;
-    if (operand.is(SyntaxKind::braced_init_list)) {
+    if (operand.is(SyntaxKind::BracedInitList)) {
         if (returns_void)
             return ill_formed(n,
                               "a return statement with any other operand "
@@ -177,7 +177,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         if (r == AnalysisResult::WellFormed)
             VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
         returns = function_state.returns;
-        returns_void = fundamental_of(returns) == FundamentalType::void_;
+        returns_void = fundamental_of(returns) == FundamentalType::Void;
     }
     /* [stmt.return]/2: "the destructor for the returned object is
        potentially invoked ([class.dtor], [except.ctor])": a private or
@@ -218,7 +218,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        nor C++11 exactly: not analysed where a class involved takes an
        rvalue (a move constructor, or a constructor template) */
     if (movable && object.kind == Type::Kind::ClassType &&
-        !tokens.files.behavior.has(LanguageFeature::rvalue_references)) {
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         auto takes_rvalue = [&](EntityIndex c) {
             OwnedArray<EntityIndex> classes;
             subobject_classes(c, classes);
@@ -255,13 +255,13 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            a reference has none).  C++23's feature set is that of
            multidimensional_subscript */
         if (tokens.files.behavior.has(
-                LanguageFeature::multidimensional_subscript) &&
+                LanguageFeature::MultidimensionalSubscript) &&
             m.category == ValueCategory::Lvalue)
             m.category = ValueCategory::Xvalue;
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
                result_kind == Type::Kind::ClassType &&
-               tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
+               tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
@@ -287,7 +287,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 "an implicit move that converts to another type");
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
-               tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
+               tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
                !copies_bytes(object.entity) &&
                !declares_copy_constructor(object.entity) &&
                !entity_table[object.entity].defaulted_copy_constructor &&
@@ -310,12 +310,11 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        is evaluated and discarded */
     operand_node = m.node;
     bool void_operand = m.category == ValueCategory::Prvalue &&
-                        fundamental_of(m.type) == FundamentalType::void_;
+                        fundamental_of(m.type) == FundamentalType::Void;
     if (returns_void) {
         if (void_operand)
             return AnalysisResult::WellFormed;
-        return extension_used(DiagnosticId::sema_return_with_value,
-                              n[0].token());
+        return extension_used(DiagnosticId::SemaReturnWithValue, n[0].token());
     }
     if (void_operand)
         return ill_formed(n,
@@ -356,7 +355,7 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
     ExpressionMeaning rvalue = m;
     rvalue.category = ValueCategory::Xvalue;
     if (!tokens.files.behavior.has(
-            LanguageFeature::multidimensional_subscript)) {
+            LanguageFeature::MultidimensionalSubscript)) {
         ConversionSequence first =
             implicit_conversion_sequence(rvalue, returns, true);
         if (first.kind == ConversionSequence::Form::Bad)
@@ -379,7 +378,7 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
 EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
 {
     SyntaxElement named = operand;
-    while (!named.is_token() && named.is(SyntaxKind::primary_expression) &&
+    while (!named.is_token() && named.is(SyntaxKind::PrimaryExpression) &&
            named.size() == 3)
         named = named[1];
     if (!named.is_token() ||

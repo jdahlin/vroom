@@ -55,22 +55,22 @@ bool SemanticAnalysis::may_name_unbound_declaration(TokenIndex t,
         return false;
     int depth = 0;
     for (TokenIndex k = current_declaration.first_token(); k < t; k++) {
-        if (is_operator(tokens[k], PreprocessingOpOrPunc::LEFT_PARENTHESIS) ||
-            is_operator(tokens[k], PreprocessingOpOrPunc::LEFT_BRACKET))
+        if (is_operator(tokens[k], PreprocessingOpOrPunc::LeftParenthesis) ||
+            is_operator(tokens[k], PreprocessingOpOrPunc::LeftBracket))
             depth++;
         else if (is_operator(tokens[k],
-                             PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-                 is_operator(tokens[k], PreprocessingOpOrPunc::RIGHT_BRACKET))
+                             PreprocessingOpOrPunc::RightParenthesis) ||
+                 is_operator(tokens[k], PreprocessingOpOrPunc::RightBracket))
             depth--;
         if (depth <= 0 || tokens[k].kind != TokenKind::Identifier ||
             tokens.identifier(k) != name)
             continue;
         const auto &next = tokens[k + 1];
-        if (is_operator(next, PreprocessingOpOrPunc::COMMA) ||
-            is_operator(next, PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-            is_operator(next, PreprocessingOpOrPunc::EQUAL) ||
-            is_operator(next, PreprocessingOpOrPunc::LEFT_BRACKET) ||
-            is_operator(next, PreprocessingOpOrPunc::RIGHT_BRACKET))
+        if (is_operator(next, PreprocessingOpOrPunc::Comma) ||
+            is_operator(next, PreprocessingOpOrPunc::RightParenthesis) ||
+            is_operator(next, PreprocessingOpOrPunc::Equal) ||
+            is_operator(next, PreprocessingOpOrPunc::LeftBracket) ||
+            is_operator(next, PreprocessingOpOrPunc::RightBracket))
             return true;
     }
     return false;
@@ -101,21 +101,21 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             m.type = ue.type;
             m.category = ValueCategory::Prvalue;
             if (ue.value)
-                m.node = expression_node(SemanticNode::Kind::member_pointer, m,
+                m.node = expression_node(SemanticNode::Kind::MemberPointer, m,
                                          t, static_cast<uint32_t>(ue.value));
             else
-                m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
+                m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
         /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
            of the null pointer value ([basic.fundamental]) */
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
-            fundamental_of(ue.type) == FundamentalType::std_nullptr_t) {
+            fundamental_of(ue.type) == FundamentalType::StdNullptrT) {
             m.type = QualifiedType::make(ue.type.unqualified(), cv_none);
             m.category = ValueCategory::Prvalue;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
+            m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
             return AnalysisResult::WellFormed;
         }
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::Constant;
         m.value = 0;
-        m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
+        m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
         return AnalysisResult::WellFormed;
     }
     used(t, e);
@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     m.category = ValueCategory::Lvalue;
     m.entity = e;
     m.evaluation = Constness::Constant;
-    m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
+    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     if (reference) {
         m.entity = 0;
         m.evaluation = Constness::Unknown;
@@ -486,7 +486,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     }
     if (captured_view.unqualified())
         m.type = captured_view;
-    m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
+    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     if (deferred_use) {
         PendingUse u;
         u.node = m.node;
@@ -529,10 +529,10 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
 AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                                               ExpressionMeaning &m)
 {
-    if (n.size() >= 2 && n[0].is(SyntaxKind::nested_name_specifier) &&
-        n[n.size() - 1].is(SyntaxKind::simple_template_id) &&
+    if (n.size() >= 2 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
+        n[n.size() - 1].is(SyntaxKind::SimpleTemplateId) &&
         (n.size() == 2 ||
-         (n.size() == 3 && n[1].is(StandardKeyword::template_))))
+         (n.size() == 3 && n[1].is(StandardKeyword::Template))))
         return qualified_template_id(n, m);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
@@ -587,7 +587,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return class_member_value(n, t, overload_target_choice, m);
     }
     if (!is_namespace(c) &&
-        name == operator_name(PreprocessingOpOrPunc::EQUAL)) {
+        name == operator_name(PreprocessingOpOrPunc::Equal)) {
         VTRY(declared, named_assignment_operators(c, n));
     }
     LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
@@ -621,7 +621,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         first.index() &&
         tokens[first - 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[first - 1].op_or_punc) ==
-            PreprocessingOpOrPunc::AMPERSAND;
+            PreprocessingOpOrPunc::Ampersand;
     if (found.unknown && !found.entity && t && t != overloaded_callee &&
         !is_namespace(c) && !address_of) {
         FunctionSet set;
@@ -655,7 +655,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         m = ExpressionMeaning();
         return named_entity(t, e, m);
     }
-    if (!e && name == operator_name(PreprocessingOpOrPunc::EQUAL))
+    if (!e && name == operator_name(PreprocessingOpOrPunc::Equal))
         /* [class.copy.assign]/2: the implicitly-declared assignment
            operators are declared only when not trivial */
         return not_supported_because(
@@ -865,7 +865,7 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
             if (!written[i].is_token())
                 end = written[i].end_token();
             if (end > first + 1 && SyntaxElement::from_token(end - 1).is(
-                                       PreprocessingOpOrPunc::ELLIPSIS))
+                                       PreprocessingOpOrPunc::Ellipsis))
                 end--;
             if (!expansion_count(first, end, times))
                 return not_supported_because(
@@ -925,8 +925,8 @@ EntityIndex SemanticAnalysis::using_naming_class(TokenIndex t) const
 EntityIndex SemanticAnalysis::qualified_naming_class(SyntaxRef n)
 {
     EntityIndex naming = {};
-    if (!n.is(SyntaxKind::qualified_id) || !n.size() ||
-        !n[0].is(SyntaxKind::nested_name_specifier))
+    if (!n.is(SyntaxKind::QualifiedId) || !n.size() ||
+        !n[0].is(SyntaxKind::NestedNameSpecifier))
         return naming;
     size_t uses_before = name_uses.size();
     NominatedScope q;
@@ -1017,7 +1017,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         m.entity = 0;
         m.evaluation = Constness::Unknown;
     }
-    m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
+    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     return AnalysisResult::WellFormed;
 }
 

@@ -20,8 +20,8 @@ struct LanguageFeatureDescription {
 
 constexpr EnumArray<LanguageFeature, LanguageFeatureDescription>
     language_features = {{
-#define LANGUAGE_FEATURE(name, since, until, reference)                        \
-    {#name, StandardEdition::since, StandardEdition::until, reference},
+#define LANGUAGE_FEATURE(name, text, since, until, reference)                  \
+    {text, StandardEdition::since, StandardEdition::until, reference},
 #include "language-features.inc"
 #undef LANGUAGE_FEATURE
     }};
@@ -60,8 +60,8 @@ struct ExtensionDescription {
 };
 
 constexpr EnumArray<Extension, ExtensionDescription> extensions = {{
-#define EXTENSION(name, vendor, reference)                                     \
-    {#name, ExtensionVendor::vendor, reference},
+#define EXTENSION(name, text, vendor, reference)                               \
+    {text, ExtensionVendor::vendor, reference},
 #include "../parser/ext/extensions.inc"
 #undef EXTENSION
 }};

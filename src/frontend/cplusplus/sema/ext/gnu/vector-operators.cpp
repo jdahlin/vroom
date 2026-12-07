@@ -38,21 +38,21 @@ namespace cplusplus
 TypeIndex Types::vector_mask_of(const struct Type &vector, uint64_t element,
                                 bool long_is_64)
 {
-    FundamentalType t = FundamentalType::int_;
+    FundamentalType t = FundamentalType::Int;
     switch (element) {
     case 1:
-        t = FundamentalType::signed_char;
+        t = FundamentalType::SignedChar;
         break;
     case 2:
-        t = FundamentalType::short_int;
+        t = FundamentalType::ShortInt;
         break;
     case 8:
-        t = FundamentalType::long_long_int;
+        t = FundamentalType::LongLongInt;
         if (long_is_64)
-            t = FundamentalType::long_int;
+            t = FundamentalType::LongInt;
         break;
     case 16:
-        t = FundamentalType::int128;
+        t = FundamentalType::Int128;
         break;
     default:
         break;
@@ -105,8 +105,8 @@ bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
     if (scalar.evaluation != Constness::NotConstant)
         return false;
     static const auto order = std::to_array<const FundamentalType>(
-        {FundamentalType::float16, FundamentalType::float_,
-         FundamentalType::double_});
+        {FundamentalType::Float16, FundamentalType::Float,
+         FundamentalType::Double});
     static const auto precision = std::to_array<const unsigned>({11, 24, 53});
     int element_rank = -1, scalar_rank = -1;
     for (int i = 0; i < 3; i++) {
@@ -150,10 +150,10 @@ AnalysisResult SemanticAnalysis::vector_against_zero(SyntaxRef n, TokenIndex at,
 {
     ExpressionMeaning zero;
     zero.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::int_), cv_none);
+        type_table.fundamental(FundamentalType::Int), cv_none);
     zero.category = ValueCategory::Prvalue;
     zero.evaluation = Constness::Constant;
-    zero.node = expression_node(SemanticNode::Kind::constant, zero, at);
+    zero.node = expression_node(SemanticNode::Kind::Constant, zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }
 
@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::vector_logical_not(SyntaxRef n, TokenIndex at,
 {
     VTRY(r, operand_value(n, m));
     ExpressionMeaning v = m;
-    return vector_against_zero(n, at, PreprocessingOpOrPunc::EQUAL_EQUAL, v, m);
+    return vector_against_zero(n, at, PreprocessingOpOrPunc::EqualEqual, v, m);
 }
 
 /* [ext:gnu_vector_size] && and || of two vectors of one type, as clang
@@ -185,12 +185,12 @@ AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
     auto operands = std::to_array<ExpressionMeaning *>({&left, &right});
     std::array<ExpressionMeaning, 2> masks;
     for (int i = 0; i < 2; i++)
-        VTRY_SET(r, vector_against_zero(n, at, OpT::EXCLAMATION_EQUAL,
+        VTRY_SET(r, vector_against_zero(n, at, OpT::ExclamationEqual,
                                         *operands[static_cast<size_t>(i)],
                                         masks[static_cast<size_t>(i)]));
-    OpT combined = OpT::BAR;
-    if (op == OpT::AMPERSAND_AMPERSAND)
-        combined = OpT::AMPERSAND;
+    OpT combined = OpT::Bar;
+    if (op == OpT::AmpersandAmpersand)
+        combined = OpT::Ampersand;
     VTRY_SET(r, vector_binary(n, at, combined, masks[0], masks[1], m));
     /* not for the evaluator: clang's gives a true lane 1 where the code
        gives -1 */
@@ -206,14 +206,14 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
                                                ExpressionMeaning &m)
 {
     using OpT = PreprocessingOpOrPunc;
-    bool compare = op == OpT::LESS || op == OpT::GREATER ||
-                   op == OpT::LESS_EQUAL || op == OpT::GREATER_EQUAL ||
-                   op == OpT::EQUAL_EQUAL || op == OpT::EXCLAMATION_EQUAL;
-    bool shift = op == OpT::LESS_LESS || op == OpT::GREATER_GREATER;
-    bool integer_only = shift || op == OpT::PERCENT || op == OpT::AMPERSAND ||
-                        op == OpT::BAR || op == OpT::CARET;
-    bool lanewise = compare || integer_only || op == OpT::PLUS ||
-                    op == OpT::MINUS || op == OpT::STAR || op == OpT::SLASH;
+    bool compare = op == OpT::Less || op == OpT::Greater ||
+                   op == OpT::LessEqual || op == OpT::GreaterEqual ||
+                   op == OpT::EqualEqual || op == OpT::ExclamationEqual;
+    bool shift = op == OpT::LessLess || op == OpT::GreaterGreater;
+    bool integer_only = shift || op == OpT::Percent || op == OpT::Ampersand ||
+                        op == OpT::Bar || op == OpT::Caret;
+    bool lanewise = compare || integer_only || op == OpT::Plus ||
+                    op == OpT::Minus || op == OpT::Star || op == OpT::Slash;
     if (!lanewise)
         return not_supported_because(
             n, "ext.gnu",
@@ -274,7 +274,7 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
     /* ([impl.clang] a comparison of vectors of bool is a vector of bool) */
     const struct Type &lane = type_table[element.unqualified()];
     bool bits = lane.kind == Type::Kind::Fundamental &&
-                lane.fundamental == FundamentalType::bool_;
+                lane.fundamental == FundamentalType::Bool;
     if (compare && !bits)
         m.type = QualifiedType::make(
             type_table.vector_mask_of(record, size_of_type(element),

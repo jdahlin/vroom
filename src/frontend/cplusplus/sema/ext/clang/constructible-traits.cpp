@@ -26,7 +26,7 @@ bool SemanticAnalysis::declared_non_throwing(EntityIndex f) const
 {
     const Entity &x = entity_table[f];
     if (tokens.files.behavior.has(
-            LanguageFeature::exception_specification_in_type))
+            LanguageFeature::ExceptionSpecificationInType))
         return type_table[x.type.unqualified()].non_throwing;
     return x.exceptions.allows == ExceptionSpecification::Allowance::None;
 }
@@ -393,7 +393,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     const struct Type k = type_table[t.unqualified()];
     /* [dcl.init]: no object of these types is made */
     if (k.kind == Type::Kind::Function ||
-        fundamental_of(t) == FundamentalType::void_)
+        fundamental_of(t) == FundamentalType::Void)
         return AnalysisResult::WellFormed;
     if (k.kind == Type::Kind::Array) {
         /* an array of unknown bound has no object to make */
@@ -643,9 +643,9 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     for (uint32_t i = 2; i + 1 < n.size(); i++) {
-        if (n[i].is(PreprocessingOpOrPunc::COMMA))
+        if (n[i].is(PreprocessingOpOrPunc::Comma))
             continue;
-        if (n[i].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (n[i].is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
                     n, "temp.variadic",
@@ -653,7 +653,7 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
             expansion.back() = true;
             continue;
         }
-        if (!n[i].is(SyntaxKind::type_id))
+        if (!n[i].is(SyntaxKind::TypeId))
             return not_supported_because(
                 n, "ext.clang",
                 "a constructibility trait argument that is not a type");
@@ -692,7 +692,7 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
                 n, "class.default.ctor",
                 "a trivial-constructibility trait whose triviality is unknown");
     }
-    m = integer_constant(FundamentalType::bool_, value, n.first_token());
+    m = integer_constant(FundamentalType::Bool, value, n.first_token());
     return AnalysisResult::WellFormed;
 }
 

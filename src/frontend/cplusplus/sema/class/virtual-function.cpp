@@ -225,7 +225,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         return AnalysisResult::WellFormed;
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
-             PreprocessingOpOrPunc::EQUAL_EQUAL) ||
+             PreprocessingOpOrPunc::EqualEqual) ||
         entity_table[c].union_)
         /* a virtual operator==, which a defaulted operator<=> declares
            again ([class.compare.default]/4), [class.union]/2's "A union
@@ -242,7 +242,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        operator= whose parameter is a class other than c or one of its
        bases is not analysed */
     if (entity_table[e].operator_function &&
-        entity_table[e].details().implemented == PreprocessingOpOrPunc::EQUAL &&
+        entity_table[e].details().implemented == PreprocessingOpOrPunc::Equal &&
         virtual_assignment_may_be_overridden_implicitly(c, e))
         return not_supported_because(
             declaration, "class.virtual",
@@ -1013,12 +1013,12 @@ uint32_t SemanticAnalysis::vtable_pointer_store(EntityIndex c, TokenIndex at)
         return 0;
     ExpressionMeaning stored;
     stored.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::void_), cv_none);
+        type_table.fundamental(FundamentalType::Void), cv_none);
     stored.category = ValueCategory::Prvalue;
     stored.evaluation = Constness::NotConstant;
-    uint32_t e = expression_node(SemanticNode::Kind::vtable_pointer_store,
-                                 stored, at, self.node, c.index());
-    return statement_node(SemanticNode::Kind::expression_statement, at, e);
+    uint32_t e = expression_node(SemanticNode::Kind::VtablePointerStore, stored,
+                                 at, self.node, c.index());
+    return statement_node(SemanticNode::Kind::ExpressionStatement, at, e);
 }
 
 /*

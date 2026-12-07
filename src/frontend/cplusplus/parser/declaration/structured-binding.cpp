@@ -48,11 +48,11 @@ namespace cplusplus
 bool Parser::structured_binding_follows()
 {
     unsigned i = 0;
-    if (at(PreprocessingOpOrPunc::AMPERSAND) ||
-        at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND))
+    if (at(PreprocessingOpOrPunc::Ampersand) ||
+        at(PreprocessingOpOrPunc::AmpersandAmpersand))
         i = 1;
-    return at(PreprocessingOpOrPunc::LEFT_BRACKET, i) &&
-           !at(PreprocessingOpOrPunc::LEFT_BRACKET, i + 1);
+    return at(PreprocessingOpOrPunc::LeftBracket, i) &&
+           !at(PreprocessingOpOrPunc::LeftBracket, i + 1);
 }
 
 /*
@@ -63,10 +63,10 @@ bool Parser::structured_binding_follows()
  */
 NodeIndex Parser::structured_binding_identifiers()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::structured_bindings))
+    if (!tokens.files.behavior.has(LanguageFeature::StructuredBindings))
         return beyond_this_step();
-    if (!accept(PreprocessingOpOrPunc::AMPERSAND))
-        accept(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND);
+    if (!accept(PreprocessingOpOrPunc::Ampersand))
+        accept(PreprocessingOpOrPunc::AmpersandAmpersand);
     add_token(); /* [ */
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -80,12 +80,12 @@ NodeIndex Parser::structured_binding_identifiers()
         names.declare(tokens.identifier(position), NameKind::Other);
         add_token();
         count++;
-        if (!accept(PreprocessingOpOrPunc::COMMA))
+        if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count > 1)
-        finish_node(SyntaxKind::identifier_list, mark, first);
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACKET))
+        finish_node(SyntaxKind::IdentifierList, mark, first);
+    if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the identifier-list", "dcl.struct.bind");
     return 0;
 }

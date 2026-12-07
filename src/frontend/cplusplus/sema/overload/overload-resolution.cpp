@@ -35,7 +35,7 @@ namespace cplusplus
 /* whether syntax tree n has a decltype-specifier anywhere */
 static bool uses_decltype(SyntaxRef n)
 {
-    if (n.is(SyntaxKind::decltype_specifier))
+    if (n.is(SyntaxKind::DecltypeSpecifier))
         return true;
     for (size_t i = 0; i < n.size(); i++) {
         SyntaxElement e = n[static_cast<uint32_t>(i)];
@@ -126,7 +126,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     if (list_clauses(list, clauses, packs) != AnalysisResult::WellFormed)
         return true;
     for (size_t i = 0; i < clauses.size(); i++) {
-        if (clauses[i].is(SyntaxKind::braced_init_list)) {
+        if (clauses[i].is(SyntaxKind::BracedInitList)) {
             if (!list_sequence_possible(clauses[i], element))
                 return false;
             continue;
@@ -165,8 +165,8 @@ bool SemanticAnalysis::list_elements_convert(SyntaxRef list,
     if (list_clauses(list, clauses, packs) != AnalysisResult::WellFormed)
         return true;
     for (size_t i = 0; i < clauses.size(); i++) {
-        if (clauses[i].is(SyntaxKind::braced_init_list) ||
-            clauses[i].is(SyntaxKind::designated_initializer_clause))
+        if (clauses[i].is(SyntaxKind::BracedInitList) ||
+            clauses[i].is(SyntaxKind::DesignatedInitializerClause))
             continue;
         SubstitutionMark mark = mark_substitution();
         ExpressionMeaning e;
@@ -190,8 +190,8 @@ bool SemanticAnalysis::list_elements_convert(SyntaxRef list,
 static bool designated_list(SyntaxElement list)
 {
     for (uint32_t i = 0; i < list.size(); i++)
-        if (list[i].is(SyntaxKind::designated_initializer_list) ||
-            list[i].is(SyntaxKind::designated_initializer_clause))
+        if (list[i].is(SyntaxKind::DesignatedInitializerList) ||
+            list[i].is(SyntaxKind::DesignatedInitializerClause))
             return true;
     return false;
 }
@@ -209,7 +209,7 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
     OwnedArray<uint32_t> packs;
     if (designated_list(list) ||
         list_clauses(list, clauses, packs) != AnalysisResult::WellFormed ||
-        clauses.size() != 1 || clauses[0].is(SyntaxKind::braced_init_list))
+        clauses.size() != 1 || clauses[0].is(SyntaxKind::BracedInitList))
         return false;
     SubstitutionMark mark = mark_substitution();
     ExpressionMeaning e;
@@ -256,7 +256,7 @@ SemanticAnalysis::list_scalar_sequence(SyntaxElement list, QualifiedType to)
         s.from_list = true;
         return s;
     }
-    if (clauses.size() != 1 || clauses[0].is(SyntaxKind::braced_init_list)) {
+    if (clauses.size() != 1 || clauses[0].is(SyntaxKind::BracedInitList)) {
         s.kind = ConversionSequence::Form::Bad;
         return s;
     }
@@ -273,7 +273,7 @@ bool SemanticAnalysis::list_element_is_lvalue_of(SyntaxElement list,
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
     if (list_clauses(list, clauses, packs) != AnalysisResult::WellFormed ||
-        clauses.size() != 1 || clauses[0].is(SyntaxKind::braced_init_list))
+        clauses.size() != 1 || clauses[0].is(SyntaxKind::BracedInitList))
         return false;
     SubstitutionMark mark = mark_substitution();
     ExpressionMeaning e;
@@ -330,17 +330,17 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::list_elements_sequence(
     bool scalar = of_class || of == Type::Kind::Pointer ||
                   of == Type::Kind::Enumeration ||
                   (of == Type::Kind::Fundamental &&
-                   fundamental_of(element) != FundamentalType::void_);
+                   fundamental_of(element) != FundamentalType::Void);
     if (!scalar)
         return unknown;
     ConversionSequence worst;
     worst.kind = ConversionSequence::Form::Standard;
     for (size_t at = 0; at < clauses.size(); at++) {
         SyntaxElement clause = clauses[at];
-        if (clause.is(SyntaxKind::designated_initializer_clause))
+        if (clause.is(SyntaxKind::DesignatedInitializerClause))
             return unknown;
         if (analysed.size() == clauses.size() && analysed[at].node &&
-            !clause.is(SyntaxKind::braced_init_list)) {
+            !clause.is(SyntaxKind::BracedInitList)) {
             /* analysed once, outside any substitution (a lambda there
                makes its closure type once) */
             ConversionSequence s = implicit_conversion_sequence(
@@ -354,7 +354,7 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::list_elements_sequence(
             continue;
         }
         SubstitutionMark mark = mark_substitution();
-        if (clause.is(SyntaxKind::braced_init_list)) {
+        if (clause.is(SyntaxKind::BracedInitList)) {
             if (!of_class || packs[at] != no_expansion)
                 return unknown;
             /* [over.ics.list]: probe the element's list-initialization */
@@ -590,7 +590,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                 QualifiedType target =
                     type_table.parameters(c.type.unqualified())[i - first];
                 if (written_arguments && written_arguments.value()[k].is(
-                                             SyntaxKind::braced_init_list)) {
+                                             SyntaxKind::BracedInitList)) {
                     QualifiedType list_target = target;
                     const struct Type tr = type_table[target.unqualified()];
                     /* (an array's cv-qualifiers are its elements',
@@ -712,7 +712,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                     a.kind = Sequence::Form::UserDefined;
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
-                                        SemanticNode::Kind::construct)
+                                        SemanticNode::Kind::Construct)
                                         a.function =
                                             semantics[value.node].entity_b();
                                 }
@@ -780,7 +780,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             /* [over.ics.rank]/3.1: any conversion of a braced-init-list
                argument is a list-initialization sequence ([over.ics.list]) */
             if (written_arguments && k < written_arguments.value().size() &&
-                written_arguments.value()[k].is(SyntaxKind::braced_init_list))
+                written_arguments.value()[k].is(SyntaxKind::BracedInitList))
                 a.from_list = true;
             ics[base + k] = a;
         }

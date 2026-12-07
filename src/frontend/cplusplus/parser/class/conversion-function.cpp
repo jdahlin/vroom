@@ -44,7 +44,7 @@ NodeIndex Parser::conversion_type_id()
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
        with [temp.res]/5) */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;
@@ -56,8 +56,8 @@ NodeIndex Parser::conversion_type_id()
     while (at_ptr_operator()) {
         /* before C++11 (N2118) && is no ptr-operator: in
            &C::operator int && x it is the logical and */
-        if (at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND) &&
-            !tokens.files.behavior.has(LanguageFeature::rvalue_references))
+        if (at(PreprocessingOpOrPunc::AmpersandAmpersand) &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             break;
         Derivation kind = Derivation::None;
         ptr_operator(&kind);
@@ -70,12 +70,12 @@ NodeIndex Parser::conversion_type_id()
        conversion-declarator; one ptr-operator alone passes through */
     for (unsigned i = operators; i-- > 1;) {
         size_t from = declarator_mark + i - 1;
-        finish_node(SyntaxKind::conversion_declarator, from,
+        finish_node(SyntaxKind::ConversionDeclarator, from,
                     tree[pending[from].node()].first_token);
     }
     if (!operators && pending.size() == mark + 1)
         return 0; /* a type-specifier-seq alone passes through */
-    return finish_node(SyntaxKind::conversion_type_id, mark, first);
+    return finish_node(SyntaxKind::ConversionTypeId, mark, first);
 }
 
 } // namespace cplusplus

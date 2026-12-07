@@ -80,7 +80,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(EntityIndex c) const
     if (x.details().virtual_base_count)
         return Constness::NotConstant;
     bool uninitialized_allowed =
-        tokens.files.behavior.has(LanguageFeature::constexpr_destructors);
+        tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
     auto subobject_class = [&](EntityIndex k) {
         if (is_aggregate(k)) {
@@ -162,11 +162,11 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
         !entity_table[x.details().destructor].implicit) {
         const Entity &d = entity_table[x.details().destructor];
         bool provided = d.definition && semantics[d.definition].kind ==
-                                            SemanticNode::Kind::function_body;
+                                            SemanticNode::Kind::FunctionBody;
         if (provided && !d.constexpr_)
             return Constness::NotConstant;
         if (!provided ||
-            !tokens.files.behavior.has(LanguageFeature::constexpr_destructors))
+            !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors))
             result = Constness::Unknown;
     }
     /* "an aggregate type, or has at least one constexpr constructor ...
@@ -237,7 +237,7 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
     if (x.union_ &&
-        !tokens.files.behavior.has(LanguageFeature::constexpr_destructors)) {
+        !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
         for (EntityIndex member_index : members_of(x)) {
             QualifiedType m = entity_table[member_index].type;
             while (type_table[m.unqualified()].kind == Type::Kind::Array)

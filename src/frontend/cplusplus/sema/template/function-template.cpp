@@ -20,11 +20,11 @@ static bool conversion_has_placeholder(SyntaxRef id)
     if (id.size() != 2 || id[1].is_token())
         return false;
     SyntaxRef seq = id[1];
-    if (seq.is(SyntaxKind::conversion_type_id))
+    if (seq.is(SyntaxKind::ConversionTypeId))
         seq = seq[0];
     for (auto child : seq.elements())
-        if (child.is(StandardKeyword::auto_) ||
-            child.is(SyntaxKind::placeholder_type_specifier))
+        if (child.is(StandardKeyword::Auto) ||
+            child.is(SyntaxKind::PlaceholderTypeSpecifier))
             return true;
     return false;
 }
@@ -42,7 +42,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     SyntaxRef definition, uint32_t lead, EntityIndex member_of,
     EntityIndex scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
-    bool specifiers = definition[lead].is(SyntaxKind::decl_specifier_seq);
+    bool specifiers = definition[lead].is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
         member_of &&
         declares_special_member(member_of, definition[lead + specifiers]);
@@ -95,10 +95,10 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         SyntaxElement id = definition[lead + specifiers];
         bool function_declarator = false;
         while (id.is_node()) {
-            if (id.is(SyntaxKind::ptr_declarator) && id.size()) {
+            if (id.is(SyntaxKind::PtrDeclarator) && id.size()) {
                 id = id[id.size() - 1];
-            } else if (id.is(SyntaxKind::declarator,
-                             SyntaxKind::noptr_declarator) &&
+            } else if (id.is(SyntaxKind::Declarator,
+                             SyntaxKind::NoptrDeclarator) &&
                        id.size()) {
                 function_declarator =
                     id.size() >= 2 && id[1].parameters_and_qualifiers();
@@ -109,7 +109,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         }
         /* (a static data member's variable template may be partially
            specialized, [temp.class.spec]) */
-        if (function_declarator && id.is(SyntaxKind::simple_template_id))
+        if (function_declarator && id.is(SyntaxKind::SimpleTemplateId))
             r = ill_formed(id,
                            "a template-id shall not be the name of a primary "
                            "function template's declaration",
@@ -183,7 +183,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* a function-definition, or a simple-declaration of one declarator
        without an initializer: the template declared, defined later;
        [ext:gnu_attributes] before it, its specializations' */
-    bool defines = definition.is(SyntaxKind::function_definition);
+    bool defines = definition.is(SyntaxKind::FunctionDefinition);
     uint32_t lead = leading_gnu_attributes(definition);
     SyntaxTail tail(definition, lead);
     /* [dcl.decl]/4: a trailing requires-clause (trailing_constraint),
@@ -194,13 +194,13 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             n, "temp.constr",
             "a function template with requires-clauses both in head and after");
     if (tail.size() != 3 + trailing ||
-        !tail[0].is(SyntaxKind::decl_specifier_seq) || tail[1].is_token() ||
-        (defines && !tail[2 + trailing].is(SyntaxKind::function_body,
-                                           SyntaxKind::function_try_block)) ||
+        !tail[0].is(SyntaxKind::DeclSpecifierSeq) || tail[1].is_token() ||
+        (defines && !tail[2 + trailing].is(SyntaxKind::FunctionBody,
+                                           SyntaxKind::FunctionTryBlock)) ||
         (!defines &&
-         (!tail[2 + trailing].is(PreprocessingOpOrPunc::SEMICOLON) ||
-          (!tail[1].is(SyntaxKind::noptr_declarator, SyntaxKind::ptr_declarator,
-                       SyntaxKind::declarator)))))
+         (!tail[2 + trailing].is(PreprocessingOpOrPunc::Semicolon) ||
+          (!tail[1].is(SyntaxKind::NoptrDeclarator, SyntaxKind::PtrDeclarator,
+                       SyntaxKind::Declarator)))))
         return not_supported_because(
             n, "temp.fct",
             "a function template declaration of an unhandled form");
@@ -237,7 +237,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
             entity_table[tp].kind == Entity::Kind::None &&
-            fundamental_of(entity_table[tp].type) == FundamentalType::char_;
+            fundamental_of(entity_table[tp].type) == FundamentalType::Char;
         bool class_nttp =
             tp && !template_parameter_is_pack(first) &&
             entity_table[tp].kind == Entity::Kind::None &&

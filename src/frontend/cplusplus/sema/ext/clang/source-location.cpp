@@ -138,10 +138,10 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
     source_location_uses++;
     if (numeric) {
         m.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::unsigned_int), cv_none);
+            type_table.fundamental(FundamentalType::UnsignedInt), cv_none);
     } else {
         QualifiedType character = QualifiedType::make(
-            type_table.fundamental(FundamentalType::char_), cv_const);
+            type_table.fundamental(FundamentalType::Char), cv_const);
         m.type = QualifiedType::make(type_table.pointer_to(character), cv_none);
     }
     /* a string's address is no constant analysis folds */
@@ -155,7 +155,7 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         m.value = p.line;
         if (which == SourceLocationBuiltin::Column)
             m.value = p.column;
-        m.node = expression_node(SemanticNode::Kind::constant, m, first);
+        m.node = expression_node(SemanticNode::Kind::Constant, m, first);
         return AnalysisResult::WellFormed;
     }
     TokenIndex at = first;
@@ -177,7 +177,7 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
     if (call_site_nodes == nodes_before)
         return node;
     SemanticNode wrapper = semantics[node];
-    wrapper.kind = SemanticNode::Kind::default_argument;
+    wrapper.kind = SemanticNode::Kind::DefaultArgument;
     wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
     wrapper.a = node;
@@ -193,7 +193,7 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
    function the call is in, and where) */
 uint32_t SemanticAnalysis::bind_call_site(uint32_t node, TokenIndex call)
 {
-    if (semantics[node].kind != SemanticNode::Kind::default_argument)
+    if (semantics[node].kind != SemanticNode::Kind::DefaultArgument)
         return node;
     if (call_site_depth)
         call_site_nodes++;

@@ -61,8 +61,8 @@ bool spelled_zero(Parser &p, unsigned ahead)
 
 bool is_access_specifier(StandardKeyword k)
 {
-    return k == StandardKeyword::private_ || k == StandardKeyword::protected_ ||
-           k == StandardKeyword::public_;
+    return k == StandardKeyword::Private || k == StandardKeyword::Protected ||
+           k == StandardKeyword::Public;
 }
 
 } // namespace
@@ -118,7 +118,7 @@ NodeIndex Parser::virt_specifier_seq()
 {
     if (!at_virt_specifier())
         return 0;
-    if (!tokens.files.behavior.has(LanguageFeature::override_control))
+    if (!tokens.files.behavior.has(LanguageFeature::OverrideControl))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -143,7 +143,7 @@ NodeIndex Parser::virt_specifier_seq()
     }
     if (!attributes && position == first + 1)
         return 0;
-    return finish_node(SyntaxKind::virt_specifier_seq, mark, first);
+    return finish_node(SyntaxKind::VirtSpecifierSeq, mark, first);
 }
 
 /*
@@ -166,7 +166,7 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
        ([dcl.decl]/4): the attributes appertain to the constructor */
     while (at_attribute_specifier(ahead)) {
         unsigned after = 0;
-        if (at(PreprocessingOpOrPunc::LEFT_BRACKET, ahead))
+        if (at(PreprocessingOpOrPunc::LeftBracket, ahead))
             after = group_end(ahead);
         else
             after = group_end(ahead + 1); /* alignas ( ... ) */
@@ -174,10 +174,10 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
             return false;
         ahead = after;
     }
-    if (!at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead))
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead))
         return false;
-    if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, ahead + 1) ||
-        at(PreprocessingOpOrPunc::ELLIPSIS, ahead + 1) ||
+    if (at(PreprocessingOpOrPunc::RightParenthesis, ahead + 1) ||
+        at(PreprocessingOpOrPunc::Ellipsis, ahead + 1) ||
         at_attribute_specifier(ahead + 1))
         return true;
     position += ahead + 1;
@@ -202,7 +202,7 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
        names of the enclosing class, which a mem-initializer-id or a
        member function's body before it may use: read in the first pass */
     bool anonymous_members =
-        !name && at(PreprocessingOpOrPunc::SEMICOLON, group_end(0));
+        !name && at(PreprocessingOpOrPunc::Semicolon, group_end(0));
     if (collecting_members && !anonymous_members) {
         /* a nested class in its enclosing class's first pass: read in full
            with the enclosing class.  Its member names are collected all
@@ -254,7 +254,7 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
     names.reenter(outer);
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_BRACE))
+    if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the member-specification", "class.pre");
     return 0;
 }
@@ -272,9 +272,9 @@ NodeIndex Parser::member_specification()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    while (!at_end() && !at(PreprocessingOpOrPunc::RIGHT_BRACE)) {
+    while (!at_end() && !at(PreprocessingOpOrPunc::RightBrace)) {
         if (is_access_specifier(keyword_of(peek())) &&
-            at(PreprocessingOpOrPunc::COLON, 1)) {
+            at(PreprocessingOpOrPunc::Colon, 1)) {
             add_token();
             add_token();
             continue;
@@ -286,7 +286,7 @@ NodeIndex Parser::member_specification()
     }
     if (position == first)
         return 0;
-    return finish_node(SyntaxKind::member_specification, mark, first);
+    return finish_node(SyntaxKind::MemberSpecification, mark, first);
 }
 
 NodeIndex Parser::member_declaration()
@@ -308,26 +308,26 @@ NodeIndex Parser::member_declaration_alternative()
     FlagSet implicit(parameters_implicit_typename, true);
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(PreprocessingOpOrPunc::SEMICOLON)) {
+    if (at(PreprocessingOpOrPunc::Semicolon)) {
         add_token();
-        return finish_node(SyntaxKind::empty_declaration, mark, first);
+        return finish_node(SyntaxKind::EmptyDeclaration, mark, first);
     }
     NodeIndex shared = 0;
     if (shared_declaration_alternative(&shared))
         return shared;
-    if (at(StandardKeyword::template_))
+    if (at(StandardKeyword::Template))
         return template_declaration(&Parser::member_declaration_alternative);
     if (deduction_guide_follows())
         return deduction_guide();
     /* [module.interface]/1: "An export-declaration shall appear only at
        namespace scope" */
-    if (at(StandardKeyword::export_))
+    if (at(StandardKeyword::Export))
         return violates("an export-declaration only at namespace scope",
                         "module.interface", position);
     /* an attribute-specifier-seq before a using-declaration: clang's
        extension, P9's */
     unsigned after_attributes = attribute_specifier_seq_end(0);
-    if (after_attributes && at(StandardKeyword::using_, after_attributes))
+    if (after_attributes && at(StandardKeyword::Using, after_attributes))
         return beyond_this_step();
 
     /* attribute-specifier-seq_opt decl-specifier-seq_opt
@@ -341,7 +341,7 @@ NodeIndex Parser::member_declaration_alternative()
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
        member-declaration" */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -349,17 +349,17 @@ NodeIndex Parser::member_declaration_alternative()
        constructor, destructor, and conversion function declarations only":
        a declarator-id that is an identifier is the class's name */
     if (!specifiers.node && at_identifier() &&
-        !at(PreprocessingOpOrPunc::COLON_COLON, 1) &&
+        !at(PreprocessingOpOrPunc::ColonColon, 1) &&
         tokens.identifier(position) != member_class_name)
         return violates("a decl-specifier-seq, omitted only by a "
                         "constructor, destructor or conversion function",
                         "class.mem", position);
     /* C++26's friend-type-specifier-list (P2893R3, friend T, U; and
        friend Ts...;): a later edition's, P9's */
-    if (specifiers.friend_ && (at(PreprocessingOpOrPunc::COMMA) ||
-                               at(PreprocessingOpOrPunc::ELLIPSIS)))
+    if (specifiers.friend_ && (at(PreprocessingOpOrPunc::Comma) ||
+                               at(PreprocessingOpOrPunc::Ellipsis)))
         return beyond_this_step();
-    if (at(PreprocessingOpOrPunc::SEMICOLON)) {
+    if (at(PreprocessingOpOrPunc::Semicolon)) {
         /* [dcl.type.elab]/1: an elaborated-type-specifier alone only as
            class-key attribute-specifier-seq_opt identifier ;, or in a
            friend declaration */
@@ -370,7 +370,7 @@ NodeIndex Parser::member_declaration_alternative()
                             "identifier ;",
                             "dcl.type.elab", specifiers.elaborated_at);
         add_token();
-        return finish_node(SyntaxKind::member_declaration, mark, first);
+        return finish_node(SyntaxKind::MemberDeclaration, mark, first);
     }
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
@@ -381,7 +381,7 @@ NodeIndex Parser::member_declaration_alternative()
     if (failed())
         return 0;
     if (definition)
-        return finish_node(SyntaxKind::function_definition, mark, first);
+        return finish_node(SyntaxKind::FunctionDefinition, mark, first);
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq appertains to a
        friend declaration ([class.friend]), that declaration shall be a
        definition."  [ext:gnu_attributes] GCC's attributes are allowed there
@@ -392,7 +392,7 @@ NodeIndex Parser::member_declaration_alternative()
                         "definition",
                         "dcl.attr.grammar", attributes_at);
     unsigned count = 1;
-    while (accept(PreprocessingOpOrPunc::COMMA)) {
+    while (accept(PreprocessingOpOrPunc::Comma)) {
         if (template_declarator_violates(specifiers, false))
             return 0;
         member_declarator(specifiers, begin_node(), position, false,
@@ -402,10 +402,10 @@ NodeIndex Parser::member_declaration_alternative()
         count++;
     }
     if (count > 1)
-        finish_node(SyntaxKind::member_declarator_list, list_mark, list_first);
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+        finish_node(SyntaxKind::MemberDeclaratorList, list_mark, list_first);
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the member-declaration", "class.mem");
-    return finish_node(SyntaxKind::member_declaration, mark, first);
+    return finish_node(SyntaxKind::MemberDeclaration, mark, first);
 }
 
 /*
@@ -441,7 +441,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         if (!after_name)
             after_name = 1;
     }
-    if (at(PreprocessingOpOrPunc::COLON, after_name)) {
+    if (at(PreprocessingOpOrPunc::Colon, after_name)) {
         /* a bit-field */
         if (after_name) {
             if (!specifiers.friend_)
@@ -462,20 +462,20 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             if (failed())
                 return 0;
         }
-        if (at(PreprocessingOpOrPunc::EQUAL) ||
-            at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+        if (at(PreprocessingOpOrPunc::Equal) ||
+            at(PreprocessingOpOrPunc::LeftBrace)) {
             /* P0683R1 (C++20); before it [ext.clang] clang's extension */
             if (!tokens.files.behavior.has(
-                    LanguageFeature::bit_field_default_member_initializers))
+                    LanguageFeature::BitFieldDefaultMemberInitializers))
                 return beyond_this_step();
             if (collecting_members) {
-                if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+                if (at(PreprocessingOpOrPunc::LeftBrace)) {
                     unparsed_group();
                 } else {
                     add_token();
                     static const PreprocessingOpOrPunc stops[] = {
-                        PreprocessingOpOrPunc::COMMA,
-                        PreprocessingOpOrPunc::SEMICOLON};
+                        PreprocessingOpOrPunc::Comma,
+                        PreprocessingOpOrPunc::Semicolon};
                     unparsed_until(stops, 2);
                 }
             } else {
@@ -485,7 +485,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             if (failed())
                 return 0;
         }
-        return finish_node(SyntaxKind::member_declarator, mark, first);
+        return finish_node(SyntaxKind::MemberDeclarator, mark, first);
     }
 
     DeclaratorFacts facts;
@@ -510,7 +510,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     /* [class.mem]/1: member-declarator: declarator requires-clause */
     /* a requires-clause after a member that is no function: clang's
        error is semantic, [dcl.decl]/3 */
-    if (at(StandardKeyword::requires_)) {
+    if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
             return 0;
@@ -521,11 +521,11 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         virt = true;
     }
     if (function && first_one &&
-        (at(PreprocessingOpOrPunc::LEFT_BRACE) ||
-         at(PreprocessingOpOrPunc::COLON) || at(StandardKeyword::try_) ||
-         (at(PreprocessingOpOrPunc::EQUAL) &&
-          (at(StandardKeyword::default_, 1) ||
-           at(StandardKeyword::delete_, 1))))) {
+        (at(PreprocessingOpOrPunc::LeftBrace) ||
+         at(PreprocessingOpOrPunc::Colon) || at(StandardKeyword::Try) ||
+         (at(PreprocessingOpOrPunc::Equal) &&
+          (at(StandardKeyword::Default, 1) ||
+           at(StandardKeyword::Delete, 1))))) {
         if (specifiers.typedef_)
             return violates("no typedef in a function-definition",
                             "dcl.typedef", specifiers.typedef_at);
@@ -536,29 +536,29 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         return 0;
     }
     bool more = virt;
-    if (at(PreprocessingOpOrPunc::EQUAL) && function &&
+    if (at(PreprocessingOpOrPunc::Equal) && function &&
         spelled_zero(*this, 1)) {
         size_t pure_mark = begin_node();
         TokenIndex pure_first = position;
         add_token();
         add_token();
-        finish_node(SyntaxKind::pure_specifier, pure_mark, pure_first);
+        finish_node(SyntaxKind::PureSpecifier, pure_mark, pure_first);
         more = true;
         /* a function body after the pure-specifier is Microsoft's
            extension, P9's */
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
-        if (at(PreprocessingOpOrPunc::LEFT_BRACE) &&
+        if (at(PreprocessingOpOrPunc::LeftBrace) &&
             (b.microsoft_extensions || b.microsoft_compatibility))
             return beyond_this_step();
-    } else if (!virt && (at(PreprocessingOpOrPunc::EQUAL) ||
-                         at(PreprocessingOpOrPunc::LEFT_BRACE))) {
+    } else if (!virt && (at(PreprocessingOpOrPunc::Equal) ||
+                         at(PreprocessingOpOrPunc::LeftBrace))) {
         /* brace-or-equal-initializer: a default member initializer
            ([class.mem]/9), N2756 (C++11); before it, [class.static.data]/4
            an in-class initializer of a static data member, and of a
            non-static one [ext.clang] clang's extension, P9's */
         if (!specifiers.static_ &&
             !tokens.files.behavior.has(
-                LanguageFeature::default_member_initializers))
+                LanguageFeature::DefaultMemberInitializers))
             return beyond_this_step();
         /* [dcl.array]/7: "An array bound may also be omitted when an
            object (but not a non-static data member) of array type is
@@ -566,19 +566,19 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         if (!specifiers.static_ && facts.first == Derivation::Array &&
             facts.has_id &&
             is_operator(tokens[facts.id_last + 1],
-                        PreprocessingOpOrPunc::LEFT_BRACKET) &&
+                        PreprocessingOpOrPunc::LeftBracket) &&
             is_operator(tokens[facts.id_last + 2],
-                        PreprocessingOpOrPunc::RIGHT_BRACKET))
+                        PreprocessingOpOrPunc::RightBracket))
             return violates("a non-static data member's array bound",
                             "dcl.array", facts.id_last + 1);
         if (collecting_members) {
-            if (at(PreprocessingOpOrPunc::LEFT_BRACE)) {
+            if (at(PreprocessingOpOrPunc::LeftBrace)) {
                 unparsed_group();
             } else {
                 add_token();
                 static const PreprocessingOpOrPunc stops[] = {
-                    PreprocessingOpOrPunc::COMMA,
-                    PreprocessingOpOrPunc::SEMICOLON};
+                    PreprocessingOpOrPunc::Comma,
+                    PreprocessingOpOrPunc::Semicolon};
                 unparsed_until(stops, 2);
             }
         } else {
@@ -591,7 +591,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     }
     if (!more)
         return 0; /* the declarator alone passes through */
-    return finish_node(SyntaxKind::member_declarator, mark, first);
+    return finish_node(SyntaxKind::MemberDeclarator, mark, first);
 }
 
 } // namespace cplusplus

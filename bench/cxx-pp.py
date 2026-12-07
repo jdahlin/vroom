@@ -179,11 +179,11 @@ def lex_diagnostics(used_only=False):
     of those the front end issues somewhere"""
     used = set()
     for path in glob.glob(os.path.join(FRONTEND, '**', '*.cpp'), recursive=True):
-        used.update(re.findall(r'diagnostic_id::(\w+)', open(path).read()))
+        used.update(re.findall(r'DiagnosticId::(\w+)', open(path).read()))
     inc = open(os.path.join(FRONTEND, 'intro', 'diagnostic-messages.inc')).read()
     out = []
-    for m in re.finditer(r'^DIAGNOSTIC\((\w+), (\w+), \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
-        if m.group(2) == 'NOTE' or (used_only and m.group(1) not in used):
+    for m in re.finditer(r'^DIAGNOSTIC\((\w+), "\w+", (\w+), \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
+        if m.group(2) == 'Note' or (used_only and m.group(1) not in used):
             continue
         fmt = bytes(m.group(3), 'utf-8').decode('unicode_escape')
         if fmt in ('%0',):  # #error's, #pragma message's: any text

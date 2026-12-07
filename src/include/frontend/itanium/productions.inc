@@ -11,31 +11,31 @@
  *
  *     <mangled-name> ::= _Z <encoding>
  */
-ITANIUM_TERMINAL(underscore_Z_mangled_name, "_Z")
+ITANIUM_TERMINAL(UnderscoreZMangledName, "_Z")
 /*
  * E ends a <nested-name>, <template-args>, <local-name>'s function scope,
  * <function-type>, an <expr-primary>, a <template-arg> expression and the
  * expressions of a list; _ ends a <template-param>, <discriminator>,
  * <seq-id> and the numbers of several others.
  */
-ITANIUM_TERMINAL(E_end, "E")
-ITANIUM_TERMINAL(underscore, "_")
+ITANIUM_TERMINAL(EEnd, "E")
+ITANIUM_TERMINAL(Underscore, "_")
 /*
  * [abi:mangle.name]:
  *
  *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
  *     <unqualified-name> ::= DC <source-name>+ E
  */
-ITANIUM_TERMINAL(N_nested_name, "N")
+ITANIUM_TERMINAL(NNestedName, "N")
 /* an explicit object member function (C++23): N H <prefix> <unqualified-name> E */
-ITANIUM_TERMINAL(H_explicit_object, "H")
-ITANIUM_TERMINAL(DC_structured_binding, "DC")
+ITANIUM_TERMINAL(HExplicitObject, "H")
+ITANIUM_TERMINAL(DCStructuredBinding, "DC")
 /*
  * [abi:mangle.abi-tag]:
  *
  *     <abi-tag> ::= B <source-name>
  */
-ITANIUM_TERMINAL(B_abi_tag, "B")
+ITANIUM_TERMINAL(BAbiTag, "B")
 /*
  * [abi:mangling-compression]:
  *
@@ -49,20 +49,20 @@ ITANIUM_TERMINAL(B_abi_tag, "B")
  *                    ::= So
  *                    ::= Sd
  */
-ITANIUM_TERMINAL(S_substitution, "S")
-ITANIUM_TERMINAL(St_std_prefix, "St")
-ITANIUM_TERMINAL(Sa_std_allocator, "Sa")
-ITANIUM_TERMINAL(Sb_std_basic_string, "Sb")
-ITANIUM_TERMINAL(Ss_std_string, "Ss")
-ITANIUM_TERMINAL(Si_std_istream, "Si")
-ITANIUM_TERMINAL(So_std_ostream, "So")
-ITANIUM_TERMINAL(Sd_std_iostream, "Sd")
+ITANIUM_TERMINAL(SSubstitution, "S")
+ITANIUM_TERMINAL(StStdPrefix, "St")
+ITANIUM_TERMINAL(SaStdAllocator, "Sa")
+ITANIUM_TERMINAL(SbStdBasicString, "Sb")
+ITANIUM_TERMINAL(SsStdString, "Ss")
+ITANIUM_TERMINAL(SiStdIstream, "Si")
+ITANIUM_TERMINAL(SoStdOstream, "So")
+ITANIUM_TERMINAL(SdStdIostream, "Sd")
 /*
  * [abi:mangle.number]:
  *
  *     <number> ::= [n] <non-negative decimal integer>
  */
-ITANIUM_TERMINAL(n_negative, "n")
+ITANIUM_TERMINAL(NNegative, "n")
 /*
  * [abi:mangling-special-vtables]:
  *
@@ -74,11 +74,11 @@ ITANIUM_TERMINAL(n_negative, "n")
  * and [impl.clang]'s construction virtual table, TC <type> <offset> _
  * <base type>.
  */
-ITANIUM_TERMINAL(TV_virtual_table, "TV")
-ITANIUM_TERMINAL(TT_vtt, "TT")
-ITANIUM_TERMINAL(TI_typeinfo, "TI")
-ITANIUM_TERMINAL(TS_typeinfo_name, "TS")
-ITANIUM_TERMINAL(TC_construction_virtual_table, "TC")
+ITANIUM_TERMINAL(TVVirtualTable, "TV")
+ITANIUM_TERMINAL(TTVtt, "TT")
+ITANIUM_TERMINAL(TITypeinfo, "TI")
+ITANIUM_TERMINAL(TSTypeinfoName, "TS")
+ITANIUM_TERMINAL(TCConstructionVirtualTable, "TC")
 /*
  * [abi:mangling-special-thunks]:
  *
@@ -86,9 +86,9 @@ ITANIUM_TERMINAL(TC_construction_virtual_table, "TC")
  *     <call-offset> ::= h <nv-offset> _
  *                   ::= v <v-offset> _
  */
-ITANIUM_TERMINAL(T_thunk, "T")
-ITANIUM_TERMINAL(h_non_virtual_offset, "h")
-ITANIUM_TERMINAL(v_virtual_offset, "v")
+ITANIUM_TERMINAL(TThunk, "T")
+ITANIUM_TERMINAL(HNonVirtualOffset, "h")
+ITANIUM_TERMINAL(VVirtualOffset, "v")
 /*
  * [abi:mangling-special-ctor-dtor]:
  *
@@ -100,18 +100,18 @@ ITANIUM_TERMINAL(v_virtual_offset, "v")
  *                      ::= D1
  *                      ::= D2
  */
-ITANIUM_TERMINAL(C1_complete_constructor, "C1")
-ITANIUM_TERMINAL(C2_base_constructor, "C2")
-ITANIUM_TERMINAL(CI1_complete_inheriting_constructor, "CI1")
-ITANIUM_TERMINAL(CI2_base_inheriting_constructor, "CI2")
-ITANIUM_TERMINAL(D0_deleting_destructor, "D0")
-ITANIUM_TERMINAL(D1_complete_destructor, "D1")
-ITANIUM_TERMINAL(D2_base_destructor, "D2")
+ITANIUM_TERMINAL(C1CompleteConstructor, "C1")
+ITANIUM_TERMINAL(C2BaseConstructor, "C2")
+ITANIUM_TERMINAL(CI1CompleteInheritingConstructor, "CI1")
+ITANIUM_TERMINAL(CI2BaseInheritingConstructor, "CI2")
+ITANIUM_TERMINAL(D0DeletingDestructor, "D0")
+ITANIUM_TERMINAL(D1CompleteDestructor, "D1")
+ITANIUM_TERMINAL(D2BaseDestructor, "D2")
 /* [impl.clang] the COMDAT group of a complete object variant made an
    alias of the base object one (ELF): C5, CI5, D5 */
-ITANIUM_TERMINAL(C5_comdat_constructor, "C5")
-ITANIUM_TERMINAL(CI5_comdat_inheriting_constructor, "CI5")
-ITANIUM_TERMINAL(D5_comdat_destructor, "D5")
+ITANIUM_TERMINAL(C5ComdatConstructor, "C5")
+ITANIUM_TERMINAL(CI5ComdatInheritingConstructor, "CI5")
+ITANIUM_TERMINAL(D5ComdatDestructor, "D5")
 /*
  * [abi:mangling-special-guards]:
  *
@@ -121,8 +121,8 @@ ITANIUM_TERMINAL(D5_comdat_destructor, "D5")
  *
  *     <special-name> ::= GR <object name> _
  */
-ITANIUM_TERMINAL(GV_guard_variable, "GV")
-ITANIUM_TERMINAL(GR_reference_temporary, "GR")
+ITANIUM_TERMINAL(GVGuardVariable, "GV")
+ITANIUM_TERMINAL(GRReferenceTemporary, "GR")
 /*
  * [abi:mangling-operator]:
  *
@@ -131,8 +131,8 @@ ITANIUM_TERMINAL(GR_reference_temporary, "GR")
  *
  * (cv the cast in an <expression> too)
  */
-ITANIUM_TERMINAL(cv_cast, "cv")
-ITANIUM_TERMINAL(li_literal_operator, "li")
+ITANIUM_TERMINAL(CvCast, "cv")
+ITANIUM_TERMINAL(LiLiteralOperator, "li")
 /*
  * [abi:mangling-type]:
  *
@@ -143,11 +143,11 @@ ITANIUM_TERMINAL(li_literal_operator, "li")
  *
  * and the vendor extended type qualifier, U <source-name>.
  */
-ITANIUM_TERMINAL(P_pointer, "P")
-ITANIUM_TERMINAL(R_lvalue_reference, "R")
-ITANIUM_TERMINAL(O_rvalue_reference, "O")
-ITANIUM_TERMINAL(C_complex_pair, "C")
-ITANIUM_TERMINAL(U_vendor_qualifier, "U")
+ITANIUM_TERMINAL(PPointer, "P")
+ITANIUM_TERMINAL(RLvalueReference, "R")
+ITANIUM_TERMINAL(ORvalueReference, "O")
+ITANIUM_TERMINAL(CComplexPair, "C")
+ITANIUM_TERMINAL(UVendorQualifier, "U")
 /*
  * [abi:mangle.qualified-type]:
  *
@@ -155,11 +155,11 @@ ITANIUM_TERMINAL(U_vendor_qualifier, "U")
  *     <ref-qualifier> ::= R
  *                     ::= O
  */
-ITANIUM_TERMINAL(r_restrict_qualifier, "r")
-ITANIUM_TERMINAL(V_volatile_qualifier, "V")
-ITANIUM_TERMINAL(K_const_qualifier, "K")
-ITANIUM_TERMINAL(R_lvalue_ref_qualifier, "R")
-ITANIUM_TERMINAL(O_rvalue_ref_qualifier, "O")
+ITANIUM_TERMINAL(RRestrictQualifier, "r")
+ITANIUM_TERMINAL(VVolatileQualifier, "V")
+ITANIUM_TERMINAL(KConstQualifier, "K")
+ITANIUM_TERMINAL(RLvalueRefQualifier, "R")
+ITANIUM_TERMINAL(ORvalueRefQualifier, "O")
 /*
  * [abi:mangling-builtin]:
  *
@@ -173,15 +173,15 @@ ITANIUM_TERMINAL(O_rvalue_ref_qualifier, "O")
  * and [impl.clang]'s Dk and DK of a constrained auto and decltype(auto),
  * Dv of a vector.
  */
-ITANIUM_TERMINAL(z_ellipsis, "z")
-ITANIUM_TERMINAL(Da_auto_type, "Da")
-ITANIUM_TERMINAL(Dc_decltype_auto_type, "Dc")
-ITANIUM_TERMINAL(Dk_constrained_auto_type, "Dk")
-ITANIUM_TERMINAL(DK_constrained_decltype_auto_type, "DK")
-ITANIUM_TERMINAL(DB_bit_int, "DB")
-ITANIUM_TERMINAL(DU_unsigned_bit_int, "DU")
-ITANIUM_TERMINAL(Dv_vector, "Dv")
-ITANIUM_TERMINAL(u_vendor_type, "u")
+ITANIUM_TERMINAL(ZEllipsis, "z")
+ITANIUM_TERMINAL(DaAutoType, "Da")
+ITANIUM_TERMINAL(DcDecltypeAutoType, "Dc")
+ITANIUM_TERMINAL(DkConstrainedAutoType, "Dk")
+ITANIUM_TERMINAL(DKConstrainedDecltypeAutoType, "DK")
+ITANIUM_TERMINAL(DBBitInt, "DB")
+ITANIUM_TERMINAL(DUUnsignedBitInt, "DU")
+ITANIUM_TERMINAL(DvVector, "Dv")
+ITANIUM_TERMINAL(UVendorType, "u")
 /*
  * [abi:mangle.function-type]:
  *
@@ -189,23 +189,23 @@ ITANIUM_TERMINAL(u_vendor_type, "u")
  *     <exception-spec> ::= Do
  *     <type> ::= Dp <type>
  */
-ITANIUM_TERMINAL(F_function_type, "F")
-ITANIUM_TERMINAL(Do_non_throwing, "Do")
-ITANIUM_TERMINAL(Dp_pack_expansion, "Dp")
+ITANIUM_TERMINAL(FFunctionType, "F")
+ITANIUM_TERMINAL(DoNonThrowing, "Do")
+ITANIUM_TERMINAL(DpPackExpansion, "Dp")
 /*
  * [abi:mangle.decltype]:
  *
  *     <decltype> ::= Dt <expression> E
  *                ::= DT <expression> E
  */
-ITANIUM_TERMINAL(Dt_decltype_entity, "Dt")
-ITANIUM_TERMINAL(DT_decltype_expression, "DT")
+ITANIUM_TERMINAL(DtDecltypeEntity, "Dt")
+ITANIUM_TERMINAL(DTDecltypeExpression, "DT")
 /*
  * [abi:mangling.named]:
  *
  *     <unnamed-type-name> ::= Ut [ <nonnegative number> ] _
  */
-ITANIUM_TERMINAL(Ut_unnamed_type, "Ut")
+ITANIUM_TERMINAL(UtUnnamedType, "Ut")
 /*
  * [abi:mangle.array-type]:
  *
@@ -215,8 +215,8 @@ ITANIUM_TERMINAL(Ut_unnamed_type, "Ut")
  *
  *     <pointer-to-member-type> ::= M <class type> <member type>
  */
-ITANIUM_TERMINAL(A_array_type, "A")
-ITANIUM_TERMINAL(M_pointer_to_member, "M")
+ITANIUM_TERMINAL(AArrayType, "A")
+ITANIUM_TERMINAL(MPointerToMember, "M")
 /*
  * [abi:mangle.template-param]:
  *
@@ -226,23 +226,23 @@ ITANIUM_TERMINAL(M_pointer_to_member, "M")
  * and [impl.clang]'s TL of an enclosing level's, and the
  * template-param-decls of a later revision: Ty, Tn, Tp, Tk, Tt.
  */
-ITANIUM_TERMINAL(T_template_param, "T")
-ITANIUM_TERMINAL(TL_leveled_template_param, "TL")
-ITANIUM_TERMINAL(Ty_type_parameter_decl, "Ty")
-ITANIUM_TERMINAL(Tn_non_type_parameter_decl, "Tn")
-ITANIUM_TERMINAL(Tp_pack_parameter_decl, "Tp")
-ITANIUM_TERMINAL(Tk_constrained_parameter_decl, "Tk")
-ITANIUM_TERMINAL(Tt_template_parameter_decl, "Tt")
+ITANIUM_TERMINAL(TTemplateParam, "T")
+ITANIUM_TERMINAL(TLLeveledTemplateParam, "TL")
+ITANIUM_TERMINAL(TyTypeParameterDecl, "Ty")
+ITANIUM_TERMINAL(TnNonTypeParameterDecl, "Tn")
+ITANIUM_TERMINAL(TpPackParameterDecl, "Tp")
+ITANIUM_TERMINAL(TkConstrainedParameterDecl, "Tk")
+ITANIUM_TERMINAL(TtTemplateParameterDecl, "Tt")
 /*
  * [abi:mangle.function-param]:
  *
  *     <function-param> ::= fp <top-level CV-qualifiers> _
  *                      ::= fL <L-1 non-negative number> p <top-level CV-qualifiers> _
  */
-ITANIUM_TERMINAL(fp_function_param, "fp")
-ITANIUM_TERMINAL(fpT_this_parameter, "fpT")
-ITANIUM_TERMINAL(fL_outer_function_param, "fL")
-ITANIUM_TERMINAL(p_parameter_of_level, "p")
+ITANIUM_TERMINAL(FpFunctionParam, "fp")
+ITANIUM_TERMINAL(FpTThisParameter, "fpT")
+ITANIUM_TERMINAL(FLOuterFunctionParam, "fL")
+ITANIUM_TERMINAL(PParameterOfLevel, "p")
 /*
  * [abi:mangle.template-arg]:
  *
@@ -252,10 +252,10 @@ ITANIUM_TERMINAL(p_parameter_of_level, "p")
  *
  * and [impl.clang]'s Q <requires-clause expression> before the E.
  */
-ITANIUM_TERMINAL(I_template_args, "I")
-ITANIUM_TERMINAL(X_template_arg_expression, "X")
-ITANIUM_TERMINAL(J_template_arg_pack, "J")
-ITANIUM_TERMINAL(Q_requires_clause, "Q")
+ITANIUM_TERMINAL(ITemplateArgs, "I")
+ITANIUM_TERMINAL(XTemplateArgExpression, "X")
+ITANIUM_TERMINAL(JTemplateArgPack, "J")
+ITANIUM_TERMINAL(QRequiresClause, "Q")
 /*
  * [abi:expressions]:
  *
@@ -280,37 +280,37 @@ ITANIUM_TERMINAL(Q_requires_clause, "Q")
  * and the later revision's rq of a requires-expression, X of its
  * requirement, so of a subobject (clang's spelling of each).
  */
-ITANIUM_TERMINAL(dc_dynamic_cast_, "dc")
-ITANIUM_TERMINAL(sc_static_cast_, "sc")
-ITANIUM_TERMINAL(cc_const_cast_, "cc")
-ITANIUM_TERMINAL(rc_reinterpret_cast_, "rc")
-ITANIUM_TERMINAL(tl_braced_cast, "tl")
-ITANIUM_TERMINAL(st_sizeof_type, "st")
-ITANIUM_TERMINAL(sz_sizeof_expression, "sz")
-ITANIUM_TERMINAL(at_alignof_type, "at")
-ITANIUM_TERMINAL(az_alignof_expression, "az")
-ITANIUM_TERMINAL(dt_member_access, "dt")
-ITANIUM_TERMINAL(on_operator_function_id, "on")
-ITANIUM_TERMINAL(sZ_sizeof_pack, "sZ")
-ITANIUM_TERMINAL(sp_pack_expansion_expression, "sp")
+ITANIUM_TERMINAL(DcDynamicCast, "dc")
+ITANIUM_TERMINAL(ScStaticCast, "sc")
+ITANIUM_TERMINAL(CcConstCast, "cc")
+ITANIUM_TERMINAL(RcReinterpretCast, "rc")
+ITANIUM_TERMINAL(TlBracedCast, "tl")
+ITANIUM_TERMINAL(StSizeofType, "st")
+ITANIUM_TERMINAL(SzSizeofExpression, "sz")
+ITANIUM_TERMINAL(AtAlignofType, "at")
+ITANIUM_TERMINAL(AzAlignofExpression, "az")
+ITANIUM_TERMINAL(DtMemberAccess, "dt")
+ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
+ITANIUM_TERMINAL(SZSizeofPack, "sZ")
+ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
-ITANIUM_TERMINAL(fl_left_fold, "fl")
-ITANIUM_TERMINAL(fr_right_fold, "fr")
-ITANIUM_TERMINAL(gs_global_scope, "gs")
-ITANIUM_TERMINAL(sr_unresolved_scope, "sr")
-ITANIUM_TERMINAL(L_expr_primary, "L")
-ITANIUM_TERMINAL(L_Z_external_name, "L_Z")
-ITANIUM_TERMINAL(rq_requires_expression, "rq")
-ITANIUM_TERMINAL(rQ_requires_parameters, "rQ")
-ITANIUM_TERMINAL(X_requirement, "X")
-ITANIUM_TERMINAL(N_noexcept_requirement, "N")
-ITANIUM_TERMINAL(R_return_type_requirement, "R")
-ITANIUM_TERMINAL(so_subobject, "so")
+ITANIUM_TERMINAL(FlLeftFold, "fl")
+ITANIUM_TERMINAL(FrRightFold, "fr")
+ITANIUM_TERMINAL(GsGlobalScope, "gs")
+ITANIUM_TERMINAL(SrUnresolvedScope, "sr")
+ITANIUM_TERMINAL(LExprPrimary, "L")
+ITANIUM_TERMINAL(LZExternalName, "L_Z")
+ITANIUM_TERMINAL(RqRequiresExpression, "rq")
+ITANIUM_TERMINAL(RQRequiresParameters, "rQ")
+ITANIUM_TERMINAL(XRequirement, "X")
+ITANIUM_TERMINAL(NNoexceptRequirement, "N")
+ITANIUM_TERMINAL(RReturnTypeRequirement, "R")
+ITANIUM_TERMINAL(SoSubobject, "so")
 /* a designated braced-expression: a union's active member */
-ITANIUM_TERMINAL(di_designator, "di")
+ITANIUM_TERMINAL(DiDesignator, "di")
 /* [impl.clang] a template parameter object's special name, TA and its
    value as a template argument (a later revision of the ABI) */
-ITANIUM_TERMINAL(TA_template_parameter_object, "TA")
+ITANIUM_TERMINAL(TATemplateParameterObject, "TA")
 /*
  * [abi:mangling-scope]:
  *
@@ -323,18 +323,18 @@ ITANIUM_TERMINAL(TA_template_parameter_object, "TA")
  *     <local-name> ::= Z <function encoding> Ed [ <parameter number> ] _ <entity name>
  *     <closure-prefix> ::= [ <prefix> ] <variable or member unqualified-name> M
  */
-ITANIUM_TERMINAL(Z_local_name, "Z")
-ITANIUM_TERMINAL(long_discriminator, "__")
-ITANIUM_TERMINAL(Ul_closure_type, "Ul")
-ITANIUM_TERMINAL(d_default_argument, "d")
-ITANIUM_TERMINAL(M_closure_prefix, "M")
+ITANIUM_TERMINAL(ZLocalName, "Z")
+ITANIUM_TERMINAL(LongDiscriminator, "__")
+ITANIUM_TERMINAL(UlClosureType, "Ul")
+ITANIUM_TERMINAL(DDefaultArgument, "d")
+ITANIUM_TERMINAL(MClosurePrefix, "M")
 /*
  * [impl.clang] internal linkage before a <source-name>, L; the unnamed
  * namespace's name _GLOBAL__N_1; the stand-in of a substituted pack.
  */
-ITANIUM_TERMINAL(L_internal_linkage, "L")
-ITANIUM_TERMINAL(underscore_SUBSTPACK_substituted_pack, "_SUBSTPACK_")
+ITANIUM_TERMINAL(LInternalLinkage, "L")
+ITANIUM_TERMINAL(UnderscoreSUBSTPACKSubstitutedPack, "_SUBSTPACK_")
 /* [impl.clang] the vendor qualifier of enable_if(true, ...) is U, then
    clang's spelling of the attribute's name, with an a before its
    <source-name> */
-ITANIUM_TERMINAL(a9enable_if_attribute, "a9enable_if")
+ITANIUM_TERMINAL(A9enableIfAttribute, "a9enable_if")

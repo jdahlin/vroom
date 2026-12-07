@@ -37,26 +37,26 @@ NodeIndex Parser::conditional_expression(Optional<bool &> conditional)
     NodeIndex n = binary_expression(0);
     if (failed())
         return 0;
-    if (!at(PreprocessingOpOrPunc::QUESTION))
+    if (!at(PreprocessingOpOrPunc::Question))
         return n;
     add_token();
-    if (at(PreprocessingOpOrPunc::COLON)) {
+    if (at(PreprocessingOpOrPunc::Colon)) {
         /* [ext:gnu_conditional_omitted] a ? : c */
-        if (tokens.files.behavior.has(Extension::gnu_conditional_omitted))
+        if (tokens.files.behavior.has(Extension::GnuConditionalOmitted))
             return gnu_conditional_omitted(mark, first, conditional);
         return beyond_this_step();
     }
     expression();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::COLON))
+    if (!accept(PreprocessingOpOrPunc::Colon))
         return expected("':' of the conditional-expression", "expr.cond");
     assignment_expression();
     if (failed())
         return 0;
     if (conditional)
         conditional.value() = true;
-    return finish_node(SyntaxKind::conditional_expression, mark, first);
+    return finish_node(SyntaxKind::ConditionalExpression, mark, first);
 }
 
 /*
@@ -75,9 +75,9 @@ NodeIndex Parser::assignment_expression()
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;
-    if (at(StandardKeyword::throw_))
+    if (at(StandardKeyword::Throw))
         return throw_expression();
-    if (at(StandardKeyword::co_yield_))
+    if (at(StandardKeyword::CoYield))
         return yield_expression();
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -93,7 +93,7 @@ NodeIndex Parser::assignment_expression()
     initializer_clause();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::assignment_expression, mark, first);
+    return finish_node(SyntaxKind::AssignmentExpression, mark, first);
 }
 
 } // namespace cplusplus

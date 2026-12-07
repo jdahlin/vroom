@@ -36,16 +36,16 @@ namespace
 bool is_comparison(PreprocessingOpOrPunc op)
 {
     switch (op) {
-    case PreprocessingOpOrPunc::EQUAL_EQUAL:
-    case PreprocessingOpOrPunc::EXCLAMATION_EQUAL:
-    case PreprocessingOpOrPunc::LESS:
-    case PreprocessingOpOrPunc::GREATER:
-    case PreprocessingOpOrPunc::LESS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_EQUAL:
+    case PreprocessingOpOrPunc::EqualEqual:
+    case PreprocessingOpOrPunc::ExclamationEqual:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::Greater:
+    case PreprocessingOpOrPunc::LessEqual:
+    case PreprocessingOpOrPunc::GreaterEqual:
     /* [over.built]/19: <=> has the relational operators' built-in
        candidates (arithmetic, enumeration and pointer operands), of a
        comparison category type */
-    case PreprocessingOpOrPunc::SPACESHIP:
+    case PreprocessingOpOrPunc::Spaceship:
         return true;
     default:
         return false;
@@ -506,11 +506,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        contextually converted to bool ([over.match.oper]/7,
        [expr.unary.op]/9, [expr.log.and]/1, [expr.log.or]/1) by the
        built-in operator, not by this function */
-    bool logical = op == PreprocessingOpOrPunc::EXCLAMATION ||
-                   op == PreprocessingOpOrPunc::AMPERSAND_AMPERSAND ||
-                   op == PreprocessingOpOrPunc::BAR_BAR;
+    bool logical = op == PreprocessingOpOrPunc::Exclamation ||
+                   op == PreprocessingOpOrPunc::AmpersandAmpersand ||
+                   op == PreprocessingOpOrPunc::BarBar;
     bool converts = false;
-    if (op == PreprocessingOpOrPunc::LEFT_PARENTHESIS) {
+    if (op == PreprocessingOpOrPunc::LeftParenthesis) {
         const struct Type &t = type_table[operands[0].type.unqualified()];
         if (t.kind == Type::Kind::ClassType)
             converts = converts_to_callable(t.entity);
@@ -527,7 +527,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        operator's parameters, and the operator's object binds without the
        surrogate's user-defined conversion ([over.ics.rank]/3.3): never the
        better candidate */
-    if (converts && op == PreprocessingOpOrPunc::LEFT_PARENTHESIS) {
+    if (converts && op == PreprocessingOpOrPunc::LeftParenthesis) {
         const struct Type &t = type_table[operands[0].type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
             entity_table[t.entity].details().lambda &&
@@ -570,7 +570,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        operator=(L VQ &, R) of arithmetic or pointer L; no conversion binds
        the class left operand to a reference to one ([over.match.oper]/4,
        [over.ics.ref]), so none is viable */
-    if (converts && op == PreprocessingOpOrPunc::EQUAL &&
+    if (converts && op == PreprocessingOpOrPunc::Equal &&
         type_table[operands[0].type.unqualified()].kind ==
             Type::Kind::ClassType)
         converts = false;
@@ -582,18 +582,18 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         type_table[operands[0].type.unqualified()].kind ==
             Type::Kind::ClassType) {
         switch (op) {
-        case PreprocessingOpOrPunc::PLUS_PLUS:
-        case PreprocessingOpOrPunc::MINUS_MINUS:
-        case PreprocessingOpOrPunc::PLUS_EQUAL:
-        case PreprocessingOpOrPunc::MINUS_EQUAL:
-        case PreprocessingOpOrPunc::STAR_EQUAL:
-        case PreprocessingOpOrPunc::SLASH_EQUAL:
-        case PreprocessingOpOrPunc::PERCENT_EQUAL:
-        case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
-        case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
-        case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
-        case PreprocessingOpOrPunc::CARET_EQUAL:
-        case PreprocessingOpOrPunc::BAR_EQUAL:
+        case PreprocessingOpOrPunc::PlusPlus:
+        case PreprocessingOpOrPunc::MinusMinus:
+        case PreprocessingOpOrPunc::PlusEqual:
+        case PreprocessingOpOrPunc::MinusEqual:
+        case PreprocessingOpOrPunc::StarEqual:
+        case PreprocessingOpOrPunc::SlashEqual:
+        case PreprocessingOpOrPunc::PercentEqual:
+        case PreprocessingOpOrPunc::LessLessEqual:
+        case PreprocessingOpOrPunc::GreaterGreaterEqual:
+        case PreprocessingOpOrPunc::AmpersandEqual:
+        case PreprocessingOpOrPunc::CaretEqual:
+        case PreprocessingOpOrPunc::BarEqual:
             if (!converts_to_lvalue_reference(
                     type_table[operands[0].type.unqualified()].entity)) {
                 converts = false;
@@ -614,8 +614,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        every class-type operand to convert to a non-class type; if any class
        operand cannot, no built-in candidate is viable */
     if (converts && operands.size() == 2 &&
-        op != PreprocessingOpOrPunc::COMMA &&
-        op != PreprocessingOpOrPunc::ARROW_STAR) {
+        op != PreprocessingOpOrPunc::Comma &&
+        op != PreprocessingOpOrPunc::ArrowStar) {
         for (const ExpressionMeaning &operand : operands) {
             const struct Type &t = type_table[operand.type.unqualified()];
             if (t.kind == Type::Kind::ClassType &&
@@ -627,38 +627,38 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     }
     /* [over.match.oper], Table 15: a=b, a[b] and (by [over.call.object]) a(b)
        have member candidates alone: a of class type */
-    bool member_only = op == PreprocessingOpOrPunc::EQUAL ||
-                       op == PreprocessingOpOrPunc::LEFT_BRACKET ||
-                       op == PreprocessingOpOrPunc::LEFT_PARENTHESIS ||
-                       op == PreprocessingOpOrPunc::ARROW;
+    bool member_only = op == PreprocessingOpOrPunc::Equal ||
+                       op == PreprocessingOpOrPunc::LeftBracket ||
+                       op == PreprocessingOpOrPunc::LeftParenthesis ||
+                       op == PreprocessingOpOrPunc::Arrow;
     /* a prefix unary operator: the built-in candidates' only argument needs a
        user-defined conversion, so a user-defined candidate whose parameter
        takes the operand by a standard conversion beats them all (checked
        below once it is chosen) */
     bool unary_prefix = operands.size() == 1 && !postfix;
     bool subscript =
-        op == PreprocessingOpOrPunc::LEFT_BRACKET && operands.size() == 2;
-    bool incdec = (op == PreprocessingOpOrPunc::PLUS_PLUS ||
-                   op == PreprocessingOpOrPunc::MINUS_MINUS) &&
+        op == PreprocessingOpOrPunc::LeftBracket && operands.size() == 2;
+    bool incdec = (op == PreprocessingOpOrPunc::PlusPlus ||
+                   op == PreprocessingOpOrPunc::MinusMinus) &&
                   operands.size() == 1;
     bool modifying = incdec;
     switch (op) {
-    case PreprocessingOpOrPunc::PLUS_EQUAL:
-    case PreprocessingOpOrPunc::MINUS_EQUAL:
-    case PreprocessingOpOrPunc::STAR_EQUAL:
-    case PreprocessingOpOrPunc::SLASH_EQUAL:
-    case PreprocessingOpOrPunc::PERCENT_EQUAL:
-    case PreprocessingOpOrPunc::LESS_LESS_EQUAL:
-    case PreprocessingOpOrPunc::GREATER_GREATER_EQUAL:
-    case PreprocessingOpOrPunc::AMPERSAND_EQUAL:
-    case PreprocessingOpOrPunc::CARET_EQUAL:
-    case PreprocessingOpOrPunc::BAR_EQUAL:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::BarEqual:
         modifying = operands.size() == 2;
         break;
     default:
         break;
     }
-    if (op == PreprocessingOpOrPunc::EQUAL &&
+    if (op == PreprocessingOpOrPunc::Equal &&
         type_table[operands[0].type.unqualified()].kind !=
             Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
@@ -666,7 +666,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        a function pointer has surrogate call functions besides its
        operator()s: decided below, once the operator()s are known */
     bool surrogates = converts &&
-                      op == PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
+                      op == PreprocessingOpOrPunc::LeftParenthesis &&
                       !unary_prefix;
     if (surrogates)
         converts = false;
@@ -743,7 +743,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                its bases' operator= (but for one a using-declaration brings
                in): the implicit one is no entity, so the base's would be
                found */
-            if (op == PreprocessingOpOrPunc::EQUAL && found.found_in &&
+            if (op == PreprocessingOpOrPunc::Equal && found.found_in &&
                 found.found_in != c && !entity_table.find(c, name) &&
                 (!declares_assignment_of_itself(found.entity) ||
                  assigned_bitwise(c)))
@@ -792,7 +792,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 for (size_t i = first_operand; i < count; i++)
                     rest.append(operand(i));
                 if (postfix)
-                    rest.append(integer_constant(FundamentalType::int_, 0, at));
+                    rest.append(integer_constant(FundamentalType::Int, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
                             n, templates, !explicit_members,
@@ -819,14 +819,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 if (entity_table[found.entity].kind != Entity::Kind::Function ||
                     (!entity_table[found.entity].nonstatic_member &&
                      !entity_table[found.entity].explicit_object &&
-                     op != PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
-                     op != PreprocessingOpOrPunc::LEFT_BRACKET))
+                     op != PreprocessingOpOrPunc::LeftParenthesis &&
+                     op != PreprocessingOpOrPunc::LeftBracket))
                     return not_supported_because(
                         n, "over.match.oper",
                         "a member operator name that is not a usable member "
                         "function");
                 overload_set(found.entity, members);
-                if (op == PreprocessingOpOrPunc::EQUAL &&
+                if (op == PreprocessingOpOrPunc::Equal &&
                     !entity_table.find(c, name)) {
                     /* [class.copy.assign]/2, [class.member.lookup]/6: every
                        class has a copy assignment operator declared in it
@@ -988,7 +988,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             for (size_t i = 0; i < count; i++)
                 in_order.append(operand(i));
             if (postfix)
-                in_order.append(integer_constant(FundamentalType::int_, 0, at));
+                in_order.append(integer_constant(FundamentalType::Int, 0, at));
             size_t first = candidates.size();
             VTRY(r, template_candidates(n, group,
                                         {in_order.data(), in_order.size()},
@@ -1124,12 +1124,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        synthesized candidate, with the order of the two parameters reversed,
        for each non-rewritten candidate for the expression y == x." */
     bool rewrites = tokens.files.behavior.has(
-                        LanguageFeature::three_way_comparison_operator) &&
-                    (op == PreprocessingOpOrPunc::EQUAL_EQUAL ||
-                     op == PreprocessingOpOrPunc::EXCLAMATION_EQUAL);
-    uint32_t equality = operator_name(PreprocessingOpOrPunc::EQUAL_EQUAL);
+                        LanguageFeature::ThreeWayComparisonOperator) &&
+                    (op == PreprocessingOpOrPunc::EqualEqual ||
+                     op == PreprocessingOpOrPunc::ExclamationEqual);
+    uint32_t equality = operator_name(PreprocessingOpOrPunc::EqualEqual);
     if (r == AnalysisResult::WellFormed && rewrites &&
-        op == PreprocessingOpOrPunc::EXCLAMATION_EQUAL)
+        op == PreprocessingOpOrPunc::ExclamationEqual)
         r = collect(equality, true, false);
     if (r == AnalysisResult::WellFormed && rewrites)
         r = collect(equality, true, true);
@@ -1141,13 +1141,13 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        non-rewritten candidate for the expression y <=> x." */
     bool three_way =
         tokens.files.behavior.has(
-            LanguageFeature::three_way_comparison_operator) &&
-        (op == PreprocessingOpOrPunc::SPACESHIP ||
-         (is_comparison(op) && op != PreprocessingOpOrPunc::EQUAL_EQUAL &&
-          op != PreprocessingOpOrPunc::EXCLAMATION_EQUAL));
-    uint32_t spaceship = operator_name(PreprocessingOpOrPunc::SPACESHIP);
+            LanguageFeature::ThreeWayComparisonOperator) &&
+        (op == PreprocessingOpOrPunc::Spaceship ||
+         (is_comparison(op) && op != PreprocessingOpOrPunc::EqualEqual &&
+          op != PreprocessingOpOrPunc::ExclamationEqual));
+    uint32_t spaceship = operator_name(PreprocessingOpOrPunc::Spaceship);
     if (r == AnalysisResult::WellFormed && three_way &&
-        op != PreprocessingOpOrPunc::SPACESHIP)
+        op != PreprocessingOpOrPunc::Spaceship)
         r = collect(spaceship, true, false);
     if (r == AnalysisResult::WellFormed && three_way)
         VTRY_SET(r, collect(spaceship, true, true));
@@ -1228,8 +1228,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        where C++20's rewritten candidates take part) */
     if (r == AnalysisResult::WellFormed && converts && !rewrites &&
         !three_way && operands.size() == 2 && !candidates.empty() &&
-        (is_comparison(op) || op == PreprocessingOpOrPunc::PLUS ||
-         op == PreprocessingOpOrPunc::MINUS)) {
+        (is_comparison(op) || op == PreprocessingOpOrPunc::Plus ||
+         op == PreprocessingOpOrPunc::Minus)) {
         OwnedArray<ExpressionMeaning> trial;
         for (const ExpressionMeaning &e : operands)
             trial.append(e);
@@ -1252,12 +1252,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool unary_builtin = false;
         if (converts && (unary_prefix || incdec)) {
             switch (op) {
-            case PreprocessingOpOrPunc::PLUS_PLUS:
-            case PreprocessingOpOrPunc::MINUS_MINUS:
-            case PreprocessingOpOrPunc::STAR:
-            case PreprocessingOpOrPunc::PLUS:
-            case PreprocessingOpOrPunc::MINUS:
-            case PreprocessingOpOrPunc::TILDE:
+            case PreprocessingOpOrPunc::PlusPlus:
+            case PreprocessingOpOrPunc::MinusMinus:
+            case PreprocessingOpOrPunc::Star:
+            case PreprocessingOpOrPunc::Plus:
+            case PreprocessingOpOrPunc::Minus:
+            case PreprocessingOpOrPunc::Tilde:
                 unary_builtin = true;
                 break;
             default:
@@ -1266,7 +1266,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         /* a comma takes no conversion for its built-in operator
            ([expr.comma]) */
-        bool no_conversion = op == PreprocessingOpOrPunc::COMMA;
+        bool no_conversion = op == PreprocessingOpOrPunc::Comma;
         if (converts && !logical && (!member_only || subscript) &&
             !no_conversion && (operands.size() == 2 || unary_builtin)) {
             /* [over.built]: no user-defined operator was found; convert class
@@ -1497,7 +1497,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         return AnalysisResult::IllFormed;
     };
-    if (op == PreprocessingOpOrPunc::EQUAL) {
+    if (op == PreprocessingOpOrPunc::Equal) {
         /* [over.match.viable]/3: a function whose constraints are not
            satisfied is none; what is left of the assignment operators
            decides whether the class's own is one without an entity */
@@ -1521,7 +1521,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             n, "over.built",
             "a built-in operator through a conversion with no candidates");
     bool deleted_copy = false;
-    if (op == PreprocessingOpOrPunc::EQUAL) {
+    if (op == PreprocessingOpOrPunc::Equal) {
         /* [class.copy.assign]/2: "If the class definition does not
            explicitly declare a copy assignment operator, one is declared
            implicitly": a candidate too, which analysis does not form */
@@ -1612,7 +1612,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                taking an initializer_list (hwy::Span's) beats the implicit
                ones, whose const C& and C&& are no initializer_list */
             if (implicit_viable && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::braced_init_list)) {
+                syntax[1].is(SyntaxKind::BracedInitList)) {
                 OwnedArray<OverloadCandidate> listed;
                 for (const OverloadCandidate &k : candidates) {
                     const struct Type &made = type_table[k.type.unqualified()];
@@ -1675,7 +1675,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 base_step(right_record.entity, c, ambiguous_derived) &&
                 !ambiguous_derived;
             if (implicit_viable && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::braced_init_list)) {
+                syntax[1].is(SyntaxKind::BracedInitList)) {
                 /* [over.match.viable]/4, [over.ics.list]: the implicit or
                    defaulted X& operator=(const X&) (and X&&) is no candidate
                    when the braced right operand cannot copy-list-initialize X */
@@ -1871,7 +1871,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (implicit_viable && !declares_move &&
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
                 syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::braced_init_list) &&
+                syntax[1].is(SyntaxKind::BracedInitList) &&
                 !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
                 OwnedArray<SyntaxElement> list_items;
                 OwnedArray<uint32_t> list_packs;
@@ -1926,7 +1926,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (implicit_viable && declares_move &&
                 entity_table[c].defaulted_copy_assignment &&
                 operands.size() == 2 && syntax.size() == 2 &&
-                syntax[1].is(SyntaxKind::braced_init_list))
+                syntax[1].is(SyntaxKind::BracedInitList))
                 implicit_viable = false;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
@@ -1987,7 +1987,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         argument_syntax.append(syntax[i]);
     }
     if (postfix) {
-        ExpressionMeaning zero = integer_constant(FundamentalType::int_, 0, at);
+        ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
         arguments.append(zero);
         argument_syntax.append(SyntaxElement{});
     }
@@ -2041,7 +2041,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
        operator &, or the operator ->, and there are no viable functions,
        then the operator is assumed to be the built-in operator": no
        conversion takes part */
-    bool address_of = unary_prefix && op == PreprocessingOpOrPunc::AMPERSAND;
+    bool address_of = unary_prefix && op == PreprocessingOpOrPunc::Ampersand;
     if (r == AnalysisResult::WellFormed && none_viable && converts &&
         !address_of) {
         /* [over.built]/26: operator!(bool), operator&&(bool, bool) and
@@ -2104,7 +2104,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 FundamentalType promoted = integral_promotion(arguments[ai]);
                 if (auto enumeration = enumeration_of(arguments[ai].type))
                     promoted = enumeration->properties().promoted;
-                if (promoted != FundamentalType::none) {
+                if (promoted != FundamentalType::None) {
                     ConversionSequence builtin = implicit_conversion_sequence(
                         arguments[ai],
                         QualifiedType::make(type_table.fundamental(promoted),
@@ -2138,7 +2138,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            function templates (json's operator ValueType): with an index
            that is no class or pointer and no such function yielding a
            pointer, there is none */
-        if (!beats_builtin && op == PreprocessingOpOrPunc::LEFT_BRACKET &&
+        if (!beats_builtin && op == PreprocessingOpOrPunc::LeftBracket &&
             arguments.size() == 2 &&
             subscript_has_no_builtin(arguments[0].type, arguments[1].type))
             beats_builtin = true;
@@ -2151,7 +2151,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
               type_table[params[0].unqualified()].kind ==
                   Type::Kind::ClassType &&
               params[0].unqualified() == arguments[0].type.unqualified())) &&
-            op != PreprocessingOpOrPunc::LEFT_BRACKET &&
+            op != PreprocessingOpOrPunc::LeftBracket &&
             is_arithmetic(arguments[1].type) &&
             converts_to_vectors_only(arguments[0].type))
             beats_builtin = true;
@@ -2163,14 +2163,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             index = is_integral(arguments[1].type) ||
                     unscoped_enumeration(arguments[1].type);
         }
-        if (!beats_builtin && op == PreprocessingOpOrPunc::LEFT_BRACKET &&
+        if (!beats_builtin && op == PreprocessingOpOrPunc::LeftBracket &&
             win.member && ft.parameter_count == 1 && index) {
             ConversionSequence seq =
                 implicit_conversion_sequence(arguments[1], params[0], false);
             ConversionSequence builtin = implicit_conversion_sequence(
                 arguments[1],
                 QualifiedType::make(
-                    type_table.fundamental(FundamentalType::long_int), cv_none),
+                    type_table.fundamental(FundamentalType::LongInt), cv_none),
                 false);
             beats_builtin = seq.kind == ConversionSequence::Form::Standard &&
                             builtin.kind == seq.kind &&
@@ -2194,14 +2194,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            matches none (clang's StreamingDiagnostic << CanonicalDeclPtr,
            operator bool beside operator FunctionDecl *) */
         if (!beats_builtin && arguments.size() == 2 && !unary_prefix &&
-            (op == PreprocessingOpOrPunc::STAR ||
-             op == PreprocessingOpOrPunc::SLASH ||
-             op == PreprocessingOpOrPunc::PERCENT ||
-             op == PreprocessingOpOrPunc::LESS_LESS ||
-             op == PreprocessingOpOrPunc::GREATER_GREATER ||
-             op == PreprocessingOpOrPunc::AMPERSAND ||
-             op == PreprocessingOpOrPunc::CARET ||
-             op == PreprocessingOpOrPunc::BAR) &&
+            (op == PreprocessingOpOrPunc::Star ||
+             op == PreprocessingOpOrPunc::Slash ||
+             op == PreprocessingOpOrPunc::Percent ||
+             op == PreprocessingOpOrPunc::LessLess ||
+             op == PreprocessingOpOrPunc::GreaterGreater ||
+             op == PreprocessingOpOrPunc::Ampersand ||
+             op == PreprocessingOpOrPunc::Caret ||
+             op == PreprocessingOpOrPunc::Bar) &&
             (converts_to_no_arithmetic(referenced_type(arguments[0].type)) ||
              converts_to_no_arithmetic(referenced_type(arguments[1].type))))
             beats_builtin = true;
@@ -2210,12 +2210,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                          "a viable operator function that may "
                                          "not beat the built-in candidates");
     }
-    bool may_convert = member_only && op != PreprocessingOpOrPunc::EQUAL &&
+    bool may_convert = member_only && op != PreprocessingOpOrPunc::Equal &&
                        has_conversion_functions(
                            type_table[operands[0].type.unqualified()].entity);
     /* [over.call.object]/2: a call has surrogate call functions only, of
        conversion functions to function pointers or references */
-    if (op == PreprocessingOpOrPunc::LEFT_PARENTHESIS)
+    if (op == PreprocessingOpOrPunc::LeftParenthesis)
         may_convert = converts;
     if (r == AnalysisResult::WellFormed && none_viable && may_convert)
         /* [over.match.oper]/3.3, [over.built]: a conversion may make a
@@ -2226,7 +2226,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             n, "over.match.oper",
             "no viable member operator on a class with conversion functions");
     if (r == AnalysisResult::WellFormed && none_viable &&
-        op == PreprocessingOpOrPunc::EQUAL &&
+        op == PreprocessingOpOrPunc::Equal &&
         operands[0].type.cv().has(cv_const))
         /* the copy assignment operator was found above, so the class
            declares one and ([class.copy.assign]/2-3) no implicit operator=
@@ -2337,7 +2337,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 "enumeration");
     }
     bool from_three_way = c.rewritten && x.details().implemented ==
-                                             PreprocessingOpOrPunc::SPACESHIP;
+                                             PreprocessingOpOrPunc::Spaceship;
     /* (the outermost operator's: the rewritten (x <=> y) @ 0 resolves an
        operator of its own) */
     if (overloaded_operator_depth == 1)
@@ -2360,7 +2360,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool accepted_extension =
             !substituting &&
             (is_integral(result) || (result_enum && !result_enum->scoped()));
-        if (fundamental_of(result) != FundamentalType::bool_ &&
+        if (fundamental_of(result) != FundamentalType::Bool &&
             !accepted_extension)
             return ill_formed(n,
                               "a rewritten operator== candidate selected by "
@@ -2382,7 +2382,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, f));
     if (c.member && x.trivial_assignment &&
-        op == PreprocessingOpOrPunc::EQUAL && operands.size() == 2 &&
+        op == PreprocessingOpOrPunc::Equal && operands.size() == 2 &&
         operands[0].category == ValueCategory::Lvalue &&
         !operands[0].type.cv().any(cv_const | cv_volatile) &&
         !operands[1].type.cv().has(cv_volatile) &&
@@ -2408,7 +2408,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
         address.node =
-            expression_node(SemanticNode::Kind::address, address, at, e.node);
+            expression_node(SemanticNode::Kind::Address, address, at, e.node);
         if (x.nonstatic_member && x.enclosing != object_class) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
@@ -2424,9 +2424,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
-            callee.node = expression_node(SemanticNode::Kind::entity, callee,
+            callee.node = expression_node(SemanticNode::Kind::Entity, callee,
                                           at, f.index());
-            callee.node = expression_node(SemanticNode::Kind::comma, callee, at,
+            callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                           e.node, callee.node);
             object = 0;
             member = 0;
@@ -2435,7 +2435,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
         callee.node =
-            expression_node(SemanticNode::Kind::entity, callee, at, f.index());
+            expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
     }
     /* the arguments for the parameters: a member's object is not one */
     OwnedArray<ExpressionMeaning> call_arguments;
@@ -2461,7 +2461,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            x) if the selected candidate is a synthesized candidate with
            reversed order of parameters, or (x <=> y) @ 0 otherwise, using
            the selected rewritten operator<=> candidate." */
-        ExpressionMeaning zero = integer_constant(FundamentalType::int_, 0, at);
+        ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
         zero.zero_literal = true;
         ExpressionMeaning three = m;
         ExpressionMeaning *left = &three, *right = &zero;
@@ -2469,7 +2469,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             left = &zero;
             right = &three;
         }
-        if (fundamental_of(three.type) == FundamentalType::none) {
+        if (fundamental_of(three.type) == FundamentalType::None) {
             OwnedArray<ExpressionMeaning> cmp_ops;
             OwnedArray<SyntaxElement> cmp_syn;
             cmp_ops.append(*left);
@@ -2494,18 +2494,18 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             r = comparison(n, op, *left, *right, m);
         VTRY_SET(r, binary_built(r, at, op, *left, *right, m));
     }
-    if (c.rewritten && op == PreprocessingOpOrPunc::EXCLAMATION_EQUAL) {
+    if (c.rewritten && op == PreprocessingOpOrPunc::ExclamationEqual) {
         /* /9: x != y is "!(x == y)", or "!(y == x)" */
         VTRY_SET(r, contextual_bool(n, m));
         ExpressionMeaning negated;
         negated.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::bool_), cv_none);
+            type_table.fundamental(FundamentalType::Bool), cv_none);
         negated.category = ValueCategory::Prvalue;
         /* a constant expression where the call is one ([expr.const]) */
         negated.evaluation = m.evaluation;
         negated.node = expression_node(
-            SemanticNode::Kind::unary, negated, at, m.node, 0,
-            static_cast<uint8_t>(PreprocessingOpOrPunc::EXCLAMATION));
+            SemanticNode::Kind::Unary, negated, at, m.node, 0,
+            static_cast<uint8_t>(PreprocessingOpOrPunc::Exclamation));
         m = negated;
     }
     handled = true;
@@ -2545,7 +2545,7 @@ AnalysisResult SemanticAnalysis::binary_operator_function(
     AnalysisResult r =
         overloaded_operator(n, at, op, false, syntax, operands, handled, m);
     if (r == AnalysisResult::WellFormed && !handled &&
-        (op == PreprocessingOpOrPunc::LEFT_BRACKET ||
+        (op == PreprocessingOpOrPunc::LeftBracket ||
          compound_assignment_operator(op) != PreprocessingOpOrPunc::Count)) {
         /* a subscript's or compound assignment's operands converted for the
            built-in operator */
@@ -2611,7 +2611,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             scope = entity_table[scope].enclosing;
     }
     EntityIndex g = entity_table.find(
-        scope, operator_name(PreprocessingOpOrPunc::EXCLAMATION_EQUAL));
+        scope, operator_name(PreprocessingOpOrPunc::ExclamationEqual));
     if (!g)
         return true;
     const struct Type &fp = type_table[entity_table[f].type.unqualified()];

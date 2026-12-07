@@ -24,42 +24,42 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         return reading_at(ahead + 1);
     StandardKeyword k = keyword_of(peek(ahead));
     switch (k) {
-    case StandardKeyword::using_:
-    case StandardKeyword::static_assert_:
-    case StandardKeyword::asm_:
-    case StandardKeyword::typedef_:
-    case StandardKeyword::static_:
-    case StandardKeyword::extern_:
-    case StandardKeyword::thread_local_:
-    case StandardKeyword::register_:
-    case StandardKeyword::mutable_:
-    case StandardKeyword::inline_:
-    case StandardKeyword::constexpr_:
-    case StandardKeyword::consteval_:
-    case StandardKeyword::constinit_:
-    case StandardKeyword::const_:
-    case StandardKeyword::volatile_:
-    case StandardKeyword::class_:
-    case StandardKeyword::struct_:
-    case StandardKeyword::union_:
-    case StandardKeyword::enum_:
-    case StandardKeyword::namespace_:
-    case StandardKeyword::friend_:
-    case StandardKeyword::virtual_:
-    case StandardKeyword::explicit_:
-    case StandardKeyword::typename_:
-    case StandardKeyword::template_:
-    case StandardKeyword::concept_:
+    case StandardKeyword::Using:
+    case StandardKeyword::StaticAssert:
+    case StandardKeyword::Asm:
+    case StandardKeyword::Typedef:
+    case StandardKeyword::Static:
+    case StandardKeyword::Extern:
+    case StandardKeyword::ThreadLocal:
+    case StandardKeyword::Register:
+    case StandardKeyword::Mutable:
+    case StandardKeyword::Inline:
+    case StandardKeyword::Constexpr:
+    case StandardKeyword::Consteval:
+    case StandardKeyword::Constinit:
+    case StandardKeyword::Const:
+    case StandardKeyword::Volatile:
+    case StandardKeyword::Class:
+    case StandardKeyword::Struct:
+    case StandardKeyword::Union:
+    case StandardKeyword::Enum:
+    case StandardKeyword::Namespace:
+    case StandardKeyword::Friend:
+    case StandardKeyword::Virtual:
+    case StandardKeyword::Explicit:
+    case StandardKeyword::Typename:
+    case StandardKeyword::Template:
+    case StandardKeyword::Concept:
         return Reading::Declaration;
-    case StandardKeyword::auto_:
+    case StandardKeyword::Auto:
         /* placeholder-type-specifier; auto(x) and auto{x} are P0849R8's
            functional casts (C++23), which the expression reading leaves to
            a later step */
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1) ||
-            at(PreprocessingOpOrPunc::LEFT_BRACE, ahead + 1))
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+            at(PreprocessingOpOrPunc::LeftBrace, ahead + 1))
             return Reading::Either;
         return Reading::Declaration;
-    case StandardKeyword::decltype_:
+    case StandardKeyword::Decltype:
     /* an extension's keyword: either reading is P9's */
     case StandardKeyword::Extension:
         return Reading::Either;
@@ -67,17 +67,17 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         break;
     }
     if (is_simple_type_keyword(k)) {
-        if (at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1) ||
-            at(PreprocessingOpOrPunc::LEFT_BRACE, ahead + 1))
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1) ||
+            at(PreprocessingOpOrPunc::LeftBrace, ahead + 1))
             return Reading::Either;
         return Reading::Declaration;
     }
     /* ::operator new(n): a declaration's declarator-id in a block is not
        qualified ([dcl.meaning]/1), so this is an expression */
-    if (at(PreprocessingOpOrPunc::COLON_COLON, ahead) &&
-        at(StandardKeyword::operator_, ahead + 1))
+    if (at(PreprocessingOpOrPunc::ColonColon, ahead) &&
+        at(StandardKeyword::Operator, ahead + 1))
         return Reading::Expression;
-    if (at_identifier(ahead) || at(PreprocessingOpOrPunc::COLON_COLON, ahead)) {
+    if (at_identifier(ahead) || at(PreprocessingOpOrPunc::ColonColon, ahead)) {
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
@@ -105,9 +105,9 @@ Parser::Reading Parser::reading_at(unsigned ahead)
             if (length == 1 && at_identifier(ahead) &&
                 undeclared_for_certain(tokens.identifier(position + ahead))) {
                 if (at_identifier(ahead + 1) ||
-                    ((at(PreprocessingOpOrPunc::STAR, ahead + 1) ||
-                      at(PreprocessingOpOrPunc::AMPERSAND, ahead + 1) ||
-                      at(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND,
+                    ((at(PreprocessingOpOrPunc::Star, ahead + 1) ||
+                      at(PreprocessingOpOrPunc::Ampersand, ahead + 1) ||
+                      at(PreprocessingOpOrPunc::AmpersandAmpersand,
                          ahead + 1)) &&
                      at_identifier(ahead + 2)))
                     return Reading::Declaration;
@@ -131,7 +131,7 @@ Parser::Reading Parser::reading_at(unsigned ahead)
 bool Parser::call_of_undeclared_name(unsigned ahead)
 {
     if (!at_identifier(ahead) ||
-        !at(PreprocessingOpOrPunc::LEFT_PARENTHESIS, ahead + 1))
+        !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
         return false;
     uint32_t name = tokens.identifier(position + ahead);
     ScopeIndex found = 0;
@@ -164,9 +164,9 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
             classify_name(i, &length, false) != NameClass::NotAType ||
             length != 1)
             return false;
-        if (at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS, i + 1))
-            return at(PreprocessingOpOrPunc::SEMICOLON, i + 2);
-        if (!at(PreprocessingOpOrPunc::COMMA, i + 1))
+        if (at(PreprocessingOpOrPunc::RightParenthesis, i + 1))
+            return at(PreprocessingOpOrPunc::Semicolon, i + 2);
+        if (!at(PreprocessingOpOrPunc::Comma, i + 1))
             return false;
     }
 }

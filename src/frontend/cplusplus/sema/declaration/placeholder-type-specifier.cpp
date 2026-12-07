@@ -202,7 +202,7 @@ AnalysisResult SemanticAnalysis::deduced_type_supported(SyntaxRef at,
     if (record.kind == Type::Kind::Array ||
         record.kind == Type::Kind::Function ||
         (record.kind == Type::Kind::Fundamental &&
-         record.fundamental == FundamentalType::void_))
+         record.fundamental == FundamentalType::Void))
         return ill_formed(
             at, "a placeholder deduced as an array, function or void type",
             "dcl.type.auto.deduct");
@@ -297,7 +297,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
     }
     /* N3638 (C++14): a function's deduced return type */
     if (placeholder && kind == Entity::Kind::Function &&
-        !tokens.files.behavior.has(LanguageFeature::return_type_deduction))
+        !tokens.files.behavior.has(LanguageFeature::ReturnTypeDeduction))
         return not_supported_because(declaration, "dcl.spec.auto",
                                      "a deduced return type before C++14");
     if (placeholder &&
@@ -566,14 +566,14 @@ bool SemanticAnalysis::initializer_form(SyntaxElement init,
         form = InitForm::DirectList;
         /* { E }: one initializer-clause between the braces */
         if (parts.clause.size() == 3 &&
-            !parts.clause[1].is(PreprocessingOpOrPunc::RIGHT_BRACE))
+            !parts.clause[1].is(PreprocessingOpOrPunc::RightBrace))
             only = parts.clause[1];
         break;
     case InitializerParts::SyntaxForm::None:
         break;
     }
     if (!only ||
-        only.is(SyntaxKind::initializer_list, SyntaxKind::braced_init_list))
+        only.is(SyntaxKind::InitializerList, SyntaxKind::BracedInitList))
         return false;
     clause = only;
     return true;
@@ -709,7 +709,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
     for (TokenIndex t = current_declaration.first_token();
          t < braced.first_token(); t++)
         if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::decltype_)
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Decltype)
             return ill_formed(
                 braced,
                 "if the placeholder-type-specifier is of the form "
@@ -728,7 +728,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
         /* [temp.deduct.call]/1: a braced-init-list element is a
            non-deduced context for U; the other elements give it
            (auto &[n, v] : {std::pair{"a", 1}, {"b", 2}}) */
-        if (c.is(SyntaxKind::braced_init_list))
+        if (c.is(SyntaxKind::BracedInitList))
             continue;
         /* (for its type alone: the list is analysed again as it
            initializes, so nothing of this trial is kept) */
@@ -876,7 +876,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
     QualifiedType deduced;
     bool void_operand =
         !e || (e.value().category == ValueCategory::Prvalue &&
-               fundamental_of(e.value().type) == FundamentalType::void_);
+               fundamental_of(e.value().type) == FundamentalType::Void);
     if (void_operand) {
         if (type_table[declared.unqualified()].kind != Type::Kind::Placeholder)
             return ill_formed(at,
@@ -890,7 +890,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
                 at, "dcl.type.auto.deduct",
                 "a qualified auto deduced from a return with no value");
         deduced = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
     } else {
         QualifiedType replacement;
         VTRY(r, deduce_placeholder(at, declared, e.value(), named, deduced,
@@ -1131,8 +1131,8 @@ SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
         return 0;
     /* [expr.prim.this]/2: not of a static member function */
-    if (declares_with(declaration, StandardKeyword::static_) ||
-        declares_with(declaration, StandardKeyword::friend_))
+    if (declares_with(declaration, StandardKeyword::Static) ||
+        declares_with(declaration, StandardKeyword::Friend))
         return 0;
     return c;
 }
@@ -1156,7 +1156,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                                                  QualifiedType &type,
                                                  DeclaratorMeaning &m)
 {
-    if (n.size() != 2 || !n[1].is(SyntaxKind::trailing_return_type))
+    if (n.size() != 2 || !n[1].is(SyntaxKind::TrailingReturnType))
         return not_supported_because(
             n, "dcl.fct",
             "a declarator that is no single trailing-return-type form");
@@ -1182,8 +1182,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
        declaration ("declaration with trailing return type must be the
        only declaration in its group") */
     for (auto c : declaration.elements())
-        if (c.is(SyntaxKind::init_declarator_list,
-                 SyntaxKind::member_declarator_list))
+        if (c.is(SyntaxKind::InitDeclaratorList,
+                 SyntaxKind::MemberDeclaratorList))
             return ill_formed(n,
                               "a declarator with a trailing-return-type "
                               "shall be the only one of its declaration",
@@ -1194,7 +1194,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
     const struct Type f = type_table[type.unqualified()];
     /* (a type-id's abstract declarator has a derived-declarator-type-list:
        auto(*)() -> void is "pointer to function returning auto") */
-    bool abstract = n.is(SyntaxKind::abstract_declarator);
+    bool abstract = n.is(SyntaxKind::AbstractDeclarator);
     if (abstract && !contains_placeholder(type))
         return not_supported_because(n, "dcl.fct",
                                      "an abstract trailing-return-type "
@@ -1208,7 +1208,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                                      "a trailing-return-type on a declarator "
                                      "that is no function returning auto");
     auto trailing = n[1];
-    if (trailing.size() != 2 || !trailing[1].is(SyntaxKind::type_id))
+    if (trailing.size() != 2 || !trailing[1].is(SyntaxKind::TypeId))
         return not_supported_because(n, "dcl.fct",
                                      "a trailing-return-type with no type-id");
     /* the type-id's own function declarators would replace the
@@ -1247,7 +1247,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         if (!function_state.active || in_member_template_declarator == 2)
             member_of = declarator_member_class(declaration, m.qualifier);
         bool is_static = !member_of && defining_class &&
-                         declares_with(declaration, StandardKeyword::static_);
+                         declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);
         if (is_static)
             function_state.this_class = defining_class;
@@ -1296,7 +1296,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
        function declaration whose return type is deduced
        (void f(auto g(int) -> auto)); a pointer's, auto (*p)() -> auto, is
        deduced from the argument as a lambda's or template-parameter's */
-    if (declaration.is(SyntaxKind::parameter_declaration) && returns_auto &&
+    if (declaration.is(SyntaxKind::ParameterDeclaration) && returns_auto &&
         contains_placeholder(returned))
         return ill_formed(trailing[1],
                           "a placeholder type shall not be used in the "
@@ -1308,9 +1308,9 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* (from C++14 a variable's, auto (*p)() -> auto = &f, is deduced
            from its initializer, [dcl.type.auto.deduct]/2) */
         if (f.kind == Type::Kind::Function ||
-            !declaration.is(SyntaxKind::simple_declaration,
-                            SyntaxKind::member_declaration) ||
-            tokens.files.behavior.has(LanguageFeature::return_type_deduction))
+            !declaration.is(SyntaxKind::SimpleDeclaration,
+                            SyntaxKind::MemberDeclaration) ||
+            tokens.files.behavior.has(LanguageFeature::ReturnTypeDeduction))
             return not_supported_because(
                 n, "dcl.spec.auto",
                 "a placeholder in a nested function declarator's "

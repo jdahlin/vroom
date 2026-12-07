@@ -16,14 +16,14 @@ NodeIndex Parser::expression_statement()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (!at(PreprocessingOpOrPunc::SEMICOLON)) {
+    if (!at(PreprocessingOpOrPunc::Semicolon)) {
         expression();
         if (failed())
             return 0;
     }
-    if (!accept(PreprocessingOpOrPunc::SEMICOLON))
+    if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the expression", "stmt.expr");
-    return finish_node(SyntaxKind::expression_statement, mark, first);
+    return finish_node(SyntaxKind::ExpressionStatement, mark, first);
 }
 
 } // namespace cplusplus

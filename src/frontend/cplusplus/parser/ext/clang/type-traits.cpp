@@ -42,19 +42,18 @@ NodeIndex Parser::clang_type_trait_expression()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* the trait */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the type trait", "ext.clang");
     FlagSet greater(greater_is_operator, true);
-    if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         for (;;) {
             bool type = false;
             {
                 TentativeParse attempt(*this);
                 type_id();
-                if (!failed() &&
-                    (at(PreprocessingOpOrPunc::COMMA) ||
-                     at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS) ||
-                     at(PreprocessingOpOrPunc::ELLIPSIS))) {
+                if (!failed() && (at(PreprocessingOpOrPunc::Comma) ||
+                                  at(PreprocessingOpOrPunc::RightParenthesis) ||
+                                  at(PreprocessingOpOrPunc::Ellipsis))) {
                     attempt.commit();
                     type = true;
                 }
@@ -64,14 +63,14 @@ NodeIndex Parser::clang_type_trait_expression()
                 if (failed())
                     return 0;
             }
-            accept(PreprocessingOpOrPunc::ELLIPSIS);
-            if (!accept(PreprocessingOpOrPunc::COMMA))
+            accept(PreprocessingOpOrPunc::Ellipsis);
+            if (!accept(PreprocessingOpOrPunc::Comma))
                 break;
         }
     }
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the type trait's arguments", "ext.clang");
-    return finish_node(SyntaxKind::clang_type_trait_expression, mark, first);
+    return finish_node(SyntaxKind::ClangTypeTraitExpression, mark, first);
 }
 
 NodeIndex Parser::clang_type_transformation()
@@ -79,15 +78,15 @@ NodeIndex Parser::clang_type_transformation()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* the transformation */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the type transformation", "ext.clang");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the type transformation", "ext.clang");
-    return finish_node(SyntaxKind::clang_type_transformation, mark, first);
+    return finish_node(SyntaxKind::ClangTypeTransformation, mark, first);
 }
 
 } // namespace cplusplus

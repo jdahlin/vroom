@@ -20,7 +20,7 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
 {
     if (n.size() == 1) {
         built =
-            statement_node(SemanticNode::Kind::null_statement, n.first_token());
+            statement_node(SemanticNode::Kind::NullStatement, n.first_token());
         return AnalysisResult::WellFormed;
     }
     if (n.size() != 2)
@@ -32,11 +32,11 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
        that result can be used only as the operand for the function call
        operator ()" */
     SyntaxElement operand = n[0];
-    while (operand.is(SyntaxKind::primary_expression) && operand.size() == 3 &&
-           operand[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    while (operand.is(SyntaxKind::PrimaryExpression) && operand.size() == 3 &&
+           operand[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         operand = operand[1];
     if (r == AnalysisResult::WellFormed &&
-        operand.is(SyntaxKind::pm_expression) &&
+        operand.is(SyntaxKind::PmExpression) &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)
         return ill_formed(n,
                           "a bound member function can be used only as the "
@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
             n, "class.temporary",
             "a discarded temporary that needs destruction in a constexpr "
             "function");
-    built = statement_node(SemanticNode::Kind::expression_statement,
+    built = statement_node(SemanticNode::Kind::ExpressionStatement,
                            n.first_token(), m.node);
     /* as written: its value is discarded (the lowering materializes a
        class prvalue), unlike a statement that initializes a subobject */

@@ -23,13 +23,12 @@ namespace cplusplus
 int32_t Preprocessor::include_next_start(const PreprocessingToken &name)
 {
     if (inclusions.size() <= 1) {
-        diagnostics.issue(DiagnosticId::pp_include_next_in_primary,
-                          name.location);
+        diagnostics.issue(DiagnosticId::PpIncludeNextInPrimary, name.location);
         return -1;
     }
     int32_t d = inclusions.back().directory;
     if (d < 0)
-        diagnostics.issue(DiagnosticId::pp_include_next_absolute_path,
+        diagnostics.issue(DiagnosticId::PpIncludeNextAbsolutePath,
                           name.location);
     return d;
 }

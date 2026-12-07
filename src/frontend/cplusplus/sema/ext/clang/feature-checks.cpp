@@ -65,12 +65,12 @@ void Preprocessor::clang_define_dynamic_macros()
     };
     for (const auto &c : checks)
         define_dynamic(c.name, c.dynamic, true);
-    if (behavior.has(Extension::clang_has_include_next))
+    if (behavior.has(Extension::ClangHasIncludeNext))
         define_dynamic("__has_include_next", DynamicMacro::HasIncludeNext,
                        true);
-    if (behavior.has(Extension::clang_file_name_macro))
+    if (behavior.has(Extension::ClangFileNameMacro))
         define_dynamic("__FILE_NAME__", DynamicMacro::FileName, false);
-    if (behavior.has(Extension::clang_flt_eval_method))
+    if (behavior.has(Extension::ClangFltEvalMethod))
         define_dynamic("__FLT_EVAL_METHOD__", DynamicMacro::FltEvalMethod,
                        false);
     define_dynamic("__has_constexpr_builtin", DynamicMacro::HasConstexprBuiltin,
@@ -188,7 +188,7 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
     case DynamicMacro::HasWarning:
         /* "-Wgroup": whether the group exists; the operand is a string */
         if (operand.data()[0] != '"') {
-            diagnostics.issue(DiagnosticId::err_expected_string_literal,
+            diagnostics.issue(DiagnosticId::ErrExpectedStringLiteral,
                               name.location)
                 << 0 << "'__has_warning'";
             return 2;

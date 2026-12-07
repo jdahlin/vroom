@@ -28,8 +28,8 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
-    if (n.size() != 4 || !n[1].is(SyntaxKind::type_id) ||
-        !n[3].is(SyntaxKind::braced_init_list))
+    if (n.size() != 4 || !n[1].is(SyntaxKind::TypeId) ||
+        !n[3].is(SyntaxKind::BracedInitList))
         return not_supported_because(
             n, "ext.gnu",
             "a compound literal that is not ( type-id ) braced-init-list");
@@ -44,7 +44,7 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::compound_literal, m,
+    m.node = expression_node(SemanticNode::Kind::CompoundLiteral, m,
                              n.first_token(), result.node);
     return AnalysisResult::WellFormed;
 }

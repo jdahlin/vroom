@@ -166,7 +166,7 @@ bool Lexer::accept_extended_identifier_character(uint32_t code_point,
     if (identifier_character_allowed(*this, code_point, first)) {
         if (code_point >= 0x80 && !in_xid_ranges(code_point, first)) {
             size_t n = format_code_point(code_point, hex.data());
-            diagnostics.issue(DiagnosticId::ext_mathematical_notation, at)
+            diagnostics.issue(DiagnosticId::ExtMathematicalNotation, at)
                 .text(hex.data(), n);
         }
         if (written_in_utf8)
@@ -175,13 +175,12 @@ bool Lexer::accept_extended_identifier_character(uint32_t code_point,
                     size_t n = format_code_point(code_point, hex.data());
                     if (h.looks_like)
                         diagnostics
-                            .issue(DiagnosticId::warn_utf8_symbol_homoglyph, at)
+                            .issue(DiagnosticId::WarnUtf8SymbolHomoglyph, at)
                             .text(hex.data(), n)
                             .text(&h.looks_like, 1);
                     else
                         diagnostics
-                            .issue(DiagnosticId::warn_utf8_symbol_zero_width,
-                                   at)
+                            .issue(DiagnosticId::WarnUtf8SymbolZeroWidth, at)
                             .text(hex.data(), n);
                 }
         return true;
@@ -238,7 +237,7 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             return at;
         if (t.character == '$' && behavior.dollar_in_identifier) {
             /* [lex.name]/1 has no '$': clang allows it as an extension */
-            diagnostics.issue(DiagnosticId::ext_dollar_in_identifier, at);
+            diagnostics.issue(DiagnosticId::ExtDollarInIdentifier, at);
         } else if (t.character == '\\') {
             uint32_t code_point,
                 n = scan_universal_character_name(at, &code_point, false);

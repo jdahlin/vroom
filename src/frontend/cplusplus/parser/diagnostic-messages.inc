@@ -6,9 +6,9 @@
  *
  * DIAGNOSTIC(name, class, default mapping, -W group or "", format)
  */
-DIAGNOSTIC(parse_expected_closing, Error, Error, "", "expected '%0' to close the '%1' on line %2")
-DIAGNOSTIC(parse_unmatched_closing, Error, Error, "", "'%0' closes nothing: there is no '%1' before it")
-DIAGNOSTIC(parse_expected_end_of_declaration, Error, Error, "",
+DIAGNOSTIC(ParseExpectedClosing, "parse_expected_closing", Error, Error, "", "expected '%0' to close the '%1' on line %2")
+DIAGNOSTIC(ParseUnmatchedClosing, "parse_unmatched_closing", Error, Error, "", "'%0' closes nothing: there is no '%1' before it")
+DIAGNOSTIC(ParseExpectedEndOfDeclaration, "parse_expected_end_of_declaration", Error, Error, "",
            "the declaration does not end: expected ';' ([dcl.pre])")
-DIAGNOSTIC(parse_expected, Error, Error, "", "expected %0 ([%1])")
-DIAGNOSTIC(parse_violation, Error, Error, "", "%0 ([%1])")
+DIAGNOSTIC(ParseExpected, "parse_expected", Error, Error, "", "expected %0 ([%1])")
+DIAGNOSTIC(ParseViolation, "parse_violation", Error, Error, "", "%0 ([%1])")

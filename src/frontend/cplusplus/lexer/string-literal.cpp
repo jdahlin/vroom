@@ -42,7 +42,7 @@ uint32_t Lexer::scan_character_or_string_literal(uint32_t at,
     for (;;) {
         TranslationCharacter t = peek(p);
         if (!t.extent || t.character == '\n' || t.character == '\r') {
-            diagnostics.issue(DiagnosticId::ext_unterminated_char_or_string, at)
+            diagnostics.issue(DiagnosticId::ExtUnterminatedCharOrString, at)
                 << static_cast<int>(quote == '"');
             token.kind = PreprocessingTokenKind::OtherCharacter;
             return p;
@@ -68,7 +68,7 @@ uint32_t Lexer::scan_character_or_string_literal(uint32_t at,
     }
     /* [lex.ccon]/7 and [lex.string] leave '' undefined; clang accepts it */
     if (quote == '\'' && p - at == 2)
-        diagnostics.issue(DiagnosticId::ext_empty_character, at);
+        diagnostics.issue(DiagnosticId::ExtEmptyCharacter, at);
     return p;
 }
 
@@ -98,7 +98,7 @@ uint32_t Lexer::scan_raw_string(uint32_t quote, PreprocessingToken &token,
     const unsigned char *p = file.physical_characters;
     uint32_t delimiter = quote + 1, length = 0;
     token.raw = true;
-    diagnostics.issue(DiagnosticId::warn_cxx98_compat_raw_string_literal,
+    diagnostics.issue(DiagnosticId::WarnCxx98CompatRawStringLiteral,
                       token.location);
 
     /* "d-char: any member of the basic source character set except: space,
@@ -114,11 +114,9 @@ uint32_t Lexer::scan_raw_string(uint32_t quote, PreprocessingToken &token,
         if (c == '$' || c == '@' || c == '`') {
             char text = static_cast<char>(c);
             DiagnosticId id =
-                DiagnosticId::ext_cxx26_raw_string_literal_character_set;
-            if (behavior.has(
-                    LanguageFeature::raw_string_delimiter_dollar_at_grave))
-                id = DiagnosticId::
-                    warn_cxx26_compat_raw_string_literal_character_set;
+                DiagnosticId::ExtCxx26RawStringLiteralCharacterSet;
+            if (behavior.has(LanguageFeature::RawStringDelimiterDollarAtGrave))
+                id = DiagnosticId::WarnCxx26CompatRawStringLiteralCharacterSet;
             diagnostics.issue(id, delimiter + length).text(&text, 1);
         }
         length++;
@@ -128,14 +126,13 @@ uint32_t Lexer::scan_raw_string(uint32_t quote, PreprocessingToken &token,
         /* [lex.string]/1: "A d-char-sequence shall consist of at most 16
            characters." */
         if (length == 16)
-            diagnostics.issue(DiagnosticId::err_raw_delim_too_long, prefix_end);
+            diagnostics.issue(DiagnosticId::ErrRawDelimTooLong, prefix_end);
         else if (p[prefix_end] == '\n')
-            diagnostics.issue(DiagnosticId::err_invalid_newline_raw_delim,
+            diagnostics.issue(DiagnosticId::ErrInvalidNewlineRawDelim,
                               prefix_end);
         else {
             char text = static_cast<char>(p[prefix_end]);
-            diagnostics
-                .issue(DiagnosticId::err_invalid_char_raw_delim, prefix_end)
+            diagnostics.issue(DiagnosticId::ErrInvalidCharRawDelim, prefix_end)
                 .text(&text, 1);
         }
         /* clang's recovery: the token runs to the next double quote */
@@ -159,7 +156,7 @@ uint32_t Lexer::scan_raw_string(uint32_t quote, PreprocessingToken &token,
         }
     /* [lex.phases]/1.3: "A source file shall not end in a partial
        preprocessing token" */
-    diagnostics.issue(DiagnosticId::err_unterminated_raw_string, token.location)
+    diagnostics.issue(DiagnosticId::ErrUnterminatedRawString, token.location)
         .text(chars_of(p + delimiter), length);
     *ok = false;
     return file.size;
@@ -253,11 +250,9 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
                             static_cast<uint32_t>(close - r), &code_point);
             if (!n) {
                 if (prefix == EncodingPrefix::None)
-                    diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
-                                      at);
+                    diagnostics.issue(DiagnosticId::WarnBadStringEncoding, at);
                 else {
-                    diagnostics.issue(DiagnosticId::err_bad_string_encoding,
-                                      at);
+                    diagnostics.issue(DiagnosticId::ErrBadStringEncoding, at);
                     error = true;
                 }
                 append_code_unit(static_cast<unsigned char>(spelling[r++]));
@@ -273,11 +268,9 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
             error |= c.error;
             if (c.invalid_encoding) {
                 if (prefix == EncodingPrefix::None)
-                    diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
-                                      at);
+                    diagnostics.issue(DiagnosticId::WarnBadStringEncoding, at);
                 else {
-                    diagnostics.issue(DiagnosticId::err_bad_string_encoding,
-                                      at);
+                    diagnostics.issue(DiagnosticId::ErrBadStringEncoding, at);
                     error = true;
                 }
                 append_code_unit(c.value);
@@ -301,16 +294,16 @@ static FundamentalType element_type(const ImplementationDefinedBehavior &b,
         /* [lex.string]/6: "array of n const char8_t"; char before C++20
            ([diff.cpp17.lex]/5) */
         if (b.char8_t_keyword)
-            return FundamentalType::char8_t_;
-        return FundamentalType::char_;
+            return FundamentalType::Char8T;
+        return FundamentalType::Char;
     case EncodingPrefix::Utf16:
-        return FundamentalType::char16_t_;
+        return FundamentalType::Char16T;
     case EncodingPrefix::U:
-        return FundamentalType::char32_t_;
+        return FundamentalType::Char32T;
     case EncodingPrefix::L:
-        return FundamentalType::wchar_t_;
+        return FundamentalType::WcharT;
     default:
-        return FundamentalType::char_;
+        return FundamentalType::Char;
     }
 }
 
@@ -350,7 +343,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
         if (prefix == EncodingPrefix::None)
             prefix = p;
         else if (!error) {
-            diagnostics.issue(DiagnosticId::err_unsupported_string_concat,
+            diagnostics.issue(DiagnosticId::ErrUnsupportedStringConcat,
                               entry.location);
             error = true;
         }
@@ -378,7 +371,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
                 suffix_piece = k;
             } else if (suffix.size() != n || memcmp(suffix.data(), s, n)) {
                 diagnostics
-                    .issue(DiagnosticId::err_string_concat_mixed_suffix,
+                    .issue(DiagnosticId::ErrStringConcatMixedSuffix,
                            piece.location)
                     .text(suffix.data(), suffix.size())
                     .text(s, n);

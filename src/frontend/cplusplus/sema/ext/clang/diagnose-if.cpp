@@ -144,7 +144,7 @@ AnalysisResult SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
             detail_texts.make(text.data() + 1, text.size() - 2);
         if (d.error)
             return ill_formed_at_token(at, message.c_str(), "impl.clang");
-        diagnostics.issue(DiagnosticId::sema_user_warning, tokens.location(at))
+        diagnostics.issue(DiagnosticId::SemaUserWarning, tokens.location(at))
             << message.c_str();
     }
     return AnalysisResult::WellFormed;

@@ -260,10 +260,10 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
     layout_pragma_directive(t, count);
     if (count > 1 && spelled_as(files, t[0], "clang") &&
         spelled_as(files, t[1], "attribute") &&
-        files.behavior.has(Extension::clang_pragma_attribute))
+        files.behavior.has(Extension::ClangPragmaAttribute))
         attribute_pragma_directive(t, count);
     if (!known_pragma(*this, t[0]))
-        diagnostics.issue(DiagnosticId::warn_pragma_ignored, t[0].location);
+        diagnostics.issue(DiagnosticId::WarnPragmaIgnored, t[0].location);
 }
 
 void Preprocessor::directive_pragma(const PreprocessingToken &name)

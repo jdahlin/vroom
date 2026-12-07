@@ -114,8 +114,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
         invalid_parameters.resize(mark);
         if (r != AnalysisResult::WellFormed)
             return r;
-        m = integer_constant(FundamentalType::bool_, satisfied,
-                             n.first_token());
+        m = integer_constant(FundamentalType::Bool, satisfied, n.first_token());
         return AnalysisResult::WellFormed;
     }
     if (dependent_arguments(arguments))
@@ -123,7 +122,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
                                      "a concept-id with dependent arguments");
     bool satisfied = false;
     VTRY_SET(r, concept_satisfied(n, ct, arguments, satisfied));
-    m = integer_constant(FundamentalType::bool_, satisfied, n.first_token());
+    m = integer_constant(FundamentalType::Bool, satisfied, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -140,8 +139,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     satisfied = false;
     uint32_t parts = q.size();
     uint32_t name_at = 0;
-    if (!q.is_token() && parts >= 2 &&
-        q[0].is(SyntaxKind::nested_name_specifier))
+    if (!q.is_token() && parts >= 2 && q[0].is(SyntaxKind::NestedNameSpecifier))
         name_at = 1;
     uint32_t rest = parts - name_at;
     if (q.is_token() || (rest != 1 && rest < 3) || !q[name_at].is_token())
@@ -210,7 +208,7 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
     satisfied = true;
     SubstitutionMark mark = mark_substitution();
     AnalysisResult result = AnalysisResult::WellFormed;
-    if (r.is(SyntaxKind::type_requirement)) {
+    if (r.is(SyntaxKind::TypeRequirement)) {
         /* [expr.prim.req.type]/1: "A type-requirement asserts the validity
            of a type" */
         TypeIndex type = 0;
@@ -220,7 +218,7 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
             depends_on_template_parameter(QualifiedType::make(type, cv_none)))
             return not_supported_because(
                 r, "expr.prim.req", "a type requirement that stays dependent");
-    } else if (r.is(SyntaxKind::simple_requirement)) {
+    } else if (r.is(SyntaxKind::SimpleRequirement)) {
         /* [expr.prim.req.simple]/1: "A simple-requirement asserts the
            validity of an expression", an unevaluated operand */
         ExpressionMeaning v;
@@ -229,12 +227,12 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
             depends_on_template_parameter(v.type))
             return not_supported_because(
                 r, "expr.prim.req", "a simple requirement of dependent type");
-    } else if (r.is(SyntaxKind::nested_requirement)) {
+    } else if (r.is(SyntaxKind::NestedRequirement)) {
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters" */
         return constraint_satisfied(r[1], current_scope, lookup_horizon,
                                     satisfied);
-    } else if (r.is(SyntaxKind::compound_requirement)) {
+    } else if (r.is(SyntaxKind::CompoundRequirement)) {
         /* [expr.prim.req.compound]/1: the expression's validity, then
            (1.2) noexcept, (1.3) the return-type-requirement's
            type-constraint for decltype((E)) */
@@ -246,12 +244,12 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
                                              "a compound requirement whose "
                                              "expression has a dependent type");
             for (uint32_t i = 3; i < r.size(); i++) {
-                if (r[i].is(StandardKeyword::noexcept_)) {
+                if (r[i].is(StandardKeyword::Noexcept)) {
                     bool throwing = false;
                     VTRY(t, potentially_throwing(r, v.node, throwing, true));
                     if (throwing)
                         satisfied = false;
-                } else if (r[i].is(SyntaxKind::return_type_requirement) &&
+                } else if (r[i].is(SyntaxKind::ReturnTypeRequirement) &&
                            satisfied) {
                     QualifiedType u;
                     if (!decltype_of(v, false, u))
@@ -297,7 +295,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
     SyntaxElement list;
     if (n.size() == 3) {
         list = n[1];
-        if (!list.is(SyntaxKind::requirement_parameter_list))
+        if (!list.is(SyntaxKind::RequirementParameterList))
             return not_supported_because(
                 n, "expr.prim.req",
                 "a requires-expression whose parameter list is not allowed");
@@ -307,7 +305,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
     auto requirements = n[n.size() - 1];
     uint32_t first = 1;
     uint32_t count = requirements.size() - 2;
-    if (count == 1 && requirements[1].is(SyntaxKind::requirement_seq)) {
+    if (count == 1 && requirements[1].is(SyntaxKind::RequirementSeq)) {
         requirements = requirements[1];
         first = 0;
         count = requirements.size();
@@ -322,7 +320,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
         FunctionParameterGuard saved(*this);
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         result = function(list, type);
         if (result == AnalysisResult::WellFormed)
             open_parameter_scope();
@@ -341,7 +339,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
     substituting--;
     if (result != AnalysisResult::WellFormed)
         return result;
-    m = integer_constant(FundamentalType::bool_, satisfied, n.first_token());
+    m = integer_constant(FundamentalType::Bool, satisfied, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -416,7 +414,7 @@ bool SemanticAnalysis::concept_id_is_atom(SyntaxRef n) const
         return false;
     for (TokenIndex t = atom_first; t < n.first_token(); t++)
         if (tokens[t].kind != TokenKind::Identifier &&
-            !is_operator(tokens[t], PreprocessingOpOrPunc::COLON_COLON))
+            !is_operator(tokens[t], PreprocessingOpOrPunc::ColonColon))
             return false;
     return true;
 }
@@ -463,10 +461,10 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
            satisfied, the conjunction is not satisfied.  Otherwise, the
            conjunction is satisfied if and only if the second operand is
            satisfied."  /3, a disjunction, the same with "satisfied" */
-        bool conjunction = e.is(SyntaxKind::logical_and_expression,
-                                SyntaxKind::constraint_logical_and_expression);
-        bool disjunction = e.is(SyntaxKind::logical_or_expression,
-                                SyntaxKind::constraint_logical_or_expression);
+        bool conjunction = e.is(SyntaxKind::LogicalAndExpression,
+                                SyntaxKind::ConstraintLogicalAndExpression);
+        bool disjunction = e.is(SyntaxKind::LogicalOrExpression,
+                                SyntaxKind::ConstraintLogicalOrExpression);
         if ((conjunction || disjunction) && e.size() == 3) {
             AnalysisResult r =
                 constraint_satisfied(e[0], scope, horizon, satisfied);
@@ -476,8 +474,8 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
         }
         /* [temp.constr.normal]/1.1: "The normal form of an expression (E)
            is the normal form of E." */
-        if (e.is(SyntaxKind::primary_expression) && e.size() == 3 &&
-            e[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+        if (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
+            e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
             return constraint_satisfied(e[1], scope, horizon, satisfied);
     }
     /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
@@ -513,7 +511,7 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
     if (r == AnalysisResult::WellFormed) {
         const struct Type &t = type_table[value.type.unqualified()];
         boolean = t.kind == Type::Kind::Fundamental &&
-                  t.fundamental == FundamentalType::bool_;
+                  t.fundamental == FundamentalType::Bool;
     }
     /* [temp.constr.atomic]/3: "E shall be a constant expression of type
        bool": what the operators did not fold (a call) is the evaluator's,
@@ -552,7 +550,7 @@ bool SemanticAnalysis::same_constraints(SyntaxRef a, SyntaxRef b)
     /* a template-head's parameters, and then those an abbreviated
        declaration invents ([dcl.fct]/18, /22) */
     auto all_parameters = [&](SyntaxRef n, OwnedArray<SyntaxRef> &p) {
-        if (n.size() && n[0].is(SyntaxKind::template_head) &&
+        if (n.size() && n[0].is(SyntaxKind::TemplateHead) &&
             !template_head_list(n[0], p))
             return false;
         abbreviated_parameters(n, p);
@@ -628,7 +626,7 @@ bool SemanticAnalysis::template_head_constrained(SyntaxRef n)
     OwnedArray<SyntaxRef> parameters;
     if (head_constraint(n))
         return true;
-    if (n.size() && n[0].is(SyntaxKind::template_head) &&
+    if (n.size() && n[0].is(SyntaxKind::TemplateHead) &&
         !template_head_list(n[0], parameters))
         return false;
     abbreviated_parameters(n, parameters);
@@ -747,7 +745,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
     for (uint32_t k = 0; k + 1 < declaration.size(); k++) {
-        if (!declaration[k].is(PreprocessingOpOrPunc::EQUAL))
+        if (!declaration[k].is(PreprocessingOpOrPunc::Equal))
             continue;
         SyntaxElement aliased = declaration[k + 1];
         if (aliased.end_token() != aliased.first_token() + 1)
@@ -807,7 +805,7 @@ SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
     for (uint32_t k = 0; k + 1 < declaration.size(); k++)
-        if (declaration[k].is(PreprocessingOpOrPunc::EQUAL))
+        if (declaration[k].is(PreprocessingOpOrPunc::Equal))
             return declaration[k + 1];
     return {};
 }
@@ -867,7 +865,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
         /* (a name after :: is looked up in its qualifier's) */
         if (!tokens.identifier(k) ||
             (k != written.first_token() &&
-             is_operator(tokens[k - 1], PreprocessingOpOrPunc::COLON_COLON)))
+             is_operator(tokens[k - 1], PreprocessingOpOrPunc::ColonColon)))
             continue;
         EntityIndex pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
@@ -909,7 +907,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                 entity_table.declaration(x.first_declaration).node;
             SyntaxElement aliased;
             for (uint32_t i = 0; i + 1 < declaration.size(); i++)
-                if (declaration[i].is(PreprocessingOpOrPunc::EQUAL))
+                if (declaration[i].is(PreprocessingOpOrPunc::Equal))
                     aliased = declaration[i + 1];
             if (!aliased)
                 continue;
@@ -919,8 +917,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
             if (rebound.size() == before ||
-                !aliased.is(SyntaxKind::defining_type_id) ||
-                aliased.size() != 1)
+                !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
             Specified spelled;
             if (decl_specifier_seq(aliased[0], spelled, false) !=
@@ -958,20 +955,20 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);
         ExpansionScope expanding_pattern(*this, expansion, 0, true);
-        if (written.is(SyntaxKind::simple_template_id)) {
+        if (written.is(SyntaxKind::SimpleTemplateId)) {
             /* (the qualifier of TT<args>::name) */
             TypeIndex named = 0;
             r = template_type(written, 0, false, named);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv_none);
-        } else if (written.is(SyntaxKind::simple_type_specifier)) {
+        } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
             TypeIndex named = 0;
             Qualifiers cv = cv_none;
             r = qualified_type_name(written, named, cv);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv);
-        } else if (written.is(SyntaxKind::defining_type_id) &&
+        } else if (written.is(SyntaxKind::DefiningTypeId) &&
                    written.size() == 1) {
             /* (a member alias-declaration's type-id, using B = ...;) */
             Specified spelled;
@@ -1045,9 +1042,9 @@ bool SemanticAnalysis::constraint_partial_member_alias(
         entity_table.declaration(entity_table[alias].first_declaration).node;
     SyntaxElement aliased;
     for (uint32_t k = 0; k + 1 < declaration.size(); k++)
-        if (declaration[k].is(PreprocessingOpOrPunc::EQUAL))
+        if (declaration[k].is(PreprocessingOpOrPunc::Equal))
             aliased = declaration[k + 1];
-    if (!aliased || !aliased.is(SyntaxKind::defining_type_id) ||
+    if (!aliased || !aliased.is(SyntaxKind::DefiningTypeId) ||
         aliased.size() != 1)
         return false;
     /* const_cast: the analysis made here is undone below, so this const
@@ -1097,7 +1094,7 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     {
         FunctionParameterGuard saved(*this);
         function_type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         r = function(list, function_type);
         for (const ParameterMeaning &p : function_parameters) {
             RequirementParameter q;
@@ -1164,10 +1161,10 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     SyntaxRef d = function_templates[ft].declarator;
     SyntaxRef lambda = function_templates[ft].declaration;
     OwnedArray<SyntaxElement> work;
-    if (lambda && lambda.is(SyntaxKind::lambda_expression)) {
+    if (lambda && lambda.is(SyntaxKind::LambdaExpression)) {
         /* a generic lambda's are its lambda-declarator's */
         for (uint32_t k = 1; k + 1 < lambda.size(); k++)
-            if (lambda[k].is(SyntaxKind::lambda_declarator))
+            if (lambda[k].is(SyntaxKind::LambdaDeclarator))
                 work.append(lambda[k]);
     } else {
         work.append(d[leading_gnu_attributes(d) + 1]);
@@ -1178,9 +1175,9 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     while (work.size()) {
         SyntaxElement c = work[work.size() - 1];
         work.resize(work.size() - 1);
-        if (c.is_token() || c.is(SyntaxKind::trailing_return_type))
+        if (c.is_token() || c.is(SyntaxKind::TrailingReturnType))
             continue;
-        if (c.is(SyntaxKind::parameter_declaration)) {
+        if (c.is(SyntaxKind::ParameterDeclaration)) {
             position++;
             for (auto child : c.elements(1)) {
                 TokenIndex id = declarator_id(child);
@@ -1189,7 +1186,7 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
             }
             continue;
         }
-        bool clause = c.is(SyntaxKind::parameters_and_qualifiers);
+        bool clause = c.is(SyntaxKind::ParametersAndQualifiers);
         if (clause && inside)
             continue;
         inside |= clause;
@@ -1342,10 +1339,10 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     /* a generic lambda's requires-clause after its parameters
        ([expr.prim.lambda]/1) is a trailing one */
     SyntaxElement lambda_declarator;
-    if (constraint && ft.declaration.is(SyntaxKind::lambda_expression)) {
+    if (constraint && ft.declaration.is(SyntaxKind::LambdaExpression)) {
         lambda_constraint(ft.declaration, is_trailing);
         for (uint32_t i = 1; i + 1 < ft.declaration.size(); i++)
-            if (ft.declaration[i].is(SyntaxKind::lambda_declarator))
+            if (ft.declaration[i].is(SyntaxKind::LambdaDeclarator))
                 lambda_declarator = ft.declaration[i];
         if (!lambda_declarator)
             is_trailing = false;
@@ -1381,7 +1378,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         uint32_t name_at = 0;
         EntityIndex lookup_scope = template_lexical_outer(ft);
         bool qualified = false;
-        if (parts >= 2 && q[0].is(SyntaxKind::nested_name_specifier)) {
+        if (parts >= 2 && q[0].is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
             AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
                 return nested_name_specifier(q[0]).into(ns);
@@ -1490,7 +1487,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting++;
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::void_), cv_none);
+            type_table.fundamental(FundamentalType::Void), cv_none);
         AnalysisResult pr = function(lambda_declarator, type);
         substituting--;
         if (pr == AnalysisResult::WellFormed) {

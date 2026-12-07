@@ -51,7 +51,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     ExpressionMeaning m;
     TokenIndex at = n[0].token();
     uint32_t body = 0, init = 0, step_node = 0;
-    if (k == StandardKeyword::do_) {
+    if (k == StandardKeyword::Do) {
         /* do statement while ( expression ) ; */
         if (n.size() != 7)
             return not_supported_because(n, "stmt.do",
@@ -67,22 +67,22 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         if (r == AnalysisResult::WellFormed)
             r = contextual_bool(n, m);
         built =
-            statement_node(SemanticNode::Kind::do_statement, at, body, m.node);
+            statement_node(SemanticNode::Kind::DoStatement, at, body, m.node);
         return worse(result, r);
     }
-    if (k == StandardKeyword::while_) {
+    if (k == StandardKeyword::While) {
         if (n.size() != 5)
             return not_supported_because(
                 n, "stmt.while", "a while statement of unexpected shape");
-        if (n.while_condition().is(SyntaxKind::condition))
+        if (n.while_condition().is(SyntaxKind::Condition))
             statement_scope = open_scope(0, false);
         result = condition(n.while_condition(), false, m);
-    } else if (k == StandardKeyword::for_) {
+    } else if (k == StandardKeyword::For) {
         if (n.size() < 6)
             return not_supported_because(n, "stmt.for",
                                          "a for statement with too few parts");
         for (uint32_t i = 0; i < n.size(); i++)
-            if (n[i].is(SyntaxKind::for_range_declaration))
+            if (n[i].is(SyntaxKind::ForRangeDeclaration))
                 return range_based_for(n, i, built);
         /* for ( init-statement condition_opt ; expression_opt ) statement:
            the init-statement ends with its own ; */
@@ -93,8 +93,8 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         SyntaxElement cond = n.for_condition(), step = n.for_expression();
         bool has_cond = static_cast<bool>(cond),
              has_step = static_cast<bool>(step);
-        if (!init_syntax.is(SyntaxKind::expression_statement) ||
-            (has_cond && cond.is(SyntaxKind::condition)))
+        if (!init_syntax.is(SyntaxKind::ExpressionStatement) ||
+            (has_cond && cond.is(SyntaxKind::Condition)))
             statement_scope = open_scope(0, false);
         result = with_value(declarations_claimable, false,
                             [&] { return statement(init_syntax, init); });
@@ -115,11 +115,11 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     function_state.loops--;
     function_state.breakable--;
     current_scope = outer;
-    if (k == StandardKeyword::while_)
-        built = statement_node(SemanticNode::Kind::while_statement, at, m.node,
+    if (k == StandardKeyword::While)
+        built = statement_node(SemanticNode::Kind::WhileStatement, at, m.node,
                                body);
     else
-        built = statement_node(SemanticNode::Kind::for_statement, at, init,
+        built = statement_node(SemanticNode::Kind::ForStatement, at, init,
                                m.node, step_node, body);
     return result;
 }
@@ -137,7 +137,7 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     VTRY(r,
          deduced_initialization(n, m, named, InitForm::Copy, v, type, value));
     entity_table[v].definition = value.node;
-    declaration = statement_node(SemanticNode::Kind::declaration_statement, at,
+    declaration = statement_node(SemanticNode::Kind::DeclarationStatement, at,
                                  v.index(), value.node);
     variable = ExpressionMeaning();
     return named_entity(at, v, variable, false);
@@ -178,7 +178,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         if (r != AnalysisResult::WellFormed)
             return r;
         if (!f.node ||
-            semantics[f.node].kind != SemanticNode::Kind::bound_member_function)
+            semantics[f.node].kind != SemanticNode::Kind::BoundMemberFunction)
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that gives no bound call");
@@ -322,7 +322,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     }
     ExpressionMeaning m;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (initializer.is(SyntaxKind::braced_init_list)) {
+    if (initializer.is(SyntaxKind::BracedInitList)) {
         /* [stmt.ranged]/1, [dcl.type.auto.deduct]/4: a braced-init-list
            range deduces an array of the common element type */
         OwnedArray<SyntaxElement> clauses;
@@ -345,7 +345,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             /* [temp.deduct.call]/1: a braced-init-list element is a
                non-deduced context for the element type; the others give it
                (for (auto &[n, v] : {std::pair{"a", 1}, {"b", 2}})) */
-            if (clauses[i].is(SyntaxKind::braced_init_list))
+            if (clauses[i].is(SyntaxKind::BracedInitList))
                 continue;
             ExpressionMeaning item;
             clause_packs = &packs;
@@ -438,9 +438,9 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                               "is ill-formed",
                               "stmt.ranged");
         ExpressionMeaning bound = integer_constant(
-            FundamentalType::unsigned_long_int, record.bound, at);
+            FundamentalType::UnsignedLongInt, record.bound, at);
         ExpressionMeaning base = range;
-        r = builtin_binary(n, at, PreprocessingOpOrPunc::PLUS, base, bound,
+        r = builtin_binary(n, at, PreprocessingOpOrPunc::Plus, base, bound,
                            last);
     } else {
         uint32_t begin_name = tokens.pp.identifier("begin", 5) + 1;
@@ -492,7 +492,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     items.append(declared);
     /* begin != end */
     ExpressionMeaning left = begin, right = end, condition;
-    r = binary_of(n, at, PreprocessingOpOrPunc::EXCLAMATION_EQUAL,
+    r = binary_of(n, at, PreprocessingOpOrPunc::ExclamationEqual,
                   SyntaxElement(), left, SyntaxElement(), right, condition);
     if (r == AnalysisResult::WellFormed)
         r = contextual_bool(n, condition);
@@ -519,11 +519,11 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     function_state.loops--;
     function_state.breakable--;
     uint32_t pair[2] = {variable, body};
-    uint32_t loop_body = statement_node(SemanticNode::Kind::block, at);
+    uint32_t loop_body = statement_node(SemanticNode::Kind::Block, at);
     semantics.set_list(loop_body, {pair, 2});
-    items.append(statement_node(SemanticNode::Kind::for_statement, at, 0,
+    items.append(statement_node(SemanticNode::Kind::ForStatement, at, 0,
                                 condition.node, step.node, loop_body));
-    built = statement_node(SemanticNode::Kind::block, first_token(n[0]));
+    built = statement_node(SemanticNode::Kind::Block, first_token(n[0]));
     semantics.set_list(built, {items.data(), items.size()});
     return result;
 }
@@ -543,19 +543,18 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
     /* standard attributes without effect before it ([[maybe_unused]]) */
     uint32_t lead = 0;
     while (lead < at.size() &&
-           at[lead].is(SyntaxKind::attribute_specifier_seq,
-                       SyntaxKind::attribute_specifier) &&
+           at[lead].is(SyntaxKind::AttributeSpecifierSeq,
+                       SyntaxKind::AttributeSpecifier) &&
            attributes_without_effect(at[lead]))
         lead++;
     /* the second form: a structured binding ([dcl.struct.bind]), after
        its attribute-specifier-seq too ([[maybe_unused]] auto [k, v]) */
-    bool binding =
-        at.size() > lead + 2 &&
-        (at[lead + 1].is(PreprocessingOpOrPunc::LEFT_BRACKET,
-                         PreprocessingOpOrPunc::AMPERSAND,
-                         PreprocessingOpOrPunc::AMPERSAND_AMPERSAND));
+    bool binding = at.size() > lead + 2 &&
+                   (at[lead + 1].is(PreprocessingOpOrPunc::LeftBracket,
+                                    PreprocessingOpOrPunc::Ampersand,
+                                    PreprocessingOpOrPunc::AmpersandAmpersand));
     if ((at.size() != lead + 2 && !binding) ||
-        !at[lead].is(SyntaxKind::decl_specifier_seq))
+        !at[lead].is(SyntaxKind::DeclSpecifierSeq))
         /* an attribute-specifier-seq */
         return not_supported_because(
             at, "stmt.ranged",
@@ -580,7 +579,7 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
            enumeration." */
         auto seq = at[lead];
         for (SyntaxElement c : seq.elements()) {
-            if (c.is(SyntaxKind::class_specifier, SyntaxKind::enum_specifier))
+            if (c.is(SyntaxKind::ClassSpecifier, SyntaxKind::EnumSpecifier))
                 return ill_formed(at,
                                   "the decl-specifier-seq shall not define a "
                                   "class or enumeration",

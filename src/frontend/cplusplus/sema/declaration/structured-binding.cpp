@@ -59,10 +59,10 @@ AnalysisResult SemanticAnalysis::array_element(SyntaxRef n, TokenIndex at,
                                                uint64_t i)
 {
     ExpressionMeaning index =
-        integer_constant(FundamentalType::unsigned_long_int, i, at);
+        integer_constant(FundamentalType::UnsignedLongInt, i, at);
     ExpressionMeaning sum;
     AnalysisResult r =
-        builtin_binary(n, at, PreprocessingOpOrPunc::PLUS, object, index, sum);
+        builtin_binary(n, at, PreprocessingOpOrPunc::Plus, object, index, sum);
     if (r == AnalysisResult::WellFormed)
         r = indirection_of(n, at, SyntaxElement(), sum);
     object = sum;
@@ -163,7 +163,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     list.type = array;
     list.category = ValueCategory::Prvalue;
     list.evaluation = Constness::NotConstant;
-    list.node = expression_node(SemanticNode::Kind::initializer_list, list, at);
+    list.node = expression_node(SemanticNode::Kind::InitializerList, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
     e = make_automatic_variable(current_scope, 0, array);
     entity_table[e].definition = list.node;
@@ -386,7 +386,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
         Type::Kind::LvalueReference) {
         object.category = ValueCategory::Xvalue;
         object.node =
-            expression_node(SemanticNode::Kind::entity, object, at, e.index());
+            expression_node(SemanticNode::Kind::Entity, object, at, e.index());
     }
     OwnedArray<TemplateRef> group;
     for (EntityIndex h : held) {
@@ -512,10 +512,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
 {
     uint32_t i = first;
     bool reference = false, rvalue = false;
-    if (declaration[i].is(PreprocessingOpOrPunc::AMPERSAND)) {
+    if (declaration[i].is(PreprocessingOpOrPunc::Ampersand)) {
         reference = true;
         i++;
-    } else if (declaration[i].is(PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
+    } else if (declaration[i].is(PreprocessingOpOrPunc::AmpersandAmpersand)) {
         reference = rvalue = true;
         i++;
     }

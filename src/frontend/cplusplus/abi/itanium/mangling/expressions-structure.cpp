@@ -35,12 +35,12 @@ bool ItaniumMangler::expression_of_structure(uint32_t s)
         return true;
     }
     if (tag == Sa::TagSizeofParameter) {
-        enc.write(Terminal::st_sizeof_type);
+        enc.write(Terminal::StSizeofType);
         template_param(word);
         return true;
     }
     if (tag == Sa::TagAlignofParameter) {
-        enc.write(Terminal::at_alignof_type);
+        enc.write(Terminal::AtAlignofType);
         template_param(word);
         return true;
     }
@@ -82,35 +82,35 @@ bool ItaniumMangler::expression_of_structure(uint32_t s)
         c = cb;
     }
     auto kind = static_cast<SyntaxKind>(word);
-    if (kind == SyntaxKind::primary_expression && count == 3 &&
-        ops[0] == PreprocessingOpOrPunc::LEFT_PARENTHESIS &&
-        ops[2] == PreprocessingOpOrPunc::RIGHT_PARENTHESIS)
+    if (kind == SyntaxKind::PrimaryExpression && count == 3 &&
+        ops[0] == PreprocessingOpOrPunc::LeftParenthesis &&
+        ops[2] == PreprocessingOpOrPunc::RightParenthesis)
         return expression_of_structure(children[1]);
-    if (kind == SyntaxKind::conditional_expression && count == 5 &&
-        ops[1] == PreprocessingOpOrPunc::QUESTION &&
-        ops[3] == PreprocessingOpOrPunc::COLON) {
-        enc.write(ItaniumOperator::qu_conditional);
+    if (kind == SyntaxKind::ConditionalExpression && count == 5 &&
+        ops[1] == PreprocessingOpOrPunc::Question &&
+        ops[3] == PreprocessingOpOrPunc::Colon) {
+        enc.write(ItaniumOperator::QuConditional);
         return expression_of_structure(children[0]) &&
                expression_of_structure(children[2]) &&
                expression_of_structure(children[4]);
     }
-    if (kind == SyntaxKind::unary_expression && count == 2) {
+    if (kind == SyntaxKind::UnaryExpression && count == 2) {
         ItaniumOperator o = prefix_operator(operator_written(ops[0], 1));
         if (o != ItaniumOperator::None) {
             enc.write(o);
             return expression_of_structure(children[1]);
         }
     }
-    bool binary_kind = kind == SyntaxKind::additive_expression ||
-                       kind == SyntaxKind::multiplicative_expression ||
-                       kind == SyntaxKind::shift_expression ||
-                       kind == SyntaxKind::relational_expression ||
-                       kind == SyntaxKind::equality_expression ||
-                       kind == SyntaxKind::and_expression ||
-                       kind == SyntaxKind::exclusive_or_expression ||
-                       kind == SyntaxKind::inclusive_or_expression ||
-                       kind == SyntaxKind::logical_and_expression ||
-                       kind == SyntaxKind::logical_or_expression;
+    bool binary_kind = kind == SyntaxKind::AdditiveExpression ||
+                       kind == SyntaxKind::MultiplicativeExpression ||
+                       kind == SyntaxKind::ShiftExpression ||
+                       kind == SyntaxKind::RelationalExpression ||
+                       kind == SyntaxKind::EqualityExpression ||
+                       kind == SyntaxKind::AndExpression ||
+                       kind == SyntaxKind::ExclusiveOrExpression ||
+                       kind == SyntaxKind::InclusiveOrExpression ||
+                       kind == SyntaxKind::LogicalAndExpression ||
+                       kind == SyntaxKind::LogicalOrExpression;
     if (binary_kind && count == 3) {
         ItaniumOperator o = operator_written(ops[1], 2);
         if (o != ItaniumOperator::None) {

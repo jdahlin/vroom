@@ -32,7 +32,7 @@ NodeIndex Parser::gnu_extension_prefixed(NodeIndex (Parser::*alternative)())
     (this->*alternative)();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::gnu_extension_declaration, mark, first);
+    return finish_node(SyntaxKind::GnuExtensionDeclaration, mark, first);
 }
 
 NodeIndex Parser::gnu_extension_expression()
@@ -43,7 +43,7 @@ NodeIndex Parser::gnu_extension_expression()
     cast_expression();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::gnu_extension_expression, mark, first);
+    return finish_node(SyntaxKind::GnuExtensionExpression, mark, first);
 }
 
 } // namespace cplusplus

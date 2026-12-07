@@ -120,15 +120,15 @@ KeywordStatus flag_status(const ImplementationDefinedBehavior &b,
     case KeywordFlag::Wcharsupport:
         return KeywordStatus::Enabled;
     case KeywordFlag::Keycxx11:
-        if (b.has(LanguageFeature::cplusplus_11_keywords))
+        if (b.has(LanguageFeature::Cplusplus11Keywords))
             return KeywordStatus::Enabled;
         return KeywordStatus::Future;
     case KeywordFlag::Keycxx20:
-        if (b.has(LanguageFeature::cplusplus_20_keywords))
+        if (b.has(LanguageFeature::Cplusplus20Keywords))
             return KeywordStatus::Enabled;
         return KeywordStatus::Future;
     case KeywordFlag::Keycoroutines:
-        if (b.has(LanguageFeature::cplusplus_20_keywords))
+        if (b.has(LanguageFeature::Cplusplus20Keywords))
             return KeywordStatus::Enabled;
         return KeywordStatus::Unknown;
     case KeywordFlag::Keygnu:
@@ -146,7 +146,7 @@ KeywordStatus flag_status(const ImplementationDefinedBehavior &b,
     case KeywordFlag::Char8support:
         if (b.char8_t_keyword)
             return KeywordStatus::Enabled;
-        if (b.has(LanguageFeature::char8_t_type))
+        if (b.has(LanguageFeature::Char8TType))
             return KeywordStatus::Unknown;
         return KeywordStatus::Future;
     default:

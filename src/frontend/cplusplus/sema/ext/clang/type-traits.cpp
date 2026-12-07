@@ -137,7 +137,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
     bool reference = k->kind == Type::Kind::LvalueReference ||
                      k->kind == Type::Kind::RvalueReference;
     bool is_void = k->kind == Type::Kind::Fundamental &&
-                   k->fundamental == FundamentalType::void_;
+                   k->fundamental == FundamentalType::Void;
     /* [basic.type.qualifier]/3: "An array type whose elements are
        cv-qualified is also considered to have the same cv-qualifications
        as its elements": removing them from the array removes them from its
@@ -236,7 +236,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
                               "enumeration type",
                               "meta.trans.other");
         FundamentalType u = as_enumeration(t)->underlying();
-        if (u == FundamentalType::none)
+        if (u == FundamentalType::None)
             return not_supported_because(n, "dcl.enum",
                                          "__underlying_type of an enumeration "
                                          "whose underlying type is not set");
@@ -285,7 +285,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        may be copied by its bytes (clang's isBitwiseCloneableType): every
        complete type but void, a dynamic class included; unless
        AddressSanitizer may pad a class's members (not followed) */
-    if (which == static_cast<int>(UnaryTraitKind::is_bitwise_cloneable)) {
+    if (which == static_cast<int>(UnaryTraitKind::IsBitwiseCloneable)) {
         QualifiedType e = t;
         while (type_table[e.unqualified()].kind == Type::Kind::Array)
             e = type_table[e.unqualified()].operand;
@@ -293,7 +293,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             tokens.files.behavior.address_field_padding)
             return false;
         value =
-            !(kind == Type::Kind::Fundamental && f == FundamentalType::void_);
+            !(kind == Type::Kind::Fundamental && f == FundamentalType::Void);
         return true;
     }
     /* [ext:clang_type_traits] the class-property traits of _Atomic(T)
@@ -302,24 +302,24 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        scalar, but an aggregate, and without unique object
        representations */
     if ((kind == Type::Kind::Atomic || kind == Type::Kind::Complex) &&
-        which >= static_cast<int>(UnaryTraitKind::is_abstract) &&
-        which != static_cast<int>(UnaryTraitKind::is_complete_type) &&
-        which != static_cast<int>(UnaryTraitKind::is_implicit_lifetime)) {
+        which >= static_cast<int>(UnaryTraitKind::IsAbstract) &&
+        which != static_cast<int>(UnaryTraitKind::IsCompleteType) &&
+        which != static_cast<int>(UnaryTraitKind::IsImplicitLifetime)) {
         auto w = static_cast<UnaryTraitKind>(which);
-        bool scalar_like = w == UnaryTraitKind::is_trivially_destructible ||
-                           w == UnaryTraitKind::is_destructible ||
-                           w == UnaryTraitKind::is_nothrow_destructible ||
-                           w == UnaryTraitKind::is_literal;
+        bool scalar_like = w == UnaryTraitKind::IsTriviallyDestructible ||
+                           w == UnaryTraitKind::IsDestructible ||
+                           w == UnaryTraitKind::IsNothrowDestructible ||
+                           w == UnaryTraitKind::IsLiteral;
         bool complex_false =
-            w == UnaryTraitKind::is_abstract ||
-            w == UnaryTraitKind::is_polymorphic ||
-            w == UnaryTraitKind::is_empty || w == UnaryTraitKind::is_final ||
-            w == UnaryTraitKind::has_virtual_destructor ||
-            w == UnaryTraitKind::has_unique_object_representations;
+            w == UnaryTraitKind::IsAbstract ||
+            w == UnaryTraitKind::IsPolymorphic ||
+            w == UnaryTraitKind::IsEmpty || w == UnaryTraitKind::IsFinal ||
+            w == UnaryTraitKind::HasVirtualDestructor ||
+            w == UnaryTraitKind::HasUniqueObjectRepresentations;
         bool known = scalar_like || complex_false ||
-                     w == UnaryTraitKind::is_aggregate ||
-                     (w >= UnaryTraitKind::is_trivial &&
-                      w <= UnaryTraitKind::has_nothrow_move_assign);
+                     w == UnaryTraitKind::IsAggregate ||
+                     (w >= UnaryTraitKind::IsTrivial &&
+                      w <= UnaryTraitKind::HasNothrowMoveAssign);
         if (!known)
             return false;
         if (kind == Type::Kind::Atomic)
@@ -332,12 +332,11 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         kind == Type::Kind::None || kind == Type::Kind::Placeholder ||
         kind == Type::Kind::PackExpansion ||
         kind == Type::Kind::TemplateParameter ||
-        kind == Type::Kind::Dependent ||
-        f == FundamentalType::builtin_va_list ||
-        f == FundamentalType::builtin_va_list_tag)
+        kind == Type::Kind::Dependent || f == FundamentalType::BuiltinVaList ||
+        f == FundamentalType::BuiltinVaListTag)
         return false;
     bool is_void =
-        kind == Type::Kind::Fundamental && f == FundamentalType::void_;
+        kind == Type::Kind::Fundamental && f == FundamentalType::Void;
     bool reference = kind == Type::Kind::LvalueReference ||
                      kind == Type::Kind::RvalueReference;
     bool is_union =
@@ -348,22 +347,22 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool answer = false;
     switch (static_cast<UnaryTraitKind>(which)) {
-    case UnaryTraitKind::is_void:
+    case UnaryTraitKind::IsVoid:
         answer = is_void;
         break;
-    case UnaryTraitKind::is_integral:
+    case UnaryTraitKind::IsIntegral:
         answer = is_integral(t);
         break;
-    case UnaryTraitKind::is_floating_point:
+    case UnaryTraitKind::IsFloatingPoint:
         answer = is_floating(t);
         break;
-    case UnaryTraitKind::is_arithmetic:
+    case UnaryTraitKind::IsArithmetic:
         answer = is_arithmetic(t);
         break;
     /* [ext:clang_type_traits] __is_complete_type: not void, an array of
        unknown bound or an incomplete class (or array of one); an
        enumeration is not followed */
-    case UnaryTraitKind::is_complete_type: {
+    case UnaryTraitKind::IsCompleteType: {
         QualifiedType e = t;
         while (type_table[e.unqualified()].kind == Type::Kind::Array) {
             if (!type_table[e.unqualified()].bound_known)
@@ -383,121 +382,121 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
     /* [ext:gnu_zero_length_array]: clang answers false for T[0], which is
        no array of [dcl.array]/1 (its bound is greater than zero); a bound
        that is a template-parameter's (entity) is not 0 */
-    case UnaryTraitKind::is_array:
+    case UnaryTraitKind::IsArray:
         answer = kind == Type::Kind::Array && !zero_length_array(*record);
         break;
-    case UnaryTraitKind::is_bounded_array:
+    case UnaryTraitKind::IsBoundedArray:
         answer = kind == Type::Kind::Array && record->bound_known &&
                  !zero_length_array(*record);
         break;
-    case UnaryTraitKind::is_unbounded_array:
+    case UnaryTraitKind::IsUnboundedArray:
         answer = kind == Type::Kind::Array && !record->bound_known;
         break;
-    case UnaryTraitKind::is_pointer:
+    case UnaryTraitKind::IsPointer:
         answer = kind == Type::Kind::Pointer;
         break;
-    case UnaryTraitKind::is_lvalue_reference:
+    case UnaryTraitKind::IsLvalueReference:
         answer = kind == Type::Kind::LvalueReference;
         break;
-    case UnaryTraitKind::is_rvalue_reference:
+    case UnaryTraitKind::IsRvalueReference:
         answer = kind == Type::Kind::RvalueReference;
         break;
-    case UnaryTraitKind::is_reference:
+    case UnaryTraitKind::IsReference:
         answer = reference;
         break;
-    case UnaryTraitKind::is_function:
+    case UnaryTraitKind::IsFunction:
         answer = kind == Type::Kind::Function;
         break;
-    case UnaryTraitKind::is_enum:
+    case UnaryTraitKind::IsEnum:
         answer = kind == Type::Kind::Enumeration;
         break;
-    case UnaryTraitKind::is_scoped_enum:
+    case UnaryTraitKind::IsScopedEnum:
         answer = scoped_enumeration(t);
         break;
-    case UnaryTraitKind::is_class:
+    case UnaryTraitKind::IsClass:
         answer = kind == Type::Kind::ClassType && !is_union;
         break;
-    case UnaryTraitKind::is_union:
+    case UnaryTraitKind::IsUnion:
         answer = is_union;
         break;
-    case UnaryTraitKind::is_member_pointer:
+    case UnaryTraitKind::IsMemberPointer:
         answer = member_pointer;
         break;
-    case UnaryTraitKind::is_member_function_pointer:
+    case UnaryTraitKind::IsMemberFunctionPointer:
         answer = is_member_function_pointer(t);
         break;
-    case UnaryTraitKind::is_member_object_pointer:
+    case UnaryTraitKind::IsMemberObjectPointer:
         answer = member_pointer && !is_member_function_pointer(t);
         break;
-    case UnaryTraitKind::is_fundamental:
+    case UnaryTraitKind::IsFundamental:
         answer = fundamental;
         break;
     /* [basic.types]/9: "Arithmetic types, enumeration types,
        pointer types, pointer-to-member types, std::nullptr_t, and
        cv-qualified versions of these types are collectively called scalar
        types." */
-    case UnaryTraitKind::is_scalar:
+    case UnaryTraitKind::IsScalar:
         answer = is_arithmetic(t) || kind == Type::Kind::Enumeration ||
                  kind == Type::Kind::Pointer || member_pointer ||
-                 f == FundamentalType::std_nullptr_t;
+                 f == FundamentalType::StdNullptrT;
         break;
     /* [basic.compound]/1 */
-    case UnaryTraitKind::is_compound:
+    case UnaryTraitKind::IsCompound:
         answer = !fundamental;
         break;
     /* [basic.types]/8: "An object type is a (possibly
        cv-qualified) type that is not a function type, not a reference
        type, and not cv void." */
-    case UnaryTraitKind::is_object:
+    case UnaryTraitKind::IsObject:
         answer = kind != Type::Kind::Function && !reference && !is_void;
         break;
     /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
-    case UnaryTraitKind::is_const:
+    case UnaryTraitKind::IsConst:
         answer = element_type(t).cv().has(cv_const);
         break;
-    case UnaryTraitKind::is_volatile:
+    case UnaryTraitKind::IsVolatile:
         answer = element_type(t).cv().has(cv_volatile);
         break;
     /* [meta.unary.prop] is_signed: "If is_arithmetic_v<T> is true, the
        same result as T(-1) < T(0); otherwise, false" */
-    case UnaryTraitKind::is_signed:
+    case UnaryTraitKind::IsSigned:
         answer =
-            is_floating(t) || (is_integral(t) && f != FundamentalType::bool_ &&
+            is_floating(t) || (is_integral(t) && f != FundamentalType::Bool &&
                                fundamental_type_is_signed(b, f));
         break;
-    case UnaryTraitKind::is_unsigned:
-        answer = is_integral(t) && (f == FundamentalType::bool_ ||
+    case UnaryTraitKind::IsUnsigned:
+        answer = is_integral(t) && (f == FundamentalType::Bool ||
                                     !fundamental_type_is_signed(b, f));
         break;
     /* ext/clang/class-traits.cpp: questions about a class's declaration */
-    case UnaryTraitKind::is_abstract:
-    case UnaryTraitKind::is_polymorphic:
-    case UnaryTraitKind::is_aggregate:
-    case UnaryTraitKind::is_empty:
-    case UnaryTraitKind::is_trivial:
-    case UnaryTraitKind::is_trivially_copyable:
-    case UnaryTraitKind::is_trivially_destructible:
-    case UnaryTraitKind::has_trivial_destructor:
-    case UnaryTraitKind::has_virtual_destructor:
-    case UnaryTraitKind::is_destructible:
-    case UnaryTraitKind::is_nothrow_destructible:
-    case UnaryTraitKind::is_final:
-    case UnaryTraitKind::is_standard_layout:
-    case UnaryTraitKind::is_pod:
-    case UnaryTraitKind::is_literal:
-    case UnaryTraitKind::has_trivial_constructor:
-    case UnaryTraitKind::has_trivial_copy:
-    case UnaryTraitKind::has_trivial_assign:
-    case UnaryTraitKind::has_trivial_move_constructor:
-    case UnaryTraitKind::has_trivial_move_assign:
-    case UnaryTraitKind::has_nothrow_copy:
-    case UnaryTraitKind::has_nothrow_assign:
-    case UnaryTraitKind::has_nothrow_constructor:
-    case UnaryTraitKind::has_nothrow_move_assign:
-    case UnaryTraitKind::has_unique_object_representations:
-    case UnaryTraitKind::is_trivially_relocatable:
-    case UnaryTraitKind::is_cpp_trivially_relocatable:
-    case UnaryTraitKind::is_trivially_equality_comparable:
+    case UnaryTraitKind::IsAbstract:
+    case UnaryTraitKind::IsPolymorphic:
+    case UnaryTraitKind::IsAggregate:
+    case UnaryTraitKind::IsEmpty:
+    case UnaryTraitKind::IsTrivial:
+    case UnaryTraitKind::IsTriviallyCopyable:
+    case UnaryTraitKind::IsTriviallyDestructible:
+    case UnaryTraitKind::HasTrivialDestructor:
+    case UnaryTraitKind::HasVirtualDestructor:
+    case UnaryTraitKind::IsDestructible:
+    case UnaryTraitKind::IsNothrowDestructible:
+    case UnaryTraitKind::IsFinal:
+    case UnaryTraitKind::IsStandardLayout:
+    case UnaryTraitKind::IsPod:
+    case UnaryTraitKind::IsLiteral:
+    case UnaryTraitKind::HasTrivialConstructor:
+    case UnaryTraitKind::HasTrivialCopy:
+    case UnaryTraitKind::HasTrivialAssign:
+    case UnaryTraitKind::HasTrivialMoveConstructor:
+    case UnaryTraitKind::HasTrivialMoveAssign:
+    case UnaryTraitKind::HasNothrowCopy:
+    case UnaryTraitKind::HasNothrowAssign:
+    case UnaryTraitKind::HasNothrowConstructor:
+    case UnaryTraitKind::HasNothrowMoveAssign:
+    case UnaryTraitKind::HasUniqueObjectRepresentations:
+    case UnaryTraitKind::IsTriviallyRelocatable:
+    case UnaryTraitKind::IsCppTriviallyRelocatable:
+    case UnaryTraitKind::IsTriviallyEqualityComparable:
         if (!class_property_trait(which, t, answer))
             return false;
         break;
@@ -506,9 +505,9 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
        user-provided, or a class with a trivial eligible constructor and a
        trivial, non-deleted destructor), arrays, and their cv versions */
     /* (answered above) */
-    case UnaryTraitKind::is_bitwise_cloneable:
+    case UnaryTraitKind::IsBitwiseCloneable:
         return false;
-    case UnaryTraitKind::is_implicit_lifetime: {
+    case UnaryTraitKind::IsImplicitLifetime: {
         if (kind == Type::Kind::Array) {
             answer = true;
             break;
@@ -521,8 +520,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             return class_property_trait(static_cast<int>(k), t, a);
         };
         bool aggregate = false, destructor = false;
-        if (!ask(UnaryTraitKind::is_aggregate, aggregate) ||
-            !ask(UnaryTraitKind::is_trivially_destructible, destructor))
+        if (!ask(UnaryTraitKind::IsAggregate, aggregate) ||
+            !ask(UnaryTraitKind::IsTriviallyDestructible, destructor))
             return false;
         if (aggregate) {
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
@@ -552,7 +551,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         break;
     }
     /* [meta.unary.prop.query] rank: the number of dimensions */
-    case UnaryTraitKind::array_rank:
+    case UnaryTraitKind::ArrayRank:
         value = 0;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             t = type_table[t.unqualified()].operand;
@@ -618,9 +617,9 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     const struct Type f = type_table[from.unqualified()];
     const struct Type t = type_table[to.unqualified()];
     bool from_void = f.kind == Type::Kind::Fundamental &&
-                     f.fundamental == FundamentalType::void_;
+                     f.fundamental == FundamentalType::Void;
     bool to_void = t.kind == Type::Kind::Fundamental &&
-                   t.fundamental == FundamentalType::void_;
+                   t.fundamental == FundamentalType::Void;
     if (from_void || to_void)
         return from_void && to_void;
     if (t.kind == Type::Kind::Array || t.kind == Type::Kind::Function)
@@ -709,19 +708,18 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
 bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
 {
     auto kind = static_cast<UnaryTraitKind>(which);
-    if (which < static_cast<int>(UnaryTraitKind::is_abstract) ||
-        kind == UnaryTraitKind::is_complete_type)
+    if (which < static_cast<int>(UnaryTraitKind::IsAbstract) ||
+        kind == UnaryTraitKind::IsCompleteType)
         return false;
-    bool looks_past_union = kind == UnaryTraitKind::is_abstract ||
-                            kind == UnaryTraitKind::is_polymorphic ||
-                            kind == UnaryTraitKind::is_empty;
-    bool looks_past_array = looks_past_union ||
-                            kind == UnaryTraitKind::is_implicit_lifetime ||
-                            kind == UnaryTraitKind::is_aggregate ||
-                            kind == UnaryTraitKind::is_final;
-    bool destructible = kind == UnaryTraitKind::is_trivially_destructible ||
-                        kind == UnaryTraitKind::is_destructible ||
-                        kind == UnaryTraitKind::is_nothrow_destructible;
+    bool looks_past_union = kind == UnaryTraitKind::IsAbstract ||
+                            kind == UnaryTraitKind::IsPolymorphic ||
+                            kind == UnaryTraitKind::IsEmpty;
+    bool looks_past_array =
+        looks_past_union || kind == UnaryTraitKind::IsImplicitLifetime ||
+        kind == UnaryTraitKind::IsAggregate || kind == UnaryTraitKind::IsFinal;
+    bool destructible = kind == UnaryTraitKind::IsTriviallyDestructible ||
+                        kind == UnaryTraitKind::IsDestructible ||
+                        kind == UnaryTraitKind::IsNothrowDestructible;
     const struct Type &outer = type_table[t.unqualified()];
     if (outer.kind == Type::Kind::Array) {
         if (looks_past_array)
@@ -761,15 +759,15 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
        pair<T, U> with T incomplete) must not instantiate it,
        [temp.inst]/2 */
     switch (kind) {
-    case UnaryTraitKind::is_empty:
-    case UnaryTraitKind::is_polymorphic:
-    case UnaryTraitKind::is_abstract:
-    case UnaryTraitKind::is_final:
-    case UnaryTraitKind::is_aggregate:
-    case UnaryTraitKind::is_implicit_lifetime:
-    case UnaryTraitKind::is_destructible:
-    case UnaryTraitKind::is_nothrow_destructible:
-    case UnaryTraitKind::is_trivially_destructible:
+    case UnaryTraitKind::IsEmpty:
+    case UnaryTraitKind::IsPolymorphic:
+    case UnaryTraitKind::IsAbstract:
+    case UnaryTraitKind::IsFinal:
+    case UnaryTraitKind::IsAggregate:
+    case UnaryTraitKind::IsImplicitLifetime:
+    case UnaryTraitKind::IsDestructible:
+    case UnaryTraitKind::IsNothrowDestructible:
+    case UnaryTraitKind::IsTriviallyDestructible:
         break;
     default:
         return false;
@@ -782,9 +780,9 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     if (ek.kind != Type::Kind::ClassType ||
         entity_table[ek.entity].kind != Entity::Kind::ClassType)
         return false;
-    bool destructible = kind == UnaryTraitKind::is_destructible ||
-                        kind == UnaryTraitKind::is_nothrow_destructible ||
-                        kind == UnaryTraitKind::is_trivially_destructible;
+    bool destructible = kind == UnaryTraitKind::IsDestructible ||
+                        kind == UnaryTraitKind::IsNothrowDestructible ||
+                        kind == UnaryTraitKind::IsTriviallyDestructible;
     /* of an array the answer is the array's, whatever its element: the
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
@@ -794,27 +792,27 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
     if (outer.kind != Type::Kind::Array && (c.defined || c.details().size))
         return false;
     switch (kind) {
-    case UnaryTraitKind::is_empty:
-    case UnaryTraitKind::is_polymorphic:
-    case UnaryTraitKind::is_abstract:
+    case UnaryTraitKind::IsEmpty:
+    case UnaryTraitKind::IsPolymorphic:
+    case UnaryTraitKind::IsAbstract:
         if (outer.kind != Type::Kind::Array && !c.union_)
             return false;
         value = 0;
         return true;
-    case UnaryTraitKind::is_final:
+    case UnaryTraitKind::IsFinal:
         if (outer.kind != Type::Kind::Array)
             return false;
         value = 0;
         return true;
-    case UnaryTraitKind::is_aggregate:
-    case UnaryTraitKind::is_implicit_lifetime:
+    case UnaryTraitKind::IsAggregate:
+    case UnaryTraitKind::IsImplicitLifetime:
         if (outer.kind != Type::Kind::Array)
             return false;
         value = 1;
         return true;
-    case UnaryTraitKind::is_destructible:
-    case UnaryTraitKind::is_nothrow_destructible:
-    case UnaryTraitKind::is_trivially_destructible:
+    case UnaryTraitKind::IsDestructible:
+    case UnaryTraitKind::IsNothrowDestructible:
+    case UnaryTraitKind::IsTriviallyDestructible:
         if (outer.kind != Type::Kind::Array || outer.bound_known)
             return false;
         value = 0;
@@ -841,12 +839,12 @@ AnalysisResult SemanticAnalysis::clang_synthesizes_from_spaceship(
     ExpressionMeaning left = declval_meaning(t);
     ExpressionMeaning right = declval_meaning(u);
     left.node =
-        expression_node(SemanticNode::Kind::constant, left, n.first_token());
+        expression_node(SemanticNode::Kind::Constant, left, n.first_token());
     right.node =
-        expression_node(SemanticNode::Kind::constant, right, n.first_token());
+        expression_node(SemanticNode::Kind::Constant, right, n.first_token());
     bool value = false;
-    if (fundamental_of(left.type) != FundamentalType::void_ &&
-        fundamental_of(right.type) != FundamentalType::void_) {
+    if (fundamental_of(left.type) != FundamentalType::Void &&
+        fundamental_of(right.type) != FundamentalType::Void) {
         ExpressionMeaning result;
         bool handled = false;
         SubstitutionMark mark = mark_substitution();
@@ -867,7 +865,7 @@ AnalysisResult SemanticAnalysis::clang_synthesizes_from_spaceship(
             value = handled && operator_from_three_way;
         }
     }
-    m = integer_constant(FundamentalType::bool_, value, n.first_token());
+    m = integer_constant(FundamentalType::Bool, value, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -901,19 +899,19 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
     };
     static constexpr auto spaceship_traits = std::to_array<SpaceshipTrait>({
         {.name = "__builtin_lt_synthesizes_from_spaceship",
-         .op = PreprocessingOpOrPunc::LESS},
+         .op = PreprocessingOpOrPunc::Less},
         {.name = "__builtin_le_synthesizes_from_spaceship",
-         .op = PreprocessingOpOrPunc::LESS_EQUAL},
+         .op = PreprocessingOpOrPunc::LessEqual},
         {.name = "__builtin_gt_synthesizes_from_spaceship",
-         .op = PreprocessingOpOrPunc::GREATER},
+         .op = PreprocessingOpOrPunc::Greater},
         {.name = "__builtin_ge_synthesizes_from_spaceship",
-         .op = PreprocessingOpOrPunc::GREATER_EQUAL},
+         .op = PreprocessingOpOrPunc::GreaterEqual},
     });
     for (const SpaceshipTrait &trait : spaceship_traits) {
         if (!spelled(name, written.size(), trait.name))
             continue;
-        if (n.size() == 6 && n[2].is(SyntaxKind::type_id) &&
-            n[4].is(SyntaxKind::type_id))
+        if (n.size() == 6 && n[2].is(SyntaxKind::TypeId) &&
+            n[4].is(SyntaxKind::TypeId))
             return clang_synthesizes_from_spaceship(n, trait.op, m);
         return ill_formed(n, "the trait takes two types", "ext.clang");
     }
@@ -923,8 +921,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         return clang_constructible_trait(n, true, false, m);
     if (spelled(name, written.size(), "__is_trivially_constructible"))
         return clang_constructible_trait(n, false, true, m);
-    if (n.size() == 6 && n[2].is(SyntaxKind::type_id) &&
-        n[4].is(SyntaxKind::type_id)) {
+    if (n.size() == 6 && n[2].is(SyntaxKind::TypeId) &&
+        n[4].is(SyntaxKind::TypeId)) {
         if (spelled(name, written.size(), "__is_base_of"))
             return clang_base_of_trait(n, false, m);
         if (spelled(name, written.size(),
@@ -952,7 +950,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        elements of the Nth dimension of the array type T (0: none, a
        dimension of unknown bound or no array) as a size_t */
     if (n.size() == 6 && spelled(name, written.size(), "__array_extent") &&
-        n[2].is(SyntaxKind::type_id) && !n[4].is(SyntaxKind::type_id)) {
+        n[2].is(SyntaxKind::TypeId) && !n[4].is(SyntaxKind::TypeId)) {
         VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t) ||
             names_dependent_entity(n[4].first_token(), n[4].end_token()))
@@ -987,7 +985,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             }
             k = at.operand;
         }
-        m = integer_constant(FundamentalType::unsigned_long_int, extent,
+        m = integer_constant(FundamentalType::UnsignedLongInt, extent,
                              n.first_token());
         return AnalysisResult::WellFormed;
     }
@@ -997,7 +995,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        neither */
     bool lvalue_trait = spelled(name, written.size(), "__is_lvalue_expr");
     if ((lvalue_trait || spelled(name, written.size(), "__is_rvalue_expr")) &&
-        n.size() == 4 && !n[2].is(SyntaxKind::type_id)) {
+        n.size() == 4 && !n[2].is(SyntaxKind::TypeId)) {
         if (names_dependent_entity(n[2].first_token(), n[2].end_token()))
             return not_supported_because(n, "temp.dep.constexpr",
                                          "__is_lvalue_expr or __is_rvalue_expr "
@@ -1011,7 +1009,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         bool answer = operand.category == ValueCategory::Prvalue;
         if (lvalue_trait)
             answer = operand.category == ValueCategory::Lvalue;
-        m = integer_constant(FundamentalType::bool_, answer, n.first_token());
+        m = integer_constant(FundamentalType::Bool, answer, n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* [ext:clang_type_traits] __can_pass_in_regs(T): of an unqualified
@@ -1019,7 +1017,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        not non-trivial for the purposes of calls); anything else is
        ill-formed */
     if (spelled(name, written.size(), "__can_pass_in_regs")) {
-        if (n.size() != 4 || !n[2].is(SyntaxKind::type_id))
+        if (n.size() != 4 || !n[2].is(SyntaxKind::TypeId))
             return ill_formed(n, "the trait takes one type", "ext.clang");
         VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t))
@@ -1037,13 +1035,12 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             !entity_table[k.entity].details().size)
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
-        m = integer_constant(FundamentalType::bool_,
+        m = integer_constant(FundamentalType::Bool,
                              passes_in_registers(k.entity), n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* ( type-id ): a trait of the type's category */
-    if (!same && !convertible && n.size() == 4 &&
-        n[2].is(SyntaxKind::type_id)) {
+    if (!same && !convertible && n.size() == 4 && n[2].is(SyntaxKind::TypeId)) {
         int which = unary_trait_named(name, written.size());
         if (which < 0)
             return not_supported_because(
@@ -1063,16 +1060,16 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "ext.clang",
                 "a unary type trait with no answer for this type");
-        FundamentalType result = FundamentalType::bool_;
-        if (which == static_cast<int>(UnaryTraitKind::array_rank))
-            result = FundamentalType::unsigned_long_int;
+        FundamentalType result = FundamentalType::Bool;
+        if (which == static_cast<int>(UnaryTraitKind::ArrayRank))
+            result = FundamentalType::UnsignedLongInt;
         m = integer_constant(result, static_cast<uint64_t>(value),
                              n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* ( type-id , type-id ) */
     if ((!same && !convertible) || n.size() != 6 ||
-        !n[2].is(SyntaxKind::type_id) || !n[4].is(SyntaxKind::type_id))
+        !n[2].is(SyntaxKind::TypeId) || !n[4].is(SyntaxKind::TypeId))
         return not_supported_because(
             n, "ext.clang",
             "a type trait builtin with an unrecognized name or argument form");
@@ -1096,7 +1093,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         if (nothrow_convertible && answer &&
             (class_or_referenced_class(t) || class_or_referenced_class(u))) {
             ExpressionMeaning value = declval_meaning(t);
-            value.node = expression_node(SemanticNode::Kind::constant, value,
+            value.node = expression_node(SemanticNode::Kind::Constant, value,
                                          n.first_token());
             InitializedValue made;
             bool ok = false;
@@ -1127,7 +1124,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                                   same_or_derived_class(value, to.entity);
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
-                        LanguageFeature::guaranteed_copy_elision)) {
+                        LanguageFeature::GuaranteedCopyElision)) {
                     QualifiedType moved = QualifiedType::make(
                         type_table.rvalue_reference_to(
                             QualifiedType::make(u.unqualified(), cv_none)),
@@ -1142,7 +1139,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             answer = !throwing;
         }
     }
-    m = integer_constant(FundamentalType::bool_, answer, n.first_token());
+    m = integer_constant(FundamentalType::Bool, answer, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -1198,7 +1195,7 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
                                              OwnedArray<bool> &expansion)
 {
     for (uint32_t i = 2; i + 1 < id.size(); i++) {
-        if (id[i].is(PreprocessingOpOrPunc::ELLIPSIS)) {
+        if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(id, "temp.variadic",
                                              "a builtin template argument list "
@@ -1206,7 +1203,7 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
             expansion.back() = true;
             continue;
         }
-        if (id[i].is(SyntaxKind::template_argument_list)) {
+        if (id[i].is(SyntaxKind::TemplateArgumentList)) {
             if (!expansion_list(id[i], written, expansion))
                 return not_supported_because(
                     id, "temp.variadic",
@@ -1218,8 +1215,8 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
         }
     }
     for (size_t w = 0; w < written.size(); w++)
-        if (written[w].is(SyntaxKind::type_id) && written[w].size() == 2 &&
-            written[w][1].is(PreprocessingOpOrPunc::ELLIPSIS))
+        if (written[w].is(SyntaxKind::TypeId) && written[w].size() == 2 &&
+            written[w][1].is(PreprocessingOpOrPunc::Ellipsis))
             expansion[w] = true;
     return AnalysisResult::WellFormed;
 }
@@ -1234,7 +1231,7 @@ AnalysisResult SemanticAnalysis::builtin_template_types(
 {
     for (size_t w = from; w < written.size(); w++) {
         SyntaxElement a = written[w];
-        if (!a.is(SyntaxKind::type_id))
+        if (!a.is(SyntaxKind::TypeId))
             return not_supported_because(id, "ext.clang",
                                          "a builtin template argument that is "
                                          "not a type where types are expected");
@@ -1250,7 +1247,7 @@ AnalysisResult SemanticAnalysis::builtin_template_types(
             TokenIndex first = first_token(a);
             TokenIndex end = a.end_token();
             if (end > first + 1 && SyntaxElement::from_token(end - 1).is(
-                                       PreprocessingOpOrPunc::ELLIPSIS))
+                                       PreprocessingOpOrPunc::Ellipsis))
                 end--;
             /* a template's own pack, not bound to elements: a dependent
                template-id */
@@ -1316,7 +1313,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
                 "alias template");
         templates[i] = e;
     }
-    if (!written[2].is(SyntaxKind::type_id))
+    if (!written[2].is(SyntaxKind::TypeId))
         return not_supported_because(
             id, "ext.clang",
             "__builtin_common_type whose third argument is not a type");
@@ -1362,11 +1359,11 @@ bool SemanticAnalysis::is_builtin_dedup_pack(uint32_t name) const
 SyntaxElement SemanticAnalysis::dedup_pack_pattern(SyntaxElement x) const
 {
     /* down the type-id (or base-specifier's name) to its template-id */
-    while (!x.is_token() && !x.is(SyntaxKind::simple_template_id)) {
-        if (x.is(SyntaxKind::base_specifier))
+    while (!x.is_token() && !x.is(SyntaxKind::SimpleTemplateId)) {
+        if (x.is(SyntaxKind::BaseSpecifier))
             x = x[x.size() - 1];
         else if (x.size() == 1 ||
-                 (x.size() == 2 && x[1].is(PreprocessingOpOrPunc::ELLIPSIS)))
+                 (x.size() == 2 && x[1].is(PreprocessingOpOrPunc::Ellipsis)))
             x = x[0];
         else
             return {};
@@ -1424,7 +1421,7 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     VTRY(r, builtin_template_arguments(id, written, expansion));
-    if (written.empty() || expansion[0] || written[0].is(SyntaxKind::type_id))
+    if (written.empty() || expansion[0] || written[0].is(SyntaxKind::TypeId))
         return not_supported_because(id, "ext.clang",
                                      "__type_pack_element with no index or an "
                                      "index that is a pack or a type");
@@ -1451,7 +1448,7 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(
-                        id, m, FundamentalType::unsigned_long_int, constant));
+                        id, m, FundamentalType::UnsignedLongInt, constant));
     }
     if (!constant)
         return ill_formed(id,
@@ -1495,7 +1492,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     OwnedArray<bool> expansion;
     VTRY(r, builtin_template_arguments(id, written, expansion));
     if (written.size() != 3 || expansion[0] || expansion[1] || expansion[2] ||
-        written[2].is(SyntaxKind::type_id))
+        written[2].is(SyntaxKind::TypeId))
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq without a template, "
                                      "an element type and a length");
@@ -1518,7 +1515,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq with a name that is "
                                      "no class or alias template");
-    if (!written[1].is(SyntaxKind::type_id))
+    if (!written[1].is(SyntaxKind::TypeId))
         return not_supported_because(
             id, "ext.clang",
             "__make_integer_seq whose element type argument is not a type");
@@ -1745,7 +1742,7 @@ ExpressionMeaning SemanticAnalysis::declval_meaning(QualifiedType given)
     }
     if (type_table[t.unqualified()].kind == Type::Kind::Function)
         c = ValueCategory::Lvalue;
-    if (fundamental_of(t) == FundamentalType::void_)
+    if (fundamental_of(t) == FundamentalType::Void)
         c = ValueCategory::Prvalue;
     ExpressionMeaning e;
     e.type = t;
@@ -1765,8 +1762,8 @@ AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
     std::array<ExpressionMeaning, 2> e = {declval_meaning(a),
                                           declval_meaning(b)};
     /* [expr.cond]/2: both void: void; one: ill-formed (no throw) */
-    bool v0 = fundamental_of(e[0].type) == FundamentalType::void_;
-    bool v1 = fundamental_of(e[1].type) == FundamentalType::void_;
+    bool v0 = fundamental_of(e[0].type) == FundamentalType::Void;
+    bool v1 = fundamental_of(e[1].type) == FundamentalType::Void;
     if (v0 || v1) {
         if (v0 && v1) {
             found = CommonFound::Found;
@@ -1776,7 +1773,7 @@ AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
     }
     ExpressionMeaning condition;
     condition.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::bool_), cv_none);
+        type_table.fundamental(FundamentalType::Bool), cv_none);
     condition.evaluation = Constness::Constant;
     ExpressionMeaning m;
     SubstitutionMark mark = mark_substitution();
@@ -1881,22 +1878,21 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
                                                     QualifiedType &type)
 {
     static const FundamentalType pairs[][2] = {
-        {FundamentalType::signed_char, FundamentalType::unsigned_char},
-        {FundamentalType::short_int, FundamentalType::unsigned_short_int},
-        {FundamentalType::int_, FundamentalType::unsigned_int},
-        {FundamentalType::long_int, FundamentalType::unsigned_long_int},
-        {FundamentalType::long_long_int,
-         FundamentalType::unsigned_long_long_int},
-        {FundamentalType::int128, FundamentalType::unsigned_int128},
+        {FundamentalType::SignedChar, FundamentalType::UnsignedChar},
+        {FundamentalType::ShortInt, FundamentalType::UnsignedShortInt},
+        {FundamentalType::Int, FundamentalType::UnsignedInt},
+        {FundamentalType::LongInt, FundamentalType::UnsignedLongInt},
+        {FundamentalType::LongLongInt, FundamentalType::UnsignedLongLongInt},
+        {FundamentalType::Int128, FundamentalType::UnsignedInt128},
     };
     unsigned side = 1;
     if (to_signed)
         side = 0;
     const struct Type &k = type_table[t.unqualified()];
-    FundamentalType f = FundamentalType::none;
+    FundamentalType f = FundamentalType::None;
     if (k.kind == Type::Kind::Fundamental)
         f = k.fundamental;
-    if (f == FundamentalType::char_) {
+    if (f == FundamentalType::Char) {
         type =
             QualifiedType::make(type_table.fundamental(pairs[0][side]), t.cv());
         return AnalysisResult::WellFormed;
@@ -1907,13 +1903,13 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
             return AnalysisResult::WellFormed;
         }
     bool by_size =
-        k.kind == Type::Kind::Enumeration || f == FundamentalType::wchar_t_ ||
-        f == FundamentalType::char8_t_ || f == FundamentalType::char16_t_ ||
-        f == FundamentalType::char32_t_;
+        k.kind == Type::Kind::Enumeration || f == FundamentalType::WcharT ||
+        f == FundamentalType::Char8T || f == FundamentalType::Char16T ||
+        f == FundamentalType::Char32T;
     if (!by_size) {
         /* (_BitInt(N): no rule here) */
-        if (f == FundamentalType::bit_precise_int ||
-            f == FundamentalType::unsigned_bit_precise_int)
+        if (f == FundamentalType::BitPreciseInt ||
+            f == FundamentalType::UnsignedBitPreciseInt)
             return not_supported_because(
                 n, "ext.clang",
                 "__make_signed or __make_unsigned of a _BitInt");

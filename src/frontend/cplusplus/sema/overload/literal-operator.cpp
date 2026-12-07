@@ -131,31 +131,30 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
     auto character = [](FundamentalType t) {
-        return t == FundamentalType::char_ || t == FundamentalType::wchar_t_ ||
-               t == FundamentalType::char8_t_ ||
-               t == FundamentalType::char16_t_ ||
-               t == FundamentalType::char32_t_;
+        return t == FundamentalType::Char || t == FundamentalType::WcharT ||
+               t == FundamentalType::Char8T || t == FundamentalType::Char16T ||
+               t == FundamentalType::Char32T;
     };
     auto const_character_pointer = [&](QualifiedType t) -> FundamentalType {
         const struct Type &p = type_table[t.unqualified()];
         if (p.kind != Type::Kind::Pointer || p.operand.cv() != cv_const)
-            return FundamentalType::none;
+            return FundamentalType::None;
         FundamentalType c = fundamental_of(p.operand);
         if (!character(c))
-            return FundamentalType::none;
+            return FundamentalType::None;
         return c;
     };
     bool fits = false;
     if (function.parameter_count == 1 && !function.variadic) {
         FundamentalType t = fundamental_of(parameters[0]);
-        fits = t == FundamentalType::unsigned_long_long_int ||
-               t == FundamentalType::long_double || character(t) ||
-               const_character_pointer(parameters[0]) == FundamentalType::char_;
+        fits = t == FundamentalType::UnsignedLongLongInt ||
+               t == FundamentalType::LongDouble || character(t) ||
+               const_character_pointer(parameters[0]) == FundamentalType::Char;
     } else if (function.parameter_count == 2 && !function.variadic) {
         /* std::size_t is unsigned long on the targets analysis has */
         fits =
-            const_character_pointer(parameters[0]) != FundamentalType::none &&
-            fundamental_of(parameters[1]) == FundamentalType::unsigned_long_int;
+            const_character_pointer(parameters[0]) != FundamentalType::None &&
+            fundamental_of(parameters[1]) == FundamentalType::UnsignedLongInt;
     }
     if (!fits)
         return ill_formed(n,
@@ -301,9 +300,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 (base == 16 && (c == 'p' || c == 'P')))
                 floating = true;
         }
-        if (floating && with_parameter(FundamentalType::long_double))
+        if (floating && with_parameter(FundamentalType::LongDouble))
             return floating_literal_call(
-                t, s, length, with_parameter(FundamentalType::long_double), m);
+                t, s, length, with_parameter(FundamentalType::LongDouble), m);
         /* /3: "Otherwise, S shall contain a raw literal operator or a
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
@@ -318,12 +317,12 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 type_table.parameters(entity_table[f].type.unqualified())[0];
             const struct Type &pr = type_table[p0.unqualified()];
             if (pr.kind == Type::Kind::Pointer && pr.operand.cv() == cv_const &&
-                fundamental_of(pr.operand) == FundamentalType::char_)
+                fundamental_of(pr.operand) == FundamentalType::Char)
                 raw = f;
         }
-        if (raw && !with_parameter(FundamentalType::unsigned_long_long_int)) {
+        if (raw && !with_parameter(FundamentalType::UnsignedLongLongInt)) {
             const QualifiedType element = QualifiedType::make(
-                type_table.fundamental(FundamentalType::char_), cv_const);
+                type_table.fundamental(FundamentalType::Char), cv_const);
             ExpressionMeaning str;
             str.type = QualifiedType::make(
                 type_table.array_of(element, static_cast<uint64_t>(length) + 1),
@@ -331,7 +330,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             str.category = ValueCategory::Lvalue;
             str.evaluation = Constness::Constant;
             str.node = expression_node(
-                SemanticNode::Kind::predefined_name, str, t, 0, 0,
+                SemanticNode::Kind::PredefinedName, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
             AnalysisResult rr =
@@ -363,10 +362,10 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                              "a user-defined integer literal "
                                              "whose value exceeds 64 bits");
         }
-        chosen = with_parameter(FundamentalType::unsigned_long_long_int);
+        chosen = with_parameter(FundamentalType::UnsignedLongLongInt);
         if (chosen) {
             arguments.append(
-                integer_constant(FundamentalType::unsigned_long_long_int,
+                integer_constant(FundamentalType::UnsignedLongLongInt,
                                  static_cast<uint64_t>(value), t));
         } else if (held_templates) {
             /* [lex.ext]/3: a numeric literal operator template:
@@ -381,7 +380,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             TemplateRef ft = group[0];
             OwnedArray<TemplateArgument> chars;
             QualifiedType char_type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::char_), cv_none);
+                type_table.fundamental(FundamentalType::Char), cv_none);
             for (auto entry : common::vspan(s, length)) {
                 if (entry == '\'')
                     continue;
@@ -432,10 +431,10 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined string literal whose value is not available");
-        str.node = expression_node(SemanticNode::Kind::string_literal, str, t);
+        str.node = expression_node(SemanticNode::Kind::StringLiteral, str, t);
         arguments.append(str);
         arguments.append(
-            integer_constant(FundamentalType::unsigned_long_int,
+            integer_constant(FundamentalType::UnsignedLongInt,
                              tokens.files.value_of(k).string_length, t));
         OwnedArray<OverloadCandidate> candidates;
         function_candidates(set, false, candidates);
@@ -479,12 +478,12 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
                                      "value a double does not hold");
     ExpressionMeaning argument;
     argument.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::long_double), cv_none);
+        type_table.fundamental(FundamentalType::LongDouble), cv_none);
     argument.category = ValueCategory::Prvalue;
     argument.evaluation = Constness::Constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
-    argument.node = expression_node(SemanticNode::Kind::constant, argument, t);
+    argument.node = expression_node(SemanticNode::Kind::Constant, argument, t);
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */

@@ -76,7 +76,7 @@ bool SemanticAnalysis::non_deduced(QualifiedType t) const
         return true;
     return x.kind == Entity::Kind::DependentWritten &&
            SyntaxRef(NodeIndex(static_cast<uint32_t>(x.value)))
-               .is(SyntaxKind::decltype_specifier);
+               .is(SyntaxKind::DecltypeSpecifier);
 }
 
 /* [temp.deduct.type]/5: a pointer whose pointee is a non-deduced context */
@@ -832,11 +832,11 @@ bool SemanticAnalysis::ordering_constrained(TemplateRef f)
     if (!ft.implicit_guide || !ft.guide_constructor)
         return false;
     SyntaxElement constructor(ft.guide_constructor);
-    if (constructor.is(SyntaxKind::template_declaration))
+    if (constructor.is(SyntaxKind::TemplateDeclaration))
         return template_head_constrained(ft.guide_constructor) ||
                trailing_constraint(ft.guide_constructor);
     for (SyntaxElement c : constructor.elements())
-        if (c.is(SyntaxKind::requires_clause))
+        if (c.is(SyntaxKind::RequiresClause))
             return true;
     return false;
 }
@@ -935,14 +935,14 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     if (!ft.implicit_guide || !ft.guide_constructor)
         return;
     SyntaxElement constructor(ft.guide_constructor);
-    if (constructor.is(SyntaxKind::template_declaration)) {
+    if (constructor.is(SyntaxKind::TemplateDeclaration)) {
         SyntaxRef member = ft.guide_constructor;
         add(head_constraint(member));
         add(trailing_constraint(member));
         return;
     }
     for (SyntaxElement c : constructor.elements())
-        if (c.is(SyntaxKind::requires_clause) && c.size() == 2)
+        if (c.is(SyntaxKind::RequiresClause) && c.size() == 2)
             add(c[1]);
 }
 
@@ -999,11 +999,11 @@ void SemanticAnalysis::constraint_atoms(
     const OwnedArray<ConstraintBinding> &env, OwnedArray<uint64_t> &atoms,
     unsigned depth)
 {
-    while (e.is(SyntaxKind::primary_expression) && e.size() == 3 &&
-           e[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    while (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
+           e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         e = e[1];
-    if (e.is(SyntaxKind::logical_and_expression,
-             SyntaxKind::constraint_logical_and_expression) &&
+    if (e.is(SyntaxKind::LogicalAndExpression,
+             SyntaxKind::ConstraintLogicalAndExpression) &&
         e.size() == 3) {
         constraint_atoms(e[0], scope, env, atoms, depth);
         constraint_atoms(e[2], scope, env, atoms, depth);
@@ -1011,17 +1011,16 @@ void SemanticAnalysis::constraint_atoms(
     }
     SyntaxElement id = e;
     EntityIndex from = scope;
-    while (id.is_node() && !id.is(SyntaxKind::simple_template_id) &&
-           id.size()) {
+    while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {
         SyntaxElement last = id[id.size() - 1];
-        if (id.size() == 2 && id[0].is(SyntaxKind::nested_name_specifier)) {
+        if (id.size() == 2 && id[0].is(SyntaxKind::NestedNameSpecifier)) {
             from = constraint_qualifier(from, id[0]);
         } else if (id.size() != 1) {
             break;
         }
         id = last;
     }
-    if (id.is(SyntaxKind::simple_template_id) && id.size() >= 4 &&
+    if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
         id[0].is_token() && depth < 32) {
         EntityIndex named = constraint_member_concept(from, id[0].token());
         TemplateRef ct;
@@ -1031,7 +1030,7 @@ void SemanticAnalysis::constraint_atoms(
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
             for (SyntaxElement x : id.elements())
-                if (x.is(SyntaxKind::template_argument_list))
+                if (x.is(SyntaxKind::TemplateArgumentList))
                     expansion_list(x, written, expansion);
             if (written.empty())
                 for (uint32_t i = 2; i + 1 < id.size(); i++)
@@ -1084,7 +1083,7 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
             if (tokens[t].kind == TokenKind::Identifier &&
                 tokens.identifier(t) == name &&
                 tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
-                tokens[t + 1].op_or_punc == PreprocessingOpOrPunc::STAR)
+                tokens[t + 1].op_or_punc == PreprocessingOpOrPunc::Star)
                 composite_concept_arguments++;
     }
     constraint_atoms(c.definition[3], entity_table[c.entity].enclosing, env,
@@ -1101,9 +1100,9 @@ uint64_t SemanticAnalysis::concept_argument_mapping(
     if (a.is_node())
         for (TokenIndex t = a.first_token(); t < tree[a.index()].end_token; t++)
             if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-                (tokens[t].op_or_punc == PreprocessingOpOrPunc::AMPERSAND ||
+                (tokens[t].op_or_punc == PreprocessingOpOrPunc::Ampersand ||
                  tokens[t].op_or_punc ==
-                     PreprocessingOpOrPunc::AMPERSAND_AMPERSAND)) {
+                     PreprocessingOpOrPunc::AmpersandAmpersand)) {
                 reference_arguments.append(mapped);
                 break;
             }
@@ -1166,7 +1165,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         uint32_t at = 0;
         EntityIndex from = scope;
         if (!q.is_token() && q.size() >= 2 &&
-            q[0].is(SyntaxKind::nested_name_specifier)) {
+            q[0].is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
             from = constraint_qualifier(from, q[0]);
         }

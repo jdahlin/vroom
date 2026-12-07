@@ -44,19 +44,18 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     EntityIndex outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
-    if (!specifier.size() || !specifier[0].is(SyntaxKind::class_head))
+    if (!specifier.size() || !specifier[0].is(SyntaxKind::ClassHead))
         return not_supported_because(n, "temp.class",
                                      "a class template with no class-head");
     auto head = specifier[0];
     SyntaxElement head_name = class_head_name(head);
     bool specialization =
-        head_name && head_name.is(SyntaxKind::simple_template_id);
+        head_name && head_name.is(SyntaxKind::SimpleTemplateId);
     /* class-head-name: nested-name-specifier_opt class-name, the class-name
        a simple-template-id: a partial specialization of a member of a
        namespace or class ([temp.class.spec]/1) */
     if (head_name && head_name.qualified_class_head_name() &&
-        head_name.size() == 2 &&
-        head_name[1].is(SyntaxKind::simple_template_id))
+        head_name.size() == 2 && head_name[1].is(SyntaxKind::SimpleTemplateId))
         specialization = true;
     uint32_t called = 0;
     if (!specialization && head_name && head_name.is_token() &&
@@ -98,21 +97,21 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     /* [temp.mem]/3: "A member function template shall not be virtual.":
        diagnosed in the definition, which is analysed only per
        specialization (member_function_template's check) */
-    if (specifier.is(SyntaxKind::class_specifier))
+    if (specifier.is(SyntaxKind::ClassSpecifier))
         for (auto member :
              specifier.class_specifier().member_specification().elements()) {
-            if (!member.is(SyntaxKind::template_declaration) ||
+            if (!member.is(SyntaxKind::TemplateDeclaration) ||
                 member.size() != 2 ||
-                !member[1].is(SyntaxKind::member_declaration,
-                              SyntaxKind::function_definition))
+                !member[1].is(SyntaxKind::MemberDeclaration,
+                              SyntaxKind::FunctionDefinition))
                 continue;
             SyntaxRef inner = member[1];
             uint32_t lead = leading_gnu_attributes(inner);
             if (lead >= inner.size() ||
-                !inner[lead].is(SyntaxKind::decl_specifier_seq))
+                !inner[lead].is(SyntaxKind::DeclSpecifierSeq))
                 continue;
             for (auto x : inner[lead].elements())
-                if (x.is(StandardKeyword::virtual_))
+                if (x.is(StandardKeyword::Virtual))
                     return ill_formed_at_token(
                         x.token(),
                         "a member function template shall not be virtual",
@@ -123,12 +122,12 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        there), whatever the arguments; the members are analysed per
        specialization */
     if (!tokens.files.behavior.has(
-            LanguageFeature::dynamic_exception_specifications)) {
+            LanguageFeature::DynamicExceptionSpecifications)) {
         TokenIndex dynamic = first_dynamic_specification(specifier);
         if (dynamic != TokenIndex{UINT32_MAX}) {
-            VTRY(dr, recoverable_extension_used(
-                         DiagnosticId::sema_dynamic_exception_specification,
-                         dynamic));
+            VTRY(dr,
+                 recoverable_extension_used(
+                     DiagnosticId::SemaDynamicExceptionSpecification, dynamic));
         }
     }
     uint32_t index = 0, first = 0;
@@ -147,16 +146,16 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        analysed per specialization.  A nested-name-specifier that begins
        with one of the template's parameters names a dependent type
        ([temp.dep.type]/9). */
-    if (specifier.is(SyntaxKind::class_specifier))
+    if (specifier.is(SyntaxKind::ClassSpecifier))
         for (auto member :
              specifier.class_specifier().member_specification().elements()) {
-            if (!member.is(SyntaxKind::using_enum_declaration) ||
+            if (!member.is(SyntaxKind::UsingEnumDeclaration) ||
                 member.size() != 3 ||
-                !member[1].is(SyntaxKind::elaborated_enum_specifier))
+                !member[1].is(SyntaxKind::ElaboratedEnumSpecifier))
                 continue;
             SyntaxElement elaborated_enum_specifier = member[1];
             SyntaxElement nested_name_specifier = elaborated_enum_specifier[1];
-            if (!nested_name_specifier.is(SyntaxKind::nested_name_specifier))
+            if (!nested_name_specifier.is(SyntaxKind::NestedNameSpecifier))
                 continue;
             TokenIndex leading = nested_name_specifier.first_token();
             if (tokens[leading].kind != TokenKind::Identifier)
@@ -193,7 +192,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         if (d.alignas_declared) {
             bool named = false;
             for (TokenIndex t = head.first_token(); t < head.end_token(); t++)
-                if (SyntaxElement::from_token(t).is(StandardKeyword::alignas_))
+                if (SyntaxElement::from_token(t).is(StandardKeyword::Alignas))
                     named = true;
             if (!named)
                 return not_supported_because(
@@ -345,11 +344,11 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                         elaborated[0].token() + 1, name_at);
     }
     if (elaborated.size() == 2 && elaborated[0].is_token() &&
-        elaborated[1].is(SyntaxKind::simple_template_id)) {
+        elaborated[1].is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.class.spec]/1: template<class A> class S<bool, A>; a
            partial specialization declared, its definition later */
         StandardKeyword k = elaborated[0].keyword();
-        if (k != StandardKeyword::class_ && k != StandardKeyword::struct_)
+        if (k != StandardKeyword::Class && k != StandardKeyword::Struct)
             return not_supported_because(
                 n, "temp.class.spec",
                 "a partial specialization declaration of a union or enum");
@@ -362,15 +361,15 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
        messages (clang checks preferred_name's against the template) */
     uint32_t at = 1;
     bool alignment_declared = false;
-    if (elaborated.is(SyntaxKind::elaborated_type_specifier)) {
+    if (elaborated.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         SyntaxElement seq =
             ElaboratedClassSpecifier(elaborated).attribute_specifier_seq();
-        bool only_alignment = seq && seq.is(SyntaxKind::attribute_specifier_seq,
-                                            SyntaxKind::alignment_specifier);
-        if (seq && seq.is(SyntaxKind::attribute_specifier_seq))
+        bool only_alignment = seq && seq.is(SyntaxKind::AttributeSpecifierSeq,
+                                            SyntaxKind::AlignmentSpecifier);
+        if (seq && seq.is(SyntaxKind::AttributeSpecifierSeq))
             for (auto k : seq.elements())
                 only_alignment =
-                    only_alignment && k.is(SyntaxKind::alignment_specifier);
+                    only_alignment && k.is(SyntaxKind::AlignmentSpecifier);
         if (only_alignment) {
             /* [dcl.align]/1: alignas on a class template's declaration;
                the definition names it again (declared_alignment) */
@@ -391,12 +390,12 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                which class_specifier reads; nothing is generated here */
             GnuAttributeSet gnu;
             bool only_gnu = true;
-            if (seq.is(SyntaxKind::gnu_attribute_specifier)) {
+            if (seq.is(SyntaxKind::GnuAttributeSpecifier)) {
                 VTRY(g, gnu_attribute_specifier(seq, gnu));
-            } else if (seq.is(SyntaxKind::attribute_specifier_seq)) {
+            } else if (seq.is(SyntaxKind::AttributeSpecifierSeq)) {
                 for (auto each : seq.elements())
-                    only_gnu = only_gnu &&
-                               each.is(SyntaxKind::gnu_attribute_specifier);
+                    only_gnu =
+                        only_gnu && each.is(SyntaxKind::GnuAttributeSpecifier);
                 for (auto each : seq.elements()) {
                     if (only_gnu) {
                         VTRY(g, gnu_attribute_specifier(each, gnu));
@@ -417,8 +416,8 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             n, "temp.class",
             "a class template declaration of an unhandled form");
     StandardKeyword key = elaborated[0].keyword();
-    if (key != StandardKeyword::class_ && key != StandardKeyword::struct_ &&
-        key != StandardKeyword::union_)
+    if (key != StandardKeyword::Class && key != StandardKeyword::Struct &&
+        key != StandardKeyword::Union)
         return not_supported_because(
             n, "temp.class",
             "a class template declaration with an unhandled class-key");

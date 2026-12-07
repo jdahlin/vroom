@@ -21,16 +21,16 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
                                         const ExpressionMeaning &m) const
 {
     SyntaxElement operand = e;
-    while (operand.is(SyntaxKind::primary_expression) && operand.size() == 3 &&
-           operand[0].is(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    while (operand.is(SyntaxKind::PrimaryExpression) && operand.size() == 3 &&
+           operand[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         operand = operand[1];
-    if (operand.is(SyntaxKind::cast_expression))
+    if (operand.is(SyntaxKind::CastExpression))
         return true;
     if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
     const SemanticNode &n = semantics[m.node];
-    return (n.kind == SemanticNode::Kind::entity && n.a) ||
-           (n.kind == SemanticNode::Kind::member && n.b);
+    return (n.kind == SemanticNode::Kind::Entity && n.a) ||
+           (n.kind == SemanticNode::Kind::Member && n.b);
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
@@ -39,7 +39,7 @@ bool SemanticAnalysis::binary128_or_complex(QualifiedType t) const
     const struct Type record = type_table[t.unqualified()];
     return record.kind == Type::Kind::Complex ||
            (record.kind == Type::Kind::Fundamental &&
-            record.fundamental == FundamentalType::float128);
+            record.fundamental == FundamentalType::Float128);
 }
 
 /* [ext:gnu_complex]: the conversions of a complex value are not analysed:
@@ -58,9 +58,9 @@ bool SemanticAnalysis::binary128_conversion(QualifiedType from,
         return true;
     FundamentalType f = fundamental_of(from), t = fundamental_of(to);
     bool float128 =
-        f == FundamentalType::float128 || t == FundamentalType::float128;
+        f == FundamentalType::Float128 || t == FundamentalType::Float128;
     bool long_double =
-        f == FundamentalType::long_double || t == FundamentalType::long_double;
+        f == FundamentalType::LongDouble || t == FundamentalType::LongDouble;
     if (float128 && long_double)
         return true;
     /* (an arithmetic type, an enumeration or bool: the standard
@@ -112,8 +112,8 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     binary128_value_passes = false;
     bool atomic_object = atomic_object_operand;
     atomic_object_operand = false;
-    if (e.is(SyntaxKind::primary_expression,
-             SyntaxKind::gnu_extension_expression)) {
+    if (e.is(SyntaxKind::PrimaryExpression,
+             SyntaxKind::GnuExtensionExpression)) {
         binary128_value_passes = passes;
         atomic_object_operand = atomic_object;
     }
@@ -127,7 +127,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        not kept (a double does not hold them): no __float128 constant */
     if (k == Type::Kind::Fundamental &&
         type_table[m.type.unqualified()].fundamental ==
-            FundamentalType::float128 &&
+            FundamentalType::Float128 &&
         m.evaluation == Constness::Constant)
         m.evaluation = Constness::Unknown;
     if ((k == Type::Kind::Atomic &&
@@ -187,8 +187,8 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
     if (k == Type::Kind::Atomic && !atomic_object && m.node &&
-        semantics[m.node].kind != SemanticNode::Kind::assignment &&
-        semantics[m.node].kind != SemanticNode::Kind::increment) {
+        semantics[m.node].kind != SemanticNode::Kind::Assignment &&
+        semantics[m.node].kind != SemanticNode::Kind::Increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
             at = e;
@@ -215,9 +215,9 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             AnalysisResult r = literal(e.token(), m);
-            SemanticNode::Kind kind = SemanticNode::Kind::constant;
+            SemanticNode::Kind kind = SemanticNode::Kind::Constant;
             if (t.literal == LiteralKind::StringLiteral)
-                kind = SemanticNode::Kind::string_literal;
+                kind = SemanticNode::Kind::StringLiteral;
             if (r == AnalysisResult::WellFormed)
                 m.node = expression_node(kind, m, e.token());
             return r;
@@ -225,7 +225,7 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         if (t.kind == TokenKind::Identifier)
             return id_expression(e.token(), m);
         if (t.kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(t) == StandardKeyword::this_)
+            syntax_parser.keyword_of(t) == StandardKeyword::This)
             return this_pointer(e.token(), m);
         if (t.kind == TokenKind::Keyword &&
             syntax_parser.extension_keyword_of(t) ==
@@ -236,78 +236,78 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             "a primary expression starting with an unhandled token");
     }
     switch (e.kind()) {
-    case SyntaxKind::gnu_extension_expression:
+    case SyntaxKind::GnuExtensionExpression:
         /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
         return expression(e[1], m);
-    case SyntaxKind::primary_expression:
+    case SyntaxKind::PrimaryExpression:
         return parenthesized(e, m);
-    case SyntaxKind::qualified_id:
+    case SyntaxKind::QualifiedId:
         return qualified_id(e, m);
-    case SyntaxKind::unary_expression:
+    case SyntaxKind::UnaryExpression:
         return unary(e, m);
-    case SyntaxKind::postfix_expression:
+    case SyntaxKind::PostfixExpression:
         return postfix(e, m);
-    case SyntaxKind::cast_expression:
+    case SyntaxKind::CastExpression:
         return cast(e, m);
-    case SyntaxKind::pm_expression:
-    case SyntaxKind::compare_expression:
-    case SyntaxKind::multiplicative_expression:
-    case SyntaxKind::additive_expression:
-    case SyntaxKind::shift_expression:
-    case SyntaxKind::relational_expression:
-    case SyntaxKind::equality_expression:
-    case SyntaxKind::and_expression:
-    case SyntaxKind::exclusive_or_expression:
-    case SyntaxKind::inclusive_or_expression:
-    case SyntaxKind::logical_and_expression:
-    case SyntaxKind::logical_or_expression:
+    case SyntaxKind::PmExpression:
+    case SyntaxKind::CompareExpression:
+    case SyntaxKind::MultiplicativeExpression:
+    case SyntaxKind::AdditiveExpression:
+    case SyntaxKind::ShiftExpression:
+    case SyntaxKind::RelationalExpression:
+    case SyntaxKind::EqualityExpression:
+    case SyntaxKind::AndExpression:
+    case SyntaxKind::ExclusiveOrExpression:
+    case SyntaxKind::InclusiveOrExpression:
+    case SyntaxKind::LogicalAndExpression:
+    case SyntaxKind::LogicalOrExpression:
         return binary(e, m);
-    case SyntaxKind::conditional_expression:
+    case SyntaxKind::ConditionalExpression:
         return conditional(e, m);
-    case SyntaxKind::assignment_expression:
+    case SyntaxKind::AssignmentExpression:
         return assignment(e, m);
-    case SyntaxKind::expression:
+    case SyntaxKind::Expression:
         return comma(e, m);
-    case SyntaxKind::new_expression:
+    case SyntaxKind::NewExpression:
         return new_expression(e, m);
-    case SyntaxKind::delete_expression:
+    case SyntaxKind::DeleteExpression:
         return delete_expression(e, m);
-    case SyntaxKind::throw_expression:
+    case SyntaxKind::ThrowExpression:
         return throw_expression(e, m);
-    case SyntaxKind::fold_expression:
+    case SyntaxKind::FoldExpression:
         return fold(e, m);
-    case SyntaxKind::lambda_expression:
+    case SyntaxKind::LambdaExpression:
         return lambda_expression(e, m);
-    case SyntaxKind::noexcept_expression:
+    case SyntaxKind::NoexceptExpression:
         return noexcept_operator(e, m);
-    case SyntaxKind::simple_template_id:
+    case SyntaxKind::SimpleTemplateId:
         return variable_template_id(e, m);
-    case SyntaxKind::requires_expression:
+    case SyntaxKind::RequiresExpression:
         return requires_expression(e, m);
-    case SyntaxKind::clang_type_trait_expression:
+    case SyntaxKind::ClangTypeTraitExpression:
         return clang_type_trait(e, m);
-    case SyntaxKind::gnu_offsetof_expression:
+    case SyntaxKind::GnuOffsetofExpression:
         return gnu_offsetof(e, m);
-    case SyntaxKind::gnu_label_address:
+    case SyntaxKind::GnuLabelAddress:
         return gnu_label_address(e, m);
-    case SyntaxKind::gnu_va_arg_expression:
+    case SyntaxKind::GnuVaArgExpression:
         return gnu_va_arg(e, m);
-    case SyntaxKind::gnu_compound_literal:
+    case SyntaxKind::GnuCompoundLiteral:
         return gnu_compound_literal(e, m);
-    case SyntaxKind::clang_bit_cast_expression:
+    case SyntaxKind::ClangBitCastExpression:
         return clang_bit_cast(e, m);
-    case SyntaxKind::clang_convertvector_expression:
+    case SyntaxKind::ClangConvertvectorExpression:
         return clang_convertvector(e, m);
-    case SyntaxKind::clang_pack_index_expression:
+    case SyntaxKind::ClangPackIndexExpression:
         return pack_index_expression(e, m);
-    case SyntaxKind::clang_source_location_expression:
+    case SyntaxKind::ClangSourceLocationExpression:
         return clang_source_location(e, m);
-    case SyntaxKind::operator_function_id: {
+    case SyntaxKind::OperatorFunctionId: {
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
         return id_expression(function_name.id, m);
     }
-    case SyntaxKind::conversion_function_id:
+    case SyntaxKind::ConversionFunctionId:
         return implicit_conversion_function(e, m);
     default:
         return not_supported_because(

@@ -35,7 +35,7 @@ NodeIndex Parser::try_block()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* try */
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (!at(PreprocessingOpOrPunc::LeftBrace))
         return expected("'{' to begin the try-block's compound-statement",
                         "except.pre");
     compound_statement();
@@ -44,7 +44,7 @@ NodeIndex Parser::try_block()
     handler_seq();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::try_block, mark, first);
+    return finish_node(SyntaxKind::TryBlock, mark, first);
 }
 
 /* one handler or more; one alone passes through */
@@ -52,11 +52,11 @@ NodeIndex Parser::handler_seq()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (!at(StandardKeyword::catch_))
+    if (!at(StandardKeyword::Catch))
         return expected("a handler (catch) after the compound-statement",
                         "except.pre");
     unsigned count = 0;
-    while (at(StandardKeyword::catch_)) {
+    while (at(StandardKeyword::Catch)) {
         handler();
         if (failed())
             return 0;
@@ -64,7 +64,7 @@ NodeIndex Parser::handler_seq()
     }
     if (count == 1)
         return 0;
-    return finish_node(SyntaxKind::handler_seq, mark, first);
+    return finish_node(SyntaxKind::HandlerSeq, mark, first);
 }
 
 NodeIndex Parser::handler()
@@ -72,21 +72,21 @@ NodeIndex Parser::handler()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* catch */
-    if (!accept(PreprocessingOpOrPunc::LEFT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after catch", "except.pre");
     DeclarativeRegion scope(names, ScopeKind::Block);
     exception_declaration();
     if (failed())
         return 0;
-    if (!accept(PreprocessingOpOrPunc::RIGHT_PARENTHESIS))
+    if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the exception-declaration", "except.pre");
-    if (!at(PreprocessingOpOrPunc::LEFT_BRACE))
+    if (!at(PreprocessingOpOrPunc::LeftBrace))
         return expected("'{' to begin the handler's compound-statement",
                         "except.pre");
     compound_statement();
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::handler, mark, first);
+    return finish_node(SyntaxKind::Handler, mark, first);
 }
 
 /*
@@ -99,8 +99,8 @@ NodeIndex Parser::exception_declaration()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (accept(PreprocessingOpOrPunc::ELLIPSIS))
-        return finish_node(SyntaxKind::exception_declaration, mark, first);
+    if (accept(PreprocessingOpOrPunc::Ellipsis))
+        return finish_node(SyntaxKind::ExceptionDeclaration, mark, first);
     attribute_specifier_seq();
     if (failed())
         return 0;
@@ -111,7 +111,7 @@ NodeIndex Parser::exception_declaration()
         return 0;
     if (!specifiers.node)
         return expected("a type-specifier-seq", "except.pre");
-    if (!at(PreprocessingOpOrPunc::RIGHT_PARENTHESIS)) {
+    if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         DeclaratorFacts facts;
         declarator(DeclaratorForm::Either, facts);
         if (failed())
@@ -119,7 +119,7 @@ NodeIndex Parser::exception_declaration()
         if (facts.name && !facts.qualified_id)
             names.declare(facts.name, NameKind::Other);
     }
-    return finish_node(SyntaxKind::exception_declaration, mark, first);
+    return finish_node(SyntaxKind::ExceptionDeclaration, mark, first);
 }
 
 } // namespace cplusplus

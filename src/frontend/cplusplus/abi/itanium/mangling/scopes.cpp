@@ -140,7 +140,7 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
     bool is_main =
         !f.enclosing && length == 4 && !memcmp(identifier, "main", 4);
 
-    enc.write(Terminal::Z_local_name);
+    enc.write(Terminal::ZLocalName);
     /* [impl.clang] a constructor or destructor as a context is the
        complete object's (C1, D1), whichever variant holds the entity */
     ScopedValue<int> complete(ctor_dtor_variant, 1);
@@ -149,7 +149,7 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
             return false;
     } else if (!encoding(function))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     return true;
 }
 
@@ -211,10 +211,10 @@ void ItaniumMangler::default_argument_scope(EntityIndex local_class)
                           .details()
                           .default_argument_definition)
         return;
-    enc.write(Terminal::d_default_argument);
+    enc.write(Terminal::DDefaultArgument);
     if (parameter > 1)
         enc.number(parameter - 2);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
 }
 
 bool ItaniumMangler::closure_numbered(EntityIndex c) const
@@ -359,12 +359,12 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     if (variable) {
         if (!source_name(table[variable].name))
             return false;
-        enc.write(Terminal::M_closure_prefix);
+        enc.write(Terminal::MClosurePrefix);
         Candidate x;
         x.scope = variable;
         enc.add_candidate(x);
     }
-    enc.write(Terminal::Ul_closure_type);
+    enc.write(Terminal::UlClosureType);
     /* [impl.clang] (the ABI's later template-param-decl) before the
        parameter types, one per template-parameter of a lambda's
        template-parameter-list: Ty for a type-parameter (the only ones
@@ -385,15 +385,15 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
             if (kind == SemanticAnalysis::TemplateParameterFormKind::Template)
                 return false;
             if (pack)
-                enc.write(Terminal::Tp_pack_parameter_decl);
+                enc.write(Terminal::TpPackParameterDecl);
             if (q) {
                 if (!constrained_parameter_decl(call, q))
                     return false;
             } else if (kind ==
                        SemanticAnalysis::TemplateParameterFormKind::Type) {
-                enc.write(Terminal::Ty_type_parameter_decl);
+                enc.write(Terminal::TyTypeParameterDecl);
             } else {
-                enc.write(Terminal::Tn_non_type_parameter_decl);
+                enc.write(Terminal::TnNonTypeParameterDecl);
                 if (!type(value_type))
                     return false;
             }
@@ -404,7 +404,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         SyntaxElement constraint =
             analysis.lambda_constraint(table[c].details().lambda, trailing);
         if (constraint && !trailing) {
-            enc.write(Terminal::Q_requires_clause);
+            enc.write(Terminal::QRequiresClause);
             if (!expression_of_constraint(call, constraint))
                 return false;
         }
@@ -412,7 +412,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     QualifiedType signature = table[call].type;
     if (!bare_function_type(signature))
         return false;
-    enc.write(Terminal::E_end);
+    enc.write(Terminal::EEnd);
     EntityIndex context = enclosing_function(table, c);
     uint64_t earlier = 0;
     for (EntityIndex other : analysis.closure_entities) {
@@ -452,7 +452,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     }
     if (earlier)
         enc.number(earlier - 1);
-    enc.write(Terminal::underscore);
+    enc.write(Terminal::Underscore);
     return true;
 }
 

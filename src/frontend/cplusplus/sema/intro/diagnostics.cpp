@@ -44,8 +44,8 @@ struct DiagnosticDescription {
 };
 
 constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
-#define DIAGNOSTIC(name, class, mapping, group, format)                        \
-    {#name, DiagnosticClass::class, DefaultMapping::mapping, group, format},
+#define DIAGNOSTIC(name, text, class, mapping, group, format)                  \
+    {text, DiagnosticClass::class, DefaultMapping::mapping, group, format},
 #include "../../intro/diagnostic-messages.inc"
 #include "../../parser/diagnostic-messages.inc"
 #include "../diagnostic-messages.inc"

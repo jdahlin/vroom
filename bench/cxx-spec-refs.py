@@ -321,7 +321,7 @@ def quoted_abi_productions(path):
 def extension_index():
     """extension name -> vendor, from ext/extensions.inc"""
     text = open(EXT_INDEX, encoding='utf-8').read()
-    return dict(re.findall(r'^EXTENSION\((\w+),\s*(\w+),', text, re.M))
+    return dict(re.findall(r'^EXTENSION\(\w+,\s*"(\w+)",\s*(\w+),', text, re.M))
 
 
 def extension_grammar():
