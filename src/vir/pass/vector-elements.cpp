@@ -173,16 +173,19 @@ uint32_t slot_of(const vir::Function *f, uint32_t v, uint64_t *offset)
     return slot + 1;
 }
 
-/* every byte of a vector of `bytes` bytes stored, or (a memset's zeros) of its 16 */
+/* every byte of a vector of `bytes` bytes stored, a memset's zeros filling the halves no store
+   touched as zero_half does */
 bool covered_all(const Elements *E, uint32_t bytes, bool zeroed)
 {
-    uint64_t all = ~0ull;
+    uint64_t all = ~0ull, covered = E->covered;
 
     if (bytes < 64)
         all = (1ull << bytes) - 1;
-    if (zeroed && bytes == 16)
-        return (E->covered & 0xffff) && !(E->covered >> 16);
-    return E->covered == all;
+    if (zeroed)
+        for (uint32_t at = 0; at < 16; at += 8)
+            if (!(covered & 0xffull << at))
+                covered |= 0xffull << at;
+    return covered == all;
 }
 
 /*
