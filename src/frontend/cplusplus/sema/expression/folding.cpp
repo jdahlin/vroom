@@ -260,8 +260,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
         unsigned __int128 wide_p = common::softfloat_of_double(p),
                           wide_q = common::softfloat_of_double(q);
         if (compares) {
-            if (p != p || q != q)
-                return Constness::Unknown;
+            /* IEEE-754: a NaN is unordered, only != holds */
             out = common::float_compare(comparison, wide_p, wide_q);
             return Constness::Constant;
         }
