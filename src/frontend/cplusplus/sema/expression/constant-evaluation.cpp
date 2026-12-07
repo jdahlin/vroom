@@ -3029,8 +3029,11 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             Type::Kind member_kind =
                 type_table[entity_table[x.entity_b()].type.unqualified()].kind;
             if (member_kind == Type::Kind::LvalueReference ||
-                member_kind == Type::Kind::RvalueReference)
+                member_kind == Type::Kind::RvalueReference) {
+                if (!state.potential && w.mutable_temporary)
+                    return CONST_NOT_CONSTANT_NOTE(rule_note::read_temporary);
                 return CONST_UNKNOWN;
+            }
             /* [expr.const]/13: the address of a member of a static object */
             ExpressionMeaning address;
             address.type =
@@ -6331,6 +6334,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         /* ... and a pointer converted to an integer ([expr.reinterpret.cast]/4),
            which only a fold (__builtin_constant_p's) may keep */
         if (k == ConversionKind::PointerToIntegral && !state.folding &&
+            !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
+        /* [expr.const]/5.15: a reinterpret_cast between unrelated pointer
+           types (not from void*, handled above) */
+        if (k == ConversionKind::PointerCast && !state.folding &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
         if (k != ConversionKind::Integral && k != ConversionKind::Floating &&
