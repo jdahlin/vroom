@@ -5547,6 +5547,13 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
            not members of one array or class: the result is unspecified,
            which [expr.const]/5.24 (n4861) makes not a constant */
         return CONST_NOT_CONSTANT_NOTE(rule_note::compare_unrelated_pointers);
+    } else if (equality && (!p.extent || p.offset < p.extent) &&
+               (!q.extent || q.offset < q.extent) &&
+               complete_object_of(state, p) && complete_object_of(state, q) &&
+               complete_object_of(state, p) != complete_object_of(state, q)) {
+        /* [expr.eq]/3.3: pointers to distinct complete objects (neither
+           past the end, and not string literals) compare unequal */
+        order = 1;
     } else if (equality && !state.potential &&
                ((p.extent && p.offset == p.extent) ||
                 (q.extent && q.offset == q.extent)) &&
@@ -7737,13 +7744,20 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;
-    if (!state.potential && !(where.first & element_place) &&
-        where.first < state.objects.size() &&
-        (state.objects[where.first].freed ||
-         state.objects[where.first].outside ||
-         state.objects[where.first].mutable_temporary ||
-         state.objects[where.first].const_temporary))
-        return CONST_NOT_CONSTANT_RULE;
+    if (!state.potential) {
+        uint32_t root = where.first;
+        uint64_t offset = 0;
+        bool has_root = !(where.first & element_place) &&
+                        where.first < state.objects.size();
+        if (!has_root && (where.first & element_place))
+            has_root = place_in_object(state, where.first, root, offset) &&
+                       root < state.objects.size();
+        if (has_root &&
+            (state.objects[root].freed || state.objects[root].outside ||
+             state.objects[root].mutable_temporary ||
+             state.objects[root].const_temporary))
+            return CONST_NOT_CONSTANT_RULE;
+    }
     /* the object's type: the pointer's before its conversions to void *
        (static_cast<void *>(&i)) or of its cv-qualifiers ((int *)&a) */
     while (semantics[argument].kind == SemanticNode::Kind::Conversion &&
