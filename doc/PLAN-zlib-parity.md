@@ -68,6 +68,15 @@ gain (distance/square root of weight did not link and was not measured).
 Weighting alone does not help while an evicted value stays in memory from there
 on; clang's other ingredient, splitting live ranges, is not tried.
 
+## Where inflate_fast's copies come from (2026-12-07)
+
+One level-1 run, vcc 1026M instructions against clang's 690M.  Executed
+allocator edits (`-fvir-probe`): reload 50M, move 58M, exchange 14M, store 11M,
+swap 8M, rematerialize 5M.  Register copies are 248M (clang 64M), 149M of them
+followed by another `mov`: runs of copies, more than the allocator's move edits
+explain.  Not yet established which code emits the rest; block-argument copies
+are the first suspect.  Check that before designing live-range splitting.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
