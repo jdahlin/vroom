@@ -5,7 +5,8 @@ mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: fun
 regex (no instruction's operands may contain it); TEXT / NO-TEXT: function: regex (the function's
 instructions, one "\tmnemonic\toperands" line each, must / must not match it: a sequence);
 MATCH: function: regex and NO-MATCH: function: regex (Python regex over the function's whole
-assembly text, instructions as "\\tmnemonic\\toperands" lines).  Compiled at -O2.
+assembly text, instructions as "\\tmnemonic\\toperands" lines).  Compiled at -O2;
+FLAGS: more options (-g: the .loc lines are in the text).
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -47,7 +48,9 @@ def main():
     for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'test', 'asm-shape', '*.c'))):
         text = open(path).read()
         target = re.search(r'^ \* TARGET: (\S+)$', text, re.M)[1]
-        p = subprocess.run([vpp, '--target=' + target, '-O2', '-S', path, '-o', '-'], capture_output=True, text=True)
+        extra = re.search(r'^ \* FLAGS: (.+)$', text, re.M)
+        flags = extra[1].split() if extra else []
+        p = subprocess.run([vpp, '--target=' + target, '-O2', *flags, '-S', path, '-o', '-'], capture_output=True, text=True)
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)

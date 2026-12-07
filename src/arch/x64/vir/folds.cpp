@@ -750,6 +750,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                     (e->x64_context->record_count - L->setcc_record - 1) *
                         sizeof(Record));
             e->x64_context->record_count--;
+            codegen::debug_rows_record_delete(e, L->setcc_record);
         }
     } else {
         int size = x64_vir_type_size(L->function->insns[value].type);

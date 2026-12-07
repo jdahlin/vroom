@@ -1635,7 +1635,12 @@ VPRIV void codegen_debug_row_add(
     CodegenContext *e,
     uint32_t loc); /* -g: a line-table row at the next record */
 VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
-                                    uint32_t n); /* compaction, k ascending */
+                                    uint32_t n);
+/* record k was deleted and the later ones moved down by one: the rows after it follow */
+namespace codegen
+{
+VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k);
+} // namespace codegen
 /* asm.c */
 namespace codegen
 {

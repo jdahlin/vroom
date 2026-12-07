@@ -107,3 +107,16 @@ VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
     while (*j < e->debug_row_count && e->debug_rows[*j].record_index <= k)
         e->debug_rows[(*j)++].record_index = n;
 }
+
+namespace codegen
+{
+VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k)
+{
+    /* rows at k keep it (they now start the record that took its place), later rows follow */
+    for (uint32_t j = e->debug_row_count; j-- > 0;) {
+        if (e->debug_rows[j].record_index <= k)
+            break;
+        e->debug_rows[j].record_index--;
+    }
+}
+} // namespace codegen
