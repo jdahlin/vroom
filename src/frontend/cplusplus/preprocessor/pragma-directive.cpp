@@ -211,20 +211,22 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
 }
 
 /* [impl.clang]: "float_control(push)" saves the state and
-   "float_control(pop)" restores it; any other changes the environment */
+   "float_control(pop)" restores it; "float_control(precise, on, push)" saves
+   it before the change; any other changes the environment */
 void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
                                                    size_t count)
 {
     OwnedArray<bool> &stack = files.floating_point_pragma_stack;
-    if (count == 4 && spelled_as(files, t[0], "float_control")) {
-        if (spelled_as(files, t[2], "push")) {
-            stack.append(files.floating_point_pragma);
-            return;
-        }
-        if (spelled_as(files, t[2], "pop") && !stack.empty()) {
+    if (count >= 4 && spelled_as(files, t[0], "float_control")) {
+        if (count == 4 && spelled_as(files, t[2], "pop") && !stack.empty()) {
             files.floating_point_pragma = stack.back();
             stack.resize(stack.size() - 1);
             return;
+        }
+        if (spelled_as(files, t[count - 2], "push")) {
+            stack.append(files.floating_point_pragma);
+            if (count == 4)
+                return;
         }
     }
     files.floating_point_pragma = true;
