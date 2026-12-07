@@ -127,6 +127,45 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
     }
 }
 
+/* The high bits of i64 v known to be zero, over a small expression tree: zlib's crc_word
+ * (`data = (data >> 8) ^ crc_table[data & 0xff]` eight times, then (z_crc_t)data) leaves
+ * a value whose high 32 bits are zero, so its truncation needs no extension again. */
+unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
+                                 unsigned depth)
+{
+    const vir::Insn *i = &f->insns[v];
+    if (i->type != vir::Type::I64 || !depth)
+        return 0;
+    switch (i->op) {
+    case vir::Op::Iconst: {
+        uint64_t k = static_cast<uint64_t>(i->c) << 32 | i->b;
+        return static_cast<unsigned>(std::countl_zero(k));
+    }
+    case vir::Op::Load:
+    case vir::Op::Ext:
+        if ((i->flags & vir::VirInsnFlagMs) ||
+            VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 3)
+            return 0;
+        return 64 - (8u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+    case vir::Op::And:
+        return std::max(vir::value_leading_zero_bits(f, i->a, depth - 1),
+                        vir::value_leading_zero_bits(f, i->b, depth - 1));
+    case vir::Op::Or:
+    case vir::Op::Xor:
+        return std::min(vir::value_leading_zero_bits(f, i->a, depth - 1),
+                        vir::value_leading_zero_bits(f, i->b, depth - 1));
+    case vir::Op::Lshr: {
+        const vir::Insn *shift = &f->insns[i->b];
+        if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)
+            return 0;
+        return std::min(64u, vir::value_leading_zero_bits(f, i->a, depth - 1) +
+                                 shift->b);
+    }
+    default:
+        return 0;
+    }
+}
+
 /* Consecutive byte assembly. Keep this proof in VIR: targets choose
  * their unaligned load/reversal and separately check allocation edits. */
 static uint32_t big_endian_address_match(const vir::Function *f, uint32_t v,

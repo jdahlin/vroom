@@ -399,19 +399,75 @@ VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
     return false;
 }
 
+namespace x64
+{
+static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
+                                    uint32_t origin, unsigned depth);
+
+/* the block whose parameter v is (blocks are laid out in order) */
+static uint32_t vir_parameter_block(const vir::Function *f, uint32_t v)
+{
+    uint32_t lo = 0, hi = f->block_count;
+
+    while (lo < hi) { /* the last block that starts at or before v */
+        uint32_t m = lo + (hi - lo) / 2;
+
+        if (f->blocks[m].first <= v)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    if (!lo || v - f->blocks[lo - 1].first >= f->blocks[lo - 1].parameter_count)
+        return VIR_BLOCK_NONE;
+    return lo - 1;
+}
+
+/* block parameter v: every br into its block passes a value with a clear upper half (a
+ * loop's own value coming round again, origin, counts as one: what it is made of decides) */
+static bool vir_parameter_upper_half_is_clear(const vir::Function *f,
+                                              uint32_t v, uint32_t origin,
+                                              unsigned depth)
+{
+    uint32_t b = vir_parameter_block(f, v);
+
+    if (b == VIR_BLOCK_NONE || !f->blocks[b].predecessor_count)
+        return false;
+    uint32_t pos = v - f->blocks[b].first;
+    for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
+        const vir::Block *p =
+            &f->blocks[f->extra[f->blocks[b].predecessor_first + j]];
+        if (!p->insn_count)
+            return false;
+        const vir::Insn *t = &f->insns[p->first + p->insn_count - 1];
+        if (t->op != vir::Op::Br || t->a != b || !t->c)
+            return false;
+        uint32_t arg = f->extra[t->c + pos];
+        if (arg != origin && !vir_upper_half_is_clear(f, arg, origin, depth))
+            return false;
+    }
+    return true;
+}
+
 /* An IR i32 does not itself guarantee zero upper bits: parameters, calls,
  * signed narrow loads and identity truncations can retain arbitrary bits. */
-VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
+static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
+                                    uint32_t origin, unsigned depth)
 {
     const vir::Insn *i = &f->insns[v];
     if (i->type != vir::Type::I32)
         return false;
     switch (i->op) {
+    case vir::Op::Bparam:
+        if (!depth)
+            return false;
+        if (origin == VIR_BLOCK_NONE)
+            origin = v;
+        return vir_parameter_upper_half_is_clear(f, v, origin, depth - 1);
     case vir::Op::Iconst:
         return !(i->b >> 31);
-    case vir::Op::Trunc:
-        return f->insns[i->a].op ==
-               vir::Op::Crc32c64; /* CRC32Q clears the upper half. */
+    case vir::Op::Trunc: /* (the register keeps the i64: its high half) */
+        return f->insns[i->a].op == vir::Op::Crc32c64 || /* CRC32Q clears it */
+               vir::value_leading_zero_bits(f, i->a, 24) >= 32;
     case vir::Op::Load:
     case vir::Op::Ext:
         return !(i->flags & vir::VirInsnFlagMs);
@@ -439,6 +495,12 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
     default:
         return false;
     }
+}
+} // namespace x64
+
+VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
+{
+    return x64::vir_upper_half_is_clear(f, v, VIR_BLOCK_NONE, 4);
 }
 
 /* Whether an i32 holder already has the physical sign extension required
