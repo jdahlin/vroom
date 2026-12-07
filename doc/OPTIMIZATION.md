@@ -35,7 +35,9 @@ SSA optimization passes start at `-O2`. The walker retains its existing
 
 Every named local and parameter stays in its frame slot, as with clang: no
 promotion to SSA values, no forwarding of a stored value to a later load and
-no dead-store removal for those slots (`doc/PLAN-debuginfo.md`).
+no dead-store removal for those slots (`doc/PLAN-debuginfo.md`).  A
+compiler temporary nothing reads loses its stores at every level
+(`dead-stores`, `vir/pass/dead-stores.cpp`, required, after `canon`).
 
 ### -O1
 
