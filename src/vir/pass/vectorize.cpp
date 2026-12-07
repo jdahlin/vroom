@@ -131,7 +131,7 @@ void vectorize_arrays_init()
 {
     Arrays *a = &vectorize_arrays;
 
-    if (a->infos)
+    if (a->blocks) /* (the last reservation: a failed one is tried again) */
         return;
     a->infos = static_cast<Info *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Info),
@@ -725,6 +725,13 @@ bool classify_store(State *S, const vir::Insn &in, uint32_t q,
 }
 
 /* a lane kind for an operation that is all-invariant or else a lane when the test holds */
+/* whether floating-point operations may go to lanes: not in a function that reads or sets the
+   floating-point environment, where their order is part of the result (SPEC-vir 7.3) */
+bool fp_lanes_allowed(const State *S)
+{
+    return !(S->f->flags & vir::VirFunctionFlagFenv);
+}
+
 void classify_lanewise(const State *S, uint32_t q, bool allinv, bool lane,
                        Info *r)
 {
@@ -879,25 +886,28 @@ bool insn_classify(State *S, uint32_t q)
         case vir::Op::Fabs:
         case vir::Op::Fsqrt:
             classify_lanewise(S, q, allinv,
-                              in.type == S->fty && info_is_lane(o[0]) &&
+                              fp_lanes_allowed(S) && in.type == S->fty &&
+                                  info_is_lane(o[0]) &&
                                   (no < 2 || info_is_lane(o[1])),
                               &r);
             break;
         case vir::Op::Fma:
             classify_lanewise(S, q, allinv,
-                              in.type == S->fty && info_is_lane(o[0]) &&
-                                  info_is_lane(o[1]) && info_is_lane(o[2]),
+                              fp_lanes_allowed(S) && in.type == S->fty &&
+                                  info_is_lane(o[0]) && info_is_lane(o[1]) &&
+                                  info_is_lane(o[2]),
                               &r);
             break;
         case vir::Op::S2f:
             classify_lanewise(
                 S, q, allinv,
-                (in.type == S->fty && f->insns[w[0]].type == S->ity &&
-                 info_is_lane(o[0])) ||
-                    (in.type == vir::Type::F64 && S->fty == vir::Type::F64 &&
-                     f->insns[w[0]].type == vir::Type::I32 &&
-                     o[0]->kind == Kind::Lin && o[0]->is_exact &&
-                     !o[0]->is_unsigned),
+                fp_lanes_allowed(S) &&
+                    ((in.type == S->fty && f->insns[w[0]].type == S->ity &&
+                      info_is_lane(o[0])) ||
+                     (in.type == vir::Type::F64 && S->fty == vir::Type::F64 &&
+                      f->insns[w[0]].type == vir::Type::I32 &&
+                      o[0]->kind == Kind::Lin && o[0]->is_exact &&
+                      !o[0]->is_unsigned)),
                 &r);
             break;
         case vir::Op::Sdiv:
@@ -2162,9 +2172,7 @@ bool header_parameter_classify(State *S, uint32_t p)
                (N.op == vir::Op::Load || N.op == vir::Op::Fmul ||
                 N.op == vir::Op::Fadd || N.op == vir::Op::Fsub ||
                 N.op == vir::Op::Bparam)) {
-        S->carry[S->ncarry].p = p;
-        S->carry[S->ncarry].next = nx;
-        S->carry[S->ncarry++].busy = false;
+        S->carry[S->ncarry++] = {.p = p, .next = nx, .busy = false};
         r.kind = Kind::Carry;
     } else if (ty == vir::Type::F32 || ty == vir::Type::F64) {
         return vectorize_reject(S, "a float carried around the loop (a "
