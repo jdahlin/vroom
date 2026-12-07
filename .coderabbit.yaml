@@ -1,0 +1,68 @@
+# CodeRabbit's review settings: the project's rules, so that it does not
+# suggest what AGENTS.md forbids.  Agents handle its comments as AGENTS.md's
+# "Review comments (CodeRabbit)" says.
+language: en-US
+tone_instructions: >-
+  Terse. Report correctness bugs, missed error/cleanup paths, crashes on bad
+  input, docs or plan statuses made untrue, harnesses that pass on failure.
+  No style nits, no praise.
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  sequence_diagrams: false
+  path_filters:
+    - "!src/test/gcc-torture/**"
+    - "!src/test/tcc-tests2/**"
+    - "!**/*.inc"
+    - "!**/*.baseline"
+    - "!**/*.passing"
+    - "!src/test/**/*.expected"
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Project rules (AGENTS.md); never suggest breaking them:
+        - Clang is the reference: matching clang's behaviour, output, layout
+          or diagnostics is correct even when it looks odd. Do not suggest
+          diverging from clang.
+        - No conditional operator (?:); use if/else, switch, a table or a
+          named helper.
+        - C++ library: only <utility> <bit> <type_traits> <concepts> <limits>
+          <initializer_list> <cstdint> <cstddef> <array> <algorithm> <atomic>.
+          Never suggest std::string, std::vector, std::map, std::function,
+          smart pointers, streams, exceptions or RTTI.
+        - No off switch (-fno-...) for what clang/gcc always do; new own
+          optimizations do get one.
+        - Formatting and modernize checks are decided by clang-format and
+          bench/cxx-lint.py; do not comment on them.
+        - Do not ask for defensive checks of invariants the code already
+          guarantees; internal errors go through VBUG/VCHECK.
+        - Comments and docs are English; terse, plain style is intended.
+    - path: "src/frontend/cplusplus/**"
+      instructions: |
+        Written against the C++ standard (n4861): analysis cites
+        [label]/paragraph; clang-specific behaviour is marked [ext:NAME] or
+        [impl.]. Parser files never include sema.h. Allocation goes through
+        owned.h (no malloc/free/strdup). Unsupported constructs are a
+        refusal with a reason, not a silent fallback. Check citations match
+        the code's behaviour.
+    - path: "src/{codegen,vir,arch}/**"
+      instructions: |
+        Look for miscompiles: wrong signedness/width, flags clobbered,
+        aliasing, volatile reordering, ABI mistakes. A codegen change needs a
+        test that fails without it.
+    - path: "doc/**"
+      instructions: |
+        Check statuses and claims against the code in the PR; flag claims the
+        change makes untrue. Do not rephrase prose for style.
+    - path: "bench/**"
+      instructions: |
+        Harnesses: flag ways a check can pass when the thing it tests fails
+        (swallowed errors, empty input counted as pass, wrong exit status).
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "doc/RESEARCH-std-freestanding.md"
