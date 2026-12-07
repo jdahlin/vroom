@@ -5596,10 +5596,9 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
 
 bool SemanticAnalysis::not_constant_by_variable_read() const
 {
-    return evaluation_trace.rule_note == rule_note::read_non_const_variable ||
-           evaluation_trace.rule_note ==
-               rule_note::read_non_constexpr_variable ||
-           evaluation_trace.rule_note == rule_note::weak_variable_initializer;
+    return evaluation_trace.rule_note !=
+               rule_note::call_non_constexpr_function &&
+           evaluation_trace.rule_note != rule_note::reinterpret_cast_;
 }
 
 Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
