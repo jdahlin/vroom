@@ -5902,6 +5902,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
+    /* the pragmas in effect are those where the operation is written */
+    ScopedValue<TokenIndex> operation_at(floating_at, x.at);
     Constness c;
     if (x.kind == SemanticNode::Kind::bind_reference)
         return evaluate_binding(state, node, v);

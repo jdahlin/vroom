@@ -104,7 +104,8 @@ class TokenStream
     OwnedArray<TokenIndex> target_change_at;
     OwnedArray<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;
-    TokenIndex floating_pragma_from{UINT32_MAX};
+    /* the tokens where the state changes, on and off by turns */
+    OwnedArray<TokenIndex> floating_change_at;
     /* A token is made from one preprocessing token, its own `preprocessing`,
        except a string literal concatenated from several ([lex.phases]/1.6)
        or one the conversion changed: those have their preprocessing tokens

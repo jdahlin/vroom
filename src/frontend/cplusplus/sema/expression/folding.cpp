@@ -110,7 +110,7 @@ bool comparison_value(PreprocessingOpOrPunc op, bool less, bool equal)
    operations after it: those before the first such pragma are folded */
 bool SemanticAnalysis::floating_pragma_here()
 {
-    if (!tokens.files.floating_point_pragma)
+    if (!tokens.files.floating_point_pragma_seen)
         return false;
     if (!floating_at.index())
         return true;

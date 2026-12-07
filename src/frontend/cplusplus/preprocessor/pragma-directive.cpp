@@ -210,6 +210,27 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
     }
 }
 
+/* [impl.clang]: "float_control(push)" saves the state and
+   "float_control(pop)" restores it; any other changes the environment */
+void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
+                                                   size_t count)
+{
+    OwnedArray<bool> &stack = files.floating_point_pragma_stack;
+    if (count == 4 && spelled_as(files, t[0], "float_control")) {
+        if (spelled_as(files, t[2], "push")) {
+            stack.append(files.floating_point_pragma);
+            return;
+        }
+        if (spelled_as(files, t[2], "pop") && !stack.empty()) {
+            files.floating_point_pragma = stack.back();
+            stack.resize(stack.size() - 1);
+            return;
+        }
+    }
+    files.floating_point_pragma = true;
+    files.floating_point_pragma_seen = true;
+}
+
 /* the pp-tokens of a pragma directive or of a _Pragma ([cpp.pragma.op]) */
 void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                                   SourceLocation at)
@@ -233,7 +254,7 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                         (spelled_as(files, t[2], "exceptions") ||
                          spelled_as(files, t[2], "eval_method")));
     if (environment)
-        files.floating_point_pragma = true;
+        floating_point_pragma_directive(t, count);
     layout_pragma_directive(t, count);
     if (count > 1 && spelled_as(files, t[0], "clang") &&
         spelled_as(files, t[1], "attribute") &&

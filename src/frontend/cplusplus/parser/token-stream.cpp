@@ -57,7 +57,11 @@ uint32_t TokenStream::target_pragma_at(TokenIndex i)
 bool TokenStream::floating_pragma_at(TokenIndex i)
 {
     make_through(i);
-    return i.index() >= floating_pragma_from.index();
+    size_t changes = 0;
+    while (changes < floating_change_at.size() &&
+           floating_change_at[changes].index() <= i.index())
+        changes++;
+    return changes % 2 != 0;
 }
 
 void TokenStream::resume()
@@ -106,10 +110,9 @@ void TokenStream::make_more(TokenIndex i)
                 TokenIndex{static_cast<uint32_t>(tokens.size())});
             layout_change_to.append(layout_pragma_before);
         }
-        if (files.floating_point_pragma &&
-            floating_pragma_from.index() == UINT32_MAX)
-            floating_pragma_from =
-                TokenIndex{static_cast<uint32_t>(tokens.size())};
+        if (files.floating_point_pragma != (floating_change_at.size() % 2 != 0))
+            floating_change_at.append(
+                TokenIndex{static_cast<uint32_t>(tokens.size())});
         if (files.target_pragma != target_pragma_before) {
             target_pragma_before = files.target_pragma;
             target_change_at.append(
