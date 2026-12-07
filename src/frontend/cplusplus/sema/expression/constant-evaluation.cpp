@@ -4184,8 +4184,11 @@ SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
                 index < v->first || index >= v->first + v->count)
                 continue;
             const Entity &k = entity_table[v->designator];
-            if (class_members[k.first_member + (index - v->first)] != base)
-                continue;
+            if (class_members[k.first_member + (index - v->first)] != base) {
+                if (!state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                return CONST_UNKNOWN;
+            }
             out = static_cast<uint32_t>(i);
             if (pass)
                 out |= element_place;
@@ -6794,6 +6797,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             c = evaluate_node(state, semantics[x.a].a, operand);
             if (c != Constness::Constant)
                 return c;
+            if (operand.kind == ConstantValue::Kind::Pointer &&
+                operand.extent && operand.offset == operand.extent &&
+                operand.base >= opaque_array_base &&
+                operand.base < unknown_bound_base) {
+                v = operand;
+                return Constness::Constant;
+            }
             if (operand.kind == ConstantValue::Kind::Pointer &&
                 operand.extent && operand.offset >= operand.extent &&
                 operand.base >= opaque_array_base &&
