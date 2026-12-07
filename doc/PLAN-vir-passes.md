@@ -126,7 +126,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 |---|---|---|---|---|
 | promote | bug found, fixed (with promote-again) | 206/256 | promote.c | slot-promotion.cpp 92.6% |
 | trivial | clean | 1577/1993 | trivial.c | block-parameters.cpp 96.2% |
-| dead-params | clean | 9/10 | dead-params.c | (block-parameters.cpp) |
+| dead-params | clean | 9/10 | dead-params.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/dead-params`) | (block-parameters.cpp) |
 | unroll | clean; unroll-converted covers for it | 34/49 | unroll.c | unroll.cpp 95.4% |
 | simplify | clean | 1485/1921 | simplify.c | rules.cpp 96.9%, simplify.cpp 97.4%, value-numbering.cpp 99.1%, load-forwarding.cpp 98.6% |
 | aggregate-copy | clean | 64/78 | aggregate-copy.c | aggregate-copy.cpp 96.8% |
@@ -134,7 +134,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | slot-address-loads | clean | 4/7 | slot-address-loads.c | load-of-slot-address.cpp 91.9% |
 | promote-again | bug found, fixed; hidden dependency found, fixed | 233/275 | promote-again.c | (slot-promotion.cpp) |
 | trivial-again | clean | 25/37 | trivial-again.c | (block-parameters.cpp) |
-| dead-params-again | clean | 4/4 | dead-params-again.c | (block-parameters.cpp) |
+| dead-params-again | clean | 4/4 | dead-params-again.c (P3: removed, the VIR row covers it) | (block-parameters.cpp) |
 | simplify-again | clean | 128/162 | simplify-again.c | (simplify) |
 | condition-merge | hid promote-again's bug | 291/334 | condition-merge.c | condition-merge.cpp 90.4% |
 | simplify-merged | clean | 38/52 | simplify-merged.c | (simplify) |
@@ -353,7 +353,7 @@ Block splitting, edge redirection and block-parameter edits as one API on
 `vir::Function` (DESIGN section 7).  Then port `join-blocks`,
 `dead-params`, `condition-merge`, `if-conversion`.
 
-Status (2026-12-07): the editing layer and `join-blocks` done; `dead-params`,
+Status (2026-12-07): the editing layer, `join-blocks` and `dead-params` done;
 `condition-merge`, `if-conversion` next, a PR each.
 - The editing layer (`include/vir/edit.h`, `vir/edit.cpp`, `vir::Editor`), the
   short design Q6 asked for in its header: `vir::canon` already rebuilds a
@@ -400,6 +400,37 @@ Status (2026-12-07): the editing layer and `join-blocks` done; `dead-params`,
   in-place sweep and counting edges instead of building the CFG brought it
   here.  What is left would go if `canon`, which already sweeps, did the
   joining itself.
+- `dead-params` on VIR (`vir/pass/dead-params.cpp`), one row after `canon`
+  and before `join-blocks` (which refuses a block with parameters) in place
+  of the pre-IR's `dead-params` and `dead-params-again`.  The same rule: a
+  parameter is live when an instruction other than a `br` reads it (used or
+  not) or a `br` passes it to a live one; the rest go with their arguments.
+  Each block that loses a parameter and each block whose `br` passes to one
+  is rebuilt on the editing layer, after each such `br` gets its new
+  argument list while the old layout stands.  The pre-IR function stays for
+  the landing-pad clean-up at `-O1` (`cfg.cpp`).
+- Differences (`vcc-same.py` against `join-blocks`' head: 35,154/35,250,
+  of which 66 are the `-E` header paths): 5 files' code, gcc-torture
+  `20010403-1`, `20020402-3`, `20041214-1`, `960416-1`, `pr58385`.  The
+  pre-IR passes that followed the old rows (the simplifier's dead code,
+  `condition-merge`, `if-conversion`) now run while the dead parameter is
+  still there: in `20010403-1` the inlined empty `d(f)` leaves `x ? e : 0`
+  whose load and diamond survive; elsewhere frame layout and register
+  choice move.  SQLite: `.text` +232 bytes of 1.47 MB on x86-64 (0.016 %),
+  +208 of 1.25 MB on arm64.  Those passes move onto VIR after this one in
+  P3 and P4, which should bring it back; checked again then.
+- Tests: `src/test/vir/pass/dead-params/` (a loop header's unread
+  parameter, two that feed each other round a loop, a diamond's join, and
+  two kept: one feeding a live parameter, one read by an unused
+  instruction).  V0's `dead-params.c` and `dead-params-again.c` are removed.
+  `vir-test` 183/183, `vir-shape` 20/20.  Suites with
+  `-fvir-passes=verify -fvir-verify`: arm64 2306/2306 at `-O2` and `-O3`,
+  x86-64 2296/2296 at `-O2` and `-O3`.  `--equiv dead-params` over the
+  suites' dumps: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 292 M instructions, 2.8 % of
+  `@build`, against the two pre-IR rows' 255 M: the liveness sweep reads
+  every operand of a function with block parameters (one without returns at
+  once).  35 functions change.
 
 ### P4 The simplifier and value numbering
 

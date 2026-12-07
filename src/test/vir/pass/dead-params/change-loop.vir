@@ -1,0 +1,40 @@
+; PASSES: canon,dead-params
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 5 ; @f 100
+; v2, a parameter of the loop header, is read by nothing: it goes, with the
+; arguments of both br that pass it
+vir 1
+target arm64-linux
+sig %i = (int) -> int
+func @f %i {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, 0)
+b1(v1:i64, v2:i64) loop:
+  v3:i64 = add v1, 1
+  v4:i32 = icmp.slt v3, v0
+  brif v4, b2, b3
+b2:
+  br b1(v3, v3)
+b3:
+  ret v3
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0)
+b1(v1:i64) loop:
+  v2:i64 = add v1, 1
+  v3:i32 = icmp.slt v2, v0
+  brif v3, b2, b3
+b2:
+  br b1(v2)
+b3:
+  ret v2
+}
+; pass dead-params @f: changed, 1 instructions

@@ -55,11 +55,6 @@ static bool virbuild_pass_seal(CodegenContext *e)
     virbuild_blocks_seal(e);
     return false;
 }
-static bool virbuild_pass_dead_params(CodegenContext *e)
-{
-    virbuild_parameters_dead_remove(e);
-    return false;
-}
 static bool virbuild_pass_simplify(CodegenContext *e)
 {
     virbuild_function_simplify(e);
@@ -151,13 +146,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFixedPoint,
      .vir = nullptr}, /* block-parameters.c */
-    {.name = "dead-params",
-     .run = virbuild_pass_dead_params,
-     .needs = O,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U,
-     .vir = nullptr}, /* block-parameters.c */
     {.name = "unroll",
      .run = virbuild_loops_unroll,
      .needs = O | P,
@@ -208,13 +196,6 @@ static const VirbuildPass virbuild_passes[] = {
      .makes = 0,
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFixedPoint | VirbuildPassFlagIfPreviousChanged,
-     .vir = nullptr},
-    {.name = "dead-params-again",
-     .run = virbuild_pass_dead_params,
-     .needs = O,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     {.name = "simplify-again",
      .run = virbuild_pass_simplify,
@@ -324,6 +305,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
+    {.name = "dead-params",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("dead-params", 11)}, /* vir/pass/dead-params.cpp */
     {.name = "join-blocks",
      .run = nullptr,
      .needs = 0,

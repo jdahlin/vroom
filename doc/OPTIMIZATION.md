@@ -103,8 +103,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    jumps threaded, unreachable blocks dropped, SSA construction completed.
 3. **Promotion** (`promote`; `promote.c`): frame slots whose address does
    not escape become SSA values.
-4. **Block parameters** (`trivial`, `dead-params`; `parameters.c`): trivial
-   parameters forwarded, unused ones dropped.
+4. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
+   parameters forwarded.  Unused ones are dropped on VIR after `canon`
+   (`dead-params`, `vir/pass/dead-params.cpp`).
 5. **Simplification** (`simplify`; `rules.c`, `value-numbering.c`,
    `load-forwarding.c`, `simplify.c`): algebraic rules, value numbering over
    the dominator tree, loads forwarded from stores and earlier loads, dead
