@@ -612,9 +612,12 @@ bool constant_branches_fold(vir::Function *f)
             f->insns[f->insns[t].a].op != vir::Op::Iconst)
             continue;
         const vir::Insn &k = f->insns[f->insns[t].a];
-        uint32_t target = f->insns[t].c;
+        uint32_t target = f->insns[t].c, dropped = f->insns[t].b;
         if (k.b || (k.type != vir::Type::I32 && k.c))
-            target = f->insns[t].b;
+            target = f->insns[t].b, dropped = f->insns[t].c;
+        /* a block whose address is taken may lose its last edge only with its labeladdrs */
+        if (f->blocks[dropped].flags & vir::VirBlockFlagAddr)
+            continue;
         f->insns[t] =
             vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = target};
         any = true;

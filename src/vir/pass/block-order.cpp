@@ -88,6 +88,10 @@ bool blocks_reverse_postorder(vir::Function *f)
                     *p = renumbered[*p];
         }
     }
+    /* a labeladdr names its block too, from the constant region */
+    for (uint32_t q = 0; q < f->constant_count; q++)
+        if (f->insns[q].op == vir::Op::Labeladdr && f->insns[q].a < n)
+            f->insns[q].a = renumbered[f->insns[q].a];
     vir::analyses_invalidate(f);
     return vir::canon(f);
 }

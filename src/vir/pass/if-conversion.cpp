@@ -67,9 +67,15 @@ bool writes(const vir::Insn *in)
            (in->op == vir::Op::Load && (in->flags & vir::VirInsnFlagVol));
 }
 
-bool is_pure(vir::Op op)
+/* pure, and in an fenv function not a floating-point operation (its result depends on the
+   rounding mode a call between may change, SPEC 7.3) */
+bool is_pure(const vir::Function *f, vir::Op op)
 {
-    return vir::opcode_info(op).effects & vir::VirEffectP;
+    uint32_t effects = vir::opcode_info(op).effects;
+
+    if ((f->flags & vir::VirFunctionFlagFenv) && (effects & vir::VirEffectF))
+        return false;
+    return effects & vir::VirEffectP;
 }
 
 struct Pass {
@@ -78,6 +84,8 @@ struct Pass {
     uint32_t *block_of; /* per value: its block (NONE: a constant) */
     uint32_t *reused;   /* per block: one of its values reads b's now */
     uint32_t *rebuilt;  /* per block: restarted or removed by a conversion */
+    uint32_t
+        value_count; /* values before the pass: block_of knows only these */
 
     uint32_t resolve(uint32_t v) const
     {
@@ -95,7 +103,8 @@ struct Pass {
         --*budget;
         vir::Insn x = f->insns[a], y = f->insns[b];
         if (x.op != y.op || x.type != y.type || x.flags != y.flags ||
-            !is_pure(x.op) || x.op == vir::Op::Bparam || x.op == vir::Op::Param)
+            !is_pure(f, x.op) || x.op == vir::Op::Bparam ||
+            x.op == vir::Op::Param)
             return false;
         std::array<uint32_t, 3> u = {x.a, x.b, x.c}, v = {y.a, y.b, y.c};
         for (size_t k = 0; k < 3; k++) {
@@ -131,7 +140,7 @@ struct Pass {
                 in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol);
 
             changed |= writes(&in);
-            if (!is_pure(in.op) && (!load || changed))
+            if (!is_pure(f, in.op) && (!load || changed))
                 continue;
             uint32_t found = 0;
             for (uint32_t p = bb; p < be; p++) {
@@ -234,6 +243,8 @@ struct Pass {
         case vir::Op::Trunc:
             return value_is_boolean(in->a, depth);
         case vir::Op::Bparam: {
+            if (v >= value_count)
+                return false; /* (a copy an earlier conversion made) */
             uint32_t b = block_of[v];
             const vir::Block *blk = &blocks[b];
 
@@ -522,7 +533,8 @@ bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
            .ed = &ed,
            .block_of = block_of,
            .reused = reused,
-           .rebuilt = rebuilt};
+           .rebuilt = rebuilt,
+           .value_count = f->insn_count};
     bool any = false;
     uint32_t n = f->block_count;
 

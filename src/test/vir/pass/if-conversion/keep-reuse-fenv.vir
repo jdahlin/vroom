@@ -1,0 +1,53 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; in an fenv function an fadd in the arm is not the condition block's fadd: a call between may
+; change the rounding mode (SPEC-vir 7.3; CodeRabbit on #1061)
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s = (int) -> int
+sig %g = (int) -> none
+sig %h = () -> none
+func @f %s fenv {
+b0:
+  v0:i64 = param 0.0
+  v1:f64 = bitcast v0
+  v2:f64 = fadd v1, v1
+  v3:i32 = fcmp.ogt v2, v1
+  call @h %h ()
+  brif v3, b1, b2
+b1:
+  v4:f64 = fadd v1, v1
+  v5:i64 = bitcast v4
+  call @g %g (v5)
+  br b2
+b2:
+  ret 0:i64
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 fenv {
+b0:
+  v0:i64 = param 0.0
+  v1:f64 = bitcast v0
+  v2:f64 = fadd v1, v1
+  v3:i32 = fcmp.ogt v2, v1
+  call @h %s2 ()
+  brif v3, b1, b2
+b1:
+  v4:f64 = fadd v1, v1
+  v5:i64 = bitcast v4
+  call @g %s1 (v5)
+  br b2
+b2:
+  ret 0:i64
+}
+; pass if-conversion @f: unchanged

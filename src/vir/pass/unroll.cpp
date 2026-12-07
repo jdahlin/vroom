@@ -658,9 +658,12 @@ bool unroll_apply(vir::Function *f, Loop *L)
     ed.insert(br_make(f, L->exit, args.data(), n), entry_br);
     /* an early exit's block: a parameter per loop value its region reads */
     for (uint32_t i = 0; i < L->block_count; i++) {
-        uint32_t x = L->side_exit[i], nv = L->exit_value_count[i];
+        uint32_t x = L->side_exit[i];
 
-        if (!x || !nv)
+        if (!x)
+            continue; /* (exit_value_count is set only for a side exit) */
+        uint32_t nv = L->exit_value_count[i];
+        if (!nv)
             continue;
         std::array<uint32_t, UNROLL_EXIT_VALUES> parameter;
         uint32_t begin, end, terminator = vir::block_terminator(f, x);

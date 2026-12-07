@@ -409,6 +409,7 @@ bool Pass::join_round()
                 S = f->insns[t].c, Oe = f->insns[t].b;
             uint32_t O = behind(f, Oe), ts = terminator(f, S);
             if (S == b || O == b || touched[S] ||
+                (blocks[S].flags & vir::VirBlockFlagAddr) ||
                 blocks[S].predecessor_count != 1 || predecessor(f, S, 0) != b ||
                 !ts || f->insns[ts].op != vir::Op::Brif ||
                 f->insns[ts].b == f->insns[ts].c)
