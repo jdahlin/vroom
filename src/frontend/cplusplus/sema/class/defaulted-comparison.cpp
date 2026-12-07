@@ -489,6 +489,10 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             type = entity_table[base].type;
         } else {
             member = class_members[x.first_member + i - x.details().base_count];
+            /* non-empty non-virtual bases are also in class_members for layout
+               and were already compared above */
+            if (entity_table[member].base_subobject)
+                continue;
             /* an unnamed bit-field is no subobject compared */
             if (!entity_table[member].name && entity_table[member].bit_field)
                 continue;

@@ -4598,6 +4598,8 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
            models as an object) */
         if (state.reading && !state.potential && p.base != single_object_base)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_past_the_end);
+        if (state.writing && !state.potential && p.base != single_object_base)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_NOT_CONSTANT;
     }
     uint32_t index = p.first;
