@@ -239,6 +239,7 @@ bool record_word_forward(Pass *P, uint32_t q, uint32_t slot, int64_t size,
         VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
         (load.flags & vir::VirInsnFlagVol) || address.op != vir::Op::Slotaddr ||
         address.a != slot || address.c ||
+        (f->slot[slot].flags & vir::VirSlotFlagPinned) ||
         static_cast<int64_t>(address.b) + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
@@ -573,8 +574,9 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
     if (!source || source->b || source->c ||
         !P->integer_constant(in.c, &bytes) || bytes <= 0 ||
         static_cast<uint64_t>(bytes) > f->slot[source->a].size ||
-        S.uses[source->a].escaped)
-        return false;
+        S.uses[source->a].escaped ||
+        (f->slot[source->a].flags & vir::VirSlotFlagPinned))
+        return false; /* (a pinned slot keeps its stores: SPEC-vir 6.4a) */
     Retarget r = {.slot = source->a,
                   .to = NONE,
                   .destination = to,
@@ -585,7 +587,8 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
         r.to = dst.a;
         r.base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
         r.align = f->slot[r.to].align;
-        if (r.to == r.slot || S.uses[r.to].escaped)
+        if (r.to == r.slot || S.uses[r.to].escaped ||
+            (f->slot[r.to].flags & vir::VirSlotFlagPinned))
             return false;
     } else {
         /* the result object, or at a constant offset in it */
