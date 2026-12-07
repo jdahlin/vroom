@@ -390,6 +390,8 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
         return false;
     if (!returning)
         S.uses[dst.a].escaped = true; /* now passed to a call */
+    else
+        P->result_escaped = true; /* (so is the result object's address) */
     f->extra[call.c + 1] = copy.a;
     P->nop(copy_id);
     return true;
