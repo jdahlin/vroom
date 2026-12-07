@@ -93,6 +93,9 @@ relative to it); `TODO.md` stays at the top.
 - `src/arch/a64/vir/` (internal header `lowering-internal.h`; files by topic: `calling-convention.cpp`, `moves.cpp`, `compares.cpp`, `memory.cpp`, `calls.cpp`, `switch.cpp`, `address-folds.cpp`, `returns-and-jumps.cpp`, `vectors.cpp`, `instructions.cpp`, `function.cpp`) and `src/arch/x64/vir/` (the same cut): VIR's arm64 and x86-64 lowerings.  `-fno-rotate-loops` keeps VIR's block order (no loop
   rotation); arm64: `-fno-shrink-wrap` the prologue at the function's entry (no shrink-wrapping); `-fvir-probe=MASK` puts a nop after each allocator edit of the kinds in MASK, so that
   instructions retired count how often that kind runs.
+- `RESEARCH-frontend-folding.md`: where constants are folded (C and C++
+  evaluators, the walker, VIR's rules), counts on the suites, SQLite and
+  Stockfish, and the proposal: no front-end AST fold, one shared arithmetic table.
 - `RESEARCH-vectors.md`: vector values in VIR (how Cranelift, Wasm SIMD, B3,
   LLVM and GCC represent them; ABI and spill slots), loop vectorizers (LLVM,
   GCC, dependence rules, TSVC results here and published), the traps, and the
