@@ -475,7 +475,9 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
     X(address_clone, "address-clone",                                          \
       2) /* x86-64: a constant offset several accesses use is added at each */ \
     X(carry_flags, "carry-flags",                                              \
-      2) /* an unsigned carry or borrow test reads the addition's flags */
+      2) /* an unsigned carry or borrow test reads the addition's flags */     \
+    X(redundant_extensions, "redundant-extensions",                            \
+      2) /* VIR: an extension or mask of a value that already fits goes */
 
 struct Optimizations {
 #define X(field, name, level) bool field;

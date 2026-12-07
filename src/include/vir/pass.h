@@ -74,5 +74,13 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
  * instructions dropped (constants included). */
 uint32_t function_compact(vir::Function *f);
 
+/* Known bits (known-bits.cpp, DESIGN-vir-optimizer.md 6): out[v] = z | s << 8 for every value of f,
+ * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
+ * (z = s = w: nothing known; other types: 64).  It builds the CFG; false if that fails. */
+bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
+
+/* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
+bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
+
 } // namespace vir
 #endif

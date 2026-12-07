@@ -338,6 +338,16 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir | PassOffByDefault,
      .vir = vir::pass_find("compact", 7)},
+    {.name = "redundant-extensions",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("redundant-extensions", 20),
+     .option =
+         &cc::Optimizations::
+             redundant_extensions}, /* vir/pass/redundant-extensions.cpp */
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
@@ -571,6 +581,9 @@ static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes);
 static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
+
+    if (p->option && !(e->unit->options->optimize.*(p->option)))
+        return false;
     vir::PassContext ctx = {.budget = vir::VirPassBudget,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};

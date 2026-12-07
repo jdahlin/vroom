@@ -183,6 +183,7 @@ up.  An option overrides the level whatever their order.  The optional VIR optim
 | `-fhoist-loop-constants` | `-O2` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
+| `-fredundant-extensions` | `-O2` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 
 With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,
 and its inline functions code, only when the file uses them;

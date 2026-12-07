@@ -1,0 +1,54 @@
+; PASSES: canon,redundant-extensions
+; CHANGES: yes
+; EQUIV: @f 4096 8192 ; @f 300 7 ; @f -1 0
+; a counter masked to a byte around a loop: the ext in the body goes (fixed point z = 8)
+vir 1
+target arm64-linux
+extern @g
+sig %p = (int) -> int
+sig %pp = (int, int) -> int
+sig %i = (int) -> int
+sig %ii = (int, int) -> int
+func @f %pp {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  br b1(0)
+b1(v2:i32) loop:
+  v3:i32 = ext.1u v2
+  store.4 v0, v3
+  v4:i32 = add v2, 1
+  v5:i32 = and v4, 255
+  v6:i32 = icmp.ne v5, 0
+  brif v6, b2, b3
+b2:
+  br b1(v5)
+b3:
+  v7:i64 = ext.4u v2
+  ret v7
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int, int) -> int
+
+func @f %s1 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  br b1(0)
+b1(v2:i32) loop:
+  store.4 v0, v2
+  v3:i32 = add v2, 1
+  v4:i32 = and v3, 255
+  v5:i32 = icmp.ne v4, 0
+  brif v5, b2, b3
+b2:
+  br b1(v4)
+b3:
+  v6:i64 = ext.4u v2
+  ret v6
+}
+; pass redundant-extensions @f: changed, 1 instructions

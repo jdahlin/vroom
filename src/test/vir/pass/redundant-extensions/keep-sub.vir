@@ -1,0 +1,32 @@
+; PASSES: canon,redundant-extensions
+; ext.1s of 0 - x, x a byte
+vir 1
+target arm64-linux
+extern @g
+sig %p = (int) -> int
+sig %pp = (int, int) -> int
+sig %i = (int) -> int
+sig %ii = (int, int) -> int
+func @f %p {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = load.1u v0
+  v2:i64 = sub 0, v1
+  v3:i64 = ext.1s v2
+  ret v3
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = load.1u v0
+  v2:i64 = sub 0, v1
+  v3:i64 = ext.1s v2
+  ret v3
+}

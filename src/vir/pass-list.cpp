@@ -31,6 +31,11 @@ static const vir::PassInfo passes[] = {
      .needs = 0,
      .keeps = vir::VirValidCfg | vir::VirValidDom,
      .flags = 0},
+    {.name = "redundant-extensions",
+     .run = vir::redundant_extensions_run,
+     .needs = vir::VirValidCfg,
+     .keeps = vir::VirValidCfg | vir::VirValidDom,
+     .flags = 0},
 };
 #define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
 

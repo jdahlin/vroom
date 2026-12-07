@@ -59,6 +59,8 @@ struct VirbuildPass {
     const vir::PassInfo *
         vir; /* a VIR pass's row (needs VIRBUILD_PASS_FLAG_ON_VIR): its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */
+    bool cc::Optimizations::*
+        option; /* a VIR pass's -fNAME (CC_OPTIMIZATIONS): it runs only when that is on */
 };
 
 /* (the switch -fvir-passes fills, virbuild_pass_switch, is the code generator's: codegen-internal.h) */
