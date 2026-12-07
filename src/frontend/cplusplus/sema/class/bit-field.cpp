@@ -100,6 +100,24 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     /* [class.bit]/1: "The constant-expression shall be an integral
        constant expression with a value greater than or equal to zero and
        is called the width of the bit-field." */
+    if (w.node && (fundamental_of(w.type) == FundamentalType::Int128 ||
+                   fundamental_of(w.type) == FundamentalType::UnsignedInt128)) {
+        ConstantEvaluation state;
+        ConstantValue v;
+        if (evaluate_node(state, w.node, v) == Constness::Constant &&
+            v.kind == ConstantValue::Kind::Integer) {
+            if (fundamental_of(w.type) == FundamentalType::Int128 &&
+                static_cast<__int128>(v.integer) < 0)
+                return ill_formed(declaration,
+                                  "the width of a bit-field shall be greater "
+                                  "than or equal to zero",
+                                  "class.bit");
+            if (v.integer > UINT64_MAX)
+                return ill_formed(declaration,
+                                  "the width of a bit-field is too wide",
+                                  "class.bit");
+        }
+    }
     bool constant_width = false;
     VTRY_SET(r, integral_constant_expression(declaration, w, constant_width));
     if (!constant_width)
