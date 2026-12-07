@@ -137,6 +137,26 @@ static uint32_t virbuild_promote_zero_constant(CodegenContext *e, vir::Type ty)
     }
 }
 
+namespace
+{
+/* v is an Iconst: its value, sign-extended from an i32, in *k */
+bool virbuild_value_integer_constant(const VirbuildContext *V, uint32_t v,
+                                     int64_t *k)
+{
+    const vir::Insn *in = &V->insns[v].insn;
+
+    if (in->op != vir::Op::Iconst)
+        return false;
+    if (in->type == vir::Type::I32) {
+        *k = static_cast<int64_t>(static_cast<int32_t>(in->b));
+    } else {
+        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
+                                  static_cast<uint64_t>(in->c) << 32);
+    }
+    return true;
+}
+} // namespace
+
 /* memset q, of a constant length with 0: the bytes (len) it zeroes */
 static bool virbuild_promote_memset_zero_length(VirbuildContext *V, uint32_t q,
                                                 int64_t *len)

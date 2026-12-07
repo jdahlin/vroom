@@ -529,13 +529,6 @@ VPRIV bool virbuild_promote_store_is_dead(const VirbuildContext *V, uint32_t q);
 VPRIV bool virbuild_slots_promote(CodegenContext *e);
 VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
                                           uint32_t *prev, vir::Insn in);
-/* unroll.c */
-VPRIV bool virbuild_loops_unroll(CodegenContext *e);
-/* constants.c */
-VPRIV bool virbuild_value_integer_constant(const VirbuildContext *V, uint32_t v,
-                                           int64_t *k);
-VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
-                                      int64_t b);
 
 namespace codegen
 {
