@@ -109,12 +109,15 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    parameters forwarded.  Unused ones are dropped on VIR after `canon`
    (`dead-params`, `vir/pass/dead-params.cpp`).
 5. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
-   the edges into blocks with parameters, and leaves out a store to a slot that no load reads).  It runs
+   the edges into blocks with parameters); then `dead-stores` (`vir/pass/dead-stores.cpp`)
+   removes the stores to a slot that no load reads and whose address does not escape, except
+   volatile stores and stores to a pinned slot.  It runs
    after the block parameters and before every pass on VIR below.
 6. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
    `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
    algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
-   bytes: an i32 and an i64 load of them find each other), loads forwarded from stores and
+   address, width and sign extension, not its result type: an i32 and an i64 load of the same
+   bytes with the same extension find each other, subject to the memory checks), loads forwarded from stores and
    earlier loads, dead stores to slots and dead code removed.  Steps 3, 4 and 6 run a second time
    when simplification freed a slot's address.
    After it, on VIR, in this order: `aggregate-copy`
