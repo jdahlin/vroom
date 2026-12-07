@@ -566,13 +566,17 @@ as VIR passes; they run behind `canon`, after `carry-placement`):
   natural loop (one preheader ending in a `br`) moves in front of it, with its constant-offset
   address additions, when its block dominates every back edge, exit edge and `ret` of the loop, the
   loop has no call, atomic, barrier, asm, `memcpy` or `memset`, and no store may write its bytes.
-  A nest is taken one level a round (up to the pass context's budget, 4).  VIR has no alias classes
-  (the load/store tag is reserved, SPEC 7.2), so the pre-IR version's "a store of another C type
-  does not write it" is missing: a store passes only to the same base value at a disjoint constant
-  offset, a store through any other pointer stops the loop.  The pass changes none of zlib's
-  functions (`-fvir-stats`): the insert loops store through other pointers (`head[]`, `prev[]`),
-  so what the pre-IR version moved there needs the tag (the pre-IR's `alias_class` kept through to-vir, SPEC O7/P3).  `.vir` tests in
-  `src/test/vir/pass/hoist-loop-loads` (aliasing store, partial overlap, other pointer, call,
+  A nest is taken one level a round (up to the pass context's budget, 4).  A store passes when it is
+  to the same base value at a disjoint constant offset, or its alias tag (SPEC 7.2: the C type's
+  class from the walker under `-fstrict-aliasing`, carried by to-vir; `vir::may_alias`) is another
+  nonzero one than the load's; a store through any other pointer of tag 0 stops the loop.  zlib
+  (`-fvir-dump-after=hoist-loop-loads` against `-fno-hoist-loop-loads`): `deflate_fast` and
+  `deflateSetDictionary` change, `inflate_fast` does not (it stores through `unsigned char *`: tag 0);
+  with `-fno-strict-aliasing` nothing in zlib changes.  zbench CPU time, best of 7 interleaved, x86-64:
+  total 359.05 ms with `-fno-strict-aliasing` (all tags 0, as before the tag) against 358.66 ms
+  (deflate-1 27.60 / 27.88, deflate-6 66.24 / 65.74, inflate unchanged): no measurable change; clang 343.56.
+  `.vir` tests in
+  `src/test/vir/pass/hoist-loop-loads` (aliasing store, partial overlap, other pointer, tags, call,
   atomic, volatile, variant address, while-loop body, a `ret` path, a nest), shape test
   `vir-shape/hoist-loop-loads.c`, runtime test `vcc/loop-hoist-loads.c` (vir-tbaa's).
 
