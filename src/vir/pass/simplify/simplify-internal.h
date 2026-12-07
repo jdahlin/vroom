@@ -1,0 +1,151 @@
+/*
+ * The simplifier on VIR (doc/PLAN-vir-passes.md P4): what its files share (rules.cpp,
+ * value-numbering.cpp, load-forwarding.cpp, and the driver ../simplify.cpp, which includes them).
+ *
+ * The port of codegen/vir/simplify.h.  The pre-IR's mutable form is kept as the pass's own state
+ * over the canonical function: each block's instructions but its parameters and terminator as a
+ * list (`next`, `first`), a replacement per value (`forward`), and instructions rewritten in place
+ * in f->insns.  Values the pass makes (constants, an address's own ptradd) are appended to
+ * f->insns past the function's end; constants have no block (`block_of`), as on the pre-IR.  The
+ * driver commits all of it through the editing layer (vir/edit.h).
+ */
+#ifndef VCC_VIR_PASS_SIMPLIFY_INTERNAL_H
+#define VCC_VIR_PASS_SIMPLIFY_INTERNAL_H
+
+#include "../../vir-internal.h"
+#include "vir/pass.h"
+
+namespace vir::simplify
+{
+
+inline constexpr uint32_t NONE = VIR_BLOCK_NONE;
+
+struct ValueEntry {
+    vir::Op opcode;
+    vir::Type type;
+    uint32_t flags, a, b, c, generation, value;
+    bool far_load; /* far_load_find's key for the bytes at an address */
+}; /* (key) -> value */
+
+struct Address {
+    uint32_t base;
+    bool slot;
+    int64_t off;
+};
+
+inline constexpr int64_t FAR_LOAD_OFFSET_MAX =
+    int64_t{1} << 40; /* offsets beyond are not compared */
+inline constexpr uint32_t FAR_LOAD_WRITERS_MAX =
+    32; /* writers looked at per load */
+
+struct State {
+    vir::Function *f;
+    const vir::SimplifyHost
+        *host; /* nullptr: no library, string or x86 rules */
+    bool x64;  /* the target is x86-64 */
+    bool full; /* the instruction array is full: nothing is committed */
+    uint32_t
+        value_count; /* f->insn_count at the start: the pass's own values come after */
+
+    uint32_t *block_of; /* per value: its block, NONE for a constant */
+    uint32_t
+        *forward;   /* per value: the value that replaces it (itself if none) */
+    uint32_t *next; /* per value: the next in its block's list, 0 at the end */
+    uint32_t *first; /* per block: the first of its list, 0 when empty */
+    uint32_t *
+        inserted_before; /* per value: a ptradd the pass put in front of it, 0 none */
+    uint32_t *use_counts; /* uses per value */
+    uint32_t *
+        stack; /* shared by passes over loops, dominators and dead instructions */
+    uint8_t *
+        reordered; /* per block: its list changed order or gained instructions */
+
+    uint32_t *
+        value_table; /* pure instructions and loads of the dominators, by content: an
+                              entry's index + 1 (0: empty) */
+    uint32_t value_table_mask;
+    ValueEntry *value_entries; /* the entries, in the order they were added */
+    uint32_t value_entry_count,
+        value_pending_slot; /* a missed lookup's slot, until added */
+    uint32_t *table_log,
+        table_log_count; /* the entries added, in order (undone leaving a block) */
+    uint32_t *constant_table, constant_table_mask,
+        constant_entry_count; /* constants by content:
+                                                                               value + 1 */
+    uint32_t *new_constants,
+        new_constant_count; /* the constants the pass made */
+
+    uint32_t memory_generation, block_generations,
+        *end_generations; /* the memory state loads are keyed by; per block at its end */
+    uint32_t
+        block; /* the generation of pure instructions: one kept live into other blocks
+                       costs a register more often than it saves an instruction */
+    uint32_t *dominator_first_child,
+        *dominator_next_sibling; /* the dominator tree */
+
+    /* loads across blocks (far_load_find): positions in block order, what may write, the loops */
+    uint32_t *positions; /* per value: its position (0: none) */
+    uint32_t *writers,
+        writer_count; /* the instructions that may write memory, by position */
+    uint32_t *block_end_positions; /* per block: the position of its end */
+    uint32_t *loop_innermost; /* per block: its innermost loop, NONE none */
+    uint32_t *loop_start, *loop_end,
+        *loop_parent; /* per loop: first and last block, parent */
+    uint8_t
+        *loop_is_merged; /* ... made of retreating edges to different blocks */
+
+    uint32_t resolve(uint32_t v) const
+    {
+        while (forward[v] != v)
+            v = forward[v];
+        return v;
+    }
+    bool is_constant(uint32_t v) const
+    {
+        return block_of[v] == NONE;
+    }
+    /* adds t, the entry the last lookup missed with, logged to be undone */
+    void value_add(const ValueEntry *t)
+    {
+        if (t != &value_entries[value_entry_count])
+            VBUG("value_add: not the entry of the last miss");
+        value_table[value_pending_slot] = ++value_entry_count;
+        table_log[table_log_count++] = value_pending_slot;
+    }
+};
+
+/* the bytes a load or store accesses */
+inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
+{
+    vir::Type type = in->type;
+
+    if (in->op == vir::Op::Store)
+        type = f->insns[in->b].type;
+    if (vir::type_is_vector(type))
+        return vir::type_size(type);
+    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+}
+
+/* rules.cpp */
+void use_count_increment(State *S, uint32_t v);
+void use_count_decrement(State *S, uint32_t v);
+bool value_integer_constant(const State *S, uint32_t v, int64_t *k);
+void constant_seed(State *S, uint32_t v);
+uint32_t constant_make(State *S, vir::Op op, vir::Type ty, uint32_t a,
+                       uint32_t b, uint32_t c);
+uint32_t constant_integer(State *S, vir::Type ty, int64_t k);
+bool insn_simplify(State *S, uint32_t q, uint32_t *r);
+bool opcode_is_commutative(vir::Op op);
+
+/* value-numbering.cpp */
+ValueEntry *value_table_lookup(State *S, const ValueEntry *x);
+void block_values_number(State *S, uint32_t b);
+
+/* load-forwarding.cpp */
+void address_decompose(const State *S, uint32_t a, Address *A);
+void far_load_init(State *S);
+ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok);
+
+} // namespace vir::simplify
+
+#endif

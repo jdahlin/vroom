@@ -2,6 +2,7 @@
 #ifndef VCC_CODEGEN_VIR_SIMPLIFY_H
 #define VCC_CODEGEN_VIR_SIMPLIFY_H
 #include "preir.h"
+#include "vir/pass.h"
 
 /* ---------------- simplification ----------------
  *
@@ -119,5 +120,9 @@ VPRIV void virbuild_block_dominators_compute(CodegenContext *e,
 
 /* simplify.c */
 VPRIV void virbuild_function_simplify(CodegenContext *e);
+namespace codegen
+{
+VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e);
+} // namespace codegen
 
 #endif

@@ -23,6 +23,26 @@
 namespace vir
 {
 
+/* What the simplifier asks the compiler about (the emitter refs of symaddr and the x86-64
+ * operator codes are the compiler's).  Absent (virtest), those rules do not apply. */
+enum class LibraryFunction : uint8_t { None, Strlen, Strcpy, Memcmp };
+struct SimplifyHost {
+    const void *host;
+    /* the C library function a symaddr callee is (memcmp only when its declaration has the
+       standard prototype), None if it may be the program's own */
+    vir::LibraryFunction (*library_function)(const void *host,
+                                             const vir::Insn *callee);
+    /* the callee is a symbol named memcmp, whatever its declaration */
+    bool (*named_memcmp)(const void *host, const vir::Insn *callee);
+    /* the bytes of string literal `reference` when its elements are bytes; nullptr otherwise */
+    const char *(*string_bytes)(const void *host, uint32_t reference,
+                                uint64_t *size);
+    bool (*x86_operator_is)(uint32_t code, const char *name);
+    uint32_t (*x86_operator_code)(const char *name);
+    bool (*x86_shift_immediate_code)(uint32_t code, uint32_t count,
+                                     uint32_t *immediate);
+};
+
 struct PassContext {
     const vir::Unit *
         unit; /* virtest: the unit the function came from; the compiler: NULL */
@@ -42,6 +62,8 @@ struct PassContext {
        unit, not weak, not an alias, so no other symbol names its bytes; NULL: no symbol is */
     bool (*symbol_owns_storage)(const void *data, uint32_t ref);
     const void *symbol_data;
+    const vir::SimplifyHost
+        *simplify_host; /* the compiler's answers; NULL none */
 };
 
 enum { VirPassBudget = 4 };
@@ -96,6 +118,7 @@ bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
+bool simplify_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir

@@ -172,7 +172,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e)
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i, &valid);
-        if (!(p->flags & VirbuildPassFlagIfPreviousChanged))
+        if (!(p->flags &
+              (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast)))
             last = changed;
         if (w->dump_after == i + 1)
             codegen::virbuild_function_dump_after(e, i);

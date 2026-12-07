@@ -439,6 +439,45 @@ Numbering goes across blocks (dominator scope) for both targets; the x86
 mnemonic strings leave the shared rules for the x86 lowering.  After P4
 both targets run the same optimizer.
 
+Status (2026-12-07): the simplifier is on VIR as one pass, `simplify`
+(`vir/pass/simplify.cpp`, with `simplify/rules.cpp`,
+`simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp` and their
+`simplify-internal.h`), a port of the pre-IR's four files as they are
+(identical first; `gvn` and the x86 rules' move come after).  Its first row
+is `simplify-unrolled`, after `canon`: the back-to-front order reached it
+behind `vectorize`, and `unroll-converted`, `if-conversion` and
+`condition-merge` can only follow it onto VIR.  The other simplify rows stay
+on the pre-IR files until their passes move.
+- The pre-IR's state is the pass's own: a list per block (the order can
+  change: reassociation moves a load, each access may get its own ptradd),
+  a replacement per value, instructions rewritten in place, new constants
+  appended with no block (one value per constant, through the pass's own
+  table seeded with the function's).  It is committed on the editing layer:
+  replaced and dead values become nops, blocks whose list changed are
+  rebuilt from it, new constants go in the entry block for canon.
+- What VIR does not hold is asked of the compiler through
+  `vir::SimplifyHost` in the pass context: which C library function a
+  callee is (strlen, strcpy; memcmp with its standard prototype), a string
+  literal's bytes, the x86 operators' codes.  Without it (virtest) those
+  rules do not apply.
+- The row runs only when `unroll-converted` changed something, as before:
+  the rows between (split, slot-uses, to-vir, shift-counts, canon) are
+  `VirbuildPassFlagPassesLast`, so the condition still asks about
+  `unroll-converted`.  A VIR row may be named after its pass with a suffix.
+- Byte-identical: `vcc-same.py` against vectorize's head 35,230/35,250, the
+  20 others the `-E` header paths.  It runs on the 9 functions of the
+  suites `unroll-converted` changes, and changes all 9.
+- Tests: `src/test/vir/pass/simplify/` (constants folded, a sum numbered, a
+  store's value for a load, a dominator's load across blocks, an access's
+  own ptradd; kept: a store between the loads, volatile loads); V0's
+  `simplify-unrolled.c` is removed (it checks after canon, before the row).
+  `vir-test` 209/209, `vir-shape` 16/16.  Suites with `-fvir-passes=verify
+  -fvir-verify -fvir-check`: arm64 2306/2306 at `-O0` to `-O3`, x86-64
+  2296/2296 at `-O2` and `-O3`.  `--equiv simplify` on every suite
+  function after the whole pipeline: 0 differ on both targets.
+- Compile time (`vir-passes.py --sets suites`): 13.7 M instructions against
+  the pre-IR row's 10.0 M.
+
 ### P5 One memory pass
 
 The eight forwarding/dead-store mechanisms become one pass with one alias

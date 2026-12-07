@@ -44,6 +44,8 @@ enum {
         64, /* works on VIR (V->f), not the pre-IR: checked by vir_verify */
     PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
+    VirbuildPassFlagPassesLast =
+        256, /* a conversion row: the next conditional row asks about the row before it */
 };
 
 struct VirbuildPass {
@@ -55,7 +57,7 @@ struct VirbuildPass {
     uint8_t makes; /* PIR_*: facts it computes */
     uint8_t
         keeps; /* PIR_*: the facts still valid after it; the others are cleared */
-    uint8_t flags; /* PASS_* */
+    uint16_t flags; /* PASS_* */
     const vir::PassInfo *
         vir; /* a VIR pass's row (needs VIRBUILD_PASS_FLAG_ON_VIR): its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */

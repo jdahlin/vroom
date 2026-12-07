@@ -492,3 +492,103 @@ VPRIV void virbuild_function_simplify(CodegenContext *e)
             virbuild_literal_memcmp_fold(e, &S, term);
     }
 }
+
+namespace codegen
+{
+
+/* ---- what the simplifier on VIR asks the compiler (vir::SimplifyHost) ---- */
+
+/* the symbol fn names is memcmp, declared int memcmp(const void *, const void *, size_t) and
+   the C library's (not defined here, static, an asm label, -fno-builtin) */
+static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
+{
+    cc::Context *c = e->compile_context;
+
+    if (fn->op != vir::Op::Symaddr ||
+        CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol || fn->b ||
+        fn->c)
+        return false;
+    uint32_t symid = CODEGEN_REFERENCE_INDEX(fn->a);
+    const cc::Sym *y = &c->syms[symid];
+    if (!CODEGEN_IDENTIFIER_IS(y->name, "memcmp") ||
+        y->kind != cc::AstSymbolFunction || y->body ||
+        y->sc == cc::AstStorageStatic ||
+        !(y->flags & cc::AstSymbolFlagGlobal) ||
+        codegen_symbol_attributes(c, symid)->asmname ||
+        e->unit->options->no_builtin)
+        return false;
+    for (auto disabled_builtin : e->unit->options->disabled_builtins)
+        if (disabled_builtin)
+            return false;
+    const cc::Ctype *ft = T(c, y->ty);
+    auto size_kind = cc::AstTypeUnsignedLong;
+
+    if (CODEGEN_IS_WIN64(c))
+        size_kind = cc::AstTypeUnsignedLongLong;
+    return ft->kind == cc::AstTypeFunction && ft->n == 3 &&
+           !(ft->flags &
+             (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
+           KIND(c, ft->base) == cc::AstTypeInt &&
+           codegen_type_is_pointer(c, c->params[ft->aux]) &&
+           codegen_type_is_pointer(c, c->params[ft->aux + 1]) &&
+           KIND(c, T(c, c->params[ft->aux])->base) == cc::AstTypeVoid &&
+           KIND(c, T(c, c->params[ft->aux + 1])->base) == cc::AstTypeVoid &&
+           KIND(c, c->params[ft->aux + 2]) == size_kind;
+}
+
+static vir::LibraryFunction virbuild_host_library_function(const void *host,
+                                                           const vir::Insn *fn)
+{
+    auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
+
+    if (virbuild_memcmp_callee(e, fn))
+        return vir::LibraryFunction::Memcmp;
+    const char *name = virbuild_library_callee(e, fn);
+
+    if (name && !strcmp(name, "strlen"))
+        return vir::LibraryFunction::Strlen;
+    if (name && !strcmp(name, "strcpy"))
+        return vir::LibraryFunction::Strcpy;
+    return vir::LibraryFunction::None;
+}
+
+static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    return fn->op == vir::Op::Symaddr &&
+           CODEGEN_REFERENCE_KIND(fn->a) == CodegenReferenceSymbol &&
+           CODEGEN_IDENTIFIER_IS(
+               e->compile_context->syms[CODEGEN_REFERENCE_INDEX(fn->a)].name,
+               "memcmp");
+}
+
+static const char *
+virbuild_host_string_bytes(const void *host, uint32_t reference, uint64_t *size)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceString)
+        return nullptr;
+    const Cstr *str =
+        &e->compile_context->strs[CODEGEN_REFERENCE_INDEX(reference)];
+
+    if (str->esz != 1)
+        return nullptr;
+    *size = str->n;
+    return str->s;
+}
+
+VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
+{
+    return vir::SimplifyHost{.host = e,
+                             .library_function = virbuild_host_library_function,
+                             .named_memcmp = virbuild_host_named_memcmp,
+                             .string_bytes = virbuild_host_string_bytes,
+                             .x86_operator_is = ::x64_x86_operator_is,
+                             .x86_operator_code = ::x64_x86_operator_code,
+                             .x86_shift_immediate_code =
+                                 x64_x86_shift_immediate_code};
+}
+
+} // namespace codegen

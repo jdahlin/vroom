@@ -1,0 +1,628 @@
+/*
+ * simplify (doc/PLAN-vir-passes.md P4, the port of codegen/vir/simplify.cpp, rules.cpp,
+ * value-numbering.cpp and load-forwarding.cpp): one walk over the dominator tree rewrites each
+ * instruction (simplify/rules.cpp) and then looks it up: a pure one among the block's earlier
+ * ones (x86-64: index arithmetic among the dominators' too), a load among those of the block
+ * and of the blocks that lead to it alone (a block with one predecessor continues its memory
+ * state; anything that may write memory starts a new one, and a store remembers its value for a
+ * load of the same address and type), and a load among the dominators' when nothing between
+ * may write its bytes (simplify/load-forwarding.cpp).  Then each load or store whose address is
+ * base + constant gets its own ptradd in front of it, what nothing reads goes, strlen of a string
+ * literal is its length, strcpy of a short one a memcpy, and memcmp of 1, 2, 4 or 8 bytes against
+ * a literal, tested for zero, one load and a compare.
+ *
+ * The library and string rules and the x86 operator rules ask the compiler (vir::SimplifyHost);
+ * without it (virtest) they do not apply.  The pass's state is the pre-IR's (simplify-internal.h);
+ * it is committed on the editing layer: replaced values become nops (canon drops them), blocks
+ * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in
+ * the entry block (canon moves them to the constant region).
+ */
+#include "simplify/simplify-internal.h"
+#include "vir/edit.h"
+#include "port/reserve.h"
+
+#include "simplify/load-forwarding.cpp"
+#include "simplify/rules.cpp"
+#include "simplify/value-numbering.cpp"
+
+namespace vir::simplify
+{
+
+namespace
+{
+
+struct Arrays {
+    uint32_t *block_of, *forward, *next, *inserted_before, *use_counts,
+        *pointer_copies, *positions, *writers, *stack, *table_log, *value_table,
+        *constant_table, *new_constants;
+    ValueEntry *value_entries;
+    vir::Insn *original; /* the instructions as they came */
+    uint32_t *first, *end_generations, *dominator_first_child,
+        *dominator_next_sibling, *block_end_positions, *loop_innermost,
+        *loop_start, *loop_end, *loop_parent; /* per block */
+    uint8_t *loop_is_merged, *reordered;      /* per block */
+};
+_Thread_local Arrays simplify_arrays;
+
+template <typename T> T *reserve(size_t count)
+{
+    return static_cast<T *>(
+        port::vreserve(count * sizeof(T), MAP_NORESERVE, "vir: simplify"));
+}
+
+void arrays_init()
+{
+    Arrays *a = &simplify_arrays;
+    constexpr size_t values = VIR_MAX_INS, blocks = VIR_MAX_BLK;
+
+    if (a->block_of)
+        return;
+    a->block_of = reserve<uint32_t>(values);
+    a->forward = reserve<uint32_t>(values);
+    a->next = reserve<uint32_t>(values);
+    a->inserted_before = reserve<uint32_t>(values);
+    a->use_counts = reserve<uint32_t>(values);
+    a->pointer_copies = reserve<uint32_t>(values);
+    a->positions = reserve<uint32_t>(values);
+    a->writers = reserve<uint32_t>(values);
+    a->stack = reserve<uint32_t>(values + 2 * blocks);
+    a->table_log = reserve<uint32_t>(2 * values);
+    a->value_table = reserve<uint32_t>(4 * values);
+    a->constant_table = reserve<uint32_t>(4 * values);
+    a->new_constants = reserve<uint32_t>(values);
+    a->value_entries = reserve<ValueEntry>(2 * values + 1);
+    a->original = reserve<vir::Insn>(values);
+    a->first = reserve<uint32_t>(blocks);
+    a->end_generations = reserve<uint32_t>(blocks);
+    a->dominator_first_child = reserve<uint32_t>(blocks);
+    a->dominator_next_sibling = reserve<uint32_t>(blocks);
+    a->block_end_positions = reserve<uint32_t>(blocks);
+    a->loop_innermost = reserve<uint32_t>(blocks);
+    a->loop_start = reserve<uint32_t>(blocks);
+    a->loop_end = reserve<uint32_t>(blocks);
+    a->loop_parent = reserve<uint32_t>(blocks);
+    a->loop_is_merged = reserve<uint8_t>(blocks);
+    a->reordered = reserve<uint8_t>(blocks);
+}
+
+/* the smallest power of two at least n (n <= 2^31) */
+uint32_t power_of_two_at_least(uint64_t n)
+{
+    uint32_t p = 16;
+
+    while (p < n)
+        p *= 2;
+    return p;
+}
+
+/* the state over f: blocks, lists, tables; every value its own */
+void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
+{
+    Arrays *a = &simplify_arrays;
+    uint32_t n = f->insn_count, numbered = 0;
+
+    *S = {};
+    S->f = f;
+    S->host = ctx->simplify_host;
+    S->x64 = f->target == vir::Target::X8664linux;
+    S->value_count = n;
+    S->block_of = a->block_of, S->forward = a->forward, S->next = a->next;
+    S->inserted_before = a->inserted_before, S->use_counts = a->use_counts;
+    S->positions = a->positions, S->writers = a->writers, S->stack = a->stack;
+    S->table_log = a->table_log, S->value_entries = a->value_entries;
+    S->new_constants = a->new_constants, S->first = a->first;
+    S->end_generations = a->end_generations;
+    S->dominator_first_child = a->dominator_first_child;
+    S->dominator_next_sibling = a->dominator_next_sibling;
+    S->block_end_positions = a->block_end_positions;
+    S->loop_innermost = a->loop_innermost, S->loop_start = a->loop_start;
+    S->loop_end = a->loop_end, S->loop_parent = a->loop_parent;
+    S->loop_is_merged = a->loop_is_merged, S->reordered = a->reordered;
+    for (uint32_t v = 0; v < n; v++) {
+        S->block_of[v] = NONE, S->forward[v] = v, S->next[v] = 0;
+        S->inserted_before[v] = 0, S->use_counts[v] = 0, S->positions[v] = 0;
+        a->pointer_copies[v] = 0;
+    }
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *k = &f->blocks[b];
+        uint32_t end = k->first + k->insn_count,
+                 terminator = vir::block_terminator(f, b), previous = 0;
+
+        if (terminator)
+            end = terminator;
+        S->first[b] = 0, S->reordered[b] = 0;
+        S->dominator_first_child[b] = NONE, S->dominator_next_sibling[b] = NONE;
+        for (uint32_t v = k->first; v < k->first + k->insn_count; v++)
+            S->block_of[v] = b;
+        for (uint32_t v = k->first + k->parameter_count; v < end; v++) {
+            if (previous)
+                S->next[previous] = v;
+            else
+                S->first[b] = v;
+            previous = v;
+            numbered++;
+        }
+    }
+    S->value_table_mask = power_of_two_at_least(2 * uint64_t{numbered} + 2) - 1;
+    S->value_table = a->value_table;
+    memset(S->value_table, 0, (S->value_table_mask + uint64_t{1}) * 4);
+    /* every constant of f, and room for as many again of the pass's own */
+    S->constant_table_mask = power_of_two_at_least(2 * (uint64_t{n} + 64)) - 1;
+    S->constant_table = a->constant_table;
+    memset(S->constant_table, 0, (S->constant_table_mask + uint64_t{1}) * 4);
+    for (uint32_t v = 1; v < f->constant_count; v++)
+        constant_seed(S, v);
+    memcpy(a->original, f->insns, n * sizeof(vir::Insn));
+}
+
+/* the uses of every value, whether a call names memcmp, and the i64 loads read only as
+   pointers (they become ptr loads: no integer carrier) */
+bool uses_count(State *S)
+{
+    vir::Function *f = S->f;
+    uint32_t *pointer_copies = simplify_arrays.pointer_copies;
+    bool has_memcmp = false;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        uint32_t terminator = vir::block_terminator(f, b);
+
+        for (uint32_t q = S->first[b];; q = S->next[q]) {
+            uint32_t x = q;
+
+            if (!q)
+                x = terminator;
+            if (!x)
+                break;
+            vir::Insn *in = &f->insns[x];
+            vir::OperandIterator it;
+
+            vir::operand_iterator_init(&it, f, in, false);
+            for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+                use_count_increment(S, *o);
+            if (!has_memcmp && in->op == vir::Op::Call && S->host)
+                has_memcmp =
+                    S->host->named_memcmp(S->host->host, &f->insns[in->a]);
+            if (in->op == vir::Op::I2p)
+                pointer_copies[in->a]++;
+            if (!q)
+                break;
+        }
+    }
+    for (uint32_t q = 0; q < S->value_count; q++) {
+        vir::Insn *in = &f->insns[q];
+
+        if (in->op == vir::Op::Load && in->type == vir::Type::I64 &&
+            !(in->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
+            VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 && pointer_copies[q] &&
+            pointer_copies[q] == S->use_counts[q])
+            in->type = vir::Type::Ptr;
+    }
+    return has_memcmp;
+}
+
+/* rewriting and numbering over the dominator tree */
+void dominator_tree_walk(State *S)
+{
+    const vir::Function *f = S->f;
+    uint32_t top = 0, *stack = S->stack;
+
+    for (uint32_t b = f->block_count;
+         b-- > 1;) { /* (pushed in reverse: kept in order) */
+        uint32_t d = f->blocks[b].immediate_dominator;
+
+        if (d == NONE)
+            continue;
+        S->dominator_next_sibling[b] = S->dominator_first_child[d];
+        S->dominator_first_child[d] = b;
+    }
+    stack[top++] = 0, stack[top++] = 0;
+    while (top) {
+        uint32_t phase = stack[--top], b = stack[--top];
+
+        if (phase) { /* leaving b: its entries go */
+            while (S->table_log_count > phase - 1) {
+                S->table_log_count--;
+                S->value_table[S->table_log[S->table_log_count]] = 0;
+                S->value_entry_count--;
+            }
+            continue;
+        }
+        stack[top++] = b, stack[top++] = S->table_log_count + 1;
+        if (f->blocks[b].predecessor_count == 1)
+            S->memory_generation =
+                S->end_generations[f->extra[f->blocks[b].predecessor_first]];
+        else
+            S->memory_generation = ++S->block_generations;
+        S->block = ++S->block_generations;
+        block_values_number(S, b);
+        /* a terminator that writes (an invoke: a call that may unwind) ends the memory state
+           too: no successor reuses it */
+        uint32_t end = vir::block_terminator(f, b);
+        if (end && (vir::opcode_info(f->insns[end].op).effects &
+                    (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)))
+            S->memory_generation = ++S->block_generations;
+        S->end_generations[b] = S->memory_generation;
+        for (uint32_t c = S->dominator_first_child[b]; c != NONE;
+             c = S->dominator_next_sibling[c])
+            stack[top++] = c, stack[top++] = 0;
+    }
+}
+
+/*
+ * base + constant as an address is the load's or store's own operand on the CPU, but the
+ * lowering folds only a ptradd that its one user follows directly; numbering gives a block's
+ * accesses to one field a shared ptradd, which then costs an instruction and a register.  So
+ * each such access gets its own copy just before it (the shared one dies when nothing else
+ * reads it).  Only offsets every CPU here encodes: -256..255, or a multiple of the access size
+ * up to 4095 of them.
+ */
+void address_offsets_fold(State *S)
+{
+    vir::Function *f = S->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        for (uint32_t q = S->first[b], pq = 0; q; pq = q, q = S->next[q]) {
+            vir::Insn in = f->insns[q];
+            uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+            int64_t k;
+
+            if ((in.op != vir::Op::Load && in.op != vir::Op::Store) ||
+                q >= S->value_count || S->resolve(q) != q ||
+                (in.op == vir::Op::Load && !S->use_counts[q] &&
+                 !(in.flags & vir::VirInsnFlagVol)))
+                continue;
+            uint32_t a = S->resolve(in.a);
+            if (a >= S->value_count || f->insns[a].op != vir::Op::Ptradd ||
+                S->is_constant(a) ||
+                !value_integer_constant(S, S->resolve(f->insns[a].b), &k) ||
+                !((k >= -256 && k <= 255) ||
+                  (k > 0 && !(k % w) && k / w <= 4095)))
+                continue;
+            if (a == pq && S->use_counts[a] == 1)
+                continue; /* (its own already) */
+            uint32_t n = f->insn_count;
+
+            if (n >= VIR_MAX_INS) {
+                S->full = true;
+                return;
+            }
+            f->insns[n] = vir::Insn{.op = vir::Op::Ptradd,
+                                    .type = vir::Type::Ptr,
+                                    .flags = f->insns[a].flags,
+                                    .a = S->resolve(f->insns[a].a),
+                                    .b = S->resolve(f->insns[a].b),
+                                    .c = 0};
+            f->insn_count = n + 1;
+            S->block_of[n] = b, S->forward[n] = n, S->use_counts[n] = 0;
+            S->positions[n] = 0, S->inserted_before[n] = 0;
+            S->next[n] = q;
+            if (pq)
+                S->next[pq] = n;
+            else
+                S->first[b] = n;
+            S->reordered[b] = 1;
+            f->insns[q].a = n;
+            use_count_decrement(S, a), use_count_increment(S, f->insns[n].a);
+        }
+    }
+}
+
+/* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS) */
+void dead_remove(State *S)
+{
+    vir::Function *f = S->f;
+    uint32_t *stack = S->stack, ns = 0;
+
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t q = S->first[b]; q; q = S->next[q])
+            if (q < S->value_count && S->resolve(q) == q && !S->use_counts[q])
+                stack[ns++] = q;
+    while (ns) {
+        uint32_t q = stack[--ns];
+        vir::Op op = f->insns[q].op;
+        uint32_t eff = vir::opcode_info(op).effects;
+
+        if (S->resolve(q) != q || S->use_counts[q] || S->is_constant(q) ||
+            op == vir::Op::Nop)
+            continue;
+        if (op == vir::Op::Load) {
+            if (f->insns[q].flags & vir::VirInsnFlagVol)
+                continue;
+        } else if ((eff & static_cast<uint32_t>(
+                              ~(vir::VirEffectUf | vir::VirEffectF))) !=
+                       vir::VirEffectP ||
+                   op == vir::Op::Bparam || op == vir::Op::Param) {
+            continue;
+        }
+        vir::OperandIterator it;
+
+        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+            uint32_t x = S->resolve(*o);
+
+            use_count_decrement(S, x);
+            if (x < S->value_count && !S->is_constant(x) && !S->use_counts[x] &&
+                f->insns[x].op != vir::Op::Bparam)
+                stack[ns++] = x;
+        }
+        f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    }
+}
+
+/* the string literal a pointer points into, its length from there in *length; false if it is
+   not one of bytes with a terminator after it */
+bool literal_string(const State *S, uint32_t v, uint64_t *length)
+{
+    const vir::Insn *at = &S->f->insns[v];
+    uint64_t size;
+
+    if (at->op != vir::Op::Symaddr)
+        return false;
+    const char *bytes = S->host->string_bytes(S->host->host, at->a, &size);
+    uint64_t offset =
+        static_cast<uint64_t>(at->b) | static_cast<uint64_t>(at->c) << 32;
+
+    if (!bytes || offset >= size)
+        return false;
+    const char *end =
+        static_cast<const char *>(memchr(bytes + offset, 0, size - offset));
+
+    if (!end)
+        return false;
+    *length = static_cast<uint64_t>(end - (bytes + offset));
+    return true;
+}
+
+/* strlen of a string literal is its length, and strcpy of a short one whose result nothing
+   reads is a copy of its bytes: what an inlined argument makes known only here
+   (std::string("abc")) */
+void literal_string_call_fold(State *S, uint32_t q)
+{
+    vir::Function *f = S->f;
+    vir::Insn call = f->insns[q];
+
+    if (q >= S->value_count || f->extra[call.c] < 1 || f->extra[call.c] > 2)
+        return;
+    vir::LibraryFunction name =
+        S->host->library_function(S->host->host, &f->insns[call.a]);
+    uint32_t arguments = f->extra[call.c];
+    uint32_t source = S->resolve(f->extra[call.c + arguments]);
+    uint64_t length;
+
+    if (name == vir::LibraryFunction::Strlen && arguments == 1 &&
+        call.type == vir::Type::I64 && literal_string(S, source, &length)) {
+        uint32_t k =
+            constant_integer(S, vir::Type::I64, static_cast<int64_t>(length));
+
+        if (!k)
+            return;
+        S->forward[q] = k;
+        f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    } else if (name == vir::LibraryFunction::Strcpy && arguments == 2 &&
+               !S->use_counts[q] && literal_string(S, source, &length) &&
+               length < 128) {
+        uint32_t destination = S->resolve(f->extra[call.c + 1]);
+        /* (an argument passed as an integer, a pointer local read from its slot: memcpy takes
+           a ptr) */
+        if (f->insns[destination].type != vir::Type::Ptr)
+            return;
+        uint32_t bytes = constant_integer(S, vir::Type::I64,
+                                          static_cast<int64_t>(length) + 1);
+
+        if (!bytes)
+            return;
+        f->insns[q] = vir::Insn{.op = vir::Op::Memcpy,
+                                .type = vir::Type::Void,
+                                .flags = 0,
+                                .a = destination,
+                                .b = source,
+                                .c = bytes};
+    }
+}
+
+/* a single-use memcmp result tested against zero needs only byte equality: the call becomes a
+   load at its own place (no store between moves ahead of the read), the compared word exactly
+   the length asked for */
+void literal_memcmp_fold(State *S, uint32_t q)
+{
+    vir::Function *f = S->f;
+    vir::Insn cmp = f->insns[q];
+    int64_t zero, size;
+    bool branch = cmp.op == vir::Op::Brif;
+
+    if (!branch &&
+        (cmp.flags > 1 || !value_integer_constant(S, cmp.b, &zero) || zero))
+        return;
+    uint32_t trunc = S->resolve(cmp.a);
+    if (trunc >= S->value_count || S->use_counts[trunc] != 1 ||
+        f->insns[trunc].op != vir::Op::Trunc ||
+        f->insns[trunc].type != vir::Type::I32 || f->insns[trunc].flags)
+        return;
+    uint32_t id = S->resolve(f->insns[trunc].a);
+    vir::Insn call = f->insns[id];
+    if (id >= S->value_count || S->use_counts[id] != 1 ||
+        call.op != vir::Op::Call || call.type != vir::Type::I64 ||
+        f->extra[call.c] != 3)
+        return;
+    const vir::Insn *fn = &f->insns[call.a];
+    if (fn->op != vir::Op::Symaddr || fn->b || fn->c ||
+        S->host->library_function(S->host->host, fn) !=
+            vir::LibraryFunction::Memcmp ||
+        !value_integer_constant(S, f->extra[call.c + 3], &size) ||
+        (size != 1 && size != 2 && size != 4 && size != 8))
+        return;
+    for (unsigned side = 0; side < 2; side++) {
+        uint32_t ptr = f->extra[call.c + 1 + side];
+        const vir::Insn *literal = &f->insns[f->extra[call.c + 2 - side]];
+        uint64_t n;
+
+        if (f->insns[ptr].type != vir::Type::Ptr ||
+            literal->op != vir::Op::Symaddr || literal->b || literal->c)
+            continue;
+        const char *bytes =
+            S->host->string_bytes(S->host->host, literal->a, &n);
+        if (!bytes || static_cast<uint64_t>(size) > n)
+            continue;
+        uint64_t bits = 0;
+        for (int i = 0; i < size; i++)
+            bits |= static_cast<uint64_t>(static_cast<unsigned char>(bytes[i]))
+                    << (8 * i);
+        vir::Type type = vir::Type::I32;
+        uint16_t width = 0;
+
+        if (size == 8)
+            type = vir::Type::I64, width = 3;
+        else if (size == 4)
+            width = 2;
+        else if (size == 2)
+            width = 1;
+        uint32_t value = constant_integer(S, type, static_cast<int64_t>(bits));
+
+        if (!value)
+            return;
+        f->insns[id] = vir::Insn{.op = vir::Op::Load,
+                                 .type = type,
+                                 .flags = width,
+                                 .a = ptr,
+                                 .b = 0,
+                                 .c = 0};
+        if (branch) {
+            f->insns[trunc] = vir::Insn{.op = vir::Op::Icmp,
+                                        .type = vir::Type::I32,
+                                        .flags = 1,
+                                        .a = id,
+                                        .b = value,
+                                        .c = 0};
+        } else {
+            f->insns[trunc] =
+                vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+            f->insns[q].a = id;
+            f->insns[q].b = value;
+        }
+        return;
+    }
+}
+
+/* the library and string rules (they ask the host) */
+void library_calls_fold(State *S, bool has_memcmp)
+{
+    vir::Function *f = S->f;
+
+    if (!S->host)
+        return;
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t q = S->first[b]; q; q = S->next[q])
+            if (f->insns[q].op == vir::Op::Call && S->forward[q] == q)
+                literal_string_call_fold(S, q);
+    for (uint32_t b = 0; has_memcmp && b < f->block_count; b++) {
+        for (uint32_t q = S->first[b]; q; q = S->next[q])
+            if (f->insns[q].op == vir::Op::Icmp && S->forward[q] == q)
+                literal_memcmp_fold(S, q);
+        uint32_t terminator = vir::block_terminator(f, b);
+        if (terminator && f->insns[terminator].op == vir::Op::Brif)
+            literal_memcmp_fold(S, terminator);
+    }
+}
+
+/* the instructions that changed, were replaced or removed (0: f is as it came, but for its
+   appended values) */
+uint32_t changes_count(const State *S)
+{
+    const vir::Function *f = S->f;
+    const vir::Insn *original = simplify_arrays.original;
+    uint32_t changes = 0;
+
+    for (uint32_t v = 0; v < S->value_count; v++)
+        if (S->forward[v] != v ||
+            memcmp(&f->insns[v], &original[v], sizeof(vir::Insn)))
+            changes++;
+    for (uint32_t b = 0; b < f->block_count; b++)
+        changes += S->reordered[b];
+    return changes;
+}
+
+/* the edits on the editing layer: replaced values become nops, reordered blocks (and the entry,
+   for the new constants) are rebuilt from their lists */
+bool commit(State *S)
+{
+    vir::Function *f = S->f;
+
+    for (uint32_t v = 0; v < S->value_count; v++)
+        if (S->forward[v] != v)
+            f->insns[v] =
+                vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    if (S->new_constant_count)
+        S->reordered[0] = 1;
+    vir::Editor ed(f);
+
+    for (uint32_t v = 0; v < S->value_count; v++)
+        if (S->forward[v] != v)
+            ed.replace(v, S->resolve(v));
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        if (!S->reordered[b])
+            continue;
+        uint32_t first = f->blocks[b].first,
+                 parameters = f->blocks[b].parameter_count,
+                 terminator = vir::block_terminator(f, b);
+
+        ed.block_restart(b);
+        for (uint32_t i = first; i < first + parameters; i++)
+            ed.copy(i);
+        if (!b)
+            for (uint32_t i = 0; i < S->new_constant_count; i++) {
+                uint32_t k = S->new_constants[i];
+
+                ed.replace(k, ed.insert(f->insns[k], first));
+            }
+        for (uint32_t q = S->first[b]; q; q = S->next[q]) {
+            if (f->insns[q].op == vir::Op::Nop)
+                continue;
+            if (q >= S->value_count)
+                ed.replace(q, ed.insert(f->insns[q], S->next[q]));
+            else
+                ed.copy(q);
+        }
+        if (terminator)
+            ed.copy(terminator);
+    }
+    return ed.finish();
+}
+
+} // namespace
+
+} // namespace vir::simplify
+
+namespace vir
+{
+
+bool simplify_run(vir::Function *f, vir::PassContext *ctx)
+{
+    using namespace vir::simplify;
+    State S;
+
+    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+        return false;
+    arrays_init();
+    state_init(&S, f, ctx);
+    bool has_memcmp = uses_count(&S);
+
+    far_load_init(&S);
+    dominator_tree_walk(&S);
+    address_offsets_fold(&S);
+    dead_remove(&S);
+    library_calls_fold(&S, has_memcmp);
+    if (S.full) {
+        vir::context_get()->fail = true;
+        return false;
+    }
+    uint32_t changes = changes_count(&S);
+
+    if (!changes) {
+        f->insn_count = S.value_count; /* (the constants made and not used) */
+        return false;
+    }
+    ctx->changes += changes;
+    return commit(&S);
+}
+
+} // namespace vir

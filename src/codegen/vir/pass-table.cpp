@@ -231,13 +231,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = 0,
      .vir = nullptr},
-    {.name = "simplify-unrolled",
-     .run = virbuild_pass_simplify,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagIfPreviousChanged,
-     .vir = nullptr},
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -245,40 +238,50 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = O | P,
      .makes = 0,
      .keeps = O | P,
-     .flags = U | VirbuildPassFlagRequired,
+     .flags = U | VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* cfg.c */
     {.name = "slot-uses",
      .run = virbuild_pass_slot_uses,
      .needs = O,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagRequired,
+     .flags = U | VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* pipeline.c */
     {.name = "to-vir",
      .run = virbuild_pass_to_vir,
      .needs = O,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
+              VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* pipeline.c, to-vir.c */
     {.name = "shift-counts",
      .run = codegen::virbuild_shift_counts_narrow,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* shift-counts.cpp */
     {.name = "canon",
      .run = virbuild_pass_canon,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
+              VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
+    /* the simplifier again, when unroll-converted unrolled (the rows between only convert) */
+    {.name = "simplify-unrolled",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     {.name = "vectorize",
      .run = nullptr,
      .needs = 0,
@@ -524,14 +527,20 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
     else
         w->skip |=
             off & ~plus; /* the rows that are off unless asked for (+NAME) */
-    for (const auto &pass :
-         virbuild_passes) /* a VIR row carries its registry entry's name */
-        if (pass.vir && strcmp(pass.vir->name, pass.name)) {
+    /* a VIR row carries its registry entry's name, or that name and a suffix (simplify-unrolled:
+       a pass that runs at several places) */
+    for (const auto &pass : virbuild_passes) {
+        if (!pass.vir)
+            continue;
+        size_t n = strlen(pass.vir->name);
+        if (strncmp(pass.vir->name, pass.name, n) ||
+            (pass.name[n] && pass.name[n] != '-')) {
             snprintf(msg, sizeof msg,
                      "the VIR builder's row %s runs the VIR pass %s", pass.name,
                      pass.vir->name);
             VBUG(msg);
         }
+    }
     for (
         uint32_t i = 0; i + 1 < VIRBUILD_PASS_COUNT;
         i++) /* (to-vir: checked after canon, the next row; a VIR pass's row checks itself) */
@@ -610,6 +619,9 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     vir::PassContext ctx = {.budget = vir::VirPassBudget,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};
+    vir::SimplifyHost host = codegen::virbuild_simplify_host(e);
+
+    ctx.simplify_host = &host;
     std::array<char, 130> name;
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {

@@ -1,0 +1,350 @@
+/* The simplifier's value numbering: pure instructions and loads of the dominators (the port of
+ * codegen/vir/value-numbering.cpp; VIR's constants are one value each already). */
+#include "simplify-internal.h"
+
+namespace vir::simplify
+{
+
+/* the table's entry for key x; when it has none, an empty entry that value_add puts in the
+   table (the next lookup reuses it) */
+ValueEntry *value_table_lookup(State *S, const ValueEntry *x)
+{
+    uint64_t h = (std::to_underlying(x->opcode) |
+                  static_cast<uint64_t>(x->far_load) << 8) *
+                 0x9e3779b97f4a7c15ull;
+
+    h = (h ^ std::to_underlying(x->type) ^
+         static_cast<uint64_t>(x->flags) << 8) *
+        0xff51afd7ed558ccdull;
+    h = (h ^ x->a ^ static_cast<uint64_t>(x->b) << 32) * 0xc4ceb9fe1a85ec53ull;
+    h = (h ^ x->c ^ static_cast<uint64_t>(x->generation) << 32) *
+        0x9e3779b97f4a7c15ull;
+    for (uint32_t i = static_cast<uint32_t>(h >> 40) & S->value_table_mask;;
+         i = (i + 1) & S->value_table_mask) {
+        uint32_t k = S->value_table[i];
+
+        if (!k) {
+            ValueEntry *t = &S->value_entries[S->value_entry_count];
+
+            *t = {};
+            S->value_pending_slot = i;
+            return t;
+        }
+        ValueEntry *t = &S->value_entries[k - 1];
+        if (t->opcode == x->opcode && t->far_load == x->far_load &&
+            t->type == x->type && t->flags == x->flags && t->a == x->a &&
+            t->b == x->b && t->c == x->c && t->generation == x->generation)
+            return t;
+    }
+}
+
+namespace
+{
+
+/* q's operands through the replacements */
+void operands_resolve(State *S, uint32_t q)
+{
+    vir::OperandIterator it;
+
+    vir::operand_iterator_init(&it, S->f, &S->f->insns[q], false);
+    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        *o = S->resolve(*o);
+}
+
+void operands_use_decrement(State *S, uint32_t q)
+{
+    vir::OperandIterator it;
+
+    vir::operand_iterator_init(&it, S->f, &S->f->insns[q], false);
+    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        use_count_decrement(S, *o);
+}
+
+/* q is replaced by r: r takes q's uses */
+void value_forward(State *S, uint32_t q, uint32_t r)
+{
+    if (!S->is_constant(r))
+        S->use_counts[r] += S->use_counts[q];
+    operands_use_decrement(S, q);
+    S->use_counts[q] = 0;
+    S->forward[q] = r;
+}
+
+/* q, a load of the bytes a store of another type left (value v): its truncation or extension
+   in place of the load */
+bool load_from_store_rewrite(State *S, uint32_t q, uint32_t v)
+{
+    vir::Function *f = S->f;
+    vir::Insn in = f->insns[q];
+    uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    vir::Type vt = f->insns[v].type;
+
+    if (in.type == vir::Type::I32 && vt == vir::Type::I64 && w == 2)
+        f->insns[q] = vir::Insn{.op = vir::Op::Trunc,
+                                .type = vir::Type::I32,
+                                .flags = 0,
+                                .a = v,
+                                .b = 0,
+                                .c = 0};
+    else if (w < 3 && vir::type_size(vt) <= vir::type_size(in.type))
+        f->insns[q] = vir::Insn{
+            .op = vir::Op::Ext,
+            .type = in.type,
+            .flags = static_cast<uint16_t>(w | (in.flags & vir::VirInsnFlagMs)),
+            .a = v,
+            .b = 0,
+            .c = 0};
+    else
+        return false;
+    use_count_decrement(S, in.a), use_count_increment(S, v);
+    return true;
+}
+
+/* q, a load of the bytes an earlier load of the other integer type read (value v; a truncation
+   retyped it) */
+bool load_retyped_rewrite(State *S, uint32_t q, uint32_t v)
+{
+    vir::Function *f = S->f;
+    vir::Insn in = f->insns[q];
+    vir::Type vt = f->insns[v].type;
+
+    if (in.type == vir::Type::I32 && vt == vir::Type::I64)
+        f->insns[q] = vir::Insn{.op = vir::Op::Trunc,
+                                .type = vir::Type::I32,
+                                .flags = 0,
+                                .a = v,
+                                .b = 0,
+                                .c = 0};
+    else if (in.type == vir::Type::I64 && vt == vir::Type::I32 &&
+             VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3)
+        f->insns[q] = vir::Insn{
+            .op = vir::Op::Ext,
+            .type = vir::Type::I64,
+            .flags = static_cast<uint16_t>(in.flags & (3 | vir::VirInsnFlagMs)),
+            .a = v,
+            .b = 0,
+            .c = 0};
+    else
+        return false;
+    use_count_decrement(S, in.a), use_count_increment(S, v);
+    return true;
+}
+
+/* store q's entries: its value for a load of the same address and type, and for any load of
+   its width */
+void store_remember(State *S, uint32_t q)
+{
+    vir::Insn in = S->f->insns[q];
+    vir::Type vt = S->f->insns[in.b].type;
+    uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+
+    if (in.flags & vir::VirInsnFlagVol)
+        return;
+    if (vir::type_size(vt) && 1u << w == vir::type_size(vt)) {
+        ValueEntry key = {.opcode = vir::Op::Load,
+                          .type = vt,
+                          .flags = w,
+                          .a = in.a,
+                          .b = 0,
+                          .c = 0,
+                          .generation = S->memory_generation,
+                          .value = 0,
+                          .far_load = false};
+        ValueEntry *t = value_table_lookup(S, &key);
+
+        if (!t->value)
+            S->value_add(t);
+        *t = key;
+        t->value = in.b;
+    }
+    if (vt == vir::Type::I32 ||
+        vt == vir::Type::I64) { /* (any load of its width) */
+        ValueEntry key = {.opcode = vir::Op::Store,
+                          .type = vir::Type::Void,
+                          .flags = w,
+                          .a = in.a,
+                          .b = 0,
+                          .c = 0,
+                          .generation = S->memory_generation,
+                          .value = 0,
+                          .far_load = false};
+        ValueEntry *t = value_table_lookup(S, &key);
+
+        if (!t->value)
+            S->value_add(t);
+        *t = key;
+        t->value = in.b;
+    }
+}
+
+/* the key of a pure instruction q */
+ValueEntry pure_key(const State *S, uint32_t q)
+{
+    vir::Insn in = S->f->insns[q];
+    /* x86-64: index arithmetic from a dominating block is reused (the same address also lets
+       the numbering of loads see it) */
+    uint32_t generation = S->block;
+
+    if (S->x64 && (in.type == vir::Type::I32 || in.type == vir::Type::I64 ||
+                   in.type == vir::Type::Ptr)) {
+        switch (in.op) {
+        case vir::Op::Ext:
+        case vir::Op::Trunc:
+        case vir::Op::Shl:
+        case vir::Op::Lshr:
+        case vir::Op::Mul:
+        case vir::Op::Add:
+        case vir::Op::Ptradd:
+        case vir::Op::P2i:
+        case vir::Op::I2p:
+            generation = 0;
+            break;
+        default:
+            break;
+        }
+    }
+    ValueEntry key = {.opcode = in.op,
+                      .type = in.type,
+                      .flags = in.flags,
+                      .a = in.a,
+                      .b = in.b,
+                      .c = in.c,
+                      .generation = generation,
+                      .value = 0,
+                      .far_load = false};
+    if (opcode_is_commutative(in.op) && in.a > in.b)
+        key.a = in.b, key.b = in.a;
+    return key;
+}
+
+/* the instructions that end the memory state: anything that may write */
+bool insn_ends_memory_state(vir::Op op)
+{
+    return (vir::opcode_info(op).effects &
+            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
+           op == vir::Op::Barrier || op == vir::Op::VaArg ||
+           op == vir::Op::VaStart;
+}
+
+enum class Step : uint8_t { Next, Again };
+
+/* one instruction, rewritten and numbered */
+Step insn_number(State *S, uint32_t q)
+{
+    vir::Function *f = S->f;
+    uint32_t r;
+    ValueEntry key, *t;
+
+    operands_resolve(S, q);
+    for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
+        ; /* (rewritten in place: again) */
+    if (r != q) {
+        value_forward(S, q, S->resolve(r));
+        return Step::Next;
+    }
+    vir::Op op = f->insns[q].op;
+    uint32_t eff = vir::opcode_info(op).effects;
+
+    if (insn_ends_memory_state(op))
+        S->memory_generation = ++S->block_generations;
+    if (op == vir::Op::Store) {
+        store_remember(S, q);
+        return Step::Next;
+    }
+    if (op == vir::Op::Load) {
+        vir::Insn in = f->insns[q];
+
+        if (in.flags & vir::VirInsnFlagVol)
+            return Step::Next;
+        key = {.opcode = vir::Op::Load,
+               .type = in.type,
+               .flags =
+                   static_cast<uint32_t>(in.flags & (3 | vir::VirInsnFlagMs)),
+               .a = in.a,
+               .b = 0,
+               .c = 0,
+               .generation = S->memory_generation,
+               .value = 0,
+               .far_load = false};
+        if ((in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
+            !value_table_lookup(S, &key)->value) {
+            /* the value a store of this width left: truncated or extended to the load's */
+            ValueEntry sk = {.opcode = vir::Op::Store,
+                             .type = vir::Type::Void,
+                             .flags = static_cast<uint32_t>(
+                                 VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
+                             .a = in.a,
+                             .b = 0,
+                             .c = 0,
+                             .generation = S->memory_generation,
+                             .value = 0,
+                             .far_load = false};
+            uint32_t v = value_table_lookup(S, &sk)->value;
+
+            if (v && load_from_store_rewrite(S, q, S->resolve(v)))
+                return Step::Again;
+        }
+    } else if ((eff & static_cast<uint32_t>(~vir::VirEffectUf)) ==
+                   vir::VirEffectP &&
+               op != vir::Op::Bparam && op != vir::Op::Param &&
+               op != vir::Op::Proj) {
+        key = pure_key(S, q);
+    } else {
+        return Step::Next;
+    }
+    t = value_table_lookup(S, &key);
+    if (op == vir::Op::Load && !t->value && S->positions[q]) {
+        Address A;
+
+        address_decompose(S, f->insns[q].a, &A);
+        if (A.off > -FAR_LOAD_OFFSET_MAX && A.off < FAR_LOAD_OFFSET_MAX) {
+            bool ok;
+
+            /* this memory state's entry first: the two lookups may meet in one empty slot */
+            S->value_add(t);
+            *t = key;
+            t->value = q;
+            ValueEntry *g = far_load_find(S, q, &A, &ok);
+
+            if (!ok) {
+                if (!g->value) {
+                    S->value_add(g);
+                    g->value = q;
+                }
+                return Step::Next;
+            }
+            t = g; /* (q's own entry stays: it is forwarded to the same value) */
+        }
+    }
+    if (t->value && op == vir::Op::Load &&
+        f->insns[S->resolve(t->value)].type != f->insns[q].type) {
+        if (load_retyped_rewrite(S, q, S->resolve(t->value)))
+            return Step::Again;
+    }
+    if (t->value && f->insns[S->resolve(t->value)].type == f->insns[q].type) {
+        value_forward(S, q, S->resolve(t->value));
+        return Step::Next;
+    }
+    if (!t->value) {
+        S->value_add(t);
+        *t = key;
+        t->value = q;
+    }
+    return Step::Next;
+}
+
+} // namespace
+
+/* the block's instructions, rewritten and numbered (the table holds what its dominators
+   computed) */
+void block_values_number(State *S, uint32_t b)
+{
+    for (uint32_t q = S->first[b]; q; q = S->next[q]) {
+        if (S->resolve(q) != q)
+            continue;
+        while (insn_number(S, q) == Step::Again)
+            ;
+    }
+}
+
+} // namespace vir::simplify
