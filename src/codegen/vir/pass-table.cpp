@@ -58,8 +58,13 @@ static bool virbuild_pass_seal(CodegenContext *e)
 static bool virbuild_pass_x86_operators(CodegenContext *e)
 {
     uint64_t changes = 0;
+    bool changed =
+        codegen::x64_vir_operators_combine(&e->vir_builder->f, &changes);
 
-    return codegen::x64_vir_operators_combine(&e->vir_builder->f, &changes);
+    /* (a rebuild that failed leaves f partly rebuilt: no later row may see it) */
+    if (vir::is_failed())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return changed;
 }
 
 static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
