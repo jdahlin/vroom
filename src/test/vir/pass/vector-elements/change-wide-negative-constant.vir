@@ -1,0 +1,46 @@
+; PASSES: canon,vector-elements
+; CHANGES: yes
+; a 256-bit vector of -1.0f's bits: the i32 constant made for them has a zero high word (rule
+; S2), not the sign-extended one
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $1 size 32 align 32
+b0:
+  store.4 $1, -0x1p+0:f32
+  store.4 $1+4, -0x1p+0:f32
+  store.4 $1+8, -0x1p+0:f32
+  store.4 $1+12, -0x1p+0:f32
+  store.4 $1+16, -0x1p+0:f32
+  store.4 $1+20, -0x1p+0:f32
+  store.4 $1+24, -0x1p+0:f32
+  store.4 $1+28, -0x1p+0:f32
+  v2:i64x4 = load.8 $1 align 8
+  store.8 $1, v2 align 32
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 32 align 32
+b0:
+  store.4 $0, -0x1p+0:f32
+  store.4 $0+4, -0x1p+0:f32
+  store.4 $0+8, -0x1p+0:f32
+  store.4 $0+12, -0x1p+0:f32
+  store.4 $0+16, -0x1p+0:f32
+  store.4 $0+20, -0x1p+0:f32
+  store.4 $0+24, -0x1p+0:f32
+  store.4 $0+28, -0x1p+0:f32
+  v0:i64 = ext.4u -1082130432:i32
+  v1:i64 = and v0, 4294967295
+  v2:i64 = mul v1, 4294967297
+  v3:i64x4 = vsplat v2
+  store.8 $0, v3 align 32
+  ret
+}
+; pass vector-elements @f: changed, 1 instructions

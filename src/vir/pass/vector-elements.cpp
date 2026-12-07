@@ -54,12 +54,15 @@ struct Builder {
             at);
     }
 
+    /* (an i32's high word is 0, rule S2: a negative value's sign bits stay out of it) */
     uint32_t constant(vir::Type ty, int64_t value) const
     {
         auto bits = static_cast<uint64_t>(value);
+        uint32_t high = 0;
 
-        return insn(vir::Op::Iconst, ty, 0, static_cast<uint32_t>(bits),
-                    static_cast<uint32_t>(bits >> 32));
+        if (ty == vir::Type::I64)
+            high = static_cast<uint32_t>(bits >> 32);
+        return insn(vir::Op::Iconst, ty, 0, static_cast<uint32_t>(bits), high);
     }
 
     vir::Type type(uint32_t v) const
@@ -250,12 +253,17 @@ uint32_t wide(const Builder &W, const Elements *E, vir::Type ty)
 
     if (type == vir::Type::F32 && width == 4) {
         /* a float in every lane: its bits */
-        if (W.f->insns[word].op == vir::Op::Fconst)
+        if (W.f->insns[word].op == vir::Op::Fconst) {
             word = W.constant(
                 vir::Type::I32,
                 static_cast<int64_t>(static_cast<int32_t>(W.f->insns[word].b)));
-        else
+        } else {
+            /* (a float not known here is broadcast: nothing is inserted without the host's
+               code for that) */
+            if (!x86_code(W, "pbroadcastd"))
+                return 0;
             word = as_i32(W, word);
+        }
         type = vir::Type::I32;
     }
     if (type != vir::Type::I32 && type != vir::Type::I64)
@@ -360,7 +368,8 @@ uint32_t slot_of(const vir::Function *f, uint32_t v, uint64_t *offset)
     uint32_t slot;
     int64_t off;
 
-    if (!vir::alias::slot_address(f, v, &slot, &off))
+    /* (a negative offset is outside the slot: unknown, as an address of no slot) */
+    if (!vir::alias::slot_address(f, v, &slot, &off) || off < 0)
         return 0;
     *offset = static_cast<uint64_t>(off);
     return slot + 1;
@@ -424,8 +433,10 @@ uint32_t block_scan(vir::Function *f, vir::Editor *ed,
                 E.width[offset] = static_cast<uint8_t>(size);
             }
         } else if (in.op == vir::Op::Load && vir::type_is_vector(in.type)) {
+            /* (a pinned slot is memory as the source wrote it, SPEC 6.4a: its loads stay) */
             if (E.slot && slot_of(f, in.a, &offset) == E.slot && !offset &&
-                !(in.flags & vir::VirInsnFlagVol)) {
+                !(in.flags & vir::VirInsnFlagVol) &&
+                !(f->slot[E.slot - 1].flags & vir::VirSlotFlagPinned)) {
                 if (!ed) {
                     replaced += covered_all(&E, vir::type_size(in.type),
                                             zeroed == E.slot);
