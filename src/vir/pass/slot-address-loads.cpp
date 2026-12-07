@@ -299,13 +299,23 @@ bool round_plan(vir::Function *f, uint32_t round)
     return any;
 }
 
-/* a load like `load` (its type and flags) of the address v points to */
-vir::Insn load_of(const vir::Function *f, const vir::Insn &load, uint32_t v)
+/* a load like `load` (its type and flags) of the address v points to, made before
+   instruction `at`: its address a pointer, never the integer under an i2p (a round the budget
+   ends after keeps it) */
+uint32_t load_of(vir::Editor &ed, const vir::Function *f, const vir::Insn &load,
+                 uint32_t v, uint32_t at)
 {
     vir::Insn y = load;
+    uint32_t pointer = pointer_of(f, v);
 
-    y.a = pointer_of(f, v);
-    return y;
+    if (f->insns[pointer].type == vir::Type::Ptr)
+        y.a = pointer;
+    else if (f->insns[v].type == vir::Type::Ptr)
+        y.a = v;
+    else
+        y.a = ed.insert(
+            vir::Insn{.op = vir::Op::I2p, .type = vir::Type::Ptr, .a = v}, at);
+    return ed.insert(y, at);
 }
 
 /* block b rebuilt for this round's rewrites */
@@ -332,8 +342,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             vir::Insn y = select;
 
             y.type = x.type;
-            y.b = ed.insert(load_of(f, x, select.b), i);
-            y.c = ed.insert(load_of(f, x, select.c), i);
+            y.b = load_of(ed, f, x, select.b, i);
+            y.c = load_of(ed, f, x, select.c, i);
             ed.replace(i, ed.insert(y, i));
             continue;
         }
@@ -342,8 +352,7 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             continue;
         }
         if (a.pred_load && x.op == vir::Op::Br) {
-            uint32_t v =
-                ed.insert(load_of(f, f->insns[a.pred_load], a.pred_arg), i);
+            uint32_t v = load_of(ed, f, f->insns[a.pred_load], a.pred_arg, i);
 
             for (uint32_t k = 0; k < a.pred_count; k++)
                 S.list[k] = f->extra[x.c + k];
