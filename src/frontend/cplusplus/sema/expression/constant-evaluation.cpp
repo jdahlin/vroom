@@ -2713,7 +2713,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    expression is not constant-initialized, so not usable
                    (a constexpr one's declaration was ill-formed) */
                 if (c == Constness::NotConstant) {
-                    if (evaluation_trace.not_constant_certain &&
+                    if ((evaluation_trace.not_constant_certain ||
+                         !e.constexpr_) &&
                         !state.potential)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::variable_initializer);
@@ -2777,6 +2778,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 pin_objects(state);
             }
             const ConstantEvaluation::Object &r = state.objects[reference];
+            if (r.value.kind == ConstantValue::Kind::None && !state.potential)
+                return CONST_NOT_CONSTANT_NOTE(rule_note::variable_initializer);
             if (r.opaque || r.value.kind != ConstantValue::Kind::Pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
