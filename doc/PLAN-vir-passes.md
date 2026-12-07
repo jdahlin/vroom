@@ -723,6 +723,56 @@ Status (2026-12-07): `dead-stores` on VIR, the second piece.
   in libvccrt's x87 `long double` helpers that VIR does not compile (not this
   change).
 
+Status (2026-12-08): `slot-forwarding` on VIR, the third piece: the builder's
+store table retired.
+- `vir/pass/slot-forwarding.cpp` (registry `slot-forwarding`, row after
+  `canon`, before `dead-stores`, required): one sweep in block order with a
+  table of (slot range, stored value); a block with one earlier predecessor
+  starts from that predecessor's table.  A store enters its range (not
+  volatile, slot not pinned) and drops what it overlaps; a memset or volatile
+  store drops what it overlaps; any other writer (call, store through a
+  pointer, atomic, asm, barrier) drops only escaping slots' entries.  A load
+  of exactly an entry's bytes becomes its value in place: itself, trunc, ext,
+  bitcast (integer and float of one size), p2i of a stored pointer, or the
+  pointer itself when the load only feeds call arguments; a pointer read as a
+  double gets p2i and a bitcast through the editing layer.  A p2i only feeding
+  call arguments is its pointer (the walker's call words are i64).
+- Gone from the builder: `VirbuildStoreEntry`, `store_table_clear` and its 25
+  call sites, the forwarding in `virbuild_load` and in the call-word loads,
+  the slot's `loads` counter.
+- With it: the simplifier folds `trunc(or(and x, K), y)` with K's low half
+  zero to `trunc y` (the pre-IR promotion's field merge, pr41239's fn1, which
+  the table used to hide).  The interpreter logs a pointer call argument as
+  i64 (the callee's word either way) and counts a non-pointer load of bytes a
+  pointer was stored to as reading an address (as p2i), so vir-run-check skips
+  pr71626's foo, which returns its own address.
+- Bug found while porting: the sweep must rename an instruction's operands
+  before reading its size (a vector store whose value was a replaced load read
+  as 4 bytes; ext_vector at x86-64 -O1 printed stale elements):
+  `change-vector-store-after-forward.vir`.
+- Differences (`vcc-same.py` against #1082's head): 4,486 of 35,550 outputs.
+  Instructions in the changed files, arm64: -O0 766,381 -> 757,222 (279
+  smaller, 18 larger), -O1 522,800 -> 508,414 (441/24), -O2 366,888 ->
+  366,562 (53/13); x86-64: -O0 1,058,891 -> 1,009,357, -O1 1,211,688 ->
+  1,141,696, -O2 621,481 -> 619,932.  Smaller: forwarding now crosses calls
+  for slots that do not escape and follows single predecessors without the
+  walker's clears at labels.  Larger: a value kept across a call lives in a
+  callee-saved register instead of being reloaded (pr88739), and
+  20040709-1/2/3's bit-field merges (+37/+43 of ~9,000).
+- Tests: `src/test/vir/pass/slot-forwarding/` (conversions, a single
+  predecessor across a call, pointers, the vector store; kept: an escape to a
+  call, a partial overlap, pinned, volatile, a join, a wider load, a memset,
+  a volatile store), `simplify/change-trunc-high-mask.vir`.  Mutation: each of
+  eight rules weakened (escape, store overlap, other overlap, pinned, volatile,
+  single predecessor, operands first, exact size) fails a test.  Suites with
+  `-fvir-verify -fvir-check` arm64 and x86-64 at `-O0` to `-O3` (x86-64 -O0's
+  five failures are -O2-only tests forced to -O0, the same on the base);
+  `--equiv slot-forwarding` at -O0..-O3 on both targets: 0 differ;
+  `vir-run-check` 0 differ on both; Stockfish avx2 -O0/-O2 nodes as clang++'s.
+- Compile time (`vir-passes.py -n 200`): 419 M instructions, 1.8% of the
+  builder (1,164 M before skipping functions with no slot load or pointer
+  word and renaming only after the first replacement).
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
