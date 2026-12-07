@@ -230,7 +230,9 @@ relative to it); `TODO.md` stays at the top.
     and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
     Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
     `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `known-bits.cpp` (known bits of
-    integer values), one pass per file in `pass/` (`redundant-extensions.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
+    integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
+    appended, a replacement map, then canon), one pass per file in `pass/`
+    (`join-blocks.cpp`, `redundant-extensions.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
     Depends on nothing in `frontend/`, `codegen/` or `arch/`.
     `bin/virtest/` is the tool
     (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API).

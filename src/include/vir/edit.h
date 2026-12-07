@@ -1,0 +1,65 @@
+/*
+ * VIR's editing layer (doc/PLAN-vir-passes.md P3; doc/quality/DESIGN-vir-optimizer.md 7, Q6):
+ * what a pass that inserts instructions or changes blocks and edges uses, on a canonical function.
+ *
+ * vir::canon rebuilds a function from its block ranges wherever they lie in the instruction array:
+ * it drops nops and unreachable blocks, moves constants made inside a block to the constant
+ * region (merging duplicates), orders blocks and renumbers every operand.  So an edit only
+ * appends:
+ *
+ *   - a block is rebuilt by giving it a new, empty range at the end of the array and appending
+ *     to it: copies of existing instructions (a copy gets a new index; the replacement map
+ *     sends the old index to it) and new instructions (constants too: canon moves them);
+ *   - a new block is a new range at the end;
+ *   - a value is replaced by another (the map again);
+ *   - a block is removed by no longer branching to it.
+ *
+ * The old ranges stay where they were, unreferenced.  Operands of new and copied instructions
+ * may name any value, old or new; editor_finish renames every operand of every block through the
+ * map (followed to its end), invalidates the analyses and runs vir::canon.  Source locations: a
+ * copy keeps its original's, a new instruction takes the one of the instruction it names.
+ *
+ * Scratch: the map is the context's auxiliary array (a uint32_t per value); f->scratch, the
+ * blocks' scratch and the analyses are the pass's until editor_finish, which uses them all.
+ * Only one block is appended to at a time: the last one begun.
+ */
+#ifndef VCC_VIR_EDIT_H
+#define VCC_VIR_EDIT_H
+
+#include "vir/vir.h"
+
+namespace vir
+{
+
+struct Editor {
+    vir::Function *f;
+    uint32_t *map;    /* value -> the value that replaces it (itself if none) */
+    uint32_t open;    /* the block being appended to, VIR_BLOCK_NONE if none */
+    uint32_t changes; /* instructions copied, inserted or replaced */
+    bool
+        failed; /* a limit was reached: editor_finish leaves f as canon cannot run */
+
+    explicit Editor(vir::Function *function);
+
+    /* block b's instructions start again, empty, at the end of the array */
+    void block_restart(uint32_t b);
+    /* a new empty block (flags fl), appended to from now on; its id */
+    uint32_t block_add(uint16_t fl);
+    /* a copy of instruction old at the end of the open block; old's uses then read the copy */
+    uint32_t copy(uint32_t old);
+    /* a new instruction at the end of the open block, at the source location of value at */
+    uint32_t insert(vir::Insn y, uint32_t at);
+    /* every use of old reads v instead */
+    void replace(uint32_t old, uint32_t v);
+    /* v through the map */
+    uint32_t resolve(uint32_t v) const;
+    /* the operands renamed, then vir::canon; false if a limit stopped it (f is then not canonical) */
+    bool finish();
+
+  private:
+    uint32_t location_of(uint32_t v) const;
+    uint32_t append(vir::Insn y, uint32_t location);
+};
+
+} // namespace vir
+#endif

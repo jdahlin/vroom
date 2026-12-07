@@ -1,0 +1,30 @@
+; PASSES: canon,join-blocks
+; a function that takes a label address is left alone
+vir 1
+target arm64-linux
+extern @g
+sig %i = (int) -> int
+func @f %i {
+b0:
+  v0:i64 = param 0.0
+  br b1
+b1:
+  ibr &b2 [b2]
+b2 addr:
+  ret v0
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1
+b1:
+  ibr &b2 [b2]
+b2 addr:
+  ret v0
+}

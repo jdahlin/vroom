@@ -1,0 +1,28 @@
+; PASSES: canon,join-blocks
+; the target has a parameter (as on the pre-IR, it is left to the other passes)
+vir 1
+target arm64-linux
+extern @g
+sig %i = (int) -> int
+func @f %i {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = add v0, 1
+  br b1(v1)
+b1(v2:i64):
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = add v0, 1
+  br b1(v1)
+b1(v2:i64):
+  ret v2
+}

@@ -271,13 +271,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = U | VirbuildPassFlagVectorGate,
      .vir = nullptr}, /* vectorize.c */
-    {.name = "join-blocks",
-     .run = virbuild_straight_blocks_join,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = 0,
-     .vir = nullptr}, /* cfg.c */
     {.name = "address-clone",
      .run = virbuild_addresses_clone,
      .needs = O | P,
@@ -331,6 +324,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
+    {.name = "join-blocks",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
     {.name = "compact",
      .run = nullptr,
      .needs = 0,

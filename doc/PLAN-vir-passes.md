@@ -1,6 +1,6 @@
 # Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
-Status: in progress since 2026-12-07 (V0, P0, P1 and P2 done; see each step).
+Status: in progress since 2026-12-07 (V0, P0, P1 and P2 done, P3 under way; see each step).
 
 ## Why now
 
@@ -142,7 +142,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | unroll-converted | clean | 19/29 | unroll-converted.c | (unroll.cpp) |
 | simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
 | vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
-| join-blocks | clean | 1734/2161 | join-blocks.c | cfg.cpp 93.2% |
+| join-blocks | clean | 1734/2161 | join-blocks.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/join-blocks`) | cfg.cpp 93.2% |
 | address-clone (x86-64) | clean | 0/85 | address-clone.c | address-clone.cpp 100% |
 | carry-placement | clean | 13/18 | carry-placement.c | carry-placement.cpp 93.0% |
 | shift-counts (on VIR) | clean | 46/60 | shift-counts.c | shift-counts.cpp 95.0% |
@@ -352,6 +352,53 @@ Status (2026-12-07): done.
 Block splitting, edge redirection and block-parameter edits as one API on
 `vir::Function` (DESIGN section 7).  Then port `join-blocks`,
 `dead-params`, `condition-merge`, `if-conversion`.
+
+Status (2026-12-07): the editing layer and `join-blocks` done; `dead-params`,
+`condition-merge`, `if-conversion` next, a PR each.
+- The editing layer (`include/vir/edit.h`, `vir/edit.cpp`, `vir::Editor`), the
+  short design Q6 asked for in its header: `vir::canon` already rebuilds a
+  function from its block ranges wherever they lie, dropping nops and
+  unreachable blocks and moving constants made inside a block to the constant
+  region.  So an edit only appends: a block is rebuilt as a new range at the
+  end of the array (copies of old instructions, new ones, constants), a new
+  block is a new range, a value is replaced through a map, a block is removed
+  by not branching to it; `finish` renames every operand through the map and
+  runs `canon`.  Source locations follow the copied instruction, or the one a
+  new instruction names.  No second array is needed.
+- `join-blocks` on VIR (`vir/pass/join-blocks.cpp`), in place of the pre-IR
+  row (`cfg.cpp`'s `virbuild_straight_blocks_join` removed), after `canon`.
+  The same rules: the target is not the entry, a landing pad or a block with
+  parameters, and a function with a label's address is left alone.  In
+  canonical order a block's only successor with no other predecessor is the
+  next block, so the usual case is done in place: the joining `br` go, the
+  ranges grow, the blocks and the later values are renumbered in one sweep
+  (no `canon`, no `compact`; the constants cannot move, since such a `br` has
+  no arguments).  Non-adjacent joins take the editing layer.  Two bugs of the
+  first in-place sweep, both caught by the verifier on the suites: the operand
+  iterator reads a `br`'s list length from its target's parameter count and
+  a `switch`'s stride from its scrutinee's type, so values are renamed while
+  the block array keeps its layout, and block ids after.
+- One difference from the pre-IR row: it also refused a block whose label's
+  address is taken when the function has no `goto *` (gcc-torture
+  `20071220-2`, the inlined `bar`).  There such a label is a `ud2` stub of its
+  own after the blocks, nothing branches to the block by address, and VIR
+  joins it: one `jmp` fewer.  `vcc-same.py` against P2: 35,225/35,250, the
+  differences that file's `s2`, `s3`, `x2`, `x3`, `ds` and 20 `-E` outputs
+  of headers whose paths are the build's own (`VCC_INCDIR`), not code.
+- Tests: `src/test/vir/pass/join-blocks/` (a chain, a diamond's tail, a loop
+  body, and the three refusals); the `change-*` ones run in the interpreter
+  before and after.  The V0 shape test `join-blocks.c` is removed (a ported
+  row's test becomes `.vir` tests).  `vir-test` 176/176, `vir-shape` 22/22.
+  Suites with `-fvir-passes=verify`: arm64 2306/2306 at `-O2` and `-O3`,
+  x86-64 2296/2296 at `-O2` and `-O3`.  `--equiv join-blocks` over the
+  suites' dumps: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 186 M instructions, 1.8 % of
+  `@build`, against the pre-IR row's 36 M (0.4 %): VIR has no linked lists,
+  so a changed function (9,817 of 21,079) pays a renumbering sweep.  The
+  first version, on the editing layer and `canon` throughout, cost 889 M; the
+  in-place sweep and counting edges instead of building the CFG brought it
+  here.  What is left would go if `canon`, which already sweeps, did the
+  joining itself.
 
 ### P4 The simplifier and value numbering
 
