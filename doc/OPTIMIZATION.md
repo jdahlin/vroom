@@ -20,8 +20,8 @@ options are per job, like every other option.
 |---|---|---|---|
 | `-O0` (default) | 0 | VIR with required construction passes | no |
 | `-O1`, `-Og`, `-O` | 1 | VIR with required construction passes and local optimizations | yes |
-| `-O2`, `-Os`, `-Oz` | 2 | VIR with its optimization passes | yes |
-| `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2`, with the loop vectorizer | yes |
+| `-O2`, `-Os`, `-Oz` | 2 | VIR with its optimization passes and the loop vectorizer | yes |
+| `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2` (clang and GCC 12+ vectorize at `-O2` too) | yes |
 
 `-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`; vcc makes no size-specific
 choices yet, so their code is `-O2`'s.  `-Ofast` sets the level only: as with
@@ -175,9 +175,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
     that need a frame; not with `-fasynchronous-unwind-tables` on ELF).
 13. **Records**: the same clean-up passes as `-O1`.
 
-### -O3: the vectorizer
-
-`-O2`, plus:
+### The vectorizer (`-O2` and up)
 
 - **The loop vectorizer** (`vir/pass/vectorize.cpp`, on VIR, `RESEARCH-vectors.md`):
   innermost loops of straight-line bodies with 4- and 8-byte elements at
@@ -206,7 +204,7 @@ up.  An option overrides the level whatever their order.  The optional VIR optim
 |---|---|---|
 | `-frotate-loops` | `-O2` | the lowering puts a loop's test at its bottom |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
-| `-fvectorize` (`-ftree-vectorize`) | `-O3` | the loop vectorizer |
+| `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O2` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fsink-increments` | `-O2` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
