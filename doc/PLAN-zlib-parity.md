@@ -13,6 +13,10 @@ has no type-based aliasing, decision of 2026-11-11 in PLAN-vir.md):
 | inflate (1, 6, 9) | 1.10-1.11 |
 | total | 1.02 |
 
+Re-measured 2026-12-07 after the later changes (best of 7): adler32 and
+deflate-9 1.00, deflate-6 1.05, inflate (1, 6, 9) and crc32 1.09, deflate-1
+1.10, total 1.03 (gcc 1.03).
+
 ## Evidence
 
 `inflate_fast`, executed instructions of one level-6 run (callgrind, before
