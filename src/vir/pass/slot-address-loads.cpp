@@ -446,24 +446,48 @@ bool sweep(vir::Function *f, uint64_t *changes)
             if (!passes_on(f->insns[i].op) && f->insns[i].op != vir::Op::Br)
                 mark_operands(f, &n, i);
     }
-    while (n) {
-        uint32_t x = S.stack[--n], j = 0;
+    auto propagate = [&] {
+        while (n) {
+            uint32_t x = S.stack[--n], j = 0;
 
-        if (f->insns[x].op != vir::Op::Bparam) {
-            if (passes_on(f->insns[x].op))
-                mark_operands(f, &n, x);
-            continue;
+            if (f->insns[x].op != vir::Op::Bparam) {
+                if (passes_on(f->insns[x].op))
+                    mark_operands(f, &n, x);
+                continue;
+            }
+            if (!parameter_of(f, x, &j))
+                continue;
+            const vir::Block *m = &f->blocks[S.block_of[x]];
+
+            for (uint32_t e = 0; e < m->predecessor_count; e++) {
+                uint32_t br = br_of(f, f->extra[m->predecessor_first + e]);
+
+                if (br)
+                    mark(&n, f->extra[f->insns[br].c + j]);
+            }
         }
-        if (!parameter_of(f, x, &j))
-            continue;
-        const vir::Block *m = &f->blocks[S.block_of[x]];
+    };
+    propagate();
+    /* A p2i exposes its slot (SPEC-vir 6.3): a pointer an i2p makes may reach the slot through
+       it, and a function stating exposure states it of the p2i too.  Then every p2i stays. */
+    bool keep_exposures = (f->flags & vir::VirFunctionFlagExposure) != 0;
 
-        for (uint32_t e = 0; e < m->predecessor_count; e++) {
-            uint32_t br = br_of(f, f->extra[m->predecessor_first + e]);
+    for (uint32_t b = 0; b < f->block_count && !keep_exposures; b++) {
+        const vir::Block *k = &f->blocks[b];
 
-            if (br)
-                mark(&n, f->extra[f->insns[br].c + j]);
+        for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
+            if (f->insns[i].op == vir::Op::I2p && S.live[i])
+                keep_exposures = true;
+    }
+    if (keep_exposures) {
+        for (uint32_t b = 0; b < f->block_count; b++) {
+            const vir::Block *k = &f->blocks[b];
+
+            for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
+                if (f->insns[i].op == vir::Op::P2i)
+                    mark(&n, i);
         }
+        propagate();
     }
     /* the blocks with a dead value, and those whose br passes to a dead parameter */
     for (uint32_t b = 0; b < f->block_count; b++)
