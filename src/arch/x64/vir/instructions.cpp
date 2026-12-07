@@ -2115,6 +2115,14 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     }
     case vir::Op::Vicmp: {
         int cc = i->flags & 15;
+        bool words = i->type == vir::Type::I16x8;
+        const char *equal = "pcmpeqd", *greater = "pcmpgtd";
+        const char *sign_bits = "pslld $31";
+        if (words) {
+            equal = "pcmpeqw";
+            greater = "pcmpgtw";
+            sign_bits = "psllw $15";
+        }
         if (cc >= 6) {
             /* ult ule ugt uge: slt sle sgt sge of the operands with their
                sign bits flipped (SSE2 has no unsigned compare) */
@@ -2123,17 +2131,20 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             bool inverted = signed_cc == 3 || signed_cc == 5;
             std::array<char, 400> text;
             snprintf(text.data(), sizeof text,
-                     "\tpcmpeqd %%xmm15, %%xmm15\n\tpslld $31, %%xmm15\n"
+                     "\tpcmpeqd %%xmm15, %%xmm15\n\t%s, %%xmm15\n"
                      "\tmovaps %%xmm%d, %%xmm14\n\tpxor %%xmm15, %%xmm14\n"
                      "\tpxor %%xmm%d, %%xmm15\n",
-                     a - XMM0, c - XMM0);
+                     sign_bits, a - XMM0, c - XMM0);
             x64_vir_text_append(L, text.data());
             /* xmm14: a', xmm15: c' */
             if (swapped)
-                x64_vir_text_append(L, "\tpcmpgtd %xmm14, %xmm15\n"
-                                       "\tmovaps %xmm15, %xmm14\n");
+                snprintf(text.data(), sizeof text,
+                         "\t%s %%xmm14, %%xmm15\n\tmovaps %%xmm15, %%xmm14\n",
+                         greater);
             else
-                x64_vir_text_append(L, "\tpcmpgtd %xmm15, %xmm14\n");
+                snprintf(text.data(), sizeof text, "\t%s %%xmm15, %%xmm14\n",
+                         greater);
+            x64_vir_text_append(L, text.data());
             if (inverted)
                 x64_vir_text_append(
                     L, "\tpcmpeqd %xmm15, %xmm15\n\tpxor %xmm15, %xmm14\n");
@@ -2144,9 +2155,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         std::array<char, 260> text;
         const char *selected_16;
         if (cc < 2) {
-            selected_16 = "pcmpeqd";
+            selected_16 = equal;
         } else {
-            selected_16 = "pcmpgtd";
+            selected_16 = greater;
         }
         snprintf(text.data(), sizeof text,
                  "\tmovaps %%xmm%d, %%xmm14\n\t%s %%xmm%d, %%xmm14\n",

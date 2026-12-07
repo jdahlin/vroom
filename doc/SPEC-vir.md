@@ -423,8 +423,8 @@ is left out). Lane 0 is at the lowest address.
 field is the lane's, and its alignment is at least the lane's, never 16 by
 default.
 7.5.1a `i16x8` (eight 16-bit lanes) is a vector type of `load`, `store`,
-`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or` and `xor`
-only; its `load` and `store` have width 2.  There is no 16-bit scalar.
+`vsplat` (of an `i32`, its low half), `add`, `sub`, `and`, `or`, `xor`
+and `vicmp` only; its `load` and `store` have width 2.  There is no 16-bit scalar.
 
 7.5.1c `i64x4` is 256 bits, x86-64 with AVX2: the type of `load`, `store`,
 block parameters and `x86` (whose instruction is then the VEX form on `ymm`

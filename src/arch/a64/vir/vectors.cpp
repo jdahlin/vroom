@@ -217,7 +217,10 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
         int a = a64_vir_operand_float_register(L, 0),
             b = a64_vir_operand_float_register(L, 1), c = in->flags & 15;
 
-        A64_VIR_VECTOR_WORD3(t[c].op | D, t[c].sw ? a : b, t[c].sw ? b : a, vd);
+        uint32_t word = t[c].op | D;
+        if (in->type == vir::Type::I16x8) /* size 01 in place of 10 */
+            word ^= 0x00c00000u;
+        A64_VIR_VECTOR_WORD3(word, t[c].sw ? a : b, t[c].sw ? b : a, vd);
         if (t[c].inv)
             A64_VIR_VECTOR_WORD2(0x6e205800u, vd, vd);
         return true;
