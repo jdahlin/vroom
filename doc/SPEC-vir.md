@@ -170,7 +170,8 @@ that needs more room writes a new set of arrays and swaps them in.
 
 `vir_loc` is `{ uint32_t first, loc; }`: the index of the first instruction of
 a run, and the compiler's source-location id. The flag values are: `VB_LOOP`
-1, `VB_ADDR` 2, `VB_COLD` 4; `VS_PARAM` 1, `VS_EXPOSED` 2; `VF_NOFP` 1,
+1, `VB_ADDR` 2, `VB_COLD` 4; `VS_PARAM` 1, `VS_EXPOSED` 2, `VS_PINNED` 4 (6.4a), `VS_EARLY` 8 (6.4b;
+`VirSlotFlagEarly` in `vir.h`); `VF_NOFP` 1,
 `VF_FENV` 2, `VF_NULLINVALID` 4, `VF_VARIADIC` 8, `VF_NORETURN` 16,
 `VF_LOCAL` 32 (the symbol is local to the unit), `VF_EXPOSURE` 64 (every
 `VS_EXPOSED` is valid: `mem` computes it, rule M1 checks it). The targets are
@@ -755,7 +756,7 @@ externdecl= "extern" SYM NL .
 func      = "func" SYM SIG { fflag } "{" NL { slotdecl } block { block } "}" NL .
 fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
           | "personality" SYM .
-slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" } NL .
+slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
 bflag     = "loop" | "addr" | "cold" | "lpad" .
