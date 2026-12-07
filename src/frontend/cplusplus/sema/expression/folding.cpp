@@ -14,6 +14,7 @@
  * is not folded here: long double, 128-bit integers, a floating-point
  * operation whose rounding a pragma may change.
  */
+#include <fenv.h>
 #include <math.h>
 
 #include "../../cplusplus-internal.h"
@@ -168,14 +169,70 @@ Constness fold_integer(const ImplementationDefinedBehavior &b,
 
 /* the rounding mode a pragma sets ([cfenv.syn], C's 7.6.1) applies to the
    operations after it: those before the first such pragma are folded */
-bool SemanticAnalysis::floating_pragma_here()
+SourceFiles::FloatingRoundingMode SemanticAnalysis::floating_pragma_here()
 {
     if (!tokens.files.floating_point_pragma_seen)
-        return false;
+        return SourceFiles::FloatingRoundingMode::Default;
     if (!floating_at.index())
-        return true;
+        return SourceFiles::FloatingRoundingMode::Unknown;
     return tokens.floating_pragma_at(floating_at);
 }
+
+namespace
+{
+
+/* an operation in a directed rounding mode ([cfenv.syn] FE_DOWNWARD, FE_UPWARD,
+   FE_TOWARDZERO) on the host's floating point: common/constant-arithmetic.h
+   rounds to nearest only */
+__attribute__((noinline)) double
+floating_operation_rounded(FundamentalType t, PreprocessingOpOrPunc op,
+                           double a, double b, int fe_mode)
+{
+    int saved = fegetround();
+    fesetround(fe_mode);
+    double r = 0;
+    if (t == FundamentalType::Float) {
+        auto fa = static_cast<float>(a);
+        auto fb = static_cast<float>(b);
+        volatile float x = fa, y = fb, v = 0;
+        switch (op) {
+        case PreprocessingOpOrPunc::Plus:
+            v = x + y;
+            break;
+        case PreprocessingOpOrPunc::Minus:
+            v = x - y;
+            break;
+        case PreprocessingOpOrPunc::Star:
+            v = x * y;
+            break;
+        default:
+            v = x / y;
+            break;
+        }
+        r = v;
+    } else {
+        volatile double x = a, y = b, v = 0;
+        switch (op) {
+        case PreprocessingOpOrPunc::Plus:
+            v = x + y;
+            break;
+        case PreprocessingOpOrPunc::Minus:
+            v = x - y;
+            break;
+        case PreprocessingOpOrPunc::Star:
+            v = x * y;
+            break;
+        default:
+            v = x / y;
+            break;
+        }
+        r = v;
+    }
+    fesetround(saved);
+    return r;
+}
+
+} /* namespace */
 
 /*
  * [expr.mul], [expr.add] (on arithmetic operands), [expr.shift],
@@ -184,9 +241,10 @@ bool SemanticAnalysis::floating_pragma_here()
  * type right.  A comparison's value is a bool.
  */
 Constness fold_binary(const ImplementationDefinedBehavior &b,
-                      bool floating_point_pragma, PreprocessingOpOrPunc op,
-                      FundamentalType t, FundamentalType right, uint64_t x,
-                      uint64_t y, uint64_t &out)
+                      SourceFiles::FloatingRoundingMode floating_point_pragma,
+                      PreprocessingOpOrPunc op, FundamentalType t,
+                      FundamentalType right, uint64_t x, uint64_t y,
+                      uint64_t &out)
 {
     common::Comparison comparison;
     bool compares = comparison_of(op, comparison);
@@ -208,14 +266,26 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
             return Constness::Constant;
         }
         /* the rounding mode a pragma sets ([cfenv.syn], C's 7.6.1) */
-        common::FloatRounding rounding = common::FloatRounding::NearestEven;
-        if (floating_point_pragma)
-            rounding = common::FloatRounding::Dynamic;
-        common::FloatResult result = common::float_operate(
-            float_operation_of(op), float_format(t), rounding, wide_p, wide_q);
-        if (!result.folded)
+        using Mode = SourceFiles::FloatingRoundingMode;
+        if (floating_point_pragma == Mode::Unknown)
             return Constness::Unknown;
-        double r = common::softfloat_to_double(result.value);
+        double r = 0;
+        if (floating_point_pragma == Mode::Default ||
+            floating_point_pragma == Mode::Tonearest) {
+            common::FloatResult result = common::float_operate(
+                float_operation_of(op), float_format(t),
+                common::FloatRounding::NearestEven, wide_p, wide_q);
+            if (!result.folded)
+                return Constness::Unknown;
+            r = common::softfloat_to_double(result.value);
+        } else {
+            int fe_mode = FE_TOWARDZERO;
+            if (floating_point_pragma == Mode::Downward)
+                fe_mode = FE_DOWNWARD;
+            else if (floating_point_pragma == Mode::Upward)
+                fe_mode = FE_UPWARD;
+            r = floating_operation_rounded(t, op, p, q, fe_mode);
+        }
         /* [expr.pre]/4: a division by zero or an operation with no
            mathematical result (a NaN) is undefined; a result beyond the
            type's range is the infinity, as clang folds it ([impl.clang]; a conversion

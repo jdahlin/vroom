@@ -413,7 +413,8 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
         if (m.evaluation != Constness::Constant)
             return AnalysisResult::WellFormed;
         m.evaluation =
-            fold_binary(b, false, op, t, t, left.value, right.value, m.value);
+            fold_binary(b, SourceFiles::FloatingRoundingMode::Default, op, t, t,
+                        left.value, right.value, m.value);
         return AnalysisResult::WellFormed;
     }
     bool pointers = is_pointer(left.type) || is_pointer(right.type) ||

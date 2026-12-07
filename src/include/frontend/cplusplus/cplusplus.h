@@ -785,12 +785,21 @@ class SourceFiles
     LexerOptions file_options;
     /* a pragma that changes the floating-point environment or its
        evaluation was seen (#pragma STDC, float_control, fenv_access,
-       clang fp): constant evaluation leaves floating-point values unknown */
-    bool floating_point_pragma = false;
+       clang fp): a known FENV_ROUND mode is folded with that rounding,
+       anything else leaves floating-point values unknown */
+    enum class FloatingRoundingMode : uint8_t {
+        Default,
+        Tonearest,
+        Downward,
+        Upward,
+        Towardzero,
+        Unknown,
+    };
+    FloatingRoundingMode floating_point_pragma = FloatingRoundingMode::Default;
     /* one ran: it may be off again, after float_control(pop) */
     bool floating_point_pragma_seen = false;
     /* what float_control(push) saved */
-    OwnedArray<bool> floating_point_pragma_stack;
+    OwnedArray<FloatingRoundingMode> floating_point_pragma_stack;
     /* a pragma that changes the layout of classes is in effect here:
        #pragma pack's value, or 255 (ms_struct on, options align, another
        packing), for which analysis has no rules.  The preprocessor keeps the

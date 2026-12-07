@@ -1994,9 +1994,10 @@ Constness fold_integer(const ImplementationDefinedBehavior &b,
                        PreprocessingOpOrPunc op, common::IntegerType type,
                        __int128 p, __int128 q, __int128 &out);
 Constness fold_binary(const ImplementationDefinedBehavior &b,
-                      bool floating_point_pragma, PreprocessingOpOrPunc op,
-                      FundamentalType t, FundamentalType right, uint64_t x,
-                      uint64_t y, uint64_t &out);
+                      SourceFiles::FloatingRoundingMode floating_point_pragma,
+                      PreprocessingOpOrPunc op, FundamentalType t,
+                      FundamentalType right, uint64_t x, uint64_t y,
+                      uint64_t &out);
 Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out);
@@ -10310,7 +10311,7 @@ class SemanticAnalysis
     /* the token of the expression analysed or evaluated now: whether a
        floating-point pragma is in effect there (floating_pragma_here) */
     TokenIndex floating_at{};
-    bool floating_pragma_here();
+    SourceFiles::FloatingRoundingMode floating_pragma_here();
     /* implicit_member_access is converting `this` for a member: a qualified
        name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),
        which that path does not follow, so a base reached ambiguously from

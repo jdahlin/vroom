@@ -216,7 +216,8 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
 void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
                                                    size_t count)
 {
-    OwnedArray<bool> &stack = files.floating_point_pragma_stack;
+    using Mode = SourceFiles::FloatingRoundingMode;
+    OwnedArray<Mode> &stack = files.floating_point_pragma_stack;
     if (count >= 4 && spelled_as(files, t[0], "float_control")) {
         if (count == 4 && spelled_as(files, t[2], "pop") && !stack.empty()) {
             files.floating_point_pragma = stack.back();
@@ -229,7 +230,25 @@ void Preprocessor::floating_point_pragma_directive(const PreprocessingToken *t,
                 return;
         }
     }
-    files.floating_point_pragma = true;
+    if (count >= 4 && spelled_as(files, t[0], "float_control") &&
+        spelled_as(files, t[2], "except"))
+        return;
+    if (count > 2 && spelled_as(files, t[0], "STDC") &&
+        spelled_as(files, t[1], "FENV_ROUND")) {
+        if (spelled_as(files, t[2], "FE_TONEAREST"))
+            files.floating_point_pragma = Mode::Tonearest;
+        else if (spelled_as(files, t[2], "FE_DOWNWARD"))
+            files.floating_point_pragma = Mode::Downward;
+        else if (spelled_as(files, t[2], "FE_UPWARD"))
+            files.floating_point_pragma = Mode::Upward;
+        else if (spelled_as(files, t[2], "FE_TOWARDZERO"))
+            files.floating_point_pragma = Mode::Towardzero;
+        else
+            files.floating_point_pragma = Mode::Unknown;
+        files.floating_point_pragma_seen = true;
+        return;
+    }
+    files.floating_point_pragma = Mode::Unknown;
     files.floating_point_pragma_seen = true;
 }
 

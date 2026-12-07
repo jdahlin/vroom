@@ -441,7 +441,9 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         return;
     }
     if ((fundamental_type_is_floating(from) &&
-         fundamental_type_is_floating(to) && floating_pragma_here())) {
+         fundamental_type_is_floating(to) &&
+         floating_pragma_here() !=
+             SourceFiles::FloatingRoundingMode::Default)) {
         /* not evaluated here: a conversion whose rounding a
            pragma may change (to an integer it truncates whatever the mode;
            from an integer: below) */
@@ -482,7 +484,9 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         }
         /* an inexact value depends on the rounding mode; a long double is
            evaluated only when a double holds it */
-        if ((floating_pragma_here() || to == FundamentalType::LongDouble) &&
+        if ((floating_pragma_here() !=
+                 SourceFiles::FloatingRoundingMode::Default ||
+             to == FundamentalType::LongDouble) &&
             (!isfinite(d) || static_cast<__int128>(d) != v)) {
             m.evaluation = Constness::Unknown;
             return;

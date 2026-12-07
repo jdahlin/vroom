@@ -54,14 +54,15 @@ uint32_t TokenStream::target_pragma_at(TokenIndex i)
     return in_effect;
 }
 
-bool TokenStream::floating_pragma_at(TokenIndex i)
+SourceFiles::FloatingRoundingMode TokenStream::floating_pragma_at(TokenIndex i)
 {
     make_through(i);
-    size_t changes = 0;
-    while (changes < floating_change_at.size() &&
-           floating_change_at[changes].index() <= i.index())
-        changes++;
-    return changes % 2 != 0;
+    SourceFiles::FloatingRoundingMode in_effect =
+        SourceFiles::FloatingRoundingMode::Default;
+    for (size_t k = 0;
+         k < floating_change_at.size() && floating_change_at[k] <= i; k++)
+        in_effect = floating_change_to[k];
+    return in_effect;
 }
 
 void TokenStream::resume()
@@ -110,9 +111,12 @@ void TokenStream::make_more(TokenIndex i)
                 TokenIndex{static_cast<uint32_t>(tokens.size())});
             layout_change_to.append(layout_pragma_before);
         }
-        if (files.floating_point_pragma != (floating_change_at.size() % 2 != 0))
+        if (files.floating_point_pragma != floating_pragma_before) {
+            floating_pragma_before = files.floating_point_pragma;
             floating_change_at.append(
                 TokenIndex{static_cast<uint32_t>(tokens.size())});
+            floating_change_to.append(floating_pragma_before);
+        }
         if (files.target_pragma != target_pragma_before) {
             target_pragma_before = files.target_pragma;
             target_change_at.append(

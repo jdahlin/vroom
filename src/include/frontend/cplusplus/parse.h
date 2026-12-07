@@ -81,9 +81,9 @@ class TokenStream
     uint8_t layout_pragma_at(TokenIndex i);
     /* source_files::target_pragma at token i (found as layout_pragma_at) */
     uint32_t target_pragma_at(TokenIndex i);
-    /* whether a pragma that changes the floating-point environment ran
-       before token i (source_files::floating_point_pragma) */
-    bool floating_pragma_at(TokenIndex i);
+    /* the floating-point rounding mode in effect before token i
+       (source_files::floating_point_pragma) */
+    SourceFiles::FloatingRoundingMode floating_pragma_at(TokenIndex i);
     /* the tokens made so far */
     size_t made() const
     {
@@ -106,6 +106,9 @@ class TokenStream
     uint32_t target_pragma_before = 0;
     /* the tokens where the state changes, on and off by turns */
     OwnedArray<TokenIndex> floating_change_at;
+    OwnedArray<SourceFiles::FloatingRoundingMode> floating_change_to;
+    SourceFiles::FloatingRoundingMode floating_pragma_before =
+        SourceFiles::FloatingRoundingMode::Default;
     /* A token is made from one preprocessing token, its own `preprocessing`,
        except a string literal concatenated from several ([lex.phases]/1.6)
        or one the conversion changed: those have their preprocessing tokens
