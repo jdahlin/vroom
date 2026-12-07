@@ -7036,6 +7036,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             v.kind = ConstantValue::Kind::Pointer;
             return Constness::Constant;
         }
+        /* A null pointer-to-member constant (e.g. (int X::*)()). */
+        if (type_table[x.type.unqualified()].kind ==
+                Type::Kind::PointerToMember &&
+            x.value == 0) {
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::MemberPointer;
+            return Constness::Constant;
+        }
         return CONST_UNKNOWN;
     /* [expr.const]/5.25 (C++23): a throw-expression is not a core constant
        expression (clang's "subexpression not valid"); the check of a body
@@ -7633,6 +7641,9 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         !std_namespace(scope))
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
+        return CONST_NOT_CONSTANT_RULE;
+    if (!state.potential && !(where.first & element_place) &&
+        where.first < state.objects.size() && state.objects[where.first].freed)
         return CONST_NOT_CONSTANT_RULE;
     /* the object's type: the pointer's before its conversions to void *
        (static_cast<void *>(&i)) or of its cv-qualifiers ((int *)&a) */
