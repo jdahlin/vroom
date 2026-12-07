@@ -689,8 +689,16 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                       uint32_t value, int reg)
 {
     CodegenContext *e = L->context;
-    bool flags = L->compare_condition == value && L->compare_block == b &&
-                 v == value + 1;
+    bool flags =
+        L->compare_condition == value && L->compare_block == b && v > value;
+    /* (between the compare and its user only pointer and integer additions, which the loop below
+       checks for what they do to the flags: an increment sunk behind the compare) */
+    for (uint32_t k = value + 1; flags && k < v; k++) {
+        vir::Op op = L->function->insns[k].op;
+
+        flags =
+            op == vir::Op::Ptradd || op == vir::Op::Add || op == vir::Op::Sub;
+    }
     uint8_t cc = X64ConditionNe;
     if (flags) {
         for (uint32_t k = L->setcc_record + 1; k < e->x64_context->record_count;
