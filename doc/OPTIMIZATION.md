@@ -120,6 +120,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the loaded values, so that the slots can be promoted; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
+   Before them, `aggregate-copy` (`vir/pass/aggregate-copy.cpp`, on VIR
+   after `canon`) copies records no further than needed: a temporary
+   filled and copied once is filled at the copy's destination, a callee's
+   memory result is written where it is copied to, and a zeroed record with
+   a few fields copies as the zero fill and those fields.
    Before `simplify`, `unroll` (`unroll.cpp`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
    iterations and 640 instructions;

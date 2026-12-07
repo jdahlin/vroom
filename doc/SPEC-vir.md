@@ -261,6 +261,12 @@ in memory at the resume) is memory as the source wrote it: no pass promotes
 it to values, forwards a load of it or removes a store to it.  The flag does
 not change what a program means.
 
+6.4b **Early.** A slot declared `early` is written before the point where the
+front end's frame layout began its lifetime (a copy into it was retargeted to
+the stores that filled the copy's source).  The frame layout then gives it
+storage of its own rather than its proposed `hint`.  The flag does not change
+what a program means.
+
 6.5 A pointer based on the exposed set may access any exposed object and
 outside memory, and never a slot that is not exposed.
 

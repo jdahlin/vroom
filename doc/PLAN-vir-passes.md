@@ -826,6 +826,44 @@ Status (2026-12-07): `slot-address-loads` done.
   are rebuilt (probably the finish and `canon` of the 173 functions it
   changes; P10).
 
+`aggregate-copy` done.
+- `vir/pass/aggregate-copy.cpp` (registry `aggregate-copy`), a row after
+  `canon`, before `vector-elements`; `codegen/vir/aggregate-copy.cpp` is
+  gone.  The pre-IR's analysis, run on VIR in place: an instruction that
+  becomes one of the same shape is rewritten where it is, the instructions
+  made (addresses, constants, field stores) are appended outside every
+  block and attached before or after the one that needs them, then the
+  blocks with attachments are rebuilt on the editing layer.  The walk
+  along a straight line and the scan take the attached field stores as the
+  pre-IR's lists had them (cxx/run/ext-vector-bool lost a field at `-O2`
+  until they did: a zeroed record copied twice).
+- New slot flag `early` (SPEC 6.4b): a retargeted copy's destination, which
+  the frame layout gives storage of its own (the pre-IR slot's
+  `written_early`, now read from the VIR slot).  New host question
+  `vir::SimplifyHost::returns_twice`.  Like `promote-again`, the row drops
+  the VIR slots no `slotaddr` names any more after it changed something.
+- Differences (`vcc-same.py` against #1067's head: 35,470/35,550, 20 the
+  `-E` header paths): 8 files, none larger (lines of `-O2` assembly,
+  arm64 / x86-64): 20030408-1 232 -> 93 / 208 -> 94, 20011113-1
+  122 -> 116 / 96 -> 92, 20040411-1 23 / 35 -> 27, 20040423-1 24 -> 21 /
+  31 -> 22, 20180921-1 862 -> 857 / 956 -> 949, pr92904 x86-64
+  6,883 -> 6,871; avx-vir-builtins and vir_empty_record_arg the same
+  size.  On VIR the temporaries' copies are seen after `canon` (a
+  constant array's initializer copied to a local in 20030408-1).
+- Tests: `src/test/vir/pass/aggregate-copy/` (a copy onto itself, a
+  temporary retargeted in its block and along a line, a zeroed record's
+  copy, a word read from one, a record copied twice; kept: the destination
+  escapes, the destination read in between, a volatile store, the
+  temporary read after the copy).  The text form keeps no size for an
+  `sret` group, so the call-result and result-object cases are covered by
+  the C suites and vir-shape's `aggregate-copy.c` only.  `vir-test`
+  327/327; suites at `-O0` to `-O3` (`-fvir-verify -fvir-check` from
+  `-O1`); `cxx-run` 10128; `--equiv aggregate-copy` on arm64 and x86-64:
+  2 differ, both 950628-1, whose retargeted record returns its padding
+  byte from another slot's uninitialized memory (as the pre-IR did).
+- Compile time (`vir-passes.py`, suites): 234.9 M instructions against the
+  pre-IR row's 235.1 M.
+
 ### P8 New passes, on VIR only
 
 In order of what V8 and Stockfish measure (`bench/v8/bench.py`,

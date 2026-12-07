@@ -2649,6 +2649,10 @@ static void parse_function(vir::ParseState *p)
                                vir::parse_token_current(p), "pinned")) {
                     p->position++;
                     sfl |= vir::VirSlotFlagPinned;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "early")) {
+                    p->position++;
+                    sfl |= vir::VirSlotFlagEarly;
                 } else {
                     break;
                 }

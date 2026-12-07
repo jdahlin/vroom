@@ -37,6 +37,8 @@ struct SimplifyHost {
     /* the bytes of string literal `reference` when its elements are bytes; nullptr otherwise */
     const char *(*string_bytes)(const void *host, uint32_t reference,
                                 uint64_t *size);
+    /* the callee may return twice (setjmp and its kind): a local may be seen half assigned */
+    bool (*returns_twice)(const void *host, const vir::Insn *callee);
     bool (*x86_operator_is)(uint32_t code, const char *name);
     uint32_t (*x86_operator_code)(const char *name);
     bool (*x86_shift_immediate_code)(uint32_t code, uint32_t count,
@@ -121,6 +123,7 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
+bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
