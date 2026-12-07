@@ -326,6 +326,41 @@ def do_mutate(k):
 
 # ---------------- timing ----------------
 
+def deep_nest(depth, nblocks):
+    """depth nested loops around a chain of nblocks blocks (each with a shift: a fixed register),
+    left through one exit per loop: what allocation costs per instruction as loops x blocks grows"""
+    h = lambda i: 1 + i
+    c = lambda k: depth + 2 + k
+    e = lambda i: depth + 2 + nblocks + 2 * (depth - i)
+    r = lambda i: e(i) + 1
+    L = [HDR + 'sig %i = (int, int) -> int\nfunc @nest %i {', 'b0:', '  v0:i64 = param 0.0',
+         '  v1:i64 = param 1.0', '  br b1(0:i64)']
+    for i in range(depth + 1):
+        nxt = h(i + 1) if i < depth else c(0)
+        L += [f'b{h(i)}(p{i}:i64) loop:', f'  q{i}:i64 = add p{i}, v0', f'  br b{nxt}(q{i})']
+    for k in range(nblocks):
+        nxt = c(k + 1) if k < nblocks - 1 else e(depth)
+        L += [f'b{c(k)}(x{k}:i64):', f'  a{k}:i64 = add x{k}, v1', f'  s{k}:i64 = shl a{k}, v0',
+              f'  m{k}:i64 = mul s{k}, x{k}', f'  br b{nxt}(m{k})' if k < nblocks - 1 else f'  br b{nxt}']
+    last = f'm{nblocks - 1}'
+    for i in range(depth, -1, -1):
+        L += [f'b{e(i)}:', f'  t{i}:i32 = icmp.slt {last}, v{i % 2}']
+        if i > 0:
+            L += [f'  brif t{i}, b{r(i)}, b{e(i - 1)}', f'b{r(i)}:', f'  br b{h(i)}({last})']
+        else:
+            L += [f'  brif t{i}, b{r(i)}, b{r(i) + 1}', f'b{r(i)}:', f'  br b{h(i)}({last})',
+                  f'b{r(i) + 1}:', f'  ret {last}']
+    L.append('}')
+    text = '\n'.join(L)
+    names = {}
+
+    def number(m):
+        if m.group(0) in ('v0', 'v1'):
+            return m.group(0)
+        return names.setdefault(m.group(0), f'v{len(names) + 2}')
+    return re.sub(r'(?<!\w)(?:p|q|x|a|s|m|t)\d+(?=[:,)\s]|$)', number, text)
+
+
 def big_interp(nops, seed, nlive=24):
     """an interpreter loop shaped like sqlite3VdbeExec: a dispatch block, nops
     handlers that each read and update some of nlive loop-carried registers,
@@ -403,6 +438,7 @@ def big_interp(nops, seed, nlive=24):
 def do_time():
     tmp = tempfile.mkdtemp(prefix='vir-alloc-t-')
     cases = [('interp-256', big_interp(256, 1)), ('interp-2048', big_interp(2048, 2)),
+             ('nest-8x20000', deep_nest(8, 20000)), ('nest-400x6000', deep_nest(400, 6000)),
              ('random', gen_unit(4242, 40))]
     for name, text in cases:
         p = f'{tmp}/{name}.vir'

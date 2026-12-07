@@ -76,6 +76,7 @@ static _Thread_local struct Actx {
     /* per loop */
     uint8_t *
         lcall; /* a call outside cold blocks in the loop (the loops inside included) */
+    uint32_t *loop_walk, *loop_of; /* per loop, per block (alloc_loop_depths) */
     uint8_t *
         eff; /* per block: the depth of the innermost loop it runs on each round of */
     uint8_t *
@@ -162,6 +163,10 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.bmark, VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lcall, VIR_MAX_BLK, 1);
     R(vir::alloc_thread_arrays_instance.inp, VIR_MAX_BLK, 1);
+    vir::alloc_thread_arrays_instance.loop_walk = static_cast<uint32_t *>(
+        port::vreserve(VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: alloc"));
+    vir::alloc_thread_arrays_instance.loop_of = static_cast<uint32_t *>(
+        port::vreserve(VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: alloc"));
     vir::alloc_thread_arrays_instance.eff = static_cast<uint8_t *>(
         port::vreserve(VIR_MAX_BLK, MAP_NORESERVE, "vir: alloc"));
     R(vir::alloc_thread_arrays_instance.maxp, 2 * (size_t)VIR_MAX_BLK, 4);
@@ -641,23 +646,43 @@ static inline void alloc_use_count(vir::Allocator *a, uint32_t v, uint32_t b)
 /* eff[b]: the depth of the innermost loop (a range of blocks) in which b reaches the head
    without leaving the range, 0 if none (a block that only leaves the loop, an error exit placed
    inside its range, runs once, not on each round), and bit 7 when b dominates every back
-   edge of that loop (it runs on each round).  The work list and marks are lin_off and lin_n,
-   which sweep 5 sets afterwards. */
+   edge of that loop (it runs on each round).  The loops go innermost first, each by a walk
+   backwards from its head over the blocks no inner loop owns.  Reaching a block an inner loop
+   owns, all that loop's blocks reach the head (its own head does), so the walk goes on from
+   the inner head's predecessors alone, once per inner loop; unless an edge from outside enters
+   the inner loop's range other than at its head: then its blocks are walked one by one.
+   The work list and marks are lin_off and lin_n, which sweep 5 sets afterwards. */
 static void alloc_loop_depths(vir::Allocator *a)
 {
     const vir::Function *f = a->function;
     const vir::Loops *lp = a->loops;
+    constexpr uint32_t irregular = UINT32_MAX;
 
     memset(ax.eff, 0, f->block_count);
     memset(ax.lin_n, 0, static_cast<size_t>(f->block_count) * 4);
-    for (uint32_t l = 0; l < lp->count; l++) {
+    memset(ax.loop_walk, 0, static_cast<size_t>(lp->count) * 4);
+    for (uint32_t s = 0; s < f->block_count; s++) {
+        const vir::Block *k = &f->blocks[s];
+
+        for (uint32_t j = 0; j < k->predecessor_count; j++) {
+            uint32_t p = f->extra[k->predecessor_first + j];
+
+            for (uint32_t x = lp->inner[s]; x != VIR_BLOCK_NONE;
+                 x = lp->loops[x].parent) {
+                if (p >= lp->loops[x].head && p <= lp->loops[x].end)
+                    break;
+                if (s != lp->loops[x].head)
+                    ax.loop_walk[x] = irregular;
+            }
+        }
+    }
+    for (uint32_t l = lp->count; l-- > 0;) {
         uint32_t h = lp->loops[l].head, e = lp->loops[l].end, n = 0, dep,
                  nl = 0;
         std::array<uint32_t, 8> latch;
         bool few = true;
 
         dep = lp->loops[l].depth;
-        /* (blocks that reach it, backwards from the head: inner loops come later and take over) */
         for (uint32_t j = 0; j < f->blocks[h].predecessor_count; j++) {
             uint32_t q = f->extra[f->blocks[h].predecessor_first + j];
 
@@ -672,13 +697,26 @@ static void alloc_loop_depths(vir::Allocator *a)
         ax.lin_n[h] = l + 1;
         while (n) {
             uint32_t b = ax.lin_off[--n];
-            const vir::Block *k = &f->blocks[b];
-            bool every = few;
+            uint32_t from = b;
 
-            for (uint32_t j = 0; j < nl; j++)
-                every = every && vir::block_dominates(f, b, latch[j]);
-            ax.eff[b] = static_cast<uint8_t>(std::min<uint32_t>(dep, 127) |
-                                             0x80 * every);
+            if (!ax.eff[b]) {
+                bool every = few;
+
+                for (uint32_t j = 0; j < nl; j++)
+                    every = every && vir::block_dominates(f, b, latch[j]);
+                ax.eff[b] = static_cast<uint8_t>(std::min<uint32_t>(dep, 127) |
+                                                 0x80 * every);
+                ax.loop_of[b] = l;
+            } else if (uint32_t owner = ax.loop_of[b];
+                       ax.loop_walk[owner] != irregular) {
+                /* an inner loop's block: its loop goes on from its head, once */
+                if (ax.loop_walk[owner] == l + 1)
+                    continue;
+                ax.loop_walk[owner] = l + 1;
+                from = lp->loops[owner].head;
+            }
+            const vir::Block *k = &f->blocks[from];
+
             for (uint32_t j = 0; j < k->predecessor_count; j++) {
                 uint32_t q = f->extra[k->predecessor_first + j];
 
