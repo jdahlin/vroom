@@ -8632,6 +8632,16 @@ Constness SemanticAnalysis::evaluate_invocation(
                 entity_table[made.template_entity].constexpr_)
                 return CONST_NOT_CONSTANT_NOTE(rule_note::undefined_function);
         }
+        /* [expr.const]/5.3: a member function defined in-class whose class is
+           still being defined has its body postponed, so it is undefined here */
+        if (!body && !state.potential && !entity_table[f].definition &&
+            !entity_table[f].details().held_because) {
+            for (EntityIndex d = defining_class; d;
+                 d = entity_table[d].enclosing)
+                if (d == entity_table[f].enclosing)
+                    return CONST_NOT_CONSTANT_NOTE(
+                        rule_note::undefined_function);
+        }
         /* [expr.const]/5.3: "an invocation of an undefined constexpr
            function": declared, with no definition anywhere yet (not a
            template's specialization, not one whose body failed analysis) */

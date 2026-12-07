@@ -4531,6 +4531,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                                          semantics[value.node].at);
             value.evaluation = Constness::Constant;
             value.value = folded.value;
+        } else {
+            value.evaluation = Constness::NotConstant;
         }
     }
     if (constant_only_temporaries != temporaries_before && value.node &&
