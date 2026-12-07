@@ -848,6 +848,23 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
                                              V, in.a)) -
                                 1))
             *r = in.a; /* the mask keeps every bit that can be set */
+        else if (virbuild_value_integer_constant(V, in.b, &k) && k > 0 &&
+                 !(static_cast<uint64_t>(k) & (static_cast<uint64_t>(k) + 1))) {
+            /* x >> s has only width - s bits: zlib's crc32 masked its top
+             * byte, x >> 56, with 0xff */
+            const vir::Insn &shift =
+                V->insns[virbuild_value_resolve(V, in.a)].insn;
+            int64_t s = 0, width = 64;
+
+            if (in.type == vir::Type::I32)
+                width = 32;
+            if (shift.op == vir::Op::Lshr && shift.type == in.type &&
+                virbuild_value_integer_constant(
+                    V, virbuild_value_resolve(V, shift.b), &s) &&
+                s > 0 && s < width &&
+                static_cast<uint64_t>(k) >= (1ull << (width - s)) - 1)
+                *r = in.a;
+        }
         return false;
     case vir::Op::Ptradd:
         if (!virbuild_value_integer_constant(V, in.b, &k))
