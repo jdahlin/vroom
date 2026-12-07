@@ -1,0 +1,67 @@
+/* Dead values removed from a canonical function (include/vir/pass.h): what a pass that rewrites
+   operands in place leaves unused, shared so that no pass keeps a cleanup of its own. */
+#include "vir/pass.h"
+#include "vir-internal.h"
+
+namespace vir
+{
+
+namespace
+{
+
+/* v may go when nothing uses it: a pure instruction (a non-volatile load too), not a parameter
+   and, in a function that reads the floating-point environment, not one that may raise
+   (SPEC 10.2) */
+bool value_is_removable(const vir::Function *f, uint32_t v)
+{
+    vir::Op op = f->insns[v].op;
+    uint32_t effects = vir::opcode_info(op).effects;
+
+    if (op == vir::Op::Nop || op == vir::Op::Bparam || op == vir::Op::Param)
+        return false;
+    if ((effects & vir::VirEffectF) && (f->flags & vir::VirFunctionFlagFenv))
+        return false;
+    if (op == vir::Op::Load)
+        return !(f->insns[v].flags & vir::VirInsnFlagVol);
+    return (effects &
+            static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
+           vir::VirEffectP;
+}
+
+} // namespace
+
+uint32_t dead_values_remove(vir::Function *f)
+{
+    uint32_t *uses = f->scratch, *stack = vir::context_get()->auxiliary,
+             count = 0, removed = 0;
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        uses[v] = 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::OperandIterator it;
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+            uses[*o]++;
+    }
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++)
+        if (!uses[v] && value_is_removable(f, v))
+            stack[count++] = v;
+    while (count) {
+        uint32_t v = stack[--count];
+        vir::OperandIterator it;
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+            if (!--uses[*o] && *o >= f->constant_count &&
+                value_is_removable(f, *o))
+                stack[count++] = *o;
+        f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+        removed++;
+    }
+    if (removed && !vir::canon(f))
+        return 0;
+    return removed;
+}
+
+} // namespace vir

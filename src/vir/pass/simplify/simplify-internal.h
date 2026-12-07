@@ -43,9 +43,8 @@ inline constexpr uint32_t FAR_LOAD_WRITERS_MAX =
 
 struct State {
     vir::Function *f;
-    const vir::SimplifyHost
-        *host; /* nullptr: no library, string or x86 rules */
-    bool x64;  /* the target is x86-64 */
+    const vir::SimplifyHost *host; /* nullptr: no library or string rules */
+    bool x64;                      /* the target is x86-64 */
     bool full; /* the instruction array is full: nothing is committed */
     uint32_t
         value_count; /* f->insn_count at the start: the pass's own values come after */

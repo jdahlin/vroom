@@ -149,10 +149,7 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
                              .named_memcmp = virbuild_host_named_memcmp,
                              .string_bytes = virbuild_host_string_bytes,
                              .returns_twice = virbuild_host_returns_twice,
-                             .x86_operator_is = ::x64_x86_operator_is,
-                             .x86_operator_code = ::x64_x86_operator_code,
-                             .x86_shift_immediate_code =
-                                 x64_x86_shift_immediate_code};
+                             .x86_operator_code = ::x64_x86_operator_code};
 }
 
 } // namespace codegen

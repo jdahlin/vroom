@@ -269,8 +269,7 @@ bool insn_ends_memory_state(vir::Op op)
 enum class Step : uint8_t { Next, Again };
 
 /* whether t's value still is what t was entered as: a rule may rewrite an instruction in place
-   after it was numbered (vector_add_reassociate turns a psubw into a paddw, a load that one
-   extension reads takes its sign and type), and the entry keyed on the old form must then not
+   after it was numbered (a load that one extension reads takes its sign and type), and the entry keyed on the old form must then not
    be matched */
 /* address a is a pinned slot's (directly: a pinned slot's address does not flow elsewhere
    unless it escapes, and then its accesses are the exposed set's) */

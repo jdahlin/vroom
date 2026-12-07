@@ -1098,3 +1098,23 @@ alias rule miscompiles silently.
   (`pass/simplify/change-constants-shared.vir` fails without the mask).  The conversions
   (s2f, u2f, fext) stay host conversions: the table has none.  Identical: `vcc-same.py`
   against #1077's head, all but the `-E` modes.
+
+- The x86 operator rules out of the shared simplifier (2026-12-07).  The rule: a pass about one
+  target's opcodes lives in `arch/<cpu>/vir/` and registers as a row of that target alone
+  (`VirbuildPassFlagTargetX64`, which also leaves the conditional rows' "previous row" alone);
+  the shared passes in `vir/` never see a target's opcodes.  `arch/x64/vir/operators.cpp`
+  (row `x86-operators`, after `join-blocks`) holds pmaxsw/pminsw from the elementwise max,
+  the reassociated sum and difference with z's load (and its single-use ptradd) behind the
+  sum, pand with all ones, and the shift by a constant vector count; what they leave unused
+  goes through the new shared `vir::dead_values_remove` (`vir/dead-values.cpp`).
+  `vir::SimplifyHost` loses `x86_operator_is` and `x86_shift_immediate_code`; it keeps
+  `x86_operator_code` for vector-elements, whose x86 vector building moves next.  The row is
+  after `join-blocks` because the first simplify row sees the sum and the difference in
+  blocks of their own (the old rules fired in a later simplify row, or not at all).
+  Differences (`vcc-same.py` against #1079's head): 35,524/35,550, the `-E` modes and two
+  files at x86-64 `-O2`, `-O3` and `-S`: `vcc/sse-add-sub-reassociate.c` (`widths`, three
+  sums reassociated the old placement missed: 9 instructions fewer, no register copies) and
+  `vcc/avx-load-fold.c` (two 256/512-bit sums reassociated, the same count).  Stockfish 17.1
+  AVX2 `-O2`: the same bench nodes, 0.833 of clang++'s nodes/s against 0.840 (noise).  Tests:
+  `vir-shape` `x86-operators.c` (pmaxsw, the reassociation with the load moved).  Suites:
+  x86-64 `-O2`/`-O3` with `-fvir-verify -fvir-check` 2361/2361, arm64 2371/2371.
