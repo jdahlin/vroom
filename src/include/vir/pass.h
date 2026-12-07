@@ -39,9 +39,6 @@ struct SimplifyHost {
                                 uint64_t *size);
     /* the callee may return twice (setjmp and its kind): a local may be seen half assigned */
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
-    /* the x86-64 operation `name`'s code: vector-elements builds x86 vectors with them (to move
-       to arch/x64/vir/ as the x86 operator rules did) */
-    uint32_t (*x86_operator_code)(const char *name);
 };
 
 struct PassContext {

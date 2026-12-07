@@ -62,6 +62,11 @@ static bool virbuild_pass_x86_operators(CodegenContext *e)
     return codegen::x64_vir_operators_combine(&e->vir_builder->f, &changes);
 }
 
+static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
+{
+    return codegen::x64_vir_vector_elements_build(&e->vir_builder->f) != 0;
+}
+
 static bool virbuild_pass_to_vir(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
@@ -237,6 +242,14 @@ static const VirbuildPass virbuild_passes[] = {
                            15)}, /* vir/pass/vector-elements.cpp */
     /* a load through a select or block parameter of slot addresses loads each slot and chooses
        the value: the addresses then go no further, for promote-again */
+    /* vector-elements' 256- and 512-bit vectors, x86-64's own */
+    {.name = "x86-vector-elements",
+     .run = virbuild_pass_x86_vector_elements,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64,
+     .vir = nullptr}, /* arch/x64/vir/vector-elements.cpp */
     {.name = "slot-address-loads",
      .run = nullptr,
      .needs = 0,

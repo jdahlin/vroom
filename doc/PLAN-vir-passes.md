@@ -1118,3 +1118,14 @@ alias rule miscompiles silently.
   AVX2 `-O2`: the same bench nodes, 0.833 of clang++'s nodes/s against 0.840 (noise).  Tests:
   `vir-shape` `x86-operators.c` (pmaxsw, the reassociation with the load moved).  Suites:
   x86-64 `-O2`/`-O3` with `-fvir-verify -fvir-check` 2361/2361, arm64 2371/2371.
+
+- vector-elements' x86 vectors out of the shared pass (2026-12-07), by the same rule: the scan
+  (the element stores of one slot in a block, each vector load of it rebuilt before the load)
+  is `include/vir/vector-elements.h`'s `blocks_build`, which takes what to build for which load
+  sizes.  The shared pass builds 128-bit vectors; `arch/x64/vir/vector-elements.cpp` (row
+  `x86-vector-elements`, x86-64 alone, right after it) builds the 256- and 512-bit ones (I64x4
+  and I64x8 are AVX2's and AVX-512's: vsplat, `vpbroadcast[bwd]`, `vpblendd`).
+  `vir::SimplifyHost` has no x86 field left.  Identical: `vcc-same.py` against #1080's head,
+  all but the `-E` modes; `--equiv vector-elements` 0 differ.  Tests: `vir-shape`
+  `x86-vector-elements.c` (a broadcast and a vsplat, the slot gone); the two wide virtest
+  units became `keep-wide-*.vir` (the shared pass leaves a 256-bit vector).
