@@ -113,7 +113,10 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                 "expr.dynamic.cast");
         m.type = to;
         m.category = ValueCategory::Prvalue;
-        m.evaluation = Constness::NotConstant;
+        if (tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+            m.evaluation = Constness::Unknown;
+        else
+            m.evaluation = Constness::NotConstant;
         converted(m, ConversionKind::DynamicCast);
         return AnalysisResult::WellFormed;
     }
@@ -186,7 +189,10 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     ExpressionMeaning pointer = m;
     pointer.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     pointer.category = ValueCategory::Prvalue;
-    pointer.evaluation = Constness::NotConstant;
+    if (tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        pointer.evaluation = Constness::Unknown;
+    else
+        pointer.evaluation = Constness::NotConstant;
     pointer.node =
         expression_node(SemanticNode::Kind::Address, pointer, at, m.node);
     pointer.type =
@@ -194,7 +200,10 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     converted(pointer, ConversionKind::DynamicCastReference);
     m.type = referenced;
     m.category = result;
-    m.evaluation = Constness::NotConstant;
+    if (tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        m.evaluation = Constness::Unknown;
+    else
+        m.evaluation = Constness::NotConstant;
     m.node =
         expression_node(SemanticNode::Kind::Indirection, m, at, pointer.node);
     return AnalysisResult::WellFormed;

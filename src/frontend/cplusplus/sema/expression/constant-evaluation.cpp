@@ -6631,6 +6631,103 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         if (k == ConversionKind::PointerToIntegral && !state.folding &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
+        /* [expr.const]/5.14: dynamic_cast in C++20+ */
+        if (k == ConversionKind::DynamicCast ||
+            k == ConversionKind::DynamicCastReference) {
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+                if (!state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                return CONST_NOT_CONSTANT;
+            }
+            if (!state.constructing.empty())
+                return CONST_UNKNOWN;
+            c = evaluate_node(state, x.a, v);
+            if (c != Constness::Constant)
+                return c;
+            if (v.kind != ConstantValue::Kind::Pointer)
+                return CONST_UNKNOWN;
+            if (!v.count) {
+                if (k == ConversionKind::DynamicCast)
+                    return Constness::Constant;
+                if (!state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                return CONST_NOT_CONSTANT;
+            }
+            uint32_t root = v.first;
+            uint64_t offset = 0;
+            bool has_root =
+                !(v.first & element_place) && v.first < state.objects.size();
+            if (!has_root && (v.first & element_place))
+                has_root = place_in_object(state, v.first, root, offset) &&
+                           root < state.objects.size();
+            if (!has_root)
+                return CONST_UNKNOWN;
+            const auto &ro = state.objects[root];
+            EntityIndex dyn_class;
+            if (ro.value.kind == ConstantValue::Kind::ClassObject &&
+                ro.value.designator)
+                dyn_class = ro.value.designator;
+            else if (ro.entity) {
+                QualifiedType rt = entity_table[ro.entity].type;
+                if (type_table[rt.unqualified()].kind ==
+                        Type::Kind::LvalueReference ||
+                    type_table[rt.unqualified()].kind ==
+                        Type::Kind::RvalueReference)
+                    rt = type_table[rt.unqualified()].operand;
+                if (type_table[rt.unqualified()].kind == Type::Kind::ClassType)
+                    dyn_class = type_table[rt.unqualified()].entity;
+            }
+            if (!dyn_class)
+                return CONST_UNKNOWN;
+            QualifiedType to_ptr = x.type;
+            if (type_table[to_ptr.unqualified()].kind != Type::Kind::Pointer)
+                return CONST_UNKNOWN;
+            QualifiedType to_obj = type_table[to_ptr.unqualified()].operand;
+            auto make_root_ptr = [&]() {
+                ConstantValue r;
+                r.kind = ConstantValue::Kind::Pointer;
+                r.first = root;
+                r.base = single_object_base;
+                r.extent = 1;
+                r.count = 1;
+                r.stamp = ro.serial;
+                return r;
+            };
+            if (fundamental_of(to_obj) == FundamentalType::Void) {
+                v = make_root_ptr();
+                return Constness::Constant;
+            }
+            if (type_table[to_obj.unqualified()].kind != Type::Kind::ClassType)
+                return CONST_UNKNOWN;
+            EntityIndex dst = type_table[to_obj.unqualified()].entity;
+            if (dyn_class == dst) {
+                v = make_root_ptr();
+                return Constness::Constant;
+            }
+            if (base_subobjects(dyn_class, dst) == 1) {
+                uint32_t sub = 0;
+                Constness bc =
+                    base_subobject_place(state, root, dst, sub, to_ptr, x.at);
+                if (bc != Constness::Constant)
+                    return bc;
+                v = ConstantValue();
+                v.kind = ConstantValue::Kind::Pointer;
+                v.first = sub;
+                v.base = single_object_base;
+                v.extent = 1;
+                v.count = 1;
+                v.stamp = ro.serial;
+                return Constness::Constant;
+            }
+            if (k == ConversionKind::DynamicCast) {
+                v = ConstantValue();
+                v.kind = ConstantValue::Kind::Pointer;
+                return Constness::Constant;
+            }
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_NOT_CONSTANT;
+        }
         /* [expr.const]/5.15: a reinterpret_cast between unrelated pointer
            types (not from void*, handled above) */
         if (k == ConversionKind::PointerCast && !state.folding &&
