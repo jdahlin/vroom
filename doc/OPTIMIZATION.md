@@ -205,10 +205,11 @@ kbuild's probes do not see them.  They work at every level.
 | `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
+| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`bench/vir-dump.py` splits and checks them) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fvir-check` | the allocation checker runs on every function; a failure is an error, with a message |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |
-| `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.c` |
+| `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes (at `-O1` only its required rows run, whatever the items); `codegen/vir/pass-table.c` |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
 | `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.c`, `arch/x64/vir/moves.c`) |

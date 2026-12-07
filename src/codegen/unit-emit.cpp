@@ -668,7 +668,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
-    virbuild_pass_switch_read(&E.vir_pass_switch, o->vir_aid.passes);
+    virbuild_pass_switch_read(&E.vir_pass_switch, o->vir_aid.passes,
+                              o->vir_aid.dump_after);
     E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
     E.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     /* wasm64: objects from the text, through arch/wasm/as */

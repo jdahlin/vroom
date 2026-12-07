@@ -329,10 +329,19 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
+       compact is off unless asked for (+compact): the bridge's own test */
+    {.name = "compact",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | PassOffByDefault,
+     .vir = vir::pass_find("compact", 7)},
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
-_Static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <= 32,
+_Static_assert(sizeof virbuild_passes / sizeof *virbuild_passes < 64,
                "virbuild_pass_switch keeps a bit per row");
 
 #undef O
@@ -423,7 +432,32 @@ static void virbuild_pass_read_cost_measure()
     virbuild_pass_read_cost = best;
 }
 
-VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s)
+namespace codegen
+{
+
+/* -fvir-dump-after=PASS[@FUNCTION]: a row from canon on (VIR before canon is not in the layout the
+   parser reads, SPEC-vir 2.3) */
+static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
+{
+    const char *at = strchr(s, '@');
+    size_t n = strlen(s);
+    uint32_t canon = virbuild_pass_switch_find("canon", 5), i;
+
+    if (at) {
+        n = static_cast<size_t>(at - s);
+        w->dump_function = at + 1;
+    }
+    i = virbuild_pass_switch_find(s, n);
+    if (i < canon)
+        virbuild_pass_switch_error(
+            "-fvir-dump-after: VIR is printed from canon on, not after", s, n);
+    w->dump_after = i + 1;
+}
+
+} // namespace codegen
+
+VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
+                                     const char *dump_after)
 {
     uint64_t req = 0, only = 0, plus = 0, off = 0;
     uint32_t valid = 0;
@@ -490,9 +524,12 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s)
             (virbuild_passes[i].flags & VirbuildPassFlagOnVir) &&
             !virbuild_passes[i + 1].vir)
             w->verify = (w->verify & ~(1ull << i)) | 1ull << (i + 1);
-    w->skip &= (1ull << VIRBUILD_PASS_COUNT) - 1; /* at most 32 rows */
+    w->skip &= (1ull << VIRBUILD_PASS_COUNT) - 1; /* at most 63 rows */
     w->verify &= (1ull << VIRBUILD_PASS_COUNT) - 1;
-    w->active = w->skip || w->verify || w->time;
+    /* (the rows off by default alone do not take the instrumented path: virbuild_function_emit skips them) */
+    w->active = (w->skip & ~(off & ~plus)) || w->verify || w->time;
+    if (dump_after)
+        codegen::virbuild_dump_after_read(w, dump_after);
     if (w->time)
         pthread_once(&virbuild_pass_read_cost_once,
                      virbuild_pass_read_cost_measure);
@@ -671,6 +708,97 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
 }
+
+namespace codegen
+{
+
+/* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE) */
+static void virbuild_reference_name(void *context, uint32_t reference,
+                                    char *buffer, size_t n)
+{
+    static const std::array<const char *, 9> kinds = {
+        "",      "string",  "label",     "name", "table",
+        "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
+    auto *e = static_cast<CodegenContext *>(context);
+    uint32_t k = CODEGEN_REFERENCE_KIND(reference),
+             i = CODEGEN_REFERENCE_INDEX(reference);
+
+    if (k == CodegenReferenceSymbol && i < e->compile_context->nsym) {
+        const common::Vident *id =
+            &common::intern_ents[e->compile_context->syms[i].name];
+
+        snprintf(buffer, n, "%.*s", static_cast<int>(id->len), id->s);
+    } else if (k < kinds.size())
+        snprintf(buffer, n, "%s.%u", kinds[k], i);
+    else
+        snprintf(buffer, n, "ref.%u", reference);
+}
+
+/* the asm statement of template id (c->asms) as a unit's asm */
+static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
+                                  vir::UnitAsm *out)
+{
+    auto *e = static_cast<CodegenContext *>(context);
+    const cc::Context *c = e->compile_context;
+    const AstAsmStatement *a = &c->asms[id];
+    auto string = [&](uint32_t s) {
+        if (s)
+            return static_cast<const char *>(c->strs[s - 1].s);
+        return "";
+    };
+    auto strings = [&](uint32_t n) {
+        return static_cast<const char **>(vir::unit_allocate(
+            u, (static_cast<size_t>(n) + 1) * sizeof(char *)));
+    };
+
+    out->asm_template = string(a->tmpl);
+    out->output_count = a->nout;
+    out->input_count = a->nin;
+    out->clobber_count = a->nclob;
+    out->labels = a->nlabel;
+    out->outputs = strings(a->nout);
+    out->inputs = strings(a->nin);
+    out->clobbers = strings(a->nclob);
+    for (uint32_t k = 0; k < a->nout; k++)
+        out->outputs[k] = string(a->ops[k].constraint);
+    for (uint32_t k = 0; k < a->nin; k++)
+        out->inputs[k] = string(a->ops[a->nout + k].constraint);
+    for (uint32_t k = 0; k < a->nclob; k++)
+        out->clobbers[k] = string(a->clob[k]);
+}
+
+/* -fvir-dump-after: the function after row i, as a unit of its own, on stderr */
+VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
+{
+    const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
+    std::array<char, 130> nm;
+    common::Buffer b = {.p = nullptr};
+
+    virbuild_function_name(e, nm.data(), nm.size());
+    if (w->dump_function && strcmp(w->dump_function, nm.data()))
+        return;
+    vir::UnitNamer namer = {.context = e,
+                            .symbol = virbuild_reference_name,
+                            .asm_template = virbuild_asm_template};
+
+    const vir::Function *f = &e->vir_builder->f;
+    bool has_asm = false;
+
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        has_asm = has_asm || in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto;
+    vir::print_function_unit(&b, f->target, f, &namer);
+    /* (the compiler's asm descriptors, SPEC-vir 8.6's second paragraph, are not the unit's: rule A4
+       reads the unit's form) */
+    const char *verify = "";
+    if (has_asm)
+        verify = "; VERIFY: no\n";
+    fprintf(stderr, "; function %s after %s\n%s%.*s", nm.data(),
+            virbuild_passes[i].name, verify, static_cast<int>(b.n),
+            static_cast<const char *>(b.p));
+    free(b.p);
+}
+
+} // namespace codegen
 
 /* row i with what the switch asks for around it: timing, the check after it; valid: the facts (updated) */
 VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,

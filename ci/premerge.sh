@@ -211,6 +211,8 @@ generic)
 	step vperf-lifecycle python3 bench/vperf-test.py
 	step vir-tests python3 bench/vir-test.py -j "$J" --bin-dir "$BUILD"
 	step vir-exposure python3 bench/vir-exposure.py --bin-dir "$BUILD"
+	step vir-dump python3 bench/vir-dump.py -j "$J" --bin-dir "$BUILD"
+	step vir-dump-x86 python3 bench/vir-dump.py -j "$J" --target x86_64-linux-gnu --bin-dir "$BUILD"
 	step asm-shape    python3 bench/asm-shape.py --bin-dir "$BUILD"
 	step vir-vectorize python3 bench/vir-vectorize.py --bin-dir "$BUILD"
 	step c2y-cache    python3 bench/vcc-c2y-cache.py

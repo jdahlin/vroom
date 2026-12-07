@@ -720,7 +720,7 @@ unit      = "vir" INT NL "target" TARGET NL { decl } .
 TARGET    = "x86_64-linux" | "arm64-linux" | "arm64-darwin" .
 decl      = sigdecl | asmdecl | datadecl | externdecl | func .
 sigdecl   = "sig" SIG "=" "(" [ group { "," group } [ "," "..." ] ] ")" "->" group NL .
-group     = "none" | piece { ":" piece } | "mem" INT "align" INT | "sret" .
+group     = "none" | "empty" | piece { ":" piece } | "mem" INT "align" INT | "sret" .
 piece     = "int" | "f32" | "f64" .
 asmdecl   = "asm" ASM STRING "outs" "(" [ strs ] ")" "ins" "(" [ strs ] ")"
             "clobber" "(" [ strs ] ")" [ "labels" INT ] NL .

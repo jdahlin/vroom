@@ -161,19 +161,22 @@ VPRIV bool virbuild_function_emit(CodegenContext *e)
         const VirbuildPass *p = &t[i];
         bool changed;
 
-        if (e->unit->options->opt < 2 && !w->active &&
-            !(p->flags & VirbuildPassFlagRequired))
+        /* (-O1 runs the required rows alone, whatever -fvir-passes asks: verify or time at -O1
+           checks -O1's pipeline) */
+        if (e->unit->options->opt < 2 && !(p->flags & VirbuildPassFlagRequired))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
-        if (!w->active)
-            changed = virbuild_pass_step(e, p);
-        else if (w->skip >> i & 1)
+        if (w->skip >> i & 1)
             changed = false;
+        else if (!w->active)
+            changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i, &valid);
         if (!(p->flags & VirbuildPassFlagIfPreviousChanged))
             last = changed;
+        if (w->dump_after == i + 1)
+            codegen::virbuild_function_dump_after(e, i);
     }
     return true;
 }

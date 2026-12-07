@@ -1,0 +1,26 @@
+; an empty record argument (x86-64 passes it in no register): a register group of no pieces, `empty`
+vir 1
+target x86_64-linux
+extern @take
+sig %take = (int, empty, int) -> int
+
+func @caller %take {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 2.0
+  v2:i64 = call @take %take (v0, v1)
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+extern @take
+sig %s0 = (int, empty, int) -> int
+
+func @caller %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 2.0
+  v2:i64 = call @take %s0 (v0, v1)
+  ret v2
+}

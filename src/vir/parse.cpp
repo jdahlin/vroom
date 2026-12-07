@@ -744,6 +744,10 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         p->position++;
         return VIR_GROUP_WORD0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
     }
+    if (vir::parse_token_is_identifier(t, "empty")) {
+        p->position++;
+        return VIR_GROUP_WORD0(vir::VirGroupReg, 0, 0, 0, 0, 0, 0);
+    }
     if (vir::parse_token_is_identifier(t, "mem")) {
         uint64_t sz, al;
         vir::ParseToken *at;
@@ -784,7 +788,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
 
             if (!c)
                 VIR_PARSE_ERROR(
-                    p, pt, "expected a group (none, int, f32, f64, mem, sret)");
+                    p, pt,
+                    "expected a group (none, empty, int, f32, f64, mem, sret)");
             if (n == 8)
                 VIR_PARSE_ERROR(p, pt, "at most 8 pieces in a group");
             if (n > 3 && c != cl[3])

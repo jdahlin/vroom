@@ -9,18 +9,33 @@
  * format and goes with parse.c and the spec.  Printing reads the opcode table (opcode-table.c) and never
  * changes the function.
  */
+#include <algorithm>
 #include <array>
+#include <ctype.h>
 #include "vir-internal.h"
 #include "common/span.h"
 
 namespace vir
 {
 
+/* print_function_unit's renaming: the function's symbol references (not unit indices) as unit symbols */
+struct PrintSymbols {
+    uint32_t *
+        references; /* collecting: every reference seen; then sorted, unique: unit symbol i is references[i] */
+    uint32_t count, capacity;
+    uint32_t *asms; /* the same for asm template ids */
+    uint32_t asm_count, asm_capacity;
+    bool collecting;
+    vir::Unit *unit; /* the signatures, interned while collecting */
+};
+
 struct PrintState {
     common::Buffer *buffer;
     const vir::Unit *unit;
     const vir::Function *function;
     const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
+    vir::PrintSymbols *symbols =
+        nullptr; /* print_function_unit: references renamed to unit symbols */
 };
 
 static std::array<const char *const, vir::target_count> target_names = {
@@ -162,6 +177,8 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
                                      1u << VIR_GROUP_ALIGN_LOG2(w1));
         break;
     default:
+        if (VIR_GROUP_PIECE_COUNT(w0) == 0) /* an empty record (x86-64) */
+            common::buffer_string_append(b, "empty");
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
@@ -220,6 +237,14 @@ static uint32_t print_signature_index(const vir::PrintState *p, uint32_t off)
     const vir::Function *f = p->function;
     const vir::Unit *u = p->unit;
 
+    if (p->symbols && p->symbols->collecting && off != 0 &&
+        off < f->extra_count &&
+        static_cast<uint64_t>(off) +
+                vir::print_signature_words(&f->extra[off]) <=
+            f->extra_count)
+        return vir::unit_signature_words_intern(
+            p->symbols->unit, &f->extra[off],
+            vir::print_signature_words(&f->extra[off]));
     if (!u || off == 0 || off >= f->extra_count ||
         static_cast<uint64_t>(off) +
                 vir::print_signature_words(&f->extra[off]) >
@@ -237,8 +262,32 @@ static uint32_t print_signature_index(const vir::PrintState *p, uint32_t off)
 
 /* ---------------- operands ---------------- */
 
+/* print_function_unit: v recorded while collecting, else its position in the sorted list */
+static uint32_t print_rename(uint32_t **list, uint32_t *count,
+                             uint32_t *capacity, bool collecting, uint32_t v)
+{
+    if (collecting) {
+        if (*count == *capacity) {
+            *capacity = 2 * *capacity + 64;
+            *list = static_cast<uint32_t *>(
+                realloc(*list, static_cast<size_t>(*capacity) * 4));
+            if (!*list)
+                common::out_of_memory();
+        }
+        (*list)[(*count)++] = v;
+        return v;
+    }
+    return static_cast<uint32_t>(std::lower_bound(*list, *list + *count, v) -
+                                 *list);
+}
+
 static void print_symbol_append(vir::PrintState *p, uint32_t s, int64_t add)
 {
+    vir::PrintSymbols *y = p->symbols;
+
+    if (y)
+        s = vir::print_rename(&y->references, &y->count, &y->capacity,
+                              y->collecting, s);
     if (p->unit && s < p->unit->symbol_count)
         vir::print_append_format(p, "@%s", p->unit->symbols[s].name);
     else
@@ -655,9 +704,13 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     case vir::VirFormAsm:
     case vir::VirFormAsmgoto: {
-        uint32_t no = 0, ni = 0, b = in->b;
+        uint32_t no = 0, ni = 0, b = in->b, id = in->a;
+        vir::PrintSymbols *y = p->symbols;
 
-        vir::print_append_format(p, "%s !%u outs(", oi->name, in->a);
+        if (y)
+            id = vir::print_rename(&y->asms, &y->asm_count, &y->asm_capacity,
+                                   y->collecting, id);
+        vir::print_append_format(p, "%s !%u outs(", oi->name, id);
         if (static_cast<uint64_t>(b) + 2 <= ne) {
             no = f->extra[b];
             ni = f->extra[b + 1];
@@ -945,14 +998,13 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
     vir::print_append(p, "}\n");
 }
 
-void print_function(common::Buffer *b, const vir::Unit *u,
-                    const vir::Function *f)
+/* the names v0.. in order of appearance, then the function */
+static void print_function_state(vir::PrintState *p)
 {
-    vir::PrintState p = {
-        .buffer = b, .unit = u, .function = f, .names = f->scratch};
+    const vir::Function *f = p->function;
     uint32_t *nm = f->scratch, n = 0;
 
-    /* names: v0.. in order of appearance */
+    p->names = nm;
     for (uint32_t i = 0; i < f->insn_count; i++)
         nm[i] = VIR_BLOCK_NONE;
     for (const auto &block : f->blocks_range())
@@ -961,7 +1013,111 @@ void print_function(common::Buffer *b, const vir::Unit *u,
             if (!vir::opcode_is_constant(f->insns[i].op) &&
                 f->insns[i].type != vir::Type::Void)
                 nm[i] = n++;
-    vir::print_function_append(&p, f);
+    vir::print_function_append(p, f);
+}
+
+void print_function(common::Buffer *b, const vir::Unit *u,
+                    const vir::Function *f)
+{
+    vir::PrintState p = {
+        .buffer = b, .unit = u, .function = f, .names = nullptr};
+
+    vir::print_function_state(&p);
+}
+
+/* a symbol name as the parser reads one (letters, digits, `_`, `.`, `$`) */
+static void print_symbol_name_clean(char *s)
+{
+    for (; *s; s++)
+        if (!isalnum(static_cast<unsigned char>(*s)) && *s != '_' &&
+            *s != '.' && *s != '$')
+            *s = '_';
+}
+
+/* sorted, without repeats */
+static uint32_t print_unique(uint32_t *v, uint32_t n)
+{
+    std::sort(v, v + n, [](uint32_t a, uint32_t c) { return a < c; });
+    return static_cast<uint32_t>(std::unique(v, v + n) - v);
+}
+
+void print_function_unit(common::Buffer *b, vir::Target target,
+                         const vir::Function *f, const vir::UnitNamer *name)
+{
+    vir::Unit u;
+    vir::PrintSymbols y = {.references = nullptr,
+                           .count = 0,
+                           .capacity = 0,
+                           .asms = nullptr,
+                           .asm_count = 0,
+                           .asm_capacity = 0,
+                           .collecting = true,
+                           .unit = &u};
+    common::Buffer scratch = {.p = nullptr};
+    vir::PrintState p = {.buffer = &scratch,
+                         .unit = nullptr,
+                         .function = f,
+                         .names = nullptr,
+                         .symbols = &y};
+
+    vir::unit_init(&u);
+    u.version = 1;
+    u.target = target;
+    vir::print_function_state(&p); /* collects the references and signatures */
+    free(scratch.p);
+    y.count = vir::print_unique(y.references, y.count);
+    y.asm_count = vir::print_unique(y.asms, y.asm_count);
+    y.collecting = false;
+    if (y.asm_count) {
+        u.asms = static_cast<vir::UnitAsm *>(
+            calloc(y.asm_count, sizeof(vir::UnitAsm)));
+        if (!u.asms)
+            common::out_of_memory();
+        u.asm_count = u.asm_capacity = y.asm_count;
+        for (uint32_t i = 0; i < y.asm_count; i++)
+            name->asm_template(name->context, y.asms[i], &u, &u.asms[i]);
+    }
+    u.symbols = static_cast<vir::UnitSymbol *>(
+        malloc((static_cast<size_t>(y.count) + 1) * sizeof(vir::UnitSymbol)));
+    if (!u.symbols)
+        common::out_of_memory();
+    u.symbol_count = u.symbol_capacity = y.count;
+    for (uint32_t i = 0; i < y.count; i++) {
+        std::array<char, 200> t;
+        size_t len;
+        char *nm;
+
+        name->symbol(name->context, y.references[i], t.data(), t.size());
+        print_symbol_name_clean(t.data());
+        if (!t[0])
+            snprintf(t.data(), t.size(), "s%u", y.references[i]);
+        len = strlen(t.data());
+        nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
+        memcpy(nm, t.data(), len + 1);
+        for (uint32_t k = 0; k < i; k++) /* names must be distinct */
+            if (!strcmp(u.symbols[k].name, nm)) {
+                snprintf(nm + len, 16, ".%u", i);
+                break;
+            }
+        vir::SymbolKind kind = vir::SymbolKind::Extern;
+        if (y.references[i] == f->symbol)
+            kind = vir::SymbolKind::Function;
+        u.symbols[i] = {.name = nm,
+                        .kind = kind,
+                        .align = 0,
+                        .item_count = 0,
+                        .item_first = 0,
+                        .line = 0,
+                        .column = 0};
+    }
+    vir::print_unit(b, &u);
+    p.buffer = b;
+    p.unit = &u;
+    vir::print_append(&p, "\n");
+    vir::print_function_state(&p);
+    free(y.references);
+    free(y.asms);
+    vir::unit_free(&u);
 }
 
 static void print_items_append(vir::PrintState *p, const vir::Unit *u,

@@ -1009,6 +1009,11 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
         }                                                                      \
     } while (0)
 
+void *unit_allocate(vir::Unit *u, size_t n)
+{
+    return vir::unit_alloc(u, n);
+}
+
 void unit_free(vir::Unit *u)
 {
     for (const auto &function :

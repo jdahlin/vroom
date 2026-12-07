@@ -112,6 +112,7 @@ static inline void compiler_options_print()
         "  -f[no-]vir-stats -f[no-]vir-vectorize-report -f[no-]vir-map "
         "-fvir-ccmp=VALUE\n"
         "  -fvir-probe=VALUE -fvir-map-function=VALUE -fvir-passes=VALUE\n"
+        "  -fvir-dump-after=VALUE\n"
         "  -f[no-]vir-ssa-dominators\n"
         "MinGW link driver\n"
         "  -L DIR -l NAME -Wl,ARG,... -Xlinker ARG -e SYMBOL -u SYMBOL -shared "

@@ -517,6 +517,8 @@ struct VirAids {
         map_function; /* -fvir-map-function=NAME: x86-64, the map and probes in NAME alone */
     const char *
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
+    const char *
+        dump_after; /* -fvir-dump-after=PASS[@FUNCTION]: each function (or FUNCTION) as a unit of its own after PASS, on stderr */
 };
 
 } // namespace cc

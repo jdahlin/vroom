@@ -284,6 +284,9 @@ struct VirbuildPassSwitch {
         analyses; /* a VIR pass's `keeps` is checked against a fresh computation (vir_pass_run) */
     bool
         active; /* skip, verify or time: virbuild_function_emit takes the instrumented path */
+    uint32_t dump_after; /* -fvir-dump-after: its row + 1 (0: none) */
+    const char *
+        dump_function; /* ... only the function of this name (NULL: every function) */
 };
 
 /* -g -O0: where a function's named locals and parameters are: offsets from the value of the
@@ -1692,8 +1695,9 @@ VPRIV bool virbuild_function_try(
     uint32_t
         s); /* codegen/vir/: s through VIR (-O2: cc_options.optimize.vir); false: emit it as before */
 VPRIV void virbuild_pass_switch_read(
-    VirbuildPassSwitch *w,
-    const char *items); /* -fvir-passes=ITEMS (NULL: none) */
+    VirbuildPassSwitch *w, const char *items,
+    const char *
+        dump_after); /* -fvir-passes=ITEMS, -fvir-dump-after=PASS[@F] (NULL: none) */
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
 #ifdef VCC_WASM
 VPRIV void wasm_data_ref(CodegenContext *e, uint32_t ref);

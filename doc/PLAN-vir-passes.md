@@ -1,6 +1,6 @@
 # Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
-Status: proposal, 2026-12-07.  Nothing in it is started.
+Status: in progress since 2026-12-07 (P0 done; see each step).
 
 ## Why now
 
@@ -114,6 +114,37 @@ the function as `.vir`, so a miscompile becomes a `virtest` case.
 
 Done when: a test pass in the list shows in `-fvir-passes=time`, and a
 dumped function round-trips through `virtest`.
+
+Status (2026-12-07): done.  The table already ran a registry pass on any
+row with a `vir` entry (`virbuild_pass_vir_run`); P0 adds the first such
+row after `canon`: `compact`, off unless asked for (`+compact`), the
+bridge's own test (`-fvir-passes=+compact,time` prints
+`pass=compact runs=1 ... changes=0`).  The table's limit went from 32 rows
+to 63.  `-fvir-dump-after=PASS[@F]` prints each function after PASS
+(`canon` or a later row) as a unit of its own: symbol references become
+`extern`s by their C names (`string.N`, `label.N`, ... for the rest),
+signatures `sig`s, asm statements `asm` declarations
+(`vir::print_function_unit`).  Units with inline asm carry `; VERIFY: no`:
+the compiler's asm descriptors are SPEC 8.6's second paragraph, which rule
+A4 does not read.  `bench/vir-dump.py` (CI: arm64 and x86-64) dumps every
+function of the C suites and reads it back with `virtest`: 17,945
+functions on arm64 and 20,888 on x86-64, at -O1, -O2 and -O3, all read
+back.  Found on the way and fixed:
+- an empty record argument on x86-64 is a register group of no pieces,
+  which the verifier accepts but the text form could not write (printed as
+  nothing): it is now `empty` (SPEC 11.4's grammar; `test/vir/ops-empty-group.vir`);
+- any `-fvir-passes=` item (`verify`, `time`) made `-O1` run the `-O2`
+  rows, so a verifier run "at -O1" checked -O2's pipeline; `-O1` now runs
+  its required rows alone whatever the items say, and a row off by default
+  no longer takes every function down the instrumented path.
+
+Validation: `bench/vcc-same.py` against the base (HEAD before the change):
+35,215 of 35,235 outputs identical over c0-c3, s2, s3, d2, ds, x0-x3 (x1 and x3
+new), xc; the 20 others are `-E` line markers naming the resource
+directory of the other tree.  `bench/vcc-ctests.py` all suites at -O1, -O2
+and -O3 with `-fvir-passes=verify -fvir-verify`: 2305/2305.  Compile time:
+the default pipeline runs no new pass (the `compact` row is skipped by its
+bit), nothing to record.
 
 ### P1 `virrun`: an interpreter for VIR
 
