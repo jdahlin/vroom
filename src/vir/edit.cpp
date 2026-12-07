@@ -114,11 +114,9 @@ void Editor::replace(uint32_t old, uint32_t v)
 uint32_t Editor::resolve(uint32_t v) const
 {
     /* a chain is as long as the replacements made into one another, so it is followed to its
-       end, halving the path on the way; a cycle is a pass's bug, which the bound stops */
-    for (uint32_t step = 0; step < f->insn_count && map[v] != v; step++) {
-        map[v] = map[map[v]];
+       end; a cycle is a pass's bug, which the bound stops */
+    for (uint32_t step = 0; step < f->insn_count && map[v] != v; step++)
         v = map[v];
-    }
     return v;
 }
 
@@ -147,8 +145,14 @@ bool Editor::finish()
                 continue;
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
-                if (*p < f->insn_count)
-                    *p = resolve(*p);
+                if (*p < f->insn_count) {
+                    /* no replacement comes after this: the entry takes the chain's end, so
+                       that a long chain is walked once */
+                    uint32_t end = resolve(*p);
+
+                    map[*p] = end;
+                    *p = end;
+                }
         }
     }
     vir::analyses_invalidate(f);

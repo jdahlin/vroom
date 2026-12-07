@@ -295,6 +295,10 @@ int insert_and_drop()
     ed.replace(add, sum);
     ed.replace(mul, add);
     t.check(ed.resolve(mul) == sum, "resolve does not follow a chain");
+    /* a replacement made after a resolve still reaches what led to it */
+    ed.replace(add, four);
+    t.check(ed.resolve(mul) == four, "resolve kept a shortcut");
+    ed.replace(add, sum);
     t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 4\n"
                  "  ret v1\n");
     t.check(t.f.constant_count == 2, "the constants are not merged");
