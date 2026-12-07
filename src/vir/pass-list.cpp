@@ -56,6 +56,11 @@ static const vir::PassInfo passes[] = {
      .needs = vir::VirValidCfg,
      .keeps = vir::VirValidCfg | vir::VirValidDom,
      .flags = 0},
+    {.name = "vectorize",
+     .run = vir::vectorize_run,
+     .needs = vir::VirValidCfg,
+     .keeps = 0,
+     .flags = 0},
 };
 #define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
 

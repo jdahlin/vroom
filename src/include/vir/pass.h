@@ -33,6 +33,11 @@ struct PassContext {
         checked; /* -fvir-passes=verify or virtest: the pass may check its own invariants */
     bool
         check_analyses; /* -fvir-passes=analyses: vir_pass_run checks the pass's `keeps` (checked asks for it too) */
+    /* vectorize's options (on unless turned off: virtest runs both) */
+    bool no_vectorize;            /* -fno-vectorize */
+    bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
+    const char *
+        vectorize_report; /* -fvir-vectorize-report: the function's name in its lines; NULL none */
 };
 
 enum { VirPassBudget = 4 };
@@ -85,6 +90,7 @@ bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
+bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir
 #endif

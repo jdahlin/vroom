@@ -141,7 +141,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | if-conversion | clean | 437/446 | if-conversion.c | if-conversion.cpp 98.2% |
 | unroll-converted | clean | 19/29 | unroll-converted.c | (unroll.cpp) |
 | simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
-| vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
+| vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c (on VIR: `.vir` tests in `src/test/vir/pass/vectorize`) | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
 | join-blocks | clean | 1734/2161 | join-blocks.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/join-blocks`) | cfg.cpp 93.2% |
 | address-clone (x86-64) | clean | 0/85 | address-clone.c (on VIR: `.vir` tests in `src/test/vir/pass/address-clone`) | address-clone.cpp 100% |
 | carry-placement | clean | 13/18 | carry-placement.c (on VIR: `.vir` tests in `src/test/vir/pass/carry-placement`) | carry-placement.cpp 93.0% |
@@ -453,7 +453,7 @@ Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
 the largest file (2,676 lines); port it last in the step, behind TSVC
 (`bench/vcc-tsvc.py`) loop counts unchanged.
 
-Status (2026-12-07): `carry-placement` done, the first port in the new order
+Status (2026-12-07): `carry-placement`, `address-clone` and `vectorize` done; `carry-placement` the first port in the new order
 (see "Order and parallel work").
 - `carry-placement` on VIR (`vir/pass/carry-placement.cpp`), one row after
   `join-blocks` (the pre-IR order: `join-blocks` ran before it), gated by
@@ -505,6 +505,35 @@ Status (2026-12-07): `carry-placement` done, the first port in the new order
   insert and drop instructions in place (no new blocks, no new constants,
   block order kept) would serve `join-blocks`, `carry-placement` and this
   pass; left for a follow-up.
+- `vectorize` on VIR (`vir/pass/vectorize.cpp`: the pre-IR's `vectorize.cpp`,
+  `byte-reduction.cpp` and `loop-constants.cpp` in one file), one row right
+  after `canon` (the pre-IR order: it ran last), at `-O3` and not under
+  `-mgeneral-regs-only`, `-fno-vectorize` and `-fno-hoist-loop-constants` as
+  before.  The analysis is the pre-IR's, on VIR's values; the new
+  instructions are staged past the function's end with their block and
+  committed through the editing layer, new blocks (VPRE, VPH, VB, VX, J and
+  the edge blocks rule C4 asks for) placed in front of the loop's header as
+  the pre-IR laid them out, so `canon` keeps that order.
+- Differences (`vcc-same.py` against address-clone's head: 35,216/35,250,
+  20 of the others the `-E` header paths): `pr84478.c` (`-O2`, `-O3`): a
+  loop constant (`strpool`'s address) is pinned into an edge block that only
+  VIR has, out of the loop: better.  Layout only at `-O3`:
+  `loop-ivopts-2.c`, `pr84478.c`, and on x86-64 `builtin-bitops-1.c` and
+  `vcc/branch_fallthrough.c`: where the loop's entry is the edge block
+  `split` made for a `brif`, the pre-IR took the `brif`'s block as the
+  entry and put the vector loop's checks right behind it; on VIR the edge
+  block stays and the checks are reached through it.  Redirecting the
+  `brif` itself was tried and changed 150 outputs more.
+- Tests: `src/test/vir/pass/vectorize/` (an addition loop vectorized, a
+  division loop kept); V0's `vectorize.c` is removed (`vir-vectorize.py`'s
+  12 C cases still check the reports).  `vir-test` 202/202, `vir-shape`
+  17/17, `vir-vectorize` 12/12.  Suites with `-fvir-passes=verify
+  -fvir-verify -fvir-check` at `-O0` to `-O3`: arm64 2306/2306, x86-64
+  2296/2296.  `--equiv vectorize` at `-O3`: 0 differ on both targets.
+  TSVC (macOS only) not run here.
+- Compile time (`vir-passes.py --sets suites`, `-O3`): 189 M instructions
+  against the pre-IR row's 80 M, 1.8 % of `@build` against 0.8 %; the
+  editing layer's `finish` on the 647 changed functions.
 
 ### P7 The rest: `aggregate-copy`, `vector-elements`, `slot-address-loads`,
 `address-clone`, `split`, `slot-uses`

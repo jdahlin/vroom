@@ -153,7 +153,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 
 `-O2`, plus:
 
-- **The loop vectorizer** (`codegen/vir/vectorize.c`, `RESEARCH-vectors.md`):
+- **The loop vectorizer** (`vir/pass/vectorize.cpp`, on VIR, `RESEARCH-vectors.md`):
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer

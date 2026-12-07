@@ -3,7 +3,6 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
-#include "vectorize.h"
 #include "pass-table.h"
 #include "common/span.h"
 

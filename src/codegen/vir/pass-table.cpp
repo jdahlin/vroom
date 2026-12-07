@@ -30,7 +30,6 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
-#include "vectorize.h"
 #include "pass-table.h"
 #include "port/performance-counters.h"
 
@@ -58,11 +57,6 @@ static bool virbuild_pass_seal(CodegenContext *e)
 static bool virbuild_pass_simplify(CodegenContext *e)
 {
     virbuild_function_simplify(e);
-    return false;
-}
-static bool virbuild_pass_vectorize(CodegenContext *e)
-{
-    virbuild_function_vectorize(e);
     return false;
 }
 static bool virbuild_pass_split(CodegenContext *e)
@@ -244,14 +238,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
-    /* (loop-constants, virbuild_loop_constants_pin, runs inside vectorize, per loop: a row of its own needs vectorize.c) */
-    {.name = "vectorize",
-     .run = virbuild_pass_vectorize,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = U | VirbuildPassFlagVectorGate,
-     .vir = nullptr}, /* vectorize.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -291,6 +277,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
+    /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
+       vector loop when there is one) */
+    {.name = "vectorize",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("vectorize", 9)}, /* vir/pass/vectorize.cpp */
     {.name = "dead-params",
      .run = nullptr,
      .needs = 0,
@@ -574,11 +569,24 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
 
-    if (p->option && !(e->unit->options->optimize.*(p->option)))
+    const cc::Optimizations *on = &e->unit->options->optimize;
+
+    if (p->option && !(on->*(p->option)))
         return false;
     vir::PassContext ctx = {.budget = vir::VirPassBudget,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};
+    std::array<char, 130> name;
+    /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
+    if (p->flags & VirbuildPassFlagVectorGate) {
+        if (e->unit->options->general_regs_only)
+            return false;
+        ctx.no_vectorize = !on->vectorize;
+        ctx.no_hoist_loop_constants = !on->hoist_loop_constants;
+        if (on->vectorize && e->unit->options->vir_aid.vectorize_report)
+            ctx.vectorize_report =
+                virbuild_function_name(e, name.data(), sizeof name);
+    }
     std::array<char, 160> err;
     bool changed =
         vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err.data(), sizeof err);
