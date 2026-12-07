@@ -16,8 +16,8 @@ SOURCE = r'''
    any definition kills the old value. It reads the original edge list, not
    CSR adjacency or the solver's work list and transfer iteration. */
 static bool path_live(uint32_t start, unsigned bit, uint32_t n,
-                      const em_flow_edge *edges, uint32_t ne,
-                      const em_flow_transfer *t)
+                      const EmFlowEdge *edges, uint32_t ne,
+                      const EmFlowTransfer *t)
 {
     uint8_t seen[16] = {0};
     uint32_t stack[16], count = 1;
@@ -40,9 +40,9 @@ static bool path_live(uint32_t start, unsigned bit, uint32_t n,
     }
     return false;
 }
-static void compare(const em_flow_live *live, uint32_t n,
-                    const em_flow_edge *edges, uint32_t ne,
-                    const em_flow_transfer *t)
+static void compare(const EmFlowLive *live, uint32_t n,
+                    const EmFlowEdge *edges, uint32_t ne,
+                    const EmFlowTransfer *t)
 {
     assert(live->valid);
     for (uint32_t b = 0; b < n; ++b) {
@@ -57,7 +57,7 @@ static void compare(const em_flow_live *live, uint32_t n,
         assert(live->in[b] == in && live->out[b] == out);
     }
 }
-static void adjacency(const em_flow_graph *g, const em_flow_edge *edges, uint32_t ne)
+static void adjacency(const EmFlowGraph *g, const EmFlowEdge *edges, uint32_t ne)
 {
     assert(g->valid && g->has_pred && g->edges == ne);
     assert(g->succ_off[g->blocks] == ne && g->pred_off[g->blocks] == ne);
@@ -81,11 +81,11 @@ static uint32_t random_word(uint32_t *state)
 }
 int main(void)
 {
-    em_flow_graph graph = {0};
-    em_flow_live live = {0};
+    EmFlowGraph graph = {0};
+    EmFlowLive live = {0};
     /* Diamond with a loop, duplicate edge, disconnected self-loop and exit. */
-    const em_flow_edge edges[] = {{0,1},{0,2},{1,3},{2,3},{3,1},{4,4},{0,1}};
-    const em_flow_transfer transfers[] = {
+    const EmFlowEdge edges[] = {{0,1},{0,2},{1,3},{2,3},{3,1},{4,4},{0,1}};
+    const EmFlowTransfer transfers[] = {
         {1,2,0}, {2,4,0}, {4,2,0}, {8,1,16}, {32,64,128}, {256,512,1024}
     };
     assert(em_flow_build(&graph,6,edges,7,true));
@@ -106,7 +106,7 @@ int main(void)
     compare(&live,6,edges,7,transfers);
     /* Invalid topology must invalidate a previous graph rather than expose
        its old adjacency to a new function. */
-    const em_flow_edge invalid[] = {{0,6}};
+    const EmFlowEdge invalid[] = {{0,6}};
     assert(!em_flow_build(&graph,6,invalid,1,true) && !graph.valid);
     assert(!em_flow_liveness(&graph,transfers,&live,10000) && !live.valid);
     assert(!em_flow_build(&graph,1,NULL,1,true) && !graph.valid);
@@ -116,7 +116,7 @@ int main(void)
     assert(!em_flow_liveness(&graph,transfers,&live,10000) && !live.valid);
     /* Single block, no edges: an exit value killed in the block is not live
        on entry, whereas an explicit use remains live even when also defined. */
-    const em_flow_transfer singleton[] = {{UINT64_C(1)<<63,~UINT64_C(0),7}};
+    const EmFlowTransfer singleton[] = {{UINT64_C(1)<<63,~UINT64_C(0),7}};
     assert(em_flow_build(&graph,1,NULL,0,true));
     assert(em_flow_liveness(&graph,singleton,&live,10000));
     compare(&live,1,NULL,0,singleton);
@@ -125,8 +125,8 @@ int main(void)
        edges and use/kill/exit combinations without copying solver logic. */
     uint32_t random = 1234567;
     for (unsigned trial = 0; trial < 24; ++trial) {
-        em_flow_edge generated[40];
-        em_flow_transfer t[8];
+        EmFlowEdge generated[40];
+        EmFlowTransfer t[8];
         uint32_t n = 1 + random_word(&random)%8, ne = random_word(&random)%40;
         for (uint32_t j=0;j<ne;++j) {
             generated[j].from=random_word(&random)%n;

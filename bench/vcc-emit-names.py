@@ -13,26 +13,26 @@ SOURCE = r'''
 #include <stdio.h>
 #include "arch/x64/codegen/asm.cpp"
 
-common::vident *common::intern_ents;
-static common::vident names[2];
+common::Vident *common::intern_ents;
+static common::Vident names[2];
 static void setname(const char *s)
 {
     size_t n = strlen(s);
-    names[1] = (common::vident){.s=s, .len=(uint32_t)n};
+    names[1] = (common::Vident){.s=s, .len=(uint32_t)n};
     memcpy(&names[1].w0, s, n < 8 ? n : 8);
     if (n > 8) memcpy(&names[1].w1, s + 8, n - 8);
 }
 int main(void)
 {
     static const struct { const char *name; int reg; } legacy[] = {
-        {"rax",RAX},{"eax",RAX},{"ax",RAX},{"al",RAX},{"ah",RAX},
-        {"rcx",RCX},{"ecx",RCX},{"cx",RCX},{"cl",RCX},{"ch",RCX},
-        {"rdx",RDX},{"edx",RDX},{"dx",RDX},{"dl",RDX},{"dh",RDX},
-        {"rbx",RBX},{"ebx",RBX},{"bx",RBX},{"bl",RBX},{"bh",RBX},
-        {"rsp",RSP},{"esp",RSP},{"sp",RSP},{"spl",RSP},
-        {"rbp",RBP},{"ebp",RBP},{"bp",RBP},{"bpl",RBP},
-        {"rsi",RSI},{"esi",RSI},{"si",RSI},{"sil",RSI},
-        {"rdi",RDI},{"edi",RDI},{"di",RDI},{"dil",RDI},
+        {"rax",Rax},{"eax",Rax},{"ax",Rax},{"al",Rax},{"ah",Rax},
+        {"rcx",Rcx},{"ecx",Rcx},{"cx",Rcx},{"cl",Rcx},{"ch",Rcx},
+        {"rdx",Rdx},{"edx",Rdx},{"dx",Rdx},{"dl",Rdx},{"dh",Rdx},
+        {"rbx",Rbx},{"ebx",Rbx},{"bx",Rbx},{"bl",Rbx},{"bh",Rbx},
+        {"rsp",Rsp},{"esp",Rsp},{"sp",Rsp},{"spl",Rsp},
+        {"rbp",Rbp},{"ebp",Rbp},{"bp",Rbp},{"bpl",Rbp},
+        {"rsi",Rsi},{"esi",Rsi},{"si",Rsi},{"sil",Rsi},
+        {"rdi",Rdi},{"edi",Rdi},{"di",Rdi},{"dil",Rdi},
     };
     char spelling[32];
     for (unsigned i = 0; i < sizeof legacy / sizeof *legacy; i++) {
@@ -49,13 +49,13 @@ int main(void)
     }
     for (int i = 0; i <= 15; i++) {
         snprintf(spelling, sizeof spelling, "%%xmm%d", i);
-        assert(x64_asm_register_find(spelling) == XMM0 + i);
+        assert(x64_asm_register_find(spelling) == Xmm0 + i);
     }
     const char *invalid[] = {"", "a", "r", "e", "x", "rip", "r7", "r16", "xmm16", "raxz", "dp", "bil"};
     for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; i++)
         assert(x64_asm_register_find(invalid[i]) == -1);
     /* Preserve existing atoi-based acceptance of suffixes on numbered names. */
-    assert(x64_asm_register_find("r8junk") == R8 && x64_asm_register_find("xmm") == XMM0);
+    assert(x64_asm_register_find("r8junk") == R8 && x64_asm_register_find("xmm") == Xmm0);
 
     common::intern_ents = names;
     assert(!CODEGEN_IDENTIFIER_IS(0, "main"));
@@ -80,17 +80,17 @@ int main(void) {
  unsigned count = 0;
  for (int i = 0; builtin_name_get(i); i++) {
   const char *s = builtin_name_get(i);
-  int want = !strcmp(s,"__builtin_memcpy") ? CC_LIBRARY_KIND_MEMCPY :
-             !strcmp(s,"__builtin_memmove") ? CC_LIBRARY_KIND_MEMMOVE :
-             !strcmp(s,"__builtin_memset") ? CC_LIBRARY_KIND_MEMSET :
-             !strcmp(s,"__builtin_strcmp") ? CC_LIBRARY_KIND_STRCMP :
-             !strcmp(s,"__builtin_fabsl") ? CC_LIBRARY_KIND_FABSL :
+  int want = !strcmp(s,"__builtin_memcpy") ? CcLibraryKindMemcpy :
+             !strcmp(s,"__builtin_memmove") ? CcLibraryKindMemmove :
+             !strcmp(s,"__builtin_memset") ? CcLibraryKindMemset :
+             !strcmp(s,"__builtin_strcmp") ? CcLibraryKindStrcmp :
+             !strcmp(s,"__builtin_fabsl") ? CcLibraryKindFabsl :
              !strcmp(s,"__builtin___memcpy_chk") || !strcmp(s,"__builtin___memmove_chk") ||
              !strcmp(s,"__builtin___memset_chk") || !strcmp(s,"__builtin___strcpy_chk") ||
              !strcmp(s,"__builtin___strcat_chk") || !strcmp(s,"__builtin___strncpy_chk") ||
-             !strcmp(s,"__builtin___strncat_chk") ? CC_LIBRARY_KIND_CHECKED : CC_LIBRARY_KIND_OTHER;
+             !strcmp(s,"__builtin___strncat_chk") ? CcLibraryKindChecked : CcLibraryKindOther;
   assert(builtin_library_kind(i) == want);
-  if (want) { count++; assert((builtin_table[i].flags & 1) == (want == CC_LIBRARY_KIND_FABSL)); }
+  if (want) { count++; assert((builtin_table[i].flags & 1) == (want == CcLibraryKindFabsl)); }
  }
  assert(count == 12);
  return 0;

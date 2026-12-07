@@ -28,9 +28,9 @@ int main(void)
         }
     }
     assert(!em_mulconst(0,3) && !em_mulconst(8,3) && !em_mulconst(128,3));
-    assert(em_mulconst(32,((i128)1<<32)+3)==1);
-    assert(em_mulconst(64,((i128)1<<64)+5)==2);
-    assert(em_mulconst(32,-((i128)1<<32)+9)==3);
+    assert(em_mulconst(32,((__int128)1<<32)+3)==1);
+    assert(em_mulconst(64,((__int128)1<<64)+5)==2);
+    assert(em_mulconst(32,-((__int128)1<<32)+9)==3);
     assert(!em_mulconst(64,-1));
     return 0;
 }

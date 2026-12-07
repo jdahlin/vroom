@@ -13,16 +13,16 @@ SOURCE = r'''
 /* the file alone: the job's failure path is not linked */
 namespace common { void out_of_memory() { __builtin_trap(); } }
 
-static void block_boundaries(record_slot_values *s)
+static void block_boundaries(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 4));
-    record_slot_value *a = record_slot_value_get(s, 1, 1, false);
+    RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
     assert(!record_slot_value_is_available(a, 0, 0, false));
     assert(a->last == RECORD_SLOT_NO_STORE);
     assert(record_slot_value_note(a, false, false, 9, 3, 7, 10) == RECORD_SLOT_NO_STORE);
     assert(record_slot_value_is_available(a, 3, 7, false));
     /* An unrelated cell must not inherit the fact, even in the same block. */
-    record_slot_value *b = record_slot_value_get(s, 2, 1, true);
+    RecordSlotValue *b = record_slot_value_get(s, 2, 1, true);
     assert(!record_slot_value_is_available(b, 3, 7, false));
     assert(record_slot_value_note(b, true, false, 10, 4, 7, 11) == RECORD_SLOT_NO_STORE);
     /* A successor cannot forward from a predecessor without a reaching-value
@@ -39,10 +39,10 @@ static void block_boundaries(record_slot_values *s)
     assert(!record_slot_value_is_dead(s, 2, false));
 }
 
-static void value_and_memory_versions(record_slot_values *s)
+static void value_and_memory_versions(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
-    record_slot_value *a = record_slot_value_get(s, 1, 1, false);
+    RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
     record_slot_value_note(a, false, false, 4, 15, 6, 1);
     assert(record_slot_value_is_available(a, 15, 6, false));
     /* Caller versions include implicit and partial definitions of the source.
@@ -60,10 +60,10 @@ static void value_and_memory_versions(record_slot_values *s)
     assert(a->last == RECORD_SLOT_NO_STORE && a->loads == 1);
 }
 
-static void pending_stores(record_slot_values *s)
+static void pending_stores(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
-    record_slot_value *a = record_slot_value_get(s, 1, 1, false);
+    RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
     assert(record_slot_value_note(a, false, false, 4, 1, 0, 10) == RECORD_SLOT_NO_STORE);
     a = record_slot_value_get(s, 1, 1, false);
     assert(record_slot_value_note(a, false, false, 5, 1, 0, 11) == 10);
@@ -90,10 +90,10 @@ static void pending_stores(record_slot_values *s)
     assert(!record_slot_value_is_dead(s, 2, true));
 }
 
-static void remaining_reads(record_slot_values *s)
+static void remaining_reads(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
-    record_slot_value *a = record_slot_value_get(s, 1, 1, false);
+    RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
     record_slot_value_note(a, false, false, 4, 1, 0, 1);
     a = record_slot_value_get(s, 1, 1, true);
     assert(record_slot_value_is_available(a, 1, 0, false));
@@ -112,11 +112,11 @@ static void remaining_reads(record_slot_values *s)
     assert(!record_slot_value_is_dead(s, 2, true));
 }
 
-static void large_value_ids(record_slot_values *s)
+static void large_value_ids(RecordSlotValues *s)
 {
     const uint32_t ids[] = { 0, 31, 127, 128, 65536, 0x80000000u, UINT32_MAX - 1 };
     assert(record_slot_values_begin(s, 2));
-    record_slot_value *a = record_slot_value_get(s, 1, 1, false);
+    RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
     for (unsigned k = 0; k < sizeof(ids) / sizeof(*ids); ++k) {
         record_slot_value_note(a, false, false, ids[k], k + 1, 0, k + 10);
         assert(a->value == ids[k]);
@@ -128,12 +128,12 @@ static void large_value_ids(record_slot_values *s)
     assert(!record_slot_value_is_available(a, 99, 0, false));
 }
 
-static void reset_reuse(record_slot_values *s)
+static void reset_reuse(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 32));
-    record_slot_value *buffer = s->values;
+    RecordSlotValue *buffer = s->values;
     uint32_t capacity = s->capacity;
-    record_slot_value *a = record_slot_value_get(s, 31, 7, true);
+    RecordSlotValue *a = record_slot_value_get(s, 31, 7, true);
     record_slot_value_note(a, true, false, 500, 9, 8, 99);
     assert(!record_slot_value_is_dead(s, 31, false));
     assert(record_slot_values_begin(s, 2));
@@ -155,7 +155,7 @@ static void reset_reuse(record_slot_values *s)
 
 int main(void)
 {
-    record_slot_values s = {0};
+    RecordSlotValues s = {0};
     block_boundaries(&s);
     value_and_memory_versions(&s);
     pending_stores(&s);

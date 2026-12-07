@@ -14,109 +14,109 @@ SOURCE = r'''
 #include "codegen/flow/maskflow.cpp"
 #include "arch/x64/codegen/dead.cpp"
 using namespace cc;
-#define OP(o,s,d,a,b) ((record){.opcode=o,.size=s,.registers={d,a,b,X64_REGISTER_NONE}})
-#define IMM(r) OP(X64_OP_MOVI,8,r,X64_REGISTER_NONE,X64_REGISTER_NONE)
-#define MOV(d,a) OP(X64_OP_MOV,8,d,a,X64_REGISTER_NONE)
-#define LABEL(n) ((record){.opcode=X64_OP_LABEL,.label=n})
-#define JUMP(n) ((record){.opcode=X64_OP_JMP,.label=n})
-#define BRANCH(n) ((record){.opcode=X64_OP_JCC,.label=n})
+#define OP(o,s,d,a,b) ((Record){.opcode=o,.size=s,.registers={d,a,b,X64RegisterNone}})
+#define IMM(r) OP(X64OpMovi,8,r,X64RegisterNone,X64RegisterNone)
+#define MOV(d,a) OP(X64OpMov,8,d,a,X64RegisterNone)
+#define LABEL(n) ((Record){.opcode=X64OpLabel,.label=n})
+#define JUMP(n) ((Record){.opcode=X64OpJmp,.label=n})
+#define BRANCH(n) ((Record){.opcode=X64OpJcc,.label=n})
 static struct { uint32_t old, next; } remaps[1024];
 static unsigned nremaps;
-void codegen_debug_rows_remap(codegen_context *e, uint32_t *cursor, uint32_t old, uint32_t next)
+void codegen_debug_rows_remap(CodegenContext *e, uint32_t *cursor, uint32_t old, uint32_t next)
 {
     (void)e; (void)cursor;
     assert(nremaps < 1024);
     remaps[nremaps].old=old;
     remaps[nremaps++].next=next;
 }
-static uint32_t optimize(record *records, uint32_t count, uint32_t budget, bool debug, int interrupt)
+static uint32_t optimize(Record *records, uint32_t count, uint32_t budget, bool debug, int interrupt)
 {
-    walk_state w={.frame_alignment=16};
-    x64_lowering_context x={.records=records,.record_count=count,.interrupt=interrupt};
-    codegen_context e={.walk_state=&w,.x64_context=&x,.debug_row_count=debug};
+    WalkState w={.frame_alignment=16};
+    X64LoweringContext x={.records=records,.record_count=count,.interrupt=interrupt};
+    CodegenContext e={.walk_state=&w,.x64_context=&x,.debug_row_count=debug};
     nremaps=0;
     x64_dead_budget(&e,budget);
     return x.record_count;
 }
-static void unchanged(record *a, uint32_t n, uint32_t budget)
+static void unchanged(Record *a, uint32_t n, uint32_t budget)
 {
-    record before[300];
+    Record before[300];
     assert(n<=300);
-    memcpy(before,a,n*sizeof(record));
+    memcpy(before,a,n*sizeof(Record));
     assert(optimize(a,n,budget,false,0)==n);
-    assert(!memcmp(a,before,n*sizeof(record)));
+    assert(!memcmp(a,before,n*sizeof(Record)));
 }
 int main(void)
 {
-    record dead[]={IMM(R10),IMM(RAX)};
-    assert(optimize(dead,2,UINT32_MAX,true,0)==1 && dead[0].registers[0]==RAX);
+    Record dead[]={IMM(R10),IMM(Rax)};
+    assert(optimize(dead,2,UINT32_MAX,true,0)==1 && dead[0].registers[0]==Rax);
     assert(nremaps==3 && remaps[0].old==0 && remaps[0].next==0 &&
            remaps[1].old==1 && remaps[1].next==0 &&
            remaps[2].old==UINT32_MAX && remaps[2].next==1);
     /* Budget exhaustion is transactional even after an earlier successful
        analysis reused the same worker buffers. */
-    record exhausted[]={IMM(R10),LABEL(1),IMM(RAX)};
+    Record exhausted[]={IMM(R10),LABEL(1),IMM(Rax)};
     unchanged(exhausted,3,0); unchanged(exhausted,3,1);
     /* Liveness must meet both successors, including a cyclic backedge. */
-    record diamond[]={IMM(R10),BRANCH(1),IMM(R10),JUMP(2),LABEL(1),IMM(R10),LABEL(2),MOV(RAX,R10)};
-    assert(optimize(diamond,8,UINT32_MAX,false,0)==7 && diamond[0].opcode==X64_OP_JCC);
-    record loop[]={IMM(R10),LABEL(1),OP(X64_OP_ADDI,8,R10,R10,X64_REGISTER_NONE),BRANCH(1),MOV(RAX,R10)};
+    Record diamond[]={IMM(R10),BRANCH(1),IMM(R10),JUMP(2),LABEL(1),IMM(R10),LABEL(2),MOV(Rax,R10)};
+    assert(optimize(diamond,8,UINT32_MAX,false,0)==7 && diamond[0].opcode==X64OpJcc);
+    Record loop[]={IMM(R10),LABEL(1),OP(X64OpAddi,8,R10,R10,X64RegisterNone),BRANCH(1),MOV(Rax,R10)};
     unchanged(loop,5,UINT32_MAX);
     /* Return registers and implicit printer epilogue inputs remain live. */
-    const int exits[]={RAX,RDX,XMM0,XMM0+1,RSP,RBP,R12,RBX,R13,R14,R15};
+    const int exits[]={Rax,Rdx,Xmm0,Xmm0+1,Rsp,Rbp,R12,Rbx,R13,R14,R15};
     for(unsigned k=0;k<sizeof(exits)/sizeof(exits[0]);k++) {
-        record a[]={IMM(exits[k]),LABEL(1)};
+        Record a[]={IMM(exits[k]),LABEL(1)};
         unchanged(a,2,UINT32_MAX);
     }
     /* A partial write reads the old high bits; a full overwrite can kill it. */
-    record partial[]={IMM(R10),OP(X64_OP_MOV,1,R10,RCX,X64_REGISTER_NONE),MOV(RAX,R10)};
+    Record partial[]={IMM(R10),OP(X64OpMov,1,R10,Rcx,X64RegisterNone),MOV(Rax,R10)};
     unchanged(partial,3,UINT32_MAX);
-    record full[]={IMM(R10),OP(X64_OP_MOV,4,R10,RCX,X64_REGISTER_NONE),MOV(RAX,R10)};
+    Record full[]={IMM(R10),OP(X64OpMov,4,R10,Rcx,X64RegisterNone),MOV(Rax,R10)};
     assert(optimize(full,3,UINT32_MAX,false,0)==2 && full[0].size==4);
-    record flags[]={OP(X64_OP_ADDI,8,R10,RDI,X64_REGISTER_NONE),BRANCH(1),LABEL(1),IMM(RAX)};
+    Record flags[]={OP(X64OpAddi,8,R10,Rdi,X64RegisterNone),BRANCH(1),LABEL(1),IMM(Rax)};
     unchanged(flags,4,UINT32_MAX);
     /* Carry is an input to ADC, even if another ordinary result is dead. */
-    record carry[]={OP(X64_OP_ADDI,8,R10,RDI,X64_REGISTER_NONE),OP(X64_OP_ADC,8,RAX,RAX,RCX),LABEL(1)};
+    Record carry[]={OP(X64OpAddi,8,R10,Rdi,X64RegisterNone),OP(X64OpAdc,8,Rax,Rax,Rcx),LABEL(1)};
     unchanged(carry,3,UINT32_MAX);
-    record callargs[]={IMM(RDI),OP(X64_OP_CALL,8,X64_REGISTER_NONE,X64_REGISTER_NONE,X64_REGISTER_NONE),IMM(RAX)};
+    Record callargs[]={IMM(Rdi),OP(X64OpCall,8,X64RegisterNone,X64RegisterNone,X64RegisterNone),IMM(Rax)};
     unchanged(callargs,3,UINT32_MAX);
-    const int observable[]={X64_OP_LD,X64_OP_IDIV,X64_OP_FSQRT,X64_OP_XADD,X64_OP_X87,X64_OP_BARRIER};
+    const int observable[]={X64OpLd,X64OpIdiv,X64OpFsqrt,X64OpXadd,X64OpX87,X64OpBarrier};
     for(unsigned k=0;k<sizeof(observable)/sizeof(observable[0]);k++) {
-        record a[]={OP(observable[k],8,R10,RDI,RCX),IMM(RAX)};
+        Record a[]={OP(observable[k],8,R10,Rdi,Rcx),IMM(Rax)};
         unchanged(a,2,UINT32_MAX);
     }
     /* Extra entries, indirect edges, missing/duplicate labels and unknown
        opcodes invalidate the whole function, not just an isolated block. */
-    const int opaque[]={X64_OP_RAW,X64_OP_NAMED,X64_OP_JMPR,X64_OP_LEAL,X64_OP_COUNT,255};
+    const int opaque[]={X64OpRaw,X64OpNamed,X64OpJmpr,X64OpLeal,X64OpCount,255};
     for(unsigned k=0;k<sizeof(opaque)/sizeof(opaque[0]);k++) {
-        record a[]={IMM(R10),OP(opaque[k],8,X64_REGISTER_NONE,X64_REGISTER_NONE,X64_REGISTER_NONE),IMM(RAX)};
+        Record a[]={IMM(R10),OP(opaque[k],8,X64RegisterNone,X64RegisterNone,X64RegisterNone),IMM(Rax)};
         unchanged(a,3,UINT32_MAX);
     }
-    record missing[]={IMM(R10),JUMP(91),IMM(RAX)};
+    Record missing[]={IMM(R10),JUMP(91),IMM(Rax)};
     unchanged(missing,3,UINT32_MAX);
-    record duplicate[]={IMM(R10),LABEL(1),LABEL(1),IMM(RAX)};
+    Record duplicate[]={IMM(R10),LABEL(1),LABEL(1),IMM(Rax)};
     unchanged(duplicate,4,UINT32_MAX);
-    record many[258]; many[0]=IMM(R10);
+    Record many[258]; many[0]=IMM(R10);
     for(unsigned k=1;k<258;k++) many[k]=LABEL(k);
     unchanged(many,258,UINT32_MAX);
-    record intr[]={IMM(R10),IMM(RAX)}, before[2];
+    Record intr[]={IMM(R10),IMM(Rax)}, before[2];
     memcpy(before,intr,sizeof intr);
     assert(optimize(intr,2,UINT32_MAX,false,1)==2 && !memcmp(intr,before,sizeof intr));
     /* Ordinary functions without a lowering candidate must not allocate a
        graph. The explicit candidate enables the same real deletion. */
     em_flow_live_free(&x64_dead_work.live);
     em_flow_graph_free(&x64_dead_work.graph);
-    record gated[]={IMM(R10),IMM(RAX)};
-    walk_state w={.frame_alignment=16}; x64_lowering_context x={.records=gated,.record_count=2};
-    codegen_context e={.walk_state=&w,.x64_context=&x};
+    Record gated[]={IMM(R10),IMM(Rax)};
+    WalkState w={.frame_alignment=16}; X64LoweringContext x={.records=gated,.record_count=2};
+    CodegenContext e={.walk_state=&w,.x64_context=&x};
     x64_dead(&e);
     assert(x.record_count==2 && !x64_dead_work.graph.storage && !x64_dead_work.live.in);
     e.discarded_scalar=true;
     x64_dead(&e);
-    assert(x.record_count==1 && gated[0].registers[0]==RAX);
+    assert(x.record_count==1 && gated[0].registers[0]==Rax);
     /* An explicit noreturn convention cannot use the ordinary exit seed. */
-    record nonreturn[]={IMM(R10),IMM(RAX)};
-    sym syms[2]={{0},{.flags=AST_SYMBOL_FLAG_NORETURN}}; Context c={.syms=syms};
+    Record nonreturn[]={IMM(R10),IMM(Rax)};
+    Sym syms[2]={{0},{.flags=AstSymbolFlagNoreturn}}; Context c={.syms=syms};
     w.function_symbol=1; e.compile_context=&c; x.records=nonreturn; x.record_count=2;
     x64_dead(&e);
     assert(x.record_count==2 && nonreturn[0].registers[0]==R10);

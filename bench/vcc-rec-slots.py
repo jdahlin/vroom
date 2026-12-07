@@ -16,7 +16,7 @@ typedef struct { uint32_t id; int64_t off; uint32_t size; } test_access;
 static uint32_t seed = 0x11223344;
 static unsigned next(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 static bool intersects(test_access a, test_access b) { return a.off < b.off+b.size && b.off < a.off+a.size; }
-static void check(record_slot_cells *s, test_access *a, unsigned n, unsigned escaped)
+static void check(RecordSlotCells *s, test_access *a, unsigned n, unsigned escaped)
 {
     for (unsigned single=0;single<2;single++) {
     assert(record_slot_begin(s, 9));
@@ -36,8 +36,8 @@ static void check(record_slot_cells *s, test_access *a, unsigned n, unsigned esc
         }
         unsigned cell=record_slot_find(s,a[k].id,a[k].off,a[k].size);
         assert(cell && cell<s->count);
-        assert(!!(s->flags[cell]&RECORD_SLOT_BAD)==bad);
-        assert(!!(s->flags[cell]&RECORD_SLOT_ESCAPED)==!!(escaped&(1u<<a[k].id)));
+        assert(!!(s->flags[cell]&RecordSlotBad)==bad);
+        assert(!!(s->flags[cell]&RecordSlotEscaped)==!!(escaped&(1u<<a[k].id)));
         for (unsigned j=0;j<k;j++) if (a[j].id && a[j].id!=a[k].id)
             assert(cell!=record_slot_find(s,a[j].id,a[j].off,a[j].size));
     }
@@ -45,7 +45,7 @@ static void check(record_slot_cells *s, test_access *a, unsigned n, unsigned esc
 }
 int main(void)
 {
-    record_slot_cells s={0};
+    RecordSlotCells s={0};
     /* Offset reuse is not allocation identity. Adjacent cells do not overlap.
      * Width changes and containment invalidate all intersecting exact cells.
      * An observable (ID 0) test_access poisons even a cell with no surviving load.
