@@ -3835,11 +3835,13 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             if (refused == Constness::NotConstant)
                 return refused;
         }
+        if (!state.potential)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_NOT_CONSTANT;
     }
     /* [basic.life]: the storage of a deleted object */
     if (!(object & element_place) && state.objects[object].freed)
-        return CONST_NOT_CONSTANT;
+        return CONST_NOT_CONSTANT_RULE;
     v = place_value(state, object);
     /* [expr.const]/5.8: the object's value must be one it was given; an
        indeterminate value is undefined behavior ([basic.indet]/2) */
@@ -5222,7 +5224,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                    check) */
                 if (state.potential)
                     return CONST_UNKNOWN;
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
             }
             /* [expr.add]/5.3: elements of two arrays the evaluation holds
                (rows of one multidimensional array, &a[2][0] - &a[1][0]):
@@ -5331,7 +5333,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                overlapping literals has unspecified value") */
             return CONST_NOT_CONSTANT_NOTE(rule_note::overlapping_literals);
         }
-        return CONST_NOT_CONSTANT;
+        return CONST_NOT_CONSTANT_RULE;
     }
     /* a designated member of a static object (designate_static_part) has
        no address of its own here: its place among the object's others (an
@@ -7369,7 +7371,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        function, called through its dynamic type or not */
     if (entity_table[function].virtual_ &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus20)
-        return CONST_NOT_CONSTANT;
+        return CONST_NOT_CONSTANT_RULE;
     if (x.c == 1 && x.b) {
         /* [class.virtual]/16: the final overrider in the object's dynamic
            class, called on its own subobject */
