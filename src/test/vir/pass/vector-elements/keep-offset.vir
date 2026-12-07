@@ -1,7 +1,7 @@
 ; PASSES: canon,vector-elements
-; CHANGES: unchanged
-; a vector loaded at an offset of the slot is not built: the stores cover the slot's first 16
-; bytes, and the load at +8 reads bytes 8 to 23 (CodeRabbit on #1080)
+; CHANGES: yes
+; a vector loaded at an offset of the slot is not built: the stores tracked (after the store to
+; $0) are exactly 16 bytes, so only the offset keeps the load
 vir 1
 target arm64-linux
 sig %s = (int, int) -> none
@@ -11,6 +11,8 @@ func @f %s {
 b0:
   v0:i64 = param 0.0
   v1:i64 = param 1.0
+  store.8 $1+16, v0
+  store.8 $0, v1
   store.8 $1, v0
   store.8 $1+8, v1
   v2:i32x4 = load.4 $1+8 align 4
@@ -28,9 +30,12 @@ func @f %s0 {
 b0:
   v0:i64 = param 0.0
   v1:i64 = param 1.0
+  store.8 $1+16, v0
+  store.8 $0, v1
   store.8 $1, v0
   store.8 $1+8, v1
   v2:i32x4 = load.4 $1+8 align 4
   store.4 $0, v2 align 16
   ret
 }
+; pass vector-elements @f: unchanged
