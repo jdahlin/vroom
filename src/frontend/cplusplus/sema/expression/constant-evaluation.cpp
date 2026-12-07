@@ -5519,18 +5519,66 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
     /* [expr.eq]/3.3: two pointers to subobjects of one object compare
        equal when they represent the same address: [impl.clang] the
        offsets of the subobjects in the object they share, as its layout
-       has them (an array element's or a virtual base's: not known) */
+       has them (an array element's: not known; a virtual base's: its
+       offset in the complete object when that dynamic type is known) */
     if (!relational) {
+        uint32_t root = chains[0][chains[0].size() - 1];
+        bool has_vbase = false;
+        for (size_t c = 0; c < 2 && !has_vbase; c++)
+            for (size_t k = 0; k + 1 < chains[c].size(); k++) {
+                uint32_t key = state.objects[chains[c][k]].part_key.index();
+                if (key < opaque_element_key &&
+                    entity_table[EntityIndex(key)].virtual_base) {
+                    has_vbase = true;
+                    break;
+                }
+            }
+        EntityIndex root_class = EntityIndex(0);
+        if (has_vbase) {
+            if (state.objects[root].unknown_referent ||
+                !state.objects[root].entity)
+                return CONST_UNKNOWN;
+            TypeIndex rt =
+                entity_table[state.objects[root].entity].type.unqualified();
+            if (type_table[rt].kind != Type::Kind::ClassType ||
+                !type_table[rt].entity)
+                return CONST_UNKNOWN;
+            root_class = type_table[rt].entity;
+        }
         std::array<uint64_t, 2> offsets = {};
         std::array<size_t, 2> depths = {i, j};
+        if (has_vbase) {
+            depths[0] = chains[0].size();
+            depths[1] = chains[1].size();
+        }
         for (size_t c = 0; c < 2; c++)
             for (size_t k = 0; k + 1 < depths[c]; k++) {
                 uint32_t key = state.objects[chains[c][k]].part_key.index();
                 if (key >= opaque_element_key)
                     return CONST_UNKNOWN;
                 const Entity &m = entity_table[EntityIndex(key)];
-                if (m.bit_field || m.virtual_base)
+                if (m.bit_field)
                     return CONST_UNKNOWN;
+                if (m.virtual_base) {
+                    const Entity &rc = entity_table[root_class];
+                    bool found = false;
+                    TypeIndex vt = m.type.unqualified();
+                    for (uint32_t v = 0; v < rc.details().virtual_base_count;
+                         v++) {
+                        const Entity &vb =
+                            entity_table[class_virtual_bases
+                                             [rc.details().first_virtual_base +
+                                              v]];
+                        if (vb.type.unqualified() == vt) {
+                            offsets[c] += vb.details().offset;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                        return CONST_UNKNOWN;
+                    break;
+                }
                 offsets[c] += m.details().offset;
             }
         order = 0;
