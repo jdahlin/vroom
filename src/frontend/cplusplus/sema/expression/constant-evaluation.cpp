@@ -3891,7 +3891,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             Constness refused = unusable_variable_read(e, state.potential);
             if (refused == Constness::NotConstant)
                 return refused;
-            if (e.automatic) {
+            if (e.automatic && !state.folding) {
                 if (!state.potential)
                     return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
@@ -6894,7 +6894,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             state.folding = true;
         c = evaluate_node(state, chosen, v);
         state.folding = outer_folding;
-        if (c == Constness::NotConstant && constant_p_call(x.a))
+        if (c == Constness::NotConstant && constant_p_call(x.a) &&
+            !evaluation_trace.not_constant_certain)
             return CONST_UNKNOWN;
         return c;
     }
