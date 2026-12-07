@@ -1,0 +1,36 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; EQUIV: @f 3 9 ; @f 9 3
+; m = a > b ? a : b through two empty arms: one select, the arms gone
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.sgt v0, v1
+  brif v2, b1, b2
+b1:
+  br b3(v0)
+b2:
+  br b3(v1)
+b3(v3:i64):
+  ret v3
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.sgt v0, v1
+  v3:i64 = select v2, v0, v1
+  br b1
+b1:
+  ret v3
+}
+; pass if-conversion @f: changed, 12 instructions

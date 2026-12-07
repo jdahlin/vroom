@@ -15,7 +15,7 @@ A test, src/test/vir-shape/NAME.c, says in comments at its top:
                         hold: the test shows what the option gives
   // STAGE: ROW         the function is read after this row (default canon: a row ported to
                         VIR runs after canon, so its test names it, which also reads the
-                        function as the later rows leave it out)
+                        function as the later rows leave it out); AFTER: ROW is the same
   // CHECK: F: RE       some line of function F's VIR matches RE (Python re.search)
   // CHECK-NEXT: F: RE  the line right after the previous CHECK's (or CHECK-NEXT's) match
   // CHECK-NOT: F: RE   no line of F's VIR matches
@@ -48,7 +48,7 @@ def directives(text):
             d['targets'] = v.split()
         elif k == 'LEVEL':
             d['level'] = v
-        elif k == 'STAGE':
+        elif k in ('STAGE', 'AFTER'):
             d['stage'] = v
         elif k == 'WITHOUT':
             d['without'] += v.split()

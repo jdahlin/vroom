@@ -119,6 +119,7 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
+bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
 

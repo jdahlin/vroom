@@ -87,7 +87,7 @@ def main(av):
         for mode, path, a, b in pool.imap_unordered(one, jobs, chunksize=8):
             if a != b:
                 bad += 1
-                if bad <= 30:
+                if bad <= int(os.environ.get("VCC_SAME_SHOW", "30")):
                     print(f'DIFF {mode} {os.path.relpath(path, R)}  base {a[:12]} new {b[:12]}')
     print(f'{len(jobs) - bad}/{len(jobs)} outputs identical ({len(jobs) // max(1, len(modes))} files x {",".join(modes)})')
     return 1 if bad else 0

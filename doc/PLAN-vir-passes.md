@@ -138,7 +138,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | simplify-again | clean | 128/162 | simplify-again.c | (simplify) |
 | condition-merge | hid promote-again's bug | 291/334 | condition-merge.c | condition-merge.cpp 90.4% |
 | simplify-merged | clean | 38/52 | simplify-merged.c | (simplify) |
-| if-conversion | clean | 437/446 | if-conversion.c | if-conversion.cpp 98.2% |
+| if-conversion | clean; on VIR (P3) | 437/446 | vir/pass/if-conversion | if-conversion.cpp 98.2% |
 | unroll-converted | clean; on VIR (P6) | 19/29 | vir/pass/unroll | (unroll.cpp) |
 | simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
 | vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c (on VIR: `.vir` tests in `src/test/vir/pass/vectorize`) | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
@@ -353,8 +353,8 @@ Block splitting, edge redirection and block-parameter edits as one API on
 `vir::Function` (DESIGN section 7).  Then port `join-blocks`,
 `dead-params`, `condition-merge`, `if-conversion`.
 
-Status (2026-12-07): the editing layer, `join-blocks` and `dead-params` done;
-`condition-merge`, `if-conversion` next, a PR each.
+Status (2026-12-07): the editing layer, `join-blocks`, `dead-params` and
+`if-conversion` done; `condition-merge` next.
 - The editing layer (`include/vir/edit.h`, `vir/edit.cpp`, `vir::Editor`), the
   short design Q6 asked for in its header: `vir::canon` already rebuilds a
   function from its block ranges wherever they lie, dropping nops and
@@ -431,6 +431,41 @@ Status (2026-12-07): the editing layer, `join-blocks` and `dead-params` done;
   `@build`, against the two pre-IR rows' 255 M: the liveness sweep reads
   every operand of a function with block parameters (one without returns at
   once).  35 functions change.
+- `if-conversion` on VIR (`vir/pass/if-conversion.cpp`), one row after
+  `canon`, before `unroll-converted` (it fed it on the pre-IR); the pre-IR
+  file keeps only `virbuild_arm_is_hoistable`, which `condition-merge` uses
+  until it moves.  The same rule: a brif whose arms are empty or hold at most
+  two cheap instructions each, meeting in J, becomes up to eight selects (a
+  1/0 choice the condition or its compare with zero), the arms' instructions
+  moved up; arm64 keeps a branch whose every value keeps or replaces a block
+  parameter.  On VIR a triangle into a J with parameters is a diamond with an
+  empty arm (rule C4), and an arm's values for J are its br's arguments.  The
+  pre-IR row's `VirbuildPassFlagThenTrivial` is the pass's second round: a
+  parameter whose arguments are all one value is it, and a brif to an edge
+  block whose target lost every parameter goes to the target (split, after
+  it on the pre-IR, made no such block).
+- A bug fixed: a hoisted arm instruction kept `nsw`/`nuw`/`exact`, which
+  are undefined behaviour on the way the arm did not run (`--equiv` found two:
+  ifcvt-diamond-1.c's `diamond2`, vir_join_dup.c's `onearm`).  They go, as
+  LLVM drops them when it speculates.
+- Differences (`vcc-same.py` against unroll-converted's head: 34,917/35,355,
+  59 files besides the `-E` paths), two kinds, both fewer instructions: VIR's
+  constants are one value each, so a select of the same constant twice (
+  `select c, 793, 793`) is no select, and an arm's expression on a constant
+  is b's; and the arm's reuse of what b computed (an `ext`, the load its
+  condition read) now applies where the pre-IR's arm or block lists, which
+  held forwarded instructions, were over its limits (16 and 64).
+- Tests: `src/test/vir/pass/if-conversion/` (a diamond, an arm hoisted
+  without nsw, a 1/0 choice, an arm's reload reading b's load; kept: an arm
+  that stores, arm64's search loop); V0's `if-conversion.c` is removed;
+  `vir-shape.py` gains `// AFTER: ROW`, so `condition-merge.c` and
+  `slot-address-loads.c`, whose selects if-conversion makes, check after it.
+  `vir-test` 218/218, `vir-shape` 14/14.  Suites with `-fvir-verify
+  -fvir-check`: arm64 2313/2313 at `-O1` to `-O3`, x86-64 2303/2303 at `-O2`
+  and `-O3`.  `--equiv if-conversion` after canon: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 689 M instructions against the
+  pre-IR row's 96 M, nearly all `canon` after the edits (twice when a
+  parameter becomes trivial); P10's.
 
 ### P4 The simplifier and value numbering
 

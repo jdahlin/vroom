@@ -1,0 +1,59 @@
+; PASSES: canon,if-conversion
+; CHANGES: no
+; arm64: a maximum kept in a loop parameter (each value keeps it or replaces it) stays a branch
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1(0:i64, 0:i64)
+b1(v2:i64, v3:i64):
+  v4:i32 = icmp.sge v2, v1
+  brif v4, b5, b2
+b2:
+  v5:i64 = mul v2, 8
+  v6:ptr = ptradd v0, v5
+  v7:i64 = load.8u v6 align 8
+  v8:i32 = icmp.sgt v7, v3
+  brif v8, b3, b6
+b3:
+  br b4(v7)
+b6:
+  br b4(v3)
+b4(v9:i64):
+  v10:i64 = add v2, 1
+  br b1(v10, v9)
+b5:
+  ret v3
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1(0, 0)
+b1(v2:i64, v3:i64):
+  v4:i32 = icmp.sge v2, v1
+  brif v4, b6, b2
+b2:
+  v5:i64 = mul v2, 8
+  v6:ptr = ptradd v0, v5
+  v7:i64 = load.8u v6 align 8
+  v8:i32 = icmp.sgt v7, v3
+  brif v8, b3, b4
+b3:
+  br b5(v7)
+b4:
+  br b5(v3)
+b5(v9:i64):
+  v10:i64 = add v2, 1
+  br b1(v10, v9)
+b6:
+  ret v3
+}

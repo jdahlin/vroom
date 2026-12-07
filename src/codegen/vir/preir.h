@@ -549,7 +549,6 @@ VPRIV bool virbuild_slot_address_loads_split(CodegenContext *e);
 /* if-conversion.c */
 VPRIV bool virbuild_arm_is_hoistable(VirbuildContext *V, uint32_t a, uint32_t b,
                                      uint32_t cond, uint32_t *n);
-VPRIV bool virbuild_if_convert(CodegenContext *e);
 namespace codegen
 {
 VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e);

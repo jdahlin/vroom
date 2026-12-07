@@ -235,7 +235,7 @@ relative to it); `TODO.md` stays at the top.
     `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `known-bits.cpp` (known bits of
     integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
     appended, a replacement map, then canon), one pass per file in `pass/`
-    (`address-clone.cpp`, `carry-placement.cpp`, `dead-params.cpp`, `hoist-loop-loads.cpp`, `increment-sink.cpp`, `join-blocks.cpp`, `redundant-extensions.cpp`, `simplify.cpp` with `simplify/`: the simplifier, `unroll.cpp`, `vectorize.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
+    (`address-clone.cpp`, `carry-placement.cpp`, `dead-params.cpp`, `hoist-loop-loads.cpp`, `if-conversion.cpp`, `increment-sink.cpp`, `join-blocks.cpp`, `redundant-extensions.cpp`, `simplify.cpp` with `simplify/`: the simplifier, `unroll.cpp`, `vectorize.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
     Depends on nothing in `frontend/`, `codegen/` or `arch/`.
     `bin/virtest/` is the tool
     (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API).

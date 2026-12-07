@@ -126,7 +126,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    vectorizer's.
 6. **Condition merge** (`condition-merge.c`): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
-7. **If-conversion** (`if-conversion.c`): diamonds and triangles with small
+7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
 8. **Edge splitting**, conversion to VIR and its canonical form (`split`,
    `slot-uses`, `to-vir`, `canon`).
