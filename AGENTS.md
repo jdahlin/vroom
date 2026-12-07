@@ -700,6 +700,28 @@ src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> buil
 Keep runs to minutes with `-fork=2`.  Every fixed finding gets a minimal
 input in `regress/lex` or `regress/pp`.
 
+## Review comments (CodeRabbit)
+CodeRabbit reviews every PR.  Read all of its comments before gating
+(`ci/premerge-push`), and handle each one in a single pass.  Don't start an
+argument in the thread.
+- **Fix** (in this PR, with a test when it is code): a correctness bug, a
+  missed error or cleanup path, a crash on bad input, a doc or plan status
+  the change made untrue, a harness that would pass on failure.  Before you
+  fix it, check the claim against the code (or against clang, for compiler
+  behaviour): the reviewer may be wrong.
+- **Decline** with a one-line reply giving the reason: anything that goes
+  against this file or `doc/` (C++ library headers outside
+  `bench/std-headers.py`'s allowlist, `?:`, an off switch for what
+  clang does, defensive checks of invariants the code already guarantees,
+  diverging from clang's behaviour), style the formatter or `cxx-lint.py`
+  already decides, and speculative refactors.
+- **Follow-up**: a valid point outside the PR's scope goes to `TODO.md` or
+  the step's plan, and the reply names where.  Don't grow the PR for it.
+- Resolve each thread after the fix is pushed or the reply is posted.
+  Mention the fixes in the commit message ("CodeRabbit on #N").
+- Comments on a docs-only or harness-only PR never block it: fix the real
+  ones and gate.
+
 ## Working conventions
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
