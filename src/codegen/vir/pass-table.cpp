@@ -741,6 +741,16 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
 {
     auto *e = static_cast<CodegenContext *>(context);
     const cc::Context *c = e->compile_context;
+    if (id &
+        VIR_ASM_STENCIL) { /* an x86 builtin's stencil, not an asm statement */
+        static constexpr std::array<const char *, 1> none = {nullptr};
+        out->asm_template = "x86 stencil";
+        out->output_count = out->input_count = out->clobber_count = 0;
+        out->labels = 0;
+        out->outputs = out->inputs = out->clobbers =
+            const_cast<const char **>(none.data()); // const_cast: read only
+        return;
+    }
     const AstAsmStatement *a = &c->asms[id];
     auto string = [&](uint32_t s) {
         if (s)
@@ -776,8 +786,14 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     common::Buffer b = {.p = nullptr};
 
     virbuild_function_name(e, nm.data(), nm.size());
-    if (w->dump_function && strcmp(w->dump_function, nm.data()))
-        return;
+    if (w->dump_function) { /* the whole identifier, not nm's shortened copy */
+        const common::Vident *id =
+            &common::intern_ents
+                [e->compile_context->syms[e->walk_state->function_symbol].name];
+        if (strlen(w->dump_function) != id->len ||
+            memcmp(w->dump_function, id->s, id->len))
+            return;
+    }
     vir::UnitNamer namer = {.context = e,
                             .symbol = virbuild_reference_name,
                             .asm_template = virbuild_asm_template};

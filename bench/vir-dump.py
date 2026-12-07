@@ -105,6 +105,9 @@ def main():
                     print(out)
     print(f'vir-dump: {len(srcs)} TUs ({skipped} not compiled), {total} functions, '
           f'{failed} not read back')
+    if not total:
+        print('vir-dump: no function was dumped and read back')
+        return 1
     return 1 if failed else 0
 
 

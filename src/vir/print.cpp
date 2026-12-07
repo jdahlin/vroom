@@ -1083,22 +1083,27 @@ void print_function_unit(common::Buffer *b, vir::Target target,
         common::out_of_memory();
     u.symbol_count = u.symbol_capacity = y.count;
     for (uint32_t i = 0; i < y.count; i++) {
-        std::array<char, 200> t;
+        std::array<char, 200> t = {};
         size_t len;
         char *nm;
 
-        name->symbol(name->context, y.references[i], t.data(), t.size());
+        /* (the last byte stays the terminator whatever the callback writes) */
+        name->symbol(name->context, y.references[i], t.data(), t.size() - 1);
         print_symbol_name_clean(t.data());
         if (!t[0])
             snprintf(t.data(), t.size(), "s%u", y.references[i]);
         len = strlen(t.data());
         nm = static_cast<char *>(vir::unit_alloc(&u, len + 16));
         memcpy(nm, t.data(), len + 1);
-        for (uint32_t k = 0; k < i; k++) /* names must be distinct */
-            if (!strcmp(u.symbols[k].name, nm)) {
-                snprintf(nm + len, 16, ".%u", i);
-                break;
+        /* names must be distinct: a suffix until no earlier name is this one */
+        for (uint32_t suffix = i, k = 0; k < i;) {
+            if (strcmp(u.symbols[k].name, nm)) {
+                k++;
+                continue;
             }
+            snprintf(nm + len, 16, ".%u", suffix++);
+            k = 0;
+        }
         vir::SymbolKind kind = vir::SymbolKind::Extern;
         if (y.references[i] == f->symbol)
             kind = vir::SymbolKind::Function;
