@@ -54,7 +54,8 @@ struct Loop {
     uint32_t trips, size;
     bool vectorizing; /* -fvectorize */
     bool has_vector;  /* the loop computes with vectors already */
-    std::array<uint32_t, UNROLL_SIZE> from, to;
+    /* (a header parameter or an instruction of the chain each: the size bounds the latter) */
+    std::array<uint32_t, UNROLL_SIZE + UNROLL_PARAMETERS> from, to;
     uint32_t mapped;
     /* per block of the chain: the block its brif leaves the loop to (0: none, a br) */
     std::array<uint32_t, UNROLL_BLOCKS> side_exit;
@@ -477,6 +478,9 @@ bool unroll_find(vir::Function *f, Loop *L, uint32_t h)
         L->exit = out, L->exit_edge = NONE;
         if (edge_block_from_branch(f, out) && predecessor(f, out, 0) == h)
             L->exit_edge = out, L->exit = f->insns[f->blocks[out].first].a;
+        if (L->exit_edge != NONE &&
+            f->blocks[L->exit].parameter_count > UNROLL_PARAMETERS)
+            continue; /* (the exit's arguments are kept in an array of that many) */
         if (L->exit == h || !chain(f, L, body))
             continue;
         uint32_t latch = L->block[L->block_count - 1];
@@ -595,7 +599,7 @@ bool unroll_apply(vir::Function *f, Loop *L)
 {
     vir::Editor ed(f);
     const vir::Block *h = &f->blocks[L->header];
-    std::array<uint32_t, UNROLL_PARAMETERS> value, next;
+    std::array<uint32_t, UNROLL_PARAMETERS> value{}, next{};
     vir::Type type = f->insns[h->first + L->counter].type;
     int64_t counter = L->first;
     uint32_t entry_br = vir::block_terminator(f, L->entry);
@@ -715,35 +719,6 @@ bool unroll_apply(vir::Function *f, Loop *L)
 
 _Thread_local vir::Block *placed_blocks;
 
-/* the successor k of b in the order the pre-IR's depth-first search took them (an invoke's
-   unwind block first) */
-uint32_t successor(vir::Function *f, uint32_t b, uint32_t k, uint32_t count)
-{
-    uint32_t t = vir::block_terminator(f, b), j = k, i = 0;
-    vir::OperandIterator it;
-
-    if (f->insns[t].op == vir::Op::Invoke)
-        j = count - 1 - k;
-    vir::operand_iterator_init(&it, f, &f->insns[t], true);
-    for (uint32_t *s; (s = vir::operand_iterator_next(&it)); i++)
-        if (i == j)
-            return *s;
-    return NONE;
-}
-
-uint32_t successor_count(vir::Function *f, uint32_t b)
-{
-    uint32_t t = vir::block_terminator(f, b), n = 0;
-    vir::OperandIterator it;
-
-    if (!t)
-        return 0;
-    vir::operand_iterator_init(&it, f, &f->insns[t], true);
-    while (vir::operand_iterator_next(&it))
-        n++;
-    return n;
-}
-
 /*
  * When unrolling made blocks (early exits), the pre-IR ordered its blocks again (reverse
  * postorder, virbuild_block_order_compute).  The same order here, then canon again (which keeps
@@ -753,10 +728,13 @@ bool blocks_place(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, *stack = x->bs[0], *iterator = x->bs[1],
-             *order = x->bs[2], *renumbered = x->bs[3], *seen = x->bs[4];
+             *order = x->bs[2], *renumbered = x->bs[3], *seen = x->bs[4],
+             *off = x->bs[5], *succ = x->sc;
     uint32_t sp = 0, m = 0, count = 0;
 
-    if (!vir::cfg_build(f))
+    /* each block's successors listed once (a switch's d targets are not scanned again each
+       time the walk comes back to it) */
+    if (!vir::cfg_build(f) || !vir::successors_build(f, off, succ))
         return false;
     if (!placed_blocks)
         placed_blocks = static_cast<vir::Block *>(port::vreserve(
@@ -768,10 +746,14 @@ bool blocks_place(vir::Function *f)
     stack[sp] = 0, iterator[sp++] = 0;
     while (sp) {
         uint32_t b = stack[sp - 1], k = iterator[sp - 1],
-                 ns = successor_count(f, b);
+                 ns = off[b + 1] - off[b];
 
         if (k < ns) {
-            uint32_t t = successor(f, b, k, ns);
+            /* (an invoke's unwind target first, as the pre-IR walked it) */
+            uint32_t j = k, t = vir::block_terminator(f, b);
+            if (f->insns[t].op == vir::Op::Invoke)
+                j = ns - 1 - k;
+            t = succ[off[b] + j];
 
             iterator[sp - 1]++;
             if (!seen[t]) {
@@ -841,7 +823,8 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
             return changed;
         for (uint32_t b = f->block_count; b-- > 0;)
             if (unroll_find(f, &L, b)) {
-                ctx->changes += L.size * L.trips;
+                /* (no trips: the body and latch go all the same) */
+                ctx->changes += L.size * std::max(L.trips, 1u);
                 if (!unroll_apply(f, &L) ||
                     (L.side_exit_count && !blocks_place(f)))
                     return changed;
