@@ -6768,6 +6768,17 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return Constness::Constant;
                 }
             }
+            if (v.kind == ConstantValue::Kind::Pointer &&
+                type_table[semantics[x.a].type.unqualified()].kind ==
+                    Type::Kind::Pointer &&
+                type_table[x.type.unqualified()].kind == Type::Kind::Pointer &&
+                type_table[type_table[semantics[x.a].type.unqualified()]
+                               .operand.unqualified()]
+                        .kind == Type::Kind::Function &&
+                type_table[type_table[x.type.unqualified()]
+                               .operand.unqualified()]
+                        .kind == Type::Kind::Function)
+                return Constness::Constant;
             return CONST_UNKNOWN;
         }
         if (k == ConversionKind::PointerCast && !state.folding &&
@@ -7715,6 +7726,27 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         called = state.objects[p.first].entity;
         if (!called || entity_table[called].kind != Entity::Kind::Function)
             return CONST_UNKNOWN;
+        TypeIndex pt = type_table[semantics[pointer].type.unqualified()]
+                           .operand.unqualified();
+        TypeIndex ct = entity_table[called].type.unqualified();
+        if (pt != ct) {
+            const struct Type &pf = type_table[pt];
+            const struct Type &cf = type_table[ct];
+            bool compatible = pf.kind == Type::Kind::Function &&
+                              cf.kind == Type::Kind::Function &&
+                              pf.operand == cf.operand &&
+                              pf.parameter_count == cf.parameter_count &&
+                              pf.variadic == cf.variadic;
+            if (compatible) {
+                CheckedSpan<const QualifiedType> pp = type_table.parameters(pt);
+                CheckedSpan<const QualifiedType> cp = type_table.parameters(ct);
+                for (uint32_t i = 0; i < pf.parameter_count; i++)
+                    if (pp[i] != cp[i])
+                        compatible = false;
+            }
+            if (!compatible)
+                return CONST_NOT_CONSTANT_RULE;
+        }
     }
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
        expression ([expr.const]/14), which this evaluation is unless it is

@@ -792,6 +792,17 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
     case SemanticNode::Kind::Conditional:
         return depends_on_run_time_state(x.a) ||
                depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
+    case SemanticNode::Kind::Call: {
+        if (depends_on_run_time_state(x.a))
+            return true;
+        if (x.b && depends_on_run_time_state(x.b))
+            return true;
+        CheckedSpan<const uint32_t> args = semantics.items(x.first);
+        for (uint32_t i = 0; i < x.count; i++)
+            if (depends_on_run_time_state(args[i]))
+                return true;
+        return false;
+    }
     default:
         return true;
     }
