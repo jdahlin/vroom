@@ -342,8 +342,13 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b,
             vir::Insn y = select;
 
             y.type = x.type;
-            y.b = load_of(ed, f, x, select.b, i);
-            y.c = load_of(ed, f, x, select.c, i);
+            /* (each arm's load runs whichever the select picks: the original's alias tag
+               would be a claim about the bytes the other arm holds, SPEC-vir 7.2) */
+            vir::Insn arm = x;
+
+            arm.b = 0;
+            y.b = load_of(ed, f, arm, select.b, i);
+            y.c = load_of(ed, f, arm, select.c, i);
             ed.replace(i, ed.insert(y, i));
             continue;
         }
