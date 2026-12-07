@@ -1,0 +1,36 @@
+; PASSES: canon,vector-elements
+; CHANGES: no
+; two-halves' stores and vector load, in a pinned slot: the load stays (SPEC 6.4a: a pinned
+; slot is memory as the source wrote it)
+vir 1
+target arm64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 16 align 16 pinned
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.8 $0, v0
+  store.8 $0+8, v1
+  v2:i32x4 = load.4 $0 align 4
+  store.4 $1, v2 align 16
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16 pinned
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.8 $0, v0
+  store.8 $0+8, v1
+  v2:i32x4 = load.4 $0 align 4
+  store.4 $1, v2 align 16
+  ret
+}

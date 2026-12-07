@@ -1,0 +1,44 @@
+; PASSES: canon,vector-elements
+; CHANGES: no
+; a 256-bit vector of one float not known here, with no host (virtest): no broadcast, and no
+; bitcast of the float left behind either
+vir 1
+target x86_64-linux
+sig %s = (f32) -> none
+func @f %s {
+  slot $1 size 32 align 32
+b0:
+  v1:f32 = param 0.0
+  store.4 $1, v1
+  store.4 $1+4, v1
+  store.4 $1+8, v1
+  store.4 $1+12, v1
+  store.4 $1+16, v1
+  store.4 $1+20, v1
+  store.4 $1+24, v1
+  store.4 $1+28, v1
+  v2:i64x4 = load.8 $1 align 8
+  store.8 $1, v2 align 32
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (f32) -> none
+
+func @f %s0 {
+  slot $0 size 32 align 32
+b0:
+  v0:f32 = param 0.0
+  store.4 $0, v0
+  store.4 $0+4, v0
+  store.4 $0+8, v0
+  store.4 $0+12, v0
+  store.4 $0+16, v0
+  store.4 $0+20, v0
+  store.4 $0+24, v0
+  store.4 $0+28, v0
+  v1:i64x4 = load.8 $0 align 8
+  store.8 $0, v1 align 32
+  ret
+}
