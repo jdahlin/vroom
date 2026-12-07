@@ -1,0 +1,57 @@
+# zlib at clang's speed: state and the next allocator step
+
+State 2026-12-07, branch `zlib/integration`, x86-64 (Ryzen 7 9700X),
+`bench/zlib/run.py`.  vcc `-O3` against clang `-O2 -fno-strict-aliasing` (VIR
+has no type-based aliasing, decision of 2026-11-11 in PLAN-vir.md):
+
+| row | ratio |
+|---|---|
+| adler32, deflate-9 | 1.00 |
+| deflate-6 | 1.03 |
+| deflate-1 | 1.07 |
+| crc32 | 1.09 |
+| inflate (1, 6, 9) | 1.10-1.11 |
+| total | 1.02 |
+
+## Evidence
+
+`inflate_fast`, executed instructions of one level-6 run (callgrind, before
+the shift and load changes): vcc 391M, clang 224M; register copies 117M against
+20M, stack loads 55M against 5M, unconditional jumps 10M against 2M; branches
+and other loads and stores about equal.
+
+What did not move it, all measured and reverted:
+
+- block-entry register votes and predecessor choice (5 variants);
+- keeping long-lived values out of `rcx` (391M -> 389M);
+- eviction choice: next-use distance, loop penalty, preferring stored values
+  (zbench's instructions within 0.01 %);
+- loop preload and header drop rules (the same or 1-4 % more).
+
+Cycle counts vary by about 9 % between runs of one binary on this machine:
+compare exact counts, and time only back to back.
+
+## Hypothesis (not prototyped)
+
+A value has one location from where it is evicted.  A use on a rarely run path
+of a loop (inflate's window copies, longest_match's improved match) therefore
+decides for the common path too.  Splitting would keep the value in a register
+on the common path and store and reload it around the rare one.
+
+## Steps
+
+1. Measure first: for each reload that runs in `inflate_fast`, which eviction
+   caused it and on which path (`-fvir-map` sites with callgrind counts).  Stop
+   if most are not caused by rare-path uses.
+2. A static block frequency (loop depth, forward branches halved, `cold`).
+3. Evict by frequency-weighted next use; place the reload on the edge back to
+   the common path.  The checker (`-fvir-check`) already verifies edges.
+4. Gate: exact instruction counts of zlib, SQLite speedtest1 and the kernel
+   sample (`bench/record-passes.py` inputs), compile time
+   (`bench/vir-alloc.py time`).
+
+## Open
+
+- Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
+  vectorizes only there).
+- `-fstrict-aliasing` as an opt-in flag: about 2 % on deflate.
