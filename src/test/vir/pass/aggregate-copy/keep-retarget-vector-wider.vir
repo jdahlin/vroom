@@ -1,0 +1,44 @@
+; PASSES: canon,aggregate-copy
+; CHANGES: yes
+; EQUIV: @f 3 ; @f 5
+; a 16-byte vector store into a temporary of which 8 bytes are copied: retargeted, it would
+; write past the copied bytes of the destination, so the copy stays
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+  slot $2 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  store.8 $2, v0
+  store.8 $2+8, v0
+  store.8 $1+8, 5:i64
+  v1:i32x4 = load.4 $2 align 4
+  store.4 $0, v1 align 16
+  memcpy $1, $0, 8
+  v2:i64 = load.8u $1+8
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+  slot $2 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  store.8 $2, v0
+  store.8 $2+8, v0
+  store.8 $1+8, 5:i64
+  v1:i32x4 = load.4 $2 align 4
+  store.4 $0, v1 align 16
+  memcpy $1, $0, 8
+  v2:i64 = load.8u $1+8
+  ret v2
+}
+; pass aggregate-copy @f: unchanged
