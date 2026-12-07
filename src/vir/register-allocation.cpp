@@ -54,6 +54,8 @@ struct AllocParallelMove {
 static _Thread_local struct Actx {
     bool init;
     /* per value */
+    uint64_t *
+        uw; /* per value: its uses outside cold blocks by loop depth 0..3 (a byte each, saturating); in the upper four bytes those in blocks that run on every round of their loop */
     uint32_t *nu, *lend, *endp, *hint, *lastpos, *slot, *mark, *estamp, *dmark,
         *wi, *wd;
     uint8_t *reg, *vfl, *treg, *eloc, *sdef, *epst;
@@ -74,6 +76,8 @@ static _Thread_local struct Actx {
     /* per loop */
     uint8_t *
         lcall; /* a call outside cold blocks in the loop (the loops inside included) */
+    uint8_t *
+        eff; /* per block: the depth of the innermost loop it runs on each round of */
     uint8_t *
         inp; /* per block, with a save point: 1 in front of it (not dominated by it) */
     uint32_t *maxp, *lendpos, *lhead, *tend, *tendb, *tbeg, *apre, *tendi,
@@ -127,6 +131,8 @@ static void alloc_thread_arrays_init()
         vir::alloc_thread_arrays_instance.vfm[i] = m;
     }
     R(vir::alloc_thread_arrays_instance.nu, nv, 4);
+    vir::alloc_thread_arrays_instance.uw = static_cast<uint64_t *>(
+        port::vreserve(nv * 8, MAP_NORESERVE, "vir: alloc"));
     R(vir::alloc_thread_arrays_instance.lend, nv, 4);
     R(vir::alloc_thread_arrays_instance.endp, nv, 4);
     R(vir::alloc_thread_arrays_instance.hint, nv, 4);
@@ -156,6 +162,8 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.bmark, VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lcall, VIR_MAX_BLK, 1);
     R(vir::alloc_thread_arrays_instance.inp, VIR_MAX_BLK, 1);
+    vir::alloc_thread_arrays_instance.eff = static_cast<uint8_t *>(
+        port::vreserve(VIR_MAX_BLK, MAP_NORESERVE, "vir: alloc"));
     R(vir::alloc_thread_arrays_instance.maxp, 2 * (size_t)VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lendpos, VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lhead, VIR_MAX_BLK, 4);
@@ -218,7 +226,7 @@ struct Allocator {
     uint32_t stack_count, operand_stack_count, pool_count,
         operand_register_count, edit_count, move_count, edge_count, pair_count,
         spill_count, successor_count;
-    uint32_t current_loop, move_base;
+    uint32_t current_loop, current_depth, move_base;
     std::array<uint64_t, 2> used_callee;
     std::array<uint64_t, 2> parallel_avoid;
     /* registers an operation other than a call, a return or a branch fixes for an operand
@@ -618,6 +626,71 @@ static uint8_t xcall(const vir::Allocator *a, uint32_t v, uint32_t lastcall,
     }
 }
 
+/* a use of v in block b, counted in the byte of b's loop depth (eff, at most 3), and in the
+   same byte of the upper half when b runs on every round of its loop */
+static inline void alloc_use_count(vir::Allocator *a, uint32_t v, uint32_t b)
+{
+    uint32_t s = std::min<uint32_t>(ax.eff[b] & 0x7f, 3) * 8;
+
+    if (((ax.uw[v] >> s) & 0xff) != 0xff)
+        ax.uw[v] += 1ull << s;
+    if ((ax.eff[b] & 0x80) && ((ax.uw[v] >> (s + 32)) & 0xff) != 0xff)
+        ax.uw[v] += 1ull << (s + 32);
+}
+
+/* eff[b]: the depth of the innermost loop (a range of blocks) in which b reaches the head
+   without leaving the range, 0 if none (a block that only leaves the loop, an error exit placed
+   inside its range, runs once, not on each round), and bit 7 when b dominates every back
+   edge of that loop (it runs on each round).  The work list and marks are lin_off and lin_n,
+   which sweep 5 sets afterwards. */
+static void alloc_loop_depths(vir::Allocator *a)
+{
+    const vir::Function *f = a->function;
+    const vir::Loops *lp = a->loops;
+
+    memset(ax.eff, 0, f->block_count);
+    memset(ax.lin_n, 0, static_cast<size_t>(f->block_count) * 4);
+    for (uint32_t l = 0; l < lp->count; l++) {
+        uint32_t h = lp->loops[l].head, e = lp->loops[l].end, n = 0, dep,
+                 nl = 0;
+        std::array<uint32_t, 8> latch;
+        bool few = true;
+
+        dep = lp->loops[l].depth;
+        /* (blocks that reach it, backwards from the head: inner loops come later and take over) */
+        for (uint32_t j = 0; j < f->blocks[h].predecessor_count; j++) {
+            uint32_t q = f->extra[f->blocks[h].predecessor_first + j];
+
+            if (q >= h && q <= e) {
+                if (nl < 8)
+                    latch[nl++] = q;
+                else
+                    few = false;
+            }
+        }
+        ax.lin_off[n++] = h;
+        ax.lin_n[h] = l + 1;
+        while (n) {
+            uint32_t b = ax.lin_off[--n];
+            const vir::Block *k = &f->blocks[b];
+            bool every = few;
+
+            for (uint32_t j = 0; j < nl; j++)
+                every = every && vir::block_dominates(f, b, latch[j]);
+            ax.eff[b] = static_cast<uint8_t>(std::min<uint32_t>(dep, 127) |
+                                             0x80 * every);
+            for (uint32_t j = 0; j < k->predecessor_count; j++) {
+                uint32_t q = f->extra[k->predecessor_first + j];
+
+                if (q >= h && q <= e && ax.lin_n[q] != l + 1) {
+                    ax.lin_n[q] = l + 1;
+                    ax.lin_off[n++] = q;
+                }
+            }
+        }
+    }
+}
+
 static bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -630,6 +703,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
 
     memset(ax.nu, 0, static_cast<size_t>(f->insn_count) * 4);
     memset(ax.lend, 0, static_cast<size_t>(f->insn_count) * 4);
+    memset(ax.uw, 0, static_cast<size_t>(f->insn_count) * 8);
     memset(ax.rhead, 0xff, static_cast<size_t>(f->insn_count) * 4);
     ax.nrng = 0;
     memset(ax.endp, 0, static_cast<size_t>(f->insn_count) * 4);
@@ -747,6 +821,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             for (uint32_t j = n; j-- > 0;) {
                 uint32_t v = a->operands[j];
 
+                if (!cold)
+                    vir::alloc_use_count(a, v, b);
                 if (vir::alloc_value_is_constant(f, v)) {
                     ax.stk[a->stack_count++] = ax.nu[v];
                     ax.nu[v] = i;
@@ -1087,6 +1163,36 @@ static uint64_t alloc_next_use_distance(vir::Allocator *a, uint32_t v,
     return d;
 }
 
+/* v's uses at loop depth dep and deeper, a deeper level counting eight times; `every`: only
+   those in blocks that run on each round of their loop.  One in a block that only leaves the
+   loop (an error exit placed inside its range) is at the depth outside it. */
+static uint64_t alloc_loop_uses(const vir::Allocator *a, uint32_t v,
+                                uint32_t dep, bool every)
+{
+    uint64_t u = 0, w = ax.uw[v];
+
+    if (every)
+        w >>= 32;
+
+    for (uint32_t k = std::min<uint32_t>(dep, 3); k < 4; k++)
+        u += ((w >> (k * 8)) & 0xff) << (3 * (k - std::min<uint32_t>(dep, 3)));
+    return u;
+}
+
+/* the victim's rank at p: the distance to its next use (15.6), except that a value with no
+   use in the loop being allocated (past it or in its exits: they run once, not on each round)
+   goes before any that is used in it, however far that one's next use is; the larger, the
+   better a victim */
+static uint64_t alloc_victim_key(vir::Allocator *a, uint32_t v, uint32_t p)
+{
+    uint64_t d = vir::alloc_next_use_distance(a, v, p);
+
+    if (a->current_depth && !vir::alloc_value_is_constant(a->function, v) &&
+        !vir::alloc_loop_uses(a, v, a->current_depth, false))
+        return (1ull << 40) + d;
+    return d;
+}
+
 static int alloc_mask_lowest_bit(uint64_t m)
 {
     if (m) {
@@ -1236,7 +1342,7 @@ static int alloc_register_victim_find(vir::Allocator *a, uint32_t n, uint32_t c,
         uint64_t d;
 
         m &= m - 1;
-        d = vir::alloc_next_use_distance(a, v, p) * 2 +
+        d = vir::alloc_victim_key(a, v, p) * 2 +
             (vir::alloc_value_is_constant(a->function, v)
                  ? 1
                  : 0); /* at equal distance a constant first */
@@ -1984,7 +2090,8 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     if (a->options && a->options->entry)
         a->options->entry(a->options->entry_context, b, best, 0,
                           vir::VirRegisterNone, false, "predecessor");
-    /* the loop-header rule: drop values live through the loop without a use in it */
+    /* the loop-header rule: drop values live through the loop without a use in it, or with
+       uses only where the loop's rounds do not all pass */
     if (loop_header)
         for (int c = 0; c < 2; c++) {
             uint32_t nr = static_cast<uint32_t>(std::popcount(
@@ -2004,7 +2111,10 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 
                 m &= m - 1;
                 if (!vir::alloc_value_is_constant(f, v) &&
-                    (ax.nu[v] == 0 || ax.nu[v] > le)) {
+                    /* (also one used only in a branch of the loop: a reload there serves) */
+                    (ax.nu[v] == 0 || ax.nu[v] > le ||
+                     !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth,
+                                           true))) {
                     evict(a, r, VIR_ALLOC_NO_POSITION);
                     excess--;
                 }
@@ -3088,6 +3198,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
         ax.lendpos[l] = vir::alloc_block_last(f, lp->loops[l].end);
         ax.lhead[l] = f->blocks[lp->loops[l].head].first;
     }
+    vir::alloc_loop_depths(a);
     /* per back-edge target t: the end of the innermost loop that contains each edge s -> t (s >= t);
 	 * values live into t are live to there (15.5).  In reducible flow t is a loop header and this
 	 * is its loop's end; in irreducible flow t can be any entry of a merged range */
@@ -3208,6 +3319,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
         uint64_t before[2] = {a->used_callee[0], a->used_callee[1]};
 
         a->current_loop = lp->inner[b];
+        a->current_depth = ax.eff[b] & 0x7f;
         a->before_save_point = a->save_point != VIR_BLOCK_NONE && ax.inp[b];
         ax.boff[b] = a->operand_register_count;
         ax.boff[nb + 1 + b] = a->edit_count;
