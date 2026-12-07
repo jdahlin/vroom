@@ -1751,7 +1751,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_value_immediate(L->function, i->b, &k);
             int size = x64_vir_type_size(L->function->insns[i->a].type);
 
-            if (k || !codegen::x64_vir_flags_are_of_and(L, a, size))
+            /* (conditions 0 and 1: eq and ne) */
+            if (k || !codegen::x64_vir_flags_are_of_result(L, a, size,
+                                                           (i->flags & 15) < 2))
                 x64_vir_constant_compare_emit(L, a, size,
                                               static_cast<uint64_t>(k));
         } else

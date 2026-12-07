@@ -172,7 +172,8 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
                                       int dst, int src);
 namespace codegen
 {
-VPRIV bool x64_vir_flags_are_of_and(x64_vir_context *L, int reg, int size);
+VPRIV bool x64_vir_flags_are_of_result(x64_vir_context *L, int reg, int size,
+                                       bool zero_only);
 } // namespace codegen
 VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);

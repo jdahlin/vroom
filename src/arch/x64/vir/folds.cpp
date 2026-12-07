@@ -554,10 +554,13 @@ VPRIV bool x64_vir_load_op_fold(x64_vir_context *L, uint32_t b, uint32_t v,
 }
 
 /*
- * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
- * comparison with 0) would set.  A label or an allocator's move would be the last record.
+ * Whether the last record is an operation into reg whose flags answer what
+ * `test reg, reg` would ask.  and, or and xor set every flag as the test does
+ * (CF and OF 0); add and sub only the zero flag, enough for == 0 and != 0.  A
+ * label or an allocator's move would be the last record.
  */
-VPRIV bool x64_vir_flags_are_of_and(x64_vir_context *L, int reg, int size)
+VPRIV bool x64_vir_flags_are_of_result(x64_vir_context *L, int reg, int size,
+                                       bool zero_only)
 {
     const codegen_context *e = L->context;
 
@@ -565,8 +568,24 @@ VPRIV bool x64_vir_flags_are_of_and(x64_vir_context *L, int reg, int size)
         return false;
     const record *last =
         &e->x64_context->records[e->x64_context->record_count - 1];
-    return (last->opcode == X64_OP_AND || last->opcode == X64_OP_ANDI) &&
-           last->registers[0] == reg && last->size == size;
+
+    if (last->registers[0] != reg || last->size != size)
+        return false;
+    switch (last->opcode) {
+    case X64_OP_AND:
+    case X64_OP_ANDI:
+    case X64_OP_OR:
+    case X64_OP_ORI:
+    case X64_OP_XOR:
+    case X64_OP_XORI:
+        return true;
+    case X64_OP_ADD:
+    case X64_OP_SUB:
+    case X64_OP_SUBI:
+        return zero_only;
+    default:
+        return false;
+    }
 }
 } // namespace codegen
 
@@ -600,7 +619,7 @@ VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
     } else {
         int size = x64_vir_type_size(L->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_and(L, reg, size))
+        if (!codegen::x64_vir_flags_are_of_result(L, reg, size, true))
             x64_record_emit_three_registers(e, X64_OP_TEST, size,
                                             X64_REGISTER_NONE, reg, reg);
     }
