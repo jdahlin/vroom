@@ -84,6 +84,22 @@ register (`ax.hint`), so a hint alone does not hold under this pressure.  The
 design question is how header and latch agree, e.g. a second allocation pass
 over a loop that starts from where the first one ended.  Not tried.
 
+## Second allocation run from the latch (2026-12-07, reverted)
+
+Allocate twice; in the second run each loop header takes the registers the
+first run's latch left.  Instructions, `inflate_fast` (level 1) and all of
+zbench, against 1025.7M and 5718M: both parameters and live-ins 1080.1M and
+5768M; parameters only 1036.6M and 5725M; live-ins only 1031.3M and 5724M.
+Where the latch leaves a value is a result of the body's evictions, not a
+better place to start from.  What is left is splitting live ranges, an
+allocator redesign.
+
+## crc32's table offsets (2026-12-07, not done)
+
+Each braid table's address is one `lea` shared by five loads.  Folding the
+offset into the loads needs a base+index+displacement form from two `ptradd`s;
+the `lea`s are off the critical path, so no time gain is expected.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
