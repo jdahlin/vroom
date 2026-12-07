@@ -726,6 +726,59 @@ Before the pass count grows: measure `vir/register-allocation.cpp` on V8's
 largest functions (budget 200 ns per instruction, target 60, SPEC-vir 22.1)
 and decide whether it needs work first.  Can run in parallel with P0-P2.
 
+Status (2026-12-07): measured.  No work needed before more passes; one
+superlinear part to fix, as its own change.
+
+Method: `vir::alloc` (sweeps 5 and 6) timed inside vpp's x86-64 lowering by
+a temporary patch (not committed), thread CPU time, the best of 7 runs per
+function; x86-64 host with 16 threads and a load of 13-16, so single numbers
+are rough.  V8 15.9.135 with clang's d8 command lines (`-O3`), the TUs whose
+clang objects have the largest functions: 120 tried, 14 compile.  The other
+106 stop in the C++ front end with "incomplete class type" errors (first at
+`heap-write-barrier-inl.h:339`, `[expr.call]`), the largest Torque CSA files
+among them, so those are not measured.  The 12 TUs that compile on main
+unpatched, and 2 more with the first two of those checks switched off in the
+measuring build: 9 897 functions, 2.97 M VIR instructions.  All 14 pass
+`-fvir-verify -fvir-check`.
+
+| instructions | functions | ns/instruction (all) | median | 90 % | worst |
+|---|---|---|---|---|---|
+| < 100 | 8 648 | 57 | 58 | 87 | 160 |
+| 100-300 | 945 | 61 | 53 | 83 | 138 |
+| 300-1 000 | 226 | 79 | 78 | 100 | 150 |
+| 1 000-3 000 | 49 | 104 | 98 | 152 | 169 |
+| 3 000-10 000 | 17 | 98 | 86 | 157 | 163 |
+| 10 000-30 000 | 5 | 85 | 78 | 115 | 115 |
+| 30 000-100 000 | 4 | 103 | 122 | 132 | 132 |
+| >= 100 000 | 3 | 98 | 92 | 115 | 115 |
+
+All together 93 ns (126 ns for each function's first run).  No function is
+over the budget of 200 ns; the whole is above the target of 60.  The largest:
+`ImplicationProcessor::EnforceImplications` (flags.cc), 1 204 796
+instructions, 46 334 blocks, 111 ms (92 ns); `StaticRootsTableGenImpl`'s
+constructor, 805 300 instructions, 93 ms (115 ns).  That is 4 % and 3 % of
+their TUs' compile time, and cost per instruction does not grow from 10^4 to
+10^6 instructions.
+
+The synthetic interpreter loop of `bench/vir-alloc.py` (one loop, a block per
+opcode) is over budget and superlinear (`viralloc`, 14,14,5,0 registers):
+
+| instructions | 384 | 1 451 | 5 896 | 23 673 | 94 665 |
+|---|---|---|---|---|---|
+| ns/instruction | 330 | 487 | 551 | 687 | 1 252 |
+
+At 23 673 instructions `alloc_spill_slots_share` has 42 % of the whole
+process's samples (the parser 17 %): it solves liveness again, as one bit per
+spilled value per block iterated to a fixed point, so time and memory are
+blocks x spilled values, and it gives up above 128 MB.  It also calls
+`malloc` per function (SPEC-vir 22.1: none).
+
+Recommendation: go on with the passes.  Separately, replace the dense sets of
+`alloc_spill_slots_share` (liveness per spilled value walked back from its
+uses, or reuse sweep 5's) and put its arrays in the thread's reservations;
+measure on the interpreter loop.  Measure the CSA files once the front end
+compiles them again.
+
 ### P10 Compile time back
 
 After P7, with the architecture in place: profile the VIR pipeline
