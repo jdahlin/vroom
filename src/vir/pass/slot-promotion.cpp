@@ -809,10 +809,13 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
                 }
         }
         if (!pass) {
-            for (uint32_t g = 0; g < nf; g++)
-                S.access_first[g + 1] += S.access_first[g];
-            if (S.access_first[nf] > PROMOTE_POOL)
-                return false;
+            uint64_t total = 0;
+            for (uint32_t g = 0; g < nf; g++) {
+                total += S.access_first[g + 1];
+                if (total > PROMOTE_POOL)
+                    return false; /* (in 64 bits: a 32-bit sum could wrap) */
+                S.access_first[g + 1] = static_cast<uint32_t>(total);
+            }
             for (uint32_t g = 0; g < nf; g++)
                 S.work[g] = S.access_first[g];
         }
@@ -875,7 +878,8 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
         block_rebuild(ed, f, S.order[o], nf, o == 0, &ne);
     /* the arguments: a br passes them, another terminator goes through an edge block */
     bool edges = false;
-    for (uint32_t p = 0; p < f->block_count; p++) {
+    /* (the blocks before the edge blocks: block_add raises f->block_count) */
+    for (uint32_t p = 0, n = f->block_count; p < n; p++) {
         uint32_t t = S.terminator[p];
 
         if (!t)

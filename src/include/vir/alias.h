@@ -45,9 +45,12 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped);
 static inline bool overlap(const vir::alias::SlotRange &x,
                            const vir::alias::SlotRange &y)
 {
+    /* (in 128 bits: an addend near INT64_MAX plus a size would wrap) */
     return x.slot == y.slot &&
-           x.offset < y.offset + static_cast<int64_t>(y.size) &&
-           y.offset < x.offset + static_cast<int64_t>(x.size);
+           static_cast<__int128>(x.offset) <
+               static_cast<__int128>(y.offset) + y.size &&
+           static_cast<__int128>(y.offset) <
+               static_cast<__int128>(x.offset) + x.size;
 }
 
 /* every byte of inner is in outer */
@@ -55,8 +58,8 @@ static inline bool covers(const vir::alias::SlotRange &outer,
                           const vir::alias::SlotRange &inner)
 {
     return outer.slot == inner.slot && outer.offset <= inner.offset &&
-           inner.offset + static_cast<int64_t>(inner.size) <=
-               outer.offset + static_cast<int64_t>(outer.size);
+           static_cast<__int128>(inner.offset) + inner.size <=
+               static_cast<__int128>(outer.offset) + outer.size;
 }
 
 } // namespace vir::alias

@@ -272,6 +272,16 @@ enum class Step : uint8_t { Next, Again };
    after it was numbered (vector_add_reassociate turns a psubw into a paddw, a load that one
    extension reads takes its sign and type), and the entry keyed on the old form must then not
    be matched */
+/* address a is a pinned slot's (directly: a pinned slot's address does not flow elsewhere
+   unless it escapes, and then its accesses are the exposed set's) */
+bool slot_is_pinned(const vir::Function *f, uint32_t a)
+{
+    const vir::Insn &x = f->insns[a];
+
+    return x.op == vir::Op::Slotaddr && x.a < f->slot_count &&
+           (f->slot[x.a].flags & vir::VirSlotFlagPinned);
+}
+
 bool entry_holds(const State *S, const ValueEntry *t)
 {
     uint32_t v = S->resolve(t->value);
@@ -310,6 +320,11 @@ Step insn_number(State *S, uint32_t q)
 
     if (insn_ends_memory_state(op))
         S->memory_generation = ++S->block_generations;
+    /* a pinned slot is memory as the source wrote it (SPEC 6.4a): its stores are not
+       remembered, its loads not forwarded */
+    if ((op == vir::Op::Store || op == vir::Op::Load) &&
+        slot_is_pinned(f, f->insns[q].a))
+        return Step::Next;
     if (op == vir::Op::Store) {
         store_remember(S, q);
         far_store_note(S, q, S->block_of[q]);

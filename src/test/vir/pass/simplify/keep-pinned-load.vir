@@ -1,0 +1,31 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; a pinned slot's load is not forwarded from the store before it (SPEC-vir 6.4a; CodeRabbit
+; on #1062)
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 8 align 8 pinned
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 7:i64 align 8
+  v1:i64 = load.8u $0 align 8
+  v2:i64 = add v1, v0
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 8 align 8 pinned
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 7:i64 align 8
+  v1:i64 = load.8u $0 align 8
+  v2:i64 = add v1, v0
+  ret v2
+}
+; pass simplify @f: unchanged
