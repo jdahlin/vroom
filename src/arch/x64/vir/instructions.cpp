@@ -719,7 +719,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         v + 2 <
             L->function->blocks[b].first + L->function->blocks[b].insn_count &&
         L->function->insns[v + 1].b == v &&
-        x64_vir_address_memory_fold(L, b, v + 1) &&
+        (x64_vir_address_memory_fold(L, b, v + 1) ||
+         /* (or an address of its own: lea with the scale, zlib's inflate_fast) */
+         ((L->function->insns[v + 1].op == vir::Op::Ptradd ||
+           L->function->insns[v + 1].op == vir::Op::Add) &&
+          L->function->insns[v + 1].a != v &&
+          !x64_vir_carry_follows(L, b, v + 1))) &&
         x64_vir_fold_edits_check(L, b, v + 1, a)) {
         int64_t k;
         if (x64_vir_value_immediate(L->function, i->b, &k) &&
@@ -867,7 +872,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             L->carry_record = e->x64_context->record_count;
             x64_record_emit_three_registers(e, alu[std::to_underlying(i->op)],
                                             sz, d, a, c);
-        } else if (i->op == vir::Op::Add || i->op == vir::Op::Ptradd)
+        } else if ((i->op == vir::Op::Add || i->op == vir::Op::Ptradd) &&
+                   L->scaled_value && L->scaled_value == i->b)
+            x64_record_emit_three_registers(e, X64OpLeascale, sz, d, a,
+                                            L->scaled_index)
+                ->shift = L->scaled_shift;
+        else if (i->op == vir::Op::Add || i->op == vir::Op::Ptradd)
             x64_record_emit_three_registers(e, X64OpLeascale, sz, d, a, c)
                 ->shift = 0;
         else
