@@ -273,6 +273,7 @@ NodeIndex Parser::requires_expression()
  * name (else it is a simple-requirement whose expression begins with a
  * typename-specifier, typename T::type{}).
  */
+/* [expr.prim.req] */
 NodeIndex Parser::requirement()
 {
     size_t mark = begin_node();

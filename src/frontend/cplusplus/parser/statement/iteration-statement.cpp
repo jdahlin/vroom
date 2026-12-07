@@ -27,6 +27,7 @@
 namespace cplusplus
 {
 
+/* [stmt.iter] */
 NodeIndex Parser::iteration_statement()
 {
     size_t mark = begin_node();

@@ -41,11 +41,12 @@ with tempfile.TemporaryDirectory() as td:
   src=pathlib.Path(td)/'probe.c'
   src.write_text(r'''
 #include "common/buffer.h"
-typedef vbuffer buf;
-#define bstr vbuffer_string_append
+namespace driver { using Buffer = common::Buffer; inline void buffer_append_string(Buffer *b, const char *s) { common::buffer_string_append(b, s); } }
+typedef common::Buffer buf;
+#define bstr common::buffer_string_append
 #include "src/driver/x86-predefines.h"
 #include "port/x86native.h"
-static void apply(x86_features *f,x86_features *disabled,const char *s) {
+static void apply(X86Features *f,X86Features *disabled,const char *s) {
  bool en=*s++=='+';
  if (!strcmp(s,"general-regs-only")) { if(en){apply(f,disabled,"-x87");apply(f,disabled,"-mmx");apply(f,disabled,"-sse");} return; }
  if (!strcmp(s,"apxf")) { const char *subs[]={"egpr","push2pop2","ppx","ndd","ccmp","nf","zu","jmpabs"}; for(unsigned i=0;i<8;i++){char b[32];snprintf(b,sizeof b,"%c%s",en?'+':'-',subs[i]);apply(f,disabled,b);}return; }
@@ -54,10 +55,10 @@ static void apply(x86_features *f,x86_features *disabled,const char *s) {
  x86_feature_apply(f,bit,en);if(!en)disabled->bits[bit/64]|=UINT64_C(1)<<(bit%64);
 }
 int main(int argc,char **argv) {
- x86_features f={{0}},disabled={{0}};if(argc<2)return 2; const char *cpu=argv[1];
- if(!strcmp(cpu,"native")){if(!x86_native_features(&f,&disabled,&cpu))return 2;}else if(!x86_cpu_features(cpu,&f))return 2;
+ X86Features f={{0}},disabled={{0}};if(argc<2)return 2; const char *cpu=argv[1];
+ if(!strcmp(cpu,"native")){if(!port::x86_native_features(&f,&disabled,&cpu))return 2;}else if(!x86_cpu_features(cpu,&f))return 2;
  for(int i=2;i<argc;i++)apply(&f,&disabled,argv[i]);
- x86_features_finish(&f,disabled);buf out={0};driver_x86_feature_predefines_append(&out,f,cpu);fwrite(out.p,1,out.n,stdout);free(out.p);return 0;
+ x86_features_finish(&f,disabled);buf out={0};driver::x86_feature_predefines_append(&out,f,cpu);fwrite(out.p,1,out.n,stdout);free(out.p);return 0;
 }
 ''')
   run([a.clang,'-x','c++','-std=gnu++23','-O2','-I'+str(ROOT),'-I'+str(ROOT/'src/include'),str(src),str(ROOT/'src/common/fail.cpp'),'-o',str(probe)])

@@ -1305,8 +1305,7 @@ static uint32_t primary_parse(cc::Context *c)
 #ifdef VCC_REFACTOR
         if (c->o->refactor && s) [[unlikely]]
             pp::pp_refactor_binding(c->p, c->o->outfd, 'R', loc, c->syms[s].loc,
-                                    id,
-                                    t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO);
+                                    id, t->flags & pp::PpTokenFlagFromMacro);
 #endif
         cc::next(c);
         if (s) [[likely]]

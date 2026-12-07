@@ -103,9 +103,9 @@ static void records(pp::Context *p, const uint8_t *cd, size_t cn, const char *sr
 
 	for (int r = 0; r < MAXREC && c.i < c.n; r++) {
 		unsigned op = byte(&c);
-		int level = op % 5 == pp::DIAG_LEVEL_NOTE ? pp::DIAG_LEVEL_ERROR : op % 5;	/* a top-level note is a stray note */
+		int level = op % 5 == pp::DiagLevelNote ? pp::DiagLevelError : op % 5;	/* a top-level note is a stray note */
 		uint32_t at = loc(&c, base, size);
-		pp::diag_record *d = pp::diag_record_begin(p, level, at, "%s", text(&c, src, size, t1));
+		pp::DiagRecord *d = pp::diag_record_begin(p, level, at, "%s", text(&c, src, size, t1));
 
 		if (op & 0x08)
 			pp::diag_record_flag_set(d, "fuzz-flag");
@@ -134,7 +134,7 @@ static void records(pp::Context *p, const uint8_t *cd, size_t cn, const char *sr
 		if (op & 0x10)
 			pp::diag_record_help_set(p, d, "%s", text(&c, src, size, t2));
 		for (unsigned k = byte(&c) % 4; k--;) {
-			pp::diag_record *n = pp::diag_record_note_add(p, d, loc(&c, base, size), "%s", text(&c, src, size, t2));
+			pp::DiagRecord *n = pp::diag_record_note_add(p, d, loc(&c, base, size), "%s", text(&c, src, size, t2));
 			uint32_t b = loc(&c, base, size);
 
 			if (n && b != UINT32_MAX && byte(&c) & 1)
@@ -147,10 +147,10 @@ static void records(pp::Context *p, const uint8_t *cd, size_t cn, const char *sr
 int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 {
 	static const struct { int fmt, style, uni, color; } outs[] = {
-		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 0, -1 },      { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 1, 1 },
-		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_CLANG, 0, -1 },    { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_CLANG, 0, 1 },
-		{ pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_NARRATED, 0, -1 }, { pp::DIAG_FORMAT_TEXT, pp::DIAG_STYLE_VCC, 0, 1 },
-		{ pp::DIAG_FORMAT_JSON, pp::DIAG_STYLE_VCC, 0, -1 },      { pp::DIAG_FORMAT_SARIF, pp::DIAG_STYLE_VCC, 1, -1 },
+		{ pp::DiagFormatText, pp::DiagStyleVcc, 0, -1 },      { pp::DiagFormatText, pp::DiagStyleVcc, 1, 1 },
+		{ pp::DiagFormatText, pp::DiagStyleClang, 0, -1 },    { pp::DiagFormatText, pp::DiagStyleClang, 0, 1 },
+		{ pp::DiagFormatText, pp::DiagStyleNarrated, 0, -1 }, { pp::DiagFormatText, pp::DiagStyleVcc, 0, 1 },
+		{ pp::DiagFormatJson, pp::DiagStyleVcc, 0, -1 },      { pp::DiagFormatSarif, pp::DiagStyleVcc, 1, -1 },
 	};
 	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
 	uint32_t before = common::intern_count();
@@ -181,7 +181,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		o.predef = "";
 		o.unsigned_char = 1;
 		o.errfd = devnull;
-		o.target = pp::PP_LINUX_AARCH64;
+		o.target = pp::PpLinuxAarch64;
 		o.diag_format = outs[k].fmt;
 		o.diag_style = outs[k].style;
 		o.diag_unicode = outs[k].uni;
@@ -192,12 +192,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 			break;
 		pp::fatal_jump_set(p, &jb);
 		if (!setjmp(jb)) {
-			pp::ptok t;
+			pp::Ptok t;
 			uint32_t eof, base;
 
 			do
 				pp::token_next(p, &t);
-			while (t.kind != lex::LEX_TOKEN_EOF);
+			while (t.kind != lex::LexTokenEof);
 			eof = pp::main_file_end(p);
 			base = eof - (sn && src[sn - 1] == '\n' ? (uint32_t)sn - 1 : (uint32_t)sn);
 			records(p, d, cn, src, base, (uint32_t)sn);

@@ -121,14 +121,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	o.predef = predef;
 	o.unsigned_char = 1;
 	o.errfd = devnull;
-	o.target = pp::PP_LINUX_AARCH64;
+	o.target = pp::PpLinuxAarch64;
 	p = pp::pp_open(&o);
 	if (!p)
 		goto out;	/* a fatal error in the main file */
 	sp = static_cast<char *>(malloc(MAXIN + 64));
 	pp::fatal_jump_set(p, &jb);
 	if (!setjmp(jb)) {
-		pp::ptok t;
+		pp::Ptok t;
 
 		for (unsigned k = 0; k < MAXOUT; k++) {
 			const char *name;
@@ -136,17 +136,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 			size_t l;
 
 			pp::token_next(p, &t);
-			if (t.kind == lex::LEX_TOKEN_EOF)
+			if (t.kind == lex::LexTokenEof)
 				break;
-			FUZZ_CHECK(t.kind <= pp::PP_TOKEN_KIND_DIRECTIVE_LINE, "kind %u", t.kind);
-			FUZZ_CHECK(t.kind == lex::LEX_TOKEN_IDENTIFIER ? t.id != 0 : 1, "identifier without id");
+			FUZZ_CHECK(t.kind <= pp::PpTokenKindDirectiveLine, "kind %u", t.kind);
+			FUZZ_CHECK(t.kind == lex::LexTokenIdentifier ? t.id != 0 : 1, "identifier without id");
 			if (t.len <= MAXIN) {
 				const char *s = pp::token_spell(&t, sp, &l);
 
 				FUZZ_CHECK(l <= t.len, "spelling %zu > %u", l, t.len);
 				if (print)
-					fprintf(stderr, "%s%.*s", t.flags & lex::LEX_TOKEN_FLAG_LINE_START ? "\n" : t.flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE ? " " : "", (int)l, s);
-				if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
+					fprintf(stderr, "%s%.*s", t.flags & lex::LexTokenFlagLineStart ? "\n" : t.flags & lex::LexTokenFlagSpaceBefore ? " " : "", (int)l, s);
+				if (t.kind == lex::LexTokenIdentifier)
 					FUZZ_CHECK(common::intern_ents[t.id].len == l && !memcmp(common::intern_ents[t.id].s, s, l),
 						   "identifier spelling vs id %u", t.id);
 			}

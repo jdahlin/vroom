@@ -10,7 +10,7 @@
 
 #ifdef VCC_WASM
 
-VPRIV bool em_cmpzero(codegen_context *e, uint32_t n, uint32_t *operand)
+VPRIV bool em_cmpzero(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
     cc *c = e->compile_context;
     const node *x = N(n), *a, *b;
@@ -19,11 +19,11 @@ VPRIV bool em_cmpzero(codegen_context *e, uint32_t n, uint32_t *operand)
     i128 value;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != AST_NODE_BINARY)
+        x->op != AstNodeBinary)
         return false;
     op = x->aux;
-    if (op != LEX_TOKEN_EQUAL_EQUAL && op != LEX_TOKEN_LESS_EQUAL &&
-        op != LEX_TOKEN_GREATER_EQUAL)
+    if (op != LexTokenEqualEqual && op != LexTokenLessEqual &&
+        op != LexTokenGreaterEqual)
         return false;
     a = N(x->a);
     b = N(x->b);
@@ -36,15 +36,15 @@ VPRIV bool em_cmpzero(codegen_context *e, uint32_t n, uint32_t *operand)
         return false;
     if (em_bound_constant(c, x->b, &value) &&
         codegen_integer_truncate(c, value, b->ty) == 0 &&
-        (op == LEX_TOKEN_EQUAL_EQUAL ||
-         (op == LEX_TOKEN_LESS_EQUAL && !codegen_type_is_signed(c, a->ty)))) {
+        (op == LexTokenEqualEqual ||
+         (op == LexTokenLessEqual && !codegen_type_is_signed(c, a->ty)))) {
         *operand = x->a;
         return true;
     }
     if (em_bound_constant(c, x->a, &value) &&
         codegen_integer_truncate(c, value, a->ty) == 0 &&
-        (op == LEX_TOKEN_EQUAL_EQUAL || (op == LEX_TOKEN_GREATER_EQUAL &&
-                                         !codegen_type_is_signed(c, a->ty)))) {
+        (op == LexTokenEqualEqual ||
+         (op == LexTokenGreaterEqual && !codegen_type_is_signed(c, a->ty)))) {
         *operand = x->b;
         return true;
     }

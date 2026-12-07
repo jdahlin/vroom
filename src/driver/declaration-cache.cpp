@@ -225,7 +225,7 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
     }
 }
 
-/* the location fields of an image (arrays at img[k], heap at img[DRIVER_SNAPSHOT_ARRAY_HEAP], tags' f already coded) */
+/* the location fields of an image (arrays at img[k], heap at img[DriverSnapshotArrayHeap], tags' f already coded) */
 #define DRIVER_SNAPSHOT_LOCATIONS(img, c, FIX)                                 \
     do {                                                                       \
         cc::Sym *sy_ = (cc::Sym *)(img)[driver::DriverSnapshotArraySymbols];   \
@@ -470,8 +470,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     std::array<char *, driver::DriverSnapshotArrayCount> img;
 
     /* ASan: the heap past this TU's first allocations is poisoned */
-    VASAN_UNPOISON(c->heap,
-                   s->arrays[driver::DRIVER_SNAPSHOT_ARRAY_HEAP].bytes);
+    VASAN_UNPOISON(c->heap, s->arrays[driver::DriverSnapshotArrayHeap].bytes);
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t n;
         char *to;

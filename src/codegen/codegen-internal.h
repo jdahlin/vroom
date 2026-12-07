@@ -1082,7 +1082,7 @@ VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
 VPRIV void em_switch_values_reset(CodegenContext *e);
 VPRIV void em_switch_values_emit(CodegenContext *e);
 #ifdef VCC_WASM
-VPRIV bool wswitch_values(codegen_context *e, uint32_t n);
+VPRIV bool wswitch_values(CodegenContext *e, uint32_t n);
 #endif
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
@@ -1193,7 +1193,7 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
 VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n);
 
 #ifdef VCC_WASM /* only wasm's emitter calls it */
-VPRIV bool em_cmpzero(codegen_context *e, uint32_t n, uint32_t *operand);
+VPRIV bool em_cmpzero(CodegenContext *e, uint32_t n, uint32_t *operand);
 #endif
 VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
                        I128 *rhs);
@@ -1664,8 +1664,8 @@ VPRIV void
 virbuild_ecx_free(CodegenContext *e); /* codegen/vir/lower-call.cpp */
 /* arch/wasm/codegen/ */
 #ifdef VCC_WASM
-VPRIV void wasm_emit_function(codegen_context *e, uint32_t s);
-VPRIV void wasm_ecx_free(codegen_context *e);
+VPRIV void wasm_emit_function(CodegenContext *e, uint32_t s);
+VPRIV void wasm_ecx_free(CodegenContext *e);
 #else /* not built: the callers' WASM(c) branches are dead */
 static inline void wasm_emit_function(CodegenContext *e, uint32_t s)
 {
@@ -1696,8 +1696,8 @@ VPRIV void virbuild_pass_switch_read(
     const char *items); /* -fvir-passes=ITEMS (NULL: none) */
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
 #ifdef VCC_WASM
-VPRIV void wasm_data_ref(codegen_context *e, uint32_t ref);
-VPRIV void wasm_header(cc *c, tbuf *hdr, codegen_context *ctx, int nthr);
+VPRIV void wasm_data_ref(CodegenContext *e, uint32_t ref);
+VPRIV void wasm_header(cc *c, tbuf *hdr, CodegenContext *ctx, int nthr);
 VPRIV void wasm_tail(cc *c, tbuf *t, std::atomic<uint8_t> *claimed);
 #else
 static inline void wasm_data_ref(CodegenContext *e, uint32_t ref)

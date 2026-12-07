@@ -48,7 +48,7 @@ void pp_refactor_tokens(Context *p, int fd)
         const lex::Token *t = &f->tok[i];
         common::buffer_format_append(
             &out, "T %u %u %u\n", t->off, t->len,
-            (unsigned)(t->flags & lex::LEX_TOKEN_FLAG_SPLICED));
+            (unsigned)(t->flags & lex::LexTokenFlagSpliced));
     }
     common::buffer_flush(&out);
 }
@@ -62,7 +62,7 @@ void pp_refactor_binding(const Context *p, int fd, char role, uint32_t loc,
                          : -1;
     if (!id || (!location_is_in_main_file(p, loc) && target < 0))
         return;
-    const common::vident *v = &common::intern_ents[id];
+    const common::Vident *v = &common::intern_ents[id];
     bool direct = location_is_in_main_file(p, loc) && !macro &&
                   location_spells(p, loc, v->s, v->len) &&
                   !location_is_in_macro(p, loc);

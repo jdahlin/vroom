@@ -840,7 +840,7 @@ def generate():
             w('')
             w('inline SyntaxElement %s::%s() const' % (t, tok))
             w('{')
-            w('    return token_of_kind(token_kind::%s);' % {'identifier': 'identifier', 'string_literal': 'literal'}[tok])
+            w('    return token_of_kind(TokenKind::%s);' % {'identifier': 'Identifier', 'string_literal': 'Literal'}[tok])
             w('}')
     w('')
     for t in sorted(alternative_views):
@@ -947,17 +947,17 @@ def token_tables():
     text = open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'lexer',
                              'operator-or-punctuator.inc'), encoding='utf-8').read()
     for name, spelling in re.findall(r'^PREPROCESSING_OP_OR_PUNC\((\w+), "([^"]+)"', text, re.M):
-        out.setdefault(spelling, ('punctuator', 'preprocessing_op_or_punc::' + name))
+        out.setdefault(spelling, ('Punctuator', 'PreprocessingOpOrPunc::' + name))
     text = open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'parser',
                              'keywords.inc'), encoding='utf-8').read()
     for name, spelling in re.findall(r'^STANDARD_KEYWORD\((\w+), "([^"]+)"', text, re.M):
-        out.setdefault(spelling, ('keyword', 'standard_keyword::' + name))
+        out.setdefault(spelling, ('Keyword', 'StandardKeyword::' + name))
     return out
 
 
 def alternative_views_of(G, kind_type, nt_type):
     """node type -> [{method, type, alternatives, slots, patterns}] from
-    ALTERNATIVES: each pattern a list of C++ syntax_pattern_item
+    ALTERNATIVES: each pattern a list of C++ SyntaxPatternItem
     initializers"""
     tables = token_tables()
     out = {}
@@ -999,20 +999,20 @@ def alternative_views_of(G, kind_type, nt_type):
                         elif not G.derives_token(b):
                             sys.exit('gen-syntax-views.py: %s in %r makes no node of its own' % (b, a))
                         slot_name = slot_name or snake(b)
-                        what = 'nonterminal'
+                        what = 'Nonterminal'
                         value = '0'
                         token = 'true' if G.derives_token(b) else 'false'
                     elif b in PUNCTUATOR_CLASSES:
-                        what, value, token = 'punctuator_any', '0', 'false'
+                        what, value, token = 'PunctuatorAny', '0', 'false'
                         accepts = 'nullptr'
                         slot_name = slot_name or snake(b)
                     elif b in EXTENSION_KEYWORDS:
                         # (a keyword token whose kind the parser's table has)
-                        what, value, token = 'any_keyword', '0', 'false'
+                        what, value, token = 'AnyKeyword', '0', 'false'
                     elif b == 'identifier':
-                        what, value, token = 'identifier', '0', 'false'
+                        what, value, token = 'Identifier', '0', 'false'
                     elif b == 'string-literal':
-                        what, value, token = 'string_literal', '0', 'false'
+                        what, value, token = 'StringLiteral', '0', 'false'
                     elif b in tables:
                         what, enum = tables[b]
                         value = 'static_cast<uint8_t>(%s)' % enum
@@ -1028,7 +1028,7 @@ def alternative_views_of(G, kind_type, nt_type):
                         if slot_name not in slots:
                             slots.append(slot_name)
                         slot = slots.index(slot_name)
-                    items.append('{syntax_pattern_item::What::%s, %s, %s, %s, %d, %s}' % (
+                    items.append('{SyntaxPatternItem::What::%s, %s, %s, %s, %d, %s}' % (
                         what, 'true' if optional else 'false', token, value, slot, accepts))
                 patterns.append(items)
                 # the first token item whose position is fixed: the items
@@ -1061,11 +1061,11 @@ def write_alternative_view(w, t, v):
     w('    explicit %s(SyntaxRef n)' % v['type'])
     w('    {')
     for i, items in enumerate(v['patterns']):
-        w('        static const syntax_pattern_item a%d[] = {' % i)
+        w('        static const SyntaxPatternItem a%d[] = {' % i)
         for it in items:
             w('            %s,' % it)
         w('        };')
-    w('        static const syntax_pattern_item *const alternatives[] = {%s};' %
+    w('        static const SyntaxPatternItem *const alternatives[] = {%s};' %
       ', '.join('a%d' % i for i in range(len(v['patterns']))))
     w('        static const uint32_t counts[] = {%s};' %
       ', '.join(str(len(p)) for p in v['patterns']))

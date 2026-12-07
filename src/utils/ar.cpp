@@ -1200,7 +1200,7 @@ static utils::Kind kind_of_member(const unsigned char *p, size_t n)
         break;
     }
 #ifdef __APPLE__
-    return AR_KIND_BSD; /* the host's: Darwin */
+    return ArKindBsd; /* the host's: Darwin */
 #else
     return utils::ArKindGnu;
 #endif

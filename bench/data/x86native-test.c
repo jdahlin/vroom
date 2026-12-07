@@ -27,8 +27,8 @@ static bool read_xcr(void *arg,unsigned *a,unsigned *d)
 { fixture *f=static_cast<fixture *>(arg);assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
 int main(void)
 {
- fixture f={7,0,0,0,0,0};port::x86_native_io io={&f,read_cpuid,read_xcr};
- x86_features bits,off;const char *cpu;
+ fixture f={7,0,0,0,0,0};port::X86NativeIo io={&f,read_cpuid,read_xcr};
+ X86Features bits,off;const char *cpu;
  assert(x86_native_detect(&io,&bits,&off,&cpu));assert(!strcmp(cpu,"znver5"));
  assert(!f.xcalls && !f.subcalls);assert(!x86_feature_has(bits,X86_FEATURE_AVX));
  assert(x86_feature_has(off,X86_FEATURE_AVX));

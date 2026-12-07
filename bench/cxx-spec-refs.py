@@ -350,8 +350,8 @@ def check_extension_grammar(rows, index, grammar):
         if name not in index:
             errors.append(f'{where}: {name} is no extension of ext/extensions.inc')
             continue
-        if nonterminal not in grammar and not nonterminal.startswith(index[name] + '-'):
-            errors.append(f'{where}: {nonterminal} is neither the standard\'s nor begins with {index[name]}-')
+        if nonterminal not in grammar and not nonterminal.startswith(index[name].lower() + '-'):
+            errors.append(f'{where}: {nonterminal} is neither the standard\'s nor begins with {index[name].lower()}-')
         if alternative is None:
             continue
         a = normalize(alternative)

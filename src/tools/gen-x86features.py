@@ -29,7 +29,7 @@ handled=dict((h,f) for f,h in re.findall(r'Feature == "\+([^"]+)"\) \{\s*(Has\w+
 extras=set(re.findall(r'\.Case\("([^"]+)", true\)',valid))|set(handled.values())
 extras-={'sse4','general-regs-only'} # ordered resolver actions, not stored features
 names=original+sorted(extras-set(original));idx={n:i for i,n in enumerate(names)};words=(len(names)+63)//64
-if words!=3: raise SystemExit(f'Update x86_features storage for {words} words')
+if words!=3: raise SystemExit(f'Update X86Features storage for {words} words')
 def mask(fs):
  v=[0]*words
  for f in fs:v[idx[f]//64]|=1<<(idx[f]%64)
@@ -39,8 +39,8 @@ out=provenance+f'#define X86_FEATURE_COUNT {len(names)}\n'
 for n in names:out+='#define X86_FEATURE_'+re.sub('[^A-Z0-9]','_',n.upper())+' '+str(idx[n])+'\n'
 out+='#define X86_FEATURE_SSE41 X86_FEATURE_SSE4_1\n#define X86_FEATURE_SSE42 X86_FEATURE_SSE4_2\n'
 out+='static const char *const x86_feature_names[] = {'+','.join(json.dumps(n) for n in names)+'};\n'
-out+='static const x86_features x86_feature_deps[][2] = {\n'+''.join('{'+mask(deps.get((n,0),{n}))+','+mask(deps.get((n,1),{n}))+'},\n' for n in names)+'};\n'
-out+='static const struct { const char *name; x86_features features; } x86_cpus[] = {\n'+''.join('{'+json.dumps(n)+','+mask(fs)+'},\n' for n,fs in cpus.items())+'};\n'
+out+='static const X86Features x86_feature_deps[][2] = {\n'+''.join('{'+mask(deps.get((n,0),{n}))+','+mask(deps.get((n,1),{n}))+'},\n' for n in names)+'};\n'
+out+='static const struct { const char *name; X86Features features; } x86_cpus[] = {\n'+''.join('{'+json.dumps(n)+','+mask(fs)+'},\n' for n,fs in cpus.items())+'};\n'
 # Public CLI and target attributes expose a narrower namespace than LLVM's
 # feature map. Probe both rather than accepting every internal backend name.
 def public_names(name):
@@ -50,8 +50,8 @@ def public_names(name):
  return name,cli,attr
 with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:public=list(pool.map(public_names,names))
 cli_names={n for n,c,t in public if c};attr_names={n for n,c,t in public if t}
-out+='static const x86_features x86_cli_valid = '+mask(cli_names)+';\n'
-out+='static const x86_features x86_attr_valid = '+mask(attr_names)+';\n'
+out+='static const X86Features x86_cli_valid = '+mask(cli_names)+';\n'
+out+='static const X86Features x86_attr_valid = '+mask(attr_names)+';\n'
 # Clang emits simple HasFeature predicates, plus the enumerated SSE/XOP levels.
 body=source.split('// Target properties.',1)[1].split('bool X86TargetInfo::isValidFeatureName',1)[0]
 macros={}
@@ -84,7 +84,7 @@ allkeys=set().union(*(s.keys() for s in snapshots.values()))
 identity={m for m in allkeys if m not in macros and any(s.get(m)!=base.get(m) for s in snapshots.values())}
 # Include baseline identities even when shared by every alias of that CPU.
 identity|={m for m in base if m.startswith('__tune_') or m in {'__k8','__k8__'}}
-mo=provenance+'static const struct { const char *name, *value; x86_features required; } x86_feature_macros[] = {\n'
+mo=provenance+'static const struct { const char *name, *value; X86Features required; } x86_feature_macros[] = {\n'
 mo+=''.join('{'+json.dumps(m)+','+json.dumps(values[m])+','+mask(fs)+'},\n' for m,fs in sorted(macros.items()))+'};\n'
 mo+='static const char *const x86_cpu_macro_names[] = {'+','.join(json.dumps(m) for m in sorted(identity))+'};\n'
 mo+='static const struct { const char *cpu, *name, *value; } x86_cpu_macros[] = {\n'

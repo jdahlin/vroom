@@ -1268,8 +1268,8 @@ macro_text_position_note(pp::Context *p, pp::Ptok *t)
 }
 
 #ifdef VCC_REFACTOR
-static void pp_refactor_macro(pp::Context *p, const pp::ptok *first,
-                              const pp::ptok *last)
+static void pp_refactor_macro(pp::Context *p, const pp::Ptok *first,
+                              const pp::Ptok *last)
 {
     if (p->refactor_fd >= 0 && pp::location_is_in_main_file(p, first->loc) &&
         pp::location_is_in_main_file(p, last->loc)) {
@@ -1300,7 +1300,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->line_start_context_depth = p->context_depth;
 
 #ifdef VCC_REFACTOR
-    if (m->kind != PP_MACRO_FUNCTION_LIKE)
+    if (m->kind != PpMacroFunctionLike)
         pp_refactor_macro(p, t, t);
 #endif
     if (m->kind == pp::PpMacroBuiltin)

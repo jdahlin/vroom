@@ -258,7 +258,7 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     for (; c + 4 < nch; c += 4) {
         const uint8_t *p[4] = {in + c * 1024, in + (c + 1) * 1024,
                                in + (c + 2) * 1024, in + (c + 3) * 1024};
-        b3hash4(p, 16, c, 1, 0, CHUNK_START, CHUNK_END, (uint8_t *)cv[c]);
+        b3hash4(p, 16, c, 1, 0, ChunkStart, ChunkEnd, (uint8_t *)cv[c]);
     }
     for (; c < nch; c++) {
         size_t l = c + 1 < nch ? 1024 : len - c * 1024;
@@ -272,7 +272,7 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
             const uint8_t *p[4] = {
                 (uint8_t *)cv[2 * j], (uint8_t *)cv[2 * j + 2],
                 (uint8_t *)cv[2 * j + 4], (uint8_t *)cv[2 * j + 6]};
-            b3hash4(p, 1, 0, 0, PARENT, 0, 0, (uint8_t *)cv[j]);
+            b3hash4(p, 1, 0, 0, Parent, 0, 0, (uint8_t *)cv[j]);
         }
         for (; j < np; j++) {
             b3parent(cv[2 * j], cv[2 * j + 1], 0, o);

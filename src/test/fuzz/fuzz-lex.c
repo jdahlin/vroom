@@ -3,7 +3,7 @@
  *
  * Oracles, besides ASan/UBSan:
  *   - the token array is well formed: kinds in range, tokens in order and
- *     non-empty, inside the input, one lex::LEX_TOKEN_EOF at the end;
+ *     non-empty, inside the input, one lex::LexTokenEof at the end;
  *   - tokens cover the input: what lies between two tokens is only
  *     whitespace, NUL, line splices and comments;
  *   - the NEON path agrees with the scalar reference (lexref.c: lex.c with
@@ -120,10 +120,10 @@ static void check_array(const char *s, size_t n, const lex::Token *t, uint32_t n
 	size_t end = 0, where = 0;
 
 	FUZZ_CHECK(nt <= n, "%u tokens for %zu bytes", nt, n);
-	FUZZ_CHECK(t[nt].kind == lex::LEX_TOKEN_EOF && t[nt].off == n && t[nt].len == 0,
+	FUZZ_CHECK(t[nt].kind == lex::LexTokenEof && t[nt].off == n && t[nt].len == 0,
 		   "bad EOF token: kind %u off %u len %u", t[nt].kind, t[nt].off, t[nt].len);
 	for (uint32_t i = 0; i < nt; i++) {
-		FUZZ_CHECK(t[i].kind != lex::LEX_TOKEN_EOF && t[i].kind < lex::LEX_TOKEN_KIND_COUNT, "token %u: kind %u", i, t[i].kind);
+		FUZZ_CHECK(t[i].kind != lex::LexTokenEof && t[i].kind < lex::LexTokenKindCount, "token %u: kind %u", i, t[i].kind);
 		FUZZ_CHECK(t[i].len > 0, "token %u: empty", i);
 		FUZZ_CHECK(t[i].off >= end, "token %u at %u overlaps the previous one (ends %zu)", i, t[i].off, end);
 		FUZZ_CHECK((size_t)t[i].off + t[i].len <= n, "token %u: %u+%u past the end %zu", i, t[i].off, t[i].len, n);
@@ -180,16 +180,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	for (uint32_t i = 0; i < n0; i++) {
 		size_t l = lex::token_spell(s, &t0[i], sp);
 
-		FUZZ_CHECK(l <= t0[i].len && (l > 0 || t0[i].kind == lex::LEX_TOKEN_UNKNOWN),
+		FUZZ_CHECK(l <= t0[i].len && (l > 0 || t0[i].kind == lex::LexTokenUnknown),
 			   "token %u: spelling %zu bytes, raw %u", i, l, t0[i].len);
-		FUZZ_CHECK((t0[i].flags & lex::LEX_TOKEN_FLAG_SPLICED) || (l == t0[i].len && !memcmp(sp, s + t0[i].off, l)),
+		FUZZ_CHECK((t0[i].flags & lex::LexTokenFlagSpliced) || (l == t0[i].len && !memcmp(sp, s + t0[i].off, l)),
 			   "token %u: clean token spelled differently", i);
-		if (t0[i].kind == lex::LEX_TOKEN_IDENTIFIER && intern) {
+		if (t0[i].kind == lex::LexTokenIdentifier && intern) {
 			FUZZ_CHECK(t0[i].id != 0, "identifier %u not interned", i);
 			FUZZ_CHECK(common::intern_ents[t0[i].id].len == l && !memcmp(common::intern_ents[t0[i].id].s, sp, l),
 				   "identifier %u: id %u spells '%.*s', token '%.*s'", i, t0[i].id,
 				   (int)common::intern_ents[t0[i].id].len, common::intern_ents[t0[i].id].s, (int)l, sp);
-		} else if (t0[i].kind != lex::LEX_TOKEN_IDENTIFIER) {
+		} else if (t0[i].kind != lex::LexTokenIdentifier) {
 			FUZZ_CHECK(t0[i].id == 0, "non-identifier %u has id %u", i, t0[i].id);
 		}
 	}

@@ -90,26 +90,26 @@ inline uint64_t lex_neon_nibbles(uint8x16_t m)
         vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
 }
 
-inline uint8x16_t lex_neon_stops(lex_stop kind, uint8x16_t v)
+inline uint8x16_t lex_neon_stops(LexStop kind, uint8x16_t v)
 {
     switch (kind) {
-    case lex_stop::line_comment:
+    case LexStop::LineComment:
         return vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('\n')),
                                  vceqq_u8(v, vdupq_n_u8('\r'))),
                         vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('\\')),
                                           vceqq_u8(v, vdupq_n_u8('?'))),
                                  vceqzq_u8(v)));
-    case lex_stop::block_comment:
+    case LexStop::BlockComment:
         return vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('*')),
                                  vceqq_u8(v, vdupq_n_u8('/'))),
                         vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('\\')),
                                           vceqq_u8(v, vdupq_n_u8('?'))),
                                  vceqzq_u8(v)));
-    case lex_stop::line_end:
+    case LexStop::LineEnd:
         return vorrq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8('\n')),
                                  vceqq_u8(v, vdupq_n_u8('\r'))),
                         vceqzq_u8(v));
-    case lex_stop::identifier: {
+    case LexStop::Identifier: {
         uint8x16_t lower = vorrq_u8(v, vdupq_n_u8(0x20));
         uint8x16_t letter =
             vcltq_u8(vsubq_u8(lower, vdupq_n_u8('a')), vdupq_n_u8(26));
@@ -118,14 +118,14 @@ inline uint8x16_t lex_neon_stops(lex_stop kind, uint8x16_t v)
         uint8x16_t underscore = vceqq_u8(v, vdupq_n_u8('_'));
         return vmvnq_u8(vorrq_u8(vorrq_u8(letter, digit), underscore));
     }
-    case lex_stop::blank:
+    case LexStop::Blank:
         return vmvnq_u8(vorrq_u8(vceqq_u8(v, vdupq_n_u8(' ')),
                                  vceqq_u8(v, vdupq_n_u8('\t'))));
     }
     return vdupq_n_u8(0xff);
 }
 
-inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
+inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {
     for (;; at += 16) {
         uint64_t m = lex_neon_nibbles(lex_neon_stops(kind, vld1q_u8(p + at)));
@@ -135,19 +135,19 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
 }
 #elif CPLUSPLUS_LEX_AVX512
 /* the bytes a search stops at, one bit per byte: compares write masks */
-inline uint64_t lex_avx512_stops(lex_stop kind, __m512i v)
+inline uint64_t lex_avx512_stops(LexStop kind, __m512i v)
 {
     auto eq = [v](char c) {
         return _mm512_cmpeq_epi8_mask(v, _mm512_set1_epi8(c));
     };
     switch (kind) {
-    case lex_stop::line_comment:
+    case LexStop::LineComment:
         return eq('\n') | eq('\r') | eq('\\') | eq('?') | eq(0);
-    case lex_stop::block_comment:
+    case LexStop::BlockComment:
         return eq('*') | eq('/') | eq('\\') | eq('?') | eq(0);
-    case lex_stop::line_end:
+    case LexStop::LineEnd:
         return eq('\n') | eq('\r') | eq(0);
-    case lex_stop::identifier: {
+    case LexStop::Identifier: {
         __m512i lower = _mm512_or_si512(v, _mm512_set1_epi8(0x20));
         uint64_t letter = _mm512_cmplt_epu8_mask(
             _mm512_sub_epi8(lower, _mm512_set1_epi8('a')),
@@ -156,13 +156,13 @@ inline uint64_t lex_avx512_stops(lex_stop kind, __m512i v)
             _mm512_sub_epi8(v, _mm512_set1_epi8('0')), _mm512_set1_epi8(10));
         return ~(letter | digit | eq('_'));
     }
-    case lex_stop::blank:
+    case LexStop::Blank:
         return ~(eq(' ') | eq('\t'));
     }
     return ~uint64_t{0};
 }
 
-inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
+inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {
     for (;; at += 64) {
         uint64_t m = lex_avx512_stops(kind, _mm512_loadu_si512(p + at));
@@ -172,7 +172,7 @@ inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
 }
 #elif CPLUSPLUS_LEX_AVX2 || CPLUSPLUS_LEX_SSE2
 #if CPLUSPLUS_LEX_AVX2
-typedef __m256i lex_vector;
+typedef __m256i LexVector;
 constexpr uint32_t lex_vector_bytes = 32;
 #define LEX_SET1(c) _mm256_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm256_cmpeq_epi8(a, b)
@@ -251,7 +251,7 @@ inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 #undef LEX_LOAD
 #undef LEX_MASK
 #else
-inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
+inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {
     return lex_search_scalar(kind, p, at);
 }

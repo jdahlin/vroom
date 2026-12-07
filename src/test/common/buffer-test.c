@@ -18,17 +18,17 @@ int main(void)
 	memset(bytes, 'x', sizeof bytes);
 	common::buffer_inline(&b, bytes, sizeof bytes);
 	CHECK(b.p == bytes && b.n == 0 && b.cap == sizeof bytes && b.p[0] == 0);
-	CHECK(b.flags == common::VBUFFER_INLINE && !b.failed);
+	CHECK(b.flags == common::VbufferInline && !b.failed);
 
 	/* 15 bytes and the NUL fit exactly: still the caller's bytes */
 	CHECK(common::buffer_append(&b, "0123456789", 10));
 	CHECK(common::buffer_append(&b, "abcde", 5));
-	CHECK(b.p == bytes && b.n == 15 && (b.flags & common::VBUFFER_INLINE));
+	CHECK(b.p == bytes && b.n == 15 && (b.flags & common::VbufferInline));
 	CHECK(!strcmp(bytes, "0123456789abcde"));
 
 	/* one more: the heap, with what was there, and the flag clear */
 	CHECK(common::buffer_append(&b, "f", 1));
-	CHECK(b.p != bytes && b.n == 16 && b.cap == 4096 && !(b.flags & common::VBUFFER_INLINE));
+	CHECK(b.p != bytes && b.n == 16 && b.cap == 4096 && !(b.flags & common::VbufferInline));
 	CHECK(!strcmp(b.p, "0123456789abcdef"));
 	CHECK(!strcmp(bytes, "0123456789abcde")); /* the caller's bytes are left alone */
 

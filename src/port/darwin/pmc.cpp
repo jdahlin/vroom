@@ -33,7 +33,7 @@ static int (*kpep_config_kpc_count)(kpep_config *, size_t *);
 static int (*kpep_config_kpc_map)(kpep_config *, size_t *, size_t);
 static int (*kpep_config_kpc)(kpep_config *, uint64_t *, size_t);
 
-const char *pmc_names[PMC_N] = {
+const char *pmc_names[PmcN] = {
     "FIXED_CYCLES",
     "FIXED_INSTRUCTIONS",
     "L1D_CACHE_MISS_LD_NONSPEC",
@@ -43,7 +43,7 @@ const char *pmc_names[PMC_N] = {
 };
 int pmc_n = 6;
 static size_t map[KPC_MAX];
-static int have[PMC_N];
+static int have[PmcN];
 
 #define SYM(h, f)                                                              \
     do {                                                                       \
@@ -95,7 +95,7 @@ int pmc_init(const char *events)
         char *l = strdup(events), *t;
 
         pmc_n = 2;
-        while ((t = strsep(&l, ",")) && pmc_n < PMC_N)
+        while ((t = strsep(&l, ",")) && pmc_n < PmcN)
             if (*t)
                 pmc_names[pmc_n++] = t;
     }
@@ -125,7 +125,7 @@ int pmc_init(const char *events)
     return 0;
 }
 
-void pmc_read(uint64_t v[PMC_N])
+void pmc_read(uint64_t v[PmcN])
 {
     uint64_t c[KPC_MAX] = {0};
     int j = 0;

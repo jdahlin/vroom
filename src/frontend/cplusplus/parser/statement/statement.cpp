@@ -273,6 +273,7 @@ NodeIndex Parser::statement()
  * the while of a do statement follow.  A '}' outside all brackets is the
  * enclosing compound-statement's.
  */
+/* [stmt.pre] */
 NodeIndex Parser::unparsed_statement(bool *ended)
 {
     *ended = false;

@@ -977,7 +977,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     size_t on;
                     char err[512];
 
-                    if (wasm_assemble(all.p, all.n, o->target == PP_WASM32, &ob,
+                    if (wasm_assemble(all.p, all.n, o->target == PpWasm32, &ob,
                                       &on, err, sizeof err)) {
                         codegen_assembler_error_report(c, "assembler: %s", err);
                         E.errors++;

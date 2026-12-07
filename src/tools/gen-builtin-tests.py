@@ -79,7 +79,8 @@ def registry_rows(registry):
             match = ROW.fullmatch(line)
             if not match:
                 raise ValueError(f'invalid builtin registry row: {line}')
-            rows.append(match.groups())
+            name, signature, family = match.groups()
+            rows.append((name, signature, re.sub(r'(?<!^)(?=[A-Z])', '_', family).lower()))
     return rows
 
 

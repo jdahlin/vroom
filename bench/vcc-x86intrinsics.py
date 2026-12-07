@@ -93,7 +93,7 @@ static void fill(int round)
 
 def program(name, signature, form):
     controls = [None]
-    if form.endswith('CONTROL'):
+    if form.endswith('Control'):
         controls = [0, 1, 2, 3]
     calls = []
     for control in controls:
@@ -110,7 +110,7 @@ def program(name, signature, form):
             else:
                 declarations.append('%s a%d; memcpy(&a%d, data[%d], sizeof a%d);'
                                     % (t, i, i, i, i))
-                if form == 'SHIFT' and i == 1:
+                if form == 'Shift' and i == 1:
                     declarations.append('a1 &= 31;')
                 values.append('a%d' % i)
         result = TYPES[signature[0]]
