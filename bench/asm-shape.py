@@ -3,7 +3,7 @@
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
 mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
 regex (no instruction's operands may contain it); NO-INSN: function: regex (searched in
-each "mnemonic operands").  Compiled at -O2.
+each "mnemonic operands").  Compiled at -O2, plus FLAGS: if given.
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -32,7 +32,9 @@ def main():
     for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'test', 'asm-shape', '*.c'))):
         text = open(path).read()
         target = re.search(r'^ \* TARGET: (\S+)$', text, re.M)[1]
-        p = subprocess.run([vpp, '--target=' + target, '-O2', '-S', path, '-o', '-'], capture_output=True, text=True)
+        flags = re.search(r'^ \* FLAGS: (.+)$', text, re.M)
+        extra = flags[1].split() if flags else []
+        p = subprocess.run([vpp, '--target=' + target, '-O2', *extra, '-S', path, '-o', '-'], capture_output=True, text=True)
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)

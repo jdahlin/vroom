@@ -558,7 +558,8 @@ VPRIV bool virbuild_carries_place(codegen_context *e);
 namespace codegen
 {
 VPRIV bool virbuild_shift_counts_narrow(codegen_context *e);
-}
+VPRIV bool virbuild_saturating_subtract_match(codegen_context *e);
+} // namespace codegen
 
 /* condition-merge.c */
 VPRIV bool virbuild_conditions_merge(codegen_context *e);

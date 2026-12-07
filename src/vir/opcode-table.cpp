@@ -270,7 +270,8 @@ const vir::OpcodeInfo opcode_table[vir::op_count] = {
       vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_F, VLANES, IMM, NONE, 0,
       vir::VIR_EFFECT_P),
     R(vir::Op::X86, "x86", vir::VIR_FORM_STD,
-      vir::VIR_TYPE_MASK_VEC | vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_WIDE,
+      vir::VIR_TYPE_MASK_VEC | vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_WIDE |
+          vir::VIR_TYPE_MASK_I16X8,
       ANY, ANY, IMM, 0, vir::VIR_EFFECT_P),
     /* (not pure, so it stays; it writes nothing, so loads forward past it) */
     R(vir::Op::Prefetch, "prefetch", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_V,
