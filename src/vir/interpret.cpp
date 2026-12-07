@@ -387,6 +387,12 @@ bool Machine::check_based(uint32_t v, uint64_t addr)
     uint32_t s = o - 1;
     if (addr >= SLOT_BASE && ((addr - SLOT_BASE) >> 32) == s)
         return true;
+    /* (a slot of 4 GiB or more does not fit its 2^32 stride: not a run to compare) */
+    if (f_->slot[s].size > (1ull << 32)) {
+        fail(vir::RunStatus::Unsupported, "slot $%u of %llu bytes", s,
+             static_cast<unsigned long long>(f_->slot[s].size));
+        return false;
+    }
     if (addr < SLOT_BASE && SLOT_BASE - addr <= (1ull << 31))
         return true; /* (check says: before $0) */
     fail(vir::RunStatus::Ub, "access through a pointer based on $%u outside it",

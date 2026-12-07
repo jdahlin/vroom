@@ -980,36 +980,22 @@ bool range_pair_add(State *S, uint32_t x, uint32_t y)
     return true;
 }
 
-bool distinct_symbols(const Info *a, const Info *b)
-{
-    return a->has_object == Object::Sym && b->has_object == Object::Sym &&
-           a->object_value != b->object_value;
-}
-
-/* 6.3: every store against every other access.  Two different symbols never meet; one object
- * (a symbol, or one pointer value) is decided here by the distance; anything else by a range
- * check when the loop is entered */
+/* 6.3: every store against every other access.  One object (a symbol, or one pointer value) is
+ * decided here by the distance; anything else by a range check when the loop is entered: two
+ * different symbols too, since an alias or a weak symbol can name the same storage (SPEC-vir O2) */
 bool dependences_check(State *S)
 {
     const vir::Function *f = S->f;
 
-    /* An indexed read is safe only when every written object is a distinct symbol. */
-    for (uint32_t i = 0; i < S->gather_count; i++) {
-        const Info *a = info_get(S, f->insns[S->gathers[i]].a);
-        for (uint32_t j = 0; j < S->access_count; j++) {
-            const Info *b = info_get(S, f->insns[S->accesses[j].insn].a);
-            if (S->accesses[j].store && !distinct_symbols(a, b))
+    /* An indexed read has no range to check: the loop must store nothing */
+    for (uint32_t i = 0; i < S->gather_count; i++)
+        for (uint32_t j = 0; j < S->access_count; j++)
+            if (S->accesses[j].store)
                 return vectorize_reject(
                     S, "an indexed read that may alias a store");
-        }
-    }
     for (uint32_t i = 0; i < S->invariant_load_count; i++) {
-        const Info *a = info_get(S, f->insns[S->invariant_loads[i]].a);
-
         for (uint32_t j = 0; j < S->access_count; j++) {
-            const Info *s = info_get(S, f->insns[S->accesses[j].insn].a);
-
-            if (!S->accesses[j].store || distinct_symbols(a, s))
+            if (!S->accesses[j].store)
                 continue;
             if (!range_pair_add(S, j, 64 + i))
                 return false;
@@ -1027,9 +1013,8 @@ bool dependences_check(State *S)
                 continue;
             if (a->has_object != s->has_object ||
                 a->object_value != s->object_value) {
-                if (a->has_object == Object::Sym &&
-                    s->has_object == Object::Sym)
-                    continue;
+                /* (two symbols too: an alias or a weak symbol can name the same storage,
+                   SPEC-vir O2) */
                 if (!range_pair_add(S, i, j))
                     return false;
                 continue;
@@ -1183,6 +1168,8 @@ bool block_terminate(State *S, uint32_t b, const NewTerminator &t)
             continue;
         uint32_t edge = block_new(S);
 
+        if (edge >= VIR_MAX_BLK)
+            return vectorize_reject(S, "too many blocks");
         S->edge_source[edge] = b;
         if (!insn_append(S, edge, vir::Op::Br, vir::Type::Void, 0, entry, 0,
                          arguments_make(S, b, entry)))
@@ -1552,8 +1539,8 @@ uint32_t clamped_sub_lanes(State *S, uint32_t m, uint32_t bound, vir::Type vt)
 uint32_t recurrence_load_lanes(State *S, uint32_t v, const vir::Insn &in,
                                vir::Type vt)
 {
-    const vir::Function *f = S->f;
-    /* A recurrence can need a later load. Move it only past stores to other symbols. */
+    /* A recurrence can need a later load. Move it past no store (an alias or a weak symbol
+       can name the same storage as another symbol). */
     const Info *addr = info_get(S, in.a);
     uint32_t pos = UINT32_MAX, a, r;
 
@@ -1564,9 +1551,7 @@ uint32_t recurrence_load_lanes(State *S, uint32_t v, const vir::Insn &in,
                               addr->step != -static_cast<int64_t>(S->esz)))
         return vectorize_reject_value(S, "an indexed recurrence load");
     for (uint32_t k = 0; k < S->access_count; k++)
-        if (S->accesses[k].store && S->accesses[k].position < pos &&
-            !distinct_symbols(addr,
-                              info_get(S, f->insns[S->accesses[k].insn].a)))
+        if (S->accesses[k].store && S->accesses[k].position < pos)
             return vectorize_reject_value(
                 S, "a recurrence load that may cross a store");
     bool rev;
@@ -1813,6 +1798,8 @@ bool step_chain_find(State *S, uint32_t p, uint32_t nx, int64_t *K, bool *nsw)
 {
     const vir::Function *f = S->f;
     uint32_t v = nx, none0 = S->none;
+    uint64_t sum =
+        0; /* (modulo 2^64, as the updates step: no signed overflow here) */
 
     *K = 0, *nsw = true;
     for (int n = 0; v != p; n++) {
@@ -1832,9 +1819,9 @@ bool step_chain_find(State *S, uint32_t p, uint32_t nx, int64_t *K, bool *nsw)
         uint32_t a = N.a, b = N.b;
         if (integer_constant(f, b, &k)) {
             if (N.op == vir::Op::Sub) {
-                *K += -k;
+                sum -= static_cast<uint64_t>(k);
             } else {
-                *K += k;
+                sum += static_cast<uint64_t>(k);
             }
         } else if (N.op == vir::Op::Add && b < S->value_count &&
                    f->insns[b].op != vir::Op::Iconst &&
@@ -1842,7 +1829,7 @@ bool step_chain_find(State *S, uint32_t p, uint32_t nx, int64_t *K, bool *nsw)
                     !S->in_loop[S->block_of[b]]) &&
                    S->none < 8) {
             S->one[S->none++] = b;
-            *K += 1;
+            sum += 1;
         } else {
             S->none = none0;
             return false;
@@ -1851,6 +1838,7 @@ bool step_chain_find(State *S, uint32_t p, uint32_t nx, int64_t *K, bool *nsw)
             *nsw = false;
         v = a;
     }
+    *K = static_cast<int64_t>(sum);
     if (*K)
         return true;
     S->none = none0;
@@ -2168,6 +2156,8 @@ bool exit_test_read(State *S, ExitTest *X)
             S, "an exit test that is not linear against invariant");
     int64_t c = X->ui->step, ac = c;
     uint32_t cc = X->cc;
+    if (c == INT64_MIN) /* (no magnitude to take) */
+        return vectorize_reject(S, "a step too large");
     if (c < 0)
         ac = -c;
     bool power_of_two = !(ac & (ac - 1));
@@ -2234,6 +2224,11 @@ bool preheader_build(State *S, const ExitTest &X, uint32_t *d,
         more = insn_append(S, pre, vir::Op::Icmp, vir::Type::I32, 7, u0, n0, 0);
     } else if (X.cc == 8) {
         more = insn_append(S, pre, vir::Op::Icmp, vir::Type::I32, 7, n0, u0, 0);
+    } else if (X.cc >= 2 && X.cc <= 5) {
+        /* (64 bits, signed: n - u can wrap to a span the loop never runs, as from
+           INT64_MAX - 7 to INT64_MIN + 8; it goes on at all only while u cc n) */
+        more =
+            insn_append(S, pre, vir::Op::Icmp, vir::Type::I32, X.cc, u0, n0, 0);
     }
     for (uint32_t i = 0; i < S->none; i++) { /* a step that is a value: 1 */
         uint32_t o = S->one[i];
@@ -2753,6 +2748,11 @@ bool loop_vectorize(State *S)
         (f->insns[pt].op != vir::Op::Br && f->insns[pt].op != vir::Op::Brif))
         return vectorize_reject(S, "an entry that is not a branch");
 
+    /* (the five blocks and every edge block a brif to a block with parameters makes, all
+       indices of the per-block scratch: room for them before any is made) */
+    if (S->next_block + 32 > VIR_MAX_BLK)
+        return vectorize_reject(S, "too many blocks");
+
     /* ---- build ---- */
     vir::location_add(S->f,
                       location_of(f, vir::block_terminator(f, S->test_block)));
@@ -2890,6 +2890,8 @@ bool byte_or_reduce(State *S)
     }
     if (S->block_of[load] == VIR_BLOCK_NONE || !S->in_loop[S->block_of[load]])
         return false;
+    /* (what replaces the loop takes its test's location, DESIGN-vir-optimizer 2) */
+    vir::location_add(S->f, location_of(f, vir::block_terminator(f, h)));
     uint32_t packed = 0;
     for (uint32_t off = 0; off + 16 <= count; off += 16) {
         uint32_t p = base;
@@ -3072,6 +3074,8 @@ void loop_constants_pin(State *S, uint32_t pre)
                     if (splats == 4)
                         continue;
                     splat_from[j] = operand;
+                    /* (a pinned value takes the location of its first user) */
+                    vir::location_add(f, location_of(f, q));
                     splat_to[j] = insn_append(S, pre, vir::Op::Vsplat, in.type,
                                               in.flags, operand, in.b, in.c);
                     if (!splat_to[j])
@@ -3101,6 +3105,7 @@ void loop_constants_pin(State *S, uint32_t pre)
                 if (j == n) {
                     if (n == 6)
                         continue;
+                    vir::location_add(f, location_of(f, q));
                     uint32_t x = constant_pin_make(S, pre, v);
                     if (!x)
                         return;
@@ -3231,6 +3236,10 @@ void blocks_place(State *S)
         renumbered[order[i]] = i;
         vectorize_arrays.blocks[i] = f->blocks[order[i]];
     }
+    /* a labeladdr is a constant, in no block: its block too (computed goto) */
+    for (uint32_t v = 1; v < f->constant_count; v++)
+        if (f->insns[v].op == vir::Op::Labeladdr && f->insns[v].a < n)
+            f->insns[v].a = renumbered[f->insns[v].a];
     for (uint32_t i = 0; i < n; i++) {
         f->blocks[i] = vectorize_arrays.blocks[i];
         const vir::Block *k = &f->blocks[i];
@@ -3399,13 +3408,15 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
         } else {
             uint32_t mark_insns = f->insn_count, mark_blocks = S.next_block,
                      mark_parameters = S.parameter_count,
-                     mark_extra = f->extra_count;
+                     mark_extra = f->extra_count,
+                     mark_locations = f->location_count;
 
             done = !ctx->no_vectorize && loop_vectorize(&S);
-            if (!done) { /* (what it staged goes) */
+            if (!done) { /* (what it staged goes, its location run too) */
                 f->insn_count = mark_insns, S.next_block = mark_blocks,
                 S.parameter_count = mark_parameters,
                 f->extra_count = mark_extra;
+                f->location_count = mark_locations;
                 S.terminator_override[S.predecessor] = 0;
             }
             if (!ctx->no_hoist_loop_constants && (done || !S.bottom_tested)) {
