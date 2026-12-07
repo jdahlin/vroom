@@ -1,0 +1,35 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; the first byte load takes its extension's sign (load.1s); the second, unsigned, load of the
+; same byte must not be forwarded to it: the entry under load.1u no longer describes v2
+; (for the byte 0x80 the sum is 0, not -256)
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i32 = load.1u v1 align 1
+  v3:i32 = ext.1s v2
+  v4:i32 = load.1u v1 align 1
+  v5:i32 = add v3, v4
+  v6:i64 = ext.4s v5
+  ret v6
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i32 = load.1s v1
+  v3:i32 = load.1u v1
+  v4:i32 = add v2, v3
+  v5:i64 = ext.4s v4
+  ret v5
+}
+; pass simplify @f: changed, 3 instructions

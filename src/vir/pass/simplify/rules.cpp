@@ -565,10 +565,13 @@ bool x86_simplify(State *S, uint32_t q, uint32_t *r)
         !value_integer_constant(S, S->resolve(count.b), &k))
         return false;
     vir::Insn rest = f->insns[S->resolve(count.a)];
+    /* (a count past every lane's width is 255 for the immediate: 0x100000001 is no shift by 1) */
+    uint32_t immediate = 255;
+    if (k >= 0 && k <= 255)
+        immediate = static_cast<uint32_t>(k);
     if (rest.op != vir::Op::Vsplat ||
         !value_integer_constant(S, S->resolve(rest.a), &k2) || k2 ||
-        !S->host->x86_shift_immediate_code(in.c, static_cast<uint32_t>(k),
-                                           &code))
+        !S->host->x86_shift_immediate_code(in.c, immediate, &code))
         return false;
     use_count_decrement(S, in.b), use_count_increment(S, in.a);
     f->insns[q].b = in.a;
@@ -630,7 +633,7 @@ bool ext_simplify(State *S, uint32_t q, uint32_t *r)
     }
     /* a load only q reads: the load extends */
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
-        S->use_counts[x] == 1 &&
+        S->use_counts[x] == 1 && K <= ts &&
         (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) == K) {
         uint16_t sign = 0;
 
@@ -758,7 +761,7 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
         width = 32;
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(S, S->resolve(inner.b), &j) || j < 0 || k < 0 ||
-        j + k >= width)
+        j >= width || k >= width || j + k >= width)
         return false;
     uint32_t value = S->resolve(inner.a);
     uint32_t count = constant_integer(S, in.type, j + k);
@@ -769,6 +772,9 @@ bool shift_simplify(State *S, uint32_t q, uint32_t *r)
     use_count_increment(S, value), use_count_increment(S, count);
     f->insns[q].a = value;
     f->insns[q].b = count;
+    /* nsw, nuw, exact: what both shifts promised (an exact outer shift over a plain inner one
+       says nothing about the bits the inner one dropped) */
+    f->insns[q].flags = static_cast<uint16_t>(in.flags & inner.flags);
     return true;
 }
 
@@ -787,9 +793,9 @@ bool ptradd_simplify(State *S, uint32_t q, uint32_t *r)
     vir::Insn a = f->insns[in.a];
     if (a.op == vir::Op::Slotaddr &&
         S->is_constant(in.a)) { /* $s+k2 + k: $s+(k2+k) */
-        k2 = static_cast<int64_t>(static_cast<uint64_t>(a.b) |
-                                  static_cast<uint64_t>(a.c) << 32) +
-             k;
+        k2 = static_cast<int64_t>(
+            (static_cast<uint64_t>(a.b) | static_cast<uint64_t>(a.c) << 32) +
+            static_cast<uint64_t>(k));
         *r = constant_make(
             S, vir::Op::Slotaddr, vir::Type::Ptr, a.a,
             static_cast<uint32_t>(k2),
@@ -950,19 +956,23 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Trunc:
         rewritten = trunc_simplify(S, q, r);
         break;
+    /* (in a fenv function each of these rounds and may raise at run time: SPEC 7.3) */
     case vir::Op::S2f:
     case vir::Op::U2f:
-        integer_to_float_fold(S, in, r);
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            integer_to_float_fold(S, in, r);
         break;
     case vir::Op::Fadd:
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
-        float_arithmetic_fold(S, in, r);
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            float_arithmetic_fold(S, in, r);
         break;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
-        float_conversion_fold(S, in, r);
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            float_conversion_fold(S, in, r);
         break;
     case vir::Op::Add:
     case vir::Op::Sub:

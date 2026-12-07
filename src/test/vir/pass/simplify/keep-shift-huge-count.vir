@@ -1,0 +1,25 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; two shifts whose counts add past i64's range are not one shift (the sum would wrap)
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = shl v0, 9223372036854775807
+  v2:i64 = shl v1, 1
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = shl v0, 9223372036854775807
+  v2:i64 = shl v1, 1
+  ret v2
+}

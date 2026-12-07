@@ -41,6 +41,8 @@ struct Arrays {
         *dominator_next_sibling, *block_end_positions, *loop_innermost,
         *loop_start, *loop_end, *loop_parent; /* per block */
     uint8_t *loop_is_merged, *reordered;      /* per block */
+    bool
+        ready; /* every array reserved (a failed reservation ends the job half way) */
 };
 _Thread_local Arrays simplify_arrays;
 
@@ -55,8 +57,9 @@ void arrays_init()
     Arrays *a = &simplify_arrays;
     constexpr size_t values = VIR_MAX_INS, blocks = VIR_MAX_BLK;
 
-    if (a->block_of)
+    if (a->ready)
         return;
+    *a = Arrays{}; /* (what a failed attempt reserved stays mapped, unused) */
     a->block_of = reserve<uint32_t>(values);
     a->forward = reserve<uint32_t>(values);
     a->next = reserve<uint32_t>(values);
@@ -83,6 +86,7 @@ void arrays_init()
     a->loop_parent = reserve<uint32_t>(blocks);
     a->loop_is_merged = reserve<uint8_t>(blocks);
     a->reordered = reserve<uint8_t>(blocks);
+    a->ready = true;
 }
 
 /* the smallest power of two at least n (n <= 2^31) */
@@ -324,6 +328,9 @@ void dead_remove(State *S)
 
         if (S->resolve(q) != q || S->use_counts[q] || S->is_constant(q) ||
             op == vir::Op::Nop)
+            continue;
+        /* an unused F instruction of a fenv function may still raise (SPEC 10.2) */
+        if ((eff & vir::VirEffectF) && (f->flags & vir::VirFunctionFlagFenv))
             continue;
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)

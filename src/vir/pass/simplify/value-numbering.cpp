@@ -228,6 +228,29 @@ bool insn_ends_memory_state(vir::Op op)
 
 enum class Step : uint8_t { Next, Again };
 
+/* whether t's value still is what t was entered as: a rule may rewrite an instruction in place
+   after it was numbered (vector_add_reassociate turns a psubw into a paddw, a load that one
+   extension reads takes its sign and type), and the entry keyed on the old form must then not
+   be matched */
+bool entry_holds(const State *S, const ValueEntry *t)
+{
+    uint32_t v = S->resolve(t->value);
+    const vir::Insn &in = S->f->insns[v];
+
+    if (t->opcode == vir::Op::Load) {
+        if (in.op != vir::Op::Load)
+            return true; /* (a stored value store_remember entered for the bytes) */
+        return in.type == t->type && (in.flags & (3 | vir::VirInsnFlagMs)) ==
+                                         (t->flags & (3 | vir::VirInsnFlagMs));
+    }
+    if (t->opcode == vir::Op::Store)
+        return true; /* (a store's entry keys the value it wrote, not the store) */
+    ValueEntry now = pure_key(S, v);
+    return now.opcode == t->opcode && now.type == t->type &&
+           now.flags == t->flags && now.a == t->a && now.b == t->b &&
+           now.c == t->c;
+}
+
 /* one instruction, rewritten and numbered */
 Step insn_number(State *S, uint32_t q)
 {
@@ -315,6 +338,13 @@ Step insn_number(State *S, uint32_t q)
             }
             t = g; /* (q's own entry stays: it is forwarded to the same value) */
         }
+    }
+    if (t->value && !entry_holds(S, t)) {
+        /* (the entry is logged already: q takes it over) */
+        if (!t->far_load)
+            *t = key;
+        t->value = q;
+        return Step::Next;
     }
     if (t->value && op == vir::Op::Load &&
         f->insns[S->resolve(t->value)].type != f->insns[q].type) {
