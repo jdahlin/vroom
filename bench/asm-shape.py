@@ -3,7 +3,9 @@
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
 mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
 regex (no instruction's operands may contain it); TEXT / NO-TEXT: function: regex (the function's
-instructions, one "\tmnemonic\toperands" line each, must / must not match it: a sequence).  Compiled at -O2.
+instructions, one "\tmnemonic\toperands" line each, must / must not match it: a sequence);
+MATCH: function: regex and NO-MATCH: function: regex (Python regex over the function's whole
+assembly text, instructions as "\\tmnemonic\\toperands" lines).  Compiled at -O2.
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -24,6 +26,19 @@ def functions(asm):
     return found
 
 
+def function_texts(asm):
+    """{name: the function's assembly text}"""
+    found, name = {}, None
+    for line in asm.splitlines():
+        label = re.match(r'(\w+):', line)
+        if label:
+            name = label[1]
+            found[name] = []
+        elif name:
+            found[name].append(line)
+    return {k: '\n'.join(v) + '\n' for k, v in found.items()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN') or os.path.join(ROOT, 'build', 'linux', 'src'))
@@ -36,6 +51,14 @@ def main():
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)
+        texts = function_texts(p.stdout)
+        for kind, name, pattern in re.findall(r'^ \* (MATCH|NO-MATCH): (\w+): (.+)$', text, re.M):
+            checks += 1
+            body = texts.get(name)
+            if body is not None and bool(re.search(pattern, body)) == (kind == 'MATCH'):
+                continue
+            bad += 1
+            print(f'{os.path.relpath(path, ROOT)}: {kind}: {name}: {pattern}: got {body}')
         for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND|TEXT|NO-TEXT): (\w+): (.+)$', text, re.M):
             checks += 1
             insns = found.get(name)
