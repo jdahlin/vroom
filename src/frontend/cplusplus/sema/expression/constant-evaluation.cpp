@@ -6436,10 +6436,15 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return cast_allocation(state, to.operand, v);
                 if (!(v.first & element_place) &&
                     v.first < state.objects.size() &&
-                    state.objects[v.first].entity &&
-                    !state.objects[v.first].raw) {
-                    QualifiedType obj_type =
-                        entity_table[state.objects[v.first].entity].type;
+                    !state.objects[v.first].raw &&
+                    (state.objects[v.first].entity ||
+                     state.objects[v.first].allocated_type.unqualified())) {
+                    QualifiedType obj_type;
+                    if (state.objects[v.first].entity)
+                        obj_type =
+                            entity_table[state.objects[v.first].entity].type;
+                    else
+                        obj_type = state.objects[v.first].allocated_type;
                     if (type_table[obj_type.unqualified()].kind ==
                             Type::Kind::LvalueReference ||
                         type_table[obj_type.unqualified()].kind ==
