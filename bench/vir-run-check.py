@@ -85,17 +85,23 @@ def narrow_returns(a, src):
                           errors='replace') as p:
         for line in p.stdout:
             if 'TypedefDecl' in line and (m := TYPEDEF_DECL.search(line)):
-                typedefs[m[1]] = m[3] or m[2]
+                # (a name defined twice differently: no return is classified through it)
+                target = m[3] or m[2]
+                typedefs[m[1]] = target if typedefs.get(m[1], target) == target else None
             elif 'FunctionDecl' in line and (m := FUNCTION_DECL.search(line)):
                 ty = m[3] or m[2]
                 if ' (' in ty:
                     returns.append((m[1], ty.split(' (', 1)[0]))
+    if p.returncode:
+        return None                     # (declarations after the error are missing)
     for name, ret in returns:
         ret = ret.replace('const ', '').replace('volatile ', '').strip()
         for _ in range(8):
-            if ret not in typedefs:
+            if ret not in typedefs or typedefs[ret] is None:
                 break
             ret = typedefs[ret].replace('const ', '').strip()
+        if ret in typedefs and typedefs[ret] is None:
+            continue
         if ret in NARROW or ret.startswith('enum '):
             out.add(name)
     return out
@@ -129,6 +135,10 @@ def one(a, src):
         narrow = set()
         if a.target.startswith('aarch64'):
             narrow = narrow_returns(a, src)
+            if narrow is None:          # (no return types: arm64's results cannot be compared)
+                if a.verbose:
+                    print(f'note: {rel}: clang -ast-dump failed', file=sys.stderr)
+                return rel, [], 0
         sections = subprocess.run([llvm('llvm-readelf'), '-S', obj], capture_output=True, text=True).stdout
         if re.search(r'\.(init_array|fini_array|ctors)\b', sections):
             return rel, [], 0                   # (code runs before the caller's main)
@@ -155,7 +165,7 @@ def one(a, src):
                     continue                    # outside memory, UB, unsupported: the next sample
                 cases.append((fn, sig, args, m[1], int(m[2], 16), fn in narrow))
         if not cases:
-            return rel, [], 0
+            return rel, bad, 0          # (an interpreter failure stays one)
         lines = ['#include <stdio.h>', '#include <string.h>', '#include <unistd.h>', '#include <sys/wait.h>',
                  '#define CALL(i, body) do { fflush(stdout); pid_t c = fork(); if (!c) { body; fflush(stdout); _exit(0); } int st; waitpid(c, &st, 0); if (st) printf("%d status:%x\\n", i, st); } while (0)',
                  'static float bits_f32(unsigned b) { float f; memcpy(&f, &b, 4); return f; }',
@@ -184,7 +194,7 @@ def one(a, src):
         if p.returncode:                # (the suites' runtime, rt/, is not linked)
             if a.verbose:
                 print(f'note: {rel}: not linked: {p.stderr.strip().splitlines()[:1]}', file=sys.stderr)
-            return rel, [], 0
+            return rel, bad, 0
         try:
             p = subprocess.run(a.runner + [f'{work}/t'], capture_output=True, text=True, timeout=120,
                                start_new_session=True)

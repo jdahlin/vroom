@@ -34,8 +34,8 @@ uint32_t dead_params_br(const vir::Function *f, uint32_t b)
 }
 
 /* bit 0 of f->scratch: the readers', then a fixed point over the br arguments of live
-   parameters */
-void dead_params_liveness(vir::Function *f)
+   parameters, in at most budget rounds (SPEC-vir 10.4); false if it did not settle */
+bool dead_params_liveness(vir::Function *f, uint32_t budget)
 {
     uint32_t *s = f->scratch;
 
@@ -56,9 +56,12 @@ void dead_params_liveness(vir::Function *f)
                     s[*p] |= DEAD_PARAMS_LIVE;
         }
     }
-    for (bool more = true; more;) {
+    for (bool more = true; more; budget--) {
+        if (!budget)
+            return false;
         more = false;
-        for (uint32_t b = 0; b < f->block_count; b++) {
+        /* (backwards: a br's target is mostly later, so one round settles code without loops) */
+        for (uint32_t b = f->block_count; b-- > 0;) {
             uint32_t br = dead_params_br(f, b);
 
             if (!br)
@@ -76,6 +79,7 @@ void dead_params_liveness(vir::Function *f)
             }
         }
     }
+    return true;
 }
 
 /* whether block t has a parameter nothing reads */
@@ -100,7 +104,9 @@ bool dead_params_run(vir::Function *f, vir::PassContext *ctx)
         parameters = parameters || f->blocks[b].parameter_count;
     if (!parameters)
         return false;
-    dead_params_liveness(f);
+    /* (an unsettled liveness may call a live parameter dead: no edit then) */
+    if (!dead_params_liveness(f, ctx->budget))
+        return false;
     /* bit 1: the blocks that lose a parameter and those whose br passes to one */
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t br = dead_params_br(f, b);

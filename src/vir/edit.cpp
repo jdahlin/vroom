@@ -115,10 +115,14 @@ uint32_t Editor::resolve(uint32_t v) const
     return v;
 }
 
+/* a failure leaves f partly rebuilt: the build fails the function (the adapter
+   reads vir::is_failed), so no later pass or lowering sees it */
 bool Editor::finish()
 {
-    if (failed)
+    if (failed) {
+        vir::context_get()->fail = true;
         return false;
+    }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
 
@@ -135,7 +139,11 @@ bool Editor::finish()
         }
     }
     vir::analyses_invalidate(f);
-    return vir::canon(f);
+    if (!vir::canon(f)) {
+        vir::context_get()->fail = true;
+        return false;
+    }
+    return true;
 }
 
 } // namespace vir

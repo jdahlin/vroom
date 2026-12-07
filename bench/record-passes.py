@@ -63,7 +63,14 @@ LINE = re.compile(rb'^vcc rec-pass: path=(\w+) pass=(\w+) runs=(\d+) changed=(\d
 MODES = [('O1', ['-O1']), ('O2', ['-O2'])]	# (the level after the TU's own -O)
 COLS = [('O1', 'vir'), ('O2', 'vir')]	# (mode, path)
 HEAD = ['O1', 'O2']
+MODE_NAME = ['-O1', '-O2']
 if off:
+    MODE_NAME = [f'-O2 {off}', '-O2']
+    # (vpp ignores an -f option it does not know: a misspelt one would compare the pass with itself)
+    with open(f'{R}/src/include/frontend/c/cc.h') as h:
+        known = set(re.findall(r'X\(\w+,\s*"([\w-]+)"', h.read()))
+    if not re.fullmatch(r'-f(no-)?([\w-]+)', off) or re.fullmatch(r'-f(no-)?([\w-]+)', off)[2] not in known:
+        sys.exit(f'record-passes: --off {off}: not an optimization of CC_OPTIMIZATIONS (frontend/c/cc.h)')
     MODES[0] = ('O1', ['-O2', off])
     HEAD = ['off', 'on']
 LENIENT = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
@@ -149,7 +156,7 @@ def run_set(name, tus):
 
 
 def table(name, tot, ok, bad):
-    print(f'\n== {name}: {ok["O1"]} TUs compiled (-O1), {ok["O2"]} (-O2); '
+    print(f'\n== {name}: {ok["O1"]} TUs compiled ({MODE_NAME[0]}), {ok["O2"]} ({MODE_NAME[1]}); '
           f'rejected: {bad["O1"]} / {bad["O2"]}')
     cols = [tot[m] for m, _ in COLS]
     keys = [(m, pth) for m, pth in COLS]

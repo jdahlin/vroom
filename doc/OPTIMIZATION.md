@@ -128,18 +128,18 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`if-conversion.c`): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
-8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
+8. **Edge splitting**, conversion to VIR and its canonical form (`split`,
+   `slot-uses`, `to-vir`, `canon`).
+9. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
-9. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
+10. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
    an unsigned addition wrapped (`s < x` after `s = x + y`) or an unsigned
    subtraction borrowed (`x < y` beside `x - y`) moves to right behind it, and
    the lowerings read it from that instruction's flags (`adds`/`subs` and a
    condition on arm64, `add`/`sub` and `setb`, `jb` or `cmovb` on x86-64)
    instead of comparing again.  A multi-word addition written in C and the C
    bodies of `__builtin_addc`/`__builtin_subc` are the shape.
-10. **Edge splitting**, conversion to VIR and its canonical form (`split`,
-   `slot-uses`, `to-vir`, `canon`).
 11. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
    order, on SSA, with parallel moves on edges; callee-saved registers chosen
    per function.

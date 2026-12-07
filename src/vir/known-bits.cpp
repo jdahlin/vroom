@@ -113,10 +113,10 @@ struct KnownBitsSweep {
     {
         const vir::Insn *y = &f->insns[i];
         uint32_t w = known_bits_width(y->type);
-        uint32_t none = known_bits_pack(w, w, w);
 
-        if (!w)
+        if (!w) /* (before packing: clamp's bounds need w >= 1) */
             return known_bits_pack(64, 64, 64);
+        uint32_t none = known_bits_pack(w, w, w);
         auto count = [&](uint32_t v, uint32_t *k) {
             const vir::Insn *c = &f->insns[v];
             uint64_t x = c->b | static_cast<uint64_t>(c->c) << 32;
@@ -283,7 +283,8 @@ struct KnownBitsSweep {
 
 bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out)
 {
-    if (!vir::cfg_build(f))
+    /* no sweep at all would leave the optimistic start, which holds for nothing */
+    if (!ctx->budget || !vir::cfg_build(f))
         return false;
     for (uint32_t v = 1; v < f->constant_count; v++) {
         const vir::Insn *c = &f->insns[v];

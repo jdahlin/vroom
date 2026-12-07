@@ -21,8 +21,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/fail.h"
 #include "common/hash.h"
 #include "common/vector.h"
+
+namespace
+{
+/* an allocation of the interpreter, or the job's out-of-memory failure (common/fail.h) */
+template <typename T> T *interpret_checked(void *p)
+{
+    if (!p)
+        common::out_of_memory();
+    return static_cast<T *>(p);
+}
+} // namespace
 #include "vir/interpret.h"
 
 namespace vir
@@ -298,7 +310,8 @@ Page *Machine::page(uint64_t base, bool create)
         if (!create)
             return nullptr;
         page_capacity_ = 64;
-        pages_ = static_cast<Page **>(calloc(page_capacity_, sizeof *pages_));
+        pages_ =
+            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
     }
     uint32_t mask = page_capacity_ - 1;
     for (uint32_t i = static_cast<uint32_t>(mix(base)) & mask;;
@@ -315,7 +328,8 @@ Page *Machine::page(uint64_t base, bool create)
         uint32_t old_capacity = page_capacity_;
 
         page_capacity_ *= 2;
-        pages_ = static_cast<Page **>(calloc(page_capacity_, sizeof *pages_));
+        pages_ =
+            interpret_checked<Page *>(calloc(page_capacity_, sizeof *pages_));
         mask = page_capacity_ - 1;
         for (uint32_t k = 0; k < old_capacity; k++) {
             if (!old[k])
@@ -327,7 +341,7 @@ Page *Machine::page(uint64_t base, bool create)
         }
         free(old);
     }
-    Page *p = static_cast<Page *>(malloc(sizeof(Page)));
+    Page *p = interpret_checked<Page>(malloc(sizeof(Page)));
     p->base = base;
     p->written = {};
     for (uint64_t k = 0; k < PAGE; k += 8) {
@@ -445,9 +459,12 @@ uint8_t Machine::byte_read(uint64_t addr)
 {
     Page *p = page(addr & ~(PAGE - 1), false);
     uint64_t o = addr & (PAGE - 1);
-    if (in_frame(addr) && !(p && (p->written[o / 64] >> (o % 64) & 1)))
+    bool written = p && (p->written[o / 64] >> (o % 64) & 1);
+    if (in_frame(addr) && !written)
         report_.unwritten = true;
-    if (p)
+    /* (an alloca area used again keeps its old bytes but not their written bits: an
+       unwritten frame byte is the seed's, as on its first use) */
+    if (p && (written || !in_frame(addr)))
         return p->bytes[o];
     return static_cast<uint8_t>(mix(options_.seed ^ mix((addr & ~7ull))) >>
                                 (8 * (addr & 7)));
@@ -1169,11 +1186,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Axadd:
     case vir::Op::Acas:
     case vir::Op::Memset:
+        /* (a bulk operation of no bytes touches nothing: no provenance to check) */
+        if (in->op == vir::Op::Memset && !c.lo)
+            break;
         if (!check_based(in->a, a.lo))
             return false;
         break;
     case vir::Op::Memcpy:
-        if (!check_based(in->a, a.lo) || !check_based(in->b, b.lo))
+        if (c.lo && (!check_based(in->a, a.lo) || !check_based(in->b, b.lo)))
             return false;
         break;
     default:
@@ -1602,7 +1622,7 @@ void Machine::rmw_log(const vir::Insn *in, uint64_t addr, uint32_t w,
 void Machine::memory_log()
 {
     Page **outside =
-        static_cast<Page **>(malloc((page_count_ + 1) * sizeof(Page *)));
+        interpret_checked<Page *>(malloc((page_count_ + 1) * sizeof(Page *)));
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < page_capacity_; i++) {
@@ -1633,7 +1653,8 @@ void Machine::memory_log()
 vir::RunReport Machine::run()
 {
     report_.status = vir::RunStatus::Ok;
-    values_ = static_cast<Value *>(calloc(f_->insn_count + 1, sizeof *values_));
+    values_ =
+        interpret_checked<Value>(calloc(f_->insn_count + 1, sizeof *values_));
     for (uint32_t i = 0; i < f_->constant_count; i++)
         values_[i] = constant(&f_->insns[i]);
     /* the arguments first, so a run's log does not depend on where param is in block 0 */
