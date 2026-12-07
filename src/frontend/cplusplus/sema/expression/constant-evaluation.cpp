@@ -3770,6 +3770,10 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             v.integer = wide_variable_value(x.entity_a());
             return Constness::Constant;
         }
+        /* [basic.life]/7, [expr.const]/5.8: reading a variable during its
+           own initialization (CWG2026: static const int e = e + 1) */
+        if (x.entity_a() == initializing_variable && !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
         if (e.usable == Constness::Unknown)
             return CONST_UNKNOWN_HELD(e);
         /* [impl.clang] a fold reads a const integral variable's

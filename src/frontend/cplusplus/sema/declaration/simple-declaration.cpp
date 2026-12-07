@@ -2235,6 +2235,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
+        ScopedValue<EntityIndex> initializing(initializing_variable,
+                                              declared_entity);
         declared_initializer = !s.constexpr_;
         r = initializer(init, type, value);
         declared_initializer = false;
