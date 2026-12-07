@@ -7386,6 +7386,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         ConstantEvaluation::Object o;
         o.heap = true;
+        o.allocated_type = pointer.operand;
         auto place = static_cast<uint32_t>(state.objects.size());
         append_object(state, o);
         pin_objects(state);
@@ -8168,10 +8169,14 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         target_const = cv_of(type_table, target).has(cv_const);
     } else if (!state.potential && !(where.first & element_place) &&
                where.first < state.objects.size() &&
-               state.objects[where.first].entity &&
-               !state.objects[where.first].raw) {
+               !state.objects[where.first].raw &&
+               (state.objects[where.first].entity ||
+                state.objects[where.first].allocated_type.unqualified())) {
         const auto &o = state.objects[where.first];
-        target = entity_table[o.entity].type;
+        if (o.entity)
+            target = entity_table[o.entity].type;
+        else
+            target = o.allocated_type;
         if (type_table[target.unqualified()].kind ==
                 Type::Kind::LvalueReference ||
             type_table[target.unqualified()].kind ==

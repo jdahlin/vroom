@@ -5972,6 +5972,7 @@ class SemanticAnalysis
                designation is the same object ([expr.eq]) */
             uint32_t part_of = 0;
             EntityIndex part_key = 0;
+            QualifiedType allocated_type;
             ConstantValue value;
         };
         OwnedArray<Object> objects;
