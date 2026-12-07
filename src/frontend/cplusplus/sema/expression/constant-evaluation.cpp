@@ -3709,7 +3709,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     /* [conv.rval]: a prvalue of class type where an object is needed
        (the object expression of a member access or call) materializes a
        temporary */
-    if (x.category != ValueCategory::Prvalue || !evaluated_class(x.type))
+    if (x.category != ValueCategory::Prvalue)
         return CONST_UNKNOWN;
     /* [class.temporary]/4: the temporary's destructor runs at the end of
        the full-expression, which a statement that makes its own ends
@@ -3722,7 +3722,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     c = evaluate_node(state, node, v);
     if (c != Constness::Constant)
         return c;
-    if (!is_object_value(v))
+    if (!is_object_value(v) && !is_value(v))
         return CONST_UNKNOWN;
     ConstantEvaluation::Object o;
     o.frame = state.frame;
