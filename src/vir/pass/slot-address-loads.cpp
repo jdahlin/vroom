@@ -140,7 +140,7 @@ bool unwritten(const vir::Function *f, uint32_t b, uint32_t at)
  * slot addresses whose slots hold there what they held where the tree merges.
  */
 bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
-              uint32_t size, int depth, uint32_t *leaves)
+              uint32_t size, uint64_t align, int depth, uint32_t *leaves)
 {
     uint32_t slot, j = 0;
     int64_t offset;
@@ -150,16 +150,19 @@ bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
         (*leaves)++;
         /* (a negative offset is outside the slot: a load of an arm not chosen would read
            before it) */
+        /* (and as aligned as the load says: each leaf's load makes that claim) */
         return *leaves <= LOAD_LEAVES && slot < f->slot_count && offset >= 0 &&
-               static_cast<uint64_t>(offset) + size <= f->slot[slot].size;
+               static_cast<uint64_t>(offset) + size <= f->slot[slot].size &&
+               f->slot[slot].align >= align &&
+               static_cast<uint64_t>(offset) % align == 0;
     }
     if (depth >= LOAD_DEPTH || v >= f->insn_count)
         return false;
     const vir::Insn *x = &f->insns[v];
 
     if (x->op == vir::Op::Select)
-        return possible(f, x->b, b, at, size, depth + 1, leaves) &&
-               possible(f, x->c, b, at, size, depth + 1, leaves);
+        return possible(f, x->b, b, at, size, align, depth + 1, leaves) &&
+               possible(f, x->c, b, at, size, align, depth + 1, leaves);
     if (!parameter_of(f, v, &j))
         return false;
     /* back from the load to the parameter's block, nothing writing */
@@ -179,7 +182,7 @@ bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
     for (uint32_t k = 0; k < m->predecessor_count; k++) {
         uint32_t p = f->extra[m->predecessor_first + k], br = br_of(f, p);
 
-        if (!br || !possible(f, f->extra[f->insns[br].c + j], p, 0, size,
+        if (!br || !possible(f, f->extra[f->insns[br].c + j], p, 0, size, align,
                              depth + 1, leaves))
             return false;
     }
@@ -260,7 +263,9 @@ bool round_plan(vir::Function *f, uint32_t round)
             if ((!select && !parameter_of(f, pointer, &j)) || size > 8 ||
                 (select && !block_takes_select(b, round)) ||
                 (!select && !block_free(b, round)) ||
-                !possible(f, pointer, b, q, size, 0, &leaves))
+                !possible(f, pointer, b, q, size,
+                          1ull << VIR_INSN_FLAG_ALIGN_LOG2(load->flags), 0,
+                          &leaves))
                 continue;
             if (select) {
                 block_claim(b, round);
