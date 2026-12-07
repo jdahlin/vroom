@@ -259,6 +259,25 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     uint64_t pool_used = 0, removed = 0;
     Entry scratch[vir::slot_forwarding::ENTRIES_MAX];
 
+    /* what there is to do: a load of a slot (forwarding), a pointer stored (its loads may be
+       call words) or a p2i */
+    bool slot_loads = false, pointer_words = false;
+    uint32_t any_slot;
+    int64_t any_offset;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+
+        if (in.op == vir::Op::Load &&
+            vir::alias::slot_address(f, in.a, &any_slot, &any_offset))
+            slot_loads = true;
+        else if (in.op == vir::Op::P2i ||
+                 (in.op == vir::Op::Store &&
+                  f->insns[in.b].type == vir::Type::Ptr))
+            pointer_words = true;
+    }
+    if (!slot_loads && !pointer_words)
+        return false;
     if (!vir::cfg_build(f))
         return false;
     vir::slot_forwarding::state_reserve();
@@ -267,9 +286,10 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         S.rep[v] = v;
     for (uint32_t b = 0; b < f->block_count; b++)
         S.table_size[b] = VIR_BLOCK_NONE;
-    for (uint32_t v = 0; v < f->insn_count; v++)
+    for (uint32_t v = 0; pointer_words && v < f->insn_count; v++)
         S.call_args_only[v] = 1;
-    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+    for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
+         i++) {
         vir::OperandIterator it;
         uint32_t *p;
         bool call = vir::op_is_call(f->insns[i].op);
@@ -300,9 +320,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
 
             /* operands first: a store's size is its value's type, and the value may be a load
                already replaced */
-            vir::operand_iterator_init(&it, f, in, false);
-            while ((p = vir::operand_iterator_next(&it)))
-                *p = vir::slot_forwarding::resolve(*p);
+            if (removed) {
+                vir::operand_iterator_init(&it, f, in, false);
+                while ((p = vir::operand_iterator_next(&it)))
+                    *p = vir::slot_forwarding::resolve(*p);
+            }
             if (in->op == vir::Op::P2i && S.call_args_only[i]) {
                 /* a call's argument word from a pointer (promotion read a pointer field as
                    one): the pointer itself */
