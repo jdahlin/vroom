@@ -122,6 +122,8 @@ lower SemaCXX/warn-large-by-value-copy.cpp -std=gnu++17: vpp -S defines ['_ZN11r
 lower SemaTemplate/GH161657.cpp -std=c++20: vpp -S defines ['_ZZ3foovENK3$_0clEv'] clang -O0 does not, not ['_ZNK1SIiE3$_0clEv']
 lower SemaTemplate/deferred-concept-inst.cpp -std=c++2a -Wno-unused-value: vpp -S defines [] clang -O0 does not, not ['_ZN14GithubBug441784CRTPINS_4TestEE8call_fooEvQrQRT__Xcldtfp_3fooEE', '_ZN14GithubBug441784Test3fooEv']
 lower src/test/cxx/sema/gram/dcl.init.aggr.default-member-names-members.cpp -std=c++20: vpp -S defines ['_GLOBAL__sub_I_dcl.init.aggr.default_member_names_members.cpp', '__cxx_global_var_init', '__cxx_global_var_init.1'] clang -O0 does not, not []
+lower src/test/cxx/sema/gram/expr.const-folding-const-float.cpp -std=c++20: vpp -S defines ['_GLOBAL__sub_I_expr.const_folding_const_float.cpp', '_ZL1f', '__cxx_global_var_init'] clang -O0 does not, not []
+lower src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp -std=c++20: vpp -S defines ['_ZN1SD2Ev'] clang -O0 does not, not []
 symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1av is not a symbol clang -O0 defines
 symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1bv is not a symbol clang -O0 defines
 symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.cpp -std=gnu++17: _ZN3FooIiE18static_data_memberE is not a symbol clang -O0 defines
@@ -404,7 +406,7 @@ verdict SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-
 verdict SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: ill-formed for us, accepted by clang: line 661 (1 declarations)
 verdict SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: ill-formed for us, accepted by clang: line 661 (1 declarations)
 verdict SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 2660 (1 declarations)
-verdict SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 2660 (1 declarations)
+verdict SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 2371 (2 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++14 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++20 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 914 (4 declarations)
