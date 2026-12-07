@@ -19,7 +19,7 @@ bool value_is_removable(const vir::Function *f, uint32_t v)
 
     if (op == vir::Op::Nop || op == vir::Op::Bparam || op == vir::Op::Param)
         return false;
-    if ((effects & vir::VirEffectF) && (f->flags & vir::VirFunctionFlagFenv))
+    if (vir::may_raise(op) && (f->flags & vir::VirFunctionFlagFenv))
         return false;
     if (op == vir::Op::Load)
         return !(f->insns[v].flags & vir::VirInsnFlagVol);

@@ -1,5 +1,6 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
+#include <array>
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "simplify-internal.h"
@@ -228,7 +229,7 @@ uint32_t value_sign_extended_bytes(const State *S, uint32_t v)
    through the shared constant arithmetic (common/constant-arithmetic.h) */
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
 {
-    static constexpr common::Comparison comparisons[] = {
+    static constexpr std::array<common::Comparison, 10> comparisons = {
         common::Comparison::Equal,   common::Comparison::NotEqual,
         common::Comparison::Less,    common::Comparison::LessEqual,
         common::Comparison::Greater, common::Comparison::GreaterEqual,

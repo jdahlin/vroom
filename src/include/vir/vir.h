@@ -703,6 +703,12 @@ inline const vir::OpcodeInfo &opcode_info(vir::Op op)
 {
     return opcode_table[std::to_underlying(op)];
 }
+/* whether op may read the floating-point environment or raise (SPEC 10.2): an F
+   opcode, or an x86 operator, whose code VIR does not see (a divps raises as fdiv does) */
+inline bool may_raise(vir::Op op)
+{
+    return (opcode_info(op).effects & vir::VirEffectF) || op == vir::Op::X86;
+}
 const vir::OpcodeInfo *opcode_find(const char *s,
                                    size_t n); /* by name, or NULL */
 

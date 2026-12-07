@@ -335,7 +335,7 @@ void dead_remove(State *S)
             op == vir::Op::Nop)
             continue;
         /* an unused F instruction of a fenv function may still raise (SPEC 10.2) */
-        if ((eff & vir::VirEffectF) && (f->flags & vir::VirFunctionFlagFenv))
+        if (vir::may_raise(op) && (f->flags & vir::VirFunctionFlagFenv))
             continue;
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)
