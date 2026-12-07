@@ -7714,43 +7714,59 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         else if (type_table[semantics[callee].type.unqualified()].kind ==
                  Type::Kind::Pointer)
             pointer = callee;
-        if (!pointer)
-            return CONST_UNKNOWN;
-        ConstantValue p;
-        Constness pc = evaluate_node(state, pointer, p);
-        if (pc != Constness::Constant)
-            return pc;
-        if (p.kind != ConstantValue::Kind::Pointer || p.offset)
-            return CONST_UNKNOWN;
-        if (!p.designator && !p.count && !p.literal)
-            return CONST_NOT_CONSTANT_RULE;
-        /* a function's address is that of its object */
-        if (p.count != 1 || (p.first & element_place) ||
-            p.first >= state.objects.size())
-            return CONST_UNKNOWN;
-        called = state.objects[p.first].entity;
-        if (!called || entity_table[called].kind != Entity::Kind::Function)
-            return CONST_UNKNOWN;
-        TypeIndex pt = type_table[semantics[pointer].type.unqualified()]
-                           .operand.unqualified();
-        TypeIndex ct = entity_table[called].type.unqualified();
-        if (pt != ct) {
-            const struct Type &pf = type_table[pt];
-            const struct Type &cf = type_table[ct];
-            bool compatible = pf.kind == Type::Kind::Function &&
-                              cf.kind == Type::Kind::Function &&
-                              pf.operand == cf.operand &&
-                              pf.parameter_count == cf.parameter_count &&
-                              pf.variadic == cf.variadic;
-            if (compatible) {
-                CheckedSpan<const QualifiedType> pp = type_table.parameters(pt);
-                CheckedSpan<const QualifiedType> cp = type_table.parameters(ct);
-                for (uint32_t i = 0; i < pf.parameter_count; i++)
-                    if (pp[i] != cp[i])
-                        compatible = false;
-            }
-            if (!compatible)
+        if (!pointer && !state.potential &&
+            type_table[semantics[callee].type.unqualified()].kind ==
+                Type::Kind::Function) {
+            uint32_t obj = 0;
+            Constness oc = evaluate_object(state, callee, obj);
+            if (oc != Constness::Constant)
+                return oc;
+            if ((obj & element_place) || obj >= state.objects.size())
+                return CONST_UNKNOWN;
+            called = state.objects[obj].entity;
+            if (!called || entity_table[called].kind != Entity::Kind::Function)
+                return CONST_UNKNOWN;
+        } else {
+            if (!pointer)
+                return CONST_UNKNOWN;
+            ConstantValue p;
+            Constness pc = evaluate_node(state, pointer, p);
+            if (pc != Constness::Constant)
+                return pc;
+            if (p.kind != ConstantValue::Kind::Pointer || p.offset)
+                return CONST_UNKNOWN;
+            if (!p.designator && !p.count && !p.literal)
                 return CONST_NOT_CONSTANT_RULE;
+            /* a function's address is that of its object */
+            if (p.count != 1 || (p.first & element_place) ||
+                p.first >= state.objects.size())
+                return CONST_UNKNOWN;
+            called = state.objects[p.first].entity;
+            if (!called || entity_table[called].kind != Entity::Kind::Function)
+                return CONST_UNKNOWN;
+            TypeIndex pt = type_table[semantics[pointer].type.unqualified()]
+                               .operand.unqualified();
+            TypeIndex ct = entity_table[called].type.unqualified();
+            if (pt != ct) {
+                const struct Type &pf = type_table[pt];
+                const struct Type &cf = type_table[ct];
+                bool compatible = pf.kind == Type::Kind::Function &&
+                                  cf.kind == Type::Kind::Function &&
+                                  pf.operand == cf.operand &&
+                                  pf.parameter_count == cf.parameter_count &&
+                                  pf.variadic == cf.variadic;
+                if (compatible) {
+                    CheckedSpan<const QualifiedType> pp =
+                        type_table.parameters(pt);
+                    CheckedSpan<const QualifiedType> cp =
+                        type_table.parameters(ct);
+                    for (uint32_t i = 0; i < pf.parameter_count; i++)
+                        if (pp[i] != cp[i])
+                            compatible = false;
+                }
+                if (!compatible)
+                    return CONST_NOT_CONSTANT_RULE;
+            }
         }
     }
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
