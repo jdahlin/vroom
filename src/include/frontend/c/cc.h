@@ -469,7 +469,7 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
     X(shrink_wrap, "shrink-wrap",                                              \
       2) /* arm64: the prologue moves to the paths that need a frame */        \
     X(vectorize, "vectorize",                                                  \
-      3) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
+      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
     X(hoist_loop_constants, "hoist-loop-constants",                            \
       2) /* a loop's constants are made once in front of it */                 \
     X(address_clone, "address-clone",                                          \

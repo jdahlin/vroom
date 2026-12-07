@@ -10,8 +10,8 @@
  * is an error.
  *   -O0            VIR with its required construction passes
  *   -O1 -Og -O     VIR and the walker's local optimizations
- *   -O2 -Os -Oz    ... and VIR's optimizations
- *   -O3 -Ofast     ... with the loop vectorizer
+ *   -O2 -Os -Oz    ... and VIR's optimizations, with the loop vectorizer
+ *   -O3 -Ofast     as -O2
  *
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
  * nothing a user needs and are not in vccd's capability table.

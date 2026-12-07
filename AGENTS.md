@@ -64,7 +64,7 @@ relative to it); `TODO.md` stays at the top.
   recursion, containment in vccd, fuzzing, the verifier on every compile,
   passes on VIR, refusals under speculation, random differential tests.
 - `OPTIMIZATION.md`: the levels and what goes into each: `-O0`, `-O1`, `-O2`
-  (VIR's optimizations), `-O3` (with the loop vectorizer), all through VIR; the
+  (VIR's optimizations and the loop vectorizer), `-O3` (the same level now), all through VIR; the
   `-f` options of one optimization and the `-fvir-*` developer options.  No
   environment variable selects an optimization; a new one gets a row in
   `CC_OPTIMIZATIONS` (`include/frontend/c/cc.h`) and a line in that document.
