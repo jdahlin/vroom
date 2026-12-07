@@ -276,7 +276,8 @@ bool round_plan(vir::Function *f, uint32_t round)
 
             for (uint32_t e = 0; e < m->predecessor_count && free; e++)
                 free = block_free(f->extra[m->predecessor_first + e], round);
-            if (!free)
+            /* (the merge takes one more parameter before the sweep drops any) */
+            if (!free || m->parameter_count >= VIR_MAX_BPARAM)
                 continue;
             block_claim(b, round);
             S.action[b].load = q;
