@@ -48,7 +48,7 @@ uint32_t trivial_value(const vir::Function *f, const vir::Editor *ed,
 
 /* e is an edge block (a br alone, one predecessor) into a block all of whose parameters go:
    that block; else NONE */
-uint32_t edge_target(const vir::Function *f, const uint8_t *gone, uint32_t e)
+uint32_t edge_target(const vir::Function *f, const uint32_t *gone, uint32_t e)
 {
     const vir::Block *k = &blocks[e];
     uint32_t t = terminator(f, e);
@@ -88,7 +88,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
             static_cast<size_t>(VIR_MAX_BPARAM) * sizeof(uint32_t),
             MAP_NORESERVE, "vir: trivial parameters"));
     vir::Editor ed(f);
-    uint8_t *gone = reinterpret_cast<uint8_t *>(f->scratch); /* per value */
+    uint32_t *gone = f->scratch; /* per value: 1 when the parameter goes */
     bool any = false;
 
     for (uint32_t v = 0; v < f->insn_count; v++)

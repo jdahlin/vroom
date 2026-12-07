@@ -591,7 +591,7 @@ bool ext_simplify(State *S, uint32_t q, uint32_t *r)
     int64_t k;
 
     if (value_integer_constant(S, x, &k)) {
-        uint64_t u = static_cast<uint64_t>(k);
+        auto u = static_cast<uint64_t>(k);
 
         if (K < 8)
             u &= (1ull << 8 * K) - 1;
