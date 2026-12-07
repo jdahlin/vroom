@@ -563,7 +563,6 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
     const vir::Insn *op = &f->insns[v + 1], *store = &f->insns[v + 2];
     bool commutes = op->op == vir::Op::Add || op->op == vir::Op::And ||
                     op->op == vir::Op::Or || op->op == vir::Op::Xor;
-    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(store->flags);
     int64_t k;
 
     if (!commutes && op->op != vir::Op::Sub)
@@ -591,6 +590,8 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
             store = &f->insns[at];
         }
     }
+    /* (the width of the store selected, not of the address clone in front of it) */
+    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(store->flags);
     if (store->op != vir::Op::Store || (store->flags & vir::VirInsnFlagVol) ||
         (at == v + 2 && store->a != load->a) ||
         (at == v + 3 && store->a != v + 2) || store->b != v + 1 ||

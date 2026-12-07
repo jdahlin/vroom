@@ -11,6 +11,7 @@
  * it yet.
  */
 #include <array>
+#include <bit>
 #include "common/attributes.h"
 #include "vir-internal.h"
 

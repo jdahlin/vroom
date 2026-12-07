@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 static unsigned table[4][256];
+static unsigned flat[4 * 256]; /* the same values, indexed flat: the reference */
 
 static __attribute__((noinline)) unsigned row0(const unsigned (*t)[256], unsigned long w)
 {
@@ -23,12 +24,11 @@ static __attribute__((noinline)) unsigned rows(const unsigned (*t)[256], unsigne
 
 int main(void)
 {
-	const unsigned *flat = &table[0][0];
 	int fail = 0;
 
 	for (unsigned r = 0; r < 4; r++)
 		for (unsigned i = 0; i < 256; i++)
-			table[r][i] = (r + 1) * 0x01010101u * (i + 1) + i * 7 + r;
+			flat[r * 256 + i] = table[r][i] = (r + 1) * 0x01010101u * (i + 1) + i * 7 + r;
 	for (unsigned long w = 0; w < 65536; w += 3) {
 		unsigned long v = w * 2654435761ul;
 

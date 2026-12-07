@@ -90,6 +90,15 @@ static NOINLINE void field_bump(struct S *s, int i)
 	s->f[i & 3] -= 7;
 }
 
+/* a wider store of a narrower load at a field's offset (the address cloned for the store): not
+ * one instruction, the store writes all of the field (CodeRabbit on #1045) */
+struct W {
+	u32 pad;
+	u32 value;
+};
+
+static NOINLINE void wider_store(struct W *s, u32 y) { s->value = *(unsigned char *)&s->value + y; }
+
 static unsigned long sum(const void *p, unsigned n)
 {
 	const u8 *b = p;
@@ -140,6 +149,12 @@ int main(void)
 		field_bump(&s, 2);
 		field_bump(&s, 5 - 4);
 		printf("field %x %lx %x %x %x %x %x\n", s.a, s.b, s.c, s.f[0], s.f[1], s.f[2], s.f[3]);
+	}
+	{
+		struct W w = {7, 0x12345678u};
+
+		wider_store(&w, 1);
+		printf("wider %x %x\n", w.pad, w.value);
 	}
 	return 0;
 }

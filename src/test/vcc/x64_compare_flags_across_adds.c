@@ -54,7 +54,13 @@ static NOINLINE long chain_word(const unsigned *s, const unsigned *m, long n)
 
 int main(void)
 {
-	unsigned char d[8] = {7, 9, 7, 200, 7, 8, 9, 200}; /* one object: the differences are the same everywhere */
+	/* one object, with room on both sides for every offset tested (-1 .. 1000 past d's bytes) */
+	static unsigned char buf[16 + 8 + 1024];
+	unsigned char *d = buf + 16;
+	const unsigned char init[8] = {7, 9, 7, 200, 7, 8, 9, 200};
+
+	for (int i = 0; i < 8; i++)
+		d[i] = init[i];
 	const unsigned char *x = d, *y = d + 4;
 	unsigned w1[2] = {5, 6}, w2[2] = {5, 7};
 	long ns[] = {0, 1, -1, 3, 1000};

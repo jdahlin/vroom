@@ -66,7 +66,9 @@ int main(void)
 
 		printf("%lx: %lx %lx %lx %lx %lx %lx %lx %lx", w, b24(w), b24wide(w), b28(w), b28wide(w), b31(w),
 		       b31two(w), b1(w), b1over(w));
-		printf(" %lx %lx", b24twice(w, &s), s);
+		unsigned long t = b24twice(w, &s);
+
+		printf(" %lx %lx", t, s);
 		printf(" %lx %lx %lx %lx\n", b8(w), b8_d(w, w >> 3, w >> 5, w >> 9),
 		       b8_many(w, w + 1, w * 3, w >> 7, w ^ 0xff00, ~w), b8_call(w));
 		printf("  %lx\n", b8_kept(w, w >> 1));
