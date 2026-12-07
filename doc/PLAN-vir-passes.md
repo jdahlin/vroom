@@ -1,6 +1,6 @@
 # Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
-Status: in progress since 2026-12-07 (V0, P0 and P1 done; see each step).
+Status: in progress since 2026-12-07 (V0, P0, P1 and P2 done; see each step).
 
 ## Why now
 
@@ -298,6 +298,50 @@ Status (2026-12-07): done.
 DESIGN-vir-optimizer section 6, as designed: one analysis (known bits),
 operand rewrites only, no CFG edit.  Proves the interface, the tests, and records
 its compile time.
+
+Status (2026-12-07): done.
+- `vir/known-bits.cpp` (`vir::known_bits_compute`): z and s per integer value
+  by the design's transfer table.  The loop rule differs from the design's:
+  its optimistic sweeps stopped after one round, because a late parameter
+  was compared before its back-edge value was computed (a needed `and` was
+  removed in `change-loop-counter.vir`), and pinning every late parameter
+  after the budget lost an invariant parameter beside a counter.  Now: up
+  to `budget` optimistic sweeps to a fixed point; otherwise the parameters
+  still rising are held at "nothing known", more each sweep, until the rest
+  settle (a fixed point with those at the top, so sound); then up to
+  `budget` descending sweeps take them from their edges again (each reads
+  only facts that hold).  The counter gets z = 8 that way.
+- `vir/pass/redundant-extensions.cpp`: R1-R3, one renaming sweep, then
+  `vir::function_compact`.  R4 is left out: no lowering rule profits from it
+  yet (Q5).  A row after `canon`, on from `-O2`, `-fredundant-extensions`
+  (a `VirbuildPass::option` names the row's `CC_OPTIMIZATIONS` field).
+- Bug found and fixed: `vir::function_compact` kept the constants' order, but
+  removing an `and` can move a constant's first use past another's (N1;
+  gcc-torture `20000113-1` and four more failed `-fvir-passes=verify`).  It
+  now numbers constants by first use (`change-constant-order.vir` fails
+  without the fix).
+- Tests: 18 units in `src/test/vir/pass/redundant-extensions/` (the design's
+  list without `keep-budget`, plus `change-loop-invariant-parameter` and
+  `change-constant-order`); the `change-*` ones run in the interpreter before
+  and after (`EQUIV`).  `vir-test` 170/170, `--mutate 3000` under ASan
+  survived, `vir-shape` 23/23.
+- Suites with `-fvir-verify -fvir-passes=verify`: arm64 2306/2306 at `-O2`
+  and `-O3`; x86-64 2296/2296 at `-O2` and `-O3`; ABI 50/50; `--cpu
+  cortex-a53` 2304/2306, as with the pass off (two SVE tests).
+- Byte identity against P1 (`vcc-same.py`): `c0,c1,x0,x1` 9,400/9,400;
+  `c2,c3,s3,x2,x3` with `-fno-redundant-extensions` 11,750/11,750.  With
+  the pass, 327 of 4,700 `c2,x2` objects change.
+- `--equiv redundant-extensions` over the suites' dumps: 0 differ (arm64
+  20,715 functions, 19,424 run equal; x86-64 21,153, 18,854).  CI's
+  `vir-dump` steps run `--equiv compact,redundant-extensions`.
+- `exts` (arm64 record clean-up after VIR, `record-passes.py --off
+  -fno-redundant-extensions`): suites 12,975 -> 8,808 (-32 %); SQLite 3.50.4
+  amalgamation 1,222 -> 839 (-31 %).  Above the 15 % kill criterion.
+  `copies_2` 181 -> 172.  The kernel sample was not measured (no arm64
+  kernel tree here).
+- Compile time (`vir-passes.py`, suites): 151 M instructions, 1.5 % of
+  `@build`, 0.69 % of `@build` + `@lower`; the design aimed for under 0.3 %.
+  967 of 21,079 functions change.  Recorded, not gated.
 
 ### P3 The editing layer and the CFG passes
 

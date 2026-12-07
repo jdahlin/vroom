@@ -9,7 +9,10 @@ at -O1 and at -O2, and prints per pass the records changed (changed + removed +
 added) at each level, most active at -O2 first: the top of the table is what
 VIR could do itself, a pass at the bottom only needs deleting.
 
-  bench/record-passes.py [-j 3] [-n 300] [--set suites,kernel,sqlite] [--bin-dir DIR] [-v]
+  bench/record-passes.py [-j 3] [-n 300] [--set suites,kernel,sqlite] [--off FLAG] [--bin-dir DIR] [-v]
+
+--off FLAG: the first run is -O2 FLAG (columns `off`, `on`), e.g.
+-fno-redundant-extensions for what a VIR pass takes from the clean-ups.
 
 Sets: `suites` (the vendored C suites, ccs/vcc tests: vcc, inline, gcc-torture,
 tcc-tests2; always), `kernel` (the TUs of the configured kernel tree, KTREE of
@@ -44,6 +47,7 @@ if bin_dir:
 jobs = opt('-j', 3, int)
 nkern = opt('-n', 300, int)
 want = opt('--set', 'suites,kernel,sqlite').split(',')
+off = opt('--off', None)	# --off FLAG: the first run is -O2 FLAG instead of -O1 (a pass's effect)
 verbose = '-v' in args
 if verbose:
     args.remove('-v')
@@ -59,6 +63,9 @@ LINE = re.compile(rb'^vcc rec-pass: path=(\w+) pass=(\w+) runs=(\d+) changed=(\d
 MODES = [('O1', ['-O1']), ('O2', ['-O2'])]	# (the level after the TU's own -O)
 COLS = [('O1', 'vir'), ('O2', 'vir')]	# (mode, path)
 HEAD = ['O1', 'O2']
+if off:
+    MODES[0] = ('O1', ['-O2', off])
+    HEAD = ['off', 'on']
 LENIENT = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
            '-Wno-error=int-conversion', '-Wno-error=incompatible-pointer-types', '-Wno-error=return-type',
            '-Wno-error=incompatible-function-pointer-types', '-fno-strict-aliasing', '-ffp-contract=off']
