@@ -1055,9 +1055,11 @@ Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
     if (c == Constness::Constant && whole_constant_expression &&
         immediate_function_address(state, v))
         c = CONST_NOT_CONSTANT_RULE;
-    /* (an immediate invocation of a function returning void has none) */
+    /* (an immediate invocation of a function returning void has none;
+       a prvalue of type std::nullptr_t has only the null pointer value) */
     if (c == Constness::Constant && !is_value(v) &&
-        fundamental_of(semantics[node].type) != FundamentalType::Void)
+        fundamental_of(semantics[node].type) != FundamentalType::Void &&
+        fundamental_of(semantics[node].type) != FundamentalType::StdNullptrT)
         c = Constness::Unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
     if (c == Constness::Constant &&
