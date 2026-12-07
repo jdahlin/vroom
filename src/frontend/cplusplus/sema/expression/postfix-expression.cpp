@@ -4028,6 +4028,11 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
         entity_table[owner].immediate = true;
         return AnalysisResult::WellFormed;
     }
+    if (owner && entity_table[owner].implicit &&
+        !entity_table[owner].immediate) {
+        entity_table[owner].immediate = true;
+        return AnalysisResult::WellFormed;
+    }
     if (owner && entity_table[owner].constexpr_ &&
         entity_table[owner].instantiation && !entity_table[owner].immediate) {
         /* [impl.clang] one whose definition waited: the use that wanted it
@@ -4050,7 +4055,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     }
     /* [impl.clang] a default member initializer's, analysed for the
        constructor that uses it: reported at the initializer, in its class */
-    if (initialized_member)
+    if (initialized_member && !owner)
         return not_supported_because(
             n, "expr.const",
             "a default member initializer's immediate invocation that is "
