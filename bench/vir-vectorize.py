@@ -3,6 +3,7 @@
 as VECTOR, SCALAR or XFAIL (see basic.c); every file is compiled at -O3 for
 x86-64 and arm64.  [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
+from hostenv import BUILD
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGETS = ('x86_64-linux-gnu', 'aarch64-linux-gnu')
@@ -26,7 +27,7 @@ def vector_functions(vpp, path, target):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN') or os.path.join(ROOT, 'build', 'linux', 'src'))
+    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN') or BUILD)
     vpp = os.path.join(ap.parse_args().bin_dir, 'vpp')
     checks, bad = 0, 0
     for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'test', 'vectorize', '*.c'))):

@@ -45,8 +45,9 @@ fixed when the function is built. 1.0 targets: x86-64 Linux, arm64 Linux and
 macOS. All are little-endian with 64-bit pointers; VIR 1.0 assumes both.
 
 1.3 A function VIR cannot compile is a compile error naming the function and
-the reason; there is no other path. The reasons are `codegen/vir/failure.h`,
-which is the authority on what is not handled. Draft 0.1 excluded much that
+the reason; there is no other path. `codegen/vir/failure.h` lists the
+diagnostic names of those reasons; it is not a list of what is unsupported,
+and some of its reasons no longer occur. Draft 0.1 excluded much that
 has since been added, among it `alloca` and VLAs, `setjmp`, `__int128`, x87
 `long double`, inline assembly, `musttail` and exceptions.
 

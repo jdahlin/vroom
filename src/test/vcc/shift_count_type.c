@@ -24,7 +24,7 @@ int main(void)
 
 	for (unsigned n = 0; n < 32; n++)
 		printf("%lx %x %lx\n", wide(x, n + 31),
-		       narrow((unsigned)x, 0xffffffff00000000UL | n),
+		       narrow((unsigned)x, (unsigned long)n),
 		       byte(x, 0xab00UL + n * 2));
 	return 0;
 }

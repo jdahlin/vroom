@@ -7,6 +7,7 @@
  * Runs on the finished VIR, after the builder's rewrites, which expect a count
  * of the shifted value's type; canon removes a conversion left without a use.
  */
+#include "../walk/walk.h"
 #include "preir.h"
 
 namespace codegen
