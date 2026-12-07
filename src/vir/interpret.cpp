@@ -342,7 +342,7 @@ bool Machine::check(uint64_t addr, uint64_t n)
         return false;
     }
     if (addr >= SLOT_BASE && addr - SLOT_BASE < slots) {
-        uint32_t s = static_cast<uint32_t>((addr - SLOT_BASE) >> 32);
+        auto s = static_cast<uint32_t>((addr - SLOT_BASE) >> 32);
         uint64_t off = addr & 0xffffffffull;
 
         if (off + n > f_->slot[s].size) {
@@ -357,7 +357,7 @@ bool Machine::check(uint64_t addr, uint64_t n)
     }
     uint64_t areas = static_cast<uint64_t>(allocas_ + 1) << 32;
     if (addr >= ALLOCA_BASE && addr - ALLOCA_BASE < areas) {
-        uint32_t k = static_cast<uint32_t>((addr - ALLOCA_BASE) >> 32);
+        auto k = static_cast<uint32_t>((addr - ALLOCA_BASE) >> 32);
         uint64_t off = addr & 0xffffffffull;
 
         if (k == 0 || off + n > alloca_sizes_[k - 1]) {
@@ -1232,7 +1232,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         r.lo = a.lo;
         break;
     case vir::Op::Crc32c64: {
-        uint32_t crc = static_cast<uint32_t>(a.lo);
+        auto crc = static_cast<uint32_t>(a.lo);
         uint32_t n = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
         for (uint32_t k = 0; k < n; k++)
             crc = crc32c_byte(crc, static_cast<uint8_t>(b.lo >> (8 * k)));
@@ -1315,7 +1315,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         uint64_t n = c.lo;
         if (in->op == vir::Op::Memset) {
             for (uint64_t k = 0; k < n; k++) {
-                uint8_t x = static_cast<uint8_t>(b.lo);
+                auto x = static_cast<uint8_t>(b.lo);
                 if (!write(a.lo + k, 1, &x))
                     return false;
             }
