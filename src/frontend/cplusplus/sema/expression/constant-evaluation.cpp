@@ -1128,6 +1128,13 @@ Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
     if (c == Constness::Constant && whole_constant_expression &&
         immediate_function_address(state, v))
         c = CONST_NOT_CONSTANT_RULE;
+    /* [expr.const]/13: a reference or pointer to an object of unknown
+       origin (P2280R4) is not a permitted result of a constant expression */
+    if (c == Constness::Constant && whole_constant_expression &&
+        v.kind == ConstantValue::Kind::Pointer && v.count &&
+        !(v.first & element_place) && v.first < state.objects.size() &&
+        state.objects[v.first].unknown_referent)
+        c = CONST_NOT_CONSTANT_RULE;
     /* (an immediate invocation of a function returning void has none;
        a prvalue of type std::nullptr_t has only the null pointer value) */
     if (c == Constness::Constant && !is_value(v) &&
@@ -4004,6 +4011,7 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
     p.outside = w.outside;
     p.static_unusable = w.static_unusable;
     p.mutable_temporary = w.mutable_temporary;
+    p.unknown_referent = w.unknown_referent;
     p.static_part = true;
     p.tree = address_tree;
     p.part_of = whole;
@@ -4322,7 +4330,12 @@ Constness SemanticAnalysis::downcast_static_base(
         return CONST_UNKNOWN;
     const Entity &variable =
         entity_table[semantics[semantics[root].a].entity_a()];
-    const struct Type &complete = type_table[variable.type.unqualified()];
+    QualifiedType var_type = variable.type;
+    if (type_table[var_type.unqualified()].kind ==
+            Type::Kind::LvalueReference ||
+        type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
+        var_type = type_table[var_type.unqualified()].operand;
+    const struct Type &complete = type_table[var_type.unqualified()];
     EntityIndex target = entity_table[base].enclosing;
     if (complete.kind != Type::Kind::ClassType || !is_class_entity(target))
         return CONST_UNKNOWN;
@@ -8995,7 +9008,7 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
             return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
     }
-    if (state.objects[place].frame)
+    if (state.objects[place].frame || state.objects[place].unknown_referent)
         return CONST_NOT_CONSTANT_RULE;
     /* a designated member of a static object that has no tree of its
        address: lowering has no data for it */
