@@ -11,6 +11,15 @@
  * base does instead, which is live anyway where it is used again, and several offsets of one
  * base share it.  What keeps `p` (a call argument, a stored pointer) is left as it was.
  *
+ * An indexed address whose base adds a constant, an element of a row of a table
+ * (zlib's crc32 braid: crc_braid_table[k][byte]), is rewritten so the constant comes last:
+ *
+ *     r = ptradd b, 1024                      p1 = ptradd b, x
+ *     p = ptradd r, x;  load p        =>      p2 = ptradd p1, 1024;  load p2
+ *
+ * which the lowering makes one operand, 1024(b,x,4) with x's scale (folds.cpp,
+ * x64::vir_memory_offset_fold), instead of an lea of the row and an access through it.
+ *
  * Only for x86-64 (displacements reach +-2 GiB; arm64's scaled and unscaled immediates are
  * a few KiB and what the lowering folds there is decided by its own range), and not for the
  * addresses of frame slots, which the slot passes handle.  -fno-address-clone leaves it out.
@@ -19,6 +28,56 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "simplify.h"
+
+namespace codegen
+{
+
+/* load or store q (after prev in block b) at p = ptradd(ptradd(base, k), x), p of one use:
+ * its address becomes ptradd(ptradd(base, x), k), the two right before q; the old additions
+ * lose a use each (left), and go when none is left */
+static bool virbuild_address_row_reorder(CodegenContext *e, uint32_t b,
+                                         uint32_t prev, uint32_t q, uint32_t p,
+                                         const uint32_t *cnt, uint32_t *left)
+{
+    VirbuildContext *V = e->vir_builder;
+    uint64_t ncnt = static_cast<uint64_t>(V->insn_count) + 1;
+    int64_t k;
+
+    if (p >= ncnt - 1 || cnt[p] != 1 ||
+        V->insns[p].insn.op != vir::Op::Ptradd ||
+        V->insns[p].block == VIRBUILD_BLOCK_NONE)
+        return false;
+    uint32_t row = virbuild_value_resolve(V, V->insns[p].insn.a),
+             x = virbuild_value_resolve(V, V->insns[p].insn.b);
+    if (row >= ncnt - 1 || V->insns[row].insn.op != vir::Op::Ptradd ||
+        V->insns[row].block == VIRBUILD_BLOCK_NONE ||
+        virbuild_value_integer_constant(V, x, &k))
+        return false;
+    uint32_t base = virbuild_value_resolve(V, V->insns[row].insn.a),
+             off = virbuild_value_resolve(V, V->insns[row].insn.b);
+    if (V->insns[base].insn.op == vir::Op::Slotaddr ||
+        !virbuild_value_integer_constant(V, off, &k) ||
+        k != static_cast<int32_t>(k))
+        return false;
+    uint32_t indexed =
+                 virbuild_preir_insn_add(e, vir::Op::Ptradd, vir::Type::Ptr,
+                                         V->insns[p].insn.flags, base, x, 0, b),
+             offset = virbuild_preir_insn_add(
+                 e, vir::Op::Ptradd, vir::Type::Ptr, V->insns[row].insn.flags,
+                 indexed, off, 0, b);
+    V->insns[indexed].next = offset;
+    V->insns[offset].next = q;
+    if (prev)
+        V->insns[prev].next = indexed;
+    else
+        V->blocks[b].first_insn = indexed;
+    V->insns[q].insn.a = offset;
+    left[p]--;
+    left[row]--;
+    return true;
+}
+
+} // namespace codegen
 
 VPRIV bool virbuild_addresses_clone(CodegenContext *e)
 {
@@ -67,6 +126,12 @@ VPRIV bool virbuild_addresses_clone(CodegenContext *e)
                 virbuild_promote_store_is_dead(V, q))
                 continue;
             p = virbuild_value_resolve(V, V->insns[q].insn.a);
+            if (codegen::virbuild_address_row_reorder(e, b, prev, q, p, cnt,
+                                                      left)) {
+                prev = V->insns[q].insn.a; /* (the instruction before q now) */
+                any = true;
+                continue;
+            }
             if (p >= ncnt - 1 || cnt[p] < 2 ||
                 V->insns[p].insn.op != vir::Op::Ptradd ||
                 V->insns[p].block == VIRBUILD_BLOCK_NONE)
@@ -97,7 +162,7 @@ VPRIV bool virbuild_addresses_clone(CodegenContext *e)
 
         for (q = V->blocks[b].first_insn; q; q = next) {
             next = V->insns[q].next;
-            if (q < ncnt - 1 && cnt[q] >= 2 && left[q] == 0 &&
+            if (q < ncnt - 1 && cnt[q] >= 1 && left[q] == 0 &&
                 V->insns[q].insn.op == vir::Op::Ptradd) {
                 if (prev)
                     V->insns[prev].next = next;

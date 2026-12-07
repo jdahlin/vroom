@@ -176,6 +176,9 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
    area at the entry, as x64_params; va_start's va_list */
 VPRIV void vir_variadic_save_area_store(X64VirContext *L);
 VPRIV void vir_va_start_lower(X64VirContext *L, int ap);
+/* folds.cpp: an indexed address, then a constant, then the access: one operand */
+VPRIV bool vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
+                                  int base, int index, int64_t *k);
 } // namespace x64
 /* inline-assembly.cpp */
 namespace codegen

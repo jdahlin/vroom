@@ -244,6 +244,23 @@ VPRIV bool x64_vir_memory_address_fold(X64VirContext *L, uint32_t b, uint32_t v,
            x64_vir_edits_spare(L, b, v + 1, base, index);
 }
 
+/* An indexed pointer addition v with one use, the next instruction's base, which adds a
+ * constant *k and is the address of the load or store after it (codegen/vir/address-clone.cpp
+ * puts them so): the three are one memory operand, base + index * scale + k */
+VPRIV bool x64::vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
+                                       int base, int index, int64_t *k)
+{
+    const vir::Function *f = L->function;
+
+    return v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
+           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           f->insns[v + 1].op == vir::Op::Ptradd && f->insns[v + 1].a == v &&
+           x64_vir_value_immediate(f, f->insns[v + 1].b, k) &&
+           *k == static_cast<int32_t>(*k) &&
+           x64_vir_edits_spare(L, b, v + 1, base, index) &&
+           x64_vir_memory_address_fold(L, b, v + 1, base, index);
+}
+
 /* Whether load v, of 32 or 64 bytes, can be the next instruction's memory
  * operand (VEX and EVEX ones need no alignment): its only use, as the second
  * source of a vector operation, or either when they trade places; or as

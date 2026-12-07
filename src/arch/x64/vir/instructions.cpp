@@ -748,6 +748,27 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             return;
         }
     }
+    int row_index = c;
+    if (L->scaled_value == i->b)
+        row_index = L->scaled_index;
+    int64_t row_offset;
+    if (i->op == vir::Op::Ptradd &&
+        !x64_vir_value_immediate(L->function, i->b, &row_offset) &&
+        x64::vir_memory_offset_fold(L, b, v, a, row_index, &row_offset)) {
+        /* (base + index * scale, then a constant: one operand with a displacement) */
+        L->memory_value = v + 1;
+        L->memory_skip = v + 1;
+        L->memory_base = a;
+        L->memory_offset = row_offset;
+        L->memory_is_indexed = true;
+        L->memory_index = row_index;
+        if (L->scaled_value == i->b) {
+            L->memory_shift = L->scaled_shift;
+        } else {
+            L->memory_shift = 0;
+        }
+        return;
+    }
     if (i->op == vir::Op::Ptradd &&
         x64_vir_memory_address_fold(L, b, v, a, c)) {
         L->memory_value = v;
