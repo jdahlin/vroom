@@ -2101,7 +2101,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 entity_table[b.function].member_body_deferred = false;
                 InstantiationContext context;
                 enter_instantiation(context, b.scope, b.declaration);
-                source_order_horizon = true;
+                ScopedValue<SourceOrder> ordinary(source_order,
+                                                  source_order_here());
                 for (uint32_t k = 0; k < b.parameter_count; k++)
                     function_parameters.append(
                         postponed_parameters[b.first_parameter + k]);
@@ -2617,8 +2618,6 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     current_scope = scope;
     current_declaration = declaration;
     lookup_horizon = horizon_of(declaration);
-    c.source_order_horizon = source_order_horizon;
-    source_order_horizon = false;
     defining_class = 0;
     /* [temp.spec]/6 exempts the names of the explicit declaration itself,
        not those of the declarations it instantiates */
@@ -2658,7 +2657,6 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     template_member_scope = c.member_scope;
     current_declaration = c.declaration;
     lookup_horizon = c.horizon;
-    source_order_horizon = c.source_order_horizon;
     overloaded_callee = c.callee;
     function_cv = c.function_cv;
     function_ref = c.function_ref;

@@ -1017,12 +1017,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            late, which overload resolution takes only where no other
            function is viable */
         OwnedArray<EntityIndex> late;
-        if (source_order_horizon) {
+        if (lookup_horizon && source_order.horizon == lookup_horizon) {
             /* [basic.lookup.argdep]/4: not templated, so nothing declared
                after the function is found, by either lookup */
             size_t kept = 0;
             for (EntityIndex e : others)
-                if (!declared_past_horizon(e, entity_table[e].enclosing))
+                if (!declared_after_source_order(e))
                     others[kept++] = e;
             others.resize(kept);
         } else if (found.past_horizon) {

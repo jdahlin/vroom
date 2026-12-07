@@ -3993,9 +3993,11 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
     defer_next_body_needs = !used;
     /* (what a used member's body wants is as used) */
     quiet_member_bodies += !used;
-    AnalysisResult r = with_value(
-        source_order_horizon, namespace_scope_class(c) && !templated_class(c),
-        [&] { return member_function_body(c, n); });
+    SourceOrder order;
+    if (namespace_scope_class(c) && !templated_class(c))
+        order = source_order_here();
+    AnalysisResult r = with_value(source_order, order,
+                                  [&] { return member_function_body(c, n); });
     quiet_member_bodies -= !used;
     defer_next_body_needs = false;
     /* ill-formed for these arguments (its diagnostics hushed, or a

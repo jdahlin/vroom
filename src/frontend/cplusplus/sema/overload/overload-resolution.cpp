@@ -448,6 +448,14 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
     return worst;
 }
 
+/* [basic.lookup.argdep]/4 in a function that is not templated */
+bool SemanticAnalysis::declared_after_source_order(EntityIndex e) const
+{
+    uint32_t d = entity_table[e].first_declaration;
+    return d &&
+           entity_table.declaration(d).node.first_token() >= source_order.end;
+}
+
 bool SemanticAnalysis::declared_past_horizon(EntityIndex e,
                                              EntityIndex space) const
 {

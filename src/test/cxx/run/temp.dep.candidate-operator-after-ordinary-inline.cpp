@@ -7,5 +7,10 @@
 int main()
 {
     n::C c;
-    return c.young() + n::free_function() == 15 ? 0 : 1;
+    n::D d;
+    if (c.young() + n::free_function() != 15)
+        return 1;
+    if (d.friendly() != 7 || n::default_member() != 99)
+        return 2;
+    return n::template_signature() == 2 ? 0 : 3;
 }
