@@ -3046,11 +3046,29 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         /* [class.temporary]/6.9: a temporary an argument materialized
            lives to the end of the caller's full-expression, which the
            evaluation does not model (the call's frame held it) */
-        if (c != Constness::Constant)
-            for (uint32_t i = 0; i < x.count; i++)
-                if (semantics[semantics.items(x.first)[i]].category ==
+        if (c != Constness::Constant) {
+            TypeIndex ft = semantics[x.a].type.unqualified();
+            if (type_table[ft].kind == Type::Kind::Pointer)
+                ft = type_table[ft].operand.unqualified();
+            bool has_ft = !x.b &&
+                          semantics[x.a].kind !=
+                              SemanticNode::Kind::BoundMemberFunction &&
+                          type_table[ft].kind == Type::Kind::Function;
+            for (uint32_t i = 0; i < x.count; i++) {
+                if (semantics[semantics.items(x.first)[i]].category !=
                     ValueCategory::Prvalue)
-                    return CONST_UNKNOWN;
+                    continue;
+                if (has_ft && i < type_table[ft].parameter_count) {
+                    Type::Kind pk =
+                        type_table[type_table.parameters(ft)[i].unqualified()]
+                            .kind;
+                    if (pk != Type::Kind::LvalueReference &&
+                        pk != Type::Kind::RvalueReference)
+                        continue;
+                }
+                return CONST_UNKNOWN;
+            }
+        }
         return c;
     }
     /* [expr.cond]/5: a glvalue conditional designates the object of the
