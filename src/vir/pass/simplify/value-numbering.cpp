@@ -158,6 +158,8 @@ void store_remember(State *S, uint32_t q)
             S->value_add(t);
         *t = key;
         t->value = in.b;
+        t->source =
+            q; /* (entry_holds: the store's value holds every byte, whatever made it) */
     }
     if (vt == vir::Type::I32 ||
         vt == vir::Type::I64) { /* (any load of its width) */
@@ -289,6 +291,10 @@ bool entry_holds(const State *S, const ValueEntry *t)
     if (t->opcode == vir::Op::Load) {
         if (in.op != vir::Op::Load)
             return true; /* (a stored value store_remember entered for the bytes) */
+        const vir::Insn &from = S->f->insns[t->source];
+        /* a load whose value a store wrote in full: the entry is the store's, not that load's */
+        if (from.op == vir::Op::Store && from.b == t->value)
+            return true;
         uint32_t width = in.flags & 3;
 
         /* an i32 load of all four bytes still holds them, whichever extension the entry's
