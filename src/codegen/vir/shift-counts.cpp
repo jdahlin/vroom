@@ -12,7 +12,7 @@
 namespace codegen
 {
 
-VPRIV bool virbuild_shift_counts_narrow(codegen_context *e)
+VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     bool changed = false;

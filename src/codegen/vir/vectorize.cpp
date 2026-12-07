@@ -208,7 +208,7 @@ namespace
 bool virbuild_vectorize_clamped_sub_match(VirbuildVectorizeState *S, uint32_t q,
                                           uint32_t *m, uint32_t *w)
 {
-    virbuild_context *V = S->context->vir_builder;
+    VirbuildContext *V = S->context->vir_builder;
     vir::Insn in = V->insns[q].insn;
     int64_t zero;
 
@@ -1348,7 +1348,7 @@ static uint32_t virbuild_vectorize_vector_make(VirbuildVectorizeState *S,
                 if (!(a = virbuild_vectorize_vector_make(S, m)) ||
                     !(b = virbuild_vectorize_vector_make(S, bound)) ||
                     !(c = virbuild_vectorize_scalar_make(
-                          S, bound, VIRBUILD_VECTORIZE_MODE_BODY)))
+                          S, bound, VirbuildVectorizeModeBody)))
                     return 0;
                 /* a bound above 65535 is above every m: all lanes 0 */
                 c = virbuild_vectorize_insn_append(
@@ -1769,7 +1769,7 @@ static bool virbuild_vectorize_half_value(VirbuildVectorizeState *S, uint32_t v,
  */
 static bool virbuild_vectorize_halves_check(VirbuildVectorizeState *S)
 {
-    virbuild_context *V = S->context->vir_builder;
+    VirbuildContext *V = S->context->vir_builder;
     int64_t direction = 0;
 
     if (S->reduction_count || S->nfold || S->ncarry || S->gather_count)
@@ -1800,8 +1800,8 @@ static bool virbuild_vectorize_halves_check(VirbuildVectorizeState *S)
 
 static bool virbuild_vectorize_loop(VirbuildVectorizeState *S)
 {
-    codegen_context *e = S->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = S->context;
+    VirbuildContext *V = e->vir_builder;
     uint32_t H = S->header, t = V->blocks[S->test_block].terminator,
              cond = virbuild_value_resolve(V, V->insns[t].insn.a), u, n, cc, d,
              cnt, cntn, nv, guard, z = 0;
@@ -2638,7 +2638,7 @@ namespace
 bool virbuild_vectorize_bottom_tested_find(VirbuildVectorizeState *S,
                                            uint32_t H)
 {
-    virbuild_context *V = S->context->vir_builder;
+    VirbuildContext *V = S->context->vir_builder;
     uint32_t cur = H, n = 0;
 
     while (n < 64 && V->blocks[cur].terminator) {

@@ -2922,7 +2922,7 @@ bool alloc_stores_hoist(Allocator *a)
     }
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
-            if (ax.edit[e].kind == VIR_EDIT_STORE &&
+            if (ax.edit[e].kind == VirEditStore &&
                 alloc_loop_depth(a, b) > depth[ax.edit[e].value])
                 ax.sdef[ax.edit[e].value] = 1;
     for (uint32_t g = 0; g < a->edge_count; g++) {
@@ -2936,8 +2936,7 @@ bool alloc_stores_hoist(Allocator *a)
             const EdgeMove *move = &ax.move[m];
 
             if ((move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) &&
-                move->kind == VIR_EDIT_MOVE &&
+                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
                 (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
                 from > depth[move->value])
                 ax.sdef[move->value] = 1;
@@ -2953,7 +2952,7 @@ bool alloc_stores_hoist(Allocator *a)
 
         ax.boff[nb + 1 + b] = kept;
         for (; e < end; e++)
-            if (ax.edit[e].kind != VIR_EDIT_STORE || !ax.sdef[ax.edit[e].value])
+            if (ax.edit[e].kind != VirEditStore || !ax.sdef[ax.edit[e].value])
                 ax.edit[kept++] = ax.edit[e];
     }
     ax.boff[2 * nb + 1] = a->edit_count = kept;
@@ -2965,8 +2964,7 @@ bool alloc_stores_hoist(Allocator *a)
             const EdgeMove *move = &ax.move[m];
             bool redundant =
                 (move->dst & VIR_LOCATION_SLOT) &&
-                !(move->src & VIR_LOCATION_SLOT) &&
-                move->kind == VIR_EDIT_MOVE &&
+                !(move->src & VIR_LOCATION_SLOT) && move->kind == VirEditMove &&
                 (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value] &&
                 ax.sdef[move->value];
 

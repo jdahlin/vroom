@@ -512,11 +512,11 @@ namespace codegen
  */
 VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
 {
-    const codegen_context *e = L->context;
+    const CodegenContext *e = L->context;
 
     if (!e->x64_context->record_count)
         return false;
-    const record *last =
+    const Record *last =
         &e->x64_context->records[e->x64_context->record_count - 1];
     return (last->opcode == X64OpAnd || last->opcode == X64OpAndi) &&
            last->registers[0] == reg && last->size == size;

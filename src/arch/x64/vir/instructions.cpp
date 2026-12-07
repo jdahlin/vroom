@@ -796,7 +796,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 if (k == 0xff)
                     bytes = 1;
                 x64_record_emit_three_registers(e, X64OpExt, bytes, d, a,
-                                                X64_REGISTER_NONE);
+                                                X64RegisterNone);
             } else if (i->op == vir::Op::Mul && (k == 3 || k == 5 || k == 9)) {
                 x64_record_emit_three_registers(e, X64OpLeascale, sz, d, a, a)
                     ->shift =
