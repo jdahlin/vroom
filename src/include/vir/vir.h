@@ -343,7 +343,10 @@ enum {
     VirSlotFlagExposed = 2,
     /* a debugger's or __builtin_setjmp's local: it stays memory, written and read as the
        source does (no promotion, forwarding or dead-store removal) */
-    VirSlotFlagPinned = 4
+    VirSlotFlagPinned = 4,
+    /* written before the walker handed out its frame range (a copy into it was retargeted,
+       aggregate-copy): it does not take its walker distance as its own object (6.4b) */
+    VirSlotFlagEarly = 8
 };
 enum {
     VirFunctionFlagNofp = 1,

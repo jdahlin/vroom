@@ -83,8 +83,6 @@ struct VirbuildPreirSlot {
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
     uint8_t is_pinned; /* -O0's named local: stays in memory as written */
-    uint8_t
-        written_early; /* a copy into it was retargeted (aggregate-copy.cpp): it is written before the walker handed out its range */
 };
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
@@ -529,7 +527,6 @@ VPRIV void virbuild_parameters_dead_remove(CodegenContext *e);
 /* slot-promotion.c */
 VPRIV bool virbuild_promote_store_is_dead(const VirbuildContext *V, uint32_t q);
 VPRIV bool virbuild_slots_promote(CodegenContext *e);
-VPRIV bool virbuild_aggregate_copies_forward(CodegenContext *e);
 VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
                                           uint32_t *prev, vir::Insn in);
 /* unroll.c */

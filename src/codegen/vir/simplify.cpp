@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "simplify.h"
+#include "lowering-driver.h"
 #include "common/span.h"
 #include "common/checked-arithmetic.h"
 
@@ -579,12 +580,20 @@ virbuild_host_string_bytes(const void *host, uint32_t reference, uint64_t *size)
     return str->s;
 }
 
+static bool virbuild_host_returns_twice(const void *host,
+                                        const vir::Insn *callee)
+{
+    return virbuild_call_returns_twice(
+        static_cast<CodegenContext *>(const_cast<void *>(host)), callee);
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{.host = e,
                              .library_function = virbuild_host_library_function,
                              .named_memcmp = virbuild_host_named_memcmp,
                              .string_bytes = virbuild_host_string_bytes,
+                             .returns_twice = virbuild_host_returns_twice,
                              .x86_operator_is = ::x64_x86_operator_is,
                              .x86_operator_code = ::x64_x86_operator_code,
                              .x86_shift_immediate_code =

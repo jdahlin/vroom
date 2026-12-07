@@ -191,16 +191,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = U,
      .vir = nullptr}, /* simplify.c */
-    /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
-	   integer comes back as i2p(p2i $slot)): this makes more slots promotable, then
-	   vector-elements, slot-address-loads and promote-again on VIR, after canon */
-    {.name = "aggregate-copy",
-     .run = virbuild_aggregate_copies_forward,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = 0,
-     .vir = nullptr},
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -240,6 +230,18 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* records copied no further than needed (a temporary's stores retargeted to the copy's
+       destination, a callee's memory result written in place, a zeroed record's fields
+       stored at the copy's destination): more slots promotable.  A temporary it empties is
+       dropped (on the pre-IR it never became a VIR slot) */
+    {.name = "aggregate-copy",
+     .run = virbuild_pass_slots_drop_unused,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("aggregate-copy",
+                           14)}, /* vir/pass/aggregate-copy.cpp */
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",

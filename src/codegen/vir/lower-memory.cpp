@@ -103,9 +103,9 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
         /* a retargeted copy's destination is written before the walker gave
          * it its range, while an earlier owner of those bytes may still be
          * live: not at its walker distance (its own object) */
-        for (uint32_t k = 0; k < V->slot_count; k++)
-            if (V->slots[k].written_early && V->slots[k].final_slot < n)
-                early[V->slots[k].final_slot] = 1;
+        for (uint32_t k = 0; k < n; k++)
+            if (f->slot[k].flags & vir::VirSlotFlagEarly)
+                early[k] = 1;
         /* the slots kept alone that the walker placed: by walker offset, then
          * each run of overlapping ranges as one object */
         uint32_t m = 0;
