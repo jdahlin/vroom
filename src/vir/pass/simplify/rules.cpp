@@ -972,6 +972,19 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
             use_count_decrement(S, in.b), use_count_increment(S, xi.a);
             f->insns[q].b = xi.a;
             rewritten = true;
+        } else if (!S->is_constant(in.b) && xi.op == vir::Op::And &&
+                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3 &&
+                   value_integer_constant(S, xi.b, &k)) {
+            /* a mask that keeps every stored bit: the store takes the unmasked value (then
+               the extension under it goes, above) */
+            uint64_t stored =
+                (UINT64_C(1) << (8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags))) - 1;
+
+            if ((static_cast<uint64_t>(k) & stored) == stored) {
+                use_count_decrement(S, in.b), use_count_increment(S, xi.a);
+                f->insns[q].b = xi.a;
+                rewritten = true;
+            }
         }
         break;
     }

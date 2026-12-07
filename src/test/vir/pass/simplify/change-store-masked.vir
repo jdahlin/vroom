@@ -1,0 +1,41 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 4096 1000 ; @f 4096 -1 ; @f 4096 65537
+; a store of a value masked by every bit it stores takes the unmasked value: a byte store of
+; x & 255, a byte store of x & 4095 (a wider mask), a word store of x & 65535; the masks go
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i64 = and v1, 255
+  store.1 v2, v3 align 1
+  v4:ptr = ptradd v2, 8
+  v5:i64 = and v1, 4095
+  store.1 v4, v5 align 1
+  v6:ptr = ptradd v2, 16
+  v7:i64 = and v1, 65535
+  store.2 v6, v7 align 2
+  ret v1
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  store.1 v2, v1
+  v3:ptr = ptradd v2, 8
+  store.1 v3, v1
+  v4:ptr = ptradd v2, 16
+  store.2 v4, v1 align 2
+  ret v1
+}
+; pass simplify @f: changed, 9 instructions
