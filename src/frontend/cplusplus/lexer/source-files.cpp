@@ -6,10 +6,13 @@
  * files in this document."
  */
 #include <stdio.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
+#include "port/image-zone.h"
 #include "simd-search.h"
 
 namespace cplusplus
@@ -52,9 +55,33 @@ bool SourceFile::open(const char *path)
             return true;
         }
     }
+    /* a precompiled header's memory image keeps the files' names, not
+       their text (doc/PLAN-pch.md P3) */
+    size_t image_size = 0;
+    if (const char *text = port::image_map_file(path, &image_size)) {
+        name = path;
+        physical_characters = bytes_of(text);
+        size = static_cast<uint32_t>(image_size);
+        index_lines();
+        return true;
+    }
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;
+    /* a regular file of 16 KB or more is mapped, as clang's MemoryBuffer
+       does: its pages are the page cache's, shared by the build's
+       compilers, not copied into each */
+    struct stat mapped_st;
+    if (fstat(fileno(f), &mapped_st) == 0 && S_ISREG(mapped_st.st_mode) &&
+        mapped_st.st_size >= 16384 &&
+        static_cast<uint64_t>(mapped_st.st_size) <
+            UINT32_MAX - source_file_padding &&
+        map(fileno(f), static_cast<size_t>(mapped_st.st_size))) {
+        fclose(f);
+        name = path;
+        index_lines();
+        return true;
+    }
     /* a regular file is read at once into a buffer of its size and the
        padding (most headers are far smaller than a chunk); anything else,
        and a file that grew meanwhile, chunk by chunk */
@@ -79,6 +106,62 @@ bool SourceFile::open(const char *path)
     name = path;
     take(static_cast<OwnedArray<char> &&>(text), length);
     return true;
+}
+
+bool SourceFile::map(int fd, size_t length)
+{
+    auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    size_t file_pages = (length + page - 1) / page * page;
+    size_t all = (length + source_file_padding + page - 1) / page * page;
+    /* the whole range in zero pages, then the file over its front */
+    void *anywhere = {};
+    void *at =
+        mmap(anywhere, all, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (at == MAP_FAILED)
+        return false;
+    if (mmap(at, file_pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
+        MAP_FAILED) {
+        munmap(at, all);
+        return false;
+    }
+    mapped = Mapping();
+    /* reinterpret_cast: the address mmap returned, kept as a number so that
+       "none" is 0 */
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    mapped.address = reinterpret_cast<uintptr_t>(at);
+    mapped.bytes = all;
+    characters = OwnedArray<char>();
+    physical_characters = static_cast<const unsigned char *>(at);
+    size = static_cast<uint32_t>(length);
+    return true;
+}
+
+void SourceFile::Mapping::release()
+{
+    if (address) {
+        /* reinterpret_cast: back to what mmap returned */
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        munmap(reinterpret_cast<void *>(address), bytes);
+        address = 0;
+        bytes = 0;
+    }
+}
+
+SourceFile::Mapping &SourceFile::Mapping::operator=(Mapping &&other) noexcept
+{
+    if (this != &other) {
+        release();
+        address = other.address;
+        bytes = other.bytes;
+        other.address = 0;
+        other.bytes = 0;
+    }
+    return *this;
+}
+
+SourceFile::Mapping::~Mapping()
+{
+    release();
 }
 
 void SourceFile::from_memory(const char *file_name, const char *text,

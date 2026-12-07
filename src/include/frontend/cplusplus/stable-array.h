@@ -21,6 +21,7 @@
 
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
+#include "port/image-zone.h"
 
 namespace cplusplus
 {
@@ -28,7 +29,7 @@ namespace cplusplus
 /* address space per array, not memory: pages are mapped as they are
    touched (port/reserve.h), so only what a TU writes counts toward
    ulimit -v (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
-inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
+inline constexpr size_t STABLE_ARRAY_BYTES = port::IMAGE_SLOT_BYTES;
 
 inline port::JobRegionPool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
@@ -40,15 +41,28 @@ template <typename T, typename Index = size_t> class StableArray
                   "stable_array<T>: T is not trivially copyable");
 
   public:
-    StableArray() : set(port::job_region_pool_take(&stable_array_regions))
+    StableArray()
     {
-        void *base =
-            port::job_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
+        void *base = nullptr;
+        if (port::image_zone_on) [[unlikely]] {
+            /* the image zone's slots: the same address in the process that
+               loads the image (STABLE_ARRAY_BYTES = port::IMAGE_SLOT_BYTES) */
+            base = port::image_slot_next();
+            if (!base)
+                common::job_fail("image zone: out of stable-array slots");
+            in_zone = true;
+        } else {
+            set = port::job_region_pool_take(&stable_array_regions);
+            base = port::job_region_acquire(set, STABLE_ARRAY_BYTES,
+                                            "stable array");
+        }
         common::region_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
     ~StableArray()
     {
+        if (in_zone)
+            return;
         vregion_unpoison(&region);
         /* the elements are written before they are read, so a region goes
            back as it is unless it holds more than the pool should keep */
@@ -121,7 +135,8 @@ template <typename T, typename Index = size_t> class StableArray
     }
 
   private:
-    port::JobRegion *set;
+    port::JobRegion *set = nullptr;
+    bool in_zone = false;
     common::Region region{};
     T *elements = nullptr;
     size_t count = 0;

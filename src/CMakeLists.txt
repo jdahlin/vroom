@@ -235,7 +235,7 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
 set(common_SRC common/archive-reader.cpp common/fail.cpp common/response-files.cpp
   common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
-set(port_SRC port/reserve.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp)
+set(port_SRC port/reserve.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp)
 set(LIB_SRC ${common_SRC} ${port_SRC})
 set(LEX_ASM "")
 if(host_arch STREQUAL "x86_64")
@@ -380,8 +380,20 @@ else()
 endif()
 
 # ---- the tools (make vcc) ----
-vcc_objects(vpp_main SOURCES bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp)
-vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ})
+set(vpp_sources bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp)
+# malloc from the image zone while there is one (the C side's tables too)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vpp_sources port/image-malloc.cpp)
+endif()
+vcc_objects(vpp_main SOURCES ${vpp_sources})
+# vpp at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
+# P3) holds pointers to the binary's own data, valid in the next process
+set(vpp_ld ${vcc_ldflags} -pthread)
+if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vpp_ld -no-pie)
+endif()
+vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}

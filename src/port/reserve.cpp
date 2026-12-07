@@ -62,10 +62,14 @@ static void *vaddress_map_whole(size_t n)
     return p;
 }
 
+void *(*vaddress_reserve_override)(size_t) = nullptr;
+
 #ifndef VRESERVE_LAZY
 
 void *vaddress_reserve(size_t n)
 {
+    if (vaddress_reserve_override) [[unlikely]]
+        return vaddress_reserve_override(n);
     return vaddress_map_whole(n);
 }
 
@@ -354,6 +358,8 @@ static void *vaddress_claim(size_t n)
 
 void *vaddress_reserve(size_t n)
 {
+    if (vaddress_reserve_override) [[unlikely]]
+        return vaddress_reserve_override(n);
     pthread_once(&vaddress_once, vaddress_init);
     if (!vaddress_lazy || !n)
         return vaddress_map_whole(n);

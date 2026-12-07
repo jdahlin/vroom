@@ -76,6 +76,9 @@ struct PchPrefix {
 };
 bool pch_prefix_open(const char *cwd, int argc, char **argv, PchPrefix *out);
 void pch_prefix_close(PchPrefix *p);
+/* the memory image beside a recipe (doc/PLAN-pch.md P3): the recipe's
+   hash when every input it lists still has its size and mtime, else 0 */
+unsigned long long pch_recipe_current(const char *cwd, const char *path);
 
 /* the client's umask for files a job creates (-1: the process's own) */
 extern _Thread_local int client_umask;

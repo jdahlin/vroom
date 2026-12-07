@@ -1,3 +1,4 @@
+#include "port/image-zone.h"
 #include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
@@ -233,46 +234,53 @@ static void compile_dependency(void *context, const char *path, bool system)
     pp::dependency_note(static_cast<pp::Context *>(context), path, system);
 }
 
-/* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
-   unless -fsyntax-only the lowering into *lowered (nothing there after an
-   error); the developer outputs of the parse or of the analysis on out */
-static int analyse_translation_unit(
-    const CplusplusCompileOptions *o, pp::Context *p, const cc::Options *co,
-    const DumpRequest &request, TokenStream &tokens,
-    DiagnosticConsumer &diagnostics, const char *prefix, bool prefix_lazy,
-    bool prefix_early, common::Buffer *out, cc::Context *&lowered,
-    PreprocessorOptions &pp_options, DiagnosticOptions &settings)
+/* what the second half of a translation unit reads of the first: the
+   objects of the prefix's analysis (all in the image zone when it is on, so
+   that the image can hold the pointers; doc/PLAN-pch.md P3) */
+struct UnitFrame {
+    const CplusplusCompileOptions *o;
+    pp::Context *p;
+    const cc::Options *co;
+    const DumpRequest *request;
+    TokenStream *tokens;
+    DiagnosticConsumer *diagnostics;
+    const char *path;
+    bool prefix;
+    bool prefix_early;
+    common::Buffer *out;
+    cc::Context **lowered;
+    PreprocessorOptions *pp_options;
+    DiagnosticOptions *settings;
+    SyntaxTree *tree;
+    Parser *parse;
+    SemanticAnalysis *analysis;
+    OwnedArray<NodeIndex> *prefix_nodes;
+    uint32_t answered;
+    DumpRequest own_request; /* what `request` points to in an image */
+};
+
+/* the unit's own part: the main file after the prefix (when there is one),
+   then the dumps, the checks and the lowering */
+static int finish_translation_unit(UnitFrame &f)
 {
-    SyntaxTree tree;
-    DeclaredNames names;
-    Parser parse(tokens, tree, names, diagnostics);
-    parse.debug_fallbacks = request.debug_fallbacks;
-    if (request.speculation_limit)
-        parse.speculation_limit = request.speculation_limit;
-    OwnedArray<NodeIndex> prefix_nodes;
-    if (prefix)
-        parse.prefix_declarations(&prefix_nodes);
-    else
-        parse.translation_unit();
-    if (request.phase() == DumpPhase::Parsing) {
-        dump_parsing(request, tree, tokens, parse, out);
-        return 0;
-    }
-    SemanticAnalysis analysis(tree, tokens, parse, diagnostics);
-    analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
-    analysis.analyse_all_templates = analysis.keep_instantiation_uses;
-    const char *path = o->path;
-    if (!prefix)
-        analysis.translation_unit();
-    else {
-        analysis.begin_translation_unit();
-        analysis.analyse_declarations(prefix_nodes.data(), prefix_nodes.size());
-        /* what the prefix already wants, once rather than in every child of
-           a fork: functions are emitted in another order than with -include
-           (doc/PLAN-cxx-snapshot.md CS4) */
-        analysis.instantiate_so_far(prefix_early);
-        uint32_t answered = analysis.allocation_names_answered;
-        analysis.note_prefix_end(tokens.made(), prefix_lazy);
+    const CplusplusCompileOptions *o = f.o;
+    pp::Context *p = f.p;
+    const cc::Options *co = f.co;
+    const DumpRequest &request = *f.request;
+    TokenStream &tokens = *f.tokens;
+    DiagnosticConsumer &diagnostics = *f.diagnostics;
+    const char *path = f.path;
+    common::Buffer *out = f.out;
+    cc::Context *&lowered = *f.lowered;
+    PreprocessorOptions &pp_options = *f.pp_options;
+    DiagnosticOptions &settings = *f.settings;
+    SyntaxTree &tree = *f.tree;
+    Parser &parse = *f.parse;
+    SemanticAnalysis &analysis = *f.analysis;
+    OwnedArray<NodeIndex> &prefix_nodes = *f.prefix_nodes;
+    bool prefix_early = f.prefix_early;
+    uint32_t answered = f.answered;
+    if (f.prefix) {
         if (o->boundary)
             o->boundary(o->boundary_context, &path);
         if (o->delta) {
@@ -376,6 +384,102 @@ static int analyse_translation_unit(
             lowered = c;
     }
     return status;
+}
+
+/* -fpch-image with no image yet (doc/PLAN-pch.md P3): the zone as it is at the
+   prefix's boundary, with the frame the second half reads (what points
+   outside the zone is set again by the process that maps it) */
+static void save_image(const UnitFrame &f, const DumpRequest &request,
+                       const char *path)
+{
+    auto *z = new (heap_malloc(sizeof(UnitFrame))) UnitFrame(f);
+    z->own_request = request;
+    z->request = &z->own_request;
+    z->o = nullptr;
+    z->p = nullptr;
+    z->co = nullptr;
+    z->path = nullptr;
+    z->out = nullptr;
+    z->lowered = nullptr;
+    port::image_root_set(0, z);
+    port::image_capture_executable();
+    if (int e = port::image_write(path, port::image_binary_id()))
+        fprintf(stderr, "vcc: image %s: %s\n", path, strerror(e));
+}
+
+/* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
+   unless -fsyntax-only the lowering into *lowered (nothing there after an
+   error); the developer outputs of the parse or of the analysis on out */
+static int analyse_translation_unit(
+    const CplusplusCompileOptions *o, pp::Context *p, const cc::Options *co,
+    const DumpRequest &request, TokenStream &tokens,
+    DiagnosticConsumer &diagnostics, const char *prefix, bool prefix_lazy,
+    bool prefix_early, common::Buffer *out, cc::Context *&lowered,
+    PreprocessorOptions &pp_options, DiagnosticOptions &settings)
+{
+    OwnedObject<SyntaxTree> tree_object;
+    SyntaxTree &tree = *tree_object;
+    OwnedObject<DeclaredNames> names_object;
+    DeclaredNames &names = *names_object;
+    /* the parser's statistics count them */
+    names.record_lookups = request.phase() == DumpPhase::Parsing;
+    OwnedObject<Parser> parse_object(tokens, tree, names, diagnostics);
+    Parser &parse = *parse_object;
+    parse.debug_fallbacks = request.debug_fallbacks;
+    if (request.speculation_limit)
+        parse.speculation_limit = request.speculation_limit;
+    OwnedObject<OwnedArray<NodeIndex>> prefix_nodes_object;
+    OwnedArray<NodeIndex> &prefix_nodes = *prefix_nodes_object;
+    if (prefix)
+        parse.prefix_declarations(&prefix_nodes);
+    else
+        parse.translation_unit();
+    if (request.phase() == DumpPhase::Parsing) {
+        dump_parsing(request, tree, tokens, parse, out);
+        return 0;
+    }
+    OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
+                                                  diagnostics);
+    SemanticAnalysis &analysis = *analysis_object;
+    analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
+    analysis.analyse_all_templates = analysis.keep_instantiation_uses;
+    const char *path = o->path;
+    uint32_t answered = UINT32_MAX;
+    if (!prefix)
+        analysis.translation_unit();
+    else {
+        analysis.begin_translation_unit();
+        analysis.analyse_declarations(prefix_nodes.data(), prefix_nodes.size());
+        /* what the prefix already wants, once rather than in every child of
+           a fork: functions are emitted in another order than with -include
+           (doc/PLAN-cxx-snapshot.md CS4) */
+        analysis.instantiate_so_far(prefix_early);
+        answered = analysis.allocation_names_answered;
+        analysis.note_prefix_end(tokens.made(), prefix_lazy);
+    }
+    UnitFrame frame = {.o = o,
+                       .p = p,
+                       .co = co,
+                       .request = &request,
+                       .tokens = &tokens,
+                       .diagnostics = &diagnostics,
+                       .path = path,
+                       .prefix = prefix != nullptr,
+                       .prefix_early = prefix_early,
+                       .out = out,
+                       .lowered = &lowered,
+                       .pp_options = &pp_options,
+                       .settings = &settings,
+                       .tree = &tree,
+                       .parse = &parse,
+                       .analysis = &analysis,
+                       .prefix_nodes = &prefix_nodes,
+                       .answered = answered};
+    if (prefix && port::image_zone_on && !port::image_zone_loaded) {
+        if (const char *image = port::image_output())
+            save_image(frame, request, image);
+    }
+    return finish_translation_unit(frame);
 }
 
 /* the front end's own options (compile.h): what they change in behavior
@@ -492,8 +596,11 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                           "yet\n");
         return 1;
     }
-    DiagnosticOptions settings;
-    ImplementationDefinedBehavior behavior = compile_behavior(o, co);
+    OwnedObject<DiagnosticOptions> settings_object;
+    DiagnosticOptions &settings = *settings_object;
+    OwnedObject<ImplementationDefinedBehavior> behavior_object(
+        compile_behavior(o, co));
+    ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
     const char *prefix = nullptr;
     bool prefix_lazy = true, prefix_early = false;
@@ -511,7 +618,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         if (request.phase() == DumpPhase::None)
             return status;
     }
-    DiagnosticConsumer diagnostics(settings);
+    OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
+    DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
     if (phase == DumpPhase::Lexing) {
         OwnedBuffer storage;
@@ -527,12 +635,14 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             status = 1;
         return status;
     }
-    /* (source_files keeps a reference) */
-    SourceFiles files(behavior, diagnostics);
+    /* (SourceFiles keeps a reference) */
+    OwnedObject<SourceFiles> files_object(behavior, diagnostics);
+    SourceFiles &files = *files_object;
     files.directory = o->directory;
     diagnostics.files = &files;
     files.file_options.preprocessed_input = o->preprocessed_input != 0;
-    PreprocessorOptions options;
+    OwnedObject<PreprocessorOptions> options_object;
+    PreprocessorOptions &options = *options_object;
     options.predefined_macros = false;
     options.dependency = compile_dependency;
     options.dependency_context = p;
@@ -555,7 +665,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     for (auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         options.embed_directories.append(embed_directory);
-    Preprocessor pp(files, options);
+    OwnedObject<Preprocessor> pp_object(files, options);
+    Preprocessor &pp = *pp_object;
     if (!pp.start(o->path)) {
         dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
         return 1;
@@ -569,7 +680,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
            stay resident under its own */
         cc::Context *lowered = nullptr;
         {
-            TokenStream tokens(pp);
+            OwnedObject<TokenStream> tokens_object(pp);
+            TokenStream &tokens = *tokens_object;
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -592,10 +704,51 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
+/* a unit whose prefix is in the mapped image (-fpch-image): the second
+   half of its translation unit and the end of compile() */
+static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
+                              const cc::Options *co)
+{
+    port::image_restore_executable();
+    UnitFrame &f = *static_cast<UnitFrame *>(port::image_root_get(0));
+    OwnedBuffer out, messages;
+    cc::Context *lowered = nullptr;
+    f.o = o;
+    f.p = p;
+    f.co = co;
+    f.path = o->path;
+    f.out = out.get();
+    f.lowered = &lowered;
+    f.pp_options->dependency_context = p;
+    /* the unit's include path (the writer's strings are not here) */
+    f.pp_options->include_directories.clear();
+    compile_search_path(o->search, *f.pp_options);
+    f.pp_options->embed_directories.clear();
+    for (const char *embed_directory :
+         common::vspan(o->embed_directories, o->embed_directory_count))
+        f.pp_options->embed_directories.append(embed_directory);
+    f.tokens->pp.files.directory = o->directory;
+    int status = finish_translation_unit(f);
+    DiagnosticConsumer &diagnostics = *f.diagnostics;
+    if (lowered) {
+        if (cc::ast_builder_emit(lowered))
+            status = 1;
+        cc::ast_builder_close(lowered);
+    }
+    for (const DiagnosticMessage &m : diagnostics.messages)
+        diagnostics.render(m, messages.get());
+    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
+        diagnostics.error_count)
+        status = 1;
+    return status;
+}
+
 } // namespace cplusplus
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co)
 {
+    if (port::image_zone_loaded)
+        return cplusplus::compile_from_image(o, p, co);
     return cplusplus::compile(o, p, co);
 }

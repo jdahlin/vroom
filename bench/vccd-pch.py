@@ -47,6 +47,7 @@ def main():
         ('a.cpp', ['-Iinc1', '-DBASE=2']),
         ('b.cpp', ['-Iinc2', '-g']),
         ('a.cpp', ['-Iinc1', '-g', '-O2']),
+        ('b.cpp', ['-Iinc2', '-S']),
     ]
     try:
         for i, (src, extra) in enumerate(cases):
@@ -55,7 +56,7 @@ def main():
                 o = os.path.join(T, '%s-%d.o' % ('v' if through else 'r', i))
                 d = o + '.d'
                 args = ['-std=c++17', '-fPIE', '-O1', '-DBASE=1', '-include-pch', 'pre.pch'] + extra + \
-                    ['-MD', '-MF', d, '-MT', 'T', '-c', src, '-o', o]
+                    ['-MD', '-MF', d, '-MT', 'T'] + ([] if '-S' in extra else ['-c']) + [src, '-o', o]
                 p = subprocess.run([B + ('/vcc' if through else '/vpp')] + args, cwd=T,
                                    capture_output=True, text=True,
                                    env=dict(os.environ, VCC_SOCK=sock))

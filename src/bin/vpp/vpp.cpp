@@ -32,6 +32,7 @@
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
+#include <array>
 #include <fcntl.h>
 #include <pthread.h>
 #include <atomic>
@@ -54,6 +55,7 @@ extern char **environ;
 #include "driver/driver.h"
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
+#include "port/image-zone.h"
 
 struct VppJob {
     char **argv;
@@ -341,8 +343,85 @@ static const common::CmdlibOption vpp_options[] = {
      .description = nullptr,
      .attached = false}};
 
+/* the options an analysed prefix depends on (-fsigned-char, -D, -std=...):
+   an image made with others is stale */
+namespace
+{
+unsigned long long image_options_hash(int argc, char **argv)
+{
+    unsigned long long hash = 0xcbf29ce484222325ull;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (strncmp(a, "-f", 2) && strncmp(a, "-m", 2) &&
+            strncmp(a, "-std=", 5) && strncmp(a, "-O", 2) &&
+            strncmp(a, "-D", 2) && strncmp(a, "-U", 2) && strncmp(a, "-g", 2) &&
+            strncmp(a, "--target=", 9))
+            continue;
+        /* with the terminator, so that two options do not read as one; a
+           separate -D or -U takes the next argument */
+        int last = i;
+        if (!strcmp(a, "-D") || !strcmp(a, "-U"))
+            last++;
+        for (; i <= last && i < argc; i++)
+            for (const char *c = argv[i];; c++) {
+                hash =
+                    (hash ^ static_cast<unsigned char>(*c)) * 0x100000001b3ull;
+                if (!*c)
+                    break;
+            }
+        i--;
+    }
+    return hash;
+}
+} // namespace
+
+/* -fpch-image, the first argument (doc/PLAN-pch.md P3): -include-pch F loads
+   the memory image F.img when it was made from F as it is and from the same
+   inputs, else this run writes it at the prefix's end (a bad or stale image
+   falls back to the recipe).  Not passed on. */
 int main(int argc, char **argv)
 {
+    /* the zone comes first, so that every region and table of the job is
+       in it */
+    if (argc > 1 && !strcmp(argv[1], "-fpch-image")) {
+        argv[1] = argv[0];
+        argv++;
+        argc--;
+        static std::array<char, 4096> image_path;
+        std::array<char, 4096> here;
+        bool found = false;
+        for (int i = 1; i + 1 < argc && getcwd(here.data(), here.size()); i++) {
+            if (strcmp(argv[i], "-include-pch"))
+                continue;
+            unsigned long long recipe =
+                driver::pch_recipe_current(here.data(), argv[i + 1]);
+            if (!recipe) {
+                found = false;
+                break;
+            }
+            port::image_id_salt = recipe ^ image_options_hash(argc, argv);
+            snprintf(image_path.data(), image_path.size(), "%s.img",
+                     argv[i + 1]);
+            found = true;
+        }
+        /* a second prefix text is not part of the image; elsewhere vpp is
+           position independent and an image's addresses would be stale */
+        for (int i = 1; i < argc; i++)
+            if (!strcmp(argv[i], "-include") || !strcmp(argv[i], "-imacros"))
+                found = false;
+#if !defined(__x86_64__) || !defined(__linux__)
+        found = false;
+#endif
+        if (found && !access(image_path.data(), R_OK)) {
+            if (port::image_load(image_path.data(), port::image_binary_id())) {
+                port::image_zone_create(); /* stale: made again */
+                port::image_set_output(image_path.data());
+            }
+        } else if (found) {
+            port::image_zone_create();
+            port::image_set_output(image_path.data());
+        }
+    }
     if (common::cmdlib_wants_help(argc, argv)) {
         common::cmdlib_print_help(
             "Usage: vpp [compiler options] INPUT | --batch LIST [OPTIONS]",

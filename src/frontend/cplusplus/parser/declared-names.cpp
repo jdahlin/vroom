@@ -540,10 +540,11 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         if (is_dep)
             dependent_found++;
     }
-    lookups.append({.name = name,
-                    .from = current_scope,
-                    .qualified = false,
-                    .found = found});
+    if (record_lookups)
+        lookups.append({.name = name,
+                        .from = current_scope,
+                        .qualified = false,
+                        .found = found});
     return found;
 }
 
@@ -624,8 +625,9 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
         if (is_dep)
             dependent_found++;
     }
-    lookups.append(
-        {.name = name, .from = in, .qualified = true, .found = found});
+    if (record_lookups)
+        lookups.append(
+            {.name = name, .from = in, .qualified = true, .found = found});
     return found;
 }
 

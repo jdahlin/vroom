@@ -39,6 +39,10 @@
 namespace port
 {
 
+/* set while a PCH image's zone is on (port/image-zone.cpp): vaddress_reserve
+   then takes its ranges from the zone, so that the image holds them */
+extern void *(*vaddress_reserve_override)(size_t);
+
 /* n bytes of zeroed, writable address space that never moves, NULL when
    the host gives none (errno set) */
 void *vaddress_reserve(size_t n);

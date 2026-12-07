@@ -23,12 +23,52 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "common/asan.h"
+#include "port/image-zone.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
 
 namespace cplusplus
 {
+
+/* The front end's memory: malloc's, or, once the image zone is made
+   (port/image-zone.h, doc/PLAN-pch.md P3), the zone's, whose contents a
+   precompiled header's image carries.  A block is the zone's by its
+   address, so one made before the zone and freed after is still right. */
+inline void *heap_malloc(size_t n)
+{
+    if (port::image_zone_on) [[unlikely]]
+        return port::image_alloc(n);
+    return ::malloc(n);
+}
+
+inline void *heap_calloc(size_t n, size_t size)
+{
+    if (port::image_zone_on) [[unlikely]]
+        return port::image_calloc(n, size);
+    return ::calloc(n, size);
+}
+
+inline void heap_free(void *p)
+{
+    if (port::image_zone_on) [[unlikely]] {
+        if (port::image_zone_contains(p))
+            port::image_free(p);
+        else
+            ::free(p);
+        return;
+    }
+    ::free(p);
+}
+
+inline void *heap_realloc(void *p, size_t n)
+{
+    if (port::image_zone_on) [[unlikely]]
+        return port::image_realloc_any(p, n);
+    return ::realloc(p, n);
+}
 
 /* the position of an index in its table: a plain size_t here, and an
    overload for each index type (table-index.h) */
@@ -122,7 +162,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     OwnedArray() = default;
     ~OwnedArray()
     {
-        ::free(elements);
+        heap_free(elements);
     }
     OwnedArray(const OwnedArray &) = delete;
     OwnedArray &operator=(const OwnedArray &) = delete;
@@ -135,7 +175,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     OwnedArray &operator=(OwnedArray &&other) noexcept
     {
         if (this != &other) {
-            ::free(elements);
+            heap_free(elements);
             elements = other.elements;
             count = other.count;
             capacity = other.capacity;
@@ -158,7 +198,7 @@ template <typename T, typename Index = size_t> class OwnedArray
         /* (realloc copies the whole block) */
         unpoison_room();
         T *p = static_cast<T *>(
-            ::realloc(static_cast<void *>(elements), grown * sizeof(T)));
+            heap_realloc(static_cast<void *>(elements), grown * sizeof(T)));
         if (!p)
             common::out_of_memory();
         elements = p;
@@ -205,14 +245,14 @@ template <typename T, typename Index = size_t> class OwnedArray
                 grown = capacity * 2;
             if (grown < n)
                 grown = n;
-            T *p = static_cast<T *>(::calloc(grown, sizeof(T)));
+            T *p = static_cast<T *>(heap_calloc(grown, sizeof(T)));
             if (!p)
                 common::out_of_memory();
             unpoison_room();
             if (count)
                 memcpy(static_cast<void *>(p),
                        static_cast<const void *>(elements), count * sizeof(T));
-            ::free(elements);
+            heap_free(elements);
             elements = p;
             capacity = grown;
             unpoison(count, n);
@@ -323,7 +363,7 @@ class OwnedBuffer
     ~OwnedBuffer()
     {
         if (!(buffer.flags & common::VbufferInline))
-            ::free(buffer.p);
+            heap_free(buffer.p);
     }
     OwnedBuffer(const OwnedBuffer &) = delete;
     OwnedBuffer &operator=(const OwnedBuffer &) = delete;
@@ -371,6 +411,43 @@ inline void *operator new(size_t, cplusplus::OwnedPlacement, void *p) noexcept
 namespace cplusplus
 {
 
+/* one object on the front end's heap (the image zone while it is on) rather
+   than on the stack: what a precompiled header's image holds is reachable
+   from such objects, and the stack is not in the image.  Built in place,
+   destroyed with the owner; the reference it hands out replaces the local. */
+template <typename T> class OwnedObject
+{
+  public:
+    template <typename... Arguments>
+    explicit OwnedObject(Arguments &&...arguments)
+        : object(construct(static_cast<Arguments &&>(arguments)...))
+    {
+    }
+    ~OwnedObject()
+    {
+        object->~T();
+        heap_free(object);
+    }
+    OwnedObject(const OwnedObject &) = delete;
+    OwnedObject &operator=(const OwnedObject &) = delete;
+    T &operator*() const
+    {
+        return *object;
+    }
+
+  private:
+    template <typename... Arguments>
+    static T *construct(Arguments &&...arguments)
+    {
+        void *storage = heap_malloc(sizeof(T));
+        if (!storage)
+            common::out_of_memory();
+        return new (OwnedPlacement{}, storage)
+            T(static_cast<Arguments &&>(arguments)...);
+    }
+    T *object;
+};
+
 /* set in a forked child that exits when its job is done, so nothing needs
    to be torn down (vbuild --prefix-server) */
 inline bool process_ends_after_job = false;
@@ -385,7 +462,7 @@ template <typename T, typename Index = size_t> class OwnedObjects
             return;
         for (size_t i = pointers.size(); i-- > 0;) {
             pointers[i]->~T();
-            ::free(pointers[i]);
+            heap_free(pointers[i]);
         }
     }
     OwnedObjects(const OwnedObjects &) = delete;
@@ -393,7 +470,7 @@ template <typename T, typename Index = size_t> class OwnedObjects
 
     template <typename... A> T &make(A &&...arguments)
     {
-        void *storage = ::malloc(sizeof(T));
+        void *storage = heap_malloc(sizeof(T));
         if (!storage)
             common::out_of_memory();
         T *object =
@@ -425,7 +502,7 @@ class OwnedString
     OwnedString() = default;
     OwnedString(const char *s, size_t n)
     {
-        characters = static_cast<char *>(::malloc(n + 1));
+        characters = static_cast<char *>(heap_malloc(n + 1));
         if (!characters)
             common::out_of_memory();
         memcpy(characters, s, n);
@@ -433,7 +510,7 @@ class OwnedString
     }
     ~OwnedString()
     {
-        ::free(characters);
+        heap_free(characters);
     }
     OwnedString(const OwnedString &) = delete;
     OwnedString &operator=(const OwnedString &) = delete;
@@ -444,7 +521,7 @@ class OwnedString
     OwnedString &operator=(OwnedString &&other) noexcept
     {
         if (this != &other) {
-            ::free(characters);
+            heap_free(characters);
             characters = other.characters;
             other.characters = nullptr;
         }

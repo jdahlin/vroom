@@ -60,6 +60,7 @@ bool dump_parsing_selftest(common::Buffer *out)
     }
     {
         DeclaredNames names;
+        names.record_lookups = true;
         const uint32_t N = 1, T = 2, x = 3, M = 4;
         ok &= parsing_check(
             out, names.lookup_unqualified(T) == NameKind::NotDeclared,

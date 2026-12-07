@@ -213,6 +213,26 @@ struct SourceFile {
 
   private:
     OwnedArray<char> characters;
+    /* or a mapping of the file and zero pages after it (open), unmapped
+       with the file */
+    struct Mapping {
+        /* the address of the mapping, 0: none */
+        uintptr_t address = 0;
+        size_t bytes = 0;
+        Mapping() = default;
+        Mapping(const Mapping &) = delete;
+        Mapping &operator=(const Mapping &) = delete;
+        Mapping(Mapping &&other) noexcept
+            : address(other.address), bytes(other.bytes)
+        {
+            other.address = 0;
+            other.bytes = 0;
+        }
+        Mapping &operator=(Mapping &&other) noexcept;
+        ~Mapping();
+        void release();
+    } mapped;
+    bool map(int fd, size_t length);
     OwnedArray<uint32_t> physical_line_starts;
     struct PresumedLine {
         uint32_t physical_line, presumed_line;

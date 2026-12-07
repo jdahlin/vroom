@@ -886,10 +886,10 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
         else if (!strcmp(a, "-ignore-pch")) {
             free(argv);
             return false; /* clang: the PCH is not used */
-        } else if (!strcmp(a, "-c"))
+        } else if (!strcmp(a, "-c") || !strcmp(a, "-S") ||
+                   !strcmp(a, "-fsyntax-only"))
             compile = true;
-        else if (!strcmp(a, "-E") || !strcmp(a, "-S") ||
-                 !strcmp(a, "-fsyntax-only") || !strncmp(a, "-fcxx-", 6) ||
+        else if (!strcmp(a, "-E") || !strncmp(a, "-fcxx-", 6) ||
                  !strcmp(a, "-")) {
             free(argv);
             return false;
@@ -905,6 +905,43 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
     out->hash = recipe.hash;
     out->text = recipe.text; /* the lines of argv point into it */
     return true;
+}
+
+unsigned long long pch_recipe_current(const char *cwd, const char *path)
+{
+    PchRecipe r = {};
+    std::array<char, 4096> full;
+
+    if (path[0] == '/')
+        snprintf(full.data(), full.size(), "%s", path);
+    else
+        snprintf(full.data(), full.size(), "%s/%s", cwd, path);
+    size_t length;
+    char *text = file_read(full.data(), &length);
+    unsigned long long hash = 0;
+    if (!text)
+        return 0;
+    if (pch_recipe_read(full.data(), cwd, &r))
+        hash = common::digest_xxh3(text, length) | 1;
+    free(r.text);
+    for (char *q = strstr(text, "\ninput "); hash && q;
+         q = strstr(q + 1, "\ninput ")) {
+        long long size, mtime;
+        int k = 0;
+        struct stat st;
+        if (sscanf(q + 7, "%lld %lld %*llx %n", &size, &mtime, &k) < 2 || !k)
+            return 0;
+        char *name = q + 7 + k;
+        char *e = strchr(name, 0x0a);
+        if (!e)
+            break;
+        *e = 0;
+        if (stat(name, &st) || st.st_size != size || st.st_mtime != mtime)
+            hash = 0;
+        *e = 0x0a;
+    }
+    free(text);
+    return hash;
 }
 
 void pch_prefix_close(PchPrefix *p)

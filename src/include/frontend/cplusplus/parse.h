@@ -599,6 +599,9 @@ class DeclaredNames
         bool qualified;
         NameKind found;
     };
+    /* every lookup, for the parser's self-test only: the array grows by
+       16 bytes per lookup, 8 MB for a TU with the standard headers */
+    bool record_lookups = false;
     OwnedArray<RecordedLookup> lookups;
 
     /* what a tentative parse puts back: the declarations made since a mark */

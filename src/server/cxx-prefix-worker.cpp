@@ -366,12 +366,12 @@ static bool cxx_prefix_job_read(int argc, char **argv, CxxPrefixJob *j)
                 return false;
             j->pch = argv[++i];
             prefix = true;
-        } else if (!strcmp(a, "-c"))
+        } else if (!strcmp(a, "-c") || !strcmp(a, "-S"))
             compile = true;
-        else if (!strcmp(a, "-E") || !strcmp(a, "-S") || !strcmp(a, "-M") ||
-                 !strcmp(a, "-MM") || !strcmp(a, "-fsyntax-only") ||
-                 !strncmp(a, "-Wp,", 4) || !strcmp(a, "-MQ") ||
-                 !strcmp(a, "-") || !strncmp(a, "-fcxx-dump", 10))
+        else if (!strcmp(a, "-E") || !strcmp(a, "-M") || !strcmp(a, "-MM") ||
+                 !strcmp(a, "-fsyntax-only") || !strncmp(a, "-Wp,", 4) ||
+                 !strcmp(a, "-MQ") || !strcmp(a, "-") ||
+                 !strncmp(a, "-fcxx-dump", 10))
             return false;
         else if (!strcmp(a, "-MD") || !strcmp(a, "-MMD"))
             dependencies = true;
