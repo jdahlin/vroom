@@ -1075,3 +1075,17 @@ alias rule miscompiles silently.
   with parameters before it converts (VIR's rule, not a target's: a construction step), so
   the pre-IR rows are construction only.  Identical: `vcc-same.py` against the unroll row's
   head, all but the `-E` modes.
+
+- Validation of the stack #1074-#1077 (2026-12-07, at #1077's head): the C suites with
+  `-fvir-verify -fvir-check`, arm64 `-O0` to `-O3` 2371/2371, x86-64 `-O2` and `-O3`
+  2361/2361; `cxx-run` 10128; `vir-test` 337/337; `vir-shape` 18/18.  `vir-dump.py --equiv`
+  per pass on the suites' units after `canon`, both targets: `simplify`, `unroll`,
+  `vector-elements`, `slot-address-loads` 0 differ; `aggregate-copy` 2 differ, both
+  gcc/950628-1 (`f`, `g`): a 6-byte record copied through three temporaries into an 8-byte
+  slot and returned as one load, whose padding byte and two tail bytes nothing writes.
+  After the pass the stores go to the last slot directly, and the interpreter fills each
+  slot's unwritten bytes differently, so those indeterminate bytes differ (the run reports
+  "unwritten"); the written bytes are the same.  Not a miscompile.
+- The pre-IR now runs construction only: the rows that are not on VIR are `thread`, `rpo`,
+  `preds`, `seal`, `promote`, `trivial` and `to-vir` (which splits the critical edges and
+  finds the slots loads read as it converts); every optimization row is a VIR pass.
