@@ -238,7 +238,7 @@ relative to it); `TODO.md` stays at the top.
     (`address-clone.cpp`, `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll-converted` row), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-loads.cpp`, `increment-sink.cpp`, `join-blocks.cpp`, `redundant-extensions.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
     Depends on nothing in `frontend/`, `codegen/` or `arch/`.
     `bin/virtest/` is the tool
-    (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API).
+    (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).
     Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
   - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
     sharing `ld-internal.h`, as one TU, a split module like `as`; `ld_SRC`,

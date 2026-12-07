@@ -66,6 +66,10 @@ uint32_t Editor::append(vir::Insn y, uint32_t location)
         return 0;
     }
     k = &f->blocks[open];
+    if (y.op == vir::Op::Bparam && k->parameter_count == VIR_MAX_BPARAM) {
+        failed = true;
+        return 0;
+    }
     f->insns[v] = y;
     map[v] = v;
     f->insn_count = v + 1;
@@ -109,9 +113,12 @@ void Editor::replace(uint32_t old, uint32_t v)
 
 uint32_t Editor::resolve(uint32_t v) const
 {
-    /* (a chain is as long as the replacements made into one another; a cycle is a pass's bug) */
-    for (uint32_t step = 0; step < 64 && map[v] != v; step++)
+    /* a chain is as long as the replacements made into one another, so it is followed to its
+       end, halving the path on the way; a cycle is a pass's bug, which the bound stops */
+    for (uint32_t step = 0; step < f->insn_count && map[v] != v; step++) {
+        map[v] = map[map[v]];
         v = map[v];
+    }
     return v;
 }
 
@@ -119,12 +126,18 @@ uint32_t Editor::resolve(uint32_t v) const
    reads vir::is_failed), so no later pass or lowering sees it */
 bool Editor::finish()
 {
-    if (failed) {
+    /* only the blocks the entry reaches are renamed: one the edit cut off may branch to a
+       block whose parameters changed, and its argument list is then not as long as they are */
+    vir::analyses_invalidate(f);
+    if (failed || !vir::dominators_build(f)) {
         vir::context_get()->fail = true;
         return false;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
+
+        if (kb->immediate_dominator == VIR_BLOCK_NONE)
+            continue;
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
             vir::OperandIterator it;

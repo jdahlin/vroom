@@ -398,7 +398,7 @@ vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
-vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp)
+vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp)
 vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)

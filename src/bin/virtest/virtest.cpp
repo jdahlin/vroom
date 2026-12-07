@@ -3,7 +3,7 @@
  * registry's, vir/pass.h), verify after each, print (SPEC-vir.md 16, 17.1).
  *
  *   virtest [--no-verify] [--bless] [--passes A,B,...] FILE
- *   virtest --selftest		the builder API (construction, canon, uses, compact), not a file
+ *   virtest --selftest		the builder API (construction, canon, uses, compact) and the editing layer (edit-test.cpp), not a file
  *
  * A test file is a unit with directives in comments at the top
  * (`; PASSES: canon,compact`), a line `; ---`, and the expected printed output.
@@ -43,6 +43,7 @@
 #include "vir/layout.h"
 #include "vir/pass.h"
 #include "common/span.h"
+#include "edit-test.h"
 
 static char *virtest_file_read(const char *path, size_t *n)
 {
@@ -470,6 +471,7 @@ static int virtest_selftest()
     vir::unit_free(&u);
     free(out.p);
     free(ver.p);
+    vir_alloc_check_failure_add += virtest::edit_selftest();
     if (!vir_alloc_check_failure_add)
         printf("selftest: ok\n");
     if (vir_alloc_check_failure_add) {

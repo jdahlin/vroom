@@ -1,0 +1,409 @@
+/*
+ * virtest --selftest's tests of the editing layer (vir/edit.h): each builds its function from
+ * text, edits it through vir::Editor as a pass would, and checks the canonical result, the
+ * verifier and, where the edit keeps the meaning, the interpreter's log before and after.
+ */
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "edit-test.h"
+#include "vir/edit.h"
+#include "vir/interpret.h"
+
+namespace
+{
+
+/* one function under edit */
+struct Case {
+    const char *name;
+    vir::Unit unit = {.version = 0};
+    vir::Function f = {};
+    common::Buffer before = {.p = nullptr};
+    int failures = 0;
+
+    Case(const char *case_name, const char *body) : name(case_name)
+    {
+        common::Buffer src = {.p = nullptr};
+        vir::ParseError error;
+
+        common::buffer_format_append(&src,
+                                     "vir 1\ntarget arm64-linux\n"
+                                     "sig %%i = (int) -> int\n"
+                                     "func @f %%i {\n%s}\n",
+                                     body);
+        vir::unit_init(&unit);
+        if (!vir::parse(&unit, src.p, src.n, &error)) {
+            printf("selftest: %s: %u:%u: %s\n", name, error.line, error.col,
+                   error.message);
+            exit(1);
+        }
+        free(src.p);
+        vir::function_load(&f, &unit, 0);
+        check(vir::canon(&f) && verified(), "the input is not valid");
+        run_all(&before);
+    }
+
+    ~Case()
+    {
+        free(before.p);
+        vir::unit_free(&unit);
+    }
+
+    void check(bool ok, const char *what)
+    {
+        if (!ok) {
+            printf("selftest: %s: %s\n", name, what);
+            failures++;
+        }
+    }
+
+    /* instruction i of block b */
+    uint32_t at(uint32_t b, uint32_t i) const
+    {
+        return f.blocks[b].first + i;
+    }
+
+    bool verified()
+    {
+        common::Buffer why = {.p = nullptr};
+        bool ok = !vir::verify(&f, &unit, &why, 5);
+
+        if (why.n)
+            printf("selftest: %s: %.*s", name, static_cast<int>(why.n), why.p);
+        free(why.p);
+        return ok;
+    }
+
+    void run_all(common::Buffer *log)
+    {
+        for (uint64_t x : {0ull, 1ull, 7ull, ~0ull}) {
+            vir::RunOptions options;
+
+            options.args = &x;
+            options.arg_count = 1;
+            vir::RunReport report = vir::run(&f, &unit, options, log);
+            check(report.status == vir::RunStatus::Ok, "a run is not ok");
+        }
+    }
+
+    /* finish, then the printed function is `body`; same: the runs are as before */
+    void finish(vir::Editor &editor, const char *body, bool same = true)
+    {
+        common::Buffer out = {.p = nullptr}, after = {.p = nullptr};
+
+        if (!editor.finish()) {
+            check(false, "finish failed");
+            return;
+        }
+        if (!verified()) {
+            check(false, "the result is not valid");
+            return;
+        }
+        vir::print_function(&out, &unit, &f);
+        const char *open = static_cast<const char *>(memchr(out.p, '{', out.n));
+        size_t head = static_cast<size_t>(open - out.p) + 2;
+        if (out.n < head + 2 || out.n - head - 2 != strlen(body) ||
+            memcmp(out.p + head, body, strlen(body))) {
+            check(false, "printed");
+            printf("%.*s", static_cast<int>(out.n), out.p);
+        }
+        if (same) {
+            run_all(&after);
+            check(after.n == before.n && !memcmp(after.p, before.p, after.n),
+                  "the runs differ after the edit");
+        }
+        free(out.p);
+        free(after.p);
+    }
+};
+
+vir::Insn constant(uint32_t value)
+{
+    return {.op = vir::Op::Iconst, .type = vir::Type::I64, .b = value};
+}
+
+vir::Insn binary(vir::Op op, uint32_t a, uint32_t b)
+{
+    return {.op = op, .type = vir::Type::I64, .a = a, .b = b};
+}
+
+vir::Insn parameter()
+{
+    return {.op = vir::Op::Bparam, .type = vir::Type::I64};
+}
+
+/* br to target with the arguments args[0, n) (n: the target's parameter count) */
+vir::Insn branch(vir::Function *f, uint32_t target, const uint32_t *args,
+                 uint32_t n)
+{
+    return {.op = vir::Op::Br,
+            .type = vir::Type::Void,
+            .a = target,
+            .c = vir::extra_add(f, args, n)};
+}
+
+/* a block split in two: the new block, appended last, dominates the ones after it, so canon
+   moves it up and renumbers blocks and values */
+int split_block()
+{
+    Case t("split-block", "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n"
+                          "  v2:i64 = mul v1, 3\n  br b1\n"
+                          "b1:\n  ret v2\n");
+    vir::Editor ed(&t.f);
+    uint32_t first = t.f.blocks[0].first, mul = t.at(0, 2), br = t.at(0, 3);
+    uint32_t tail = ed.block_add(0);
+
+    ed.copy(mul);
+    ed.copy(br);
+    ed.block_restart(0);
+    ed.copy(first);
+    ed.copy(first + 1);
+    ed.insert(branch(&t.f, tail, nullptr, 0), br);
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n  br b1\n"
+                 "b1:\n  v2:i64 = mul v1, 3\n  br b2\n"
+                 "b2:\n  ret v2\n");
+    return t.failures;
+}
+
+/* one edge of a brif goes elsewhere: the block nothing reaches then is dropped */
+int redirect_edge()
+{
+    Case t("redirect-edge", "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b2\n"
+                            "b1:\n  ret 10:i64\n"
+                            "b2:\n  ret 20:i64\n");
+    vir::Editor ed(&t.f);
+    uint32_t parameter_at = t.at(0, 0), brif = t.at(0, 1);
+
+    t.f.insns[brif].c = t.f.insns[brif].b;
+    ed.block_restart(0);
+    ed.copy(parameter_at);
+    ed.copy(brif);
+    t.finish(ed,
+             "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b1\n"
+             "b1:\n  ret 10:i64\n",
+             false);
+    return t.failures;
+}
+
+/* a parameter added to a join and passed by both predecessors; its value replaces an add */
+int add_parameter()
+{
+    Case t("add-parameter", "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b2\n"
+                            "b1:\n  br b3(v0)\n"
+                            "b2:\n  br b3(5)\n"
+                            "b3(v1:i64):\n  v2:i64 = add v1, 1\n  ret v2\n");
+    uint32_t p0 = t.at(3, 0), add = t.at(3, 1), ret = t.at(3, 2);
+    uint32_t one = t.f.insns[add].b;
+    vir::Editor ed(&t.f);
+
+    ed.block_restart(3);
+    ed.copy(p0);
+    uint32_t p1 = ed.insert(parameter(), add);
+    ed.copy(add);
+    ed.copy(ret);
+    ed.replace(add, p1);
+    for (uint32_t b = 1; b <= 2; b++) {
+        uint32_t br = t.at(b, 0), arg = t.f.extra[t.f.insns[br].c];
+        ed.block_restart(b);
+        uint32_t sum = ed.insert(binary(vir::Op::Add, arg, one), br);
+        std::array<uint32_t, 2> args = {arg, sum};
+        ed.insert(branch(&t.f, 3, args.data(), 2), br);
+    }
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b2\n"
+                 "b1:\n  v1:i64 = add v0, 1\n  br b3(v0, v1)\n"
+                 "b2:\n  v2:i64 = add 5, 1\n  br b3(5, v2)\n"
+                 "b3(v3:i64, v4:i64):\n  v5:i64 = add v3, 1\n  ret v4\n");
+    return t.failures;
+}
+
+/* the first of two parameters removed, with its arguments */
+int remove_parameter()
+{
+    Case t("remove-parameter",
+           "b0:\n  v0:i64 = param 0.0\n  br b1(7, v0)\n"
+           "b1(v1:i64, v2:i64):\n  v3:i64 = add v2, 2\n  ret v3\n");
+    uint32_t param0 = t.at(0, 0), br = t.at(0, 1);
+    uint32_t p1 = t.at(1, 1), add = t.at(1, 2), ret = t.at(1, 3);
+    uint32_t arg = t.f.extra[t.f.insns[br].c + 1];
+    vir::Editor ed(&t.f);
+
+    ed.block_restart(1);
+    ed.copy(p1);
+    ed.copy(add);
+    ed.copy(ret);
+    ed.block_restart(0);
+    ed.copy(param0);
+    ed.insert(branch(&t.f, 1, &arg, 1), br);
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  br b1(v0)\n"
+                 "b1(v1:i64):\n  v2:i64 = add v1, 2\n  ret v2\n");
+    return t.failures;
+}
+
+/* a block made unreachable still branches to a block that gains a parameter: its br has too
+   few arguments, and finish must not rename the words after its list (here a call's) */
+int unreachable_branch()
+{
+    Case t("unreachable-branch",
+           "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b2\n"
+           "b1:\n  br b3\n"
+           "b2:\n  br b3\n"
+           "b3:\n  ret v0\n");
+    uint32_t param0 = t.at(0, 0), brif = t.at(0, 1), ret = t.at(3, 0);
+    uint32_t br1 = t.at(1, 0);
+    vir::Editor ed(&t.f);
+
+    /* b2's br keeps its empty list; the word after it is a value that is replaced below */
+    t.f.insns[t.at(2, 0)].c = t.f.extra_count;
+    uint32_t word = vir::extra_add(&t.f, &param0, 1);
+    t.f.insns[brif].c = t.f.insns[brif].b;
+    ed.block_restart(0);
+    uint32_t entry = ed.copy(param0);
+    uint32_t nine = ed.insert(constant(9), brif);
+    ed.copy(brif);
+    ed.block_restart(3);
+    uint32_t p = ed.insert(parameter(), ret);
+    ed.copy(ret);
+    ed.block_restart(1);
+    ed.insert(branch(&t.f, 3, &nine, 1), br1);
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b1\n"
+                 "b1:\n  br b2(9)\n"
+                 "b2(v1:i64):\n  ret v0\n");
+    t.check(t.f.extra[word] == param0 && entry != param0 && p,
+            "finish renamed a word that is no operand");
+    return t.failures;
+}
+
+/* instructions inserted and dropped, constants made in a block merged with the ones the
+   function has, an unused one gone */
+int insert_and_drop()
+{
+    Case t("insert-and-drop",
+           "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 4\n"
+           "  v2:i64 = mul v1, 1\n  ret v2\n");
+    uint32_t param0 = t.at(0, 0), add = t.at(0, 1), mul = t.at(0, 2),
+             ret = t.at(0, 3);
+    vir::Editor ed(&t.f);
+
+    ed.block_restart(0);
+    ed.copy(param0);
+    uint32_t four = ed.insert(constant(4), add);
+    ed.insert(constant(123), add);
+    uint32_t sum = ed.insert(binary(vir::Op::Add, param0, four), add);
+    ed.copy(ret);
+    ed.replace(add, sum);
+    ed.replace(mul, add);
+    t.check(ed.resolve(mul) == sum, "resolve does not follow a chain");
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 4\n"
+                 "  ret v1\n");
+    t.check(t.f.constant_count == 2, "the constants are not merged");
+    return t.failures;
+}
+
+/* a long chain of replacements: every use reads its end */
+int long_chain()
+{
+    constexpr uint32_t LENGTH = 200;
+    common::Buffer body = {.p = nullptr};
+
+    common::buffer_string_append(&body, "b0:\n  v0:i64 = param 0.0\n");
+    for (uint32_t i = 1; i <= LENGTH; i++)
+        common::buffer_format_append(&body, "  v%u:i64 = add v%u, 0\n", i,
+                                     i - 1);
+    common::buffer_format_append(&body, "  ret v%u\n%c", LENGTH, 0);
+    Case t("long-chain", body.p);
+    uint32_t param0 = t.at(0, 0), ret = t.at(0, LENGTH + 1);
+    vir::Editor ed(&t.f);
+
+    ed.block_restart(0);
+    ed.copy(param0);
+    ed.copy(ret);
+    for (uint32_t i = LENGTH; i; i--)
+        ed.replace(param0 + i, param0 + i - 1);
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  ret v0\n");
+    free(body.p);
+    return t.failures;
+}
+
+/* a copy keeps its original's source location, a new instruction takes the named one's */
+int source_locations()
+{
+    Case t("source-locations",
+           "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n"
+           "  v2:i64 = add v1, 2\n  ret v2\n");
+    uint32_t param0 = t.at(0, 0), a = t.at(0, 1), b = t.at(0, 2),
+             ret = t.at(0, 3);
+
+    t.f.location_count = 0;
+    for (uint32_t i = 0; i < 4; i++)
+        t.f.locations[t.f.location_count++] = {.first = param0 + i,
+                                               .SourceLocation = 10 * (i + 1)};
+    vir::Editor ed(&t.f);
+
+    ed.block_restart(0);
+    ed.copy(param0);
+    ed.copy(b);
+    uint32_t first = ed.copy(a);
+    ed.insert(binary(vir::Op::Sub, first, first), param0);
+    ed.copy(ret);
+    /* b before a is not valid VIR; put b after, as a pass that reorders would */
+    ed.block_restart(0);
+    ed.copy(ed.resolve(param0));
+    uint32_t a2 = ed.copy(ed.resolve(a));
+    ed.insert(binary(vir::Op::Sub, a2, a2), param0);
+    ed.copy(ed.resolve(b));
+    ed.copy(ed.resolve(ret));
+    t.finish(ed, "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n"
+                 "  v2:i64 = sub v1, v1\n  v3:i64 = add v1, 2\n  ret v3\n");
+    constexpr std::array<uint32_t, 5> want = {10, 20, 10, 30, 40};
+    uint32_t run = 0;
+    for (uint32_t i = 0; i < 5; i++) {
+        while (run + 1 < t.f.location_count &&
+               t.f.locations[run + 1].first <= t.at(0, i))
+            run++;
+        t.check(t.f.location_count &&
+                    t.f.locations[run].SourceLocation == want[i],
+                "a source location");
+    }
+    return t.failures;
+}
+
+/* the limits: nothing is appended without an open block, and a block takes no more
+   parameters than its count holds; finish then fails */
+int limits()
+{
+    int failures = 0;
+    {
+        Case t("no-open-block", "b0:\n  v0:i64 = param 0.0\n  ret v0\n");
+        vir::Editor ed(&t.f);
+
+        ed.insert(constant(1), t.at(0, 0));
+        t.check(ed.failed && !ed.finish() && vir::is_failed(),
+                "an append with no block open did not fail");
+        failures += t.failures;
+    }
+    {
+        Case t("too-many-parameters", "b0:\n  v0:i64 = param 0.0\n  ret v0\n");
+        vir::Editor ed(&t.f);
+
+        ed.block_add(0);
+        for (uint32_t i = 0; i < VIR_MAX_BPARAM; i++)
+            ed.insert(parameter(), t.at(0, 0));
+        t.check(!ed.failed, "the last parameter failed");
+        ed.insert(parameter(), t.at(0, 0));
+        t.check(ed.failed && !ed.finish(),
+                "one parameter too many did not fail");
+        failures += t.failures;
+    }
+    return failures;
+}
+
+} // namespace
+
+int virtest::edit_selftest()
+{
+    return split_block() + redirect_edge() + add_parameter() +
+           remove_parameter() + unreachable_branch() + insert_and_drop() +
+           long_chain() + source_locations() + limits();
+}
