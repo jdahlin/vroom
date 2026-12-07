@@ -531,7 +531,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
                     int64_t len = 0;
 
                     if (in->op == vir::Op::Load || in->op == vir::Op::Store)
-                        len = 1ll << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+                        len = vir::alias::access_bytes(f, in);
                     else if (!P->integer_constant(in->c, &len) || len < 0)
                         allowed = false;
                     if (off + static_cast<uint64_t>(len) >
