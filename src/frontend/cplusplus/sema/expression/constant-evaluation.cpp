@@ -5533,7 +5533,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                     break;
                 }
             }
-        EntityIndex root_class = EntityIndex(0);
+        EntityIndex root_class{};
         if (has_vbase) {
             if (state.objects[root].unknown_referent ||
                 !state.objects[root].entity)
@@ -7568,14 +7568,32 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
     }
     const struct Type &pointer =
         type_table[semantics[argument].type.unqualified()];
-    if (pointer.kind != Type::Kind::Pointer ||
-        fundamental_of(pointer.operand) == FundamentalType::Void)
+    QualifiedType target;
+    bool target_const = false;
+    if (pointer.kind == Type::Kind::Pointer &&
+        fundamental_of(pointer.operand) != FundamentalType::Void) {
+        target = pointer.operand;
+        target_const = cv_of(type_table, target).has(cv_const);
+    } else if (!state.potential && !(where.first & element_place) &&
+               where.first < state.objects.size() &&
+               state.objects[where.first].entity &&
+               !state.objects[where.first].raw) {
+        const auto &o = state.objects[where.first];
+        target = entity_table[o.entity].type;
+        if (type_table[target.unqualified()].kind ==
+                Type::Kind::LvalueReference ||
+            type_table[target.unqualified()].kind ==
+                Type::Kind::RvalueReference)
+            target = type_table[target.unqualified()].operand;
+        target_const = o.read_only || cv_of(type_table, target).has(cv_const);
+    } else {
         return CONST_UNKNOWN;
-    if (pointer.operand.unqualified() != made.unqualified())
+    }
+    if (target.unqualified() != made.unqualified())
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_changes_type);
     /* [expr.const]/5.16: a const object is not modified (a mutable member
        of one is not const) */
-    if (cv_of(type_table, pointer.operand).has(cv_const))
+    if (target_const)
         return CONST_NOT_CONSTANT_NOTE(rule_note::modify_const_object);
     return Constness::Constant;
 }
