@@ -1620,7 +1620,15 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 selected_25 = zx[sz];
             }
             common::vtext_string_append(b, selected_25);
-            x64_register_name_append(b, i->registers[1], sz);
+            if (i->shift) { /* bits 8-15: %ah, %ch, %dh or %bh */
+                /* (only %ah, %ch, %dh and %bh exist) */
+                VCHECK(i->registers[1] <= Rbx);
+                common::vtext_char_append(b, '%');
+                common::vtext_char_append(b, "acdb"[i->registers[1]]);
+                common::vtext_char_append(b, 'h');
+            } else {
+                x64_register_name_append(b, i->registers[1], sz);
+            }
             common::vtext_string_append(b, ", ");
             int selected_26;
             if (i->condition) {

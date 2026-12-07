@@ -496,6 +496,25 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
         return false;
     }
 }
+/* v, an i64 lshr by a constant k below 32 whose one use is the next instruction, an and
+   with a constant below 2^(32-k): a 32-bit shift gives the bits the and keeps (and clears the
+   rest); *k its count */
+VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
+                               int64_t *k)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *i = &f->insns[v];
+    int64_t m;
+
+    return i->op == vir::Op::Lshr && i->type == vir::Type::I64 &&
+           x64_vir_value_immediate(f, i->b, k) && *k > 0 && *k < 32 &&
+           v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
+           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           f->insns[v + 1].op == vir::Op::And && f->insns[v + 1].a == v &&
+           x64_vir_value_immediate(f, f->insns[v + 1].b, &m) && m >= 0 &&
+           m < INT64_C(1) << (32 - *k);
+}
+
 } // namespace x64
 
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)

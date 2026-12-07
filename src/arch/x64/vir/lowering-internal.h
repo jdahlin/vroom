@@ -55,6 +55,8 @@ struct X64VirContext {
     uint8_t memory_shift, scaled_shift;
     bool memory_is_indexed;
     int64_t memory_offset;
+    /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
+    uint32_t high_byte_value;
     uint32_t big_endian_value;
     int big_endian_base, big_endian_index;
     uint8_t big_endian_shift, big_endian_width;
@@ -179,6 +181,9 @@ VPRIV void vir_va_start_lower(X64VirContext *L, int ap);
 /* folds.cpp: an indexed address, then a constant, then the access: one operand */
 VPRIV bool vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
                                   int base, int index, int64_t *k);
+/* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
+VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
+                               int64_t *k);
 } // namespace x64
 /* inline-assembly.cpp */
 namespace codegen

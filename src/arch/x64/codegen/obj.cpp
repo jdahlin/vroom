@@ -284,7 +284,14 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         case X64OpLd:
         case X64OpLdx:
         case X64OpExt:
-            if (i->opcode == X64OpExt)
+            if (i->opcode == X64OpExt && i->shift) {
+                /* bits 8-15: %ah..%bh, numbers 4-7 with no REX prefix */
+                /* (only %ah, %ch, %dh and %bh exist) */
+                VCHECK(i->registers[1] <= Rbx);
+                x64_encode_register(&o[0], i->registers[1] + 4, 1);
+                o[0].needrex = 0;
+                o[0].hi8 = 1;
+            } else if (i->opcode == X64OpExt)
                 x64_encode_register(&o[0], i->registers[1], sz);
             else
                 x64_encode_memory(&o[0], R, i);

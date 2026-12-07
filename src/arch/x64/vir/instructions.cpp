@@ -801,8 +801,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 [std::to_underlying(vir::Op::Or)] = X64OpOri,
                 [std::to_underlying(vir::Op::Xor)] = X64OpXori,
                 [std::to_underlying(vir::Op::Mul)] = X64OpImuli};
-            int64_t k;
+            int64_t k, count;
             x64_vir_value_immediate(L->function, i->b, &k);
+            /* (the mask of a 32-bit shift's every bit: the shift cleared the rest) */
+            if (i->op == vir::Op::And && i->a == v - 1 &&
+                ((x64::vir_shift_is_narrow(L, b, v - 1, &count) &&
+                  k == (INT64_C(1) << (32 - count)) - 1) ||
+                 L->high_byte_value == v - 1)) {
+                x64_mov(e, d, a);
+                return;
+            }
             if (i->op == vir::Op::Ptradd || i->op == vir::Op::Add) {
                 CodegenLvalue at = {.kind = CodegenLvalueRegister,
                                     .register_number = static_cast<uint8_t>(a),
@@ -1627,6 +1635,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     case vir::Op::Lshr:
     case vir::Op::Ashr: {
         int64_t count;
+        if (x64::vir_shift_is_narrow(L, b, v, &count)) {
+            int64_t m = 0;
+
+            sz = 4; /* (the and after it keeps bits below 32 only) */
+            x64_vir_value_immediate(L->function, L->function->insns[v + 1].b,
+                                    &m);
+            /* bits 8-15 of rax, rcx, rdx or rbx: its high byte register, into one
+               that needs no REX prefix */
+            if (count == 8 && m == 0xff && a >= 0 && a <= Rbx && d >= 0 &&
+                d < 8) {
+                Record *r = x64_record_emit_three_registers(e, X64OpExt, 1, d,
+                                                            a, X64RegisterNone);
+                r->condition = 0;
+                r->shift = 1; /* (the high byte register) */
+                L->high_byte_value = v;
+                return;
+            }
+        }
         if (x64_vir_value_immediate(L->function, i->b, &count) && count >= 0 &&
             count < (i->type == vir::Type::I32 ? 32 : 64)) {
             int selected_9;
