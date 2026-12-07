@@ -458,14 +458,17 @@ void SemanticAnalysis::open_parameter_scope(
  */
 AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
                                                           bool member,
-                                                          bool &non_throwing)
+                                                          bool &non_throwing,
+                                                          bool &value_dependent)
 {
+    value_dependent = false;
     /* [class.mem]/6: a member function template's noexcept-specifier,
        is analysed per specialization (taken as value-dependent), whose class is
        complete by then ([temp.inst]/4) */
     if (member && n.size() == 4 && in_member_template_declarator == 1) {
         non_throwing = false;
         dependent_exception_specifications.append(n);
+        value_dependent = true;
         return AnalysisResult::WellFormed;
     }
     if (member && in_member_template_declarator == 2)
@@ -526,6 +529,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     {
         non_throwing = false;
         dependent_exception_specifications.append(n);
+        value_dependent = true;
     } else
         r = noexcept_specifier(n, member, non_throwing);
     return r;

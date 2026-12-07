@@ -5787,8 +5787,11 @@ class SemanticAnalysis
     bool same_exceptions(ExceptionSpecification a,
                          ExceptionSpecification b) const;
     void bind_guide_member_types(SyntaxRef definition, EntityIndex scope);
+    /* value_dependent: n's own, not a declaration's that analysing n
+       needed (dependent_exception_specifications grows with both) */
     AnalysisResult parameter_scope_noexcept(SyntaxRef n, bool member,
-                                            bool &non_throwing);
+                                            bool &non_throwing,
+                                            bool &value_dependent);
     /* the noexcept-specifier of the member function declarator analysed last
        that waits for its class's closing } ([class.mem]/6), or 0 */
     SyntaxRef deferred_noexcept;

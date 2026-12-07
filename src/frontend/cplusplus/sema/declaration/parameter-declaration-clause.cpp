@@ -681,7 +681,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             "an exception specification that needs itself through its own "
             "template");
     if (exceptions && !guide) {
-        size_t dependent_before = dependent_exception_specifications.size();
+        bool value_dependent = false;
         /* [temp.inst]/15: a specialization's noexcept-specifier is
            instantiated only when needed, so in a substitution one that is
            ill-formed for the arguments leaves the specification unknown and
@@ -699,8 +699,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         Qualifiers own_cv = function_cv;
         RefQualifier own_ref = function_ref;
         uint32_t own_empty_pack = function_empty_pack;
-        AnalysisResult specified =
-            parameter_scope_noexcept(exceptions, may_qualify, non_throwing);
+        AnalysisResult specified = parameter_scope_noexcept(
+            exceptions, may_qualify, non_throwing, value_dependent);
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(own_parameters);
         function_cv = own_cv;
@@ -714,9 +714,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             unsupported.resize(unsupported_before);
             failed = true;
         }
-        if (failed ||
-            dependent_exception_specifications.size() != dependent_before ||
-            deferred_noexcept)
+        if (failed || value_dependent || deferred_noexcept)
             value.allows = ExceptionSpecification::Allowance::Unknown;
         else if (non_throwing)
             value.allows = ExceptionSpecification::Allowance::None;
