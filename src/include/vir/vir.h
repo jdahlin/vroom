@@ -373,6 +373,25 @@ struct Insn {
 _Static_assert(sizeof(vir::Insn) == 16,
                "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
 
+/* the alias tag of a load (operand b) or a store (operand c), 0 for any other
+   instruction (SPEC-vir.md 7.2) */
+static inline uint32_t access_tag(const vir::Insn *in)
+{
+    if (in->op == vir::Op::Load)
+        return in->b;
+    if (in->op == vir::Op::Store)
+        return in->c;
+    return 0;
+}
+
+/* whether accesses with alias tags a and b may touch the same bytes: tag 0 is any
+   object, two different nonzero tags are objects of different types, which cannot
+   overlap (SPEC-vir.md 7.2) */
+static inline bool may_alias(uint32_t a, uint32_t b)
+{
+    return a == 0 || b == 0 || a == b;
+}
+
 struct Block {
     uint32_t first, insn_count; /* instructions [first, first+n) */
     uint16_t parameter_count; /* the first nparam instructions are Op::Bparam */

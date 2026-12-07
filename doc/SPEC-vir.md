@@ -303,6 +303,19 @@ terminator.
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `TAIL` (reserved, 0) |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
 
+The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
+is the type-based alias class of the access (C11 6.5p7, set by the C front end
+with `-fstrict-aliasing`, on at `-O1` as clang's default): 0 means unknown, the access
+may touch any object; two accesses with different nonzero tags never touch the same
+bytes (the program has no defined behaviour if they do), two with the same tag or
+one with tag 0 may.  `vir::may_alias(a, b)` is that rule, and a pass that
+reorders, moves or drops an access consults it only (R5).  A tag has no further
+meaning: its number says nothing about the type, and a pass that makes a new
+access (a merged load, a copy) gives it tag 0 unless every access it replaces
+has the same tag.  A volatile access or one of a vector has tag 0 (M2).  Without
+`-fstrict-aliasing` every tag is 0.  `hoist-loop-loads` is the first pass to use
+tags: a store of another nonzero tag does not stop a load from moving out of a loop.
+
 A flag bit not listed for an instruction must be 0. A pass that moves an
 instruction to where it was not executed before, or changes its operands
 other than to equal values, must clear its UB flags (R2).
@@ -360,8 +373,8 @@ other than to equal values, must clear its UB flags (R2).
 | 51 | `psub` | i64 | v:ptr | v:ptr | - | P | Address difference modulo 2^64 |
 | 52 | `p2i` | i64 | v:ptr | - | - | P | The address; exposes (6.4) |
 | 53 | `i2p` | ptr | v:i64 | - | - | P | Pointer to that address, based on the exposed set |
-| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag (0) | - | R,U | The `W` bytes at `a`. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
-| 55 | `store` | void | v:ptr | v value | # alias tag (0) | W,U | The low `W` bytes of `b` to `a`. f32 needs W=4; f64 and ptr W=8 |
+| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | - | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
+| 55 | `store` | void | v:ptr | v value | # alias tag | W,U | The low `W` bytes of `b` to `a`. f32 needs W=4; f64 and ptr W=8 |
 | 56 | `memcpy` | void | v:ptr dst | v:ptr src | v:i64 size, an `iconst` | R,W,U | Copy; the ranges must be identical or disjoint, else immediate UB |
 | 57 | `memset` | void | v:ptr dst | v:i32 byte | v:i64 size, an `iconst` | W,U | Fill with the low 8 bits of `b` |
 | 58 | `aload` | i32 i64 | v:ptr | - | - | R,U,A | Atomic load of `W` bytes, zero-extended |
@@ -853,6 +866,7 @@ internal compiler error with a dump.
 | F1 | `VF_NOFP`: no `f32`/`f64` value and no `fconst` |
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |
+| M2 | A `load` or `store` with an alias tag (7.2) is not volatile and not of a vector |
 | N1 | Canonical form (2.4): no `nop` in blocks, no unused constant, constants in first-use order |
 
 Details the table leaves out, as implemented:
@@ -1686,7 +1700,7 @@ Of the 69 operations the walker calls, by how VIR handles them:
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
 | O5 | Atomic orderings other than sequentially consistent | Three flag bits reserved when the walker passes an ordering |
 | O6 | A binary on-disk form for vccd's cache | After 1.0; the arrays are already position-independent |
-| O7 | The alias tag field on `load`/`store` | Reserved as 0; its meaning is defined when the first pass uses it |
+| O7 | The alias tag field on `load`/`store` | Defined in 7.2 (type-based alias class; 0 any), since `hoist-loop-loads` uses it; the interpreter does not check it yet |
 
 ### 20.1 Not yet proven
 
@@ -1697,7 +1711,7 @@ now than after more passes rely on it.
 |---|---|---|---|
 | P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. No audit has checked that the passes in `codegen/vir/` clear the flags | Audit the passes; reconsider when an optimization is blocked by it |
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
-| P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Define tags with the first pass that uses them, and the interpreter's check with them |
+| P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
 | P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
 | P5 | Optimizations on VIR itself (14) | The optimizations work on the builder's pre-IR; the registry has only `compact`, so the refinement rules of 10 have no pass testing them in isolation | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
 

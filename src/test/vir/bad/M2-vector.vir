@@ -1,0 +1,14 @@
+; an alias tag on a vector store
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i32x4 = load.4 v0
+  store.4 v0, v1 tag 3
+  v2:i64 = load.8u v0
+  ret v2
+}
+; ---
+@f b0.2: M2: store: a vector access has no tag

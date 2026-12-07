@@ -676,6 +676,24 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
         }
     }
+    /* M2: an alias tag (SPEC 7.2) is on a plain scalar access */
+    if ((op == vir::Op::Load || op == vir::Op::Store) &&
+        vir::access_tag(in) != 0) {
+        vir::Type vt = opty[1];
+
+        if (op == vir::Op::Load)
+            vt = in->type;
+        if (in->flags & vir::VirInsnFlagVol) {
+            vir::verify_fail(v, "M2", b, i, "%s: a volatile access has no tag",
+                             oi->name);
+            return;
+        }
+        if (vir::type_is_vector(vt)) {
+            vir::verify_fail(v, "M2", b, i, "%s: a vector access has no tag",
+                             oi->name);
+            return;
+        }
+    }
     /* T5 */
     if (op == vir::Op::Memcpy || op == vir::Op::Memset) {
         if (f->insns[in->c].op != vir::Op::Iconst) {

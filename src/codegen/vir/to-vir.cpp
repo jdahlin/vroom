@@ -171,6 +171,12 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
         w[1] = virbuild_to_vir_block(V, in.b), w[2] = o;
         break;
     }
+    case vir::Op::Load:
+        w[1] = V->insns[i].alias_class; /* (the tag, SPEC-vir.md 7.2) */
+        break;
+    case vir::Op::Store:
+        w[2] = V->insns[i].alias_class;
+        break;
     default:
         break;
     }
