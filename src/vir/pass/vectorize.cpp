@@ -1032,6 +1032,27 @@ uint32_t access_symbol(const State *S, uint32_t q)
     return address_symbol(S, S->f->insns[q].a);
 }
 
+/* whether value v's computation in the loop reads memory (a load, at most budget values
+   looked at; out of budget counts as yes) */
+bool reads_memory(const State *S, uint32_t v, uint32_t *budget)
+{
+    vir::Function *f = S->f;
+    vir::Insn *in = &f->insns[v];
+
+    if (!(*budget)--)
+        return true;
+    if (in->op == vir::Op::Load || in->op == vir::Op::Call)
+        return true;
+    if (vir::opcode_is_constant(in->op) || in->op == vir::Op::Param)
+        return false;
+    vir::OperandIterator it;
+    vir::operand_iterator_init(&it, f, in, false);
+    for (uint32_t *w; (w = vir::operand_iterator_next(&it));)
+        if (reads_memory(S, *w, budget))
+            return true;
+    return false;
+}
+
 /* 6.3: every store against every other access.  One object (a symbol, or one pointer value) is
  * decided here by the distance; anything else by a range check when the loop is entered: two
  * different symbols too, since an alias or a weak symbol can name the same storage (SPEC-vir O2) */
@@ -1048,7 +1069,16 @@ bool dependences_check(State *S)
                 return vectorize_reject(
                     S, "an indexed read that may alias a store");
     for (uint32_t i = 0; i < S->invariant_load_count; i++) {
+        /* An invariant load runs in the vector preheader, before the range check: an address
+           read from memory a store may change can be one the scalar loop never loads */
+        uint32_t budget = 64;
+        bool address_read =
+            reads_memory(S, f->insns[S->invariant_loads[i]].a, &budget);
         for (uint32_t j = 0; j < S->access_count; j++) {
+            if (S->accesses[j].store && address_read)
+                return vectorize_reject(
+                    S,
+                    "an invariant load whose address may change with a store");
             if (!S->accesses[j].store ||
                 symbols_distinct(S, access_symbol(S, S->invariant_loads[i]),
                                  access_symbol(S, S->accesses[j].insn)))
@@ -1229,7 +1259,8 @@ bool block_terminate(State *S, uint32_t b, const NewTerminator &t)
             continue;
         uint32_t edge = block_new(S);
 
-        if (edge >= VIR_MAX_BLK)
+        if (edge + 1 >=
+            VIR_MAX_BLK) /* (staging_commit counts to next_block inclusive) */
             return vectorize_reject(S, "too many blocks");
         S->edge_source[edge] = b;
         if (!insn_append(S, edge, vir::Op::Br, vir::Type::Void, 0, entry, 0,
@@ -2223,6 +2254,9 @@ bool exit_test_read(State *S, ExitTest *X)
             S, "an exit test that is not linear against invariant");
     int64_t c = X->ui->step, ac = c;
     uint32_t cc = X->cc;
+    if (c ==
+        0) /* (i - j for two inductions of one step: power_of_two holds for 0) */
+        return vectorize_reject(S, "an exit test of step zero");
     if (c == INT64_MIN) /* (no magnitude to take) */
         return vectorize_reject(S, "a step too large");
     if (c < 0)
@@ -3394,14 +3428,18 @@ bool staging_commit(State *S, uint32_t staged_first)
         }
     }
     for (uint32_t b = S->old_block_count; b < nb; b++) {
-        if (ed.block_add(0) != b)
+        if (ed.block_add(0) != b) {
+            vir::context_get()->fail = true; /* (blocks already restarted) */
             return false;
+        }
         staged_copy(b);
     }
     for (uint32_t i = 0; i < S->replacement_count; i++)
         ed.replace(S->replacement[2 * i], S->replacement[2 * i + 1]);
-    if (ed.failed)
+    if (ed.failed) { /* (blocks already restarted: the function is not as it was) */
+        vir::context_get()->fail = true;
         return false;
+    }
     blocks_place(S);
     S->ctx->changes += ed.changes;
     return ed.finish();
