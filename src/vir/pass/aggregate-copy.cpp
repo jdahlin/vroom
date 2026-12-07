@@ -674,6 +674,12 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
                               q, false);
         }
         f->insns[q].a = address;
+        /* (D is read with its own tags: $S's would claim its bytes are another object's,
+           SPEC-vir 7.2) */
+        if (op == vir::Op::Load)
+            f->insns[q].b = 0;
+        else if (op == vir::Op::Store)
+            f->insns[q].c = 0;
         return true;
     });
     S.uses[r.slot].count = 0;
