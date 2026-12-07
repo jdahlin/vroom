@@ -73,7 +73,7 @@ bool is_pure(const vir::Function *f, vir::Op op)
 {
     uint32_t effects = vir::opcode_info(op).effects;
 
-    if ((f->flags & vir::VirFunctionFlagFenv) && (effects & vir::VirEffectF))
+    if ((f->flags & vir::VirFunctionFlagFenv) && vir::may_raise(op))
         return false;
     return effects & vir::VirEffectP;
 }

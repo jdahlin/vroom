@@ -1,0 +1,26 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; in an fenv function an unused x86 operator stays: VIR does not see its code, which may raise
+; as an fdiv does (SPEC-vir 10.2; vir::may_raise, CodeRabbit on #1081)
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s fenv {
+b0:
+  v0:i64 = param 0.0
+  v1:f64x2 = vsplat 0x1p+0:f64
+  v2:f64x2 = x86 v1, v1, 7
+  ret 0:i64
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 fenv {
+b0:
+  v0:i64 = param 0.0
+  v1:f64x2 = vsplat 0x1p+0
+  v2:f64x2 = x86 v1, v1, 7
+  ret 0:i64
+}
