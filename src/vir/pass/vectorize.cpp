@@ -481,8 +481,8 @@ bool is_integer_lane(const State *S, vir::Type ty)
 }
 
 /*
- * q is `m < w ? 0 : m - w` with m a zero-extended 16-bit load and w invariant (zlib's
- * slide_hash): in 16-bit lanes a compare, a subtract and two ands.  Gives m and w.
+ * q is `m < w ? 0 : m - w` or `m >= w ? m - w : 0` with m a zero-extended 16-bit load and w
+ * invariant (zlib's slide_hash): in 16-bit lanes a saturating subtraction.  Gives m and w.
  */
 bool clamped_sub_match(State *S, uint32_t q, uint32_t *m, uint32_t *w)
 {
@@ -490,18 +490,28 @@ bool clamped_sub_match(State *S, uint32_t q, uint32_t *m, uint32_t *w)
     vir::Insn in = f->insns[q];
     int64_t zero;
 
-    if (S->lg != 1 || in.op != vir::Op::Select ||
-        !integer_constant(f, in.b, &zero) || zero)
+    if (S->lg != 1 || in.op != vir::Op::Select)
         return false;
     vir::Insn test = f->insns[in.a];
-    vir::Insn difference = f->insns[in.c];
+
+    if (test.op != vir::Op::Icmp)
+        return false;
+    /* ult: the zero is the true arm; uge: the false one */
+    uint32_t zero_arm = in.b, difference_arm = in.c;
+
+    if ((test.flags & 15) == 9 /* uge */)
+        std::swap(zero_arm, difference_arm);
+    else if ((test.flags & 15) != 6 /* ult */)
+        return false;
+    if (!integer_constant(f, zero_arm, &zero) || zero)
+        return false;
+    vir::Insn difference = f->insns[difference_arm];
     /* an extension from 8 bits narrows the 16-bit lane: not this shape */
     if ((difference.op == vir::Op::Ext &&
          VIR_INSN_FLAG_WIDTH_LOG2(difference.flags) >= 1) ||
         difference.op == vir::Op::Trunc)
         difference = f->insns[difference.a];
-    if (test.op != vir::Op::Icmp || (test.flags & 15) != 6 /* ult */ ||
-        difference.op != vir::Op::Sub)
+    if (difference.op != vir::Op::Sub)
         return false;
     *m = test.a;
     *w = test.b;
@@ -1621,7 +1631,23 @@ uint32_t clamped_sub_lanes(State *S, uint32_t m, uint32_t bound, vir::Type vt)
 {
     uint32_t vb = S->vector_body_block, vph = S->vector_header_block, a, b, c,
              r;
+    const vir::SimplifyHost *host = S->ctx->simplify_host;
 
+    if (S->x64 && host && host->x86_operator_code) {
+        /* x86-64: psubusw m, min(w, 65535); a bound above 65535 is above every m, and 65535
+           leaves every lane 0 as well */
+        if (!(a = vector_make(S, m)) ||
+            !(c = scalar_make(S, bound, Mode::Body)))
+            return 0;
+        uint32_t top = constant_integer(S, vph, vir::Type::I32, 0xffff);
+
+        b = insn_append(S, vph, vir::Op::Icmp, vir::Type::I32, 7 /* ule */, c,
+                        top, 0);
+        c = insn_append(S, vph, vir::Op::Select, vir::Type::I32, 0, b, c, top);
+        c = insn_append(S, vph, vir::Op::Vsplat, vt, 0, c, 0, 0);
+        return insn_append(S, vb, vir::Op::X86, vt, 0, a, c,
+                           host->x86_operator_code("psubusw"));
+    }
     if (!(a = vector_make(S, m)) || !(b = vector_make(S, bound)) ||
         !(c = scalar_make(S, bound, Mode::Body)))
         return 0;
