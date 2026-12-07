@@ -319,7 +319,10 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
            not constexpr) has its extent but a base past every element
            (evaluate_array_pointer): nothing to read */
         const uint64_t at = pointer.base + pointer.offset + i;
-        if (at >= state.elements.size())
+        /* (an indeterminate element, a bit-cast's padding, has no
+           value to read) */
+        if (at >= state.elements.size() ||
+            state.elements[at].kind == ConstantValue::Kind::None)
             return false;
         value = static_cast<uint64_t>(state.elements[at].integer);
         return true;
@@ -540,8 +543,10 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
  * the closest-subobject types only.  Any other call is not a constant
  * here.
  */
-Constness SemanticAnalysis::evaluate_object_size_builtin(
-    ConstantEvaluation &state, const SemanticNode &call, ConstantValue &v)
+Constness
+SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
+                                               const SemanticNode &call,
+                                               bool dynamic, ConstantValue &v)
 {
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     if (call.count != 2)
@@ -563,9 +568,44 @@ Constness SemanticAnalysis::evaluate_object_size_builtin(
         node = semantics[node].b;
         skipped = true;
     }
-    if (!effect_free(node))
-        return Constness::Unknown;
     ConstantValue pointer, type;
+    if (!effect_free(node)) {
+        /* [ext:gnu_library_builtins] of a pointer into what a call
+           returned: one the evaluation can run designates its object, as
+           below; of another, clang's answer is the unknown size,
+           "(size_t)-1" for the maximum estimates (types 0 and 1), 0 for
+           the minimum ones (2 and 3); __builtin_dynamic_object_size is
+           left unanswered */
+        uint32_t root = node;
+        while (semantics[root].kind == SemanticNode::Kind::conversion ||
+               semantics[root].kind == SemanticNode::Kind::address ||
+               semantics[root].kind == SemanticNode::Kind::member ||
+               semantics[root].kind == SemanticNode::Kind::indirection ||
+               semantics[root].kind == SemanticNode::Kind::subscript)
+            root = semantics[root].a;
+        if (dynamic || semantics[root].kind != SemanticNode::Kind::call)
+            return Constness::Unknown;
+        /* (the run below is in the caller's evaluation, which the operand
+           must not change: only a free function of no arguments, which
+           reaches none of the caller's objects, is run or answered) */
+        uint32_t callee = semantics[root].a;
+        if (semantics[callee].kind == SemanticNode::Kind::conversion)
+            callee = semantics[callee].a;
+        if (semantics[root].b || semantics[root].count ||
+            semantics[callee].kind != SemanticNode::Kind::entity)
+            return Constness::Unknown;
+        if (evaluate_node(state, node, pointer) != Constness::Constant) {
+            ConstantValue which;
+            if (evaluate_node(state, items[1], which) != Constness::Constant ||
+                which.kind != ConstantValue::Kind::Integer || which.integer > 3)
+                return Constness::Unknown;
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::Integer;
+            if (!(which.integer & 2))
+                v.integer = ~uint64_t{0};
+            return Constness::Constant;
+        }
+    }
     /* (a value read after the skipped effects may be one they changed:
        clang's answer is then the unknown size, -1 for types 0 and 1, 0 for
        2 and 3) */
@@ -764,7 +804,8 @@ Constness SemanticAnalysis::evaluate_builtin_fold(ConstantEvaluation &state,
     case BuiltinFold::Carry:
         return evaluate_carry_builtin(state, b, call, v);
     case BuiltinFold::ObjectSize:
-        return evaluate_object_size_builtin(state, call, v);
+        return evaluate_object_size_builtin(state, call,
+                                            strstr(b.name, "dynamic"), v);
     case BuiltinFold::ClassifyType:
         return evaluate_classify_type_builtin(call, v);
     default:

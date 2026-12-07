@@ -46,10 +46,17 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
     for (;;) {
         if (d.is(SyntaxKind::noptr_new_declarator)) {
             auto bounds = d;
-            if (bounds.size() != 3)
-                return not_supported_because(d, "expr.new",
-                                             "an array new-declarator without "
-                                             "exactly one bracketed bound");
+            /* [expr.new]/6: the bounds after the first are constant
+               expressions; the allocated type is the array of them, the
+               last the innermost (new T[n][2][3] allocates n of T[2][3]) */
+            if (bounds.size() < 3 || bounds.size() % 3 != 0)
+                return not_supported_because(
+                    d, "expr.new",
+                    "an array new-declarator with attributes after a bound");
+            for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
+                 k -= 3) {
+                VTRY_SET(r, array(d, d[k], type));
+            }
             bound = d[1];
             return AnalysisResult::WellFormed;
         }
@@ -841,9 +848,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
-        } else if (type.cv().has(cv_const)) {
-            bool constructible = c && const_default_constructible(c);
-            if (!constructible)
+        } else {
+            /* (an array is const as its elements are, new const T[n][2]) */
+            QualifiedType element = type;
+            while (type_table[element.unqualified()].kind == Type::Kind::Array)
+                element = type_table[element.unqualified()].operand;
+            if (element.cv().has(cv_const) &&
+                !(c && const_default_constructible(c)))
                 return ill_formed(n,
                                   "the default-initialization of an object "
                                   "of a const-qualified type needs a "

@@ -6226,7 +6226,7 @@ class SemanticAnalysis
     bool reads_a_value(uint32_t n) const;
     Constness evaluate_object_size_builtin(ConstantEvaluation &state,
                                            const SemanticNode &call,
-                                           ConstantValue &v);
+                                           bool dynamic, ConstantValue &v);
     Constness evaluate_carry_builtin(ConstantEvaluation &state,
                                      const GnuBuiltin &b,
                                      const SemanticNode &call,
