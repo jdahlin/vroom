@@ -380,30 +380,8 @@ VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b, uint32_t v)
            x64_vir_big_endian_address_match(L, b, v, &end);
 }
 
-/* v is a non-negative value of at most `width` bytes: a zero-extended load of no more bytes, or
- * an `and` with a mask that small.  The low `width` bytes of its register are then the value
- * whatever the upper bits of that register are. */
-VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
-                                       unsigned width)
-{
-    const vir::Insn *i = &f->insns[v];
-    int64_t mask;
-
-    if (i->op == vir::Op::Load)
-        return !(i->flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol)) &&
-               (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
-               (i->type == vir::Type::I32 || i->type == vir::Type::I64);
-    if (i->op == vir::Op::And && (x64_vir_value_immediate(f, i->b, &mask) ||
-                                  x64_vir_value_immediate(f, i->a, &mask)))
-        return mask >= 0 && mask < (INT64_C(1) << (width * 8));
-    return false;
-}
-
 namespace x64
 {
-static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
-                                    uint32_t origin, unsigned depth);
-
 /* the block whose parameter v is (blocks are laid out in order) */
 static uint32_t vir_parameter_block(const vir::Function *f, uint32_t v)
 {
@@ -422,11 +400,11 @@ static uint32_t vir_parameter_block(const vir::Function *f, uint32_t v)
     return lo - 1;
 }
 
-/* block parameter v: every br into its block passes a value with a clear upper half (a
- * loop's own value coming round again, origin, counts as one: what it is made of decides) */
-static bool vir_parameter_upper_half_is_clear(const vir::Function *f,
-                                              uint32_t v, uint32_t origin,
-                                              unsigned depth)
+/* block parameter v: every br into its block passes a value for which `holds` is true (a loop's
+ * own value coming round again, origin, counts as one: what it is made of decides) */
+template <typename Holds>
+static bool vir_parameter_incoming_all(const vir::Function *f, uint32_t v,
+                                       uint32_t origin, Holds holds)
 {
     uint32_t b = vir_parameter_block(f, v);
 
@@ -442,11 +420,61 @@ static bool vir_parameter_upper_half_is_clear(const vir::Function *f,
         if (t->op != vir::Op::Br || t->a != b || !t->c)
             return false;
         uint32_t arg = f->extra[t->c + pos];
-        if (arg != origin && !vir_upper_half_is_clear(f, arg, origin, depth))
+        if (arg != origin && !holds(arg))
             return false;
     }
     return true;
 }
+} // namespace x64
+
+/* v is a non-negative value of at most `width` bytes: a zero-extended load of no more bytes, or
+ * an `and` with a mask that small.  The low `width` bytes of its register are then the value
+ * whatever the upper bits of that register are. */
+namespace x64
+{
+static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
+                              uint32_t origin, unsigned width, unsigned depth);
+}
+
+VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
+                                       unsigned width)
+{
+    return x64::vir_fits_unsigned(f, v, VIR_BLOCK_NONE, width, 4);
+}
+
+namespace x64
+{
+static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
+                              uint32_t origin, unsigned width, unsigned depth)
+{
+    const vir::Insn *i = &f->insns[v];
+    int64_t mask;
+
+    if (i->op == vir::Op::Bparam) {
+        if (!depth || (i->type != vir::Type::I32 && i->type != vir::Type::I64))
+            return false;
+        if (origin == VIR_BLOCK_NONE)
+            origin = v;
+        return vir_parameter_incoming_all(f, v, origin, [&](uint32_t arg) {
+            return vir_fits_unsigned(f, arg, origin, width, depth - 1);
+        });
+    }
+
+    if (i->op == vir::Op::Load)
+        return !(i->flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol)) &&
+               (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
+               (i->type == vir::Type::I32 || i->type == vir::Type::I64);
+    if (i->op == vir::Op::And && (x64_vir_value_immediate(f, i->b, &mask) ||
+                                  x64_vir_value_immediate(f, i->a, &mask)))
+        return mask >= 0 && mask < (INT64_C(1) << (width * 8));
+    return false;
+}
+} // namespace x64
+
+namespace x64
+{
+static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
+                                    uint32_t origin, unsigned depth);
 
 /* An IR i32 does not itself guarantee zero upper bits: parameters, calls,
  * signed narrow loads and identity truncations can retain arbitrary bits. */
@@ -462,7 +490,9 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
             return false;
         if (origin == VIR_BLOCK_NONE)
             origin = v;
-        return vir_parameter_upper_half_is_clear(f, v, origin, depth - 1);
+        return vir_parameter_incoming_all(f, v, origin, [&](uint32_t arg) {
+            return vir_upper_half_is_clear(f, arg, origin, depth - 1);
+        });
     case vir::Op::Iconst:
         return !(i->b >> 31);
     case vir::Op::Trunc: /* (the register keeps the i64: its high half) */
