@@ -535,10 +535,21 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
         if ((x.kind == Type::Kind::Array && !x.bound_known) ||
             v.kind != ConstantValue::Kind::Array || v.count != x.bound)
             return false;
-        /* (a bool vector holds one bit a lane: not bytes) */
+        /* (a bool vector holds one bit a lane, packed LSB-first) */
         if (is_vector_kind(x.kind) &&
-            fundamental_of(x.operand) == FundamentalType::Bool)
-            return false;
+            fundamental_of(x.operand) == FundamentalType::Bool) {
+            if (v.count % 8 != 0 || v.count / 8 != size)
+                return false;
+            for (uint32_t i = 0; i < v.count; i++) {
+                const ConstantValue &lane = state.elements[v.first + i];
+                if (lane.kind != ConstantValue::Kind::Integer)
+                    return false;
+                if (lane.integer)
+                    bytes[i / 8] |= static_cast<uint8_t>(1u << (i % 8));
+                set[i / 8] = 1;
+            }
+            return true;
+        }
         uint64_t element = size_of_type(x.operand);
         for (uint32_t i = 0; i < v.count; i++)
             if (!bit_cast_store(state, x.operand, state.elements[v.first + i],
@@ -617,6 +628,26 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
     uint64_t size = size_of_type(t);
     if (x.kind == Type::Kind::Array || is_vector_kind(x.kind) ||
         x.kind == Type::Kind::ClassType) {
+        if (is_vector_kind(x.kind) &&
+            fundamental_of(x.operand) == FundamentalType::Bool) {
+            if (x.bound % 8 != 0 || x.bound / 8 != size ||
+                x.bound > constant_full_expression_limit)
+                return false;
+            auto count = static_cast<uint32_t>(x.bound);
+            auto first = static_cast<uint32_t>(state.elements.size());
+            for (uint32_t i = 0; i < count; i++) {
+                if (!set[i / 8])
+                    return false;
+                uint64_t bit = (bytes[i / 8] >> (i % 8)) & 1u;
+                state.elements.append(value_of(FundamentalType::Bool, bit));
+                state.element_read_only.append(0);
+            }
+            out = ConstantValue();
+            out.kind = ConstantValue::Kind::Array;
+            out.first = first;
+            out.count = count;
+            return true;
+        }
         uint32_t count = 0;
         if (x.kind == Type::Kind::ClassType) {
             const Entity &c = entity_table[x.entity];
