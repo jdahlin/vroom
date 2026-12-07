@@ -235,118 +235,42 @@ static CodegenValue walk_value_constant_t(cc::Context *c, I128 v,
 
 /* ---------------- folding: both operands constant ---------------- */
 
+static bool walk_operator_is_comparison(int op)
+{
+    common::Comparison comparison;
+    return cc::comparison_of(op, &comparison);
+}
+
 template <class Target>
 static bool walk_integer_fold_t(cc::Context *c, int op, cc::AstQualifiedType t,
                                 I128 a, I128 b, I128 *r)
 {
-    bool sg = walk_type_is_signed_t<Target>(c, t);
-    int bits = walk_type_size_t<Target>(c, t) * 8;
-    U128 ua = static_cast<U128>(codegen_integer_truncate(c, a, t)),
-         ub = static_cast<U128>(codegen_integer_truncate(c, b, t));
-
+    common::IntegerOperation operation;
+    if (!cc::integer_operation_of(op, &operation))
+        return false;
+    common::IntegerType type = codegen::integer_type(c, t);
     a = codegen_integer_truncate(c, a, t),
     b = codegen_integer_truncate(c, b, t);
-    switch (op) {
-    case lex::LexTokenPlus:
-        *r = static_cast<I128>(ua + ub);
-        break;
-    case lex::LexTokenMinus:
-        *r = static_cast<I128>(ua - ub);
-        break;
-    case lex::LexTokenStar:
-        *r = static_cast<I128>(ua * ub);
-        break;
-    case lex::LexTokenAmpersand:
-        *r = a & b;
-        break;
-    case lex::LexTokenPipe:
-        *r = a | b;
-        break;
-    case lex::LexTokenCaret:
-        *r = a ^ b;
-        break;
-    case lex::LexTokenSlash:
-    case lex::LexTokenPercent:
-        if (!b || (sg && b == -1))
-            return false; /* trap or overflow: at run time */
-        if (sg) {
-            if (op == lex::LexTokenSlash) {
-                *r = a / b;
-            } else {
-                *r = a % b;
-            }
-        } else {
-            *r =
-                static_cast<I128>(op == lex::LexTokenSlash ? ua / ub : ua % ub);
-        }
-        break;
-    case lex::LexTokenLessLess:
-        if (b < 0 || b >= bits)
-            return false;
-        *r = static_cast<I128>(ua << static_cast<int>(b));
-        break;
-    case lex::LexTokenGreaterGreater:
-        if (b < 0 || b >= bits)
-            return false;
-        if (sg) {
-            *r = a >> static_cast<int>(b);
-        } else {
-            *r = static_cast<I128>(ua >> static_cast<int>(b));
-        }
-        break;
-    default:
+    /* a signed division by -1 stays an instruction, whatever the dividend */
+    if (type.is_signed && b == -1 &&
+        (operation == common::IntegerOperation::Divide ||
+         operation == common::IntegerOperation::Remainder))
         return false;
-    }
-    *r = codegen_integer_truncate(c, *r, t);
+    common::IntegerResult result =
+        common::integer_operate(operation, type, a, b);
+    if (result.trapped)
+        return false; /* at run time */
+    *r = codegen_integer_truncate(c, result.value, t);
     return true;
 }
 
-template <class Target> static bool walk_operator_is_comparison_t(int op)
-{
-    return op == lex::LexTokenLess || op == lex::LexTokenLessEqual ||
-           op == lex::LexTokenGreater || op == lex::LexTokenGreaterEqual ||
-           op == lex::LexTokenEqualEqual || op == lex::LexTokenExclamationEqual;
-}
-
+/* op is a comparison */
 template <class Target>
 static bool walk_comparison_fold_t(int op, bool sg, I128 a, I128 b)
 {
-    U128 ua = static_cast<U128>(a), ub = static_cast<U128>(b);
-
-    switch (op) {
-    case lex::LexTokenLess: {
-        if (sg) {
-            return a < b;
-        } else {
-            return ua < ub;
-        }
-    }
-    case lex::LexTokenLessEqual: {
-        if (sg) {
-            return a <= b;
-        } else {
-            return ua <= ub;
-        }
-    }
-    case lex::LexTokenGreater: {
-        if (sg) {
-            return a > b;
-        } else {
-            return ua > ub;
-        }
-    }
-    case lex::LexTokenGreaterEqual: {
-        if (sg) {
-            return a >= b;
-        } else {
-            return ua >= ub;
-        }
-    }
-    case lex::LexTokenEqualEqual:
-        return a == b;
-    default:
-        return a != b;
-    }
+    common::Comparison comparison = common::Comparison::NotEqual;
+    cc::comparison_of(op, &comparison);
+    return common::integer_compare(comparison, sg, a, b);
 }
 
 /* ---------------- lvalues ---------------- */
@@ -2290,7 +2214,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
         } else {
             CodegenValue y = walk_vector_lane_t<Target>(e, bt, rb, i);
 
-            if (walk_operator_is_comparison_t<Target>(op))
+            if (walk_operator_is_comparison(op))
                 r = walk_arithmetic_emit_t<Target>(
                     e, lex::LexTokenMinus, re, WALK_LOWER_KIND(re, 0),
                     walk_value_convert_t<Target>(
@@ -2383,7 +2307,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         return walk_vector_lanes_emit_t<Target>(e, op, lt, a, rt, b, x->ty,
                                                 false);
     }
-    if (walk_operator_is_comparison_t<Target>(op)) {
+    if (walk_operator_is_comparison(op)) {
         walk_scalar_check_t<Target>(e, x->a, lt);
         walk_scalar_check_t<Target>(e, x->b, rt);
         a = walk_value_emit_t<Target>(e, x->a);
@@ -6152,11 +6076,16 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
             v = a;
             break;
         case lex::LexTokenMinus:
-            v = static_cast<I128>(static_cast<U128>(0) - static_cast<U128>(a));
+        case lex::LexTokenTilde: {
+            common::IntegerOperation operation =
+                common::IntegerOperation::Complement;
+            if (x->aux == lex::LexTokenMinus)
+                operation = common::IntegerOperation::Negate;
+            v = common::integer_operate(operation,
+                                        codegen::integer_type(c, x->ty), a, 0)
+                    .value;
             break;
-        case lex::LexTokenTilde:
-            v = ~a;
-            break;
+        }
         case lex::LexTokenExclamation:
             v = !a;
             break;
@@ -6187,7 +6116,7 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         }
         if (!walk_integer_value_evaluate_t<Target>(e, x->b, &b))
             return false;
-        if (walk_operator_is_comparison_t<Target>(x->aux))
+        if (walk_operator_is_comparison(x->aux))
             v = walk_comparison_fold_t<Target>(
                 x->aux, walk_type_is_signed_t<Target>(c, N(x->a)->ty), a, b);
         else if (!walk_integer_fold_t<Target>(c, x->aux, x->ty, a, b, &v))
@@ -6342,7 +6271,7 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
                     walk_state_get_t<Target>(e)->condition_jumped = true;
             return;
         }
-        if (walk_operator_is_comparison_t<Target>(x->aux) &&
+        if (walk_operator_is_comparison(x->aux) &&
             !codegen_type_is_float(c, N(x->a)->ty) &&
             !walk_type_is_in_memory_t<Target>(e, N(x->a)->ty)) {
             cc::AstQualifiedType lt = N(x->a)->ty;

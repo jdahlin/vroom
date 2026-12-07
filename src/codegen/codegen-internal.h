@@ -77,6 +77,7 @@
 #include "common/span.h"
 
 #include "frontend/c/ccint.h"
+#include "frontend/c/constant-operations.h"
 #include "codegen/emit.h"
 #include "as/as.h"
 #include "obj/obj.h"
@@ -1137,6 +1138,12 @@ static inline bool codegen_type_is_signed(cc::Context *c,
 static inline bool codegen_type_is_long_double(cc::Context *c,
                                                cc::AstQualifiedType t);
 static inline bool codegen_type_is_wide(cc::Context *c, cc::AstQualifiedType t);
+namespace codegen
+{
+/* the width and signedness of an integer, pointer or _BitInt type (not
+   bool's conversion) */
+VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t);
+} // namespace codegen
 VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
                                     cc::AstQualifiedType t);
 /* opt/divpow2.c */

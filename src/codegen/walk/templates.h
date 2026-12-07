@@ -218,7 +218,6 @@ static cc::AstQualifiedType walk_operation_type_t(cc::Context *c, int op,
                                                   cc::AstQualifiedType rt);
 template <class Target>
 static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t);
-template <class Target> static bool walk_operator_is_comparison_t(int op);
 template <class Target>
 static int64_t walk_overflow_extend_t(CodegenContext *e, CodegenValue v,
                                       cc::AstQualifiedType t);

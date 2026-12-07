@@ -14,37 +14,33 @@
 #include <array>
 #include "codegen-internal.h"
 
-VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
-                                    cc::AstQualifiedType t)
+namespace codegen
+{
+VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
-    unsigned bits;
 
-    if (k == cc::AstTypeBool)
-        return v != 0;
     if (k == cc::AstTypePointer)
-        return static_cast<I128>(static_cast<uint64_t>(v));
+        return {.bits = 64, .is_signed = false};
+    unsigned bits;
     if (codegen_type_is_integer(c, t) && T(c, t)->n &&
         !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
         bits = T(c, t)->n;
     } else {
         bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
     }
-    if (bits >= 128) {
-        if (codegen_type_is_signed(c, t)) {
-            return v;
-        } else {
-            return static_cast<I128>(static_cast<U128>(v));
-        }
-    }
-    {
-        U128 m = (static_cast<U128>(1) << bits) - 1;
-        U128 x = static_cast<U128>(v) & m;
+    return {.bits = bits, .is_signed = codegen_type_is_signed(c, t)};
+}
 
-        if (codegen_type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return static_cast<I128>(x | ~m);
-        return static_cast<I128>(x);
-    }
+} // namespace codegen
+
+VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
+                                    cc::AstQualifiedType t)
+{
+    if (KIND(c, t) == cc::AstTypeBool)
+        return v != 0;
+    return common::integer_extend(codegen::integer_type(c, t),
+                                  static_cast<U128>(v));
 }
 
 /* ---------------- names ---------------- */
