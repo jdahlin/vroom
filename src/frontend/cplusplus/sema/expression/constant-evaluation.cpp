@@ -6537,8 +6537,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (wide_integer(from) || wide_integer(to))
                 return CONST_UNKNOWN;
             if (!bit_cast_kept(tokens.files.behavior, from, to,
-                               kept_of(from, v), value))
+                               kept_of(from, v), value)) {
+                if (to == FundamentalType::Bool && !state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
                 return CONST_UNKNOWN;
+            }
             v = value_of(to, value);
             return c;
         }
@@ -10124,6 +10127,13 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         if (state.potential)
             return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT;
+    case SemanticNode::Kind::TryStatement:
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+            if (state.potential)
+                return CONST_UNKNOWN;
+            return CONST_NOT_CONSTANT_RULE;
+        }
+        return evaluate_statement(state, x.a, returned, result);
     default:
         return CONST_UNKNOWN;
     }
