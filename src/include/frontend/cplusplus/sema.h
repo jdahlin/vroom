@@ -513,6 +513,8 @@ enum class GnuFlag : uint64_t {
        function's definition keeps registers (ast_preserve) */
     PreserveMost = 1ull << 32,
     PreserveAll = 1ull << 33,
+    /* nonnull without argument positions: every pointer parameter is nonnull */
+    NonnullAll = 1ull << 34,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -521,7 +523,7 @@ using GnuFlags = Flags<GnuFlag>;
 constexpr GnuFlags gnu_function_symbol_flags =
     GnuFlag::HiddenVisibility | GnuFlag::DefaultVisibility | GnuFlag::AbiTag |
     GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::DiagnoseIf |
-    GnuFlag::Nonnull;
+    GnuFlag::Nonnull | GnuFlag::NonnullAll;
 /* [impl.clang] type_visibility("default") on a class: its virtual table
    and type_info objects are default whatever -fvisibility= says, its members
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
@@ -6423,8 +6425,8 @@ class SemanticAnalysis
        gives; false: a form not evaluated (a pointer, a virtual base, a
        bit-field, a long double) */
     bool bit_cast_store(const ConstantEvaluation &state, QualifiedType t,
-                        const ConstantValue &v, uint8_t *bytes,
-                        uint8_t *set) const;
+                        const ConstantValue &v, uint8_t *bytes, uint8_t *set,
+                        bool *forbidden = nullptr) const;
     /* ... and the object of type t those bytes represent, its elements
        appended to state's; false: a byte it needs is not set or a form not
        evaluated */

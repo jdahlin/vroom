@@ -915,7 +915,14 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         }
         /* the others take no arguments analysis has rules for (format's
            and nonnull's say nothing to code generation) */
-        if (count > 1 && rule->flag && rule->flag != GnuFlag::Nonnull)
+        if (rule->flag == GnuFlag::Nonnull) {
+            if (count == 1)
+                g.flags |= GnuFlag::NonnullAll;
+            else
+                g.flags |= GnuFlag::Nonnull;
+            continue;
+        }
+        if (count > 1 && rule->flag)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
                                          "has no rules for arguments");

@@ -528,9 +528,19 @@ FundamentalType SemanticAnalysis::unsigned_of_size(uint64_t size) const
 
 bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
                                       QualifiedType t, const ConstantValue &v,
-                                      uint8_t *bytes, uint8_t *set) const
+                                      uint8_t *bytes, uint8_t *set,
+                                      bool *forbidden) const
 {
     const struct Type &x = type_table[t.unqualified()];
+    if (x.kind == Type::Kind::Pointer ||
+        x.kind == Type::Kind::PointerToMember ||
+        x.kind == Type::Kind::LvalueReference ||
+        x.kind == Type::Kind::RvalueReference ||
+        cv_of(type_table, t).has(cv_volatile)) {
+        if (forbidden)
+            *forbidden = true;
+        return false;
+    }
     uint64_t size = size_of_type(t);
     /* [ext:gnu_vector_size] a vector is its lanes, as an array of them */
     if (x.kind == Type::Kind::Array || is_vector_kind(x.kind)) {
@@ -555,13 +565,19 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
         uint64_t element = size_of_type(x.operand);
         for (uint32_t i = 0; i < v.count; i++)
             if (!bit_cast_store(state, x.operand, state.elements[v.first + i],
-                                bytes + i * element, set + i * element))
+                                bytes + i * element, set + i * element,
+                                forbidden))
                 return false;
         return true;
     }
     if (x.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[x.entity];
-        if (c.kind != Entity::Kind::ClassType || c.union_ ||
+        if (c.kind == Entity::Kind::ClassType && c.union_) {
+            if (forbidden)
+                *forbidden = true;
+            return false;
+        }
+        if (c.kind != Entity::Kind::ClassType ||
             c.details().virtual_base_count ||
             v.kind != ConstantValue::Kind::ClassObject ||
             v.count != c.member_count)
@@ -572,7 +588,7 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
                 return false;
             if (!bit_cast_store(state, m.type, state.elements[v.first + i],
                                 bytes + m.details().offset,
-                                set + m.details().offset))
+                                set + m.details().offset, forbidden))
                 return false;
         }
         return true;
@@ -6339,7 +6355,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 }
                 bool indeterminate = false;
                 if (!bit_cast_store(state, semantics[x.a].type, from,
-                                    bytes.data(), set.data()) ||
+                                    bytes.data(), set.data(), &indeterminate) ||
                     !bit_cast_load(state, x.type, bytes.data(), set.data(), v,
                                    &indeterminate)) {
                     if (indeterminate && !state.potential)
@@ -6928,8 +6944,20 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
        initialization are its place) */
     case SemanticNode::Kind::NewObject: {
         const struct Type pointer = type_table[x.type.unqualified()];
-        if (pointer.kind != Type::Kind::Pointer || x.d)
+        if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
+        if (x.d) {
+            ConstantValue bound;
+            c = evaluate_node(state, x.d, bound);
+            if (c != Constness::Constant)
+                return c;
+            if (bound.kind != ConstantValue::Kind::Integer)
+                return CONST_UNKNOWN;
+            if ((bound.integer < 0 || bound.integer > 16777216) &&
+                !state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_UNKNOWN;
+        }
         /* [expr.new]/10: the placement arguments are evaluated (the
            size, the first argument, is the allocation function's own) */
         if (x.a && semantics[x.a].kind == SemanticNode::Kind::Call) {
@@ -8149,7 +8177,8 @@ Constness SemanticAnalysis::evaluate_invocation(
     }
     /* analysing a postponed body makes entities, which moves entity_table:
        `e` is not read after it */
-    bool nonnull = e.gnu_flags.has(GnuFlag::Nonnull);
+    bool nonnull_all = e.gnu_flags.has(GnuFlag::NonnullAll);
+    bool nonnull = nonnull_all || e.gnu_flags.has(GnuFlag::Nonnull);
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
     /* ... which until C++23 it does not where its body defines a variable
@@ -8260,6 +8289,8 @@ Constness SemanticAnalysis::evaluate_invocation(
             restore(state, before_arguments,
                     kept_elements(state, before_argument_elements, returned,
                                   result));
+            if (nonnull_all && !state.potential)
+                return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
         values[i] = value;
