@@ -1,0 +1,55 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; (no EQUIV: the load is through the parameter)
+; b0 stores a sign-extending load's value to $0: the entry for a zero-extending load of $0
+; does not hold (another extension).  b1's load takes the entry over only for its own
+; subtree; b2, its sibling, must not read b1's load
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v7:ptr = i2p v0
+  v2:i32 = load.4s v7 align 4
+  store.4 $0, v2 align 4
+  brif v1, b1, b2
+b1:
+  v3:i32 = load.4u $0 align 4
+  v4:i32 = add v3, v3
+  v39:i64 = ext.4s v4
+  ret v39
+b2:
+  v5:i32 = load.4u $0 align 4
+  v6:i32 = add v5, v5
+  v59:i64 = ext.4s v6
+  ret v59
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:ptr = i2p v0
+  v3:i32 = load.4s v2 align 4
+  store.4 $0, v3 align 4
+  brif v1, b1, b2
+b1:
+  v4:i32 = load.4u $0 align 4
+  v5:i32 = add v4, v4
+  v6:i64 = ext.4s v5
+  ret v6
+b2:
+  v7:i32 = load.4u $0 align 4
+  v8:i32 = add v7, v7
+  v9:i64 = ext.4s v8
+  ret v9
+}
+; pass simplify @f: unchanged

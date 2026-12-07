@@ -397,7 +397,11 @@ Step insn_number(State *S, uint32_t q)
         }
     }
     if (t->value && !entry_holds(S, t)) {
-        /* (the entry is logged already: q takes it over) */
+        /* a dominator's entry stays as it is: taken over here, it would still name q when
+           this block's subtree is left, in a sibling q does not dominate */
+        if (static_cast<uint32_t>(t - S->value_entries) < S->block_entry_first)
+            return Step::Next;
+        /* (this block's own entry, logged already: q takes it over) */
         if (!t->far_load)
             *t = key;
         t->value = q;
@@ -426,6 +430,7 @@ Step insn_number(State *S, uint32_t q)
    computed) */
 void block_values_number(State *S, uint32_t b)
 {
+    S->block_entry_first = S->value_entry_count;
     for (uint32_t q = S->first[b]; q; q = S->next[q]) {
         if (S->resolve(q) != q)
             continue;

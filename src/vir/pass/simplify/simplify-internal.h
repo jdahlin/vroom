@@ -71,6 +71,8 @@ struct State {
     uint32_t value_entry_count,
         value_pending_slot, /* a missed lookup's slot, until added */
         value_hit_slot;     /* a found lookup's slot */
+    uint32_t
+        block_entry_first; /* the first entry the block being numbered added */
     uint32_t *table_log,
         table_log_count; /* the entries added, in order, each a slot and the entry it hid
                             (undone leaving a block) */
