@@ -5553,18 +5553,22 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                (!q.extent || q.base == single_object_base) &&
                p.first == q.first) {
         /* the same place; of the same object unless one of them is gone */
-        if (p.stamp != q.stamp)
-            return CONST_UNKNOWN;
-        /* the same object, as a one-element array: [expr.add]/4.2 */
-        uint64_t i = 0, j = 0;
-        if (p.extent)
-            i = p.offset;
-        if (q.extent)
-            j = q.offset;
-        if (i < j)
-            order = -1;
-        else if (i > j)
+        if (p.stamp != q.stamp) {
+            if (!equality)
+                return CONST_UNKNOWN;
             order = 1;
+        } else {
+            /* the same object, as a one-element array: [expr.add]/4.2 */
+            uint64_t i = 0, j = 0;
+            if (p.extent)
+                i = p.offset;
+            if (q.extent)
+                j = q.offset;
+            if (i < j)
+                order = -1;
+            else if (i > j)
+                order = 1;
+        }
     } else if (p.extent && p.extent == q.extent && p.base == q.base &&
                p.base != single_object_base) {
         if (p.offset < q.offset)
@@ -7480,6 +7484,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         else if (type_table[semantics[x.a].type.unqualified()].kind ==
                  Type::Kind::Pointer)
             pointer = x.a;
+        else if (type_table[semantics[callee].type.unqualified()].kind ==
+                 Type::Kind::Pointer)
+            pointer = callee;
         if (!pointer)
             return CONST_UNKNOWN;
         ConstantValue p;
