@@ -29,9 +29,11 @@ struct Operators {
     vir::Function *f;
     uint32_t *uses; /* f->scratch: uses per value */
     uint32_t replaced_count = 0;
-    std::array<uint32_t, 2> replaced[64]; /* (value, its replacement) */
+    std::array<std::array<uint32_t, 2>, 64>
+        replaced; /* (value, its replacement) */
     uint32_t moved_count = 0;
-    uint32_t moved[64]; /* loads that go behind the instruction after them */
+    std::array<uint32_t, 64>
+        moved; /* loads that go behind the instruction after them */
 };
 
 /* v's block, VIR_BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
@@ -274,8 +276,6 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
     if (O.replaced_count || O.moved_count) {
         vir::Editor ed(f);
 
-        for (uint32_t i = 0; i < O.replaced_count; i++)
-            ed.replace(O.replaced[i][0], O.replaced[i][1]);
         for (uint32_t i = 0; i < O.moved_count; i++) {
             uint32_t z = O.moved[i], b = block_of(O.f, z);
             bool again =
@@ -307,6 +307,10 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
                     ed.copy(v - 1);
             }
         }
+        /* (after the copies: a copy maps its value to the copy, which would hide the
+           replacement; a replaced value now resolves through its replacement's copy) */
+        for (uint32_t i = 0; i < O.replaced_count; i++)
+            ed.replace(O.replaced[i][0], O.replaced[i][1]);
         if (!ed.finish())
             return true;
     }
