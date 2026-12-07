@@ -54,11 +54,6 @@ static bool virbuild_pass_seal(CodegenContext *e)
     virbuild_blocks_seal(e);
     return false;
 }
-static bool virbuild_pass_simplify(CodegenContext *e)
-{
-    virbuild_function_simplify(e);
-    return false;
-}
 static bool virbuild_pass_split(CodegenContext *e)
 {
     virbuild_critical_edges_split(e);
@@ -127,6 +122,13 @@ static bool virbuild_pass_canon(CodegenContext *e)
     return true;
 }
 
+static bool virbuild_pass_shift_counts(CodegenContext *e)
+{
+    if (codegen::virbuild_shift_counts_narrow(e))
+        virbuild_pass_canon(e);
+    return true;
+}
+
 #define O VirbuildFactOrder
 #define P VirbuildFactPreds
 #define D VirbuildFactDoms
@@ -184,13 +186,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = 0,
      .vir = nullptr}, /* unroll.c */
-    {.name = "simplify",
-     .run = virbuild_pass_simplify,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U,
-     .vir = nullptr}, /* simplify.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -215,13 +210,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* pipeline.c, to-vir.c */
-    {.name = "shift-counts",
-     .run = codegen::virbuild_shift_counts_narrow,
-     .needs = 0,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagPassesLast,
-     .vir = nullptr}, /* shift-counts.cpp */
     {.name = "canon",
      .run = virbuild_pass_canon,
      .needs = 0,
@@ -230,6 +218,15 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* the simplifier (vir/pass/simplify.cpp): algebraic rules, value numbering, loads forwarded,
+       dead code removed */
+    {.name = "simplify",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* records copied no further than needed (a temporary's stores retargeted to the copy's
        destination, a callee's memory result written in place, a zeroed record's fields
        stored at the copy's destination): more slots promotable.  A temporary it empties is
@@ -396,6 +393,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
+    /* after every rewrite of the simplifier, which expects a count of the shifted value's type
+       and makes one again (shift-counts.cpp); then canon for the conversions left unused */
+    {.name = "shift-counts",
+     .run = virbuild_pass_shift_counts,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = nullptr}, /* shift-counts.cpp */
     {.name = "compact",
      .run = nullptr,
      .needs = 0,

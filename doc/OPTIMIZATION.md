@@ -106,12 +106,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 4. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
    parameters forwarded.  Unused ones are dropped on VIR after `canon`
    (`dead-params`, `vir/pass/dead-params.cpp`).
-5. **Simplification** (`simplify`; `rules.c`, `value-numbering.c`,
-   `load-forwarding.c`, `simplify.c`): algebraic rules, value numbering over
-   the dominator tree, loads forwarded from stores and earlier loads, dead
-   stores to slots and dead code removed.  Steps 3-5 run a second time when
-   simplification freed a slot's address.
-   On VIR after `canon`, in this order: `aggregate-copy`
+5. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
+   `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
+   algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
+   bytes: an i32 and an i64 load of them find each other), loads forwarded from stores and
+   earlier loads, dead stores to slots and dead code removed.  Steps 3-5 run a second time
+   when simplification freed a slot's address.
+   After it, on VIR, in this order: `aggregate-copy`
    (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
    temporary filled and copied once is filled at the copy's destination, a
    callee's memory result is written where it is copied to, and a zeroed
@@ -134,7 +135,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
 8. **Edge splitting**, conversion to VIR and its canonical form (`split`,
-   `slot-uses`, `to-vir`, `canon`).
+   `slot-uses`, `to-vir`, `canon`).  `shift-counts` (`codegen/vir/shift-counts.cpp`) runs
+   after every simplify row and VIR pass: a shift reads its count from in front of an
+   extension or truncation, which the simplifier's rules would make again.
 9. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
@@ -195,7 +198,7 @@ up.  An option overrides the level whatever their order.  The optional VIR optim
 | `-fhoist-loop-loads` | `-O2` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, a store through another pointer stops it |
 | `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O2` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
-| `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the builder's load forwarding keeps a load across it (codegen/vir/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
+| `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
 
 With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,
 and its inline functions code, only when the file uses them;

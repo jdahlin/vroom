@@ -1,5 +1,5 @@
-/* The simplifier's value numbering: pure instructions and loads of the dominators (the port of
- * codegen/vir/value-numbering.cpp; VIR's constants are one value each already). */
+/* The simplifier's value numbering: pure instructions and loads of the dominators (ported from
+ * the pre-IR's, removed with its simplifier; VIR's constants are one value each already). */
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -144,7 +144,7 @@ void store_remember(State *S, uint32_t q)
         return;
     if (vir::type_size(vt) && 1u << w == vir::type_size(vt)) {
         ValueEntry key = {.opcode = vir::Op::Load,
-                          .type = vt,
+                          .type = load_key_type(vt),
                           .flags = w,
                           .a = in.a,
                           .b = 0,
@@ -290,8 +290,16 @@ bool entry_holds(const State *S, const ValueEntry *t)
     if (t->opcode == vir::Op::Load) {
         if (in.op != vir::Op::Load)
             return true; /* (a stored value store_remember entered for the bytes) */
-        return in.type == t->type && (in.flags & (3 | vir::VirInsnFlagMs)) ==
-                                         (t->flags & (3 | vir::VirInsnFlagMs));
+        uint32_t width = in.flags & 3;
+
+        /* an i32 load of all four bytes still holds them, whichever extension the entry's
+           load had before a rule narrowed it in place: the load that finds it is retyped with
+           its own (load_retyped_rewrite) */
+        if (in.type == vir::Type::I32 && width == 2 && (t->flags & 3) == 2)
+            return true;
+        return load_key_type(in.type) == t->type &&
+               (in.flags & (3 | vir::VirInsnFlagMs)) ==
+                   (t->flags & (3 | vir::VirInsnFlagMs));
     }
     if (t->opcode == vir::Op::Store)
         return true; /* (a store's entry keys the value it wrote, not the store) */
@@ -336,7 +344,7 @@ Step insn_number(State *S, uint32_t q)
         if (in.flags & vir::VirInsnFlagVol)
             return Step::Next;
         key = {.opcode = vir::Op::Load,
-               .type = in.type,
+               .type = load_key_type(in.type),
                .flags =
                    static_cast<uint32_t>(in.flags & (3 | vir::VirInsnFlagMs)),
                .a = in.a,

@@ -1,17 +1,28 @@
-// simplify-merged: the constant the condition merge leaves is folded: the
-// comparison of a folded conditional is gone, f returns 5.
+// simplify-merged: the constants the condition merge leaves are folded.  gcc's pr104839,
+// reduced: j is -1 or 0 by the branches on k; the merge threads the test of j != -1 into them
+// and leaves the comparison of a constant j there (0 == -1), which this row folds to a branch.
+// The first simplify row runs before the threading, when j is still a block parameter.
 // ROW: simplify-merged
 // AFTER: simplify-merged
-// CHECK: main: ret 0:i64
-extern unsigned int bad;
-static unsigned f(unsigned cmd)
+// CHECK-NOT: bar: icmp\.eq 0:i32, -1:i32
+// CHECK: bar: ret
+static short foo(void) { return -1; }
+
+int bar(void)
 {
-    cmd = (cmd == (2U | (((sizeof(int) == sizeof(int[1]) && sizeof(int) < 16384)
-                              ? sizeof(int)
-                              : bad)
-                         << 16)))
-              ? 5
-              : 6;
-    return cmd;
+    short i = foo();
+    if (i == -2)
+        return 2;
+    long k = i;
+    int j = -1;
+    volatile long s = 300;
+    if (k < 0) {
+        k += s;
+        if (k < 0)
+            j = 0;
+    } else if (k >= s)
+        j = 0;
+    if (j != -1)
+        return 1;
+    return 0;
 }
-int main(void) { return f(2U | (4u << 16)) != 5; }

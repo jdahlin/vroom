@@ -2,7 +2,7 @@
 /* -fstrict-aliasing (on from -O1, as clang): the accesses that must still see each
    other's stores.  Each function loads, stores through another lvalue, loads again;
    the second load must not be the first one's value
-   (codegen/walk alias classes, codegen/vir/load-forwarding.cpp).  may_alias is
+   (codegen/walk alias classes, vir/pass/simplify/load-forwarding.cpp).  may_alias is
    strict_aliasing_may_alias.c: it turns the TU's type-based aliasing off. */
 #include <stdio.h>
 #include <string.h>

@@ -1,5 +1,5 @@
 /*
- * The simplifier's loads across blocks (the port of codegen/vir/load-forwarding.cpp).
+ * The simplifier's loads across blocks (ported from the pre-IR's, removed with its simplifier).
  *
  * The memory state of value numbering ends at every join and at every store.  A second table
  * keeps each load by base and constant offset for the blocks it dominates; a later load of the
@@ -210,7 +210,7 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
         slot = 0x100;
     ValueEntry key = {
         .opcode = vir::Op::Load,
-        .type = in->type,
+        .type = load_key_type(in->type),
         .flags = static_cast<uint32_t>((in->flags & (3 | vir::VirInsnFlagMs)) |
                                        slot),
         .a = A->base,
@@ -278,7 +278,7 @@ void far_store_note(State *S, uint32_t q, uint32_t b)
         flags |= 0x100;
     ValueEntry key = {
         .opcode = vir::Op::Load,
-        .type = vt,
+        .type = load_key_type(vt),
         .flags = flags,
         .a = A.base,
         .b = static_cast<uint32_t>(static_cast<uint64_t>(A.off)),

@@ -587,6 +587,49 @@ on the pre-IR files until their passes move.
   trivial,simplify`: 0 differ on both targets.  Compile time: 137 M
   instructions against the pre-IR rows' 70 M.
 
+- The first `simplify` row on VIR (2026-12-07): the row runs after `canon`, before
+  `aggregate-copy`, and the pre-IR simplifier is gone (`codegen/vir/rules.cpp`,
+  `value-numbering.cpp`, `load-forwarding.cpp`; `simplify.cpp` keeps only the host, and the
+  two constant helpers `unroll` and slot promotion still use are `constants.cpp`).  Every
+  simplify row now runs the VIR pass.  What it took:
+  - `vir::Editor::finish` built its CFG before renaming, and a `switch`'s targets are read at
+    its scrutinee's type: a scrutinee the simplifier replaced (a nop) hid them, so no block
+    after the entry was renamed (T2, C3; gcc/pr58574, pr80421, vir_break_dup,
+    vir_switch_leaf).  Own PR, #1071 (`pass/simplify/change-switch-scrutinee.vir`).
+  - A load's entry (value numbering's and the far table's) is keyed by its bytes, not its
+    type: an i32 and an i64 load of the same width and sign find each other and the value
+    found is retyped.  A rule widens a numbered `load.4u` in place when its `ext.4u` is
+    reached, and narrows a `load.4s` whose only use truncates it; after either the next
+    load of the same bytes missed (bit-field updates, 20040629-1: one reload of the word per
+    field).  An i32 load of all four bytes still holds them whatever extension its entry was
+    made with (`change-load-widened-in-place.vir`, `change-load-narrowed-in-place.vir`;
+    `keep-stale-entry-in-sibling.vir` now forwards, correctly).
+  - The far loads skip a store of another alias tag (`-fstrict-aliasing`, as the pre-IR's
+    did by alias class; vir-shape's `strict-aliasing-forwarding.c` checks after the row).
+  - `shift-counts` moves to after every VIR pass (before `compact`, with its own canon): it
+    ran before the VIR simplifier, whose rules want a count of the shifted value's type and
+    make the conversion again (`vector-scalar.c`, `vector-halves.c`).
+  - virtest's interpreter logs a volatile integer store at the store's width: the
+    simplifier stores an i64 where the source stored its truncation, the same bytes
+    (wasm_frame_flow's `wf_volatile` and 44 more "differ" under `--equiv simplify`).
+  - vir-shape's `simplify-merged.c` gets an input the first row cannot fold (gcc's
+    pr104839: the comparison of a constant the merge leaves); `shift-counts.c` checks after
+    its row.
+- Differences (`vcc-same.py` against #1070's head e7d8d39de: 34,642/35,550; the `-E`
+  modes' 20 are header paths): arm64 `-O2` 55 files smaller, 5 larger, 344,738 instructions
+  against 344,458; x86-64 `-O2` 82 smaller, 22 larger, 453,549 against 452,969 (`-O3`
+  alike).  The larger ones: pr94734 (+17/+13) and slot_offset_out_of_range (+6), a store
+  far outside its slot on a path that is UB if taken, which the pre-IR simplifier dropped;
+  vector-by-value (x86-64 +34), `f8`'s check loop unrolled and its float arithmetic folded
+  to constants (straight-line compares instead of a loop of conversions and multiplies);
+  pr92904 (x86-64 +35, arm64 -95), `main`'s spills around its `va_arg` bookkeeping;
+  builtin-bitops-1 (x86-64 `-O3` +48) and int128_vir_abi (+11), other block layouts.
+- Suites with `-fvir-verify -fvir-check`: arm64 2371/2371 at `-O0` to `-O3`, x86-64
+  2361/2361; `cxx-run` 10128; `vir-test` 330/330; `vir-shape` 18/18; `--equiv simplify` on
+  every suite function: 0 differ on both targets; `vir-run-check` 7986 calls, 0 differ.
+- Compile time (`vir-passes.py -n 200`): the `simplify` row 2,520 M instructions against
+  the pre-IR row's 1,554 M; @build 13,372 M against 12,217 M (+9.5 %).  For P10.
+
 ### P5 One memory pass
 
 The eight forwarding/dead-store mechanisms become one pass with one alias

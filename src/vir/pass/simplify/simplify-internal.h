@@ -168,6 +168,18 @@ void block_values_number(State *S, uint32_t b);
 /* load-forwarding.cpp */
 void address_decompose(const State *S, uint32_t a, Address *A);
 void far_load_init(State *S);
+/* the type a load's entry is keyed by (value numbering's and the far table's), for an access of
+   type t: an i32 and an i64 load of the same bytes (the width and the sign are in the key's
+   flags) find each other, and the value found is retyped (load_retyped_rewrite).  A rule may
+   widen a numbered load in place (a load.4u whose ext.4u reads it) before the next load of the
+   same bytes is reached. */
+inline vir::Type load_key_type(vir::Type t)
+{
+    if (t == vir::Type::I32)
+        return vir::Type::I64;
+    return t;
+}
+
 ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok);
 void far_store_note(State *S, uint32_t q, uint32_t b);
 

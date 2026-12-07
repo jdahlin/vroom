@@ -10,7 +10,6 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
-#include "simplify.h"
 #include "common/span.h"
 
 /* growable words; kept from one function to the next */
@@ -321,6 +320,64 @@ static uint32_t virbuild_dominator_lookup(CodegenContext *e, uint32_t var,
     return D->break_block.at[low - 1];
 }
 
+namespace
+{
+
+/* immediate dominators (Cooper, Harvey, Kennedy) and the tree's children, in reverse postorder */
+void virbuild_block_dominators_compute(CodegenContext *e,
+                                       const VirbuildDominatorSsa *D)
+{
+    VirbuildContext *V = e->vir_builder;
+    uint32_t n = V->block_order_count, *ri = D->reverse_postorder_index;
+    bool changed = true;
+
+    for (uint32_t b = 0; b < V->block_count; b++)
+        ri[b] = VIRBUILD_BLOCK_NONE,
+        D->immediate_dominators[b] = VIRBUILD_BLOCK_NONE,
+        D->first_child[b] = VIRBUILD_BLOCK_NONE,
+        D->next_sibling[b] = VIRBUILD_BLOCK_NONE;
+    for (uint32_t i = 0; i < n; i++)
+        ri[V->block_order[i]] = i;
+    D->immediate_dominators[V->block_order[0]] = V->block_order[0];
+    while (changed) {
+        changed = false;
+        for (uint32_t i = 1; i < n; i++) {
+            uint32_t b = V->block_order[i], d = VIRBUILD_BLOCK_NONE;
+
+            for (uint32_t j = 0; j < V->blocks[b].predecessor_count; j++) {
+                uint32_t p =
+                    V->predecessors[V->blocks[b].predecessor_first + j];
+
+                if (ri[p] == VIRBUILD_BLOCK_NONE ||
+                    D->immediate_dominators[p] == VIRBUILD_BLOCK_NONE)
+                    continue;
+                if (d == VIRBUILD_BLOCK_NONE) {
+                    d = p;
+                    continue;
+                }
+                while (p != d) {
+                    while (ri[p] > ri[d])
+                        p = D->immediate_dominators[p];
+                    while (ri[d] > ri[p])
+                        d = D->immediate_dominators[d];
+                }
+            }
+            if (d != D->immediate_dominators[b]) {
+                D->immediate_dominators[b] = d;
+                changed = true;
+            }
+        }
+    }
+    for (uint32_t i = n; i-- > 1;) { /* (pushed in reverse: kept in order) */
+        uint32_t b = V->block_order[i], d = D->immediate_dominators[b];
+
+        D->next_sibling[b] = D->first_child[d];
+        D->first_child[d] = b;
+    }
+}
+
+} // namespace
+
 /* from here to virbuild_dominator_ssa_end, reads of a variable with no entry in their block go
    by the dominators; the definitions are those in the table now */
 VPRIV void virbuild_dominator_ssa_begin(CodegenContext *e)
@@ -340,14 +397,8 @@ VPRIV void virbuild_dominator_ssa_begin(CodegenContext *e)
     }
 
     VirbuildDominatorSsa *D = V->dominator_ssa;
-    VirbuildSimplifyState S = {};
-
     virbuild_dominator_blocks_reserve(e, D, V->block_count);
-    S.immediate_dominators = D->immediate_dominators;
-    S.dominator_first_child = D->first_child;
-    S.dominator_next_sibling = D->next_sibling;
-    S.reverse_postorder_index = D->reverse_postorder_index;
-    virbuild_block_dominators_compute(e, &S);
+    virbuild_block_dominators_compute(e, D);
     virbuild_dominator_preorder(e, D);
     if (!virbuild_dominance_frontiers(e, D))
         return;
