@@ -6575,6 +6575,24 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         if (c != Constness::Constant)
             return c;
         FundamentalType to = evaluated_type(x.type);
+        if (k == ConversionKind::Integral &&
+            v.kind == ConstantValue::Kind::Integer &&
+            type_table[x.type.unqualified()].kind == Type::Kind::BitInt) {
+            const struct Type &bi = type_table[x.type.unqualified()];
+            if (bi.bound > 0 && bi.bound <= 128) {
+                unsigned __int128 mask = ~static_cast<unsigned __int128>(0);
+                if (bi.bound < 128)
+                    mask = (static_cast<unsigned __int128>(1) << bi.bound) - 1;
+                unsigned __int128 bits = v.integer & mask;
+                bool is_signed = bi.fundamental != FundamentalType::UnsignedInt;
+                if (is_signed && bi.bound < 128 &&
+                    (bits &
+                     (static_cast<unsigned __int128>(1) << (bi.bound - 1))))
+                    bits |= ~mask;
+                v.integer = bits;
+                return Constness::Constant;
+            }
+        }
         /* an integral conversion to bool, a cast's to an enumeration whose
            underlying type is bool (cast-expression.cpp): the truncated value of
            [conv.fpint]/1 "cannot be represented in the destination type"

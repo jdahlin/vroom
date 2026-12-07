@@ -1836,8 +1836,17 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
         return Constness::Unknown;
     if (c != Constness::Constant)
         return c;
-    unsigned width = fundamental_type_width(
-        tokens.files.behavior, fundamental_of(semantics[items[0]].type));
+    const struct Type &arg_t =
+        type_table[semantics[items[0]].type.unqualified()];
+    unsigned width = 0;
+    if (arg_t.kind == Type::Kind::BitInt) {
+        if (!arg_t.bound || arg_t.bound > 128)
+            return Constness::Unknown;
+        width = static_cast<unsigned>(arg_t.bound);
+    } else {
+        width = fundamental_type_width(
+            tokens.files.behavior, fundamental_of(semantics[items[0]].type));
+    }
     unsigned __int128 bits = vfold_mask(x.integer, width);
     /* C23's stdc_trailing_zeros of 0 is the width; the g forms take the
        fallback */
