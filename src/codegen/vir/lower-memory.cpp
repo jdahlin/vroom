@@ -179,7 +179,7 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     V->active_slot_count = n;
     VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);
     V->slots[V->slot_count] =
-        VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0, 0,
+        VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0,
                     VIRBUILD_BLOCK_NONE, 0, 0);
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
@@ -190,11 +190,6 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
     V->active_slots[V->active_slot_count++] = V->slot_count++;
-    /* a fresh object: what the store table knew about these bytes is gone */
-    for (uint32_t i = 0; i < V->store_count; i++)
-        if (V->stores[i].offset < off + static_cast<int64_t>(size) &&
-            off < V->stores[i].offset + V->stores[i].size)
-            V->stores[i--] = V->stores[--V->store_count];
 }
 
 /* the slot that owns frame offset off now, and off's offset in it */
@@ -230,19 +225,6 @@ VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s, int64_t rel)
     return virbuild_constant_make(
         e, vir::Op::Slotaddr, vir::Type::Ptr, s, static_cast<uint32_t>(rel),
         static_cast<uint32_t>(static_cast<uint64_t>(rel) >> 32));
-}
-
-/*
- * A store through a pointer, a call or a barrier: what the store table knows of the
- * frame is gone.  Not only of slots whose address has been taken so far: the walk is
- * in text order, and a loop can run this code after an address taken further down
- * (x = i; *p = 1; s += x; p = &x;).  A slot whose address is never taken is promoted
- * afterwards (virbuild_slots_promote, with the whole function's uses), so its loads go anyway.
- */
-VPRIV void virbuild_store_table_clear(CodegenContext *e, bool exposed_only)
-{
-    (void)exposed_only;
-    e->vir_builder->store_count = 0;
 }
 
 /* the address of l (a ptr value); *slot: the slot (VIRBUILD_BLOCK_NONE: not a frame access), *rel its offset */
@@ -372,43 +354,6 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
         size = 4, ty = vir::Type::F32;
         a = virbuild_address_make(e, l, 4, &slot, &rel);
     }
-    if (slot != VIRBUILD_BLOCK_NONE && !e->volatile_untag_depth &&
-        !V->slots[slot]
-             .is_pinned) { /* the value last stored here, in this block (not volatile) */
-        for (uint32_t i = V->store_count; i-- > 0;) {
-            VirbuildStoreEntry *s = &V->stores[i];
-
-            if (s->slot == slot && s->offset == V->slots[slot].off + rel &&
-                s->size == size) {
-                uint32_t x = s->v;
-                vir::Type xt = virbuild_value_type(e, x);
-
-                if (!f && size < 8 && xt != vir::Type::F32 &&
-                    xt !=
-                        vir::Type::
-                            F64) { /* the low bytes, extended as a load would */
-                    vir::Type selected;
-                    if (size == 4 && !sgn) {
-                        selected = vir::Type::I32;
-                    } else {
-                        selected = vir::Type::I64;
-                    }
-                    x = virbuild_value_convert(e, x, selected);
-                    if (size < 4 || sgn)
-                        x = virbuild_insn_append(
-                            e, vir::Op::Ext, virbuild_value_type(e, x),
-                            virbuild_integer_log2(static_cast<uint64_t>(size)) |
-                                (sgn ? vir::VirInsnFlagMs : 0),
-                            x, 0, 0);
-                } else {
-                    x = virbuild_value_convert(e, x, ty);
-                }
-                virbuild_register_write(e, rd, x);
-                return;
-            }
-        }
-        V->slots[slot].loads++;
-    }
     v = virbuild_insn_append(
         e, vir::Op::Load, ty,
         virbuild_memory_flags_make(size, l->align, !f && sgn && size < 8) |
@@ -518,21 +463,6 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             V->insns[s].slot_plus_one = slot + 1;
         V->insns[s].alias_class = e->access_alias_class;
     }
-    if (slot != VIRBUILD_BLOCK_NONE) {
-        /* the bytes it covers are this value now */
-        int64_t at = V->slots[slot].off + rel; /* (its frame offset) */
-
-        for (uint32_t i = 0; i < V->store_count; i++)
-            if (V->stores[i].slot == slot && V->stores[i].offset < at + size &&
-                at < V->stores[i].offset + V->stores[i].size)
-                V->stores[i--] = V->stores[--V->store_count];
-        VIRBUILD_ARRAY_GROW(V->stores, V->store_count, V->store_capacity, 1);
-        V->stores[V->store_count++] =
-            VCC_LITERAL(VirbuildStoreEntry, slot, at, size, v);
-    } else {
-        virbuild_store_table_clear(
-            e, true); /* through a pointer: any exposed slot */
-    }
 }
 
 /* the vector of type vt loaded from the address in register r */
@@ -594,7 +524,6 @@ VPRIV void virbuild_vector_store(CodegenContext *e, uint32_t v, vir::Type ty,
         e, vir::Op::Store, vir::Type::Void,
         virbuild_memory_flags_make(static_cast<int>(width), 8, false), to, v,
         0);
-    virbuild_store_table_clear(e, true);
 }
 
 /* *d = x op y (code Op::X86's instruction) */
@@ -615,7 +544,6 @@ static void virbuild_vector_result(CodegenContext *e, vir::Op op, uint32_t code,
         V->slots[slot].exposed = 1;
     virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, flags, at, value,
                          0);
-    virbuild_store_table_clear(e, true);
 }
 
 /* *d = vpdpbusd of the vectors of type vt at r[0] (the sums), r[1] and r[2] */
@@ -639,7 +567,6 @@ VPRIV void virbuild_vector_dot(CodegenContext *e, vir::Type vt, const int *r,
     if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
     virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, flags, to, sum, 0);
-    virbuild_store_table_clear(e, true);
 }
 
 /* *d = *ra op *rb, op a VIR operation on the vector type vt (code its third
@@ -798,7 +725,6 @@ VPRIV void virbuild_vector_permute(CodegenContext *e, int ra, int rb,
         virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, flags, at,
                              value, 0);
     }
-    virbuild_store_table_clear(e, true);
 }
 
 /* *d = the 16 bytes at `at` past the address in register ra */
@@ -815,7 +741,6 @@ VPRIV void virbuild_vector_half(CodegenContext *e, int ra, int at,
         V->slots[slot].exposed = 1;
     virbuild_insn_append(e, vir::Op::Store, vir::Type::Void,
                          virbuild_memory_flags_make(8, 8, false), to, value, 0);
-    virbuild_store_table_clear(e, true);
 }
 
 VPRIV int virbuild_laddr(CodegenContext *e, const CodegenLvalue *l)
@@ -1004,7 +929,6 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
                              virbuild_constant_integer(
                                  e, vir::Type::I64, static_cast<int64_t>(n)));
     }
-    virbuild_store_table_clear(e, true);
 }
 
 VPRIV void virbuild_zero(CodegenContext *e, int rdst, uint64_t n)
@@ -1015,7 +939,6 @@ VPRIV void virbuild_zero(CodegenContext *e, int rdst, uint64_t n)
         e, vir::Op::Memset, vir::Type::Void, 0, d,
         virbuild_constant_integer(e, vir::Type::I32, 0),
         virbuild_constant_integer(e, vir::Type::I64, static_cast<int64_t>(n)));
-    virbuild_store_table_clear(e, true);
 }
 
 /* ---------------- locals ---------------- */
@@ -1168,10 +1091,4 @@ VPRIV void virbuild_undecl(CodegenContext *e, const CodegenLvalue *l,
         virbuild_constant_integer(e, vir::Type::I64,
                                   static_cast<int64_t>(size)));
     V->insns[m].slot_plus_one = slot + 1;
-    for (uint32_t i = 0; i < V->store_count;
-         i++) /* (what store forwarding knew of these bytes) */
-        if (V->stores[i].slot == slot &&
-            V->stores[i].offset < l->offset + static_cast<int64_t>(size) &&
-            l->offset < V->stores[i].offset + V->stores[i].size)
-            V->stores[i--] = V->stores[--V->store_count];
 }

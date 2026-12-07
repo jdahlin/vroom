@@ -942,7 +942,6 @@ static uint32_t virbuild_call_narrow_load(CodegenContext *e, int64_t off,
     uint32_t slot =
         virbuild_slot_find(e, off, static_cast<uint64_t>(bytes), &rel);
 
-    V->slots[slot].loads++;
     uint32_t v = virbuild_insn_append(
         e, vir::Op::Load, vir::Type::I32,
         virbuild_memory_flags_make(bytes, static_cast<uint32_t>(bytes), false),
@@ -953,7 +952,7 @@ static uint32_t virbuild_call_narrow_load(CodegenContext *e, int64_t off,
     return virbuild_insn_append(e, vir::Op::Ext, vir::Type::I64, 2, v, 0, 0);
 }
 
-/* a slot word's value: the store table's, else a load */
+/* a slot word's value, loaded (vir/pass/slot-forwarding.cpp gives it the stored value) */
 static uint32_t virbuild_call_word_load(CodegenContext *e, int64_t off,
                                         vir::Type ty)
 {
@@ -965,20 +964,6 @@ static uint32_t virbuild_call_word_load(CodegenContext *e, int64_t off,
             4; /* (a float's 4: the last member of a homogeneous aggregate ends its slot) */
     uint32_t slot = virbuild_slot_find(e, off, bytes, &rel);
 
-    for (uint32_t i = V->store_count; i-- > 0;)
-        if (V->stores[i].slot == slot && V->stores[i].offset == off) {
-            uint32_t x = V->stores[i].v;
-
-            if (V->stores[i].size == 8 ||
-                (V->stores[i].size == 4 && ty == vir::Type::F32))
-                return virbuild_value_convert(
-                    e, x,
-                    ty == vir::Type::I64 &&
-                            virbuild_value_type(e, x) == vir::Type::Ptr
-                        ? vir::Type::Ptr
-                        : ty);
-        }
-    V->slots[slot].loads++;
     {
         uint32_t v = virbuild_insn_append(
             e, vir::Op::Load, ty,
@@ -1174,7 +1159,6 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
                                          wide ? vir::Type::Multi
                                               : virbuild_pass_class_type(rpc),
                                          0, fn, sig, operands);
-    virbuild_store_table_clear(e, true);
     if (result.is_sse_up) {
         /* Windows x64: an __int128 result in xmm0 */
         CodegenLvalue at = {.kind = CodegenLvalueFrame,
@@ -1269,7 +1253,6 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
         call_type = virbuild_pass_class_type(rpc);
     uint32_t call =
         virbuild_insn_append(e, vir::Op::Call, call_type, 0, fn, sig, operands);
-    virbuild_store_table_clear(e, true);
     if (sret) {
         int q = virbuild_laddr(e, &result_object);
         call = virbuild_vector_load(e, vir::Type::I64x2, 8, q, 0);
@@ -1501,11 +1484,9 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                     sig, o, V->current_block);
         V->blocks[V->current_block].terminator = v;
         V->current_block = normal;
-        V->store_count = 0;
     } else
         v = virbuild_insn_append(e, vir::Op::Call, result_type, call_flags,
                                  callee, sig, o);
-    virbuild_store_table_clear(e, true);
     if (r && !sret && r->is_vector && !r->is_record) {
         CodegenLvalue at = {
             .kind = CodegenLvalueFrame, .align = 8, .offset = r->slot};
@@ -2056,7 +2037,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     VIRBUILD_ARRAY_GROW(V->insns, 0, V->insn_capacity, 1);
     V->insns[0] = VCC_LITERAL(VirbuildPreirInsn, {});
     V->block_count = V->extra_count = V->slot_count = V->active_slot_count =
-        V->store_count = V->location_count = V->promoted_count = 0;
+        V->location_count = V->promoted_count = 0;
     V->live_names[0] = V->live_names[1] = V->live_names[2] = 0;
     V->live_float_names = 0;
     memset(V->float_products, 0, sizeof V->float_products);
@@ -2157,9 +2138,9 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(V->insns), free(V->blocks), free(V->extra), free(V->variable_entries),
         free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),
         free(V->active_slots);
-    free(V->stores), free(V->locations), free(V->variable_types),
-        free(V->variable_is_signed), free(V->predecessors), free(V->value_map),
-        free(V->block_order), free(V->block_map);
+    free(V->locations), free(V->variable_types), free(V->variable_is_signed),
+        free(V->predecessors), free(V->value_map), free(V->block_order),
+        free(V->block_map);
     free(V->lowering_slots), free(V->lowering_spills), free(V->lowering_labels),
         free(V->lowering_uses), free(V->lowering_edge_labels);
     free(V->eh_pad_blocks), free(V->eh_node_slots), free(V->eh_run_blocks);

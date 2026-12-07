@@ -2802,7 +2802,6 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     uint32_t vs = virbuild_extra_append(e, values.data(), 2);
     virbuild_insn_append(e, vir::Op::Asm, vir::Type::Void, 0,
                          codegen::VIR_ASM_STENCIL | n, b, vs);
-    virbuild_store_table_clear(e, false);
     if (!result_size)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);

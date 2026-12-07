@@ -185,7 +185,6 @@ VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
         e, op, vir::Type::Void, fl, a, b, c, V->current_block);
     V->current_block = virbuild_block_new(e);
-    V->store_count = 0;
 }
 
 VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk)

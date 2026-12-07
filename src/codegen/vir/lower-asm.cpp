@@ -643,17 +643,14 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
     uint32_t vs = virbuild_extra_append(e, values, nv);
     V->blocks[from].terminator = virbuild_preir_insn_add(
         e, vir::Op::Asmgoto, vir::Type::Void, 0, index, b, vs, from);
-    virbuild_store_table_clear(e, true);
     for (uint32_t k = 0; k < a->nlabel; k++) {
         V->current_block = V->extra[vs + nv - a->nlabel + k];
-        V->store_count = 0;
         asm_goto_outputs_store(e, a, plan);
         virbuild_branch_emit(
             e, virbuild_label_block(
                    e, virbuild_walk_user_label_find(e, a->labels[k])));
     }
     V->current_block = fall;
-    V->store_count = 0;
     asm_goto_outputs_store(e, a, plan);
 }
 
@@ -1256,7 +1253,6 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     uint32_t b = virbuild_extra_append(e, words, nw);
     uint32_t vs = virbuild_extra_append(e, values, nv);
     uint32_t x = virbuild_insn_append(e, vir::Op::Asm, type, 0, index, b, vs);
-    virbuild_store_table_clear(e, true);
     /* the results (the projs right after the asm), then into their outputs */
     uint32_t k = 0;
     auto *results = VALLOCA(uint32_t, nreg + 1);

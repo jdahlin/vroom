@@ -72,8 +72,7 @@ struct VirbuildPreirSlot {
     int64_t off; /* the walker's frame offset */
     uint64_t size;
     uint32_t align;
-    uint8_t exposed; /* its address escaped (laddr) */
-    uint32_t loads; /* loads the store table did not answer (during the walk) */
+    uint8_t exposed;     /* its address escaped (laddr) */
     uint32_t final_slot; /* VIR slot id, VIRBUILD_BLOCK_NONE none yet */
     uint8_t
         is_promoted; /* promoted to variables (virbuild_slots_promote): its stores go */
@@ -86,12 +85,6 @@ struct VirbuildPreirSlot {
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
     0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
-struct VirbuildStoreEntry {
-    uint32_t slot;
-    int64_t offset;
-    int size;
-    uint32_t v;
-}; /* store table */
 struct VirbuildLocation {
     uint32_t symbol, instance;
 };
@@ -119,8 +112,6 @@ struct VirbuildContext {
     uint32_t *active_slots;
     uint32_t active_slot_count,
         active_slot_capacity; /* slots that own their range now */
-    VirbuildStoreEntry *stores;
-    uint32_t store_count, store_capacity;
     VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
     uint32_t
@@ -462,7 +453,6 @@ VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
                                   int64_t *rel);
 VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s,
                                      int64_t rel);
-VPRIV void virbuild_store_table_clear(CodegenContext *e, bool exposed_only);
 namespace codegen
 {
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e);

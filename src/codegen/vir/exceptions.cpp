@@ -242,7 +242,6 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         CodegenEhChain chain;
 
         V->current_block = V->eh_pad_blocks[m];
-        V->store_count = 0;
         e->is_reachable = true;
         virbuild_eh_chain(e, m, &chain);
         virbuild_variable_write(e, VIRBUILD_EXCEPTION_VARIABLE,
@@ -261,7 +260,6 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         if (p && p <= n && run[p])
             next = run[p];
         V->current_block = run[m];
-        V->store_count = 0;
         e->is_reachable = true;
         /* the variable's own slot, whatever owns its offset now */
         VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
@@ -344,7 +342,6 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
         virbuild_branch_emit(e, next);
     }
     V->current_block = resume;
-    V->store_count = 0;
     e->is_reachable = true;
     virbuild_block_terminate(e, vir::Op::Resume,
                              virbuild_variable_read(e,
@@ -354,7 +351,6 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     /* the terminate pad, of a cleanup's call that throws ([except.terminate]) */
     if (V->eh_terminate_block) {
         V->current_block = V->eh_terminate_block;
-        V->store_count = 0;
         e->is_reachable = true;
         CodegenEhChain all;
 

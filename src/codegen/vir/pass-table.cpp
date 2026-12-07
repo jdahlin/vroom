@@ -206,6 +206,16 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* required: a load of a slot's bytes the last store wrote is that store's value
+       (vir/alias.cpp's rules; the builder's store table answered them during the walk) */
+    {.name = "slot-forwarding",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("slot-forwarding",
+                           15)}, /* vir/pass/slot-forwarding.cpp */
     /* required: a store to a slot nothing reads goes (vir/alias.cpp's rules), and the slot with it
        (to-vir left such stores out as it emitted, at every level) */
     {.name = "dead-stores",
