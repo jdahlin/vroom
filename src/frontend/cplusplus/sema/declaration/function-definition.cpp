@@ -261,6 +261,13 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         if (result == AnalysisResult::WellFormed)
             result = uses;
     }
+    if (result == AnalysisResult::IllFormed && f &&
+        !entity_table[f].immediate &&
+        entity_table[f].kind == Entity::Kind::Function &&
+        !entity_table[f].placeholder_return &&
+        tokens.files.behavior.has(
+            LanguageFeature::ConstexprWithoutConstantResult))
+        entity_table[f].constexpr_ = false;
     if (result == AnalysisResult::Unsupported && unsupported.size() > before &&
         f && !entity_table[f].details().held_because)
         entity_table.set(entity_table[f], &EntityDetails::held_because,
