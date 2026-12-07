@@ -500,6 +500,8 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
 {
     vir::Function *f = P->f;
     bool started = false;
+    uint64_t written =
+        0; /* the bytes of $S below 64 stored so far on the line */
 
     *references = 0;
     return line_each(P, count, copy, [&](uint32_t q) {
@@ -527,8 +529,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;
-                } else if (static_cast<uint64_t>(bytes) <
-                           f->slot[r->slot].size) {
+                } else {
                     uint64_t off = static_cast<uint64_t>(at->c) << 32 | at->b;
                     int64_t len = 0;
 
@@ -536,8 +537,21 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
                         len = vir::alias::access_bytes(f, in);
                     else if (!P->integer_constant(in->c, &len) || len < 0)
                         allowed = false;
-                    if (off + static_cast<uint64_t>(len) >
-                        static_cast<uint64_t>(bytes))
+                    uint64_t span = 0;
+
+                    if (allowed && off < 64 && len < 64 &&
+                        off + static_cast<uint64_t>(len) <= 64)
+                        span = ((1ull << len) - 1) << off;
+                    /* a load reads what this trip stored on the line: one before every store
+                       (a loop's previous trip) would read D instead */
+                    if (in->op == vir::Op::Load &&
+                        (!span || (written & span) != span))
+                        allowed = false;
+                    else if (in->op != vir::Op::Load)
+                        written |= span;
+                    if (static_cast<uint64_t>(bytes) < f->slot[r->slot].size &&
+                        off + static_cast<uint64_t>(len) >
+                            static_cast<uint64_t>(bytes))
                         allowed = false;
                 }
             } else if (retarget_points_in(P, r, *p, &offset) &&
