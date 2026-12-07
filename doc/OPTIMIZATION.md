@@ -112,12 +112,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    stores to slots and dead code removed.  Steps 3-5 run a second time when
    simplification freed a slot's address.
    Before that second promotion, `slot-address-loads`
-   (`load-of-slot-address.cpp`) turns a load through a choice of slot
-   addresses (a select or block parameter: an inlined function returning a
-   reference to an argument) into a choice of the loaded values, so that the
-   slots can be promoted.  The second promotion runs on VIR, after
-   `canon` (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
-   `vir/alias.cpp`).
+   (`vir/pass/slot-address-loads.cpp`, on VIR after `canon`) turns a load
+   through a choice of slot addresses (a select or block parameter: an
+   inlined function returning a reference to an argument) into a choice of
+   the loaded values, so that the slots can be promoted.  The second
+   promotion runs on VIR too (`promote-again`,
+   `vir/pass/slot-promotion.cpp`, its rules in `vir/alias.cpp`).
    `vector-elements` (`vector-from-elements.cpp`) builds a vector that a
    slot's element stores have just filled (the set intrinsics) with `vsplat`
    and `vinsert`.
