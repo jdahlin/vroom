@@ -629,11 +629,15 @@ bool constant_branches_fold(vir::Function *f)
 namespace vir
 {
 
-bool simplify_run(vir::Function *f, vir::PassContext *ctx)
+/* one round: the simplifier, then the brifs on constants it left (or found) as brs and the
+   parameters that makes trivial; *folded: a branch folded, so the parameters' values are new
+   constants for another round */
+static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
 {
     using namespace vir::simplify;
     State S;
 
+    *folded = false;
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
     arrays_init();
@@ -650,20 +654,32 @@ bool simplify_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     }
     uint32_t changes = changes_count(&S);
+    bool changed = changes != 0;
 
     if (!changes) {
         f->insn_count = S.value_count; /* (the constants made and not used) */
-        return false;
+    } else {
+        ctx->changes += changes;
+        if (!commit(&S))
+            return false;
     }
-    ctx->changes += changes;
-    if (!commit(&S))
-        return false;
     if (vir::cfg_build(f) && constant_branches_fold(f)) {
         if (!vir::canon(f))
             return false;
         vir::parameters_trivial_remove(f, ctx);
+        *folded = changed = true;
     }
-    return true;
+    return changed;
+}
+
+/* rounds while a branch folds, at most budget (SPEC-vir 10.4) */
+bool simplify_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool any = false, folded = true;
+
+    for (uint32_t round = 0; folded && round < ctx->budget; round++)
+        any |= simplify_once(f, ctx, &folded);
+    return any;
 }
 
 } // namespace vir

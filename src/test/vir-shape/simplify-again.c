@@ -1,6 +1,7 @@
 // simplify-again: the second promotion forwards the array's stores to its
 // loads; simplifying again folds the sum to a constant.
 // ROW: simplify-again
+// AFTER: simplify-again
 // CHECK: foo: ret 3:i64
 int foo(void)
 {

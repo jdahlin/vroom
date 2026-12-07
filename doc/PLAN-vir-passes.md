@@ -567,6 +567,25 @@ on the pre-IR files until their passes move.
   simplifier, the run-time tests put each rule in a function with an unrolled loop.  Not done:
   the alias tag in `bytes_are_unwritten` (needs `vir-alias-tag`'s walker commit, PR #1047), and
   the pre-IR's row reorder (`e2304effc`) and its `Sub` in the cross-block index arithmetic.
+- `trivial-again` and `simplify-again` on VIR: rows after `canon`, before
+  `condition-merge`, still only when `promote-again` changed something
+  (the rows between are `PassesLast`).  `trivial-again` runs
+  `vir::parameters_trivial_remove` (registry name `trivial`).  The
+  simplifier now repeats, at most `ctx->budget` rounds, while a brif on a
+  constant folds: the parameters that fold makes trivial are constants the
+  next round folds (20050125-1: `icmp.eq 7, 7` was left).  The first
+  `simplify` row waits for `aggregate-copy`, `vector-elements` and
+  `slot-address-loads`, which run after it on the pre-IR.
+  Differences (`vcc-same.py` against condition-merge's head: 35,195/35,355,
+  19 files): 12,388 instructions against 12,504 over them (both targets'
+  `-O2`), smaller in all but 20180921-1 (+17/+20, the same VIR laid out in
+  another block order).  Tests: vir-shape's `simplify-again.c` and
+  `trivial-again.c` check after their rows; `simplify.c` after
+  `if-conversion` (`simplify-merged` does not run for `bar`).  `vir-test`
+  227/227, `vir-shape` 14/14, `cxx-run` 10124; suites with `-fvir-verify
+  -fvir-check` arm64 `-O0` to `-O3`, x86-64 `-O2`/`-O3`; `--equiv
+  trivial,simplify`: 0 differ on both targets.  Compile time: 137 M
+  instructions against the pre-IR rows' 70 M.
 
 ### P5 One memory pass
 

@@ -3,6 +3,7 @@
 // the constant 42 where main compares it, so no compare of it is left (the
 // branches on the constants then fold in condition-merge, after canon).
 // ROW: trivial-again
+// AFTER: trivial-again
 // CHECK-NOT: main: icmp.ne v\d+, 42
 // CHECK-NOT: main: icmp.eq v\d+, 42
 __attribute__((noipa)) int foo(int x, int *y)

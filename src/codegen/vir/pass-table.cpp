@@ -184,20 +184,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = 0,
      .vir = nullptr}, /* slot-promotion.c */
-    {.name = "trivial-again",
-     .run = virbuild_parameters_trivial_remove,
-     .needs = P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = VirbuildPassFlagFixedPoint | VirbuildPassFlagIfPreviousChanged,
-     .vir = nullptr},
-    {.name = "simplify-again",
-     .run = virbuild_pass_simplify,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagIfPreviousChanged,
-     .vir = nullptr},
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -237,6 +223,23 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* after promote-again changed something (the last row before this that is not one of the
+       mechanical ones): a block parameter whose operands are all one value is that value,
+       then the simplifier on what promotion forwarded */
+    {.name = "trivial-again",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
+    {.name = "simplify-again",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* two branches to a common destination become one (and before that, brifs on constants and
