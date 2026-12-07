@@ -464,6 +464,28 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         [std::to_underlying(vir::Op::Fsub)] = X64_OP_FSUB,
         [std::to_underlying(vir::Op::Fmul)] = X64_OP_FMUL,
         [std::to_underlying(vir::Op::Fdiv)] = X64_OP_FDIV};
+    if (L->load_op && L->load_op == v) {
+        L->load_op = 0;
+        /* the operand that is not the folded load */
+        int other = a;
+
+        if (i->a == v - 1)
+            other = c;
+        int into = d;
+
+        if (d != other && (d == L->load_op_base || d == L->load_op_index))
+            into = L->general_temporary;
+        x64_mov(e, into, other);
+        record *r = x64_record_emit_three_registers(e, X64_OP_ALUM, sz, into,
+                                                    L->load_op_base, into);
+        r->registers[3] = static_cast<uint8_t>(L->load_op_index);
+        r->shift = L->load_op_shift;
+        r->offset = static_cast<int32_t>(L->load_op_offset);
+        r->condition = alu[std::to_underlying(i->op)];
+        if (into != d)
+            x64_mov(e, d, into);
+        return;
+    }
     if (L->test_value) {
         if (v < L->test_value)
             return;
@@ -1509,6 +1531,15 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                          sizeof L->vector_address - static_cast<size_t>(length),
                          ")");
                 L->vector_load = v;
+                return;
+            }
+            if (codegen::x64_vir_load_op_fold(L, b, v, at.register_number,
+                                              index)) {
+                L->load_op = v + 1;
+                L->load_op_base = at.register_number;
+                L->load_op_index = index;
+                L->load_op_offset = at.offset;
+                L->load_op_shift = L->memory_shift;
                 return;
             }
         }

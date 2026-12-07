@@ -32,6 +32,8 @@ static const record_op_descriptor x64_op_descriptors[X64_OP_COUNT] = {
     [X64_OP_CMOV] = X_DESC(X_D | X_U | X_V, X_P | X_R),
     [X64_OP_CMPM] = X_DESC(X_U | X_V | RECORD_OPERAND_USES_3,
                            RECORD_EFFECT_LOAD | RECORD_EFFECT_TRAP | X_W),
+    [X64_OP_ALUM] = X_DESC(X_D | X_U | X_V | RECORD_OPERAND_USES_3,
+                           RECORD_EFFECT_LOAD | RECORD_EFFECT_TRAP | X_W),
     [X64_OP_TESTM] = X_DESC(X_U | RECORD_OPERAND_USES_3,
                             RECORD_EFFECT_LOAD | RECORD_EFFECT_TRAP | X_W),
     [X64_OP_LDX] = X_DESC(X_D | X_U | RECORD_OPERAND_USES_3,
@@ -271,9 +273,9 @@ VPRIV record_effects x64_record_effects(const codegen_context *e,
     if ((i->opcode == X64_OP_LD || i->opcode == X64_OP_ST ||
          i->opcode == X64_OP_LDX || i->opcode == X64_OP_STX ||
          i->opcode == X64_OP_TESTM || i->opcode == X64_OP_CMPM ||
-         i->opcode == X64_OP_LEA || i->opcode == X64_OP_XCHG ||
-         i->opcode == X64_OP_XADD || i->opcode == X64_OP_CMPXCHG ||
-         i->opcode == X64_OP_X87) &&
+         i->opcode == X64_OP_ALUM || i->opcode == X64_OP_LEA ||
+         i->opcode == X64_OP_XCHG || i->opcode == X64_OP_XADD ||
+         i->opcode == X64_OP_CMPXCHG || i->opcode == X64_OP_X87) &&
         i->registers[1] == RBP && i->offset < 0 &&
         (!e || e->walk_state->frame_alignment > 16))
         f.used |=
@@ -374,6 +376,7 @@ VPRIV const uint8_t *x64_flow_table()
         [X64_OP_NOT] = RECORD_FLOW_NEXT,
         [X64_OP_CMP] = RECORD_FLOW_NEXT,
         [X64_OP_CMPM] = RECORD_FLOW_NEXT,
+        [X64_OP_ALUM] = RECORD_FLOW_NEXT,
         [X64_OP_CMPI] = RECORD_FLOW_NEXT,
         [X64_OP_TEST] = RECORD_FLOW_NEXT,
         [X64_OP_SETCC] = RECORD_FLOW_NEXT,

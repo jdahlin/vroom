@@ -509,6 +509,50 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
 namespace codegen
 {
 /*
+ * Whether load v, of 4 or 8 bytes, can be the memory operand of the next
+ * instruction, an integer add, sub, and, or or xor: its only use, as the second
+ * operand (either, where the operation commutes).  The result's register takes
+ * the other operand first, so it must not be one the address reads.
+ */
+VPRIV bool x64_vir_load_op_fold(x64_vir_context *L, uint32_t b, uint32_t v,
+                                int base, int index)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *load = &f->insns[v];
+
+    if (load->op != vir::Op::Load || (load->flags & vir::VIR_INSN_FLAG_VOL) ||
+        (load->type != vir::Type::I32 && load->type != vir::Type::I64) ||
+        (1 << VIR_INSN_FLAG_WIDTH_LOG2(load->flags)) !=
+            x64_vir_type_size(load->type) ||
+        v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
+        L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
+        !x64_vir_edits_spare(L, b, v + 1, base, index))
+        return false;
+    const vir::Insn *next = &f->insns[v + 1];
+
+    if (next->type != load->type || next->a == next->b ||
+        L->allocation->slot[v + 1] != VIR_BLOCK_NONE)
+        return false;
+    uint32_t other = next->a;
+
+    if (other == v)
+        other = next->b;
+    if (f->insns[other].op == vir::Op::Iconst)
+        return false;
+    switch (next->op) {
+    case vir::Op::Sub:
+        return next->b == v;
+    case vir::Op::Add:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+        return next->a == v || next->b == v;
+    default:
+        return false;
+    }
+}
+
+/*
  * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
  * comparison with 0) would set.  A label or an allocator's move would be the last record.
  */

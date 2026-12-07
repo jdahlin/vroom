@@ -50,6 +50,12 @@ struct x64_vir_context {
     /* a 256- or 512-bit load the next instruction takes as its memory
      * operand: the value, and its address in AT&T form */
     uint32_t vector_load;
+    /* a load that is the next instruction's memory operand (that instruction,
+	 * 0 none) and its address */
+    uint32_t load_op;
+    int load_op_base, load_op_index;
+    int64_t load_op_offset;
+    uint8_t load_op_shift;
     char vector_address[64];
     int memory_base, memory_index, scaled_index;
     uint8_t memory_shift, scaled_shift;
@@ -142,6 +148,11 @@ VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
                                     uint32_t pos, int keep);
 VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
                                     int base, int index);
+namespace codegen
+{
+VPRIV bool x64_vir_load_op_fold(x64_vir_context *L, uint32_t b, uint32_t v,
+                                int base, int index);
+}
 VPRIV bool x64_vir_memory_next_fold(x64_vir_context *L, uint32_t b, uint32_t v);
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width);

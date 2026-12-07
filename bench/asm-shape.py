@@ -2,7 +2,8 @@
 """src/test/asm-shape: C in, assembly checked.  Each file's header comment says why the code
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
 mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
-regex (no instruction's operands may contain it).  Compiled at -O2.
+regex (no instruction's operands may contain it); NO-INSN: function: regex (searched in
+each "mnemonic operands").  Compiled at -O2.
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -35,11 +36,13 @@ def main():
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)
-        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND): (\w+): (.+)$', text, re.M):
+        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND|NO-INSN): (\w+): (.+)$', text, re.M):
             checks += 1
             insns = found.get(name)
             if kind == 'NO-OPERAND':
                 hit = any(re.search(pattern, operands) for _, operands in insns or [])
+            elif kind == 'NO-INSN':
+                hit = any(re.search(pattern, f'{i} {o}') for i, o in insns or [])
             else:
                 hit = any(re.match(f'(?:{pattern})[bwlq]?$', i) for i, _ in insns or [])
             if insns and hit == (kind == 'WITH'):
