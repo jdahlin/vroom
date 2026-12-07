@@ -4583,6 +4583,8 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
         if (state.writing && !state.potential && p.stamp)
             return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_lifetime);
+        if (!state.potential && p.stamp)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
     }
     place = index;
@@ -7669,7 +7671,11 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;
     if (!state.potential && !(where.first & element_place) &&
-        where.first < state.objects.size() && state.objects[where.first].freed)
+        where.first < state.objects.size() &&
+        (state.objects[where.first].freed ||
+         state.objects[where.first].outside ||
+         state.objects[where.first].mutable_temporary ||
+         state.objects[where.first].const_temporary))
         return CONST_NOT_CONSTANT_RULE;
     /* the object's type: the pointer's before its conversions to void *
        (static_cast<void *>(&i)) or of its cv-qualifiers ((int *)&a) */
@@ -7943,8 +7949,11 @@ Constness SemanticAnalysis::evaluate_invocation(
     ConstantEvaluation &state, EntityIndex f, const ConstantValue &self,
     uint32_t first, uint32_t count, bool &returned, ConstantValue &result)
 {
-    if (state.depth >= constexpr_invocation_limit)
+    if (state.depth >= constexpr_invocation_limit) {
+        if (!state.potential)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
+    }
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
