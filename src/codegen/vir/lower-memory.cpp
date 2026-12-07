@@ -179,7 +179,7 @@ VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     V->active_slot_count = n;
     VIRBUILD_ARRAY_GROW(V->slots, V->slot_count, V->slot_capacity, 1);
     V->slots[V->slot_count] =
-        VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0, 0, 0,
+        VCC_LITERAL(VirbuildPreirSlot, off, size, align ? align : 1, 0, 0,
                     VIRBUILD_BLOCK_NONE, 0, 0);
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */

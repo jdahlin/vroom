@@ -691,6 +691,25 @@ Status (2026-12-07): `promote-again` on VIR, the first piece.
   instructions against the pre-IR row's 182 M (the per-instruction and
   per-block arrays are cleared for every function; P10).
 
+Status (2026-12-07): `dead-stores` on VIR, the second piece.
+- `vir/pass/dead-stores.cpp` (registry `dead-stores`, row after `canon`,
+  required): a non-volatile store to a slot that is not pinned, does not
+  escape (alias.h's rule) and that no load or memcpy reads is removed.  It
+  replaces to-vir's rule on the pre-IR (`slot_uses_compute`, the slot's
+  `used` field), which kept any store to a slot the walker had marked
+  exposed.  Promotion's dead stores and lifetime memsets stay in to-vir.
+- Differences (`vcc-same.py` against #1081's head): 288 outputs over the
+  suites, every one stores removed and frames smaller, at `-O0`/`-O1` mostly
+  (a call's record result stored to a temporary nothing reads, as
+  gcc-torture 20000917-1: `sub sp, #48` -> `#32`, two stores gone; that
+  slot is not a named local, so -O0's rule above holds).
+- Tests: `src/test/vir/pass/dead-stores/` (change: an unread slot's stores;
+  keep: read, escaped to a call, pinned, volatile).  Suites with
+  `-fvir-verify -fvir-check` arm64 2371/2371 at `-O0` to `-O3`, x86-64
+  2361/2361 at `-O2`; `vir-test` 340/340.
+- Compile time (`vir-passes.py -n 200`): 181 M instructions, 0.8% of the
+  builder.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is

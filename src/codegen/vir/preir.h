@@ -74,7 +74,6 @@ struct VirbuildPreirSlot {
     uint32_t align;
     uint8_t exposed; /* its address escaped (laddr) */
     uint32_t loads; /* loads the store table did not answer (during the walk) */
-    uint8_t used;   /* a reachable load reads it (emission) */
     uint32_t final_slot; /* VIR slot id, VIRBUILD_BLOCK_NONE none yet */
     uint8_t
         is_promoted; /* promoted to variables (virbuild_slots_promote): its stores go */

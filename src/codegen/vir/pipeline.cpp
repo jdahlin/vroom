@@ -25,24 +25,6 @@ VPRIV void virbuild_blocks_seal(CodegenContext *e)
     virbuild_dominator_ssa_end(e);
 }
 
-namespace
-{
-/* which slots a load reads (to-vir leaves out the stores to any other that is not exposed,
-   pinned or volatile: dead); no VIR slot yet */
-void virbuild_slot_uses_compute(CodegenContext *e)
-{
-    VirbuildContext *V = e->vir_builder;
-
-    for (uint32_t s = 0; s < V->slot_count; s++)
-        V->slots[s].used = 0, V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
-    for (auto entry : V->block_order_range())
-        for (uint32_t q = V->blocks[entry].first_insn; q; q = V->insns[q].next)
-            if (V->insns[q].insn.op == vir::Op::Load &&
-                V->insns[q].slot_plus_one)
-                V->slots[V->insns[q].slot_plus_one - 1].used = 1;
-}
-} // namespace
-
 /* emission */
 VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 {
@@ -51,7 +33,8 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
     vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
 
-    virbuild_slot_uses_compute(e);
+    for (uint32_t s = 0; s < V->slot_count; s++)
+        V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
 
     uint32_t selected;
     if ((T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
@@ -116,13 +99,8 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
                 continue;
             if (virbuild_promote_store_is_dead(V, q) ||
                 (x->insn.op == vir::Op::Memset &&
-                 (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)) ||
-                (x->insn.op == vir::Op::Store && x->slot_plus_one &&
-                 !(x->insn.flags & vir::VirInsnFlagVol) &&
-                 !V->slots[x->slot_plus_one - 1].exposed &&
-                 !V->slots[x->slot_plus_one - 1].is_pinned &&
-                 !V->slots[x->slot_plus_one - 1].used))
-                continue; /* (a dead store) */
+                 (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)))
+                continue; /* (a store promotion made dead, a lifetime marker) */
             if (x->location != lastloc) {
                 vir::location_add(f, x->location);
                 lastloc = x->location;

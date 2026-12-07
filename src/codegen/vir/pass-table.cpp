@@ -200,6 +200,16 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* required: a store to a slot nothing reads goes (vir/alias.cpp's rules), and the slot with it
+       (to-vir left such stores out as it emitted, at every level) */
+    {.name = "dead-stores",
+     .run = virbuild_pass_slots_drop_unused,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
+              VirbuildPassFlagPassesLast,
+     .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
     /* a straight-line loop of a constant trip count unrolled in full, for the simplifier after
        it to fold the counter (vir/pass/unroll.cpp) */
     {.name = "unroll",
