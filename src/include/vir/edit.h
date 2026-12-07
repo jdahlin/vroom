@@ -33,11 +33,11 @@ namespace vir
 
 struct Editor {
     vir::Function *f;
-    uint32_t *map;    /* value -> the value that replaces it (itself if none) */
-    uint32_t open;    /* the block being appended to, VIR_BLOCK_NONE if none */
-    uint32_t changes; /* instructions copied, inserted or replaced */
-    bool
-        failed; /* a limit was reached: editor_finish leaves f as canon cannot run */
+    uint32_t *map; /* value -> the value that replaces it (itself if none) */
+    uint32_t open = VIR_BLOCK_NONE; /* the block being appended to, if any */
+    uint32_t changes = 0; /* instructions copied, inserted or replaced */
+    /* a limit was reached: editor_finish leaves f as canon cannot run */
+    bool failed = false;
 
     explicit Editor(vir::Function *function);
 

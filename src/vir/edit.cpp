@@ -11,8 +11,7 @@ namespace vir
 constexpr auto EDIT_NO_LOCATION = 0xffffffffu;
 
 Editor::Editor(vir::Function *function)
-    : f(function), map(vir::context_get()->auxiliary), open(VIR_BLOCK_NONE),
-      changes(0), failed(false)
+    : f(function), map(vir::context_get()->auxiliary)
 {
     for (uint32_t v = 0; v < f->insn_count; v++)
         map[v] = v;
