@@ -2541,11 +2541,25 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                       (fm >> VIR_REGISTER_NUMBER(h & 0xff) & 1) &&
                       (h & 0xff) != byte[0];
 
-            if (hx)
+            /* ... or its operand's, which lives on: the operand moves to a free register
+               and the extension is made in place (one move; the operand's next use in
+               another register would cost two: x86-64's shift count in rcx, zlib's
+               inflate_fast) */
+            bool hm = in->op == vir::Op::Ext && (h & VIR_ALLOC_HINT_REGISTER) &&
+                      (h & 0xff) == byte[0] && ax.dmark[ops[0]] != i &&
+                      ax.regval[byte[0]] == ops[0] && fm;
+
+            if (hx) {
                 r = static_cast<int>(h & 0xff);
-            else if (!xc && byte[0] != vir::VirRegisterNone &&
-                     ax.dmark[ops[0]] == i && !ax.regval[byte[0]] &&
-                     vir::alloc_register_may_hold(a, byte[0], i))
+            } else if (hm) {
+                std::array<uint64_t, 2> keep = {lock[0] | fixm[0],
+                                                lock[1] | fixm[1]};
+
+                vir::alloc_register_displace(a, byte[0], keep.data(), i);
+                r = byte[0];
+            } else if (!xc && byte[0] != vir::VirRegisterNone &&
+                       ax.dmark[ops[0]] == i && !ax.regval[byte[0]] &&
+                       vir::alloc_register_may_hold(a, byte[0], i))
                 r = byte[0];
             else if (!xc && (fx.flags & vir::VirConstraintFlagCommutative) &&
                      n >= 2 && byte[1] != vir::VirRegisterNone &&
