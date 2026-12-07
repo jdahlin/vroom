@@ -140,6 +140,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    condition on arm64, `add`/`sub` and `setb`, `jb` or `cmovb` on x86-64)
    instead of comparing again.  A multi-word addition written in C and the C
    bodies of `__builtin_addc`/`__builtin_subc` are the shape.
+   On VIR after carry placement: **increment-sink** (`vir/pass/increment-sink.cpp`, below), an
+   addition of a constant moved behind its base's last use in the block.
 11. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
    order, on SSA, with parallel moves on edges; callee-saved registers chosen
    per function.
@@ -183,6 +185,7 @@ up.  An option overrides the level whatever their order.  The optional VIR optim
 | `-fvectorize` (`-ftree-vectorize`) | `-O3` | the loop vectorizer |
 | `-fhoist-loop-constants` | `-O2` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
+| `-fsink-increments` | `-O2` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
 | `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O2` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 

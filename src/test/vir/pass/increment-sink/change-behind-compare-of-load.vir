@@ -1,0 +1,40 @@
+; PASSES: canon,increment-sink
+; CHANGES: yes
+; EQUIV: @f 100 100 ; @f 0 0
+; the sum would stand between the second load and the compare that folds it as a memory operand:
+; it goes behind the compare
+vir 1
+target x86_64-linux
+sig %pp = (int, int) -> int
+func @f %pp {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = load.1u v0
+  v3:ptr = ptradd v1, 1
+  v4:i64 = load.1u v1
+  v5:i32 = icmp.eq v2, v4
+  v8:i64 = ext.4u v5
+  v6:i64 = load.1u v3
+  v7:i64 = add v6, v8
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = load.1u v0
+  v3:i64 = load.1u v1
+  v4:i32 = icmp.eq v2, v3
+  v5:ptr = ptradd v1, 1
+  v6:i64 = ext.4u v4
+  v7:i64 = load.1u v5
+  v8:i64 = add v7, v6
+  ret v8
+}
+; pass increment-sink @f: changed, 10 instructions

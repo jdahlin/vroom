@@ -1,0 +1,36 @@
+; PASSES: canon,increment-sink
+; CHANGES: no
+; EQUIV: @f 100 1 ; @f 0 0
+; an addition of a value, not a constant, is not an increment
+vir 1
+target x86_64-linux
+sig %pp = (int, int) -> int
+func @f %pp {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, v1
+  v3:i64 = load.1u v0
+  v4:i64 = load.1u v0
+  v5:i64 = load.1u v2
+  v6:i64 = add v3, v4
+  v7:i64 = add v6, v5
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, v1
+  v3:i64 = load.1u v0
+  v4:i64 = load.1u v0
+  v5:i64 = load.1u v2
+  v6:i64 = add v3, v4
+  v7:i64 = add v6, v5
+  ret v7
+}

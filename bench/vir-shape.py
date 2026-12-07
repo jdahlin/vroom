@@ -11,6 +11,9 @@ A test, src/test/vir-shape/NAME.c, says in comments at its top:
   // TARGETS: a64 x64   where it runs (default both: aarch64-linux-gnu, x86_64-linux-gnu)
   // LEVEL: -O3         (default -O2)
   // PASSES: ITEMS      more -fvir-passes items (e.g. -condition-merge)
+  // STAGE: ROW         the function is read after this row (default canon: a row ported to
+                        VIR runs after canon, so its test names it, which also reads the
+                        function as the later rows leave it out)
   // CHECK: F: RE       some line of function F's VIR matches RE (Python re.search)
   // CHECK-NEXT: F: RE  the line right after the previous CHECK's (or CHECK-NEXT's) match
   // CHECK-NOT: F: RE   no line of F's VIR matches
@@ -31,7 +34,7 @@ TRIPLES = {'a64': 'aarch64-linux-gnu', 'x64': 'x86_64-linux-gnu'}
 
 
 def directives(text):
-    d = {'row': None, 'targets': ['a64', 'x64'], 'level': '-O2', 'passes': [], 'checks': []}
+    d = {'row': None, 'targets': ['a64', 'x64'], 'level': '-O2', 'passes': [], 'stage': 'canon', 'checks': []}
     for line in text.splitlines():
         m = re.match(r'\s*//\s*([A-Z-]+):\s*(.*?)\s*$', line)
         if not m:
@@ -43,6 +46,8 @@ def directives(text):
             d['targets'] = v.split()
         elif k == 'LEVEL':
             d['level'] = v
+        elif k == 'STAGE':
+            d['stage'] = v
         elif k == 'PASSES':
             d['passes'] += v.split(',')
         elif k in ('CHECK', 'CHECK-NEXT', 'CHECK-NOT', 'COUNT'):
@@ -62,9 +67,9 @@ def functions(stderr):
     return out
 
 
-def compile_(a, src, triple, level, items):
+def compile_(a, src, triple, level, items, stage='canon'):
     p = subprocess.run([f'{a.bin}/vpp', f'--target={triple}', level, '-w',
-                        f'-I{R}/src/test/rt/include', '-fvir-dump-after=canon',
+                        f'-I{R}/src/test/rt/include', f'-fvir-dump-after={stage}',
                         '-fvir-passes=' + ','.join(items), '-S', '-o', '/dev/null', src],
                        capture_output=True, text=True, errors='replace', timeout=120)
     return p.returncode, p.stderr
@@ -105,7 +110,7 @@ def one(a, name):
         return name, ['no ROW or no CHECK']
     for t in d['targets']:
         triple = TRIPLES[t]
-        rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'])
+        rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'], d['stage'])
         if rc or 'vir-verify' in err:
             msgs.append(f'{t}: does not compile cleanly:\n' + '\n'.join(
                 l for l in err.splitlines() if not l.startswith((';', ' ', 'b', 'v', 'func', 'sig', 'extern', 'target', '}', 'asm')))[-1500:])
@@ -117,7 +122,7 @@ def one(a, name):
                 msgs.append(err)
             continue
         if d['row'] != 'none':
-            rc, err = compile_(a, src, triple, d['level'], ['verify', '-' + d['row']] + d['passes'])
+            rc, err = compile_(a, src, triple, d['level'], ['verify', '-' + d['row']] + d['passes'], d['stage'])
             if rc or 'vir-verify' in err:
                 # (a broken pipeline is no evidence that the row changes the shape)
                 msgs.append(f'{t}: does not compile cleanly with -fvir-passes=-{d["row"]}')

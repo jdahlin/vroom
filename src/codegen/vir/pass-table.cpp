@@ -318,6 +318,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    {.name = "increment-sink",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("increment-sink", 14),
+     .option =
+         &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
     {.name = "compact",
      .run = nullptr,
      .needs = 0,

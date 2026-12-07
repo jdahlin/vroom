@@ -551,6 +551,18 @@ In order of what V8 and Stockfish measure (`bench/v8/bench.py`,
 exceptions (`PLAN-vir-eh.md`).  Each starts as a VIR pass with tests; none
 touches the pre-IR.
 
+Status (2026-12-07), passes with no pre-IR version in this line (`vir-tbaa`'s pre-IR rows, redone
+as VIR passes; they run behind `canon`, after `carry-placement`):
+- **increment-sink** (`vir/pass/increment-sink.cpp`, `-fsink-increments`, `-O2`): an `add`, `sub` or
+  `ptradd` of a constant moves behind its base's last use in the block, and behind the compare of a
+  load it would stand between.  `.vir` tests in `src/test/vir/pass/increment-sink`, shape test
+  `vir-shape/increment-sink.c` (fails with the row off), `asm-shape/x64-compare-memory-chain.c`,
+  runtime test `vcc/increment-sink.c`.  Companion change in the x86-64 lowering: a branch reads the
+  flags of its compare across `ptradd`/`add`/`sub` that leave them (`folds.cpp`).  Not ported: the
+  pre-IR version's two companions (`rules.cpp` does not fold into an addition of another block that
+  stays live; `address-clone.cpp` clones within the block only): without `vir-tbaa`'s allocator
+  change for loop headers they do not take the inflate_fast copy loop's latch copies away here.
+
 ### P9 Register allocation at scale
 
 Before the pass count grows: measure `vir/register-allocation.cpp` on V8's
