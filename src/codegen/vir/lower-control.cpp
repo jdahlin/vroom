@@ -17,13 +17,11 @@ VPRIV int virbuild_atomic(CodegenContext *e, int op, int size, int rp, int rv,
 
     if (op == WalkAtomicFence) {
         virbuild_insn_append(e, vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
-        virbuild_store_table_clear(e, true);
         return -1;
     }
     p = virbuild_register_read(e, rp, vir::Type::Ptr);
     if (op != WalkAtomicLoad)
         v = virbuild_register_read(e, rv, ty);
-    virbuild_store_table_clear(e, true);
     switch (op) {
     case WalkAtomicLoad:
         v = virbuild_insn_append(e, vir::Op::Aload, ty, fl, p, 0, 0);
@@ -95,7 +93,6 @@ VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
             0, 0);
         uint32_t call = virbuild_insn_append(e, vir::Op::Call, vir::Type::I64,
                                              0, fn, sig, operands);
-        virbuild_store_table_clear(e, true);
         addr = virbuild_value_convert(e, call, vir::Type::Ptr);
     } else if (model == 1) {
         uint32_t base = virbuild_constant_make(
@@ -173,7 +170,6 @@ VPRIV CodegenValue virbuild_setjmp(CodegenContext *e, int rbuf)
     int r;
 
     virbuild_tfree(e, rbuf);
-    virbuild_store_table_clear(e, false);
     r = virbuild_treg(e);
     virbuild_register_write(
         e, r,
@@ -296,7 +292,6 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
         return true;
     virbuild_insn_append(e, vir::Op::Barrier, vir::Type::Void,
                          std::to_underlying(kind), 0, 0, 0);
-    virbuild_store_table_clear(e, true);
     return true;
 }
 
@@ -643,7 +638,6 @@ VPRIV void virbuild_va_start(CodegenContext *e, int rap)
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
     virbuild_insn_append(e, vir::Op::VaStart, vir::Type::Void, 0,
                          virbuild_register_read(e, rap, vir::Type::Ptr), 0, 0);
-    virbuild_store_table_clear(e, true);
 }
 /* the address of the next argument of va_list *rap, which moves past it (as va_arg_ in
  * arch/a64/codegen/builtin.cpp); Apple's va_list is a pointer into the stack arguments,
@@ -887,14 +881,12 @@ VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word)
 {
     virbuild_insn_append(e, vir::Op::Hint, vir::Type::Void, 0, word, 0, 0);
-    virbuild_store_table_clear(e, true);
 }
 
 VPRIV void virbuild_debugtrap(CodegenContext *e, uint32_t immediate)
 {
     virbuild_insn_append(e, vir::Op::Debugtrap, vir::Type::Void, 0, immediate,
                          0, 0);
-    virbuild_store_table_clear(e, true);
 }
 } // namespace codegen
 
@@ -909,7 +901,6 @@ VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind)
 VPRIV void virbuild_barrier(CodegenContext *e)
 {
     virbuild_insn_append(e, vir::Op::Barrier, vir::Type::Void, 0, 0, 0, 0);
-    virbuild_store_table_clear(e, true);
 }
 
 VPRIV void virbuild_dbgrow(CodegenContext *e, uint32_t loc)
@@ -926,7 +917,6 @@ VPRIV void virbuild_label(CodegenContext *e, uint32_t l)
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
         e, vir::Op::Br, vir::Type::Void, 0, b, 0, 0, V->current_block);
     V->current_block = b;
-    V->store_count = 0;
     virbuild_walk_array_elements_clear(e, UINT32_MAX);
 }
 

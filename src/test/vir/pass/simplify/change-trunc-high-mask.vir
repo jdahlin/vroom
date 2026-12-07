@@ -1,0 +1,34 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 3 5 ; @f -1 4886718345
+; the low half of a word whose high half came from a mask with zero low bits is the other
+; operand's (promotion merging an i32 field into its 8-byte word, pr41239's fn1)
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  v3:i64 = ext.4u v2
+  v4:i64 = and v0, -4294967296
+  v5:i64 = or v4, v3
+  v6:i32 = trunc v5
+  v7:i64 = ext.4s v6
+  ret v7
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  v3:i64 = ext.4s v2
+  ret v3
+}
+; pass simplify @f: changed, 5 instructions

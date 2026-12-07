@@ -497,6 +497,34 @@ bool trunc_simplify(State *S, uint32_t q, uint32_t *r)
         f->insns[q].a = xi.a;
         return true;
     }
+    if (xi.op == vir::Op::Or || xi.op == vir::Op::Xor ||
+        xi.op == vir::Op::Add) {
+        /* an operand whose low half is zero (a high-half mask, as promotion merges a field into
+           its word) does not reach the low half: the trunc is of the other one */
+        auto high_only = [&](uint32_t v) {
+            const vir::Insn &m = f->insns[S->resolve(v)];
+            int64_t mask;
+
+            if (value_integer_constant(S, v, &mask))
+                return static_cast<uint32_t>(mask) == 0;
+            return m.op == vir::Op::And &&
+                   ((value_integer_constant(S, m.b, &mask) &&
+                     static_cast<uint32_t>(mask) == 0) ||
+                    (value_integer_constant(S, m.a, &mask) &&
+                     static_cast<uint32_t>(mask) == 0));
+        };
+        uint32_t other = 0;
+
+        if (high_only(xi.a))
+            other = xi.b;
+        else if (high_only(xi.b))
+            other = xi.a;
+        if (other) {
+            use_count_decrement(S, x), use_count_increment(S, other);
+            f->insns[q].a = other;
+            return true;
+        }
+    }
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
         S->use_counts[x] == 1 && VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) <= 2) {
         f->insns[x].type = vir::Type::I32;

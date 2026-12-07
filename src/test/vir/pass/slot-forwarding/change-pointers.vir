@@ -1,0 +1,46 @@
+; PASSES: canon,slot-forwarding
+; CHANGES: yes
+; a stored pointer read back as a call's argument word is the pointer; read as a double it is
+; p2i and a bitcast; a p2i that only feeds call arguments is its pointer
+vir 1
+target arm64-linux
+extern @g
+extern @h
+extern @s
+sig %s = () -> f64
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  store.8 $0, @s:ptr
+  v0:i64 = load.8u $0
+  call @g %v (v0)
+  v1:i64 = p2i @h
+  call @g %v (v1)
+  store.8 $1, @h:ptr
+  v2:f64 = load.8 $1
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+extern @h
+extern @s
+sig %s0 = () -> f64
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  store.8 $0, @s:ptr
+  call @g %s1 (@s:ptr)
+  call @g %s1 (@h:ptr)
+  store.8 $1, @h:ptr
+  v0:i64 = p2i @h
+  v1:f64 = bitcast v0
+  ret v1
+}
+; pass slot-forwarding @f: changed, 11 instructions

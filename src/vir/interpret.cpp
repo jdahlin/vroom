@@ -229,6 +229,11 @@ class Machine
     uint32_t page_capacity_ = 0, page_count_ = 0;
     uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
     uint64_t calls_ = 0;
+    /* where pointers were stored: a load of those bytes as anything else reads an address as
+       an integer, as p2i does (more than the array holds: every such load counts) */
+    std::array<uint64_t, 64> pointer_stores_ = {};
+    uint32_t pointer_store_count_ = 0;
+    bool pointer_stores_full_ = false;
     std::array<uint64_t, 256>
         alloca_sizes_; /* the size of each alloca's area */
     uint32_t allocas_ =
@@ -1085,6 +1090,11 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         vir::Type at = f_->insns[args[k]].type;
         Value v = values_[args[k]];
 
+        /* a pointer argument is the callee's integer word (8.8): a pass may pass the pointer
+           or its p2i, so both log as i64 */
+        if (at == vir::Type::Ptr)
+            at = vir::Type::I64;
+
         value_log(log, at, v);
         if (vir::type_is_vector(at))
             h = mix(h ^ v.lo ^ mix(v.hi));
@@ -1394,6 +1404,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             w = 16;
         if (!read(a.lo, w, bytes.data()))
             return false;
+        if (in->type != vir::Type::Ptr) {
+            report_.addresses = report_.addresses || pointer_stores_full_;
+            for (uint32_t k = 0; k < pointer_store_count_; k++)
+                if (pointer_stores_[k] < a.lo + w &&
+                    a.lo < pointer_stores_[k] + 8)
+                    report_.addresses = true;
+        }
         memcpy(&r.lo, bytes.data(), 8);
         memcpy(&r.hi, bytes.data() + 8, 8);
         if (w < 8) {
@@ -1424,6 +1441,12 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         memcpy(bytes.data() + 8, &b.hi, 8);
         if (!write(a.lo, w, bytes.data()))
             return false;
+        if (vt == vir::Type::Ptr) {
+            if (pointer_store_count_ < pointer_stores_.size())
+                pointer_stores_[pointer_store_count_++] = a.lo;
+            else
+                pointer_stores_full_ = true;
+        }
         if (in->flags & vir::VirInsnFlagVol) {
             Value stored =
                 b; /* (the bytes written: a narrow store's low bytes) */
