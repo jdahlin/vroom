@@ -3870,6 +3870,17 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         }
         if (e.usable == Constness::NotConstant ||
             e.gnu_flags.has(GnuFlag::Weak)) {
+            if (state.folding && !e.gnu_flags.has(GnuFlag::Weak) &&
+                e.type.cv().has(cv_const) && !e.automatic &&
+                is_floating(e.type) && e.definition) {
+                ConstantValue folded;
+                if (evaluate_node(state, e.definition, folded) ==
+                        Constness::Constant &&
+                    is_value(folded)) {
+                    v = folded;
+                    return Constness::Constant;
+                }
+            }
             Constness refused = unusable_variable_read(e, state.potential);
             if (refused == Constness::NotConstant)
                 return refused;
