@@ -798,6 +798,34 @@ Status (2026-12-07): `slot-address-loads` done.
   pre-IR row's 17.9 M (a scan for a load through a select or parameter
   first; only then the CFG).
 
+`vector-elements` done.
+- `vir/pass/vector-elements.cpp` (registry `vector-elements`), a row after
+  `canon`, before `slot-address-loads`; `vector-from-elements.cpp` is gone.
+  The same rules, per block: the element stores of one slot followed, a
+  vector load of it at offset 0 built from them.  A block where such a
+  load has every byte known is rebuilt on the editing layer, the built
+  values before their loads.  The x86-64 operator codes (`pblendd`,
+  `pbroadcast*`) come from the compiler (`vir::SimplifyHost`); virtest has
+  none, so the wide forms that need one are not built there.
+- Differences (`vcc-same.py` against #1066's head: 35,512/35,550, 20 the
+  `-E` header paths): arm64 `-O2`/`-O3` of neon_zip (714 -> 708 lines of
+  assembly), neon_pg (955 -> 953) and vir_asm_vector (482 -> 481): two
+  8-byte stores to a slot and a vector load of it (a vector copied through
+  general registers) are now a `dup` and an `ins`.  At `canon` they are
+  stores to `$0` and `$0+8`; the pre-IR row did not build them.  x86-64
+  identical.
+- Tests: `src/test/vir/pass/vector-elements/` (two halves, a halfword
+  splat, words of bytes, a zero memset's half, a 256-bit constant on
+  x86-64; kept: a store through a pointer between, a partial store, a
+  volatile load, a load at an offset); vir-shape's `vector-elements.c`
+  fails with the row off.  `vir-test` 317/317; suites at `-O1` to `-O3`
+  with `-fvir-verify -fvir-check`; `--equiv vector-elements` on arm64 and
+  x86-64: 0 differ.
+- Compile time (`vir-passes.py`, suites): 127 M instructions against the
+  pre-IR row's 49 M, though only blocks with a fully stored vector load
+  are rebuilt (probably the finish and `canon` of the 173 functions it
+  changes; P10).
+
 ### P8 New passes, on VIR only
 
 In order of what V8 and Stockfish measure (`bench/v8/bench.py`,

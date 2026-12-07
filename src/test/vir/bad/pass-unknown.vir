@@ -9,4 +9,4 @@ b0:
   ret v0
 }
 ; ---
-bad/pass-unknown.vir: unknown pass `no-such-pass` (passes: canon compact address-clone carry-placement condition-merge dead-params hoist-loop-loads if-conversion increment-sink join-blocks trivial slot-address-loads promote redundant-extensions simplify unroll vectorize)
+bad/pass-unknown.vir: unknown pass `no-such-pass` (passes: canon compact address-clone carry-placement condition-merge dead-params hoist-loop-loads if-conversion increment-sink join-blocks trivial vector-elements slot-address-loads promote redundant-extensions simplify unroll vectorize)

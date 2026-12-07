@@ -1,0 +1,51 @@
+; PASSES: canon,vector-elements
+; CHANGES: yes
+; a 256-bit vector of one constant: the constant widened, masked and repeated to 64 bits by a multiply, then vsplat
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.4 $1, 7:i32
+  store.4 $1+4, 7:i32
+  store.4 $1+8, 7:i32
+  store.4 $1+12, 7:i32
+  store.4 $1+16, 7:i32
+  store.4 $1+20, 7:i32
+  store.4 $1+24, 7:i32
+  store.4 $1+28, 7:i32
+  v2:i64x4 = load.8 $1 align 8
+  store.8 $1, v2 align 32
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.4 $1, 7:i32
+  store.4 $1+4, 7:i32
+  store.4 $1+8, 7:i32
+  store.4 $1+12, 7:i32
+  store.4 $1+16, 7:i32
+  store.4 $1+20, 7:i32
+  store.4 $1+24, 7:i32
+  store.4 $1+28, 7:i32
+  v2:i64 = ext.4u 7:i32
+  v3:i64 = and v2, 4294967295
+  v4:i64 = mul v3, 4294967297
+  v5:i64x4 = vsplat v4
+  store.8 $1, v5 align 32
+  ret
+}
+; pass vector-elements @f: changed, 1 instructions
