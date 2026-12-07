@@ -127,9 +127,10 @@ signatures `sig`s, asm statements `asm` declarations
 (`vir::print_function_unit`).  Units with inline asm carry `; VERIFY: no`:
 the compiler's asm descriptors are SPEC 8.6's second paragraph, which rule
 A4 does not read.  `bench/vir-dump.py` (CI: arm64 and x86-64) dumps every
-function of the C suites and reads it back with `virtest`: 17,945
-functions on arm64 and 20,888 on x86-64, at -O1, -O2 and -O3, all read
-back.  Found on the way and fixed:
+function of the C suites (with `vcc-ctests.py`'s flags) and reads it back
+with `virtest`: 20,715 functions on arm64 and 21,153 on x86-64, at -O1,
+-O2 and -O3, all read back.  Symbols carry the assembler's names
+(`codegen_reference_name_append`: `@abort`, `@.L.str.1`).  Found on the way and fixed:
 - an empty record argument on x86-64 is a register group of no pieces,
   which the verifier accepts but the text form could not write (printed as
   nothing): it is now `empty` (SPEC 11.4's grammar; `test/vir/ops-empty-group.vir`);
