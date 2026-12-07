@@ -26,9 +26,9 @@
  * Scratch: the context's auxiliary array holds, per value, the positions in the block being
  * looked at of its first and last use (16 bits each, 0: not used there; positions count the
  * block's instructions from 1, its terminator's uses at the position after the last one) and is
- * cleared again behind each block; f->scratch holds per instruction either the head of the sums
- * moved behind it, or, for a sum that moves, SINK_MOVED and the next one behind the same
- * instruction.  A block longer than SINK_BLOCK_MAX instructions is left alone.  The blocks whose order
+ * cleared again behind each block; f->scratch holds per instruction either the last of the sums
+ * moved behind it (they make a ring, the first after the last), or, for a sum that moves,
+ * SINK_MOVED and the next one behind the same instruction.  A block longer than SINK_BLOCK_MAX instructions is left alone.  The blocks whose order
  * changes are rebuilt on the editing layer (vir/edit.h).
  */
 #include "../vir-internal.h"
@@ -172,16 +172,16 @@ bool sink_block(vir::Function *f, uint32_t b, uint32_t *use, uint32_t *link)
             !(read && first_read <= j + 1))
             target = s + j;
         /* behind target, after the ones already there */
-        link[p] = SINK_MOVED;
         if (!link[target]) {
-            link[target] = p;
+            link[p] = SINK_MOVED | p; /* a ring of one */
         } else {
-            uint32_t z = link[target];
+            uint32_t tail = link[target];
 
-            while (link[z] & ~SINK_MOVED)
-                z = link[z] & ~SINK_MOVED;
-            link[z] = SINK_MOVED | p;
+            link[p] = link[tail]; /* the head follows the new tail */
+            link[tail] = SINK_MOVED | p;
         }
+        link[target] =
+            p; /* the tail: the sums behind target make a ring, the head after it */
         moved++;
     }
     sink_uses_clear(f, use, s, t);
@@ -224,8 +224,14 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx)
             if (link[i] & SINK_MOVED)
                 continue;
             ed.copy(i);
-            for (uint32_t z = link[i]; z; z = link[z] & ~SINK_MOVED)
+            uint32_t tail = link[i], z = tail;
+
+            while (z) {
+                z = link[z] & ~SINK_MOVED;
                 ed.copy(z);
+                if (z == tail)
+                    break;
+            }
         }
         ed.copy(t);
     }

@@ -116,7 +116,8 @@ bool hoist_address(const vir::Function *f, uint32_t v, uint32_t *root,
 
     while (f->insns[v].op == vir::Op::Ptradd &&
            hoist_constant(f, f->insns[v].b, &k)) {
-        sum += k;
+        if (__builtin_add_overflow(sum, k, &sum))
+            return false;
         if (sum <= -HOIST_OFFSET_MAX || sum >= HOIST_OFFSET_MAX)
             return false;
         v = f->insns[v].a;
@@ -205,7 +206,7 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
 {
     vir::Function *f = H->f;
     uint32_t ncd = VIR_BLOCK_NONE;
-    bool any = false;
+    bool any = false, inner_cycle = false;
 
     /* the blocks that dominate every block with a back edge, an exit edge or no successor: the
        dominator chain from their common dominator up to the header */
@@ -221,6 +222,10 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
         while ((o = vir::operand_iterator_next(&it))) {
             successors = true;
             leaves = leaves || *o == header || H->in_loop[*o] != H->stamp;
+            /* (blocks are numbered so that an edge to a lower or the same number closes a cycle) */
+            inner_cycle =
+                inner_cycle ||
+                (*o != header && H->in_loop[*o] == H->stamp && *o <= b);
         }
         if (!leaves && successors)
             continue;
@@ -251,6 +256,10 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
         const vir::Block *k = &f->blocks[b];
 
         if (H->runs[b] != H->stamp)
+            continue;
+        /* an inner cycle may never end (`while (k != 7) k = k * 3 + 1;`): a load behind it is
+           not one the program certainly reaches, so only the header's loads move */
+        if (inner_cycle && b != header)
             continue;
         for (uint32_t v = k->first + k->parameter_count;
              v < k->first + k->insn_count; v++) {

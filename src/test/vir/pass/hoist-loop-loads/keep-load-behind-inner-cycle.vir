@@ -1,0 +1,70 @@
+; PASSES: canon,hoist-loop-loads
+; CHANGES: no
+; EQUIV: @f 0 100 7 ; @f 3 4 7
+; the load follows an inner loop that may never end (k = k * 3 + 1 until k is 7): the program need not reach it
+vir 1
+target x86_64-linux
+extern @g
+sig %pi = (int, int) -> int
+sig %pii = (int, int, int) -> int
+sig %c = () -> int
+func @f %pii {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v12:i64 = param 2.0
+  br b1(0, 0)
+b1(v2:i64, v3:i64) loop:
+  br b2(v12)
+b2(v4:i64) loop:
+  v5:i32 = icmp.ne v4, 7
+  brif v5, b3, b4
+b3:
+  v6:i64 = mul v4, 3
+  v7:i64 = add v6, 1
+  br b2(v7)
+b4:
+  v8:i64 = load.8 v0
+  v9:i64 = add v3, v8
+  v10:i64 = add v2, 1
+  v11:i32 = icmp.slt v10, v1
+  brif v11, b5, b6
+b5:
+  br b1(v10, v9)
+b6:
+  ret v9
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+sig %s1 = (int, int, int) -> int
+sig %s2 = () -> int
+
+func @f %s1 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  br b1(0, 0)
+b1(v3:i64, v4:i64) loop:
+  br b2(v2)
+b2(v5:i64) loop:
+  v6:i32 = icmp.ne v5, 7
+  brif v6, b3, b4
+b3:
+  v7:i64 = mul v5, 3
+  v8:i64 = add v7, 1
+  br b2(v8)
+b4:
+  v9:i64 = load.8u v0
+  v10:i64 = add v4, v9
+  v11:i64 = add v3, 1
+  v12:i32 = icmp.slt v11, v1
+  brif v12, b5, b6
+b5:
+  br b1(v11, v10)
+b6:
+  ret v10
+}
