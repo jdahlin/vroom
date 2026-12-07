@@ -10,7 +10,7 @@
  * is an error.
  *   -O0            VIR with its required construction passes
  *   -O1 -Og -O     VIR and the walker's local optimizations
- *   -O2 -Os -Oz    ... and VIR's optimizations, with the loop vectorizer
+ *   -O2 -Os -Oz    ... and VIR's optimizations, with the loop vectorizer (not at -Oz, as clang)
  *   -O3 -Ofast     as -O2
  *
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
@@ -147,6 +147,9 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
                 driver::optimizations[static_cast<size_t>(i)].level;
         }
     }
+    /* -Oz: clang runs no loop vectorizer by default (-Os does) */
+    if (job->optimize_minimum_size && !job->optimization[DRIVER_OPT_vectorize])
+        on[DRIVER_OPT_vectorize] = false;
     cc::Optimizations result = {
 #define X(field, name, level) .field = on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)
