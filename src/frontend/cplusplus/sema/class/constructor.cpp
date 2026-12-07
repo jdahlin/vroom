@@ -1643,12 +1643,6 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
                                          InitializedValue &result,
                                          bool into_object)
 {
-    /* (the value stored instead of the object constructed in place) */
-    if (!trivial_class(type_table[type.unqualified()].entity))
-        return not_supported_because(
-            at, "expr.const",
-            "an immediate constructor of a class that is not trivially "
-            "copyable and destructible");
     uint32_t data = 0;
     Constness c =
         evaluate_variable(type, result.node, semantics[result.node].at, data);
@@ -1664,6 +1658,12 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
                                     "an immediate invocation shall be a "
                                     "constant expression",
                                     "expr.const");
+    /* (the value stored instead of the object constructed in place) */
+    if (!trivial_class(type_table[type.unqualified()].entity))
+        return not_supported_because(
+            at, "expr.const",
+            "an immediate constructor of a class that is not trivially "
+            "copyable and destructible");
     if (c != Constness::Constant || !data)
         return not_supported_because(
             at, "expr.const",

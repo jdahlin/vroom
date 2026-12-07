@@ -3943,7 +3943,14 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         Constness c =
             evaluate_variable(m.type, m.node, semantics[m.node].at, data);
         /* (not constant by itself may be so in the full-expression that
-           reads it, *f().p of an allocation: not decided here) */
+           reads it, *f().p of an allocation: not decided here unless proved
+           by a rule of [expr.const]/5) */
+        if (c == Constness::NotConstant &&
+            evaluation_trace.not_constant_certain)
+            return immediate_escalation(n,
+                                        "an immediate invocation shall be a "
+                                        "constant expression",
+                                        "expr.const");
         if (c != Constness::Constant)
             return not_supported_because(
                 n, "expr.const",
