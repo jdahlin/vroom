@@ -134,8 +134,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
-8. **Edge splitting**, conversion to VIR and its canonical form (`split`,
-   `to-vir`, `canon`; `to-vir` leaves out a store to a slot that no load reads).  `shift-counts` (`codegen/vir/shift-counts.cpp`) runs
+8. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
+   the edges into blocks with parameters, and leaves out a store to a slot that no load reads).  `shift-counts` (`codegen/vir/shift-counts.cpp`) runs
    after every simplify row and VIR pass: a shift reads its count from in front of an
    extension or truncation, which the simplifier's rules would make again.
 9. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a

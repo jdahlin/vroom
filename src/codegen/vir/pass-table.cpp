@@ -54,16 +54,14 @@ static bool virbuild_pass_seal(CodegenContext *e)
     virbuild_blocks_seal(e);
     return false;
 }
-static bool virbuild_pass_split(CodegenContext *e)
-{
-    virbuild_critical_edges_split(e);
-    return false;
-}
 
 static bool virbuild_pass_to_vir(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
 
+    /* VIR's block parameters take no critical edges: an edge into a block with parameters
+       from a block that does not end in br gets a block of its own */
+    virbuild_critical_edges_split(e);
     if (!virbuild_function_to_vir(e))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
                                            : VIRBUILD_FAILURE(build_failed));
@@ -174,18 +172,9 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagFixedPoint,
      .vir = nullptr}, /* block-parameters.c */
-    /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
-	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
-    {.name = "split",
-     .run = virbuild_pass_split,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = U | VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
-     .vir = nullptr}, /* cfg.c */
     {.name = "to-vir",
      .run = virbuild_pass_to_vir,
-     .needs = O,
+     .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |

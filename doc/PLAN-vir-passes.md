@@ -26,7 +26,7 @@ The builder's table (`codegen/vir/pass-table.cpp`), in order: `thread`,
 `promote-again`, `trivial-again`, `dead-params-again`, `simplify-again`,
 `condition-merge`, `simplify-merged`, `if-conversion`, `unroll-converted`,
 `simplify-unrolled`, `vectorize`, `join-blocks`, `address-clone`,
-`carry-placement`, `split`, `to-vir`, `canon` (`slot-uses` is part of `to-vir`).
+`carry-placement`, `to-vir`, `canon` (`split` and `slot-uses` are part of `to-vir`).
 
 They fall into three kinds:
 
@@ -1070,3 +1070,8 @@ alias rule miscompiles silently.
   `to-vir` (`codegen/vir/pipeline.cpp`), the one reader: it leaves out a store to a slot no
   load reads, as before.  Identical: `vcc-same.py` against the unroll row's head, all but the
   `-E` modes.
+
+- `split` (2026-12-07): not a row any more.  `to-vir` splits the critical edges into blocks
+  with parameters before it converts (VIR's rule, not a target's: a construction step), so
+  the pre-IR rows are construction only.  Identical: `vcc-same.py` against the unroll row's
+  head, all but the `-E` modes.
