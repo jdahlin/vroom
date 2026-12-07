@@ -1,9 +1,10 @@
 ; PASSES: canon,simplify
 ; CHANGES: yes
 ; (no EQUIV: the load is through the parameter)
-; b0 stores a sign-extending load's value to $0: the entry for a zero-extending load of $0
-; does not hold (another extension).  b1's load takes the entry over only for its own
-; subtree; b2, its sibling, must not read b1's load
+; b0 stores a sign-extending load's value to $0.  The i32 loads of $0 in b1 and in b2, its
+; sibling, are that value: an i32 load of all four bytes is the same whichever extension it
+; names (until the simplifier knew that, b1's load took the entry over for its own subtree,
+; and b2 had to load again: it must never read b1's load)
 vir 1
 target arm64-linux
 sig %s = (int) -> int
@@ -42,14 +43,12 @@ b0:
   store.4 $0, v3 align 4
   brif v1, b1, b2
 b1:
-  v4:i32 = load.4u $0 align 4
-  v5:i32 = add v4, v4
-  v6:i64 = ext.4s v5
-  ret v6
+  v4:i32 = add v3, v3
+  v5:i64 = ext.4s v4
+  ret v5
 b2:
-  v7:i32 = load.4u $0 align 4
-  v8:i32 = add v7, v7
-  v9:i64 = ext.4s v8
-  ret v9
+  v6:i32 = add v3, v3
+  v7:i64 = ext.4s v6
+  ret v7
 }
-; pass simplify @f: unchanged
+; pass simplify @f: changed, 4 instructions

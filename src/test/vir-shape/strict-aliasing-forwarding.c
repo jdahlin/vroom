@@ -1,10 +1,11 @@
 // -fstrict-aliasing: zlib 1.4's deflate_slow, reduced: a 16-bit store to s->head[i] between
 // loads of s->strstart and s->ins_h.  An unsigned short store does not write an unsigned int
 // (clang's default), so neither field is loaded again after it: the loads carry alias tags
-// (SPEC-vir.md 7.2) and the builder's load forwarding (codegen/vir/load-forwarding.cpp) skips
+// (SPEC-vir.md 7.2) and the simplifier's load forwarding (vir/pass/simplify/load-forwarding.cpp) skips
 // a store of another tag.  With -fno-strict-aliasing every tag is 0 and the store may write
 // s->strstart: it is loaded again.
 // ROW: none
+// STAGE: simplify
 // WITHOUT: -fno-strict-aliasing
 // COUNT: insert: = load\.4u: 2
 // CHECK: insert: load\.4u v\d+ align 8

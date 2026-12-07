@@ -1,5 +1,5 @@
 /*
- * The simplifier's loads across blocks (the port of codegen/vir/load-forwarding.cpp).
+ * The simplifier's loads across blocks (ported from the pre-IR's, removed with its simplifier).
  *
  * The memory state of value numbering ends at every join and at every store.  A second table
  * keeps each load by base and constant offset for the blocks it dominates; a later load of the
@@ -57,9 +57,11 @@ void address_decompose(const State *S, uint32_t a, Address *A)
 namespace
 {
 
-/* nothing at positions (lo, hi] may write the w bytes at A */
+/* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any;
+   SPEC-vir.md 7.2) */
 bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
-                         const Address *A, int64_t w, bool on_paths)
+                         const Address *A, int64_t w, uint32_t tag,
+                         bool on_paths)
 {
     const vir::Function *f = S->f;
     uint32_t i = 0, n = S->writer_count;
@@ -82,6 +84,9 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             continue; /* (a block no path between the two passes through) */
         if (n == FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
             return false;
+        if (!vir::may_alias(tag, vir::access_tag(in)) &&
+            !(in->flags & vir::VirInsnFlagVol))
+            continue; /* (-fstrict-aliasing: a store of another type) */
         address_decompose(S, in->a, &B);
         auto sw = static_cast<int64_t>(access_bytes(f, in));
         if (B.base != A->base || B.slot != A->slot ||
@@ -203,7 +208,7 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
         slot = 0x100;
     ValueEntry key = {
         .opcode = vir::Op::Load,
-        .type = in->type,
+        .type = load_key_type(in->type),
         .flags = static_cast<uint32_t>((in->flags & (3 | vir::VirInsnFlagMs)) |
                                        slot),
         .a = A->base,
@@ -236,9 +241,13 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
     /* (a writer between the two in block order that no path from l1 to q passes, a sibling
        branch's, does not count: zlib's send_bits) */
     bool on_paths = path_blocks_mark(S, S->block_of[l1], S->block_of[q]);
+    /* (both accesses of one tag: the bytes are an object of that type) */
+    uint32_t tag = vir::access_tag(&f->insns[q]);
+    if (vir::access_tag(&f->insns[l1]) != tag)
+        tag = 0;
 
     *ok = bytes_are_unwritten(S, S->positions[l1], hi, A,
-                              static_cast<int64_t>(access_bytes(f, in)),
+                              static_cast<int64_t>(access_bytes(f, in)), tag,
                               on_paths);
     return t;
 }
@@ -266,7 +275,7 @@ void far_store_note(State *S, uint32_t q, uint32_t b)
         flags |= 0x100;
     ValueEntry key = {
         .opcode = vir::Op::Load,
-        .type = vt,
+        .type = load_key_type(vt),
         .flags = flags,
         .a = A.base,
         .b = static_cast<uint32_t>(static_cast<uint64_t>(A.off)),

@@ -531,9 +531,9 @@ VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
                                           uint32_t *prev, vir::Insn in);
 /* unroll.c */
 VPRIV bool virbuild_loops_unroll(CodegenContext *e);
-/* v is 0 or 1 (depth bounds the search) */
-VPRIV bool virbuild_value_is_boolean(const VirbuildContext *V, uint32_t v,
-                                     unsigned depth);
+/* constants.c */
+VPRIV bool virbuild_value_integer_constant(const VirbuildContext *V, uint32_t v,
+                                           int64_t *k);
 VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
                                       int64_t b);
 

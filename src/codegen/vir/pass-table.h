@@ -22,7 +22,7 @@ enum {
     VirbuildFactPreds =
         2, /* V->pr, pred, npred: distinct predecessors that agree with the successors (virbuild_block_predecessors_compute) */
     VirbuildFactDoms =
-        4, /* dominators: no pass keeps them yet (virbuild_function_simplify computes and frees its own) */
+        4, /* dominators: no pass keeps them yet (the VIR passes build their own) */
 };
 
 /* flags of a row */

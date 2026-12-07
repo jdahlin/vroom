@@ -87,7 +87,7 @@ relative to it); `TODO.md` stays at the top.
   `RESEARCH-vir.md` (LLVM IR's problems): VIR, an SSA IR used at `-O2` and up,
   built by compiling the shared walker a second time against a virtual
   lowering target.  Update the status of a step in `PLAN-vir.md`.
-- `src/codegen/vir/`: the VIR builder, one pass per file (`preir.h` the pre-IR and what the files share, `ssa-construction.cpp`, `lower-*.cpp`, `slot-promotion.cpp`, the simplifier in `rules.cpp`, `value-numbering.cpp`, `load-forwarding.cpp` and `simplify.cpp`, `to-vir.cpp`, `pipeline.cpp`).  `vir/pass/vectorize.cpp` is the loop vectorizer, on
+- `src/codegen/vir/`: the VIR builder, one pass per file (`preir.h` the pre-IR and what the files share, `ssa-construction.cpp`, `lower-*.cpp`, `slot-promotion.cpp`, `constants.cpp`, `simplify.cpp` (what the simplifier on VIR asks the compiler), `to-vir.cpp`, `pipeline.cpp`).  `vir/pass/vectorize.cpp` is the loop vectorizer, on
   VIR, at `-O3` (`-fvectorize`; `-fvir-vectorize-report` reports each
   innermost loop to stderr, `-fno-hoist-loop-constants` keeps loop constants unhoisted, `loop_constants_pin`; also the byte OR reduction).  `vir/pass/carry-placement.cpp` puts an unsigned carry or borrow test behind its addition or subtraction, whose flags the lowerings then read (`-fno-carry-flags`).  VIR's vectors: `SPEC-vir.md` 7.5.
 - `src/arch/a64/vir/` (internal header `lowering-internal.h`; files by topic: `calling-convention.cpp`, `moves.cpp`, `compares.cpp`, `memory.cpp`, `calls.cpp`, `switch.cpp`, `address-folds.cpp`, `returns-and-jumps.cpp`, `vectors.cpp`, `instructions.cpp`, `function.cpp`) and `src/arch/x64/vir/` (the same cut): VIR's arm64 and x86-64 lowerings.  `-fno-rotate-loops` keeps VIR's block order (no loop

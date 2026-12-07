@@ -2,7 +2,6 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
-#include "simplify.h"
 #include "common/span.h"
 
 /* ---------------- sealing and emission ---------------- */
@@ -189,59 +188,6 @@ VPRIV void virbuild_block_predecessors_compute(CodegenContext *e)
                 V->predecessors[t->predecessor_first + t->predecessor_count++] =
                     b;
         }
-    }
-}
-
-/* immediate dominators (Cooper, Harvey, Kennedy) and the tree's children, in reverse postorder */
-VPRIV void virbuild_block_dominators_compute(CodegenContext *e,
-                                             VirbuildSimplifyState *S)
-{
-    VirbuildContext *V = e->vir_builder;
-    uint32_t n = V->block_order_count, *ri = S->reverse_postorder_index;
-    bool changed = true;
-
-    for (uint32_t b = 0; b < V->block_count; b++)
-        ri[b] = VIRBUILD_BLOCK_NONE,
-        S->immediate_dominators[b] = VIRBUILD_BLOCK_NONE,
-        S->dominator_first_child[b] = VIRBUILD_BLOCK_NONE,
-        S->dominator_next_sibling[b] = VIRBUILD_BLOCK_NONE;
-    for (uint32_t i = 0; i < n; i++)
-        ri[V->block_order[i]] = i;
-    S->immediate_dominators[V->block_order[0]] = V->block_order[0];
-    while (changed) {
-        changed = false;
-        for (uint32_t i = 1; i < n; i++) {
-            uint32_t b = V->block_order[i], d = VIRBUILD_BLOCK_NONE;
-
-            for (uint32_t j = 0; j < V->blocks[b].predecessor_count; j++) {
-                uint32_t p =
-                    V->predecessors[V->blocks[b].predecessor_first + j];
-
-                if (ri[p] == VIRBUILD_BLOCK_NONE ||
-                    S->immediate_dominators[p] == VIRBUILD_BLOCK_NONE)
-                    continue;
-                if (d == VIRBUILD_BLOCK_NONE) {
-                    d = p;
-                    continue;
-                }
-                while (p != d) {
-                    while (ri[p] > ri[d])
-                        p = S->immediate_dominators[p];
-                    while (ri[d] > ri[p])
-                        d = S->immediate_dominators[d];
-                }
-            }
-            if (d != S->immediate_dominators[b]) {
-                S->immediate_dominators[b] = d;
-                changed = true;
-            }
-        }
-    }
-    for (uint32_t i = n; i-- > 1;) { /* (pushed in reverse: kept in order) */
-        uint32_t b = V->block_order[i], d = S->immediate_dominators[b];
-
-        S->dominator_next_sibling[b] = S->dominator_first_child[d];
-        S->dominator_first_child[d] = b;
     }
 }
 

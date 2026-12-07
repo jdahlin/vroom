@@ -1,5 +1,5 @@
-/* The simplifier's rewrite rules: what one instruction becomes, given its operands (the port of
- * codegen/vir/rules.cpp). */
+/* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
+ * the pre-IR's, removed with its simplifier). */
 #include <array>
 #include "simplify-internal.h"
 

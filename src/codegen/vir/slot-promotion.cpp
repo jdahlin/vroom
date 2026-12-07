@@ -3,7 +3,6 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
-#include "simplify.h"
 #include "common/span.h"
 
 /* ---------------- slots to variables ---------------- */
