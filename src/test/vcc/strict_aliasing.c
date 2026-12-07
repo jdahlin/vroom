@@ -1,3 +1,4 @@
+/* vcc-flags: -fstrict-aliasing */
 /* -fstrict-aliasing (on from -O1, as clang): the accesses that must still see each
    other's stores.  Each function loads, stores through another lvalue, loads again;
    the second load must not be the first one's value

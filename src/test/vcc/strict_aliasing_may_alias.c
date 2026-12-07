@@ -1,3 +1,4 @@
+/* vcc-flags: -fstrict-aliasing */
 /* -fstrict-aliasing with may_alias: the type does not keep the attribute, so a TU with
    one has no type-based aliasing (walk_alias_class); the store through the may_alias
    type is seen by the second load. */

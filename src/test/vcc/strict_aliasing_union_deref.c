@@ -1,3 +1,4 @@
+/* vcc-flags: -fstrict-aliasing */
 /* -fstrict-aliasing: an access through a union member array is one through the union, whether it
    is written u.i[0] or *u.i: `*u.i = 0; *u.f = 1.0f; return *u.i;` reads what the float store
    wrote (GCC documents type punning through a union member). */
