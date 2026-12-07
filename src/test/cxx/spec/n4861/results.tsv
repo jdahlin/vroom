@@ -734,7 +734,7 @@ lib/format.formatter.spec.1.cpp:18	wrong
 lib/format.formatter.spec.1.cpp:19	pass
 lib/format.formatter.spec.1.cpp:20	wrong
 lib/format.string.general.1.cpp:0	pass
-lib/format.string.std.1.cpp:0	refused
+lib/format.string.std.1.cpp:0	pass
 lib/format.string.std.2.cpp:0	pass
 lib/format.string.std.3.cpp:0	pass
 lib/format.string.std.4.cpp:0	pass
@@ -757,7 +757,7 @@ lib/time.cal.operators.1.cpp:46	pass
 lib/time.cal.operators.1.cpp:47	pass
 lib/time.duration.literals.1.cpp:0	pass
 lib/time.format.1.cpp:0	pass
-lib/time.format.2.cpp:0	refused
+lib/time.format.2.cpp:0	pass
 lib/tuple.creation.2.cpp:0	pass
 lib/util.smartptr.atomic.1.cpp:0	pass
 lib/util.smartptr.shared.create.1.cpp:0	pass

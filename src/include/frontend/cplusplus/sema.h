@@ -6430,13 +6430,13 @@ class SemanticAnalysis
        bit-field, a long double) */
     bool bit_cast_store(const ConstantEvaluation &state, QualifiedType t,
                         const ConstantValue &v, uint8_t *bytes, uint8_t *set,
-                        bool *forbidden = nullptr) const;
+                        bool &forbidden) const;
     /* ... and the object of type t those bytes represent, its elements
        appended to state's; false: a byte it needs is not set or a form not
        evaluated */
     bool bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                        const uint8_t *bytes, const uint8_t *set,
-                       ConstantValue &out, bool *indeterminate = nullptr);
+                       ConstantValue &out, bool &indeterminate);
     /* the unsigned integer type of `size` bytes (none: no such) */
     FundamentalType unsigned_of_size(uint64_t size) const;
     ConstantValue value_of(FundamentalType t, uint64_t kept) const;
