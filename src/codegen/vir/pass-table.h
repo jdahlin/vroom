@@ -44,6 +44,9 @@ enum {
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
     VirbuildPassFlagPassesLast =
         256, /* a conversion row: the next conditional row asks about the row before it */
+    VirbuildPassFlagTargetX64 =
+        512, /* a target's own pass (arch/x64/vir/): runs for x86-64 alone; the next conditional
+                row asks about the row before it */
 };
 
 struct VirbuildPass {
@@ -88,4 +91,9 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e);
 VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n);
 
+namespace codegen
+{
+/* arch/x64/vir/operators.cpp: the x86-operators row; whether it changed f */
+VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes);
+} // namespace codegen
 #endif

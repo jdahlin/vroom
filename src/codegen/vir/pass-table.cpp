@@ -55,6 +55,13 @@ static bool virbuild_pass_seal(CodegenContext *e)
     return false;
 }
 
+static bool virbuild_pass_x86_operators(CodegenContext *e)
+{
+    uint64_t changes = 0;
+
+    return codegen::x64_vir_operators_combine(&e->vir_builder->f, &changes);
+}
+
 static bool virbuild_pass_to_vir(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
@@ -336,6 +343,16 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
+       difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
+       and the difference it reads in one block) */
+    {.name = "x86-operators",
+     .run = virbuild_pass_x86_operators,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64,
+     .vir = nullptr}, /* arch/x64/vir/operators.cpp */
     {.name = "address-clone",
      .run = nullptr,
      .needs = 0,

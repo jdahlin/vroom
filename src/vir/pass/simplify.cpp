@@ -11,7 +11,8 @@
  * literal is its length, strcpy of a short one a memcpy, and memcmp of 1, 2, 4 or 8 bytes against
  * a literal, tested for zero, one load and a compare.
  *
- * The library and string rules and the x86 operator rules ask the compiler (vir::SimplifyHost);
+ * The library and string rules ask the compiler (vir::SimplifyHost); the x86 operator rules are
+ * the x86-64 target's own pass (arch/x64/vir/operators.cpp);
  * without it (virtest) they do not apply.  The pass's state is the pre-IR's (simplify-internal.h);
  * it is committed on the editing layer: replaced values become nops (canon drops them), blocks
  * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in

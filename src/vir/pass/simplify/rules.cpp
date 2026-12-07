@@ -1,6 +1,5 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
-#include <array>
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "simplify-internal.h"
@@ -225,156 +224,6 @@ uint32_t value_sign_extended_bytes(const State *S, uint32_t v)
     return sz;
 }
 
-bool x86_operator_is(const State *S, uint32_t code, const char *name)
-{
-    return S->host && S->host->x86_operator_is(code, name);
-}
-
-/* v's instruction when it is the x86 operator named, in a block; else nullptr */
-const vir::Insn *x86_operator(const State *S, uint32_t v, const char *named)
-{
-    uint32_t x = S->resolve(v);
-    const vir::Insn *in = &S->f->insns[x];
-
-    if (in->op != vir::Op::X86 || S->is_constant(x) ||
-        !x86_operator_is(S, in->c, named))
-        return nullptr;
-    return in;
-}
-
-/* the value in front of `at` in its block's list, 0 if `at` is first */
-uint32_t list_previous(const State *S, uint32_t b, uint32_t at)
-{
-    uint32_t previous = 0;
-
-    for (uint32_t i = S->first[b]; i && i != at; i = S->next[i])
-        previous = i;
-    return previous;
-}
-
-/*
- * x + (y - z) as (x + y) - z, integer lanes (wrapping: the same value): the sum takes y from
- * memory and the difference z, with no register for y - z.  An accumulator updated by a
- * column's difference (Stockfish's acc[k] = vec_add_16(acc[k], vec_sub_16(a[k], r[k])) over 16
- * registers) then fits in the 16 vector registers.  The difference, used only here, becomes
- * the sum in place; x must be defined before it.
- */
-bool vector_add_reassociate(State *S, uint32_t q)
-{
-    static const auto adds =
-        std::to_array<const char *const>({"paddb", "paddw", "paddd", "paddq"});
-    static const auto subs =
-        std::to_array<const char *const>({"psubb", "psubw", "psubd", "psubq"});
-    vir::Function *f = S->f;
-    vir::Insn in = f->insns[q];
-    int width = -1;
-
-    for (int w = 0; w < 4; w++)
-        if (x86_operator_is(S, in.c, adds[static_cast<size_t>(w)]))
-            width = w;
-    if (width < 0)
-        return false;
-    for (int side = 0; side < 2; side++) {
-        uint32_t d = S->resolve(in.b), x = S->resolve(in.a);
-
-        if (side) {
-            d = S->resolve(in.a);
-            x = S->resolve(in.b);
-        }
-        vir::Insn *difference = &f->insns[d];
-        uint32_t block = S->block_of[d];
-
-        if (difference->op != vir::Op::X86 ||
-            !x86_operator_is(S, difference->c,
-                             subs[static_cast<size_t>(width)]) ||
-            difference->type != in.type || d == x || block != S->block_of[q] ||
-            S->use_counts[d] != 1)
-            continue;
-        /* x before the difference: a parameter, a constant, from another block (which then
-           dominates it), or earlier in its block */
-        bool before =
-            S->block_of[x] != block || f->insns[x].op == vir::Op::Bparam;
-        for (uint32_t k = S->first[block]; k && k != d && !before;
-             k = S->next[k])
-            before = k == x;
-        if (!before)
-            continue;
-        uint32_t y = difference->a, z = difference->b;
-
-        difference->c =
-            S->host->x86_operator_code(adds[static_cast<size_t>(width)]);
-        difference->a = x;
-        difference->b = y;
-        f->insns[q].c =
-            S->host->x86_operator_code(subs[static_cast<size_t>(width)]);
-        f->insns[q].a = d;
-        f->insns[q].b = z;
-        /* load y, load z, sum, difference: z's load goes behind the sum, so that each load is
-           next to its only user, which takes it as a memory operand (nothing between them
-           touches memory) */
-        uint32_t zl = S->resolve(z);
-        if (f->insns[zl].op == vir::Op::Load &&
-            !(f->insns[zl].flags & vir::VirInsnFlagVol) &&
-            S->use_counts[zl] == 1 && S->next[zl] == d && S->next[d] == q) {
-            uint32_t previous = list_previous(S, block, zl);
-
-            if (previous)
-                S->next[previous] = d;
-            else
-                S->first[block] = d;
-            S->next[zl] = q;
-            S->next[d] = zl;
-            S->reordered[block] = 1;
-        }
-        return true;
-    }
-    return false;
-}
-
-/*
- * y ^ ((x ^ y) & (a > b)), words, {a, b} = {x, y}: the front end's elementwise max or min
- * (__builtin_elementwise_max: _mm_max_epi16), one instruction on x86-64.
- */
-bool minmax_simplify(State *S, uint32_t q)
-{
-    vir::Function *f = S->f;
-    vir::Insn in = f->insns[q];
-
-    if (!x86_operator_is(S, in.c, "pxor"))
-        return false;
-    uint32_t y = S->resolve(in.a);
-    const vir::Insn *chosen = x86_operator(S, in.b, "pand");
-
-    if (!chosen)
-        return false;
-    const vir::Insn *differ = x86_operator(S, chosen->a, "pxor");
-    const vir::Insn *greater = x86_operator(S, chosen->b, "pcmpgtw");
-
-    if (!differ || !greater)
-        return false;
-    uint32_t x = S->resolve(differ->a), other = S->resolve(differ->b);
-
-    if (x == y)
-        x = other;
-    else if (other != y)
-        return false;
-    uint32_t a = S->resolve(greater->a), b = S->resolve(greater->b);
-    const char *mnemonic;
-
-    if (a == x && b == y)
-        mnemonic = "pmaxsw";
-    else if (a == y && b == x)
-        mnemonic = "pminsw";
-    else
-        return false;
-    use_count_decrement(S, in.a), use_count_decrement(S, in.b);
-    use_count_increment(S, x), use_count_increment(S, y);
-    f->insns[q].a = x;
-    f->insns[q].b = y;
-    f->insns[q].c = S->host->x86_operator_code(mnemonic);
-    return true;
-}
-
 /* icmp's condition cc (eq ne slt sle sgt sge ult ule ugt uge) of two constants of type ty,
    through the shared constant arithmetic (common/constant-arithmetic.h) */
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
@@ -523,58 +372,6 @@ void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
         memcpy(&fb, &fl, 4);
         *r = constant_float(S, vir::Type::F32, fb);
     }
-}
-
-/* the x86 operator rules (minmax, reassociation, pand with all ones, a shift by a constant
-   vector count); q rewritten in place (true), or *r */
-bool x86_simplify(State *S, uint32_t q, uint32_t *r)
-{
-    vir::Function *f = S->f;
-    vir::Insn in = f->insns[q];
-    int64_t k, k2;
-
-    if (!S->host)
-        return false;
-    if (minmax_simplify(S, q) || vector_add_reassociate(S, q))
-        return true;
-    /* pand with all ones: the other operand (a shift by a constant ANDs its mask of the counts
-       in range) */
-    if (x86_operator_is(S, in.c, "pand")) {
-        for (int side = 0; side < 2; side++) {
-            uint32_t mask = S->resolve(in.b), kept = S->resolve(in.a);
-
-            if (side)
-                mask = S->resolve(in.a), kept = S->resolve(in.b);
-            const vir::Insn *ones = &f->insns[mask];
-
-            if (ones->op == vir::Op::Vsplat &&
-                value_integer_constant(S, S->resolve(ones->a), &k) && k == -1 &&
-                f->insns[kept].type == in.type) {
-                *r = kept;
-                return false;
-            }
-        }
-    }
-    /* a shift by a constant in a vector: by an immediate */
-    vir::Insn count = f->insns[in.b];
-    uint32_t code = 0;
-
-    if (count.op != vir::Op::Vinsert || count.c ||
-        !value_integer_constant(S, S->resolve(count.b), &k))
-        return false;
-    vir::Insn rest = f->insns[S->resolve(count.a)];
-    /* (a count past every lane's width is 255 for the immediate: 0x100000001 is no shift by 1) */
-    uint32_t immediate = 255;
-    if (k >= 0 && k <= 255)
-        immediate = static_cast<uint32_t>(k);
-    if (rest.op != vir::Op::Vsplat ||
-        !value_integer_constant(S, S->resolve(rest.a), &k2) || k2 ||
-        !S->host->x86_shift_immediate_code(in.c, immediate, &code))
-        return false;
-    use_count_decrement(S, in.b), use_count_increment(S, in.a);
-    f->insns[q].b = in.a;
-    f->insns[q].c = code;
-    return true;
 }
 
 bool ext_simplify(State *S, uint32_t q, uint32_t *r)
@@ -1036,9 +833,6 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         rewritten = true;
         break;
     }
-    case vir::Op::X86:
-        rewritten = x86_simplify(S, q, r);
-        break;
     case vir::Op::Ext:
         rewritten = ext_simplify(S, q, r);
         break;

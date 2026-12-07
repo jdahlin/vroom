@@ -23,8 +23,8 @@
 namespace vir
 {
 
-/* What the simplifier asks the compiler about (the emitter refs of symaddr and the x86-64
- * operator codes are the compiler's).  Absent (virtest), those rules do not apply. */
+/* What the simplifier asks the compiler about (the emitter refs of symaddr are the
+ * compiler's).  Absent (virtest), those rules do not apply. */
 enum class LibraryFunction : uint8_t { None, Strlen, Strcpy, Memcmp };
 struct SimplifyHost {
     const void *host;
@@ -39,10 +39,9 @@ struct SimplifyHost {
                                 uint64_t *size);
     /* the callee may return twice (setjmp and its kind): a local may be seen half assigned */
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
-    bool (*x86_operator_is)(uint32_t code, const char *name);
+    /* the x86-64 operation `name`'s code: vector-elements builds x86 vectors with them (to move
+       to arch/x64/vir/ as the x86 operator rules did) */
     uint32_t (*x86_operator_code)(const char *name);
-    bool (*x86_shift_immediate_code)(uint32_t code, uint32_t count,
-                                     uint32_t *immediate);
 };
 
 struct PassContext {
@@ -108,6 +107,12 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
  * Blocks, edges and terminators do not change, so f->valid stays.  Returns the number of
  * instructions dropped (constants included). */
 uint32_t function_compact(vir::Function *f);
+
+/* Drops the values nothing uses from a canonical function (dead-values.cpp): pure instructions
+ * and non-volatile loads, transitively through their operands, then canon.  For a pass that
+ * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
+ * number of instructions dropped (0 also when canon failed). */
+uint32_t dead_values_remove(vir::Function *f);
 
 /* Known bits (known-bits.cpp, DESIGN-vir-optimizer.md 6): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits

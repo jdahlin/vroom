@@ -138,6 +138,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the edges into blocks with parameters, and leaves out a store to a slot that no load reads).  `shift-counts` (`codegen/vir/shift-counts.cpp`) runs
    after every simplify row and VIR pass: a shift reads its count from in front of an
    extension or truncation, which the simplifier's rules would make again.
+8b. **x86-64's operator rules** (`x86-operators`, `arch/x64/vir/operators.cpp`, a VIR pass of
+   the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
+   `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
+   load a memory operand), `pand` with all ones dropped, a shift by a constant vector count
+   by an immediate.
 9. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
