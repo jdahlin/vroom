@@ -255,6 +255,12 @@ whose result is itself only used so. In particular storing the pointer,
 passing it to a call or asm, returning it and `p2i` expose the slot. Symbols
 and outside memory are always exposed.
 
+6.4a **Pinned.** A slot declared `pinned` (a local of `-O0`, where a debugger
+reads it, or of a function that calls `__builtin_setjmp`, whose values must be
+in memory at the resume) is memory as the source wrote it: no pass promotes
+it to values, forwards a load of it or removes a store to it.  The flag does
+not change what a program means.
+
 6.5 A pointer based on the exposed set may access any exposed object and
 outside memory, and never a slot that is not exposed.
 
@@ -743,7 +749,7 @@ externdecl= "extern" SYM NL .
 func      = "func" SYM SIG { fflag } "{" NL { slotdecl } block { block } "}" NL .
 fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
           | "personality" SYM .
-slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" } NL .
+slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
 bflag     = "loop" | "addr" | "cold" | "lpad" .

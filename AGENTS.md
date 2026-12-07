@@ -233,10 +233,10 @@ relative to it); `TODO.md` stays at the top.
     `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
     and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
     Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
-    `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `known-bits.cpp` (known bits of
+    `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
     integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
     appended, a replacement map, then canon), one pass per file in `pass/`
-    (`address-clone.cpp`, `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll-converted` row), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-loads.cpp`, `increment-sink.cpp`, `join-blocks.cpp`, `redundant-extensions.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
+    (`address-clone.cpp`, `slot-promotion.cpp` (promote-again), `carry-placement.cpp`, `vectorize.cpp`, `unroll.cpp` (full unrolling of a constant-trip loop, the `unroll-converted` row), `if-conversion.cpp`, `condition-merge.cpp` (with `trivial-parameters.cpp` and `block-order.cpp`, which it shares with if-conversion), `simplify.cpp` with `simplify/`: the simplifier, asking the compiler through `vir::SimplifyHost`, `dead-params.cpp`, `hoist-loop-loads.cpp`, `increment-sink.cpp`, `join-blocks.cpp`, `redundant-extensions.cpp`); `virtest --passes` runs them (`doc/quality/DESIGN-vir-optimizer.md`).
     Depends on nothing in `frontend/`, `codegen/` or `arch/`.
     `bin/virtest/` is the tool
     (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).

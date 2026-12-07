@@ -1,0 +1,63 @@
+/*
+ * What VIR's memory passes know about which accesses can touch which bytes (doc/PLAN-vir-passes.md
+ * P5): one place for the rules, so that slot promotion, and the load forwarding and dead-store
+ * removal that follow it, answer the same way.
+ *
+ * Today: frame slots.  An access whose address operand is a `slotaddr` constant touches the bytes
+ * [offset, offset + size) of that slot and no other object's (SPEC-vir.md 6.3).  A slot whose
+ * address is used in any other way escapes: what reads or writes it is then not known, and a pass
+ * that needs every access of a slot leaves it alone.  That is stricter than the exposed set of
+ * SPEC 6.4 (a memcpy or a non-zero memset of the slot is an escape here too: promotion has no field
+ * for them).
+ */
+#ifndef VCC_VIR_ALIAS_H
+#define VCC_VIR_ALIAS_H
+
+#include "vir/vir.h"
+
+namespace vir::alias
+{
+
+/* bytes [offset, offset + size) of a slot */
+struct SlotRange {
+    uint32_t slot;
+    int64_t offset;
+    uint64_t size;
+};
+
+/* whether v is a slotaddr constant: its slot and addend */
+bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
+                  int64_t *offset);
+/* the bytes a load or a store moves (a vector's size, else the width flag) */
+uint32_t access_bytes(const vir::Function *f, const vir::Insn *in);
+/* an integer constant's value */
+bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value);
+/* a memset with 0 of a constant, positive length: that length */
+bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
+                        int64_t *length);
+/* the slot range a load, store or zero memset with a slotaddr address touches */
+bool slot_access(const vir::Function *f, const vir::Insn *in,
+                 vir::alias::SlotRange *range);
+/* escaped[s] = 1 for each slot whose address is used as anything but the address operand of a
+   load, a store or a zero memset (f->slot_count bytes, cleared first) */
+void slots_escaping(const vir::Function *f, uint8_t *escaped);
+
+static inline bool overlap(const vir::alias::SlotRange &x,
+                           const vir::alias::SlotRange &y)
+{
+    return x.slot == y.slot &&
+           x.offset < y.offset + static_cast<int64_t>(y.size) &&
+           y.offset < x.offset + static_cast<int64_t>(x.size);
+}
+
+/* every byte of inner is in outer */
+static inline bool covers(const vir::alias::SlotRange &outer,
+                          const vir::alias::SlotRange &inner)
+{
+    return outer.slot == inner.slot && outer.offset <= inner.offset &&
+           inner.offset + static_cast<int64_t>(inner.size) <=
+               outer.offset + static_cast<int64_t>(outer.size);
+}
+
+} // namespace vir::alias
+#endif

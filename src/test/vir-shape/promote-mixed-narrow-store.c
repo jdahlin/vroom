@@ -7,6 +7,7 @@
 // ROW: none
 // TARGETS: a64
 // PASSES: -condition-merge
+// AFTER: promote-again
 // CHECK: main: = or
 void f(int *x) { *x = 0; }
 int main(void)

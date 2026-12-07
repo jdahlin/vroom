@@ -338,7 +338,13 @@ enum {
     VirBlockFlagCold = 4,
     VirBlockFlagLpad = 8 /* a landing pad: reached by unwind edges only (8.8) */
 };
-enum { VirSlotFlagParam = 1, VirSlotFlagExposed = 2 };
+enum {
+    VirSlotFlagParam = 1,
+    VirSlotFlagExposed = 2,
+    /* a debugger's or __builtin_setjmp's local: it stays memory, written and read as the
+       source does (no promotion, forwarding or dead-store removal) */
+    VirSlotFlagPinned = 4
+};
 enum {
     VirFunctionFlagNofp = 1,
     VirFunctionFlagFenv = 2,

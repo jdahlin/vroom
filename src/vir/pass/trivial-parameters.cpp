@@ -66,6 +66,33 @@ uint32_t edge_target(const vir::Function *f, const uint32_t *gone, uint32_t e)
     return f->insns[t].a;
 }
 
+/* where e leads: x when e is a block of nothing but a br without arguments to x (a block without
+   parameters), reached only from its predecessor; else e itself.  A store the promotion on VIR
+   removed was all such a block held: the pre-IR promoted before it split edges and had none */
+uint32_t forwarded(const vir::Function *f, uint32_t e)
+{
+    const vir::Block *k = &blocks[e];
+    uint32_t t = terminator(f, e);
+
+    if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1 ||
+        (k->flags & vir::VirBlockFlagAddr) || !t ||
+        f->insns[t].op != vir::Op::Br || blocks[f->insns[t].a].parameter_count)
+        return e;
+    return f->insns[t].a;
+}
+
+/* a brif whose two ways lead to one block, through such blocks: that block, else NONE */
+uint32_t brif_collapses(const vir::Function *f, uint32_t t)
+{
+    if (!t || f->insns[t].op != vir::Op::Brif)
+        return NONE;
+    const vir::Insn &in = f->insns[t];
+    uint32_t x = forwarded(f, in.b), y = forwarded(f, in.c);
+    if (x != y || (x == in.b && y == in.c))
+        return NONE;
+    return x;
+}
+
 /* a rebuilt br's arguments: one per parameter its target keeps */
 _Thread_local uint32_t *arguments;
 
@@ -114,7 +141,10 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
                 again = any = true;
             }
     }
-    if (!any)
+    bool collapse = false;
+    for (uint32_t b = 0; b < f->block_count && !collapse; b++)
+        collapse = brif_collapses(f, terminator(f, b)) != NONE;
+    if (!any && !collapse)
         return false;
     /* each block that loses a parameter, and each br passing to one, rebuilt */
     for (uint32_t b = 0; b < f->block_count; b++) {
@@ -141,6 +171,11 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
 
                 if (x != NONE)
                     *target = x, skips = true;
+            }
+            uint32_t to = brif_collapses(f, t);
+            if (to != NONE) {
+                brif.b = brif.c = to;
+                skips = true;
             }
             /* both ways to one block: a br */
             if (skips && brif.b == brif.c)

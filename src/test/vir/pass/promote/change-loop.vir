@@ -1,0 +1,53 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 5 ; @f -3
+; a counter kept in a slot round a loop: a parameter at the loop header, its brif edges through edge blocks
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  store.4 $0, 0:i32 align 4
+  br b1
+b1:
+  v2:i32 = load.4u $0 align 4
+  v3:i32 = icmp.slt v2, v1
+  brif v3, b2, b3
+b2:
+  v4:i32 = add v2, 1
+  store.4 $0, v4 align 4
+  br b1
+b3:
+  v5:i32 = load.4u $0 align 4
+  v6:i64 = ext.4u v5
+  ret v6
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  br b1(0)
+b1(v2:i32):
+  v3:i32 = icmp.slt v2, v1
+  brif v3, b2, b3
+b2:
+  v4:i32 = add v2, 1
+  br b1(v4)
+b3:
+  v5:i64 = ext.4u v2
+  ret v5
+}
+; pass promote @f: changed, 4 instructions

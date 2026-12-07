@@ -1,0 +1,43 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 1
+; a field read on a path with no store before it reads 0 (undefined before: the interpreter checks only the path that stores)
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  store.4 $0, 9:i32 align 4
+  br b2
+b2:
+  v1:i32 = load.4u $0 align 4
+  v2:i64 = ext.4u v1
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:i64 = param 0.0
+  brif v0, b2, b1
+b1:
+  br b3(0)
+b2:
+  br b3(9)
+b3(v1:i32):
+  v2:i64 = ext.4u v1
+  ret v2
+}
+; pass promote @f: changed, 2 instructions

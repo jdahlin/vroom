@@ -22,8 +22,9 @@ static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
         VirbuildPreirSlot *s = &V->slots[q->insn.a];
 
         if (s->final_slot == VIRBUILD_BLOCK_NONE)
-            s->final_slot = vir::slot_add(&V->f, s->size, s->align,
-                                          s->exposed ? 0 : 0, s->off);
+            s->final_slot = vir::slot_add(
+                &V->f, s->size, s->align,
+                s->is_pinned ? vir::VirSlotFlagPinned : 0, s->off);
         uint32_t low = q->insn.b, high = q->insn.c;
         auto offset = static_cast<int64_t>(static_cast<uint64_t>(low) |
                                            static_cast<uint64_t>(high) << 32);

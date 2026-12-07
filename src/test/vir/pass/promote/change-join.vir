@@ -1,0 +1,44 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 1
+; a value stored on both ways of a brif and read at the join: one parameter, each br passes its store
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  store.8 $0, 7:i64 align 8
+  br b3
+b2:
+  store.8 $0, v0 align 8
+  br b3
+b3:
+  v1:i64 = load.8u $0 align 8
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  br b3(7)
+b2:
+  br b3(v0)
+b3(v1:i64):
+  ret v1
+}
+; pass promote @f: changed, 3 instructions

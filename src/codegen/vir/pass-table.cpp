@@ -80,6 +80,43 @@ static bool virbuild_pass_to_vir(CodegenContext *e)
     return true;
 }
 
+/* after a VIR promotion: the VIR slots no slotaddr names any more go, the others are numbered
+   again (a pre-IR slot promoted on VIR has no VIR slot, as one the builder promoted) */
+static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
+{
+    VirbuildContext *V = e->vir_builder;
+    vir::Function *f = &V->f;
+    uint32_t n = 0;
+
+    if (!f->slot_count)
+        return false;
+    auto *to = static_cast<uint32_t *>(
+        virbuild_pass_scratch_get(e, f->slot_count * sizeof(uint32_t)));
+    for (uint32_t s = 0; s < f->slot_count; s++)
+        to[s] = VIRBUILD_BLOCK_NONE;
+    for (uint32_t i = 0; i < f->constant_count; i++)
+        if (f->insns[i].op == vir::Op::Slotaddr)
+            to[f->insns[i].a] = 0;
+    for (uint32_t s = 0; s < f->slot_count; s++)
+        if (to[s] == 0) {
+            to[s] = n;
+            f->slot[n++] = f->slot[s];
+        }
+    if (n == f->slot_count)
+        return false;
+    f->slot_count = n;
+    for (uint32_t i = 0; i < f->constant_count; i++)
+        if (f->insns[i].op == vir::Op::Slotaddr)
+            f->insns[i].a = to[f->insns[i].a];
+    for (uint32_t s = 0; s < V->slot_count; s++)
+        if (V->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
+            V->slots[s].final_slot = to[V->slots[s].final_slot];
+    /* (the constant table hashes slotaddr's slot) */
+    if (!vir::canon(f))
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return true;
+}
+
 static bool virbuild_pass_canon(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
@@ -155,7 +192,8 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = U,
      .vir = nullptr}, /* simplify.c */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
-	   integer comes back as i2p(p2i $slot)): promote again, then simplify what it forwards */
+	   integer comes back as i2p(p2i $slot)): these three make more slots promotable, then
+	   promote-again on VIR, after canon */
     {.name = "aggregate-copy",
      .run = virbuild_aggregate_copies_forward,
      .needs = O | P,
@@ -177,13 +215,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = 0,
      .vir = nullptr}, /* load-of-slot-address.c */
-    {.name = "promote-again",
-     .run = virbuild_slots_promote,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = 0,
-     .vir = nullptr}, /* slot-promotion.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -223,6 +254,16 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
+       integer comes back as i2p(p2i $slot)), and the three rows before split make slots
+       promotable: promote again, on VIR; its row then drops the slots it emptied */
+    {.name = "promote-again",
+     .run = virbuild_pass_slots_drop_unused,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
        then the simplifier on what promotion forwarded */
@@ -668,7 +709,12 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
 {
     if (p->vir) {
-        return virbuild_pass_vir_run(e, p);
+        bool changed = virbuild_pass_vir_run(e, p);
+
+        /* (a VIR row's run, if any: what the builder does after the pass) */
+        if (changed && p->run)
+            p->run(e);
+        return changed;
     } else {
         return p->run(e);
     }

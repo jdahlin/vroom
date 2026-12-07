@@ -1,7 +1,8 @@
 // promote: a slot whose address does not escape (here a compound literal an
 // inlined callee reads and writes through its pointer) becomes SSA values;
 // the slot and its stores go.
-// ROW: promote
+// ROW: promote-again
+// AFTER: promote-again
 // CHECK-NOT: bar: slot \$
 struct s { const char *p; int t; };
 static void foo(struct s *p)

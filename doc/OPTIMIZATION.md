@@ -115,7 +115,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    (`load-of-slot-address.cpp`) turns a load through a choice of slot
    addresses (a select or block parameter: an inlined function returning a
    reference to an argument) into a choice of the loaded values, so that the
-   slots can be promoted.
+   slots can be promoted.  The second promotion runs on VIR, after
+   `canon` (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
+   `vir/alias.cpp`).
    `vector-elements` (`vector-from-elements.cpp`) builds a vector that a
    slot's element stores have just filled (the set intrinsics) with `vsplat`
    and `vinsert`.

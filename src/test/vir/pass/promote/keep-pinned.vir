@@ -1,0 +1,33 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 2
+; a pinned slot (-O0, __builtin_setjmp) is memory as written
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 8 align 8 pinned
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, v0 align 8
+  v1:i64 = load.8u $0 align 8
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8 pinned
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, v0 align 8
+  v1:i64 = load.8u $0 align 8
+  ret v1
+}
+; pass promote @f: unchanged

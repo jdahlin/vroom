@@ -595,6 +595,59 @@ only if clang does it at the level).  Remove the others one PR at a time,
 each identical or shown better on the suites, SQLite and the kernel
 sample.  The walker's known values and arm64's record pass go last.
 
+Status (2026-12-07): `promote-again` on VIR, the first piece.
+- The rules in one place: `include/vir/alias.h`, `vir/alias.cpp`: an
+  access's slot range (a load, store or zero memset whose address is a
+  `slotaddr`), `overlap`/`covers`, and the escape rule (a slot's address
+  used as anything but such an address: stricter than SPEC 6.4's exposed
+  set, a memcpy or a non-zero memset escapes too).  #1047's alias tags do
+  not apply to a slot's own accesses (the address names the object); they
+  come in with forwarding through pointers.
+- `vir/pass/slot-promotion.cpp` (registry `promote`): the pre-IR's field
+  rules (volatile, overlaps, memsets whole or not at all, a pointer and its
+  integer as one i64 field, mixed fields with the narrow store merged,
+  one conversion per load, landing pads); then per field, liveness from the
+  loads that come before any store in their block, parameters at the
+  iterated dominance frontier of the stores where the field is live, and
+  every block rebuilt in dominator preorder on the editing layer.  An edge
+  from a brif, switch or invoke to a block that gets a parameter goes
+  through a new edge block (C4); a block reached by an indirect branch, a
+  pad or the entry takes none (the slot stays).  After edge blocks the
+  blocks are ordered again in reverse postorder, as the pre-IR was.
+- The row `promote-again` moves after `canon`, before `trivial-again` and
+  `simplify-again` (still conditioned on it).  Its builder side
+  (`virbuild_pass_slots_drop_unused`) drops the VIR slots no `slotaddr`
+  names and renumbers the others, so frames are as before.
+- New slot flag `pinned` (SPEC 6.4a): `-O0`'s locals and those of a function
+  calling `__builtin_setjmp`, which the pre-IR knew as `is_pinned`; to-vir
+  sets it, the printer and parser know it (vcc/builtin_setjmp_arm64 failed
+  without it).
+- `trivial-again` (`trivial-parameters.cpp`) also makes a brif a br when
+  both ways lead to one block through blocks of nothing but a br without
+  arguments: the stores promotion removed were all those blocks held (the
+  pre-IR promoted before it split edges, and the Braun construction left
+  loop-carried parameters that made them edge blocks of trivial ones).
+- Differences (`vcc-same.py` against simplify-again's head: 35,224/35,355;
+  12 of the rest the `-E` header paths): 17 files, all but two smaller
+  (pr94734 191 -> 185 arm64, 191 -> 179 x86-64; pr85169 48 -> 40;
+  and_zero_fold 15 -> 10; vir_bitint_big_ops x86-64 28,573 -> 28,539).
+  Larger: x86-64 stdc_rotate_widths 9,095 -> 9,112 and pr49218 34 -> 36
+  arm64, 46 -> 47 x86-64: the same values, parameters in another order (by
+  field, where Braun's were by first read) and so other registers.
+- Tests: `src/test/vir/pass/promote/` (a loop counter, a join, a brif
+  join through edge blocks, a zero memset, a pointer as an integer, a mixed
+  field, a read before any write; kept: an escape to a call, a volatile
+  access, a partial overlap, a partial memset, a pinned slot; and an
+  address stored to another slot: that one promoted, the first kept).
+  vir-shape's promote tests check after `promote-again`; `trivial-again.c`
+  is new (the branch around a removed store).  `vir-test` 240/240,
+  `vir-shape` 14/14; suites with `-fvir-verify -fvir-check` arm64 2313/2313
+  at `-O0` to `-O3`; `--equiv promote,trivial,simplify` (arm64) and
+  `--equiv promote` (x86-64) after canon: 0 differ.
+- Compile time (`vir-passes.py`, suites): `promote-again` 366 M
+  instructions against the pre-IR row's 182 M (the per-instruction and
+  per-block arrays are cleared for every function; P10).
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is

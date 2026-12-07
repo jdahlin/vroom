@@ -1,0 +1,94 @@
+/* Which accesses touch which bytes: include/vir/alias.h. */
+#include "vir-internal.h"
+#include "vir/alias.h"
+
+namespace vir::alias
+{
+
+bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
+                  int64_t *offset)
+{
+    if (v >= f->insn_count || f->insns[v].op != vir::Op::Slotaddr)
+        return false;
+    *slot = f->insns[v].a;
+    *offset = static_cast<int64_t>(static_cast<uint64_t>(f->insns[v].b) |
+                                   static_cast<uint64_t>(f->insns[v].c) << 32);
+    return true;
+}
+
+uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
+{
+    vir::Type type = in->type;
+
+    if (in->op == vir::Op::Store && in->b < f->insn_count)
+        type = f->insns[in->b].type;
+    if (vir::type_is_vector(type))
+        return vir::type_size(type);
+    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+}
+
+bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
+{
+    if (v >= f->insn_count || f->insns[v].op != vir::Op::Iconst)
+        return false;
+    *value = static_cast<int64_t>(static_cast<uint64_t>(f->insns[v].b) |
+                                  static_cast<uint64_t>(f->insns[v].c) << 32);
+    return true;
+}
+
+bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
+                        int64_t *length)
+{
+    int64_t byte;
+
+    return in->op == vir::Op::Memset &&
+           vir::alias::integer_constant(f, in->b, &byte) && !byte &&
+           vir::alias::integer_constant(f, in->c, length) && *length > 0;
+}
+
+bool slot_access(const vir::Function *f, const vir::Insn *in,
+                 vir::alias::SlotRange *range)
+{
+    int64_t length;
+
+    if (!vir::alias::slot_address(f, in->a, &range->slot, &range->offset))
+        return false;
+    if (in->op == vir::Op::Load || in->op == vir::Op::Store) {
+        range->size = vir::alias::access_bytes(f, in);
+        return true;
+    }
+    if (vir::alias::memset_zero_length(f, in, &length)) {
+        range->size = static_cast<uint64_t>(length);
+        return true;
+    }
+    return false;
+}
+
+void slots_escaping(const vir::Function *f, uint8_t *escaped)
+{
+    auto *g = const_cast<vir::Function *>(
+        f); /* const_cast: the iterator only reads */
+    int64_t length;
+
+    memset(escaped, 0, f->slot_count);
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn *in = &g->insns[i];
+        bool address_only = in->op == vir::Op::Load ||
+                            in->op == vir::Op::Store ||
+                            vir::alias::memset_zero_length(f, in, &length);
+        vir::OperandIterator it;
+        uint32_t slot;
+        int64_t offset;
+
+        vir::operand_iterator_init(&it, g, in, false);
+        for (const uint32_t *p; (p = vir::operand_iterator_next(&it));) {
+            if (address_only && it.pos == 0)
+                continue;
+            if (vir::alias::slot_address(f, *p, &slot, &offset) &&
+                slot < f->slot_count)
+                escaped[slot] = 1;
+        }
+    }
+}
+
+} // namespace vir::alias

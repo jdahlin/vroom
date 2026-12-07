@@ -2,6 +2,7 @@
 // reaches promotion as i2p(p2i $slot) first; once simplify folds that, the
 // second promotion removes the slot.
 // ROW: promote-again
+// AFTER: promote-again
 // CHECK-NOT: bar: slot \$
 void abort(void);
 struct s {
