@@ -2946,8 +2946,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            variable's initializer): designated, and a read or a write of it
            ([expr.const]/5.16) is not constant */
         if (x.a && e.kind == Entity::Kind::Variable && e.automatic &&
-            !e.constexpr_ && scalar_variable &&
-            e.usable == Constness::NotConstant) {
+            scalar_variable &&
+            ((!e.constexpr_ && e.usable == Constness::NotConstant) ||
+             !state.reading)) {
             ConstantEvaluation::Object o;
             o.entity = x.entity_a();
             o.opaque = true;
