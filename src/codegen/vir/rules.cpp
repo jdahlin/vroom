@@ -788,7 +788,39 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             }
         }
         return false;
-    case vir::Op::Add:
+    case vir::Op::Add: {
+        if (!virbuild_value_integer_constant(V, in.b, &k))
+            return false;
+        if (!k) {
+            *r = in.a;
+            return false;
+        }
+        /* two constant additions are one (code + 256 + 1) */
+        uint32_t first = virbuild_value_resolve(V, in.a);
+        vir::Insn inner = V->insns[first].insn;
+
+        if (inner.op != vir::Op::Add || inner.type != in.type ||
+            (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+            !virbuild_value_integer_constant(
+                V, virbuild_value_resolve(V, inner.b), &k2))
+            return false;
+        uint32_t value = virbuild_value_resolve(V, inner.a);
+        uint64_t sum = static_cast<uint64_t>(k) + static_cast<uint64_t>(k2);
+        auto wrapped = static_cast<int64_t>(sum);
+
+        if (in.type == vir::Type::I32)
+            wrapped = static_cast<int32_t>(sum);
+        uint32_t constant = virbuild_constant_integer(e, in.type, wrapped);
+
+        virbuild_use_count_decrement(V, S, in.a),
+            virbuild_use_count_decrement(V, S, in.b);
+        virbuild_use_count_increment(V, S, value),
+            virbuild_use_count_increment(V, S, constant);
+        V->insns[q].insn.flags = 0;
+        V->insns[q].insn.a = value;
+        V->insns[q].insn.b = constant;
+        return true;
+    }
     case vir::Op::Sub:
     case vir::Op::Or:
     case vir::Op::Xor:
