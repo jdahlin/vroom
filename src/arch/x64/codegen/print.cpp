@@ -189,7 +189,8 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
     common::vtext_char_append(b, '(');
     x64_register_name_append(b, base, 8);
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
-        ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm) &&
+        ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
+          i->opcode == X64OpRmw) &&
          i->registers[3] != X64RegisterNone)) {
         common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);
@@ -1195,6 +1196,31 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_memory_operand_append(e, b, i);
             }
             break;
+        case X64OpRmw: {
+            const char *name = "xor";
+
+            if (i->condition == X64OpAdd)
+                name = "add";
+            else if (i->condition == X64OpSub)
+                name = "sub";
+            else if (i->condition == X64OpAnd)
+                name = "and";
+            else if (i->condition == X64OpOr)
+                name = "or";
+            x64_mnemonic_append(b, name, sz);
+            if (i->registers[2] == X64RegisterNone) {
+                if (sz == 1)
+                    x64_immediate_append(b, static_cast<int8_t>(i->reference));
+                else if (sz == 2)
+                    x64_immediate_append(b, static_cast<int16_t>(i->reference));
+                else
+                    x64_immediate_append(b, static_cast<int32_t>(i->reference));
+            } else {
+                x64_register_name_append(b, i->registers[2], sz);
+            }
+            common::vtext_string_append(b, ", ");
+            x64_memory_operand_append(e, b, i);
+        } break;
         case X64OpTestm:
             x64_mnemonic_append(b, "test", sz);
             int64_t selected_8;

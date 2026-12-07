@@ -159,6 +159,8 @@ enum {
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
+    X64OpRmw, /* [r1 + (r3 << sh) + off] = [...] op r2 (X64_REGISTER_NONE: the immediate ref); op by
+                 cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
     X64OpCount
 };
 

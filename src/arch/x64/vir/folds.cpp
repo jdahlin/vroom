@@ -515,6 +515,70 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
            m < INT64_C(1) << (32 - *k);
 }
 
+/* The store, as an index, when v is a load whose only use is the add, sub, and, or or xor after it with a constant or register
+ * (the load its first source for a sub), and whose only use is the store after that, of no more
+ * bytes than the load read, to the same address: no volatile access, no edit of the allocator
+ * between them.  A narrow store of a wider op writes the same low bytes as the narrow op. */
+VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *load = &f->insns[v];
+
+    if (load->op != vir::Op::Load ||
+        (load->type != vir::Type::I32 && load->type != vir::Type::I64) ||
+        (load->flags & vir::VirInsnFlagVol) || L->uses[v] != 1 ||
+        L->allocation->slot[v] != VIR_BLOCK_NONE ||
+        v + 2 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return 0;
+    const vir::Insn *op = &f->insns[v + 1], *store = &f->insns[v + 2];
+    bool commutes = op->op == vir::Op::Add || op->op == vir::Op::And ||
+                    op->op == vir::Op::Or || op->op == vir::Op::Xor;
+    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(store->flags);
+    int64_t k;
+
+    if (!commutes && op->op != vir::Op::Sub)
+        return 0;
+    if (op->type != load->type || op->a == op->b || L->uses[v + 1] != 1 ||
+        L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
+        !(op->a == v || (commutes && op->b == v)) || (op->b == v && !commutes))
+        return 0;
+    uint32_t at = v + 2;
+    const vir::Insn *clone = store;
+
+    /* (the address cloning gave the store a pointer addition of its own, as the load's) */
+    if (clone->op == vir::Op::Ptradd &&
+        at + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
+        clone->a == f->insns[load->a].a &&
+        f->insns[load->a].op == vir::Op::Ptradd && L->uses[v + 2] == 1 &&
+        L->allocation->slot[v + 2] == VIR_BLOCK_NONE) {
+        int64_t k1, k2;
+        const vir::Insn *first = &f->insns[load->a];
+
+        if (clone->b == first->b ||
+            (x64_vir_value_immediate(f, clone->b, &k1) &&
+             x64_vir_value_immediate(f, first->b, &k2) && k1 == k2)) {
+            at = v + 3;
+            store = &f->insns[at];
+        }
+    }
+    if (store->op != vir::Op::Store || (store->flags & vir::VirInsnFlagVol) ||
+        (at == v + 2 && store->a != load->a) ||
+        (at == v + 3 && store->a != v + 2) || store->b != v + 1 ||
+        vir::type_is_vector(f->insns[v + 1].type) ||
+        width > (1u << VIR_INSN_FLAG_WIDTH_LOG2(load->flags)) ||
+        width > static_cast<unsigned>(x64_vir_type_size(load->type)))
+        return 0;
+    uint32_t other = op->b;
+    if (op->b == v)
+        other = op->a;
+    if (x64_vir_value_immediate(f, other, &k) &&
+        (op->b == v || (width == 8 && k != static_cast<int32_t>(k))))
+        return 0;
+    for (uint32_t m = v + 1; m <= at; m++)
+        if (!x64_vir_fold_edits_check(L, b, m, X64RegisterNone))
+            return 0;
+    return at;
+}
 } // namespace x64
 
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)

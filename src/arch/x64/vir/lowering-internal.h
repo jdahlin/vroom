@@ -63,6 +63,12 @@ struct X64VirContext {
     bool big_endian_is_indexed;
     int64_t big_endian_offset;
     uint32_t compare_memory_value;
+    uint32_t
+        rmw_value; /* the op that updates the memory the load before it read, with
+                           the store after it (rmw_skip): one read-modify-write; 0: none */
+    uint32_t rmw_skip,
+        rmw_skip_store; /* the instructions v + 2 .. rmw_skip_store do nothing */
+    uint8_t rmw_size;
     uint8_t compare_memory_size;
     bool compare_memory_side;
     bool
@@ -184,6 +190,8 @@ VPRIV bool vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
 /* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
 VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
                                int64_t *k);
+/* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */
+VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v);
 } // namespace x64
 /* inline-assembly.cpp */
 namespace codegen

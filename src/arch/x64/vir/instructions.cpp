@@ -502,6 +502,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         L->scaled_skip = 0;
         return;
     }
+    if (L->rmw_skip && v >= L->rmw_skip && v <= L->rmw_skip_store) {
+        if (v == L->rmw_skip_store)
+            L->rmw_skip = 0;
+        return;
+    }
     if (L->big_endian_value) {
         if (v < L->big_endian_value)
             return;
@@ -554,6 +559,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_vir_load_address(L, i->a, a);
             return;
         }
+    }
+    /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
+     * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
+     * store after it emits nothing. */
+    if (uint32_t store = x64::vir_rmw_match(L, b, v)) {
+        x64_vir_load_address(L, i->a, a);
+        if (L->memory_base != Rip) {
+            L->rmw_value = v + 1;
+            L->rmw_skip = v + 2;
+            L->rmw_skip_store = store;
+            L->rmw_size = static_cast<uint8_t>(
+                1 << VIR_INSN_FLAG_WIDTH_LOG2(L->function->insns[store].flags));
+            return;
+        }
+        /* (a RIP-relative address is not folded: the load is lowered as usual) */
+        x64_vir_load_address(L, i->a, a);
     }
     /* Fold an adjacent private scalar load into its comparison. Narrow
 	 * equality with a representable immediate needs no promotion bits. */
@@ -785,6 +806,36 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             L->memory_shift = L->scaled_shift;
         } else {
             L->memory_shift = 0;
+        }
+        return;
+    }
+    if (L->rmw_value && L->rmw_value == v) {
+        int64_t k;
+        uint8_t kind = X64OpXor;
+        int other = c, index = X64RegisterNone;
+
+        L->rmw_value = 0;
+        if (i->b == v - 1)
+            other = a;
+        if (L->memory_is_indexed)
+            index = L->memory_index;
+        if (i->op == vir::Op::Add)
+            kind = X64OpAdd;
+        else if (i->op == vir::Op::Sub)
+            kind = X64OpSub;
+        else if (i->op == vir::Op::And)
+            kind = X64OpAnd;
+        else if (i->op == vir::Op::Or)
+            kind = X64OpOr;
+        Record *r = x64_record_emit_three_registers(
+            e, X64OpRmw, L->rmw_size, X64RegisterNone, L->memory_base, other);
+        r->registers[3] = static_cast<uint8_t>(index);
+        r->shift = L->memory_shift;
+        r->offset = static_cast<int32_t>(L->memory_offset);
+        r->condition = kind;
+        if (x64_vir_value_immediate(L->function, i->b, &k)) {
+            r->registers[2] = X64RegisterNone;
+            r->reference = static_cast<uint32_t>(k);
         }
         return;
     }
