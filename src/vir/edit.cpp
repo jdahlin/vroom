@@ -126,6 +126,11 @@ bool Editor::finish()
 {
     /* only the blocks the entry reaches are renamed: one the edit cut off may branch to a
        block whose parameters changed, and its argument list is then not as long as they are */
+    /* a switch's targets are read at its scrutinee's type: a scrutinee the pass replaced (and
+       made a nop) would hide them from the CFG, so it is renamed before the CFG is built */
+    for (uint32_t i = 0; !failed && i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Switch && f->insns[i].a < f->insn_count)
+            f->insns[i].a = resolve(f->insns[i].a);
     vir::analyses_invalidate(f);
     if (failed || !vir::dominators_build(f)) {
         vir::context_get()->fail = true;
