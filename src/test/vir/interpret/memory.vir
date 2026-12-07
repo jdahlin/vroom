@@ -202,7 +202,7 @@ b0:
 ;   ret i64:0x0
 ; run @slot 5: ub: @slot b0.3: access of 4 bytes at $0+5, outside its 8 bytes
 ; run @slot -1: ub: @slot b0.3: access of 4 bytes before $0
-; run @outside 4096 0x11223344: ok
+; run @outside 4096 0x11223344: ok, outside
 ;   ret i64:0x4bfb3e7111553344
 ;   mem 0x1000: 44 33 55 11
 ; run @copy 0: ok
@@ -214,13 +214,13 @@ b0:
 ;   ret i64:0x30303030300
 ; run @atomics 5: ok
 ;   ret i64:0x7f07
-; run @vol 8192: ok
+; run @vol 8192: ok, outside
 ;   volatile store.2 0x2000 i32:0x1234
 ;   volatile load.1 0x2000 -> i32:0x34
 ;   ret i64:0x34
 ;   mem 0x2000: 34 12
 ; run @null 0: ub: @null b0.2: access at null
-; run @null 8: ok
+; run @null 8: ok, outside
 ;   ret i64:0x623b7cc2a789298
 ; run @frame 4: ok
 ;   ret i64:0x0

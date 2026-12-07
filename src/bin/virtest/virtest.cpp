@@ -672,11 +672,17 @@ uint32_t run_items_parse(const char *s, size_t n, RunItem *items,
 {
     size_t i = 0;
 
-    while (i < n && count < MAX_RUNS) {
+    for (;;) {
         while (i < n && (s[i] == ' ' || s[i] == '\t' || s[i] == ';'))
             i++;
-        if (i >= n || s[i] != '@')
+        if (i >= n || s[i] == '\r')
             break;
+        /* an item that does not start with @, or one more than the runs a file may name, is
+           an error rather than left out */
+        if (s[i] != '@' || count == MAX_RUNS) {
+            *bad = true;
+            break;
+        }
         RunItem *it = &items[count];
         size_t e = ++i, k = 0;
         while (e < n && s[e] != ' ' && s[e] != ';' && s[e] != '\r')
@@ -696,8 +702,10 @@ uint32_t run_items_parse(const char *s, size_t n, RunItem *items,
             while (i < n && s[i] != ' ' && s[i] != ';' && s[i] != '\r' &&
                    w + 1 < word.size())
                 word[w++] = s[i++];
-            if (it->arg_count == it->args.size())
+            if (it->arg_count == it->args.size()) {
+                *bad = true;
                 continue;
+            }
             if (!piece_parse(word.data(), w, &it->args[it->arg_count],
                              &it->args_hi[it->arg_count]))
                 *bad = true;
@@ -768,6 +776,12 @@ void run_item_print(common::Buffer *out, const RunItem &item,
                 out, " 0x%llx", static_cast<unsigned long long>(item.args[k]));
     }
     common::buffer_format_append(out, ": %s", vir::run_status_name(r.status));
+    if (r.outside)
+        common::buffer_string_append(out, ", outside");
+    if (r.addresses)
+        common::buffer_string_append(out, ", addresses");
+    if (r.unwritten)
+        common::buffer_string_append(out, ", unwritten");
     if (r.message[0])
         common::buffer_format_append(out, ": %s", r.message.data());
     common::buffer_string_append(out, "\n");
@@ -867,6 +881,19 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                 vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
                 ok = !why[0];
             }
+            /* each pass's output as it is, for the verifier: equal runs of invalid VIR prove
+               nothing */
+            common::Buffer rep = {.p = nullptr};
+            if (ok && vir::verify(&f, &u, &rep, 1))
+                ok = false;
+            const char *step_name = "canon";
+            if (entry.pass)
+                step_name = entry.pass->name;
+            if (rep.n)
+                printf("%s: @%s: after %s: %.*s", path,
+                       vir::function_name(&u, &f), step_name,
+                       static_cast<int>(rep.n), rep.p);
+            free(rep.p);
             if (!ok)
                 break;
         }
@@ -1171,17 +1198,24 @@ int main(int argc, char **argv)
             dom =
                 true; /* append the dominator tree of each function as comments */
         } else if (e - i >= 6 && !memcmp(l, "; RUN:", 6)) {
+            uint32_t was = nruns;
             nruns = run_items_parse(l + 6, e - i - 6, runs.data(), nruns,
                                     &bad_args);
+            bad_args = bad_args || nruns == was;
         } else if (e - i >= 8 && !memcmp(l, "; EQUIV:", 8)) {
+            uint32_t was = nequivs;
             nequivs = run_items_parse(l + 8, e - i - 8, equivs.data(), nequivs,
                                       &bad_args);
+            bad_args = bad_args || nequivs == was;
         }
         i = e + 1;
     }
     if (bad_args) {
-        common::buffer_format_append(
-            &ver, "%s: RUN/EQUIV: an argument is not a number\n", path);
+        common::buffer_format_append(&ver,
+                                     "%s: RUN/EQUIV: an item is not `@name` "
+                                     "followed by numbers, or there are "
+                                     "too many (128 runs, 16 pieces each)\n",
+                                     path);
         goto done;
     }
     if (cli_passes) { /* overrides the file's list */

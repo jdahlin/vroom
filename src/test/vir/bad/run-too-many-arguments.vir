@@ -1,0 +1,12 @@
+; RUN: @f 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
+; 17 argument pieces, one more than a run takes: an error, not the last one left out
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  ret v0
+}
+; ---
+bad/run-too-many-arguments.vir: RUN/EQUIV: an item is not `@name` followed by numbers, or there are too many (128 runs, 16 pieces each)

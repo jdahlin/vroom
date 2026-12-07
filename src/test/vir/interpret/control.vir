@@ -231,17 +231,17 @@ b1:
 ;   ret i64:0x2
 ; run @sum 10: ok
 ;   ret i64:0x2d
-; run @calls 1: ok
+; run @calls 1: ok, outside
 ;   call @g(i64:0x1, f64:0x3ff0000000000000) -> i64:0xc9a98b13d403b8c6
 ;   call @g(i64:0x1, f64:0x3ff0000000000000) -> i64:0x1
 ;   call @h()
 ;   ret i64:0xc9a98b13d403b8c5
-; run @calls 2: ok
+; run @calls 2: ok, outside
 ;   call @g(i64:0x2, f64:0x3ff0000000000000) -> i64:0x0
 ;   call @g(i64:0x2, f64:0x3ff0000000000000) -> i64:0x6
 ;   call @h()
 ;   ret i64:0xfffffffffffffffa
-; run @stops 0: ok
+; run @stops 0: ok, outside
 ;   call @h()
 ;   noreturn
 ; run @stops 1: ok

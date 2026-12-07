@@ -1,0 +1,113 @@
+; the interpreter's objects (SPEC 6.1-6.3): an access through a pointer based on one slot
+; that lands in the next slot is UB; two symbols are two objects; the distance between two
+; slots depends on where the interpreter put them; an integer address in the region where
+; the interpreter puts alloca areas is not a run to compare
+; RUN: @based 0 ; @based 1 ; @symbols 7 ; @distance 0 ; @inside 0 ; @region 0x7fe0000100000000
+vir 1
+target arm64-linux
+extern @a
+extern @b
+sig %s1 = (int) -> int
+func @based %s1 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  store.8 $1, 5:i64
+  v1:i64 = shl v0, 32
+  v2:ptr = ptradd $0, v1
+  v3:i64 = load.1u v2
+  ret v3
+}
+func @symbols %s1 {
+b0:
+  v0:i64 = param 0.0
+  store.8 @a, v0
+  store.8 @b, 9:i64
+  v1:i64 = load.8u @a
+  ret v1
+}
+func @distance %s1 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = psub $1, $0
+  ret v0
+}
+func @inside %s1 {
+  slot $0 size 16 align 8
+b0:
+  v0:ptr = ptradd $0, 8
+  v1:i64 = psub v0, $0
+  ret v1
+}
+func @region %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  store.8 v1, 1:i64
+  ret 0:i64
+}
+; ---
+vir 1
+target arm64-linux
+extern @a
+extern @b
+sig %s0 = (int) -> int
+
+func @based %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  store.8 $1, 5:i64
+  v1:i64 = shl v0, 32
+  v2:ptr = ptradd $0, v1
+  v3:i64 = load.1u v2
+  ret v3
+}
+
+func @symbols %s0 {
+b0:
+  v0:i64 = param 0.0
+  store.8 @a, v0
+  store.8 @b, 9:i64
+  v1:i64 = load.8u @a
+  ret v1
+}
+
+func @distance %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = psub $1, $0
+  ret v0
+}
+
+func @inside %s0 {
+  slot $0 size 16 align 8
+b0:
+  v0:ptr = ptradd $0, 8
+  v1:i64 = psub v0, $0
+  ret v1
+}
+
+func @region %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  store.8 v1, 1:i64
+  ret 0:i64
+}
+; run @based 0: ok, unwritten
+;   ret i64:0x95
+; run @based 1: ub: @based b0.4: access through a pointer based on $0 outside it
+; run @symbols 7: ok, outside
+;   ret i64:0x7
+;   mem 0x1000000000000000: 07 00 00 00 00 00 00 00
+;   mem 0x1000000010000000: 09 00 00 00 00 00 00 00
+; run @distance 0: ok, addresses
+;   ret i64:0x100000000
+; run @inside 0: ok
+;   ret i64:0x8
+; run @region 0x7fe0000100000000: unsupported: @region b0.2: access at 0x7fe0000100000000, in the interpreter's alloca region

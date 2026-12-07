@@ -342,6 +342,10 @@ Status (2026-12-07): done.
 - Compile time (`vir-passes.py`, suites): 151 M instructions, 1.5 % of
   `@build`, 0.69 % of `@build` + `@lower`; the design aimed for under 0.3 %.
   967 of 21,079 functions change.  Recorded, not gated.
+- The whole build of the suites' functions (`vir-passes.py --sets suites`,
+  `@build` + `@lower`, the Linux stand-in for `vbench.py`, whose counters
+  are macOS's): 21,877 M instructions on P1, 22,006 M with the pass
+  (+0.59 %): the pass's 151 M less 24 M the lowering no longer spends.
 
 ### P3 The editing layer and the CFG passes
 

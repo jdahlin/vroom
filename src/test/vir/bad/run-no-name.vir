@@ -1,0 +1,12 @@
+; EQUIV: f 1
+; an EQUIV item without @ names no function: an error, not a test that checks nothing
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  ret v0
+}
+; ---
+bad/run-no-name.vir: RUN/EQUIV: an item is not `@name` followed by numbers, or there are too many (128 runs, 16 pieces each)

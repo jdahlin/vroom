@@ -67,24 +67,46 @@ def literal(kind, bits):
     return f'bits_f64({bits:#x}ul)'
 
 
-def returns_extended(unit):
-    """every value fn returns is an extension from 32 bits (or a select of such)"""
-    rets = re.findall(r'^\s+ret (v\d+)$', unit, re.M)
-    defs = {v: rest.split() for v, rest in re.findall(r'^\s+(v\d+)(?::\S+)? = (.*)$', unit, re.M)}
+NARROW = {'_Bool', 'bool', 'char', 'signed char', 'unsigned char', 'short', 'unsigned short',
+          'short int', 'unsigned short int', 'int', 'signed int', 'unsigned int', 'unsigned', 'signed'}
 
-    def narrow(v, depth=0):
-        d = defs.get(v, [''])
-        if d[0].startswith('ext.4'):
-            return True
-        if d[0] == 'select' and len(d) == 4 and depth < 8:
-            return all(narrow(x.rstrip(','), depth + 1) for x in d[2:])
-        return False
-    return bool(rets) and all(narrow(v) for v in rets)
+
+FUNCTION_DECL = re.compile(r"FunctionDecl .* (\w+) '([^']*)'(?::'([^']*)')?")
+TYPEDEF_DECL = re.compile(r"TypedefDecl .* (\w+) '([^']*)'(?::'([^']*)')?")
+
+
+def narrow_returns(a, src):
+    """the functions of src whose C return type is an integer of 32 bits or fewer (clang's AST,
+    read as a stream: the ABI leaves the upper half of such a result undefined on arm64)"""
+    out, typedefs, returns = set(), {}, []
+    with subprocess.Popen([llvm('clang'), f'--target={a.target}', '-w', '-fsyntax-only', '-Xclang',
+                           '-ast-dump', '-fno-color-diagnostics', f'-I{R}/src/test/rt', src],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                          errors='replace') as p:
+        for line in p.stdout:
+            if 'TypedefDecl' in line and (m := TYPEDEF_DECL.search(line)):
+                typedefs[m[1]] = m[3] or m[2]
+            elif 'FunctionDecl' in line and (m := FUNCTION_DECL.search(line)):
+                ty = m[3] or m[2]
+                if ' (' in ty:
+                    returns.append((m[1], ty.split(' (', 1)[0]))
+    for name, ret in returns:
+        ret = ret.replace('const ', '').replace('volatile ', '').strip()
+        for _ in range(8):
+            if ret not in typedefs:
+                break
+            ret = typedefs[ret].replace('const ', '').strip()
+        if ret in NARROW or ret.startswith('enum '):
+            out.add(name)
+    return out
 
 
 def interpret(a, path, args):
-    p = subprocess.run([f'{a.bin}/virtest', '--run', '--args', ','.join(str(x) for x in args), path],
-                       capture_output=True, text=True, timeout=60)
+    try:
+        p = subprocess.run([f'{a.bin}/virtest', '--run', '--args', ','.join(str(x) for x in args), path],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return 'virtest timed out (60 s)', None
     if p.returncode:
         return f'virtest exit {p.returncode}: {p.stderr.strip()}', None
     head = p.stdout.split('\n', 1)[0]
@@ -100,8 +122,13 @@ def one(a, src):
         p = subprocess.run([f'{a.bin}/vpp', f'--target={a.target}', f'-O{a.O}'] + vir_dump.FLAGS +
                            ['-fvir-dump-after=canon', '-c', '-o', obj, src],
                            capture_output=True, text=True, errors='replace', timeout=120)
+        if p.returncode < 0:
+            return rel, [('vpp', f'killed by signal {-p.returncode}: {p.stderr.strip()[-300:]}')], 0
         if p.returncode:
-            return rel, [], 0
+            return rel, [], 0                   # (a test vcc rejects: not this harness's)
+        narrow = set()
+        if a.target.startswith('aarch64'):
+            narrow = narrow_returns(a, src)
         sections = subprocess.run([llvm('llvm-readelf'), '-S', obj], capture_output=True, text=True).stdout
         if re.search(r'\.(init_array|fini_array|ctors)\b', sections):
             return rel, [], 0                   # (code runs before the caller's main)
@@ -121,12 +148,12 @@ def one(a, src):
             for k in range(a.calls):
                 args = [value(t, rnd) for t in sig[0]]
                 head, m = interpret(a, path, args)
-                if head.startswith('virtest exit'):
+                if head.startswith('virtest'):
                     bad.append((fn, head))
                     break
                 if not head.endswith(': ok') or not m or m[1] == 'ptr':
-                    break                       # outside memory, calls, UB, unsupported
-                cases.append((fn, sig, args, m[1], int(m[2], 16), returns_extended(unit)))
+                    continue                    # outside memory, UB, unsupported: the next sample
+                cases.append((fn, sig, args, m[1], int(m[2], 16), fn in narrow))
         if not cases:
             return rel, [], 0
         lines = ['#include <stdio.h>', '#include <string.h>', '#include <unistd.h>', '#include <sys/wait.h>',
@@ -173,9 +200,9 @@ def one(a, src):
             if have is not None and not have.startswith('status') and a.target.startswith('aarch64') \
                     and ty == 'i64' and extended and int(have, 16) & 0xffffffff == want & 0xffffffff \
                     and want in (want & 0xffffffff, (want & 0xffffffff) | 0xffffffff00000000):
-                # (a result VIR extends from 32 bits: the arm64 lowering returns the 32 bits
-                # only, as AAPCS64 lets a C function with a 32-bit result; the upper half is
-                # whatever the register held)
+                # (a C function returning 32 bits or fewer, per clang, whose result VIR extends:
+                # the arm64 lowering returns the 32 bits only, as AAPCS64 lets it; the upper
+                # half is whatever the register held)
                 mask = 0xffffffff
             if have is not None and not have.startswith('status') and is_nan(ty, int(have, 16)) \
                     and is_nan(ty, want):

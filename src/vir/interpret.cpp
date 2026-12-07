@@ -228,6 +228,8 @@ class Machine
         __attribute__((format(printf, 3, 4)));
     Page *page(uint64_t base, bool create);
     bool check(uint64_t addr, uint64_t n);
+    uint32_t based_on(uint32_t v) const;
+    bool check_based(uint32_t v, uint64_t addr);
     uint8_t byte_read(uint64_t addr);
     void byte_write(uint64_t addr, uint8_t b);
     bool read(uint64_t addr, uint64_t n, uint8_t *out);
@@ -340,6 +342,44 @@ Page *Machine::page(uint64_t base, bool create)
     return p;
 }
 
+/* the object value v is based on as 6.3 follows it through ptradd: 1 + s for slot s,
+   BASED_SYMBOL | x for symbol x, 0 for anything else (the exposed set, or a select or block
+   parameter, whose alternatives are not followed) */
+constexpr uint32_t BASED_SYMBOL = 1u << 31;
+uint32_t Machine::based_on(uint32_t v) const
+{
+    for (uint32_t depth = 0; depth < 64 && v < f_->insn_count; depth++) {
+        const vir::Insn *in = &f_->insns[v];
+
+        if (in->op == vir::Op::Slotaddr)
+            return 1 + in->a;
+        if (in->op == vir::Op::Symaddr)
+            return BASED_SYMBOL | in->a;
+        if (in->op != vir::Op::Ptradd)
+            return 0;
+        v = in->a;
+    }
+    return 0;
+}
+
+/* an access at addr through the pointer v stays in the slot v is based on (6.2): a pointer
+   moved from one slot onto the next is UB to access, whatever the bounds of that next one */
+bool Machine::check_based(uint32_t v, uint64_t addr)
+{
+    uint32_t o = based_on(v);
+
+    if (!o || (o & BASED_SYMBOL))
+        return true;
+    uint32_t s = o - 1;
+    if (addr >= SLOT_BASE && ((addr - SLOT_BASE) >> 32) == s)
+        return true;
+    if (addr < SLOT_BASE && SLOT_BASE - addr <= (1ull << 31))
+        return true; /* (check says: before $0) */
+    fail(vir::RunStatus::Ub, "access through a pointer based on $%u outside it",
+         s);
+    return false;
+}
+
 /* an access of n bytes at addr is allowed (else a report) */
 bool Machine::check(uint64_t addr, uint64_t n)
 {
@@ -388,6 +428,14 @@ bool Machine::check(uint64_t addr, uint64_t n)
             return false;
         }
         return true;
+    }
+    /* an integer address in the alloca region the run never allocated: an alloca there
+       later would take over its bytes, so not a run to compare */
+    if (addr >= ALLOCA_BASE && addr < SLOT_BASE - (1ull << 31)) {
+        fail(vir::RunStatus::Unsupported,
+             "access at 0x%llx, in the interpreter's alloca region",
+             static_cast<unsigned long long>(addr));
+        return false;
     }
     report_.outside = true;
     return true;
@@ -450,7 +498,9 @@ const char *Machine::symbol_name(uint32_t s)
 
 uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
 {
-    return SYMBOL_BASE + ((name_hash(symbol_name(s)) & 0x3ffffff) << 28) +
+    /* the symbol's index in the unit: the same in the runs before and after a pass, and
+       distinct for distinct symbols (6.1) */
+    return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
            addend;
 }
 
@@ -1111,6 +1161,25 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     b = operand(1, in->b);
     c = operand(2, in->c);
     switch (in->op) {
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Aload:
+    case vir::Op::Astore:
+    case vir::Op::Axchg:
+    case vir::Op::Axadd:
+    case vir::Op::Acas:
+    case vir::Op::Memset:
+        if (!check_based(in->a, a.lo))
+            return false;
+        break;
+    case vir::Op::Memcpy:
+        if (!check_based(in->a, a.lo) || !check_based(in->b, b.lo))
+            return false;
+        break;
+    default:
+        break;
+    }
+    switch (in->op) {
     case vir::Op::Nop:
     case vir::Op::Bparam:
     case vir::Op::Param:
@@ -1271,6 +1340,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         r.lo = a.lo + b.lo;
         break;
     case vir::Op::Psub:
+        /* the distance between two objects is where the interpreter put them */
+        if (!based_on(in->a) || based_on(in->a) != based_on(in->b))
+            report_.addresses = true;
         r.lo = a.lo - b.lo;
         break;
     case vir::Op::P2i:

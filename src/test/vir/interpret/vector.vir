@@ -119,14 +119,14 @@ b0:
   v3:i64 = sub v1, v2
   ret v3
 }
-; run @ints 4096 5: ok
+; run @ints 4096 5: ok, outside
 ;   ret i64:0xfffffffa
 ;   mem 0x1000: 18 00 00 00 0e 00 00 00 06 00 00 00 00 00 00 00
-; run @floats 4096: ok
+; run @floats 4096: ok, outside
 ;   ret i64:0xffffffff
 ;   mem 0x1000: 00 00 00 00 00 00 c0 3f 00 00 40 40 00 00 90 40 ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00
-; run @lanes 4096: ok
+; run @lanes 4096: ok, outside
 ;   ret i64:0xffffffffffffffff
 ;   mem 0x1000: 07 00 00 00 00 00 00 00 ff ff ff ff ff ff ff ff
-; run @pure 3: ok
+; run @pure 3: ok, outside
 ;   ret i64:0x0

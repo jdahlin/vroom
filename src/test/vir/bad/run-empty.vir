@@ -1,0 +1,12 @@
+; EQUIV:
+; an EQUIV line that names no run
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  ret v0
+}
+; ---
+bad/run-empty.vir: RUN/EQUIV: an item is not `@name` followed by numbers, or there are too many (128 runs, 16 pieces each)
