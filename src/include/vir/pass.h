@@ -64,6 +64,9 @@ struct PassContext {
         *simplify_host; /* the compiler's answers; NULL none */
     uint8_t
         ccmp; /* -fvir-ccmp: 0 select (default), 1 all, 2 none (cc.h's CcCcmp*) */
+    /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
+       table, arch/x64); NULL elsewhere and in virtest */
+    uint32_t (*x86_operator_code)(const char *mnemonic);
 };
 
 enum { VirPassBudget = 4 };
