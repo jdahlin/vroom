@@ -120,13 +120,21 @@ static bool constant_is_float_literal(cc::Context *c, uint32_t n)
     return AST_NODE(n)->op == cc::AstNodeFloatNumber;
 }
 
+/* v as a double, a NaN's payload kept */
+static double constant_double_of(U128 q)
+{
+    if (common::softfloat_is_nan(q))
+        return std::bit_cast<double>(common::softfloat_nan_storage(q, 52, 11));
+    return common::softfloat_to_double(q);
+}
+
 /* binary128 folding: a value is exact at that precision (ld) or a double or an integer */
 static void constant_float128_set(cc::Value *v, U128 q)
 {
     v->kind = cc::CcValueFloat;
     v->ld = true;
     v->q = q;
-    v->f = common::softfloat_to_double(q);
+    v->f = cc::constant_double_of(q);
 }
 static U128 constant_float128_get(const cc::Value *v, bool sgn)
 {
@@ -149,14 +157,6 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
         return v->f != 0;
     }
 }
-/* v as a double, a NaN's payload kept */
-static double constant_double_of(U128 q)
-{
-    if (common::softfloat_is_nan(q))
-        return std::bit_cast<double>(common::softfloat_nan_storage(q, 52, 11));
-    return common::softfloat_to_double(q);
-}
-
 static common::FloatFormat constant_float_format(cc::Context *c,
                                                  cc::AstQualifiedType t)
 {
@@ -267,8 +267,8 @@ static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
     }
     common::IntegerResult result =
         common::integer_operate(operation, type, l, r);
-    /* the least value divided by -1 wraps */
-    if (result.trapped && !result.overflowed)
+    /* the least value divided by -1 wraps; shift counts are clamped above */
+    if (result.trapped && !r)
         return false;
     v->i = cc::constant_truncate(c, result.value, x->ty);
     return true;

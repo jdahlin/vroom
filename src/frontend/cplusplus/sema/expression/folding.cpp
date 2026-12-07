@@ -120,6 +120,13 @@ common::FloatOperation float_operation_of(PreprocessingOpOrPunc op)
     }
 }
 
+/* the types folded as floating-point: Clang's __bf16 reaches
+   here only as a vector's lanes */
+bool folds_as_floating(FundamentalType t)
+{
+    return fundamental_type_is_floating(t) || t == FundamentalType::Bfloat16;
+}
+
 } // namespace
 
 Constness fold_integer(const ImplementationDefinedBehavior &b,
@@ -190,7 +197,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
        be: comparisons only */
     if (t == FundamentalType::LongDouble && !compares)
         return Constness::Unknown;
-    if (fundamental_type_is_floating(t)) {
+    if (folds_as_floating(t)) {
         double p = floating_value(x), q = floating_value(y);
         unsigned __int128 wide_p = common::softfloat_of_double(p),
                           wide_q = common::softfloat_of_double(q);
@@ -254,7 +261,7 @@ Constness fold_unary(const ImplementationDefinedBehavior &b,
         out = !x;
         return Constness::Constant;
     }
-    if (fundamental_type_is_floating(t)) {
+    if (folds_as_floating(t)) {
         if (op != PreprocessingOpOrPunc::Minus)
             return Constness::Unknown;
         out = floating_kept(-floating_value(x));
