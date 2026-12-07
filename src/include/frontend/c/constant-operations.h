@@ -48,6 +48,26 @@ inline bool integer_operation_of(int token, common::IntegerOperation *operation)
     }
 }
 
+inline bool float_operation_of(int token, common::FloatOperation *operation)
+{
+    switch (token) {
+    case lex::LexTokenPlus:
+        *operation = common::FloatOperation::Add;
+        return true;
+    case lex::LexTokenMinus:
+        *operation = common::FloatOperation::Subtract;
+        return true;
+    case lex::LexTokenStar:
+        *operation = common::FloatOperation::Multiply;
+        return true;
+    case lex::LexTokenSlash:
+        *operation = common::FloatOperation::Divide;
+        return true;
+    default:
+        return false;
+    }
+}
+
 inline bool comparison_of(int token, common::Comparison *comparison)
 {
     switch (token) {

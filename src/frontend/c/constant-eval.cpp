@@ -1,5 +1,7 @@
 /* vcc front end: constant evaluation (integer constant expressions and foldable ones, as clang) */
 #include <array>
+#include <bit>
+#include "frontend/c/constant-operations.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
@@ -8,32 +10,24 @@
 namespace cc
 {
 
+static common::IntegerType constant_integer_type(cc::Context *c,
+                                                 cc::AstQualifiedType t)
+{
+    return {.bits = cc::type_integer_bits(c, t),
+            .is_signed = cc::type_is_signed(c, t)};
+}
+
 CC_PRIVATE I128 constant_truncate(cc::Context *c, I128 v,
                                   cc::AstQualifiedType t)
 {
     int k = AST_TYPE_KIND(c, t);
-    unsigned bits;
 
     if (k == cc::AstTypeBool)
         return v != 0;
     if (k == cc::AstTypePointer)
         return static_cast<I128>(static_cast<uint64_t>(v));
-    bits = cc::type_integer_bits(c, t);
-    if (bits >= 128) {
-        if (cc::type_is_signed(c, t)) {
-            return v;
-        } else {
-            return static_cast<I128>(static_cast<U128>(v));
-        }
-    }
-    {
-        U128 m = (static_cast<U128>(1) << bits) - 1;
-        U128 x = static_cast<U128>(v) & m;
-
-        if (cc::type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return static_cast<I128>(x | ~m);
-        return static_cast<I128>(x);
-    }
+    return common::integer_extend(cc::constant_integer_type(c, t),
+                                  static_cast<U128>(v));
 }
 
 /* the size pointer arithmetic on `ptr` steps by: 1 for void and function pointers (GNU) */
@@ -155,6 +149,131 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
         return v->f != 0;
     }
 }
+/* v as a double, a NaN's payload kept */
+static double constant_double_of(U128 q)
+{
+    if (common::softfloat_is_nan(q))
+        return std::bit_cast<double>(common::softfloat_nan_storage(q, 52, 11));
+    return common::softfloat_to_double(q);
+}
+
+static common::FloatFormat constant_float_format(cc::Context *c,
+                                                 cc::AstQualifiedType t)
+{
+    switch (AST_TYPE_KIND(c, t)) {
+    case cc::AstTypeFloat16:
+        return common::FloatFormat::Binary16;
+    case cc::AstTypeBfloat16:
+        return common::FloatFormat::BFloat16;
+    case cc::AstTypeFloat:
+        return common::FloatFormat::Binary32;
+    default:
+        return common::FloatFormat::Binary64;
+    }
+}
+
+/* x = a op b, one operand floating */
+static bool constant_float_binary(cc::Context *c, const cc::Node *x,
+                                  const cc::Value *a, const cc::Value *b,
+                                  cc::Value *v)
+{
+    cc::AstQualifiedType lt = AST_NODE(x->a)->ty, rt = AST_NODE(x->b)->ty;
+    bool wide = a->ld || b->ld || cc::type_is_float128(c, x->ty) ||
+                cc::type_is_float128(c, lt) || cc::type_is_float128(c, rt);
+    common::FloatFormat format = cc::constant_float_format(c, x->ty);
+    U128 l, r;
+
+    if (wide) {
+        int p = cc::float_precision_bits(c, lt);
+        if (cc::float_precision_bits(c, rt) < p)
+            p = cc::float_precision_bits(c, rt);
+        format = common::FloatFormat::Binary128;
+        if (p == VSOFTFLOAT_X87_80)
+            format = common::FloatFormat::X87Extended;
+        l = common::softfloat_to_precision(
+            cc::constant_float128_get(a, cc::type_is_signed(c, lt)), p);
+        r = common::softfloat_to_precision(
+            cc::constant_float128_get(b, cc::type_is_signed(c, rt)), p);
+    } else {
+        auto operand = [](const cc::Value *o) {
+            if (o->kind == cc::CcValueFloat)
+                return common::softfloat_of_double(o->f);
+            return common::softfloat_of_double(static_cast<double>(o->i));
+        };
+        l = operand(a);
+        r = operand(b);
+    }
+    v->kind = cc::CcValueInteger;
+    v->ld = false;
+    common::Comparison comparison;
+    if (cc::comparison_of(x->aux, &comparison)) {
+        v->i = common::float_compare(comparison, l, r);
+        return true;
+    }
+    common::FloatOperation operation;
+    if (!cc::float_operation_of(x->aux, &operation))
+        return false;
+    U128 q = common::float_operate(operation, format,
+                                   common::FloatRounding::NearestEven, l, r)
+                 .value;
+    if (wide) {
+        cc::constant_float128_set(v, q);
+    } else {
+        v->kind = cc::CcValueFloat;
+        v->f = cc::constant_double_of(q);
+    }
+    return true;
+}
+
+/* x = l op r on integers: signed overflow wraps (-Winteger-overflow warns
+   elsewhere), a division by zero is not constant */
+static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
+                                    I128 r, cc::Value *v)
+{
+    /* the operands are converted to the common type, the left one's */
+    cc::AstQualifiedType ot = AST_NODE(x->a)->ty;
+    common::Comparison comparison;
+    common::IntegerOperation operation;
+
+    v->kind = cc::CcValueInteger;
+    if (cc::comparison_of(x->aux, &comparison)) {
+        common::IntegerType type = cc::constant_integer_type(c, ot);
+        v->i = cc::constant_truncate(
+            c,
+            common::integer_compare(
+                comparison, type.is_signed,
+                common::integer_extend(type, static_cast<U128>(l)),
+                common::integer_extend(type, static_cast<U128>(r))),
+            x->ty);
+        return true;
+    }
+    if (!cc::integer_operation_of(x->aux, &operation))
+        return false;
+    common::IntegerType type = cc::constant_integer_type(c, x->ty);
+    if (operation == common::IntegerOperation::ShiftLeft ||
+        operation == common::IntegerOperation::ShiftRight) {
+        /* as clang's C folding (shift-count-overflow warns): a count over
+           the width is width - 1, a negative count shifts the other way */
+        if (r < 0) {
+            if (operation == common::IntegerOperation::ShiftLeft) {
+                operation = common::IntegerOperation::ShiftRight;
+            } else {
+                operation = common::IntegerOperation::ShiftLeft;
+            }
+            r = static_cast<I128>(-static_cast<U128>(r));
+        }
+        if (static_cast<U128>(r) >= type.bits)
+            r = static_cast<I128>(type.bits - 1);
+    }
+    common::IntegerResult result =
+        common::integer_operate(operation, type, l, r);
+    /* the least value divided by -1 wraps */
+    if (result.trapped && !result.overflowed)
+        return false;
+    v->i = cc::constant_truncate(c, result.value, x->ty);
+    return true;
+}
+
 /* an address that may be null: a weak symbol's (clang: Decl::isWeak) */
 static bool value_is_weak(const cc::Context *c, const cc::Value *v)
 {
@@ -1057,15 +1176,19 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         }
         switch (x->aux) {
         case lex::LexTokenMinus:
-            v->i =
-                cc::constant_truncate(c,
-                                      static_cast<I128>(static_cast<U128>(0) -
-                                                        static_cast<U128>(a.i)),
-                                      x->ty);
+        case lex::LexTokenTilde: {
+            common::IntegerOperation operation =
+                common::IntegerOperation::Complement;
+            if (x->aux == lex::LexTokenMinus)
+                operation = common::IntegerOperation::Negate;
+            v->i = cc::constant_truncate(
+                c,
+                common::integer_operate(
+                    operation, cc::constant_integer_type(c, x->ty), a.i, 0)
+                    .value,
+                x->ty);
             break;
-        case lex::LexTokenTilde:
-            v->i = cc::constant_truncate(c, ~a.i, x->ty);
-            break;
+        }
         case lex::LexTokenExclamation:
             v->i = a.i == 0;
             break;
@@ -1087,7 +1210,6 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
     case cc::AstNodeBinary: {
         int op = x->aux;
         cc::AstQualifiedType lt = AST_NODE(x->a)->ty, rt;
-        bool ok;
 
         if (!cc::constant_eval(c, x->a, &a) || !cc::constant_eval(c, x->b, &b))
             return false;
@@ -1208,271 +1330,11 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 return false;
             }
         }
-        if ((a.kind == cc::CcValueFloat || b.kind == cc::CcValueFloat) &&
-            (a.ld || b.ld || cc::type_is_float128(c, x->ty) ||
-             cc::type_is_float128(c, AST_NODE(x->a)->ty) ||
-             cc::type_is_float128(c, AST_NODE(x->b)->ty))) {
-            int p;
-            if (cc::float_precision_bits(c, AST_NODE(x->a)->ty) <
-                cc::float_precision_bits(c, AST_NODE(x->b)->ty)) {
-                p = cc::float_precision_bits(c, AST_NODE(x->a)->ty);
-            } else {
-                p = cc::float_precision_bits(c, AST_NODE(x->b)->ty);
-            }
-            U128 l = common::softfloat_to_precision(
-                     cc::constant_float128_get(
-                         &a, cc::type_is_signed(c, AST_NODE(x->a)->ty)),
-                     p),
-                 r = common::softfloat_to_precision(
-                     cc::constant_float128_get(
-                         &b, cc::type_is_signed(c, AST_NODE(x->b)->ty)),
-                     p);
-            int k = common::softfloat_compare(l, r);
-
-            v->ice = false;
-            v->ld = false;
-            switch (op) {
-            case lex::LexTokenPlus:
-                cc::constant_float128_set(
-                    v, common::softfloat_add_with_precision(l, r, p));
-                break;
-            case lex::LexTokenMinus:
-                cc::constant_float128_set(
-                    v, common::softfloat_subtract_with_precision(l, r, p));
-                break;
-            case lex::LexTokenStar:
-                cc::constant_float128_set(
-                    v, common::softfloat_multiply_with_precision(l, r, p));
-                break;
-            case lex::LexTokenSlash:
-                cc::constant_float128_set(
-                    v, common::softfloat_divide_with_precision(l, r, p));
-                break;
-            case lex::LexTokenLess:
-                v->i = k == -1;
-                break;
-            case lex::LexTokenLessEqual:
-                v->i = k == -1 || k == 0;
-                break;
-            case lex::LexTokenGreater:
-                v->i = k == 1;
-                break;
-            case lex::LexTokenGreaterEqual:
-                v->i = k == 1 || k == 0;
-                break;
-            case lex::LexTokenEqualEqual:
-                v->i = k == 0;
-                break;
-            case lex::LexTokenExclamationEqual:
-                v->i = k != 0;
-                break;
-            default:
-                return false;
-            }
-            if (v->kind != cc::CcValueFloat)
-                v->kind = cc::CcValueInteger;
-            return true;
-        }
         if (a.kind == cc::CcValueFloat || b.kind == cc::CcValueFloat) {
-            double l = a.kind == cc::CcValueFloat ? a.f
-                                                  : static_cast<double>(a.i),
-                   r = b.kind == cc::CcValueFloat ? b.f
-                                                  : static_cast<double>(b.i);
-
             v->ice = false;
-            switch (op) {
-            case lex::LexTokenPlus:
-                v->kind = cc::CcValueFloat, v->f = l + r;
-                break;
-            case lex::LexTokenMinus:
-                v->kind = cc::CcValueFloat, v->f = l - r;
-                break;
-            case lex::LexTokenStar:
-                v->kind = cc::CcValueFloat, v->f = l * r;
-                break;
-            case lex::LexTokenSlash:
-                v->kind = cc::CcValueFloat, v->f = l / r;
-                break;
-            case lex::LexTokenLess:
-                v->i = l < r;
-                break;
-            case lex::LexTokenLessEqual:
-                v->i = l <= r;
-                break;
-            case lex::LexTokenGreater:
-                v->i = l > r;
-                break;
-            case lex::LexTokenGreaterEqual:
-                v->i = l >= r;
-                break;
-            case lex::LexTokenEqualEqual:
-                v->i = l == r;
-                break;
-            case lex::LexTokenExclamationEqual:
-                v->i = l != r;
-                break;
-            default:
-                return false;
-            }
-            if (v->kind == cc::CcValueFloat &&
-                AST_TYPE_KIND(c, x->ty) == cc::AstTypeBfloat16)
-                v->f = common::bf_to_d(common::softfloat_to_bfloat16(
-                    common::softfloat_of_double(v->f)));
-            if (v->kind == cc::CcValueFloat &&
-                AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat16)
-                v->f = common::h_to_d(common::softfloat_to_half(
-                    common::softfloat_of_double(v->f)));
-            if (v->kind == cc::CcValueFloat &&
-                AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat)
-                v->f = static_cast<float>(v->f);
-            return true;
+            return cc::constant_float_binary(c, x, &a, &b, v);
         }
-        {
-            cc::AstQualifiedType ot =
-                AST_NODE(x->a)
-                    ->ty; /* operands are converted to the common type */
-            bool sg = cc::type_is_signed(c, ot);
-            I128 l = a.i, r = b.i;
-            uint64_t bits = cc::type_integer_bits(c, ot);
-
-            ok = true;
-            switch (op) {
-            case lex::LexTokenPlus:
-                v->i = static_cast<I128>(static_cast<U128>(l) +
-                                         static_cast<U128>(r));
-                break;
-            case lex::LexTokenMinus:
-                v->i = static_cast<I128>(static_cast<U128>(l) -
-                                         static_cast<U128>(r));
-                break;
-            case lex::LexTokenStar: {
-                if (sg) {
-                    v->i = l * r;
-                } else {
-                    v->i = static_cast<I128>(static_cast<U128>(l) *
-                                             static_cast<U128>(r));
-                }
-            } break;
-            case lex::LexTokenSlash:
-            case lex::LexTokenPercent:
-                if (r == 0)
-                    return false;
-                if (sg) {
-                    if (op == lex::LexTokenSlash) {
-                        v->i = l / r;
-                    } else {
-                        v->i = l % r;
-                    }
-                } else
-                    v->i = static_cast<I128>(
-                        op == lex::LexTokenSlash
-                            ? static_cast<U128>(cc::constant_truncate(
-                                  c, l, cc::type_unsigned(c, ot))) /
-                                  static_cast<U128>(cc::constant_truncate(
-                                      c, r, cc::type_unsigned(c, ot)))
-                            : static_cast<U128>(cc::constant_truncate(
-                                  c, l, cc::type_unsigned(c, ot))) %
-                                  static_cast<U128>(cc::constant_truncate(
-                                      c, r, cc::type_unsigned(c, ot))));
-                break;
-            case lex::LexTokenLessLess:
-            case lex::LexTokenGreaterGreater: {
-                /* as clang's C folding (shift-count-overflow warns): a count over the
-				   width is width - 1, a negative count shifts the other way */
-                uint64_t w = cc::type_integer_bits(c, x->ty);
-                bool left = op == lex::LexTokenLessLess;
-
-                if (r < 0) {
-                    left = !left;
-                    r = -r;
-                }
-                if (static_cast<U128>(r) >= w)
-                    r = static_cast<I128>(w - 1);
-                if (left)
-                    v->i = static_cast<I128>(static_cast<U128>(l) << r);
-                else {
-                    if (cc::type_is_signed(c, x->ty)) {
-                        v->i = l >> r;
-                    } else {
-                        v->i = static_cast<I128>(
-                            static_cast<U128>(cc::constant_truncate(
-                                c, l, cc::type_unsigned(c, x->ty))) >>
-                            r);
-                    }
-                }
-                break;
-            }
-            case lex::LexTokenAmpersand:
-                v->i = l & r;
-                break;
-            case lex::LexTokenPipe:
-                v->i = l | r;
-                break;
-            case lex::LexTokenCaret:
-                v->i = l ^ r;
-                break;
-            case lex::LexTokenLess: {
-                if (sg) {
-                    v->i = static_cast<I128>(l < r);
-                } else {
-                    v->i = static_cast<I128>(
-                        static_cast<U128>(cc::constant_truncate(
-                            c, l, cc::type_unsigned(c, ot))) <
-                        static_cast<U128>(cc::constant_truncate(
-                            c, r, cc::type_unsigned(c, ot))));
-                }
-            } break;
-            case lex::LexTokenLessEqual: {
-                if (sg) {
-                    v->i = static_cast<I128>(l <= r);
-                } else {
-                    v->i = static_cast<I128>(
-                        static_cast<U128>(cc::constant_truncate(
-                            c, l, cc::type_unsigned(c, ot))) <=
-                        static_cast<U128>(cc::constant_truncate(
-                            c, r, cc::type_unsigned(c, ot))));
-                }
-            } break;
-            case lex::LexTokenGreater: {
-                if (sg) {
-                    v->i = static_cast<I128>(l > r);
-                } else {
-                    v->i = static_cast<I128>(
-                        static_cast<U128>(cc::constant_truncate(
-                            c, l, cc::type_unsigned(c, ot))) >
-                        static_cast<U128>(cc::constant_truncate(
-                            c, r, cc::type_unsigned(c, ot))));
-                }
-            } break;
-            case lex::LexTokenGreaterEqual: {
-                if (sg) {
-                    v->i = static_cast<I128>(l >= r);
-                } else {
-                    v->i = static_cast<I128>(
-                        static_cast<U128>(cc::constant_truncate(
-                            c, l, cc::type_unsigned(c, ot))) >=
-                        static_cast<U128>(cc::constant_truncate(
-                            c, r, cc::type_unsigned(c, ot))));
-                }
-            } break;
-            case lex::LexTokenEqualEqual:
-                v->i = cc::constant_truncate(c, l, ot) ==
-                       cc::constant_truncate(c, r, ot);
-                break;
-            case lex::LexTokenExclamationEqual:
-                v->i = cc::constant_truncate(c, l, ot) !=
-                       cc::constant_truncate(c, r, ot);
-                break;
-            default:
-                ok = false;
-            }
-            (void)bits;
-            if (!ok)
-                return false;
-            if (!cc::type_is_pointer(c, x->ty))
-                v->i = cc::constant_truncate(c, v->i, x->ty);
-            return true;
-        }
+        return cc::constant_integer_binary(c, x, a.i, b.i, v);
     }
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr: {

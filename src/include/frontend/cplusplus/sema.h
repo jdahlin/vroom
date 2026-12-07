@@ -17,6 +17,7 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/syntax.h"
 #include "frontend/cplusplus/builtin-registry.h"
@@ -1987,6 +1988,11 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
    for what is not folded (long double, 128 bits, a pragma's rounding).
    fold_binary: operands converted to t, a shift's right operand of type
    right; fold_unary: + - ~ on an operand promoted to t, ! on a bool */
+/* an integer operator (or ~, or a comparison, whose out is 0 or 1) in a
+   type of any width up to 128 bits; q is a shift's count */
+Constness fold_integer(const ImplementationDefinedBehavior &b,
+                       PreprocessingOpOrPunc op, common::IntegerType type,
+                       __int128 p, __int128 q, __int128 &out);
 Constness fold_binary(const ImplementationDefinedBehavior &b,
                       bool floating_point_pragma, PreprocessingOpOrPunc op,
                       FundamentalType t, FundamentalType right, uint64_t x,

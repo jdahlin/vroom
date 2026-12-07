@@ -828,124 +828,30 @@ Constness SemanticAnalysis::evaluate_wide_binary(uint8_t op, FundamentalType t,
         y.kind != ConstantValue::Kind::Integer)
         return CONST_UNKNOWN;
     auto o = static_cast<PreprocessingOpOrPunc>(op);
-    bool is_signed = t == FundamentalType::Int128;
-    unsigned __int128 a = x.integer, b = y.integer;
-    auto sa = static_cast<__int128>(a), sb = static_cast<__int128>(b);
-    unsigned __int128 r = 0;
-    bool less = a < b;
-    if (is_signed)
-        less = sa < sb;
-    switch (o) {
-    case PreprocessingOpOrPunc::Less:
-    case PreprocessingOpOrPunc::Greater:
-    case PreprocessingOpOrPunc::LessEqual:
-    case PreprocessingOpOrPunc::GreaterEqual:
-    case PreprocessingOpOrPunc::EqualEqual:
-    case PreprocessingOpOrPunc::ExclamationEqual: {
-        /* [expr.rel]/6, [expr.eq] */
-        bool equal = a == b;
-        bool value = !equal;
-        if (o == PreprocessingOpOrPunc::Less)
-            value = less;
-        else if (o == PreprocessingOpOrPunc::Greater)
-            value = !less && !equal;
-        else if (o == PreprocessingOpOrPunc::LessEqual)
-            value = less || equal;
-        else if (o == PreprocessingOpOrPunc::GreaterEqual)
-            value = !less;
-        else if (o == PreprocessingOpOrPunc::EqualEqual)
-            value = equal;
-        out = value_of(result, value);
-        return Constness::Constant;
-    }
-    case PreprocessingOpOrPunc::Plus:
-    case PreprocessingOpOrPunc::Minus:
-    case PreprocessingOpOrPunc::Star: {
-        /* [expr.pre]/4: a signed result not in range is undefined;
-           [basic.fundamental]/4: an unsigned one wraps */
-        __int128 ignored = 0;
-        bool overflow = false;
-        if (o == PreprocessingOpOrPunc::Plus) {
-            overflow = !common::checked_add(sa, sb, &ignored);
-            r = a + b;
-        } else if (o == PreprocessingOpOrPunc::Minus) {
-            overflow = !common::checked_subtract(sa, sb, &ignored);
-            r = a - b;
-        } else {
-            overflow = !common::checked_multiply(sa, sb, &ignored);
-            r = a * b;
-        }
-        if (is_signed && overflow)
-            return CONST_NOT_CONSTANT;
-        break;
-    }
-    case PreprocessingOpOrPunc::Slash:
-    case PreprocessingOpOrPunc::Percent: {
-        /* [expr.mul]/4: a zero divisor, or a quotient not representable,
-           is undefined */
-        if (b == 0)
-            return CONST_NOT_CONSTANT;
-        if (is_signed) {
-            auto least =
-                static_cast<__int128>(static_cast<unsigned __int128>(1) << 127);
-            if (sa == least && sb == -1)
-                return CONST_NOT_CONSTANT;
-            if (o == PreprocessingOpOrPunc::Slash)
-                r = static_cast<unsigned __int128>(sa / sb);
-            else
-                r = static_cast<unsigned __int128>(sa % sb);
-        } else if (o == PreprocessingOpOrPunc::Slash) {
-            r = a / b;
-        } else {
-            r = a % b;
-        }
-        break;
-    }
-    case PreprocessingOpOrPunc::Ampersand:
-        r = a & b;
-        break;
-    case PreprocessingOpOrPunc::Caret:
-        r = a ^ b;
-        break;
-    case PreprocessingOpOrPunc::Bar:
-        r = a | b;
-        break;
-    case PreprocessingOpOrPunc::LessLess:
-    case PreprocessingOpOrPunc::GreaterGreater: {
-        /* [expr.shift]/1: undefined if the right operand is negative or
-           not less than the width of the promoted left operand */
+    common::IntegerType type = {.bits = 128,
+                                .is_signed = t == FundamentalType::Int128};
+    auto a = static_cast<__int128>(x.integer),
+         b = static_cast<__int128>(y.integer);
+    if (o == PreprocessingOpOrPunc::LessLess ||
+        o == PreprocessingOpOrPunc::GreaterGreater) {
         if (wide_integer(right) || fundamental_type_is_floating(right))
             return CONST_UNKNOWN;
-        __int128 n =
-            integer_value(tokens.files.behavior, right, kept_of(right, y));
-        if (n < 0 || n >= 128)
-            return CONST_NOT_CONSTANT;
-        if (o == PreprocessingOpOrPunc::GreaterGreater) {
-            /* [expr.shift]/3: E1/2^E2, rounded down */
-            if (is_signed)
-                r = static_cast<unsigned __int128>(sa >> static_cast<int>(n));
-            else
-                r = a >> static_cast<int>(n);
-            break;
-        }
-        /* [expr.shift]/2: congruent to E1 x 2^E2 modulo 2^N (C++20);
-           before, a signed E1 "has ... non-negative value, and E1 x 2^E2
-           is representable in the corresponding unsigned type of the
-           result type" (C++17 [expr.shift]/2, CWG1457), else undefined:
-           no bit set is shifted out of the 128 */
-        if (is_signed &&
-            !tokens.files.behavior.has(LanguageFeature::ModularLeftShift) &&
-            (sa < 0 || (n && (a >> (128 - static_cast<int>(n))) != 0)))
-            return CONST_NOT_CONSTANT;
-        r = a << static_cast<int>(n);
-        break;
+        b = integer_value(tokens.files.behavior, right, kept_of(right, y));
     }
-    default:
+    __int128 r = 0;
+    Constness c = fold_integer(tokens.files.behavior, o, type, a, b, r);
+    if (c == Constness::NotConstant)
+        return CONST_NOT_CONSTANT;
+    if (c != Constness::Constant)
         return CONST_UNKNOWN;
+    /* a comparison's result is a bool */
+    if (result != t) {
+        out = value_of(result, static_cast<uint64_t>(r));
+        return Constness::Constant;
     }
     out = ConstantValue();
     out.kind = ConstantValue::Kind::Integer;
-    out.integer = r;
+    out.integer = static_cast<unsigned __int128>(r);
     return Constness::Constant;
 }
 
@@ -6365,18 +6271,19 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             }
             if (op == PreprocessingOpOrPunc::Plus)
                 return Constness::Constant;
-            if (op == PreprocessingOpOrPunc::Tilde) {
-                v.integer = ~v.integer;
-                return Constness::Constant;
-            }
-            if (op == PreprocessingOpOrPunc::Minus) {
-                if (t == FundamentalType::Int128 &&
-                    v.integer == (static_cast<unsigned __int128>(1) << 127))
-                    return CONST_NOT_CONSTANT;
-                v.integer = 0 - v.integer;
-                return Constness::Constant;
-            }
-            return CONST_UNKNOWN;
+            if (op != PreprocessingOpOrPunc::Tilde &&
+                op != PreprocessingOpOrPunc::Minus)
+                return CONST_UNKNOWN;
+            common::IntegerType type = {
+                .bits = 128, .is_signed = operand == FundamentalType::Int128};
+            __int128 p = static_cast<__int128>(v.integer), q = 0, r = 0;
+            if (op == PreprocessingOpOrPunc::Minus)
+                q = p, p = 0;
+            if (fold_integer(tokens.files.behavior, op, type, p, q, r) !=
+                Constness::Constant)
+                return CONST_NOT_CONSTANT;
+            v.integer = static_cast<unsigned __int128>(r);
+            return Constness::Constant;
         }
         uint64_t value = 0;
         c = fold_unary(tokens.files.behavior,
