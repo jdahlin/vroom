@@ -1,0 +1,37 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 3 ; @f -7
+; folds through the shared constant arithmetic: shl reads its count modulo the width (1 << 33
+; of an i32 is 2), i32 results wrap, an unsigned and a signed compare of -1 with 1
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v9:i64 = param 0.0
+  v0:i32 = trunc v9
+  v1:i32 = shl 1:i32, 33
+  v2:i32 = mul 65536:i32, 65536
+  v3:i32 = icmp.ult -1:i32, 1:i32
+  v4:i32 = icmp.slt -1:i32, 1:i32
+  v5:i32 = add v0, v1
+  v6:i32 = add v5, v2
+  v7:i32 = add v6, v3
+  v8:i32 = add v7, v4
+  v10:i64 = ext.4s v8
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = add v1, 3
+  v3:i64 = ext.4s v2
+  ret v3
+}
+; pass simplify @f: changed, 8 instructions
