@@ -3938,8 +3938,11 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
     /* a prvalue of class type: its value as the tree a constant variable's
        initializer is */
     uint32_t data = 0;
+    const struct Type &mt = type_table[m.type.unqualified()];
     if (m.category == ValueCategory::Prvalue &&
-        type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
+        (mt.kind == Type::Kind::ClassType ||
+         (mt.kind == Type::Kind::Pointer &&
+          type_table[mt.operand.unqualified()].kind != Type::Kind::Function))) {
         Constness c =
             evaluate_variable(m.type, m.node, semantics[m.node].at, data);
         /* (not constant by itself may be so in the full-expression that
