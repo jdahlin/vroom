@@ -2299,8 +2299,11 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
         return CONST_UNKNOWN;
     if (whole.entity == target)
         return Constness::Constant;
-    if (!base_subobjects(whole.entity, target))
+    uint32_t bases = base_subobjects(whole.entity, target);
+    if (!bases)
         return CONST_NOT_CONSTANT_RULE;
+    if (bases == 1 && empty_class(whole.entity))
+        return Constness::Constant;
     return CONST_UNKNOWN;
 }
 
