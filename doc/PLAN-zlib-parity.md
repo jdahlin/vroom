@@ -59,6 +59,15 @@ zbench instructions 57828M -> 56401M, time unchanged.  Next: the body evicts a
 hot value again for a nearer use on a rare path (the hot-loop-values.vir dump
 shows it); weigh next use by whether it is on every iteration.
 
+## Spill weights in eviction (2026-12-07, reverted)
+
+Static block frequency (loop header x10, successors split evenly), weight =
+frequency-weighted uses.  zbench instructions against 56401M: distance/weight
+57109M, square root of distance/weight 60262M, weight only 61724M; no cycle
+gain (distance/square root of weight did not link and was not measured).
+Weighting alone does not help while an evicted value stays in memory from there
+on; clang's other ingredient, splitting live ranges, is not tried.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
