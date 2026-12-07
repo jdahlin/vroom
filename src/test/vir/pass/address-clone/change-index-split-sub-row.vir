@@ -1,0 +1,41 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 5 ; @f 4096 300
+; a difference is a negative displacement, unscaled here, and a base that is a pointer plus a
+; constant adds its offset: 512 - 3
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = sub v3, 3 nsw
+  v5:i64 = ext.4s v4
+  v6:ptr = ptradd v2, 512
+  v7:ptr = ptradd v6, v5
+  v8:i32 = load.1u v7 align 1
+  v10:i64 = ext.4u v8
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i64 = ext.4s v3
+  v5:ptr = ptradd v2, v4
+  v6:ptr = ptradd v5, 509
+  v7:i32 = load.1u v6
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; pass address-clone @f: changed, 11 instructions

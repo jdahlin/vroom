@@ -1,0 +1,43 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 5 ; @f 4096 -300
+; the address is also a value (the returned pointer): it stays one register for both
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257 nsw
+  v5:i64 = ext.4s v4
+  v7:ptr = ptradd v2, v5
+  v8:i32 = load.4u v7 align 4
+  v9:i64 = p2i v7
+  v10:i64 = ext.4u v8
+  v11:i64 = add v9, v10
+  ret v11
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257 nsw
+  v5:i64 = ext.4s v4
+  v6:ptr = ptradd v2, v5
+  v7:i32 = load.4u v6 align 4
+  v8:i64 = p2i v6
+  v9:i64 = ext.4u v7
+  v10:i64 = add v8, v9
+  ret v10
+}
+; pass address-clone @f: unchanged

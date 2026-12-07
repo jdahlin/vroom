@@ -1,0 +1,39 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 5 ; @f 4096 -300
+; a zero extension of the sum is not the sum of the extensions even with nsw
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257 nsw
+  v5:i64 = ext.4u v4
+  v6:ptr = ptradd v2, v5
+  v8:i32 = load.4u v6 align 4
+  v10:i64 = ext.4u v8
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257 nsw
+  v5:i64 = ext.4u v4
+  v6:ptr = ptradd v2, v5
+  v7:i32 = load.4u v6 align 4
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; pass address-clone @f: unchanged

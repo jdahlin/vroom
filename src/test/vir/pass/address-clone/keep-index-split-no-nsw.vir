@@ -1,0 +1,41 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 5 ; @f 4096 -300
+; the i32 sum may wrap: the extension of it is not the sum of the extensions
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257
+  v5:i64 = ext.4s v4
+  v6:i64 = mul v5, 4
+  v7:ptr = ptradd v2, v6
+  v8:i32 = load.4u v7 align 4
+  v10:i64 = ext.4u v8
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 257
+  v5:i64 = ext.4s v4
+  v6:i64 = mul v5, 4
+  v7:ptr = ptradd v2, v6
+  v8:i32 = load.4u v7 align 4
+  v9:i64 = ext.4u v8
+  ret v9
+}
+; pass address-clone @f: unchanged

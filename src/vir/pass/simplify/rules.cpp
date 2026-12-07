@@ -818,6 +818,63 @@ bool ptradd_simplify(State *S, uint32_t q, uint32_t *r)
     return false;
 }
 
+/* c1 + c2 overflows type t (i32 or i64), signed or unsigned */
+bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
+{
+    if (t == vir::Type::I32) {
+        if (is_signed) {
+            int32_t r;
+            return __builtin_add_overflow(static_cast<int32_t>(c1),
+                                          static_cast<int32_t>(c2), &r);
+        }
+        uint32_t r;
+        return __builtin_add_overflow(static_cast<uint32_t>(c1),
+                                      static_cast<uint32_t>(c2), &r);
+    }
+    if (is_signed) {
+        int64_t r;
+        return __builtin_add_overflow(c1, c2, &r);
+    }
+    uint64_t r;
+    return __builtin_add_overflow(static_cast<uint64_t>(c1),
+                                  static_cast<uint64_t>(c2), &r);
+}
+
+/* q = (x + c1) + c2 with the inner sum of one use: x + (c1 + c2), one addition.  A no-overflow
+   promise survives only when both additions had it and c1 + c2 does not overflow itself
+   (x + c1 and then + c2 not overflowing says nothing about x + (c1 + c2) then) */
+bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
+{
+    vir::Function *f = S->f;
+    int64_t k, j;
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        !value_integer_constant(S, in.b, &k) || S->is_constant(in.a))
+        return false;
+    vir::Insn inner = f->insns[in.a];
+
+    if (inner.op != vir::Op::Add || inner.type != in.type ||
+        S->use_counts[in.a] != 1 || !value_integer_constant(S, inner.b, &j))
+        return false;
+    uint32_t sum =
+        constant_integer(S, in.type,
+                         static_cast<int64_t>(static_cast<uint64_t>(j) +
+                                              static_cast<uint64_t>(k)));
+    if (!sum)
+        return false;
+    auto keep = static_cast<uint16_t>(in.flags & inner.flags);
+    if (constant_sum_overflows(in.type, j, k, true))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
+    if (constant_sum_overflows(in.type, j, k, false))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
+    use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+    use_count_increment(S, inner.a), use_count_increment(S, sum);
+    f->insns[q].a = inner.a;
+    f->insns[q].b = sum;
+    f->insns[q].flags = keep;
+    return true;
+}
+
 /* two integer constants of add sub and or xor shl mul: what became constant only here (an
    inlined argument; the walker folded the rest) */
 bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
@@ -981,6 +1038,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Ashr:
         if (value_integer_constant(S, in.b, &k) && !k)
             *r = in.a;
+        else if (in.op == vir::Op::Add)
+            rewritten = add_chain_simplify(S, q, in);
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:

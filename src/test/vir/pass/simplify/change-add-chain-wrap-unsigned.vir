@@ -1,0 +1,30 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; the constants' own sum overflows i32 unsigned (as unsigned, -16 is 0xfffffff0 and 0xfffffff0 + 0x20
+; wraps) and fits signed (-16 + 32 = 16): the folded addition keeps nsw and no nuw
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = add v1, -16 nsw nuw
+  v3:i32 = add v2, 32 nsw nuw
+  v4:i64 = ext.4s v3
+  ret v4
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = add v1, 16 nsw
+  v3:i64 = ext.4s v2
+  ret v3
+}
+; pass simplify @f: changed, 2 instructions
