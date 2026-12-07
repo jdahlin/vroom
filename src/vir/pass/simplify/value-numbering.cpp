@@ -217,6 +217,44 @@ ValueEntry pure_key(const State *S, uint32_t q)
     return key;
 }
 
+/* q is a zero extension of a byte or word to i64 of an i32 whose own extension to i32 is
+   numbered already: it extends that (a plain widening of a value whose upper half is clear,
+   which the lowering gives for nothing) */
+bool ext_widen_known(State *S, uint32_t q)
+{
+    vir::Function *f = S->f;
+    vir::Insn in = f->insns[q];
+
+    if (in.type != vir::Type::I64 || (in.flags & vir::VirInsnFlagMs) ||
+        VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 2 ||
+        f->insns[in.a].type != vir::Type::I32)
+        return false;
+    ValueEntry key = {.opcode = vir::Op::Ext,
+                      .type = vir::Type::I32,
+                      .flags = in.flags,
+                      .a = in.a,
+                      .b = 0,
+                      .c = 0,
+                      .generation = 0,
+                      .value = 0,
+                      .far_load = false};
+    uint32_t v = value_table_lookup(S, &key)->value;
+
+    if (!v)
+        return false;
+    v = S->resolve(v);
+    if (f->insns[v].type != vir::Type::I32)
+        return false;
+    use_count_decrement(S, in.a), use_count_increment(S, v);
+    f->insns[q] = vir::Insn{.op = vir::Op::Ext,
+                            .type = vir::Type::I64,
+                            .flags = 2,
+                            .a = v,
+                            .b = 0,
+                            .c = 0};
+    return true;
+}
+
 /* the instructions that end the memory state: anything that may write */
 bool insn_ends_memory_state(vir::Op op)
 {
@@ -316,6 +354,12 @@ Step insn_number(State *S, uint32_t q)
         return Step::Next;
     }
     t = value_table_lookup(S, &key);
+    if (op == vir::Op::Ext && !t->value && S->x64) {
+        if (ext_widen_known(S, q))
+            key = pure_key(S, q);
+        /* (also after a miss of the widening's own lookup: it set the slot value_add uses) */
+        t = value_table_lookup(S, &key);
+    }
     if (op == vir::Op::Load && !t->value && S->positions[q]) {
         Address A;
 

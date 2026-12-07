@@ -1,0 +1,46 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 5 ; @f 70000 ; @f -1 ; @f 300
+; the zero extension of a word to i64 of an i32 whose extension to i32 is numbered already (the
+; compare reads it) is the widening of that one (a byte likewise): no second extension of the
+; same bits
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ext.2u v1
+  v3:i32 = icmp.ult v2, 256
+  v4:i64 = ext.2u v1
+  v5:i32 = ext.1u v1
+  v6:i64 = ext.1u v1
+  v7:i64 = add v4, v6
+  v8:i64 = ext.4u v3
+  v9:i64 = add v7, v8
+  v10:i64 = ext.4u v5
+  v11:i64 = add v9, v10
+  ret v11
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ext.2u v1
+  v3:i32 = icmp.ult v2, 256
+  v4:i64 = ext.4u v2
+  v5:i32 = ext.1u v1
+  v6:i64 = ext.4u v5
+  v7:i64 = add v4, v6
+  v8:i64 = ext.4u v3
+  v9:i64 = add v7, v8
+  v10:i64 = add v9, v6
+  ret v10
+}
+; pass simplify @f: changed, 4 instructions
