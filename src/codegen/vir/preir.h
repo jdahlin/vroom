@@ -532,8 +532,6 @@ VPRIV bool virbuild_slots_promote(CodegenContext *e);
 VPRIV bool virbuild_aggregate_copies_forward(CodegenContext *e);
 VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
                                           uint32_t *prev, vir::Insn in);
-/* vector-from-elements.c */
-VPRIV bool virbuild_vectors_from_elements(CodegenContext *e);
 /* unroll.c */
 VPRIV bool virbuild_loops_unroll(CodegenContext *e);
 /* v is 0 or 1 (depth bounds the search) */

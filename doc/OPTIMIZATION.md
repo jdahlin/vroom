@@ -118,7 +118,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the loaded values, so that the slots can be promoted.  The second
    promotion runs on VIR too (`promote-again`,
    `vir/pass/slot-promotion.cpp`, its rules in `vir/alias.cpp`).
-   `vector-elements` (`vector-from-elements.cpp`) builds a vector that a
+   `vector-elements` (`vir/pass/vector-elements.cpp`, on VIR after `canon`) builds a vector that a
    slot's element stores have just filled (the set intrinsics) with `vsplat`
    and `vinsert`.
    Before `simplify`, `unroll` (`unroll.cpp`) unrolls in full a straight-line

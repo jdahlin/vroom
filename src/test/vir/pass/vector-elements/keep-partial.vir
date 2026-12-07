@@ -1,0 +1,33 @@
+; PASSES: canon,vector-elements
+; CHANGES: unchanged
+; eight bytes stored, sixteen loaded: not every byte is known
+vir 1
+target arm64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.8 $0, v0
+  v2:i32x4 = load.4 $0 align 4
+  store.4 $1, v2 align 16
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.8 $0, v0
+  v2:i32x4 = load.4 $0 align 4
+  store.4 $1, v2 align 16
+  ret
+}

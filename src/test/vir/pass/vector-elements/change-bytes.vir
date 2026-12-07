@@ -1,0 +1,66 @@
+; PASSES: canon,vector-elements
+; CHANGES: yes
+; 4-byte and 1-byte stores: each word built, a vsplat and three vinserts
+vir 1
+target arm64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.4 $0, v0
+  store.4 $0+4, v1
+  store.1 $0+8, v0
+  store.1 $0+9, v1
+  store.1 $0+10, v0
+  store.1 $0+11, v1
+  store.4 $0+12, v1
+  v2:i32x4 = load.4 $0 align 4
+  store.4 $1, v2 align 16
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  store.4 $0, v0
+  store.4 $0+4, v1
+  store.1 $0+8, v0
+  store.1 $0+9, v1
+  store.1 $0+10, v0
+  store.1 $0+11, v1
+  store.4 $0+12, v1
+  v2:i32 = trunc v0
+  v3:i32x4 = vsplat v2
+  v4:i32 = trunc v1
+  v5:i32x4 = vinsert v3, v4, 1
+  v6:i32 = trunc v0
+  v7:i32 = and v6, 255
+  v8:i32 = trunc v1
+  v9:i32 = and v8, 255
+  v10:i32 = shl v9, 8
+  v11:i32 = or v7, v10
+  v12:i32 = trunc v0
+  v13:i32 = and v12, 255
+  v14:i32 = shl v13, 16
+  v15:i32 = or v11, v14
+  v16:i32 = trunc v1
+  v17:i32 = and v16, 255
+  v18:i32 = shl v17, 24
+  v19:i32 = or v15, v18
+  v20:i32x4 = vinsert v5, v19, 2
+  v21:i32 = trunc v1
+  v22:i32x4 = vinsert v20, v21, 3
+  store.4 $1, v22 align 16
+  ret
+}
+; pass vector-elements @f: changed, 1 instructions
