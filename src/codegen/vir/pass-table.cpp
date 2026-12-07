@@ -86,7 +86,7 @@ static bool virbuild_pass_to_vir(CodegenContext *e)
 }
 
 /* after a VIR promotion: the VIR slots no slotaddr names any more go, the others are numbered
-   again (a pre-IR slot promoted on VIR has no VIR slot, as one the builder promoted) */
+   again (a slot promoted on VIR has no VIR slot) */
 static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
@@ -176,13 +176,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* pipeline.c */
-    {.name = "promote",
-     .run = virbuild_slots_promote,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = 0,
-     .vir = nullptr}, /* slot-promotion.c */
     {.name = "trivial",
      .run = virbuild_parameters_trivial_remove,
      .needs = P,
@@ -206,6 +199,22 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* a slot whose address does not escape becomes SSA values, then a block parameter whose
+       operands are all one value is that value (vir/pass/slot-promotion.cpp) */
+    {.name = "promote",
+     .run = virbuild_pass_slots_drop_unused,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
+    {.name = "trivial-promoted",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
     /* required: a load of a slot's bytes the last store wrote is that store's value
        (vir/alias.cpp's rules; the builder's store table answered them during the walk) */
     {.name = "slot-forwarding",

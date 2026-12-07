@@ -97,10 +97,9 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 
             if (virbuild_value_resolve(V, q) != q)
                 continue;
-            if (virbuild_promote_store_is_dead(V, q) ||
-                (x->insn.op == vir::Op::Memset &&
-                 (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)))
-                continue; /* (a store promotion made dead, a lifetime marker) */
+            if (x->insn.op == vir::Op::Memset &&
+                (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG))
+                continue; /* (a lifetime marker) */
             if (x->location != lastloc) {
                 vir::location_add(f, x->location);
                 lastloc = x->location;

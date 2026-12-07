@@ -773,6 +773,37 @@ store table retired.
   builder (1,164 M before skipping functions with no slot load or pointer
   word and renaming only after the first replacement).
 
+Status (2026-12-08): the pre-IR promotion retired, the fourth piece.
+- The row `promote` runs `vir/pass/slot-promotion.cpp` on VIR right after
+  `canon` (`-O2` and up, as the pre-IR row), followed by `trivial-promoted`
+  (`trivial-parameters.cpp`, when promotion changed something), then
+  `slot-forwarding` (which turns promotion's p2i of a pointer field that only
+  feeds call arguments back into the pointer) and `dead-stores`.
+- Removed: `codegen/vir/slot-promotion.cpp` (755 lines: the pre-IR field
+  rules, mixed carriers, memsets, insertion), the slot's `is_promoted`, the
+  builder's `promoted_count`, `virbuild_promote_store_is_dead` in to-vir and
+  the pre-IR checker, `virbuild_preir_insn_insert`.
+- `virtest --equiv` counts a function whose run before the passes read bytes
+  nothing wrote, and whose log then differs, as "unwritten before", not as a
+  difference: promotion gives such a read 0 where the interpreter fills the
+  bytes per seed (SPEC 6.1).  The 10 functions per target it covers are
+  reads of a missing return value (20000717-1's bar) or of uninitialized
+  locals; the aggregate-copy padding case above is one of the same kind.
+- Differences (`vcc-same.py` against #1083's head): 254 of 35,550 outputs,
+  20 of them `-E` output (the base tree's header paths).  Instructions in the
+  changed files: arm64 -O2 5,532 -> 5,492 (7 smaller, 2 larger), -O3 5,552
+  -> 5,512; x86-64 -O2 121,885 -> 121,792 (19/7), -O3 95,863 -> 95,769.
+- Tests: vir-shape `promote-join.c` (a field written on both sides of a
+  branch becomes a block parameter; fails with the row left out); vir-test
+  346/346, vir-shape 21/21.  Suites with `-fvir-verify -fvir-check` arm64
+  2371/2371 and x86-64 2361/2361 at `-O0` to `-O3`; `--equiv
+  promote,trivial` at `-O2`: 0 differ on both targets; vir-run-check 0
+  differ; Stockfish avx2 -O2 nodes as clang++'s.  TSVC needs macOS (table
+  below).
+- Compile time (`vir-passes.py -n 200`): `promote` 1,275 M instructions
+  (5.4%) against the pre-IR row's 527 M (2.3%); with `trivial-promoted` 38 M.
+  The per-function arrays it clears are P10's.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
@@ -1115,8 +1146,8 @@ the stack, and record the result in the step's status:
 
 | Check | Command | For |
 |---|---|---|
-| TSVC checksums unchanged, loops vectorized = the pre-port count | `bench/vcc-tsvc.py --why` on the candidate and on the pre-port base | P6 `vectorize` |
-| SQLite TCL tests, speedtest1 hash | `bench/sqlite/run.py all` | P5 `dead-stores` (#1082) and each later P5 PR |
+| TSVC checksums unchanged, loops vectorized = the pre-port count | `bench/vcc-tsvc.py --why` on the candidate and on the pre-port base | P6 `vectorize`; P5's promotion on VIR (the loops reach the vectorizer through it) |
+| SQLite TCL tests, speedtest1 hash | `bench/sqlite/run.py all` | P5 `dead-stores` (#1082), `slot-forwarding` (#1083), promotion on VIR, and each later P5 PR |
 | PostgreSQL `meson test` | `bench/pg/build.sh clang && bench/pg/build.sh vcc` | P5 `dead-stores` (#1082) and each later P5 PR |
 | zlib bytes and speed | `bench/zlib/run.py all` | P5's later PRs (forwarding) |
 
