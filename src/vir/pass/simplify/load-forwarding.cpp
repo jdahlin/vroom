@@ -15,7 +15,9 @@
  *
  * What may write: a store, unless it is to the same base at an offset range apart from the
  * load's (the same value plus different constants are different addresses), and everything
- * else that starts a new memory state, which may write anything.  A writer in a block that no
+ * else that starts a new memory state, which may write anything.  A store of another alias tag
+ * than both loads' (SPEC 7.2: both the same nonzero tag; `vir::may_alias`) does not write the
+ * bytes either, unless it is volatile.  A writer in a block that no
  * path from L1's block to L2's passes does not count (far_load_find).
  *
  * A store of a whole value is an entry as a load is: the value it wrote, with the store as the
@@ -57,9 +59,10 @@ void address_decompose(const State *S, uint32_t a, Address *A)
 namespace
 {
 
-/* nothing at positions (lo, hi] may write the w bytes at A */
+/* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
 bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
-                         const Address *A, int64_t w, bool on_paths)
+                         const Address *A, int64_t w, bool on_paths,
+                         uint32_t tag)
 {
     const vir::Function *f = S->f;
     uint32_t i = 0, n = S->writer_count;
@@ -82,6 +85,10 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             continue; /* (a block no path between the two passes through) */
         if (n == FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
             return false;
+        /* (a plain store of another alias tag than the bytes' own does not write them) */
+        if (!(in->flags & vir::VirInsnFlagVol) &&
+            !vir::may_alias(tag, vir::access_tag(in)))
+            continue;
         address_decompose(S, in->a, &B);
         auto sw = static_cast<int64_t>(access_bytes(f, in));
         if (B.base != A->base || B.slot != A->slot ||
@@ -237,9 +244,14 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
        branch's, does not count: zlib's send_bits) */
     bool on_paths = path_blocks_mark(S, S->block_of[l1], S->block_of[q]);
 
+    /* (both accesses of one tag: the bytes are an object of that type) */
+    uint32_t tag = vir::access_tag(in);
+
+    if (vir::access_tag(&f->insns[l1]) != tag)
+        tag = 0;
     *ok = bytes_are_unwritten(S, S->positions[l1], hi, A,
                               static_cast<int64_t>(access_bytes(f, in)),
-                              on_paths);
+                              on_paths, tag);
     return t;
 }
 
