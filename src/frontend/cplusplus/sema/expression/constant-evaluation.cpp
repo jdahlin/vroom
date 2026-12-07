@@ -5222,6 +5222,9 @@ bool SemanticAnalysis::place_in_object(const ConstantEvaluation &state,
                  v.kind == ConstantValue::Kind::UnionObject ||
                  v.kind == ConstantValue::Kind::Array) &&
                 v.first <= element && element - v.first < v.count) {
+                if (containers > 0 && held.kind == v.kind &&
+                    held.first == v.first && held.count == v.count)
+                    return;
                 containers++;
                 parent = at;
                 held = v;
@@ -6940,8 +6943,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         FundamentalType t = evaluated_type(operand.type);
         bool pointer =
             type_table[operand.type.unqualified()].kind == Type::Kind::Pointer;
-        if ((t == FundamentalType::None && !pointer) ||
-            t == FundamentalType::Bool)
+        if (t == FundamentalType::None && !pointer)
             return CONST_UNKNOWN;
         uint32_t object = 0;
         c = evaluate_object(state, x.a, object);
@@ -6961,6 +6963,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return undefined_value(evaluation_trace, state);
         state.incremented = object;
         auto k = static_cast<IncrementKind>(x.op);
+        if (t == FundamentalType::Bool) {
+            ConstantValue next = value_of(FundamentalType::Bool, 1);
+            place_value(state, object) = next;
+            v = old;
+            if (k == IncrementKind::PreIncrement)
+                v = next;
+            return Constness::Constant;
+        }
         if (pointer) {
             /* [expr.pre.incr]/1: the pointer moved by one element
                ([expr.add]/4) */
