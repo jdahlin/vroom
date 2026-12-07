@@ -1856,6 +1856,63 @@ static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
                ax.fr[c] & callee & ~(1ull << VIR_REGISTER_NUMBER(r)))) >= 2;
 }
 
+static uint32_t alloc_dominator_common(const vir::Function *f, uint32_t x,
+                                       uint32_t y);
+
+/* A loop under pressure: values read on every iteration (in a block that
+ * dominates the loop's last) take the registers of values that are not. */
+static void alloc_loop_header_hot_swap(vir::Allocator *a, uint32_t b,
+                                       uint32_t l)
+{
+    vir::Function *f = a->function;
+    uint32_t end = a->loops->loops[l].end, nc = 0;
+    uint32_t hot = vir::alloc_stamp_next(a); /* estamp[v]: v is hot */
+    std::array<uint32_t, 32> cand;
+
+    for (uint32_t x = b; x <= end; x++) {
+        if (alloc_dominator_common(f, x, end) != x)
+            continue;
+        for (uint32_t i = f->blocks[x].first; i <= vir::alloc_block_last(f, x);
+             i++) {
+            vir::OperandIterator it;
+            uint32_t *q;
+
+            if (f->insns[i].op == vir::Op::Br)
+                continue;
+            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            while ((q = vir::operand_iterator_next(&it)))
+                ax.estamp[*q] = hot;
+        }
+    }
+    for (uint32_t j = 0; j < ax.lin_n[b]; j++) {
+        uint32_t v = ax.pool[ax.lin_off[b] + j];
+
+        if (nc < 32 && ax.estamp[v] == hot &&
+            !vir::alloc_value_is_constant(f, v) &&
+            !vir::alloc_value_is_in_register(a, v) &&
+            ax.slot[v] != VIR_BLOCK_NONE && vir::alloc_value_class(f, v) == 0)
+            cand[nc++] = v;
+    }
+    for (uint64_t m = a->registers->alloc[0] & ~ax.fr[0]; m && nc; m &= m - 1) {
+        uint32_t r = VIR_REGISTER_MAKE(0, vir::alloc_mask_lowest_bit(m)),
+                 w = ax.regval[r];
+
+        if (!w || ax.reg[w] != r || ax.estamp[w] == hot ||
+            vir::alloc_value_is_constant(f, w) ||
+            (w >= f->blocks[b].first &&
+             w < f->blocks[b].first + f->blocks[b].parameter_count))
+            continue;
+        uint32_t v = cand[nc - 1];
+
+        if (!vir::alloc_register_may_hold(a, r, v))
+            continue;
+        nc--;
+        evict(a, r, VIR_ALLOC_NO_POSITION);
+        vir::alloc_register_set(a, v, r);
+        vir::alloc_value_stored_mark(a, v);
+    }
+}
+
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -2069,6 +2126,10 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     }
     if (loop_header && best != VIR_BLOCK_NONE && !a->linear)
         vir::alloc_loop_values_preload(a, b, l, best);
+    if (loop_header && best != VIR_BLOCK_NONE && !a->linear &&
+        ax.maxp[2 * l] > static_cast<uint32_t>(std::popcount(
+                             static_cast<uint64_t>(a->registers->alloc[0]))))
+        alloc_loop_header_hot_swap(a, b, l);
     vir::alloc_state_save(a, ax.ent_off, ax.ent_n, b);
     if (a->options && a->options->entry)
         for (uint32_t j = 0; j < ax.ent_n[b]; j++) {

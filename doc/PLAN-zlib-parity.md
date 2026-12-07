@@ -50,6 +50,15 @@ on the common path and store and reload it around the rare one.
    sample (`bench/record-passes.py` inputs), compile time
    (`bench/vir-alloc.py time`).
 
+## Step 1 result (2026-12-07)
+
+The main loop of `inflate_fast` peaks at 19 values with 14 registers.  It was
+entered with whatever was in registers.  Swapping in the values read on every
+iteration (`alloc_loop_header_hot_swap`): inflate_fast stack loads 148M -> 112M,
+zbench instructions 57828M -> 56401M, time unchanged.  Next: the body evicts a
+hot value again for a nearer use on a rare path (the hot-loop-values.vir dump
+shows it); weigh next use by whether it is on every iteration.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc

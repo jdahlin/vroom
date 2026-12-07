@@ -1197,6 +1197,10 @@ are taken. Constants are not taken in this way: measured on sqlite it made
 more rematerializations on the edges than it saved (PLAN-vir.md). At a call
 every value in a caller-saved register that is live after it is evicted.
 
+A loop whose peak needs more general registers than there are is entered with
+the values read on every iteration (in a block that dominates the loop's last)
+in the registers of those that are not.
+
 15.7 **Hints.** `hint[v]` is a register or a value whose register `v` should
 share: the ABI register for a call argument that is not live after the call;
 the return register for a returned value; a required register (15.6 step 1);
