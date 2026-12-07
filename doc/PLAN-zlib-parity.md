@@ -100,6 +100,26 @@ Each braid table's address is one `lea` shared by five loads.  Folding the
 offset into the loads needs a base+index+displacement form from two `ptradd`s;
 the `lea`s are off the critical path, so no time gain is expected.
 
+## Design proposal: splitting around rare paths (not started)
+
+Today `evict` leaves a value in its slot until a later use fetches it, so an
+eviction made for a rare block is paid on the way back to the common one.  The
+smallest form of splitting that fits the one forward pass:
+
+1. A block of a loop is rare when it does not dominate the loop's latch.
+2. Entering the first rare block of a region, remember the register state.
+3. At the edges that join the common path again, restore it: `conform` already
+   emits the moves and reloads of an edge, so the reloads land on the rare
+   path.  The change is which state wins at the join (today the predecessor
+   with most live-in values; it would be the common one).
+
+Reject it first, without allocator code: count with `-fvir-map` and callgrind
+how many of `inflate_fast`'s executed reloads (50M of 1026M instructions) come
+from an eviction in a rare block.  Below about half, the most it can save does
+not reach 1x on inflate and it is not worth building.  The reloads alone are
+5 % of the function against a gap of 49 %, so splitting cannot reach clang's
+instruction count by itself.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
