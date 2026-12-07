@@ -327,6 +327,16 @@ void slot_operand_counts(Pass *P)
     P->uses_counted = true;
 }
 
+/* whether value is the function's result object, or an offset into it */
+bool points_into_result(const Pass *P, uint32_t value)
+{
+    const vir::Insn *in = &P->f->insns[P->resolve(value)];
+
+    while (in->op == vir::Op::Ptradd)
+        in = &P->f->insns[P->resolve(in->a)];
+    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
+}
+
 bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
 {
     vir::Function *f = P->f;
@@ -359,6 +369,17 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
         slot_operand_counts(P);
     if (S.uses[src.a].count != 2 || (!returning && S.uses[dst.a].escaped))
         return false;
+    if (returning) {
+        /* the result object passed to the callee as an input too: one buffer
+           for both would let the callee's writes reach what it reads */
+        vir::OperandIterator it;
+        const uint32_t *p;
+
+        vir::operand_iterator_init(&it, f, &f->insns[call_id], false);
+        while ((p = vir::operand_iterator_next(&it)))
+            if (*p < f->insn_count && points_into_result(P, *p))
+                return false;
+    }
     if (!returning)
         S.uses[dst.a].escaped = true; /* now passed to a call */
     f->extra[call.c + 1] = copy.a;
@@ -491,7 +512,11 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
             if (at && at->a == r->slot) {
                 uses = true;
                 (*references)++;
-                if (it.pos != 0 || (in->flags & vir::VirInsnFlagVol) ||
+                /* an attached instruction is no use the counts know: one could
+                   stand in for a use after the copy, and the rewrite below
+                   leaves it at $S */
+                if (q >= P->first_made || it.pos != 0 ||
+                    (in->flags & vir::VirInsnFlagVol) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;
@@ -580,6 +605,21 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
     if (r.base)
         r.align =
             static_cast<uint32_t>((r.base | r.align) & -(r.base | r.align));
+    /* a branch of the line passing a pointer into D's object: the successor
+       reaches D through a block parameter, which the walk does not follow */
+    for (uint32_t i = 0; i + 1 < count; i++) {
+        uint32_t t = vir::block_terminator(f, S.chain[i]);
+        vir::OperandIterator it;
+        const uint32_t *p;
+        int64_t offset;
+
+        if (!t)
+            continue;
+        vir::operand_iterator_init(&it, f, &f->insns[t], false);
+        while ((p = vir::operand_iterator_next(&it)))
+            if (*p < f->insn_count && retarget_points_in(P, &r, *p, &offset))
+                return false;
+    }
     uint32_t references;
 
     if (!retarget_allowed(P, count, copy, &r, bytes, &references) ||
@@ -594,8 +634,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             return true;
         const vir::Insn *at = retarget_address(P, f->insns[q].a);
 
-        /* (an attached instruction is no use the counts know, so $S's would have failed
-           retarget_allowed's count) */
+        /* (retarget_allowed refused an attached instruction that uses $S) */
         if (!at || at->a != r.slot || q >= P->first_made)
             return true;
         uint64_t offset = static_cast<uint64_t>(at->c) << 32 | at->b;
