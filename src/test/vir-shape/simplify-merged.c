@@ -4,7 +4,7 @@
 // The first simplify row runs before the threading, when j is still a block parameter.
 // ROW: simplify-merged
 // AFTER: simplify-merged
-// CHECK-NOT: bar: icmp\.eq 0:i32, -1:i32
+// CHECK-NOT: bar: icmp\.(eq|ne) (0:i32, -1:i32|-1:i32, 0:i32)
 // CHECK: bar: ret
 static short foo(void) { return -1; }
 
