@@ -1,6 +1,8 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
 #include <array>
+#include "common/constant-arithmetic.h"
+#include "common/softfloat.h"
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -373,35 +375,26 @@ bool minmax_simplify(State *S, uint32_t q)
     return true;
 }
 
-/* icmp's condition cc (eq ne slt sle sgt sge ult ule ugt uge) of two constants of type ty */
+/* icmp's condition cc (eq ne slt sle sgt sge ult ule ugt uge) of two constants of type ty,
+   through the shared constant arithmetic (common/constant-arithmetic.h) */
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
 {
-    auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
+    static constexpr common::Comparison comparisons[] = {
+        common::Comparison::Equal,   common::Comparison::NotEqual,
+        common::Comparison::Less,    common::Comparison::LessEqual,
+        common::Comparison::Greater, common::Comparison::GreaterEqual,
+        common::Comparison::Less,    common::Comparison::LessEqual,
+        common::Comparison::Greater, common::Comparison::GreaterEqual};
+    if (cc > 9)
+        cc = 9; /* (as before: anything past uge is uge) */
+    bool is_signed = cc >= 2 && cc <= 5;
+    common::IntegerType type{.bits = 8 * vir::type_size(ty),
+                             .is_signed = is_signed};
 
-    if (ty == vir::Type::I32)
-        x = static_cast<uint32_t>(x), y = static_cast<uint32_t>(y);
-    switch (cc) {
-    case 0:
-        return x == y;
-    case 1:
-        return x != y;
-    case 2:
-        return a < b;
-    case 3:
-        return a <= b;
-    case 4:
-        return a > b;
-    case 5:
-        return a >= b;
-    case 6:
-        return x < y;
-    case 7:
-        return x <= y;
-    case 8:
-        return x > y;
-    default:
-        return x >= y;
-    }
+    return common::integer_compare(
+        comparisons[cc], is_signed,
+        common::integer_extend(type, static_cast<uint64_t>(a)),
+        common::integer_extend(type, static_cast<uint64_t>(b)));
 }
 
 /* the F64 or F32 constant of bits */
@@ -413,17 +406,6 @@ uint32_t constant_float(State *S, vir::Type ty, uint64_t bits)
     return constant_make(S, vir::Op::Fconst, vir::Type::F64, 0,
                          static_cast<uint32_t>(bits),
                          static_cast<uint32_t>(bits >> 32));
-}
-
-template <typename T> T float_apply(vir::Op op, T lhs, T rhs)
-{
-    if (op == vir::Op::Fadd)
-        return lhs + rhs;
-    if (op == vir::Op::Fsub)
-        return lhs - rhs;
-    if (op == vir::Op::Fmul)
-        return lhs * rhs;
-    return lhs / rhs;
 }
 
 /* an integer constant converted (s2f, u2f): the constant (to nearest, as the instruction) */
@@ -472,28 +454,43 @@ void float_arithmetic_fold(State *S, const vir::Insn &in, uint32_t *r)
         !S->is_constant(in.a) || !S->is_constant(in.b) ||
         (in.type != vir::Type::F32 && in.type != vir::Type::F64))
         return;
+    common::FloatOperation operation = common::FloatOperation::Divide;
+    if (in.op == vir::Op::Fadd)
+        operation = common::FloatOperation::Add;
+    else if (in.op == vir::Op::Fsub)
+        operation = common::FloatOperation::Subtract;
+    else if (in.op == vir::Op::Fmul)
+        operation = common::FloatOperation::Multiply;
     if (in.type == vir::Type::F32) {
-        float lhs, rhs, z;
+        float lhs, rhs;
         uint32_t pb = x.b, qb = y.b, zb;
 
         memcpy(&lhs, &pb, 4), memcpy(&rhs, &qb, 4);
-        z = float_apply(in.op, lhs, rhs);
-        if (z != z)
-            return;
-        memcpy(&zb, &z, 4);
+        common::FloatResult z = common::float_operate(
+            operation, common::FloatFormat::Binary32,
+            common::FloatRounding::NearestEven,
+            common::softfloat_of_double(lhs), common::softfloat_of_double(rhs));
+        if (common::softfloat_is_nan(z.value))
+            return; /* (a NaN is left to the instruction) */
+        auto zf = static_cast<float>(common::softfloat_to_double(z.value));
+        memcpy(&zb, &zf, 4);
         *r = constant_float(S, vir::Type::F32, zb);
         return;
     }
-    double lhs, rhs, z;
+    double lhs, rhs;
     uint64_t pb = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c) << 32,
              qb = static_cast<uint64_t>(y.b) | static_cast<uint64_t>(y.c) << 32,
              zb;
 
     memcpy(&lhs, &pb, 8), memcpy(&rhs, &qb, 8);
-    z = float_apply(in.op, lhs, rhs);
-    if (z != z)
+    common::FloatResult z = common::float_operate(
+        operation, common::FloatFormat::Binary64,
+        common::FloatRounding::NearestEven, common::softfloat_of_double(lhs),
+        common::softfloat_of_double(rhs));
+    if (common::softfloat_is_nan(z.value))
         return;
-    memcpy(&zb, &z, 8);
+    double zd = common::softfloat_to_double(z.value);
+    memcpy(&zb, &zd, 8);
     *r = constant_float(S, vir::Type::F64, zb);
 }
 
@@ -519,9 +516,10 @@ void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
         *r = constant_float(S, vir::Type::F64, bits);
     } else {
         memcpy(&d, &bits, 8);
-        fl = static_cast<float>(d);
-        if (fl != fl)
+        if (d != d)
             return;
+        fl = static_cast<float>(common::softfloat_to_double(common::float_round(
+            common::FloatFormat::Binary32, common::softfloat_of_double(d))));
         memcpy(&fb, &fl, 4);
         *r = constant_float(S, vir::Type::F32, fb);
     }
@@ -905,33 +903,38 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
         !value_integer_constant(S, in.a, &k) ||
         !value_integer_constant(S, in.b, &k2))
         return false;
-    uint64_t x = static_cast<uint64_t>(k), y = static_cast<uint64_t>(k2), v;
+    common::IntegerOperation operation;
 
     switch (in.op) {
     case vir::Op::Add:
-        v = x + y;
+        operation = common::IntegerOperation::Add;
         break;
     case vir::Op::Sub:
-        v = x - y;
+        operation = common::IntegerOperation::Subtract;
         break;
     case vir::Op::And:
-        v = x & y;
+        operation = common::IntegerOperation::And;
         break;
     case vir::Op::Or:
-        v = x | y;
+        operation = common::IntegerOperation::Or;
         break;
     case vir::Op::Mul:
-        v = x * y;
+        operation = common::IntegerOperation::Multiply;
         break;
     case vir::Op::Shl:
-        v = x << (y & (8 * vir::type_size(in.type) - 1));
+        operation = common::IntegerOperation::ShiftLeft;
+        k2 &= 8 * vir::type_size(in.type) -
+              1; /* (VIR's shl reads its count modulo the width) */
         break;
     default:
-        v = x ^ y;
+        operation = common::IntegerOperation::Xor;
         break;
     }
-    if (in.type == vir::Type::I32)
-        v = static_cast<uint32_t>(v);
+    common::IntegerType type{.bits = 8 * vir::type_size(in.type),
+                             .is_signed = false};
+    auto v = static_cast<uint64_t>(
+        common::integer_operate(operation, type, k, k2).value);
+
     *r = constant_integer(S, in.type, static_cast<int64_t>(v));
     return true;
 }

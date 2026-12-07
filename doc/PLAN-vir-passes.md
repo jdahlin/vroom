@@ -1089,3 +1089,12 @@ alias rule miscompiles silently.
 - The pre-IR now runs construction only: the rows that are not on VIR are `thread`, `rpo`,
   `preds`, `seal`, `promote`, `trivial` and `to-vir` (which splits the critical edges and
   finds the slots loads read as it converts); every optimization row is a VIR pass.
+- The simplifier's constant folds on the shared table (2026-12-07): `simplify/rules.cpp`
+  folds integer add, sub, and, or, xor, mul and shl through `common::integer_operate`, icmp
+  through `common::integer_compare`, fadd/fsub/fmul/fdiv through `common::float_operate` and
+  ftrunc's rounding through `common::float_round` (`common/constant-arithmetic.h`, the
+  front ends' table), no host arithmetic of their own.  VIR's shl reads its count modulo the
+  width; the shared operation traps outside it, so the count is masked first
+  (`pass/simplify/change-constants-shared.vir` fails without the mask).  The conversions
+  (s2f, u2f, fext) stay host conversions: the table has none.  Identical: `vcc-same.py`
+  against #1077's head, all but the `-E` modes.
