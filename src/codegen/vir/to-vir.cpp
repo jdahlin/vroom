@@ -30,8 +30,10 @@ static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
         /* an offset far outside the slot (arr[0xdeadbeefbeefdead] on a path never taken,
            folded by the simplifier) is undefined to compute, and no lowering places it
            (x86-64 refused the function at -O2: vcc/slot_offset_out_of_range.c): the slot's
-           own address stands for it */
-        if (offset < INT32_MIN / 2 || offset > INT32_MAX / 2)
+           own address stands for it.  An offset inside the slot, up to one past its end,
+           is kept however large the slot */
+        bool inside = offset >= 0 && static_cast<uint64_t>(offset) <= s->size;
+        if (!inside && (offset < INT32_MIN / 2 || offset > INT32_MAX / 2))
             low = high = 0;
         return V->value_map[v] =
                    vir::constant_add(&V->f, vir::Op::Slotaddr, vir::Type::Ptr,

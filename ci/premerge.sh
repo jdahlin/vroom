@@ -91,11 +91,12 @@ arm64)
 	step cxx-unsupported python3 bench/cxx-unsupported.py --bin-dir "$BUILD"
 	# programs using libc++ headers: OK or a clean refusal, never a crash (needs libc++ headers; skipped without)
 	[ -d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}" ] && step cxx-libcxx-apps python3 bench/cxx-libcxx-apps.py -j "$J" --bin-dir "$BUILD"
-	# Cover VIR at -O0, -O2 and -O3, and the direct emitter at -O1.
-	step ctests       python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check"
-	step ctests-O0    python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0 --vflags "-fvir-verify -fvir-check"
-	step ctests-O1    python3 bench/vcc-ctests.py -j "$J" -O1 --vflags "-fvir-verify -fvir-check"
-	step ctests-O3    python3 bench/vcc-ctests.py -j "$J" -O3 --vflags "-fvir-verify -fvir-check"
+	# Cover VIR at -O0, -O2 and -O3, and the direct emitter at -O1; the verifier after
+	# every builder pass too (-fvir-passes=verify, doc/PLAN-vir-passes.md)
+	step ctests       python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+	step ctests-O0    python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0 --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+	step ctests-O1    python3 bench/vcc-ctests.py -j "$J" -O1 --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
+	step ctests-O3    python3 bench/vcc-ctests.py -j "$J" -O3 --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
 	step switch-plan python3 bench/vcc-switch-plan.py --sanitize
 	step udivconst python3 bench/vcc-udivconst.py --sanitize
 	step sdivconst python3 bench/vcc-sdivconst.py --sanitize

@@ -118,7 +118,10 @@ def one(a, name):
             continue
         if d['row'] != 'none':
             rc, err = compile_(a, src, triple, d['level'], ['verify', '-' + d['row']] + d['passes'])
-            if rc == 0 and not failed_checks(d, functions(err)):
+            if rc or 'vir-verify' in err:
+                # (a broken pipeline is no evidence that the row changes the shape)
+                msgs.append(f'{t}: does not compile cleanly with -fvir-passes=-{d["row"]}')
+            elif not failed_checks(d, functions(err)):
                 msgs.append(f'{t}: the checks hold with -fvir-passes=-{d["row"]} too: they do not show the row')
     return name, msgs
 
