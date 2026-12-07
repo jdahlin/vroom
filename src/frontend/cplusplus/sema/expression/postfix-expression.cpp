@@ -4014,11 +4014,11 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
 {
     EntityIndex owner = function_state.function;
     if (owner && entity_table[owner].enclosing &&
-        entity_table[entity_table[owner].enclosing].details().lambda)
-        return not_supported_because(
-            n, "expr.const",
-            "an immediate-escalating expression in a lambda's member "
-            "function");
+        entity_table[entity_table[owner].enclosing].details().lambda &&
+        !entity_table[owner].immediate) {
+        entity_table[owner].immediate = true;
+        return AnalysisResult::WellFormed;
+    }
     if (owner && entity_table[owner].constexpr_ &&
         entity_table[owner].instantiation && !entity_table[owner].immediate) {
         /* [impl.clang] one whose definition waited: the use that wanted it
