@@ -1658,18 +1658,14 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
                                     "an immediate invocation shall be a "
                                     "constant expression",
                                     "expr.const");
-    /* (the value stored instead of the object constructed in place) */
-    if (!trivial_class(type_table[type.unqualified()].entity))
-        return not_supported_because(
-            at, "expr.const",
-            "an immediate constructor of a class that is not trivially "
-            "copyable and destructible");
-    if (c != Constness::Constant || !data)
+    if (c != Constness::Constant)
         return not_supported_because(
             at, "expr.const",
             "an immediate construction that is not evaluated");
-    result.node = data;
-    result.evaluation = Constness::Unknown;
+    if (trivial_class(type_table[type.unqualified()].entity) && data) {
+        result.node = data;
+        result.evaluation = Constness::Unknown;
+    }
     return AnalysisResult::WellFormed;
 }
 
