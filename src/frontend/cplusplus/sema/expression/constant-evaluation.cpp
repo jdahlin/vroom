@@ -471,6 +471,8 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
 
 FundamentalType SemanticAnalysis::evaluated_type(QualifiedType t) const
 {
+    if (type_table[t.unqualified()].kind == Type::Kind::Atomic)
+        t = type_table[t.unqualified()].operand;
     FundamentalType f = fundamental_of(t);
     if (f == FundamentalType::None) {
         auto enumeration = enumeration_of(t);
