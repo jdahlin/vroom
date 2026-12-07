@@ -5586,6 +5586,93 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
            not members of one array or class: the result is unspecified,
            which [expr.const]/5.24 (n4861) makes not a constant */
         return CONST_NOT_CONSTANT_NOTE(rule_note::compare_unrelated_pointers);
+    } else if (relational && !state.potential &&
+               (!p.extent || (p.base == single_object_base && p.offset == 0)) &&
+               (!q.extent || (q.base == single_object_base && q.offset == 0)) &&
+               ((p.first & element_place) || (q.first & element_place))) {
+        /* [expr.rel]/4.3: relational comparison of subobjects of the same
+           complete object (or different complete objects) */
+        struct Step {
+            uint32_t container;
+            uint32_t index;
+            ConstantValue held;
+        };
+        auto trace = [&](uint32_t place, OwnedArray<Step> &path,
+                         uint32_t &root) -> bool {
+            for (uint32_t steps = 0; steps < 64; steps++) {
+                if (!(place & element_place)) {
+                    root = place;
+                    return place < state.objects.size();
+                }
+                uint32_t element = place & ~element_place;
+                uint32_t containers = 0, parent = 0;
+                ConstantValue held;
+                auto consider = [&](const ConstantValue &cv, uint32_t at) {
+                    if ((cv.kind == ConstantValue::Kind::ClassObject ||
+                         cv.kind == ConstantValue::Kind::UnionObject ||
+                         cv.kind == ConstantValue::Kind::Array) &&
+                        cv.first <= element && element - cv.first < cv.count) {
+                        if (containers > 0 && held.kind == cv.kind &&
+                            held.first == cv.first && held.count == cv.count)
+                            return;
+                        containers++;
+                        parent = at;
+                        held = cv;
+                    }
+                };
+                for (uint32_t i = 0; i < state.objects.size(); i++)
+                    consider(state.objects[i].value, i);
+                for (uint32_t i = 0; i < state.elements.size(); i++)
+                    consider(state.elements[i], element_place | i);
+                if (containers != 1)
+                    return false;
+                path.append(Step{.container = parent,
+                                 .index = element - held.first,
+                                 .held = held});
+                place = parent;
+            }
+            return false;
+        };
+        OwnedArray<Step> path_a, path_b;
+        uint32_t ra = 0, rb = 0;
+        if (!trace(p.first, path_a, ra) || !trace(q.first, path_b, rb))
+            return CONST_UNKNOWN;
+        if (ra != rb)
+            return CONST_NOT_CONSTANT_NOTE(
+                rule_note::compare_unrelated_pointers);
+        size_t ia = path_a.size(), ib = path_b.size();
+        while (ia > 0 && ib > 0 &&
+               path_a[ia - 1].container == path_b[ib - 1].container &&
+               path_a[ia - 1].index == path_b[ib - 1].index) {
+            ia--;
+            ib--;
+        }
+        if (ia == 0 || ib == 0)
+            return CONST_UNKNOWN;
+        const Step &sa = path_a[ia - 1];
+        const Step &sb = path_b[ib - 1];
+        if (sa.held.kind == ConstantValue::Kind::Array) {
+            if (sa.index < sb.index)
+                order = -1;
+            else
+                order = 1;
+        } else if (sa.held.kind == ConstantValue::Kind::ClassObject) {
+            const Entity &k = entity_table[sa.held.designator];
+            const Entity &ma =
+                entity_table[class_members[k.first_member + sa.index]];
+            const Entity &mb =
+                entity_table[class_members[k.first_member + sb.index]];
+            if (ma.base_subobject || mb.base_subobject ||
+                ma.access != mb.access)
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::compare_unrelated_pointers);
+            if (sa.index < sb.index)
+                order = -1;
+            else
+                order = 1;
+        } else {
+            return CONST_UNKNOWN;
+        }
     } else if (equality && (!p.extent || p.offset < p.extent) &&
                (!q.extent || q.offset < q.extent) &&
                complete_object_of(state, p) && complete_object_of(state, q) &&
