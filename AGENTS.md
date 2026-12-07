@@ -226,7 +226,7 @@ relative to it); `TODO.md` stays at the top.
     printer, parser and verifier all read), `vir.cpp` the thread's reservations
     and construction (hash-consed constants, `extra` lists), `vir_cfg_build`,
     `vir_dominators_build`, `vir_uses_count`, `vir_canon`, and the unit tables of the text form;
-    `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash)
+    `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
     and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
     Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
     `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), one pass
@@ -531,7 +531,9 @@ bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DI
 python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
 bench/vir-shape.py [-v] [PAT]           # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
-bench/vir-dump.py -j 6 [-O L] [--target T] [--after PASS] [--save DIR]   # the suites' functions as -fvir-dump-after units, read back by virtest (~6 s); --save: the corpus of virtest --equiv
+bench/vir-dump.py -j 6 [-O L] [--target T] [--after PASS] [--save DIR] [--equiv PASSES]   # the suites' functions as -fvir-dump-after units, read back by virtest (~6 s); --save: the corpus of virtest --equiv; --equiv: each run in the interpreter before and after PASSES, a difference fails (~14 s)
+virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
+bench/vir-run-check.py -j 6 [-O L] [--target T] [PAT]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64 under qemu-aarch64) with the same arguments (~13 s)
 bench/vas-enc.py $PWD/src/test/vas   # vas encodings vs llvm-mc
 bench/vas-obj.py                    # vasm objects vs clang -c byte for byte (src/test/vas-obj, <1 s); each also with -g (MC's debug info for assembler sources)
 bench/vas-corpus.py -j 6 [-O2] [PAT] # clang -S of the test C files: clang -c vs vasm (~6 min for -O0 -O2)

@@ -16,9 +16,21 @@
  * `file:line:col: message` for syntax, `@f bN.I: RULE: message` for the
  * verifier) on standard output and exits 0, or 1 on any error.  The printed
  * text is parsed and printed again and must be identical (11.1).
+ * `; RUN: @f 1 2 ; @g -1` runs @f and @g in the interpreter after the passes, with those
+ * argument pieces, and appends each log as comments (`; run @f 1 2: ok`, then its lines).
+ * `; EQUIV: @f 1 2 ; ...` runs them before and after the passes: the logs must be equal
+ * unless the run before is UB.
  * `; VERIFY: no` is --no-verify.  `; DOM:` appends each function's dominator tree (idom, preorder, subtree end) as comments.
  * --bless rewrites the part after `; ---` with what was printed.
- * --equiv (interpreter, step V1's second half) is not implemented.
+ *
+ *   virtest --equiv [--passes A,B,...] [--seeds N] FILE...
+ *   virtest --run [--seed N] [--args X,Y,...] FILE
+ *
+ * --equiv runs each function of each file in the interpreter (vir/interpret.h) on N seeds
+ * (default 4), runs the passes (default compact), runs it again and compares the logs
+ * (SPEC-vir.md 13.9): a function is equal, differs (an error), has UB before the passes (not a
+ * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
+ * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
 #include <array>
 #include "common/cmdlib.h"
@@ -27,6 +39,7 @@
 #include <string.h>
 
 #include "vir/vir.h"
+#include "vir/interpret.h"
 #include "vir/layout.h"
 #include "vir/pass.h"
 #include "common/span.h"
@@ -545,7 +558,7 @@ static void report_after(common::Buffer *dst, const char *pass,
     }
 }
 
-enum { OptNoVerify = 1, OptBless, OptSelftest, OptPasses, OptEquiv };
+enum { OptNoVerify = 1, OptBless, OptSelftest, OptPasses, OptEquiv, OptRun };
 static const common::CmdlibOption virtest_options[] = {
     {.id = OptNoVerify,
      .spelling = "--no-verify",
@@ -570,13 +583,383 @@ static const common::CmdlibOption virtest_options[] = {
     {.id = OptEquiv,
      .spelling = "--equiv",
      .metavar = nullptr,
-     .description = "Reserved for interpreter equivalence checks.",
+     .description = "Run each function in the interpreter before and after "
+                    "the passes and compare (FILE...; --seeds N).",
+     .attached = false},
+    {.id = OptRun,
+     .spelling = "--run",
+     .metavar = nullptr,
+     .description = "Run each function in the interpreter and print its log "
+                    "(--args X,Y,... the argument pieces; --seed N).",
      .attached = false},
     {.id = 0,
      .spelling = nullptr,
      .metavar = nullptr,
      .description = nullptr,
      .attached = false}};
+
+namespace
+{
+
+/* the runs a `; RUN:` or `; EQUIV:` line names: `@f ARG... ; @g ARG...` (ARG an integer,
+   decimal or 0x hex, for each argument piece in order; a float piece takes its bits) */
+struct RunItem {
+    std::array<char, 128> name;
+    std::array<uint64_t, 16> args;
+    uint32_t arg_count;
+};
+constexpr auto MAX_RUNS = 128;
+
+uint32_t run_items_parse(const char *s, size_t n, RunItem *items,
+                         uint32_t count)
+{
+    size_t i = 0;
+
+    while (i < n && count < MAX_RUNS) {
+        while (i < n && (s[i] == ' ' || s[i] == '\t' || s[i] == ';'))
+            i++;
+        if (i >= n || s[i] != '@')
+            break;
+        RunItem *it = &items[count];
+        size_t e = ++i, k = 0;
+        while (e < n && s[e] != ' ' && s[e] != ';' && s[e] != '\r')
+            e++;
+        for (; i < e && k + 1 < it->name.size(); i++)
+            it->name[k++] = s[i];
+        it->name[k] = 0;
+        it->arg_count = 0;
+        i = e;
+        while (i < n && s[i] != ';' && s[i] != '\r') {
+            if (s[i] == ' ' || s[i] == '\t') {
+                i++;
+                continue;
+            }
+            std::array<char, 32> word = {};
+            size_t w = 0;
+            while (i < n && s[i] != ' ' && s[i] != ';' && s[i] != '\r' &&
+                   w + 1 < word.size())
+                word[w++] = s[i++];
+            if (it->arg_count == it->args.size())
+                continue;
+            if (word[0] == '-')
+                it->args[it->arg_count++] =
+                    static_cast<uint64_t>(strtoll(word.data(), nullptr, 0));
+            else
+                it->args[it->arg_count++] = strtoull(word.data(), nullptr, 0);
+        }
+        count++;
+    }
+    return count;
+}
+
+/* runs item in u's function of that name; false if there is none */
+bool run_item(const vir::Unit *u, const RunItem &item, common::Buffer *log,
+              vir::RunReport *report)
+{
+    for (uint32_t i = 0; i < u->function_count; i++) {
+        vir::Function f;
+
+        vir::function_load(&f, u, i);
+        if (strcmp(vir::function_name(u, &f), item.name.data()))
+            continue;
+        vir::RunOptions o;
+        o.args = item.args.data();
+        o.arg_count = item.arg_count;
+        *report = vir::run(&f, u, o, log);
+        return true;
+    }
+    return false;
+}
+
+/* item and its run as comment lines */
+void run_item_print(common::Buffer *out, const RunItem &item,
+                    const vir::RunReport &r, const common::Buffer &log)
+{
+    common::buffer_format_append(out, "; run @%s", item.name.data());
+    for (uint32_t k = 0; k < item.arg_count; k++) {
+        auto x = static_cast<int64_t>(item.args[k]);
+        if (x >= -0xffff && x <= 0xffff)
+            common::buffer_format_append(out, " %lld",
+                                         static_cast<long long>(x));
+        else
+            common::buffer_format_append(
+                out, " 0x%llx", static_cast<unsigned long long>(item.args[k]));
+    }
+    common::buffer_format_append(out, ": %s", vir::run_status_name(r.status));
+    if (r.message[0])
+        common::buffer_format_append(out, ": %s", r.message.data());
+    common::buffer_string_append(out, "\n");
+    for (size_t i = 0; i < log.n;) {
+        size_t e = i;
+        while (e < log.n && log.p[e] != '\n')
+            e++;
+        common::buffer_format_append(out, ";   %.*s\n", static_cast<int>(e - i),
+                                     log.p + i);
+        i = e + 1;
+    }
+}
+
+/* the runs of f on seeds 1..n: logs[s] and statuses[s] */
+struct Runs {
+    std::array<common::Buffer, 16> logs;
+    std::array<vir::RunReport, 16> reports;
+    uint32_t n;
+};
+
+void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n)
+{
+    r->n = n;
+    for (uint32_t s = 0; s < n; s++) {
+        vir::RunOptions o;
+        o.seed = s + 1;
+        r->logs[s] = {.p = nullptr};
+        r->reports[s] = vir::run(f, u, o, &r->logs[s]);
+    }
+}
+
+void runs_free(Runs *r)
+{
+    for (uint32_t s = 0; s < r->n; s++)
+        free(r->logs[s].p);
+}
+
+struct EquivCounts {
+    uint32_t functions, equal, differ, ub, unsupported, timeout, failed;
+};
+
+/* one file of --equiv */
+void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
+                        bool verbose, EquivCounts *k)
+{
+    size_t n;
+    char *src = virtest_file_read(path, &n);
+    vir::Unit u = {.version = 0};
+    vir::ParseError err;
+    std::array<Step, MAX_STEPS> steps;
+    uint32_t nsteps = 0;
+    common::Buffer msg = {.p = nullptr};
+
+    if (!src) {
+        printf("%s: cannot read\n", path);
+        k->failed++;
+        return;
+    }
+    if (!add_steps(steps.data(), &nsteps, passes, strlen(passes), "--passes",
+                   &msg)) {
+        printf("%.*s", static_cast<int>(msg.n), msg.p);
+        k->failed++;
+        free(msg.p);
+        free(src);
+        return;
+    }
+    vir::unit_init(&u);
+    if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
+        printf("%s:%u:%u: %s\n", path, err.line, err.col, err.message);
+        k->failed++;
+        vir::unit_free(&u);
+        free(src);
+        return;
+    }
+    for (uint32_t i = 0; i < u.function_count; i++) {
+        vir::Function f;
+        Runs before, after;
+        bool ok = true;
+
+        k->functions++;
+        vir::function_load(&f, &u, i);
+        runs_make(&before, &f, &u, seeds);
+        for (const auto &entry : common::vspan(steps.data(), nsteps)) {
+            if (!entry.pass) {
+                ok = vir::canon(&f);
+            } else {
+                vir::PassContext ctx = {
+                    .unit = &u, .budget = vir::VirPassBudget, .checked = true};
+                std::array<char, 200> why = {};
+                vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
+                ok = !why[0];
+            }
+            if (!ok)
+                break;
+        }
+        if (!ok) {
+            printf("%s: @%s: a pass failed\n", path,
+                   vir::function_name(&u, &f));
+            k->failed++;
+            runs_free(&before);
+            continue;
+        }
+        runs_make(&after, &f, &u, seeds);
+        const char *verdict = "equal";
+        uint32_t at = 0;
+        for (uint32_t s = 0; s < seeds; s++) {
+            const vir::RunReport &b = before.reports[s], &a = after.reports[s];
+            at = s;
+            if (b.status == vir::RunStatus::Ub) {
+                verdict = "ub";
+                break;
+            }
+            if (b.status == vir::RunStatus::Unsupported ||
+                a.status == vir::RunStatus::Unsupported) {
+                verdict = "unsupported";
+                break;
+            }
+            if (b.status == vir::RunStatus::Timeout ||
+                a.status == vir::RunStatus::Timeout) {
+                verdict = "timeout";
+                break;
+            }
+            if (a.status != b.status || before.logs[s].n != after.logs[s].n ||
+                memcmp(before.logs[s].p, after.logs[s].p, before.logs[s].n)) {
+                verdict = "differ";
+                break;
+            }
+        }
+        if (!strcmp(verdict, "equal")) {
+            k->equal++;
+        } else if (!strcmp(verdict, "ub")) {
+            k->ub++;
+        } else if (!strcmp(verdict, "unsupported")) {
+            k->unsupported++;
+        } else if (!strcmp(verdict, "timeout")) {
+            k->timeout++;
+        } else {
+            k->differ++;
+        }
+        bool differs = !strcmp(verdict, "differ");
+        if (differs || verbose) {
+            const vir::RunReport &b = before.reports[at],
+                                 &a = after.reports[at];
+            printf("%s: @%s: %s (seed %u)", path, vir::function_name(&u, &f),
+                   verdict, at + 1);
+            if (b.message[0])
+                printf(": before: %s", b.message.data());
+            if (a.message[0])
+                printf(": after: %s", a.message.data());
+            printf("\n");
+        }
+        if (differs) {
+            printf("--- before (%s)\n%.*s--- after (%s)\n%.*s",
+                   vir::run_status_name(before.reports[at].status),
+                   static_cast<int>(before.logs[at].n), before.logs[at].p,
+                   vir::run_status_name(after.reports[at].status),
+                   static_cast<int>(after.logs[at].n), after.logs[at].p);
+        }
+        runs_free(&before);
+        runs_free(&after);
+    }
+    vir::unit_free(&u);
+    free(msg.p);
+    free(src);
+}
+
+/* --equiv and --run: argv[i] is that option */
+int virtest_interpret(int argc, char **argv, int i)
+{
+    bool equiv = !strcmp(argv[i], "--equiv"), verbose = false;
+    const char *passes = "compact";
+    uint32_t seeds = 4;
+    uint64_t seed = 1;
+    std::array<uint64_t, 64> args;
+    uint32_t arg_count = 0;
+    bool have_args = false;
+    EquivCounts k = {};
+    int files = 0;
+
+    for (i++; i < argc; i++) {
+        if (!strcmp(argv[i], "--passes") && i + 1 < argc) {
+            passes = argv[++i];
+        } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
+            seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
+            if (seeds < 1)
+                seeds = 1;
+            if (seeds > 16)
+                seeds = 16;
+        } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
+            seed = strtoull(argv[++i], nullptr, 0);
+        } else if (!strcmp(argv[i], "--args") && i + 1 < argc) {
+            have_args = true;
+            for (char *s = argv[++i]; *s && arg_count < args.size();) {
+                char *e;
+                args[arg_count++] = strtoull(s, &e, 0);
+                if (*e == ',')
+                    e++;
+                if (e == s)
+                    break;
+                s = e;
+            }
+        } else if (!strcmp(argv[i], "-v")) {
+            verbose = true;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "virtest: unknown option %s\n", argv[i]);
+            return 2;
+        } else if (equiv) {
+            files++;
+            virtest_equiv_file(argv[i], passes, seeds, verbose, &k);
+        } else {
+            size_t n;
+            char *src = virtest_file_read(argv[i], &n);
+            vir::Unit u = {.version = 0};
+            vir::ParseError err;
+
+            files++;
+            if (!src) {
+                fprintf(stderr, "virtest: cannot read %s\n", argv[i]);
+                return 2;
+            }
+            vir::unit_init(&u);
+            if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
+                printf("%s:%u:%u: %s\n", argv[i], err.line, err.col,
+                       err.message);
+                vir::unit_free(&u);
+                free(src);
+                return 1;
+            }
+            for (uint32_t fi = 0; fi < u.function_count; fi++) {
+                vir::Function f;
+                vir::RunOptions o;
+                common::Buffer log = {.p = nullptr};
+
+                o.seed = seed;
+                if (have_args) {
+                    o.args = args.data();
+                    o.arg_count = arg_count;
+                }
+                vir::function_load(&f, &u, fi);
+                vir::RunReport r = vir::run(&f, &u, o, &log);
+                printf("; @%s: %s", vir::function_name(&u, &f),
+                       vir::run_status_name(r.status));
+                if (r.outside)
+                    printf(", outside");
+                if (r.addresses)
+                    printf(", addresses");
+                if (r.unwritten)
+                    printf(", unwritten");
+                if (r.message[0])
+                    printf(": %s", r.message.data());
+                printf("\n%.*s", static_cast<int>(log.n), log.p);
+                free(log.p);
+            }
+            vir::unit_free(&u);
+            free(src);
+        }
+    }
+    if (!files) {
+        fprintf(stderr, "usage: virtest --equiv [--passes A,B] [--seeds N] "
+                        "FILE... | --run [--seed N] [--args X,Y] FILE...\n");
+        return 2;
+    }
+    if (!equiv)
+        return 0;
+    printf("equiv: %u functions: %u equal, %u differ, %u ub before, "
+           "%u unsupported, %u timeout, %u failed\n",
+           k.functions, k.equal, k.differ, k.ub, k.unsupported, k.timeout,
+           k.failed);
+    if (k.differ || k.failed)
+        return 1;
+    return 0;
+}
+
+} // namespace
 
 int main(int argc, char **argv)
 {
@@ -604,6 +987,11 @@ int main(int argc, char **argv)
                 nullptr}; /* the unit printed, again, and what is reported instead */
     uint32_t nbad = 0;
     int rc = 1;
+    /* `; RUN:` and `; EQUIV:` (the interpreter, vir/interpret.h) */
+    std::array<RunItem, MAX_RUNS> runs, equivs;
+    uint32_t nruns = 0, nequivs = 0;
+    std::array<common::Buffer, MAX_RUNS> equiv_logs = {};
+    std::array<vir::RunReport, MAX_RUNS> equiv_reports;
 
     for (int i = 1; i < argc; i++) {
         int option =
@@ -616,11 +1004,9 @@ int main(int argc, char **argv)
             return virtest_selftest();
         else if (option == OptPasses)
             cli_passes = argv[++i];
-        else if (option == OptEquiv) {
-            fprintf(stderr, "virtest: --equiv needs the interpreter (virrun), "
-                            "which is not implemented yet\n");
-            return 2;
-        } else if (argv[i][0] == '-' && argv[i][1]) {
+        else if (option == OptEquiv || option == OptRun)
+            return virtest_interpret(argc, argv, i);
+        else if (argv[i][0] == '-' && argv[i][1]) {
             fprintf(stderr, "usage: virtest [--no-verify] [--bless] [--passes "
                             "A,B,...] FILE\n");
             return 2;
@@ -669,20 +1055,10 @@ int main(int argc, char **argv)
         } else if (e - i >= 6 && !memcmp(l, "; DOM:", 6)) {
             dom =
                 true; /* append the dominator tree of each function as comments */
-        } else if (!strncmp(l, "; EQUIV:", 8) ||
-                   !strncmp(l, "; EXPECT-UB:", 12)) {
-            int selected;
-            if (e - i > 12) {
-                selected = 8;
-            } else {
-                selected = static_cast<int>(e - i);
-            }
-            common::buffer_format_append(
-                &ver,
-                "%s: %.*s needs the interpreter (virrun), "
-                "which is not implemented yet\n",
-                path, static_cast<int>(selected), l + 2);
-            goto done;
+        } else if (e - i >= 6 && !memcmp(l, "; RUN:", 6)) {
+            nruns = run_items_parse(l + 6, e - i - 6, runs.data(), nruns);
+        } else if (e - i >= 8 && !memcmp(l, "; EQUIV:", 8)) {
+            nequivs = run_items_parse(l + 8, e - i - 8, equivs.data(), nequivs);
         }
         i = e + 1;
     }
@@ -698,6 +1074,12 @@ int main(int argc, char **argv)
                                      err.col, err.message);
         goto done;
     }
+    for (uint32_t k = 0; k < nequivs; k++)
+        if (!run_item(&u, equivs[k], &equiv_logs[k], &equiv_reports[k])) {
+            common::buffer_format_append(&ver, "%s: EQUIV: no function @%s\n",
+                                         path, equivs[k].name.data());
+            goto done;
+        }
     for (uint32_t i = 0; i < u.function_count; i++) {
         vir::Function f;
         bool known = false; /* f has been verified as it is now */
@@ -799,6 +1181,39 @@ int main(int argc, char **argv)
         common::buffer_append(&ver, out2.p, out2.n);
         goto done;
     }
+    for (uint32_t k = 0; k < nequivs; k++) {
+        common::Buffer log = {.p = nullptr};
+        vir::RunReport r;
+        const vir::RunReport &before = equiv_reports[k];
+
+        run_item(&u, equivs[k], &log, &r);
+        /* (UB before the passes allows anything after them, 13.9) */
+        if (before.status != vir::RunStatus::Ub &&
+            (r.status != before.status || log.n != equiv_logs[k].n ||
+             memcmp(log.p, equiv_logs[k].p, log.n))) {
+            common::buffer_format_append(&ver, "%s: EQUIV: differs\n", path);
+            common::buffer_string_append(&ver, "; before the passes\n");
+            run_item_print(&ver, equivs[k], before, equiv_logs[k]);
+            common::buffer_string_append(&ver, "; after them\n");
+            run_item_print(&ver, equivs[k], r, log);
+            free(log.p);
+            goto done;
+        }
+        free(log.p);
+    }
+    for (uint32_t k = 0; k < nruns; k++) {
+        common::Buffer log = {.p = nullptr};
+        vir::RunReport r;
+
+        if (!run_item(&u, runs[k], &log, &r)) {
+            common::buffer_format_append(&ver, "%s: RUN: no function @%s\n",
+                                         path, runs[k].name.data());
+            free(log.p);
+            goto done;
+        }
+        run_item_print(&chg, runs[k], r, log);
+        free(log.p);
+    }
     rc = 0;
     if (chg.n)
         common::buffer_append(&out, chg.p, chg.n);
@@ -863,6 +1278,8 @@ done:
     free(out2.p);
     free(ver.p);
     free(chg.p);
+    for (auto &b : equiv_logs)
+        free(b.p);
     free(src);
     return rc;
 }

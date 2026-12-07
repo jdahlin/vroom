@@ -1,0 +1,60 @@
+/*
+ * The VIR interpreter (SPEC-vir.md section 13, doc/PLAN-vir-passes.md P1): runs one function of a
+ * unit on given or generated arguments and writes what it observably did to a log, so that a
+ * pass can be checked by running the function before and after it (virtest --equiv).
+ *
+ * It is a function-level reference, not yet section 13's whole-unit `virrun`: every call is to a
+ * stub that returns a value derived from the callee's name and the arguments and writes nothing;
+ * memory outside the function's slots (symbols, what pointer arguments and call results point
+ * at, any integer address) reads as bytes derived from the seed and the address until it is
+ * written.  The log holds the calls with their arguments, the volatile accesses, the returned
+ * values and, at the end, every byte written outside the slots.
+ */
+#ifndef VCC_VIR_INTERPRET_H
+#define VCC_VIR_INTERPRET_H
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "common/buffer.h"
+#include "vir/vir.h"
+
+namespace vir
+{
+
+enum class RunStatus : uint8_t {
+    Ok, /* returned, or stopped at a trap: the log is complete */
+    Ub, /* immediate undefined behaviour (section 13.4's cases it checks) */
+    Unsupported, /* an instruction the interpreter does not model */
+    Timeout,     /* more than RunOptions::steps instructions */
+};
+
+struct RunOptions {
+    uint64_t seed = 1;        /* arguments and unwritten bytes */
+    uint64_t steps = 1000000; /* instructions executed at most */
+    /* the argument pieces in order (group, piece), in place of generated ones */
+    const uint64_t *args = nullptr;
+    uint32_t arg_count = 0;
+};
+
+struct RunReport {
+    vir::RunStatus status;
+    /* the run read or wrote memory outside its slots, or called something */
+    bool outside;
+    /* the run read an address as an integer (p2i) or ordered two addresses: the result
+       may depend on where the interpreter put things */
+    bool addresses;
+    /* the run read bytes of a slot or alloca area nothing had written (unspecified, 6.1) */
+    bool unwritten;
+    uint64_t steps;
+    std::array<char, 200>
+        message; /* why, for Ub and Unsupported: `@f bN.I: ...` (as the verifier's) */
+};
+
+/* runs f (loaded from u) and appends its log to log */
+vir::RunReport run(const vir::Function *f, const vir::Unit *u,
+                   const vir::RunOptions &options, common::Buffer *log);
+const char *run_status_name(vir::RunStatus s);
+
+} // namespace vir
+#endif

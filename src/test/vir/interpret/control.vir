@@ -1,0 +1,249 @@
+; the interpreter: block parameters (a swap reads all before writing), brif, switch ranges
+; (i32 and i64), ibr, loops and the step limit, calls to stubs and their log, trap
+; RUN: @swap 1 2 3 ; @swap 1 2 0 ; @cases 0 ; @cases 3 ; @cases 6 ; @cases -1 ; @wide 0x100000000 ; @wide 5
+; RUN: @jump 0 ; @jump 1 ; @sum 10 ; @calls 1 ; @calls 2 ; @stops 0 ; @stops 1 ; @forever 0
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s1 = (int) -> int
+sig %s3 = (int, int, int) -> int
+sig %g = (int, f64) -> int
+sig %h = () -> none
+func @swap %s3 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  br b1(v0, v1, v2)
+b1(v3:i64, v4:i64, v5:i64):
+  v6:i32 = icmp.eq v5, 0
+  brif v6, b3, b2
+b2:
+  v7:i64 = sub v5, 1
+  br b1(v4, v3, v7)
+b3:
+  v8:i64 = shl v3, 8
+  v9:i64 = or v8, v4
+  ret v9
+}
+func @cases %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  switch v1, b4 [0: b1, 1..5: b2, -1: b3]
+b1:
+  ret 10:i64
+b2:
+  ret 20:i64
+b3:
+  ret 30:i64
+b4:
+  ret 40:i64
+}
+func @wide %s1 {
+b0:
+  v0:i64 = param 0.0
+  switch v0, b2 [0x100000000: b1]
+b1:
+  ret 1:i64
+b2:
+  ret 2:i64
+}
+func @jump %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:ptr = select v1, &b2, &b1
+  ibr v2 [b1, b2]
+b1 addr:
+  ret 1:i64
+b2 addr:
+  ret 2:i64
+}
+func @sum %s1 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i64, 0:i64)
+b1(v1:i64, v2:i64):
+  v3:i32 = icmp.slt v1, v0
+  brif v3, b2, b3
+b2:
+  v4:i64 = add v2, v1
+  v5:i64 = add v1, 1
+  br b1(v5, v4)
+b3:
+  ret v2
+}
+func @calls %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = call @g %g (v0, 0x1p+0:f64)
+  v2:i64 = call @g %g (v0, 0x1p+0:f64)
+  call @h %h ()
+  v3:i64 = sub v1, v2
+  ret v3
+}
+func @stops %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  brif v1, b1, b2
+b1:
+  trap
+b2:
+  call @h %h () noreturn
+  trap
+}
+func @forever %s1 {
+b0:
+  br b1
+b1:
+  br b1
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int, int, int) -> int
+sig %s2 = (int, f64) -> int
+sig %s3 = () -> none
+
+func @swap %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  br b1(v0, v1, v2)
+b1(v3:i64, v4:i64, v5:i64):
+  v6:i32 = icmp.eq v5, 0
+  brif v6, b3, b2
+b2:
+  v7:i64 = sub v5, 1
+  br b1(v4, v3, v7)
+b3:
+  v8:i64 = shl v3, 8
+  v9:i64 = or v8, v4
+  ret v9
+}
+
+func @cases %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  switch v1, b4 [0: b1, 1..5: b2, -1: b3]
+b1:
+  ret 10:i64
+b2:
+  ret 20:i64
+b3:
+  ret 30:i64
+b4:
+  ret 40:i64
+}
+
+func @wide %s0 {
+b0:
+  v0:i64 = param 0.0
+  switch v0, b2 [4294967296: b1]
+b1:
+  ret 1:i64
+b2:
+  ret 2:i64
+}
+
+func @jump %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:ptr = select v1, &b2, &b1
+  ibr v2 [b1, b2]
+b1 addr:
+  ret 1:i64
+b2 addr:
+  ret 2:i64
+}
+
+func @sum %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, 0)
+b1(v1:i64, v2:i64):
+  v3:i32 = icmp.slt v1, v0
+  brif v3, b2, b3
+b2:
+  v4:i64 = add v2, v1
+  v5:i64 = add v1, 1
+  br b1(v5, v4)
+b3:
+  ret v2
+}
+
+func @calls %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = call @g %s2 (v0, 0x1p+0:f64)
+  v2:i64 = call @g %s2 (v0, 0x1p+0:f64)
+  call @h %s3 ()
+  v3:i64 = sub v1, v2
+  ret v3
+}
+
+func @stops %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  brif v1, b1, b2
+b1:
+  trap
+b2:
+  call @h %s3 () noreturn
+  trap
+}
+
+func @forever %s0 {
+b0:
+  br b1
+b1:
+  br b1
+}
+; run @swap 1 2 3: ok
+;   ret i64:0x201
+; run @swap 1 2 0: ok
+;   ret i64:0x102
+; run @cases 0: ok
+;   ret i64:0xa
+; run @cases 3: ok
+;   ret i64:0x14
+; run @cases 6: ok
+;   ret i64:0x28
+; run @cases -1: ok
+;   ret i64:0x1e
+; run @wide 0x100000000: ok
+;   ret i64:0x1
+; run @wide 5: ok
+;   ret i64:0x2
+; run @jump 0: ok
+;   ret i64:0x1
+; run @jump 1: ok
+;   ret i64:0x2
+; run @sum 10: ok
+;   ret i64:0x2d
+; run @calls 1: ok
+;   call @g(i64:0x1, f64:0x3ff0000000000000) -> i64:0xc9a98b13d403b8c6
+;   call @g(i64:0x1, f64:0x3ff0000000000000) -> i64:0x1
+;   call @h()
+;   ret i64:0xc9a98b13d403b8c5
+; run @calls 2: ok
+;   call @g(i64:0x2, f64:0x3ff0000000000000) -> i64:0x0
+;   call @g(i64:0x2, f64:0x3ff0000000000000) -> i64:0x6
+;   call @h()
+;   ret i64:0xfffffffffffffffa
+; run @stops 0: ok
+;   call @h()
+;   noreturn
+; run @stops 1: ok
+;   trap
+; run @forever 0: timeout: @forever b1.0: more than 1000000 steps

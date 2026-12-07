@@ -4,11 +4,14 @@ Functions of the C suites dumped as VIR units (-fvir-dump-after=PASS,
 doc/PLAN-vir-passes.md P0) and read back by virtest: each dumped unit must
 parse, verify and print again identically.
 
-  bench/vir-dump.py [-j N] [-O L] [--after PASS] [--target T] [--save DIR] [-v] [PAT]
+  bench/vir-dump.py [-j N] [-O L] [--after PASS] [--target T] [--save DIR] [--equiv PASSES] [-v] [PAT]
 
   --after PASS   the row to dump after (default canon, the last one)
   --target T     aarch64-linux-gnu (default) or x86_64-linux-gnu
   --save DIR     keep every unit as DIR/TEST.FUNCTION.vir (virtest --equiv's corpus)
+  --equiv PASSES also run each unit in the interpreter before and after PASSES
+                 (virtest --equiv): a difference is a failure; the counts of functions
+                 equal, UB before, unsupported and timed out are printed
   -v             the virtest output of each failure
 
 Inputs: src/test/vcc, gcc-torture, tcc-tests2 and c90 (*.c).  A TU vpp
@@ -61,6 +64,7 @@ def one(a, src):
         return rel, 0, [], True
     bad = []
     n = 0
+    verdicts = a.verdicts
     for fn, text in units(p.stderr):
         n += 1
         # (in the save directory: os.replace does not cross file systems)
@@ -68,13 +72,24 @@ def one(a, src):
             f.write(text)
         v = subprocess.run([f'{a.bin}/virtest', f.name], capture_output=True, text=True,
                            errors='replace', timeout=60)
+        name = re.sub(r'[^A-Za-z0-9_.-]', '_', f'{rel}.{fn}')
         if a.save:
-            name = re.sub(r'[^A-Za-z0-9_.-]', '_', f'{rel}.{fn}')
             os.replace(f.name, f'{a.save}/{name}.vir')
-        else:
-            os.unlink(f.name)
         if v.returncode:
             bad.append((fn, (v.stdout + v.stderr)[-2000:]))
+        elif a.equiv:
+            path = f.name
+            if a.save:
+                path = f'{a.save}/{name}.vir'
+            e = subprocess.run([f'{a.bin}/virtest', '--equiv', '--passes', a.equiv, path],
+                               capture_output=True, text=True, errors='replace', timeout=120)
+            m = re.search(r'^equiv: .*', e.stdout, re.M)
+            if m:
+                verdicts.append(m[0])
+            if e.returncode:
+                bad.append((fn, 'equiv: ' + e.stdout[-2000:]))
+        if not a.save:
+            os.unlink(f.name)
     return rel, n, bad, False
 
 
@@ -85,11 +100,13 @@ def main():
     ap.add_argument('--after', default='canon')
     ap.add_argument('--target', default='aarch64-linux-gnu')
     ap.add_argument('--save')
+    ap.add_argument('--equiv', metavar='PASSES')
     ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
     ap.add_argument('-v', action='store_true')
     ap.add_argument('pat', nargs='?')
     a = ap.parse_args()
     a.bin = os.path.abspath(a.bin_dir)
+    a.verdicts = []
     if a.save:
         os.makedirs(a.save, exist_ok=True)
     srcs = sources(a.pat)
@@ -104,10 +121,16 @@ def main():
                 if a.v:
                     print(out)
     print(f'vir-dump: {len(srcs)} TUs ({skipped} not compiled), {total} functions, '
-          f'{failed} not read back')
+          f'{failed} failed')
     if not total:
         print('vir-dump: no function was dumped and read back')
         return 1
+    if a.equiv:
+        sums = {}
+        for v in a.verdicts:
+            for count, what in re.findall(r'(\d+) ([a-z]+(?: before)?)', v.split(':', 1)[1]):
+                sums[what] = sums.get(what, 0) + int(count)
+        print(f'vir-dump: --equiv {a.equiv}: ' + ', '.join(f'{k} {v}' for k, v in sums.items()))
     return 1 if failed else 0
 
 

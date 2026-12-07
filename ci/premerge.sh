@@ -84,6 +84,8 @@ arm64)
 	step builtin-consistency python3 bench/vcc-builtins.py --check-consistency --vpp "$BUILD/vpp"
 	# builtins with a C body leave no helper call at any level
 	step builtin-bodies python3 bench/vcc-builtin-bodies.py --vpp "$BUILD/vpp"
+	# VIR's interpreter against the compiled functions (natively on an arm64 runner)
+	step vir-run-check-a64 python3 bench/vir-run-check.py -j "$J" --target aarch64-linux-gnu --bin-dir "$BUILD"
 	# C++ programs lowered to C's AST (vpp -c, -O0..-O3) run as clang++'s under qemu
 	step cxx-run      python3 bench/cxx-run.py -j "$J" -O "$CXX_RUN_LEVELS"
 	step cxx-reuse    python3 bench/cxx-reuse.py -j "$J"
@@ -212,9 +214,9 @@ generic)
 	step vperf-lifecycle python3 bench/vperf-test.py
 	step vir-tests python3 bench/vir-test.py -j "$J" --bin-dir "$BUILD"
 	step vir-exposure python3 bench/vir-exposure.py --bin-dir "$BUILD"
-	step vir-dump python3 bench/vir-dump.py -j "$J" --bin-dir "$BUILD"
+	step vir-dump python3 bench/vir-dump.py -j "$J" --equiv compact --bin-dir "$BUILD"
 	step vir-shape python3 bench/vir-shape.py -j "$J" --bin-dir "$BUILD"
-	step vir-dump-x86 python3 bench/vir-dump.py -j "$J" --target x86_64-linux-gnu --bin-dir "$BUILD"
+	step vir-dump-x86 python3 bench/vir-dump.py -j "$J" --target x86_64-linux-gnu --equiv compact --bin-dir "$BUILD"
 	step asm-shape    python3 bench/asm-shape.py --bin-dir "$BUILD"
 	step vir-vectorize python3 bench/vir-vectorize.py --bin-dir "$BUILD"
 	step c2y-cache    python3 bench/vcc-c2y-cache.py
@@ -251,6 +253,8 @@ x86)
 	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 cxx/trivial_abi
 	step interrupt python3 bench/vcc-interrupt.py
 	step vir-x86 python3 bench/vcc-vir-x86.py --bin-dir "$BUILD"
+	# (VIR's interpreter against the compiled functions, natively)
+	step vir-run-check python3 bench/vir-run-check.py -j "$J" --bin-dir "$BUILD"
 	step opt-debug-x86 python3 bench/vcc-opt-debug.py
 	step x86-leaf-frame python3 bench/vcc-x86-leaf-frame.py --no-run
 	step switch-bitsets-x86 python3 bench/vcc-switch-bitsets.py --target x86_64-linux-gnu --run

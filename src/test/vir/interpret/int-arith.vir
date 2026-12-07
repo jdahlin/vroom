@@ -1,0 +1,878 @@
+; the interpreter (SPEC-vir.md 13): integer arithmetic at the boundaries, and the UB of its flags
+; RUN: @add32 0x7fffffff 1 ; @add32 0xffffffff 1 ; @add32nsw 0x7fffffff 1 ; @add32nsw -1 -1 ; @add32nuw 0xffffffff 1 ; @add32nuw 0x7fffffff 1
+; RUN: @add64 0x7fffffffffffffff 1 ; @add64nsw 0x7fffffffffffffff 1 ; @add64nuw -1 1 ; @sub64nuw 0 1 ; @sub64nsw 0x8000000000000000 1 ; @sub64nsw 0 0x7fffffffffffffff
+; RUN: @mul64 0x100000000 0x100000001 ; @mul64nsw 0x100000000 0x80000000 ; @mul64nuw 0x100000000 0x100000000 ; @mul32 0x10000 0x10001
+; RUN: @sdiv64 -7 2 ; @sdiv64 0x8000000000000000 -1 ; @sdiv64 1 0 ; @srem64 -7 2 ; @srem64 0x8000000000000000 -1 ; @udiv64 -1 2 ; @urem64 7 0 ; @sdiv32 0x80000000 0xffffffff ; @srem32 -7 3
+; RUN: @sdivexact 6 3 ; @sdivexact 7 3 ; @udivexact32 9 4
+; RUN: @shl64 1 63 ; @shl64 1 64 ; @shl64 3 65 ; @shl32 1 33 ; @lshr32 0x80000000 31 ; @ashr32 0x80000000 31 ; @ashr64 -8 1 ; @lshrexact 6 1 ; @lshrexact 7 1 ; @shl64nsw 0x4000000000000000 1 ; @shl64nuw 0x8000000000000000 1
+; RUN: @umulhi -1 -1 ; @smulhi -1 -1 ; @smulhi 0x8000000000000000 2 ; @neg32nsw 0x80000000 ; @neg64nuw 1 ; @neg64nuw 0 ; @not32 0
+; RUN: @clz64 0 ; @clz64 1 ; @clz32 1 ; @ctz32 0 ; @ctz64 0x80 ; @clz64nz 0 ; @popcnt32 -1 ; @bswap32 0x11223344 ; @bswap64 0x1122334455667788
+; RUN: @ext1s 0x80 ; @ext1u 0x180 ; @ext2s 0x8000 ; @ext4s 0x80000000 ; @ext4u 0xffffffff ; @trunc 0x1234567887654321
+vir 1
+target x86_64-linux
+sig %s1 = (int) -> int
+sig %s2 = (int, int) -> int
+func @add32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @add32nsw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3 nsw
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @add32nuw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3 nuw
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @add64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1
+  ret v2
+}
+func @add64nsw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1 nsw
+  ret v2
+}
+func @add64nuw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1 nuw
+  ret v2
+}
+func @sub64nuw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sub v0, v1 nuw
+  ret v2
+}
+func @sub64nsw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sub v0, v1 nsw
+  ret v2
+}
+func @mul64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1
+  ret v2
+}
+func @mul64nsw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1 nsw
+  ret v2
+}
+func @mul64nuw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1 nuw
+  ret v2
+}
+func @mul32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = mul v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @sdiv64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sdiv v0, v1
+  ret v2
+}
+func @srem64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = srem v0, v1
+  ret v2
+}
+func @udiv64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = udiv v0, v1
+  ret v2
+}
+func @urem64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = urem v0, v1
+  ret v2
+}
+func @sdiv32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = sdiv v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @srem32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = srem v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @sdivexact %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sdiv v0, v1 exact
+  ret v2
+}
+func @udivexact32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = udiv v2, v3 exact
+  v5:i64 = ext.4u v4
+  ret v5
+}
+func @shl64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1
+  ret v2
+}
+func @shl32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = shl v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+func @lshr32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = lshr v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+func @ashr32 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = ashr v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+func @ashr64 %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = ashr v0, v1
+  ret v2
+}
+func @lshrexact %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = lshr v0, v1 exact
+  ret v2
+}
+func @shl64nsw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1 nsw
+  ret v2
+}
+func @shl64nuw %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1 nuw
+  ret v2
+}
+func @umulhi %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = umulhi v0, v1
+  ret v2
+}
+func @smulhi %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = smulhi v0, v1
+  ret v2
+}
+func @neg32nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = neg v1 nsw
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @neg64nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = neg v0 nuw
+  ret v1
+}
+func @not32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = not v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @clz64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = clz v0
+  ret v1
+}
+func @clz64nz %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = clz v0 nz
+  ret v1
+}
+func @clz32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = clz v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @ctz32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ctz v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @ctz64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ctz v0
+  ret v1
+}
+func @popcnt32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = popcnt v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @bswap32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = bswap v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @bswap64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = bswap v0
+  ret v1
+}
+func @ext1s %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.1s v0
+  ret v1
+}
+func @ext1u %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.1u v0
+  ret v1
+}
+func @ext2s %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ext.2s v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @ext4s %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.4s v0
+  ret v1
+}
+func @ext4u %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.4u v0
+  ret v1
+}
+func @trunc %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i64 = ext.4u v1
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+sig %s1 = (int, int) -> int
+
+func @add32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @add32nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3 nsw
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @add32nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = add v2, v3 nuw
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @add64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1
+  ret v2
+}
+
+func @add64nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1 nsw
+  ret v2
+}
+
+func @add64nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = add v0, v1 nuw
+  ret v2
+}
+
+func @sub64nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sub v0, v1 nuw
+  ret v2
+}
+
+func @sub64nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sub v0, v1 nsw
+  ret v2
+}
+
+func @mul64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1
+  ret v2
+}
+
+func @mul64nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1 nsw
+  ret v2
+}
+
+func @mul64nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1 nuw
+  ret v2
+}
+
+func @mul32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = mul v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @sdiv64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sdiv v0, v1
+  ret v2
+}
+
+func @srem64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = srem v0, v1
+  ret v2
+}
+
+func @udiv64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = udiv v0, v1
+  ret v2
+}
+
+func @urem64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = urem v0, v1
+  ret v2
+}
+
+func @sdiv32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = sdiv v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @srem32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = srem v2, v3
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @sdivexact %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = sdiv v0, v1 exact
+  ret v2
+}
+
+func @udivexact32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = udiv v2, v3 exact
+  v5:i64 = ext.4u v4
+  ret v5
+}
+
+func @shl64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1
+  ret v2
+}
+
+func @shl32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = shl v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+
+func @lshr32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = lshr v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+
+func @ashr32 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = ashr v2, v1
+  v4:i64 = ext.4u v3
+  ret v4
+}
+
+func @ashr64 %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = ashr v0, v1
+  ret v2
+}
+
+func @lshrexact %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = lshr v0, v1 exact
+  ret v2
+}
+
+func @shl64nsw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1 nsw
+  ret v2
+}
+
+func @shl64nuw %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = shl v0, v1 nuw
+  ret v2
+}
+
+func @umulhi %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = umulhi v0, v1
+  ret v2
+}
+
+func @smulhi %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = smulhi v0, v1
+  ret v2
+}
+
+func @neg32nsw %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = neg v1 nsw
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @neg64nuw %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = neg v0 nuw
+  ret v1
+}
+
+func @not32 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = not v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @clz64 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = clz v0
+  ret v1
+}
+
+func @clz64nz %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = clz v0 nz
+  ret v1
+}
+
+func @clz32 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = clz v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @ctz32 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ctz v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @ctz64 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ctz v0
+  ret v1
+}
+
+func @popcnt32 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = popcnt v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @bswap32 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = bswap v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @bswap64 %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = bswap v0
+  ret v1
+}
+
+func @ext1s %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.1s v0
+  ret v1
+}
+
+func @ext1u %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.1u v0
+  ret v1
+}
+
+func @ext2s %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = ext.2s v1
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @ext4s %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.4s v0
+  ret v1
+}
+
+func @ext4u %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = ext.4u v0
+  ret v1
+}
+
+func @trunc %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i64 = ext.4u v1
+  ret v2
+}
+; run @add32 0x7fffffff 1: ok
+;   ret i64:0x80000000
+; run @add32 0xffffffff 1: ok
+;   ret i64:0x0
+; run @add32nsw 0x7fffffff 1: ub: @add32nsw b0.4: nsw overflow
+; run @add32nsw -1 -1: ok
+;   ret i64:0xfffffffe
+; run @add32nuw 0xffffffff 1: ub: @add32nuw b0.4: nuw overflow
+; run @add32nuw 0x7fffffff 1: ok
+;   ret i64:0x80000000
+; run @add64 0x7fffffffffffffff 1: ok
+;   ret i64:0x8000000000000000
+; run @add64nsw 0x7fffffffffffffff 1: ub: @add64nsw b0.2: nsw overflow
+; run @add64nuw -1 1: ub: @add64nuw b0.2: nuw overflow
+; run @sub64nuw 0 1: ub: @sub64nuw b0.2: nuw overflow
+; run @sub64nsw 0x8000000000000000 1: ub: @sub64nsw b0.2: nsw overflow
+; run @sub64nsw 0 0x7fffffffffffffff: ok
+;   ret i64:0x8000000000000001
+; run @mul64 0x100000000 0x100000001: ok
+;   ret i64:0x100000000
+; run @mul64nsw 0x100000000 0x80000000: ub: @mul64nsw b0.2: nsw overflow
+; run @mul64nuw 0x100000000 0x100000000: ub: @mul64nuw b0.2: nuw overflow
+; run @mul32 0x10000 0x10001: ok
+;   ret i64:0x10000
+; run @sdiv64 -7 2: ok
+;   ret i64:0xfffffffffffffffd
+; run @sdiv64 0x8000000000000000 -1: ok
+;   ret i64:0x8000000000000000
+; run @sdiv64 1 0: ub: @sdiv64 b0.2: division by zero
+; run @srem64 -7 2: ok
+;   ret i64:0xffffffffffffffff
+; run @srem64 0x8000000000000000 -1: ok
+;   ret i64:0x0
+; run @udiv64 -1 2: ok
+;   ret i64:0x7fffffffffffffff
+; run @urem64 7 0: ub: @urem64 b0.2: division by zero
+; run @sdiv32 0x80000000 0xffffffff: ok
+;   ret i64:0x80000000
+; run @srem32 -7 3: ok
+;   ret i64:0xffffffff
+; run @sdivexact 6 3: ok
+;   ret i64:0x2
+; run @sdivexact 7 3: ub: @sdivexact b0.2: exact sdiv with a remainder
+; run @udivexact32 9 4: ub: @udivexact32 b0.4: exact udiv with a remainder
+; run @shl64 1 63: ok
+;   ret i64:0x8000000000000000
+; run @shl64 1 64: ok
+;   ret i64:0x1
+; run @shl64 3 65: ok
+;   ret i64:0x6
+; run @shl32 1 33: ok
+;   ret i64:0x2
+; run @lshr32 0x80000000 31: ok
+;   ret i64:0x1
+; run @ashr32 0x80000000 31: ok
+;   ret i64:0xffffffff
+; run @ashr64 -8 1: ok
+;   ret i64:0xfffffffffffffffc
+; run @lshrexact 6 1: ok
+;   ret i64:0x3
+; run @lshrexact 7 1: ub: @lshrexact b0.2: exact shift drops a one bit
+; run @shl64nsw 0x4000000000000000 1: ub: @shl64nsw b0.2: nsw overflow
+; run @shl64nuw 0x8000000000000000 1: ub: @shl64nuw b0.2: nuw overflow
+; run @umulhi -1 -1: ok
+;   ret i64:0xfffffffffffffffe
+; run @smulhi -1 -1: ok
+;   ret i64:0x0
+; run @smulhi 0x8000000000000000 2: ok
+;   ret i64:0xffffffffffffffff
+; run @neg32nsw 0x80000000: ub: @neg32nsw b0.2: nsw overflow
+; run @neg64nuw 1: ub: @neg64nuw b0.1: nuw overflow
+; run @neg64nuw 0: ok
+;   ret i64:0x0
+; run @not32 0: ok
+;   ret i64:0xffffffff
+; run @clz64 0: ok
+;   ret i64:0x40
+; run @clz64 1: ok
+;   ret i64:0x3f
+; run @clz32 1: ok
+;   ret i64:0x1f
+; run @ctz32 0: ok
+;   ret i64:0x20
+; run @ctz64 128: ok
+;   ret i64:0x7
+; run @clz64nz 0: ub: @clz64nz b0.1: nz count of zero
+; run @popcnt32 -1: ok
+;   ret i64:0x20
+; run @bswap32 0x11223344: ok
+;   ret i64:0x44332211
+; run @bswap64 0x1122334455667788: ok
+;   ret i64:0x8877665544332211
+; run @ext1s 128: ok
+;   ret i64:0xffffffffffffff80
+; run @ext1u 384: ok
+;   ret i64:0x80
+; run @ext2s 32768: ok
+;   ret i64:0xffff8000
+; run @ext4s 0x80000000: ok
+;   ret i64:0xffffffff80000000
+; run @ext4u 0xffffffff: ok
+;   ret i64:0xffffffff
+; run @trunc 0x1234567887654321: ok
+;   ret i64:0x87654321

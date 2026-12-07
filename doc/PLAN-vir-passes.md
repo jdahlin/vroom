@@ -1,6 +1,6 @@
 # Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
-Status: in progress since 2026-12-07 (V0 and P0 done; see each step).
+Status: in progress since 2026-12-07 (V0, P0 and P1 done; see each step).
 
 ## Why now
 
@@ -242,6 +242,56 @@ oracle for fuzzing one pass (R5).  Small and slow on purpose.
 
 Done when: `virtest --equiv --passes=X` runs the suites' dumped functions
 before and after X and reports any difference.
+
+Status (2026-12-07): done.
+- `src/vir/interpret.cpp` (`vir::run`, `include/vir/interpret.h`): one
+  function on given or seeded arguments; integers, floats, vectors of 128
+  bits, slots and `alloca` areas as bounded objects, everything else as
+  outside memory read from the seed, calls to stubs.  The log (calls,
+  volatile accesses, `ret`, bytes written outside the frame) is what two runs
+  compare.  SPEC-vir.md 13.10 lists what it does and does not model.
+- `virtest --equiv [--passes P] [--seeds N] FILE...` runs each function on N
+  seeds (default 4) before and after P (default `compact`): equal, differs
+  (an error), UB before (not a difference, 13.9), unsupported, timeout.
+  `virtest --run [--args ...]` prints a log; `; RUN:` and `; EQUIV:` in a
+  `.vir` test do the same per file (SPEC 17.1).  `bench/vir-dump.py --equiv
+  compact` runs it over the suites' dumps, in CI for both targets.
+- Tests: `src/test/vir/interpret/` (integer arithmetic and every UB flag,
+  floats with NaN and the conversions' ranges, memory, control flow and
+  calls, vectors, an `EQUIV:` case).  Writing them found two bugs in the
+  interpreter: `memcpy`'s overlap missed a destination above the source,
+  and an access just below `$0` was outside memory, not UB.
+- `--equiv --passes compact` over the suites at -O2:
+
+  | | functions | equal | differ | UB before | unsupported | timeout |
+  |---|---|---|---|---|---|---|
+  | arm64 | 20,715 | 19,424 | 0 | 418 | 470 | 403 |
+  | x86-64 | 21,153 | 18,854 | 0 | 382 | 1,514 | 403 |
+
+  UB before is mostly `nsw` overflow on random arguments and string literals
+  read as seeded bytes (the dumps declare data symbols `extern`, without
+  their items); unsupported on x86-64 is mostly the `x86` instruction (774)
+  and `va_start` (196), on arm64 `va_start` and `asm`.  Run time: about 10 s
+  per target at -j 6 for both sides on 4 seeds.
+- Validation (`bench/vir-run-check.py`): every global function of the suites
+  that the interpreter runs without outside memory, calls, address
+  arithmetic it chose or unwritten frame bytes, with scalar arguments and
+  result, is called natively with the same 4 argument sets (each call in its
+  own process).  0 differ:
+
+  | | -O1 | -O2 | -O3 |
+  |---|---|---|---|
+  | x86-64 (native) | 7,763 calls | 7,832 | 7,832 |
+  | arm64 (qemu-aarch64) | 7,768 | 7,837 | 7,837 |
+
+  Two rules make it hold.  A NaN's sign and payload are unspecified (7.4.2).
+  The arm64 lowering returns a 32-bit result without its extension:
+  `ret (ext.4u (trunc x))` becomes `mov x0, x1`, as AAPCS64 lets a C
+  function with a 32-bit result.  So a VIR caller of such a function
+  (inlining, P8) must not rely on the extension VIR's `ret` says it has.
+  The check's first runs also found that the interpreter gave `alloca` areas
+  no bounds (fixed: an `alloca` is a bounded object).  CI: `vir-run-check`
+  in the x86 job, `vir-run-check-a64` in the arm64 job.
 
 ### P2 The first port: `redundant-extensions`
 

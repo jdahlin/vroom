@@ -885,8 +885,9 @@ Details the table leaves out, as implemented:
 
 ## 13. Interpreter (`virrun`)
 
-**Not implemented.** This section is the design. Until it exists, this text
-is the only definition of sections 5-10, against R7 (20.1).
+**Implemented one function at a time** (`src/vir/interpret.cpp`,
+`include/vir/interpret.h`; doc/PLAN-vir-passes.md P1); 13.2-13.7 below are the
+whole-unit design, and 13.10 says where the implementation differs.
 
 13.1 The interpreter is the reference for sections 5-10. Where this text and
 the interpreter disagree, one of them has a bug; tests are written against the
@@ -930,6 +931,43 @@ status 5. Otherwise the exit status is 0 and the output is the event log.
 after a pass on the same inputs and seeds. Pass if the "before" run reports UB,
 or both logs and results are equal. Timeout on either side is inconclusive
 and reported separately.
+
+13.10 **What `vir::run` does today.** It runs one function, not a unit:
+- Arguments are the pieces in group order: given (`virtest --run --args`,
+  `; RUN:`), or drawn from the seed (small and boundary integers, simple
+  floats; a `ptr` piece or a memory group points at outside memory of its
+  own, the `sret` pointer too).
+- Every call goes to a stub: it writes nothing and returns a value derived
+  from the seed, the callee's name, the arguments and, unless the call is
+  `pure` or `const`, how many calls came before.  A call that is not `pure`
+  or `const` is logged with its arguments; a `noreturn` one ends the run.
+- Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
+  own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
+  the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols
+  included, is outside memory: readable and writable anywhere, its unwritten
+  bytes drawn from the seed and the address.  Data items are not loaded yet,
+  so a function that reads a string literal reads seeded bytes.
+- No provenance is tracked: 6.5's rule (an exposed-set pointer must not reach
+  an unexposed slot) is not checked.  The report says when a run read an
+  address as an integer or ordered two addresses (`addresses`), read unwritten
+  frame bytes (`unwritten`) or touched outside memory or called (`outside`):
+  such a run's result may depend on the interpreter's choices.
+- The log: each logged call, each volatile access, `ret` with the values,
+  `trap` or `noreturn`, then every byte written outside the frame
+  (`mem ADDR: BYTES`), in address order.
+- Detected UB: division by zero, the flags of 7.2 (`nsw`, `nuw`, `exact`,
+  `nz`), `f2s`/`f2u` of NaN or out of range, an access outside a slot or
+  `alloca` area, overlapping `memcpy`, an `ibr` to an unlisted block, null
+  under `nullinvalid`.
+- `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
+  `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x87`, and the
+  256- and 512-bit vector types.
+- The step limit defaults to 10^6.
+
+`bench/vir-run-check.py` checks it against compiled code: every suite
+function it runs without `outside`, `addresses` or `unwritten` is called
+natively with the same arguments and must return the same bits.
 
 ## 14. Passes
 
@@ -1326,8 +1364,8 @@ comments at the top:
 ```
 ; PASSES: canon,compact
 ; CHANGES: yes
-; EQUIV: @f 1 2 ; @f -1 0        (inputs for --equiv)
-; EXPECT-UB: no
+; RUN: @f 1 2 ; @f -1 0          (interpreter runs after the passes, logged)
+; EQUIV: @f 1 2 ; @f -1 0        (runs before and after the passes, compared)
 ```
 
 followed by the unit, a line `; ---`, and the expected output of
@@ -1338,7 +1376,11 @@ dominator tree (`; dom @f bN idom bM pre P post Q`) as comments. `PASSES:`
 lists `canon` and the names of the registry's passes, run in that order on
 every function; `CHANGES: yes` appends, per registry pass and function,
 `; pass NAME @f: changed, N instructions` or `; pass NAME @f: unchanged`, so
-that a test can say that nothing changed. The tests of a pass are in
+that a test can say that nothing changed. `RUN:` runs each `@f ARG...` in
+the interpreter (section 13; ARG an integer, a float piece's bits) after the
+passes and appends its status and log as comments; `EQUIV:` runs each before
+and after the passes and fails when the logs differ and the run before was
+not UB.  The interpreter's own tests are `test/vir/interpret/`. The tests of a pass are in
 `src/test/vir/pass/NAME/`: `change-*.vir` (inputs it must change) and
 `keep-*.vir` (inputs it must not). The tests
 under `test/vir/bad/` must make `virtest` exit with status 1; a file named
@@ -1351,8 +1393,8 @@ requires that `virtest` never crashes.
 - parser/printer: every instruction and flag once; round trip identical;
 - verifier: one failing unit per rule id in section 12 (`test/vir/bad/`),
   each expecting that id;
-- interpreter (once it exists): one unit per instruction with boundary values, and one per
-  immediate-UB case expecting its report;
+- interpreter: one unit per instruction with boundary values, and one per
+  immediate-UB case expecting its report (`test/vir/interpret/`);
 - each pass: positive cases, and negative cases for every "allowed when"
   condition in 10.2 that the pass uses.
 
@@ -1654,7 +1696,7 @@ now than after more passes rely on it.
 | # | Choice | What is unproven | Next step |
 |---|---|---|---|
 | P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. No audit has checked that the passes in `codegen/vir/` clear the flags | Audit the passes; reconsider when an optimization is blocked by it |
-| P2 | The interpreter is the specification and precedes the first pass (R7) | Not followed: passes exist and `virrun` does not, so nothing executes the pointer and UB rules | `virrun` for integers and memory, before more passes move onto VIR and before formal checking |
+| P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Define tags with the first pass that uses them, and the interpreter's check with them |
 | P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
 | P5 | Optimizations on VIR itself (14) | The optimizations work on the builder's pre-IR; the registry has only `compact`, so the refinement rules of 10 have no pass testing them in isolation | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |

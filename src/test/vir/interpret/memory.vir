@@ -1,0 +1,227 @@
+; the interpreter: slots (bounds, sign extension, widths), outside memory and the final bytes,
+; memcpy, memset, atomics, volatile accesses, null under nullinvalid
+; RUN: @slot 0 ; @slot 4 ; @slot 5 ; @slot -1
+; RUN: @outside 0x1000 0x11223344 ; @copy 0 ; @copy 2 ; @copy 8 ; @fill 3 ; @atomics 5
+; RUN: @vol 0x2000 ; @null 0 ; @null 8 ; @frame 4 ; @frame 64
+vir 1
+target arm64-linux
+sig %s1 = (int) -> int
+sig %s2 = (int, int) -> int
+func @slot %s1 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 0x00000000000080ff:i64
+  v1:ptr = ptradd $0, v0
+  v2:i64 = load.4s v1
+  v3:i32 = load.2s v1
+  v4:i64 = ext.4u v3
+  v5:i64 = add v2, v4
+  ret v5
+}
+func @outside %s2 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  store.4 v2, v1
+  v3:ptr = ptradd v2, 2
+  store.1 v3, 0x55:i32
+  v4:i64 = load.8u v2
+  ret v4
+}
+func @copy %s1 {
+  slot $0 size 16 align 8 hint -16
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 0x0807060504030201:i64
+  store.8 $0+8, 0:i64
+  v1:ptr = ptradd $0, v0
+  memcpy v1, $0, 8
+  v2:i64 = load.8u $0+8
+  ret v2
+}
+func @fill %s1 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 0:i64
+  v1:i32 = trunc v0
+  v2:ptr = ptradd $0, 1
+  memset v2, v1, 5
+  v3:i64 = load.8u $0
+  ret v3
+}
+func @atomics %s1 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  astore.8 $0, v0
+  v1:i64 = axadd.8 $0, 10
+  v2:i64 = axchg.8 $0, 100
+  v3:i64 = acas.8 $0, 100, 7
+  v4:i64 = acas.8 $0, 100, 9
+  v5:i64 = aload.8 $0
+  v6:i64 = add v1, v2
+  v7:i64 = add v6, v3
+  v8:i64 = add v7, v4
+  v9:i64 = shl v8, 8
+  v10:i64 = or v9, v5
+  ret v10
+}
+func @vol %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  store.2 v1, 0x1234:i32 volatile
+  v2:i32 = load.1s v1 volatile
+  v3:i64 = ext.4u v2
+  ret v3
+}
+func @null %s1 nullinvalid {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.8u v1
+  ret v2
+}
+func @frame %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = alloca 16
+  store.8 v1, 3:i64
+  v2:ptr = ptradd v1, v0
+  v3:i32 = load.1u v2
+  v4:i64 = ext.4u v3
+  ret v4
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+sig %s1 = (int, int) -> int
+
+func @slot %s0 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 33023:i64
+  v1:ptr = ptradd $0, v0
+  v2:i64 = load.4s v1
+  v3:i32 = load.2s v1
+  v4:i64 = ext.4u v3
+  v5:i64 = add v2, v4
+  ret v5
+}
+
+func @outside %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  store.4 v2, v1
+  v3:ptr = ptradd v2, 2
+  store.1 v3, 85:i32
+  v4:i64 = load.8u v2
+  ret v4
+}
+
+func @copy %s0 {
+  slot $0 size 16 align 8 hint -16
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 578437695752307201:i64
+  store.8 $0+8, 0:i64
+  v1:ptr = ptradd $0, v0
+  memcpy v1, $0, 8
+  v2:i64 = load.8u $0+8
+  ret v2
+}
+
+func @fill %s0 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, 0:i64
+  v1:i32 = trunc v0
+  v2:ptr = ptradd $0, 1
+  memset v2, v1, 5
+  v3:i64 = load.8u $0
+  ret v3
+}
+
+func @atomics %s0 {
+  slot $0 size 8 align 8 hint -8
+b0:
+  v0:i64 = param 0.0
+  astore.8 $0, v0
+  v1:i64 = axadd.8 $0, 10
+  v2:i64 = axchg.8 $0, 100
+  v3:i64 = acas.8 $0, 100, 7
+  v4:i64 = acas.8 $0, 100, 9
+  v5:i64 = aload.8 $0
+  v6:i64 = add v1, v2
+  v7:i64 = add v6, v3
+  v8:i64 = add v7, v4
+  v9:i64 = shl v8, 8
+  v10:i64 = or v9, v5
+  ret v10
+}
+
+func @vol %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  store.2 v1, 4660:i32 volatile
+  v2:i32 = load.1s v1 volatile
+  v3:i64 = ext.4u v2
+  ret v3
+}
+
+func @null %s0 nullinvalid {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.8u v1
+  ret v2
+}
+
+func @frame %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = alloca 16
+  store.8 v1, 3:i64
+  v2:ptr = ptradd v1, v0
+  v3:i32 = load.1u v2
+  v4:i64 = ext.4u v3
+  ret v4
+}
+; run @slot 0: ok
+;   ret i64:0x1000001fe
+; run @slot 4: ok
+;   ret i64:0x0
+; run @slot 5: ub: @slot b0.3: access of 4 bytes at $0+5, outside its 8 bytes
+; run @slot -1: ub: @slot b0.3: access of 4 bytes before $0
+; run @outside 4096 0x11223344: ok
+;   ret i64:0x4bfb3e7111553344
+;   mem 0x1000: 44 33 55 11
+; run @copy 0: ok
+;   ret i64:0x0
+; run @copy 2: ub: @copy b0.4: memcpy of overlapping ranges
+; run @copy 8: ok
+;   ret i64:0x807060504030201
+; run @fill 3: ok
+;   ret i64:0x30303030300
+; run @atomics 5: ok
+;   ret i64:0x7f07
+; run @vol 8192: ok
+;   volatile store.2 0x2000 i32:0x1234
+;   volatile load.1 0x2000 -> i32:0x34
+;   ret i64:0x34
+;   mem 0x2000: 34 12
+; run @null 0: ub: @null b0.2: access at null
+; run @null 8: ok
+;   ret i64:0x623b7cc2a789298
+; run @frame 4: ok
+;   ret i64:0x0
+; run @frame 64: ub: @frame b0.4: access of 1 bytes at alloca 1+64, outside its area

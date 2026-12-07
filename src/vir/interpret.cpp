@@ -1,0 +1,1529 @@
+/*
+ * The VIR interpreter (include/vir/interpret.h; SPEC-vir.md section 13, doc/PLAN-vir-passes.md
+ * P1).  One function at a time, values as 128-bit patterns, memory as sparse 4 KiB pages:
+ *
+ *   slot s       at SLOT_BASE + s * 2^32: an access outside [0, size) of its slot is UB
+ *   alloca k     at ALLOCA_BASE + k * 2^32 (the frame's, like a slot, without bounds)
+ *   symbol x     at SYMBOL_BASE + hash(name) * 2^28
+ *   argument g   at ARGUMENT_BASE + g * 2^28 (a pointer piece or a memory group)
+ *   anything else is outside memory too
+ *
+ * Bytes nobody wrote read as a hash of the seed and the address, so two runs with one seed see
+ * the same memory.  The log is text: one line per call, volatile access and return, then the
+ * bytes written outside the frame.
+ */
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "common/hash.h"
+#include "common/vector.h"
+#include "vir/interpret.h"
+
+namespace vir
+{
+namespace
+{
+
+constexpr uint64_t SLOT_BASE = 0x7ff0000000000000ull;
+constexpr uint64_t ALLOCA_BASE = 0x7fe0000000000000ull;
+constexpr uint64_t SYMBOL_BASE = 0x1000000000000000ull;
+constexpr uint64_t ARGUMENT_BASE = 0x2000000000000000ull;
+constexpr uint64_t RESULT_BASE = 0x3000000000000000ull;
+constexpr uint64_t LABEL_BASE = 0x4000000000000000ull;
+constexpr uint64_t PAGE = 4096;
+
+uint64_t mix(uint64_t x)
+{
+    x += 0x9e3779b97f4a7c15ull;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+    return x ^ (x >> 31);
+}
+
+uint64_t name_hash(const char *s)
+{
+    return mix(common::hash_bytes(s, strlen(s)));
+}
+
+/* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi */
+struct Value {
+    uint64_t lo = 0, hi = 0;
+};
+
+struct Page {
+    uint64_t base;
+    std::array<uint8_t, PAGE> bytes;
+    std::array<uint64_t, PAGE / 64> written;
+};
+
+uint32_t lane_bits(vir::Type t)
+{
+    switch (t) {
+    case vir::Type::F32x4:
+    case vir::Type::I32x4:
+        return 32;
+    case vir::Type::F64x2:
+    case vir::Type::I64x2:
+        return 64;
+    case vir::Type::I16x8:
+        return 16;
+    default:
+        return 0;
+    }
+}
+
+uint64_t lane_get(Value v, vir::Type t, uint32_t i)
+{
+    uint32_t w = lane_bits(t), bit = i * w;
+    uint64_t word = v.lo;
+
+    if (bit >= 64) {
+        word = v.hi;
+        bit -= 64;
+    }
+    if (w == 64)
+        return word;
+    return (word >> bit) & ((1ull << w) - 1);
+}
+
+void lane_set(Value *v, vir::Type t, uint32_t i, uint64_t x)
+{
+    uint32_t w = lane_bits(t), bit = i * w;
+    uint64_t *word = &v->lo;
+
+    if (bit >= 64) {
+        word = &v->hi;
+        bit -= 64;
+    }
+    if (w == 64) {
+        *word = x;
+        return;
+    }
+    uint64_t mask = ((1ull << w) - 1) << bit;
+    *word = (*word & ~mask) | ((x << bit) & mask);
+}
+
+uint32_t lane_count(vir::Type t)
+{
+    uint32_t w = lane_bits(t);
+
+    if (!w)
+        return 0;
+    return 128 / w;
+}
+
+int64_t sign_extend(uint64_t x, uint32_t bits)
+{
+    if (bits >= 64)
+        return static_cast<int64_t>(x);
+    uint64_t m = 1ull << (bits - 1);
+    x &= (1ull << bits) - 1;
+    return static_cast<int64_t>((x ^ m) - m);
+}
+
+/* a scalar integer type's width in bits (ptr: 64) */
+uint32_t int_bits(vir::Type t)
+{
+    if (t == vir::Type::I32 || t == vir::Type::F32)
+        return 32;
+    return 64;
+}
+
+uint64_t truncate(uint64_t x, vir::Type t)
+{
+    if (int_bits(t) == 32)
+        return x & 0xffffffffull;
+    return x;
+}
+
+float as_f32(uint64_t x)
+{
+    return std::bit_cast<float>(static_cast<uint32_t>(x));
+}
+double as_f64(uint64_t x)
+{
+    return std::bit_cast<double>(x);
+}
+uint64_t from_f32(float f)
+{
+    return std::bit_cast<uint32_t>(f);
+}
+uint64_t from_f64(double d)
+{
+    return std::bit_cast<uint64_t>(d);
+}
+
+/* IEEE half bits to double (exact) */
+double half_to_double(uint32_t h)
+{
+    uint32_t sign = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023;
+    double r;
+
+    if (e == 31) {
+        if (m)
+            r = __builtin_nan("");
+        else
+            r = INFINITY;
+    } else if (e == 0) {
+        r = ldexp(static_cast<double>(m), -24);
+    } else {
+        r = ldexp(static_cast<double>(m | 1024), static_cast<int>(e) - 25);
+    }
+    if (sign)
+        r = -r;
+    return r;
+}
+
+uint32_t crc32c_byte(uint32_t crc, uint8_t b)
+{
+    crc ^= b;
+    for (int k = 0; k < 8; k++) {
+        if (crc & 1)
+            crc = (crc >> 1) ^ 0x82f63b78u;
+        else
+            crc >>= 1;
+    }
+    return crc;
+}
+
+class Machine
+{
+  public:
+    Machine(const vir::Function *f, const vir::Unit *u,
+            const vir::RunOptions &o, common::Buffer *log)
+        : f_(f), u_(u), options_(o), log_(log)
+    {
+    }
+    ~Machine();
+    vir::RunReport run();
+
+  private:
+    const vir::Function *f_;
+    const vir::Unit *u_;
+    const vir::RunOptions &options_;
+    common::Buffer *log_;
+    vir::RunReport report_ = {};
+    bool stopped_ = false;
+    Value *values_ = nullptr;
+    Value *pool_ = nullptr; /* the pieces of multi results */
+    uint32_t pool_count_ = 0, pool_capacity_ = 0;
+    Page **pages_ = nullptr; /* open addressing on the page number */
+    uint32_t page_capacity_ = 0, page_count_ = 0;
+    uint32_t block_ = 0, at_ = 0; /* the instruction being run, for reports */
+    uint64_t calls_ = 0;
+    std::array<uint64_t, 256>
+        alloca_sizes_; /* the size of each alloca's area */
+    uint32_t allocas_ = 0;
+
+    void fail(vir::RunStatus s, const char *fmt, ...)
+        __attribute__((format(printf, 3, 4)));
+    Page *page(uint64_t base, bool create);
+    bool check(uint64_t addr, uint64_t n);
+    uint8_t byte_read(uint64_t addr);
+    void byte_write(uint64_t addr, uint8_t b);
+    bool read(uint64_t addr, uint64_t n, uint8_t *out);
+    bool write(uint64_t addr, uint64_t n, const uint8_t *in);
+    uint64_t pool_add(uint32_t n);
+    const char *symbol_name(uint32_t s);
+    uint64_t symbol_address(uint32_t s, uint64_t addend);
+    Value constant(const vir::Insn *in);
+    Value argument(const vir::Insn *in);
+    void value_log(vir::Type t, Value v)
+    {
+        value_log(log_, t, v);
+    }
+    static void value_log(common::Buffer *out, vir::Type t, Value v);
+    bool step(const vir::Insn *in, uint32_t id, uint32_t *next_block);
+    bool integer(const vir::Insn *in, Value a, Value b, Value *r);
+    bool floating(const vir::Insn *in, Value a, Value b, Value c, Value *r);
+    bool vector(const vir::Insn *in, Value a, Value b, Value c, Value *r);
+    bool call(const vir::Insn *in, uint32_t id);
+    bool jump(uint32_t to, const uint32_t *args);
+    void memory_log();
+};
+
+Machine::~Machine()
+{
+    for (uint32_t i = 0; i < page_capacity_; i++)
+        free(pages_[i]);
+    free(pages_);
+    free(values_);
+    free(pool_);
+}
+
+void Machine::fail(vir::RunStatus s, const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+
+    report_.status = s;
+    stopped_ = true;
+    n = snprintf(report_.message.data(), report_.message.size(),
+                 "@%s b%u.%u: ", vir::function_name(u_, f_), block_,
+                 at_ - f_->blocks[block_].first);
+    if (n < 0 || static_cast<size_t>(n) >= report_.message.size())
+        return;
+    va_start(ap, fmt);
+    vsnprintf(report_.message.data() + n,
+              report_.message.size() - static_cast<size_t>(n), fmt, ap);
+    va_end(ap);
+}
+
+Page *Machine::page(uint64_t base, bool create)
+{
+    if (!page_capacity_) {
+        if (!create)
+            return nullptr;
+        page_capacity_ = 64;
+        pages_ = static_cast<Page **>(calloc(page_capacity_, sizeof *pages_));
+    }
+    uint32_t mask = page_capacity_ - 1;
+    for (uint32_t i = static_cast<uint32_t>(mix(base)) & mask;;
+         i = (i + 1) & mask) {
+        if (!pages_[i])
+            break;
+        if (pages_[i]->base == base)
+            return pages_[i];
+    }
+    if (!create)
+        return nullptr;
+    if (2 * (page_count_ + 1) > page_capacity_) {
+        Page **old = pages_;
+        uint32_t old_capacity = page_capacity_;
+
+        page_capacity_ *= 2;
+        pages_ = static_cast<Page **>(calloc(page_capacity_, sizeof *pages_));
+        mask = page_capacity_ - 1;
+        for (uint32_t k = 0; k < old_capacity; k++) {
+            if (!old[k])
+                continue;
+            uint32_t i = static_cast<uint32_t>(mix(old[k]->base)) & mask;
+            while (pages_[i])
+                i = (i + 1) & mask;
+            pages_[i] = old[k];
+        }
+        free(old);
+    }
+    Page *p = static_cast<Page *>(malloc(sizeof(Page)));
+    p->base = base;
+    p->written = {};
+    for (uint64_t k = 0; k < PAGE; k += 8) {
+        uint64_t h = mix(options_.seed ^ mix(base + k));
+        memcpy(p->bytes.data() + k, &h, 8);
+    }
+    uint32_t i = static_cast<uint32_t>(mix(base)) & mask;
+    while (pages_[i])
+        i = (i + 1) & mask;
+    pages_[i] = p;
+    page_count_++;
+    return p;
+}
+
+/* an access of n bytes at addr is allowed (else a report) */
+bool Machine::check(uint64_t addr, uint64_t n)
+{
+    if (!n)
+        return true;
+    if ((f_->flags & vir::VirFunctionFlagNullinvalid) && addr == 0) {
+        fail(vir::RunStatus::Ub, "access at null");
+        return false;
+    }
+    uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32;
+    if (f_->slot_count && addr < SLOT_BASE &&
+        SLOT_BASE - addr <= (1ull << 31)) {
+        fail(vir::RunStatus::Ub, "access of %llu bytes before $0",
+             static_cast<unsigned long long>(n));
+        return false;
+    }
+    if (addr >= SLOT_BASE && addr - SLOT_BASE < slots) {
+        uint32_t s = static_cast<uint32_t>((addr - SLOT_BASE) >> 32);
+        uint64_t off = addr & 0xffffffffull;
+
+        if (off + n > f_->slot[s].size) {
+            fail(vir::RunStatus::Ub,
+                 "access of %llu bytes at $%u%+lld, outside its %llu bytes",
+                 static_cast<unsigned long long>(n), s,
+                 static_cast<long long>(off),
+                 static_cast<unsigned long long>(f_->slot[s].size));
+            return false;
+        }
+        return true;
+    }
+    uint64_t areas = static_cast<uint64_t>(allocas_ + 1) << 32;
+    if (addr >= ALLOCA_BASE && addr - ALLOCA_BASE < areas) {
+        uint32_t k = static_cast<uint32_t>((addr - ALLOCA_BASE) >> 32);
+        uint64_t off = addr & 0xffffffffull;
+
+        if (k == 0 || off + n > alloca_sizes_[k - 1]) {
+            fail(vir::RunStatus::Ub,
+                 "access of %llu bytes at alloca %u%+lld, outside its area",
+                 static_cast<unsigned long long>(n), k,
+                 static_cast<long long>(off));
+            return false;
+        }
+        return true;
+    }
+    report_.outside = true;
+    return true;
+}
+
+uint8_t Machine::byte_read(uint64_t addr)
+{
+    Page *p = page(addr & ~(PAGE - 1), false);
+    uint64_t o = addr & (PAGE - 1);
+    bool frame = addr >= ALLOCA_BASE && addr - ALLOCA_BASE < (2ull << 56);
+
+    if (frame && !(p && (p->written[o / 64] >> (o % 64) & 1)))
+        report_.unwritten = true;
+    if (p)
+        return p->bytes[o];
+    return static_cast<uint8_t>(mix(options_.seed ^ mix((addr & ~7ull))) >>
+                                (8 * (addr & 7)));
+}
+
+void Machine::byte_write(uint64_t addr, uint8_t b)
+{
+    Page *p = page(addr & ~(PAGE - 1), true);
+    uint64_t o = addr & (PAGE - 1);
+
+    p->bytes[o] = b;
+    p->written[o / 64] |= 1ull << (o % 64);
+}
+
+bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
+{
+    if (!check(addr, n))
+        return false;
+    for (uint64_t i = 0; i < n; i++)
+        out[i] = byte_read(addr + i);
+    return true;
+}
+
+bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
+{
+    if (!check(addr, n))
+        return false;
+    for (uint64_t i = 0; i < n; i++)
+        byte_write(addr + i, in[i]);
+    return true;
+}
+
+uint64_t Machine::pool_add(uint32_t n)
+{
+    pool_ = static_cast<Value *>(common::vector_reserve(
+        pool_, &pool_capacity_, pool_count_ + n, sizeof *pool_));
+    uint64_t at = pool_count_;
+    pool_count_ += n;
+    return at;
+}
+
+const char *Machine::symbol_name(uint32_t s)
+{
+    if (u_ && s < u_->symbol_count)
+        return u_->symbols[s].name;
+    return "?";
+}
+
+uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
+{
+    return SYMBOL_BASE + ((name_hash(symbol_name(s)) & 0x3ffffff) << 28) +
+           addend;
+}
+
+Value Machine::constant(const vir::Insn *in)
+{
+    uint64_t v = static_cast<uint64_t>(in->b) | static_cast<uint64_t>(in->c)
+                                                    << 32;
+    Value r;
+
+    switch (in->op) {
+    case vir::Op::Iconst:
+    case vir::Op::Fconst:
+        r.lo = v;
+        break;
+    case vir::Op::Symaddr:
+        r.lo = symbol_address(in->a, v);
+        break;
+    case vir::Op::Slotaddr:
+        r.lo = SLOT_BASE + (static_cast<uint64_t>(in->a) << 32) + v;
+        break;
+    case vir::Op::Labeladdr:
+        r.lo = LABEL_BASE + in->a;
+        break;
+    default:
+        break;
+    }
+    return r;
+}
+
+/* a generated argument piece of type t, number k */
+Value Machine::argument(const vir::Insn *in)
+{
+    const uint32_t *sig = f_->extra + f_->signature;
+    uint32_t ngroups = VIR_SIGNATURE_GROUP_COUNT(sig[0]), index = 0;
+    Value r;
+
+    /* its position among the argument pieces, as RunOptions::args counts them */
+    for (uint32_t g = 0; g < ngroups && g < in->a; g++) {
+        uint32_t w0 = sig[3 + 2 * g];
+        uint32_t kind = VIR_GROUP_KIND(w0);
+
+        if (kind == vir::VirGroupReg)
+            index += VIR_GROUP_PIECE_COUNT(w0);
+        else if (kind == vir::VirGroupMem)
+            index++;
+    }
+    index += in->b;
+    if (in->a == VIR_GROUP_RESULT) {
+        r.lo = RESULT_BASE;
+        return r;
+    }
+    uint32_t w0 = sig[3 + 2 * in->a];
+    if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
+        r.lo = ARGUMENT_BASE + (static_cast<uint64_t>(in->a) << 28);
+        return r;
+    }
+    if (options_.args) {
+        if (index < options_.arg_count)
+            r.lo = truncate(options_.args[index], in->type);
+        return r;
+    }
+    uint64_t h = mix(options_.seed * 0x10001 + index);
+    switch (in->type) {
+    case vir::Type::Ptr:
+        r.lo = ARGUMENT_BASE + (static_cast<uint64_t>(in->a) << 28) +
+               (static_cast<uint64_t>(in->b) << 24);
+        break;
+    case vir::Type::F32:
+    case vir::Type::F64: {
+        static constexpr std::array<double, 8> some = {
+            0.0, 1.0, -1.0, 0.5, 3.25, -1e10, 1e-3, 65536.0};
+        double d;
+        if (h & 1)
+            d = some[(h >> 1) & 7];
+        else
+            d = static_cast<double>(static_cast<int32_t>(h >> 32)) / 256.0;
+        if (in->type == vir::Type::F32)
+            r.lo = from_f32(static_cast<float>(d));
+        else
+            r.lo = from_f64(d);
+        break;
+    }
+    default:
+        switch (h & 3) {
+        case 0:
+            r.lo = (h >> 8) & 15;
+            break;
+        case 1:
+            r.lo = static_cast<uint64_t>(-static_cast<int64_t>((h >> 8) & 15));
+            break;
+        case 2:
+            r.lo = (h >> 8) & 0xffff;
+            break;
+        default:
+            r.lo = h;
+            break;
+        }
+        break;
+    }
+    return r;
+}
+
+void Machine::value_log(common::Buffer *out, vir::Type t, Value v)
+{
+    if (vir::type_is_vector(t))
+        common::buffer_format_append(out, "%s:0x%016llx%016llx",
+                                     vir::type_name(t),
+                                     static_cast<unsigned long long>(v.hi),
+                                     static_cast<unsigned long long>(v.lo));
+    else
+        common::buffer_format_append(
+            out, "%s:0x%llx", vir::type_name_or_unknown(t),
+            static_cast<unsigned long long>(truncate(v.lo, t)));
+}
+
+bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
+{
+    vir::Type t = in->type;
+    uint32_t bits = int_bits(t);
+    uint64_t a = truncate(va.lo, t), b = truncate(vb.lo, t);
+    int64_t sa = sign_extend(a, bits), sb = sign_extend(b, bits);
+    uint64_t x = 0;
+    bool nsw = in->flags & vir::VirInsnFlagNsw,
+         nuw = in->flags & vir::VirInsnFlagNuw;
+    bool exact = in->flags & vir::VirInsnFlagExact;
+    bool signed_overflow = false, unsigned_overflow = false;
+    int64_t smin = sign_extend(1ull << (bits - 1), bits);
+
+    switch (in->op) {
+    case vir::Op::Add:
+        x = a + b;
+        unsigned_overflow = truncate(x, t) < a;
+        signed_overflow =
+            sign_extend(x, bits) != static_cast<__int128>(sa) + sb;
+        break;
+    case vir::Op::Sub:
+        x = a - b;
+        unsigned_overflow = b > a;
+        signed_overflow =
+            sign_extend(x, bits) != static_cast<__int128>(sa) - sb;
+        break;
+    case vir::Op::Mul: {
+        x = a * b;
+        unsigned __int128 p = static_cast<unsigned __int128>(a) * b;
+        unsigned_overflow = p != truncate(x, t);
+        signed_overflow =
+            sign_extend(x, bits) != static_cast<__int128>(sa) * sb;
+        break;
+    }
+    case vir::Op::Neg:
+        x = 0 - a;
+        unsigned_overflow = a != 0;
+        signed_overflow = sa == smin;
+        break;
+    case vir::Op::Sdiv:
+    case vir::Op::Srem:
+    case vir::Op::Udiv:
+    case vir::Op::Urem:
+        if (!b) {
+            fail(vir::RunStatus::Ub, "division by zero");
+            return false;
+        }
+        if (in->op == vir::Op::Udiv) {
+            x = a / b;
+            if (exact && a % b) {
+                fail(vir::RunStatus::Ub, "exact udiv with a remainder");
+                return false;
+            }
+        } else if (in->op == vir::Op::Urem) {
+            x = a % b;
+        } else if (sa == smin && sb == -1) {
+            if (in->op == vir::Op::Sdiv)
+                x = static_cast<uint64_t>(smin);
+            else
+                x = 0;
+        } else if (in->op == vir::Op::Sdiv) {
+            x = static_cast<uint64_t>(sa / sb);
+            if (exact && sa % sb) {
+                fail(vir::RunStatus::Ub, "exact sdiv with a remainder");
+                return false;
+            }
+        } else {
+            x = static_cast<uint64_t>(sa % sb);
+        }
+        break;
+    case vir::Op::And:
+        x = a & b;
+        break;
+    case vir::Op::Or:
+        x = a | b;
+        break;
+    case vir::Op::Xor:
+        x = a ^ b;
+        break;
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr: {
+        uint32_t s = static_cast<uint32_t>(vb.lo) & (bits - 1);
+        if (in->op == vir::Op::Shl) {
+            x = truncate(a << s, t);
+            unsigned_overflow = (x >> s) != a;
+            signed_overflow = sign_extend(x, bits) >> s != sa;
+        } else {
+            if (in->op == vir::Op::Lshr)
+                x = a >> s;
+            else
+                x = static_cast<uint64_t>(sa >> s);
+            if (exact && s && (a & ((1ull << s) - 1))) {
+                fail(vir::RunStatus::Ub, "exact shift drops a one bit");
+                return false;
+            }
+        }
+        break;
+    }
+    case vir::Op::Umulhi:
+        x = static_cast<uint64_t>((static_cast<unsigned __int128>(a) * b) >>
+                                  64);
+        break;
+    case vir::Op::Smulhi:
+        x = static_cast<uint64_t>((static_cast<__int128>(sa) * sb) >> 64);
+        break;
+    case vir::Op::Not:
+        x = ~a;
+        break;
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
+        if (!a && (in->flags & vir::VirInsnFlagNz)) {
+            fail(vir::RunStatus::Ub, "nz count of zero");
+            return false;
+        }
+        if (!a)
+            x = bits;
+        else if (in->op == vir::Op::Ctz)
+            x = static_cast<uint64_t>(std::countr_zero(a));
+        else
+            x = static_cast<uint64_t>(std::countl_zero(a)) - (64 - bits);
+        break;
+    case vir::Op::Popcnt:
+        x = static_cast<uint64_t>(std::popcount(a));
+        break;
+    case vir::Op::Bswap:
+        x = __builtin_bswap64(a);
+        if (bits == 32)
+            x >>= 32;
+        break;
+    default:
+        return false;
+    }
+    if (in->op == vir::Op::Add || in->op == vir::Op::Sub ||
+        in->op == vir::Op::Mul || in->op == vir::Op::Neg ||
+        in->op == vir::Op::Shl) {
+        if (nsw && signed_overflow) {
+            fail(vir::RunStatus::Ub, "nsw overflow");
+            return false;
+        }
+        if (nuw && unsigned_overflow) {
+            fail(vir::RunStatus::Ub, "nuw overflow");
+            return false;
+        }
+    }
+    r->lo = truncate(x, t);
+    return true;
+}
+
+bool float_compare(uint32_t code, double a, double b)
+{
+    bool unordered = __builtin_isnan(a) || __builtin_isnan(b);
+
+    switch (code) {
+    case 0:
+        return !unordered && a == b;
+    case 1:
+        return unordered || a != b;
+    case 2:
+        return !unordered && a < b;
+    case 3:
+        return !unordered && a <= b;
+    case 4:
+        return !unordered && a > b;
+    case 5:
+        return !unordered && a >= b;
+    case 6:
+        return unordered;
+    default:
+        return !unordered && a != b;
+    }
+}
+
+bool integer_compare(uint32_t code, uint64_t a, uint64_t b, uint32_t bits)
+{
+    int64_t sa = sign_extend(a, bits), sb = sign_extend(b, bits);
+
+    switch (code) {
+    case 0:
+        return a == b;
+    case 1:
+        return a != b;
+    case 2:
+        return sa < sb;
+    case 3:
+        return sa <= sb;
+    case 4:
+        return sa > sb;
+    case 5:
+        return sa >= sb;
+    case 6:
+        return a < b;
+    case 7:
+        return a <= b;
+    case 8:
+        return a > b;
+    default:
+        return a >= b;
+    }
+}
+
+float magnitude(float x)
+{
+    return fabsf(x);
+}
+double magnitude(double x)
+{
+    return fabs(x);
+}
+float square_root(float x)
+{
+    return sqrtf(x);
+}
+double square_root(double x)
+{
+    return sqrt(x);
+}
+float fused(float a, float b, float c)
+{
+    return fmaf(a, b, c);
+}
+double fused(double a, double b, double c)
+{
+    return fma(a, b, c);
+}
+
+/* one float operation in the precision of t */
+template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
+{
+    switch (op) {
+    case vir::Op::Fadd:
+        return a + b;
+    case vir::Op::Fsub:
+        return a - b;
+    case vir::Op::Fmul:
+        return a * b;
+    case vir::Op::Fdiv:
+        return a / b;
+    case vir::Op::Fneg:
+        return -a;
+    case vir::Op::Fabs:
+        return magnitude(a);
+    case vir::Op::Fsqrt:
+        return square_root(a);
+    default: /* fma */
+        if (flags & vir::VirInsnFlagNegp)
+            a = -a;
+        if (flags & vir::VirInsnFlagNegc)
+            c = -c;
+        return fused(a, b, c);
+    }
+}
+
+bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
+{
+    if (in->type == vir::Type::F32)
+        r->lo = from_f32(float_op<float>(in->op, as_f32(a.lo), as_f32(b.lo),
+                                         as_f32(c.lo), in->flags));
+    else
+        r->lo = from_f64(float_op<double>(in->op, as_f64(a.lo), as_f64(b.lo),
+                                          as_f64(c.lo), in->flags));
+    return true;
+}
+
+bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
+{
+    vir::Type t = in->type;
+    uint32_t n = lane_count(t), w = lane_bits(t);
+    bool lanes_float = t == vir::Type::F32x4 || t == vir::Type::F64x2;
+
+    if (!n && in->op != vir::Op::Vreduce && in->op != vir::Op::Vextract) {
+        fail(vir::RunStatus::Unsupported, "vector type %s",
+             vir::type_name_or_unknown(t));
+        return false;
+    }
+    switch (in->op) {
+    case vir::Op::Vsplat:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, a.lo);
+        return true;
+    case vir::Op::Vseries:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, i);
+        return true;
+    case vir::Op::Vbitsel:
+        r->lo = (a.lo & b.lo) | (~a.lo & c.lo);
+        r->hi = (a.hi & b.hi) | (~a.hi & c.hi);
+        return true;
+    case vir::Op::Vrev:
+        for (uint32_t i = 0; i < n; i++)
+            lane_set(r, t, i, lane_get(a, t, n - 1 - i));
+        return true;
+    case vir::Op::Vinsert:
+        *r = a;
+        lane_set(r, t, in->c, b.lo);
+        return true;
+    case vir::Op::Vextract: {
+        vir::Type vt = f_->insns[in->a].type;
+        r->lo = lane_get(a, vt, in->b);
+        return true;
+    }
+    case vir::Op::Vreduce: {
+        vir::Type vt = f_->insns[in->a].type;
+        uint64_t s = 0;
+        for (uint32_t i = 0; i < lane_count(vt); i++)
+            s += lane_get(a, vt, i);
+        r->lo = truncate(s, t);
+        return true;
+    }
+    case vir::Op::Vicmp:
+    case vir::Op::Vfcmp: {
+        vir::Type ot = f_->insns[in->a].type;
+        for (uint32_t i = 0; i < n; i++) {
+            uint64_t x = lane_get(a, ot, i), y = lane_get(b, ot, i);
+            bool hit;
+            if (in->op == vir::Op::Vicmp)
+                hit = integer_compare(in->flags & 15, x, y, w);
+            else if (w == 32)
+                hit = float_compare(in->flags & 15, as_f32(x), as_f32(y));
+            else
+                hit = float_compare(in->flags & 15, as_f64(x), as_f64(y));
+            uint64_t lane = 0;
+            if (hit)
+                lane = ~0ull;
+            lane_set(r, t, i, lane);
+        }
+        return true;
+    }
+    case vir::Op::Vs2f:
+        for (uint32_t i = 0; i < n; i++) {
+            int64_t x = sign_extend(lane_get(a, t, i), w);
+            if (w == 32)
+                lane_set(r, t, i, from_f32(static_cast<float>(x)));
+            else
+                lane_set(r, t, i, from_f64(static_cast<double>(x)));
+        }
+        return true;
+    default:
+        break;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t x = lane_get(a, t, i), y = lane_get(b, t, i), z = 0;
+
+        if (lanes_float) {
+            if (w == 32)
+                z = from_f32(float_op<float>(in->op, as_f32(x), as_f32(y),
+                                             as_f32(lane_get(c, t, i)), 0));
+            else
+                z = from_f64(float_op<double>(in->op, as_f64(x), as_f64(y),
+                                              as_f64(lane_get(c, t, i)), 0));
+        } else {
+            switch (in->op) {
+            case vir::Op::Add:
+                z = x + y;
+                break;
+            case vir::Op::Sub:
+                z = x - y;
+                break;
+            case vir::Op::Mul:
+                z = x * y;
+                break;
+            case vir::Op::And:
+                z = x & y;
+                break;
+            case vir::Op::Or:
+                z = x | y;
+                break;
+            case vir::Op::Xor:
+                z = x ^ y;
+                break;
+            case vir::Op::Neg:
+                z = 0 - x;
+                break;
+            case vir::Op::Not:
+                z = ~x;
+                break;
+            default:
+                fail(vir::RunStatus::Unsupported, "%s on %s",
+                     vir::opcode_info(in->op).name, vir::type_name(t));
+                return false;
+            }
+        }
+        lane_set(r, t, i, z);
+    }
+    return true;
+}
+
+bool Machine::call(const vir::Insn *in, uint32_t id)
+{
+    const vir::Insn *callee = &f_->insns[in->a];
+    uint32_t n = f_->extra[in->c];
+    const uint32_t *args = f_->extra + in->c + 1;
+    /* a pure or const call may be merged or dropped by a pass (9.6): its result depends on
+       the callee and the arguments only, and it is not in the log */
+    bool pure =
+        in->flags & (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst);
+    common::Buffer line = {.p = nullptr};
+    common::Buffer *log = &line;
+    uint64_t h = mix(options_.seed);
+
+    if (!pure) {
+        h = mix(h ^ ++calls_);
+        log = log_;
+    }
+    report_.outside = true;
+    common::buffer_string_append(log, "call ");
+    if (callee->op == vir::Op::Symaddr && !callee->b && !callee->c) {
+        common::buffer_format_append(log, "@%s(", symbol_name(callee->a));
+        h = mix(h ^ name_hash(symbol_name(callee->a)));
+    } else {
+        common::buffer_format_append(
+            log, "*0x%llx(",
+            static_cast<unsigned long long>(values_[in->a].lo));
+        h = mix(h ^ values_[in->a].lo);
+    }
+    for (uint32_t k = 0; k < n; k++) {
+        if (k)
+            common::buffer_string_append(log, ", ");
+        value_log(log, f_->insns[args[k]].type, values_[args[k]]);
+        h = mix(h ^ values_[args[k]].lo ^ values_[args[k]].hi);
+    }
+    common::buffer_string_append(log, ")");
+    /* the results: the result group's pieces */
+    const uint32_t *sig = f_->extra + in->b;
+    uint32_t w0 = sig[1], pieces = 0;
+    if (VIR_GROUP_KIND(w0) == vir::VirGroupReg)
+        pieces = VIR_GROUP_PIECE_COUNT(w0);
+    if (in->type == vir::Type::Multi) {
+        uint64_t at = pool_add(pieces);
+        for (uint32_t k = 0; k < pieces; k++) {
+            uint32_t cls = VIR_GROUP_CLASS(w0, k);
+            Value v;
+            v.lo = mix(h + k);
+            v.hi = mix(h + k + 100);
+            if (cls == vir::VirClassF32)
+                v.lo = from_f32(static_cast<float>(v.lo & 0xffff));
+            else if (cls == vir::VirClassF64)
+                v.lo = from_f64(static_cast<double>(v.lo & 0xffff));
+            pool_[at + k] = v;
+        }
+        values_[id].lo = at;
+    } else if (in->type != vir::Type::Void) {
+        Value v;
+        v.lo = mix(h);
+        v.hi = mix(h + 1);
+        switch (in->type) {
+        case vir::Type::Ptr:
+            v.lo = RESULT_BASE + ((v.lo & 0xffff) << 28);
+            break;
+        case vir::Type::F32:
+            v.lo = from_f32(static_cast<float>(v.lo & 0xffff));
+            break;
+        case vir::Type::F64:
+            v.lo = from_f64(static_cast<double>(v.lo & 0xffff));
+            break;
+        case vir::Type::I32:
+        case vir::Type::I64:
+            if (v.hi & 1)
+                v.lo &= 15;
+            v.lo = truncate(v.lo, in->type);
+            break;
+        default:
+            break;
+        }
+        values_[id] = v;
+        common::buffer_string_append(log, " -> ");
+        value_log(log, in->type, v);
+    }
+    common::buffer_string_append(log, "\n");
+    free(line.p);
+    return true;
+}
+
+/* a br's arguments to `to`'s parameters, all read before any is written */
+bool Machine::jump(uint32_t to, const uint32_t *args)
+{
+    const vir::Block *b = &f_->blocks[to];
+    uint32_t n = b->parameter_count;
+
+    if (!n)
+        return true;
+    uint64_t at = pool_add(n);
+    for (uint32_t k = 0; k < n; k++)
+        pool_[at + k] = values_[args[k]];
+    for (uint32_t k = 0; k < n; k++)
+        values_[b->first + k] = pool_[at + k];
+    pool_count_ = static_cast<uint32_t>(at);
+    return true;
+}
+
+/* one instruction; false when the run stops (*next_block: the block a terminator goes to) */
+bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
+{
+    Value a, b, c, r;
+    const vir::OpcodeInfo &oi = vir::opcode_info(in->op);
+    auto operand = [&](uint32_t k, uint32_t v) {
+        uint8_t kind = oi.operand_kinds[k];
+        if (kind == vir::VirOperandKindNone || kind == vir::VirOperandKindImm ||
+            kind == vir::VirOperandKindBlk || kind == vir::VirOperandKindExt ||
+            kind == vir::VirOperandKindSig || kind == vir::VirOperandKindGrp ||
+            kind == vir::VirOperandKindTpl || kind == vir::VirOperandKindSymref)
+            return Value{};
+        return values_[v];
+    };
+
+    if (vir::type_is_vector(in->type) && lane_bits(in->type) == 0) {
+        fail(vir::RunStatus::Unsupported, "%s of %s", oi.name,
+             vir::type_name(in->type));
+        return false;
+    }
+    a = operand(0, in->a);
+    b = operand(1, in->b);
+    c = operand(2, in->c);
+    switch (in->op) {
+    case vir::Op::Nop:
+    case vir::Op::Bparam:
+    case vir::Op::Param:
+    case vir::Op::Afence:
+    case vir::Op::Barrier:
+    case vir::Op::Hint:
+    case vir::Op::Prefetch:
+        return true;
+    case vir::Op::Proj:
+        r = pool_[values_[in->a].lo + in->b];
+        r.lo = truncate(r.lo, in->type);
+        break;
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Neg:
+    case vir::Op::Not:
+        if (vir::type_is_vector(in->type)) {
+            if (!vector(in, a, b, c, &r))
+                return false;
+            break;
+        }
+        [[fallthrough]];
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+    case vir::Op::Srem:
+    case vir::Op::Urem:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Umulhi:
+    case vir::Op::Smulhi:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
+    case vir::Op::Popcnt:
+    case vir::Op::Bswap:
+        if (!integer(in, a, b, &r))
+            return false;
+        break;
+    case vir::Op::Ext: {
+        uint32_t w = 8u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        if (in->flags & vir::VirInsnFlagMs)
+            r.lo =
+                truncate(static_cast<uint64_t>(sign_extend(a.lo, w)), in->type);
+        else if (w < 64)
+            r.lo = a.lo & ((1ull << w) - 1);
+        else
+            r.lo = a.lo;
+        break;
+    }
+    case vir::Op::Trunc:
+        r.lo = a.lo & 0xffffffffull;
+        break;
+    case vir::Op::Icmp: {
+        vir::Type ot = f_->insns[in->a].type;
+        if (ot == vir::Type::Ptr && (in->flags & 15) > 1)
+            report_.addresses = true;
+        r.lo = integer_compare(in->flags & 15, truncate(a.lo, ot),
+                               truncate(b.lo, ot), int_bits(ot));
+        break;
+    }
+    case vir::Op::Fcmp:
+        if (f_->insns[in->a].type == vir::Type::F32)
+            r.lo = float_compare(in->flags & 15, as_f32(a.lo), as_f32(b.lo));
+        else
+            r.lo = float_compare(in->flags & 15, as_f64(a.lo), as_f64(b.lo));
+        break;
+    case vir::Op::Select:
+        if (truncate(a.lo, f_->insns[in->a].type))
+            r = b;
+        else
+            r = c;
+        break;
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fneg:
+    case vir::Op::Fabs:
+    case vir::Op::Fsqrt:
+    case vir::Op::Fma:
+        if (vir::type_is_vector(in->type)) {
+            if (!vector(in, a, b, c, &r))
+                return false;
+        } else {
+            floating(in, a, b, c, &r);
+        }
+        break;
+    case vir::Op::Fext:
+        r.lo = from_f64(static_cast<double>(as_f32(a.lo)));
+        break;
+    case vir::Op::Ftrunc:
+        r.lo = from_f32(static_cast<float>(as_f64(a.lo)));
+        break;
+    case vir::Op::Hext: {
+        double d = half_to_double(static_cast<uint32_t>(a.lo) & 0xffff);
+        if (in->type == vir::Type::F32)
+            r.lo = from_f32(static_cast<float>(d));
+        else
+            r.lo = from_f64(d);
+        break;
+    }
+    case vir::Op::S2f:
+    case vir::Op::U2f: {
+        vir::Type ot = f_->insns[in->a].type;
+        uint64_t x = truncate(a.lo, ot);
+        if (in->op == vir::Op::S2f) {
+            int64_t s = sign_extend(x, int_bits(ot));
+            if (in->type == vir::Type::F32)
+                r.lo = from_f32(static_cast<float>(s));
+            else
+                r.lo = from_f64(static_cast<double>(s));
+        } else if (in->type == vir::Type::F32) {
+            r.lo = from_f32(static_cast<float>(x));
+        } else {
+            r.lo = from_f64(static_cast<double>(x));
+        }
+        break;
+    }
+    case vir::Op::F2s:
+    case vir::Op::F2u: {
+        double d;
+        if (f_->insns[in->a].type == vir::Type::F32)
+            d = as_f32(a.lo);
+        else
+            d = as_f64(a.lo);
+        double t = trunc(d);
+        bool wide = in->type == vir::Type::I64, in_range;
+        if (in->op == vir::Op::F2s && wide)
+            in_range = t >= -9223372036854775808.0 && t < 9223372036854775808.0;
+        else if (in->op == vir::Op::F2s)
+            in_range = t >= -2147483648.0 && t <= 2147483647.0;
+        else if (wide)
+            in_range = t > -1.0 && t < 18446744073709551616.0;
+        else
+            in_range = t > -1.0 && t < 4294967296.0;
+        if (!in_range) { /* (NaN compares false) */
+            fail(vir::RunStatus::Ub, "%s of a value out of range", oi.name);
+            return false;
+        }
+        if (in->op == vir::Op::F2s)
+            r.lo = truncate(static_cast<uint64_t>(static_cast<int64_t>(t)),
+                            in->type);
+        else
+            r.lo = static_cast<uint64_t>(t);
+        break;
+    }
+    case vir::Op::Bitcast:
+        r = a;
+        r.lo = truncate(r.lo, in->type);
+        if (!vir::type_is_vector(in->type))
+            r.hi = 0;
+        break;
+    case vir::Op::Ptradd:
+        r.lo = a.lo + b.lo;
+        break;
+    case vir::Op::Psub:
+        r.lo = a.lo - b.lo;
+        break;
+    case vir::Op::P2i:
+        report_.addresses = true;
+        r.lo = a.lo;
+        break;
+    case vir::Op::I2p:
+        r.lo = a.lo;
+        break;
+    case vir::Op::Crc32c64: {
+        uint32_t crc = static_cast<uint32_t>(a.lo);
+        uint32_t n = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        for (uint32_t k = 0; k < n; k++)
+            crc = crc32c_byte(crc, static_cast<uint8_t>(b.lo >> (8 * k)));
+        r.lo = crc;
+        break;
+    }
+    case vir::Op::Load:
+    case vir::Op::Aload: {
+        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        std::array<uint8_t, 16> bytes = {};
+        if (vir::type_is_vector(in->type))
+            w = 16;
+        if (!read(a.lo, w, bytes.data()))
+            return false;
+        memcpy(&r.lo, bytes.data(), 8);
+        memcpy(&r.hi, bytes.data() + 8, 8);
+        if (w < 8) {
+            r.lo &= (1ull << (8 * w)) - 1;
+            if (in->flags & vir::VirInsnFlagMs)
+                r.lo = static_cast<uint64_t>(sign_extend(r.lo, 8 * w));
+        }
+        if (!vir::type_is_vector(in->type)) {
+            r.hi = 0;
+            r.lo = truncate(r.lo, in->type);
+        }
+        if (in->flags & vir::VirInsnFlagVol) {
+            common::buffer_format_append(log_, "volatile load.%u 0x%llx -> ", w,
+                                         static_cast<unsigned long long>(a.lo));
+            value_log(in->type, r);
+            common::buffer_string_append(log_, "\n");
+        }
+        break;
+    }
+    case vir::Op::Store:
+    case vir::Op::Astore: {
+        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        std::array<uint8_t, 16> bytes;
+        vir::Type vt = f_->insns[in->b].type;
+        if (vir::type_is_vector(vt))
+            w = 16;
+        memcpy(bytes.data(), &b.lo, 8);
+        memcpy(bytes.data() + 8, &b.hi, 8);
+        if (!write(a.lo, w, bytes.data()))
+            return false;
+        if (in->flags & vir::VirInsnFlagVol) {
+            common::buffer_format_append(log_, "volatile store.%u 0x%llx ", w,
+                                         static_cast<unsigned long long>(a.lo));
+            value_log(vt, b);
+            common::buffer_string_append(log_, "\n");
+        }
+        return true;
+    }
+    case vir::Op::Axchg:
+    case vir::Op::Axadd:
+    case vir::Op::Acas: {
+        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        std::array<uint8_t, 8> bytes = {};
+        uint64_t old = 0, now;
+        if (!read(a.lo, w, bytes.data()))
+            return false;
+        memcpy(&old, bytes.data(), 8);
+        if (w < 8)
+            old &= (1ull << (8 * w)) - 1;
+        if (in->op == vir::Op::Axchg)
+            now = b.lo;
+        else if (in->op == vir::Op::Axadd)
+            now = old + b.lo;
+        else if (old == truncate(b.lo, in->type))
+            now = c.lo;
+        else
+            now = old;
+        memcpy(bytes.data(), &now, 8);
+        if (!write(a.lo, w, bytes.data()))
+            return false;
+        r.lo = truncate(old, in->type);
+        break;
+    }
+    case vir::Op::Memcpy:
+    case vir::Op::Memset: {
+        uint64_t n = c.lo;
+        if (in->op == vir::Op::Memset) {
+            for (uint64_t k = 0; k < n; k++) {
+                uint8_t x = static_cast<uint8_t>(b.lo);
+                if (!write(a.lo + k, 1, &x))
+                    return false;
+            }
+            return true;
+        }
+        if (a.lo != b.lo && (a.lo - b.lo < n || b.lo - a.lo < n)) {
+            fail(vir::RunStatus::Ub, "memcpy of overlapping ranges");
+            return false;
+        }
+        if (!check(a.lo, n) || !check(b.lo, n))
+            return false;
+        for (uint64_t k = 0; k < n; k++) {
+            uint8_t x;
+            if (!read(b.lo + k, 1, &x) || !write(a.lo + k, 1, &x))
+                return false;
+        }
+        return true;
+    }
+    case vir::Op::Alloca:
+        /* (a big one would overflow a real stack: not a value to compare) */
+        if (allocas_ == alloca_sizes_.size() || a.lo > (1u << 20)) {
+            fail(vir::RunStatus::Unsupported, "alloca of %llu bytes",
+                 static_cast<unsigned long long>(a.lo));
+            return false;
+        }
+        alloca_sizes_[allocas_++] = (a.lo + 15) & ~15ull;
+        r.lo = ALLOCA_BASE + (static_cast<uint64_t>(allocas_) << 32);
+        break;
+    case vir::Op::Stacksave:
+        r.lo = ALLOCA_BASE;
+        break;
+    case vir::Op::Stackrestore:
+        return true;
+    case vir::Op::Tlsaddr:
+        r.lo = symbol_address(in->a, 0) + (1ull << 27);
+        break;
+    case vir::Op::Call:
+        if (!call(in, id))
+            return false;
+        if (in->flags & vir::VirInsnFlagCallNoreturn) {
+            common::buffer_string_append(log_, "noreturn\n");
+            *next_block = VIR_BLOCK_NONE;
+            return false;
+        }
+        return true;
+    case vir::Op::Vsplat:
+    case vir::Op::Vseries:
+    case vir::Op::Vicmp:
+    case vir::Op::Vfcmp:
+    case vir::Op::Vbitsel:
+    case vir::Op::Vs2f:
+    case vir::Op::Vrev:
+    case vir::Op::Vreduce:
+    case vir::Op::Vinsert:
+    case vir::Op::Vextract:
+        if (!vector(in, a, b, c, &r))
+            return false;
+        break;
+    case vir::Op::Br:
+        jump(in->a, f_->extra + in->c);
+        *next_block = in->a;
+        return true;
+    case vir::Op::Brif:
+        if (truncate(a.lo, f_->insns[in->a].type))
+            *next_block = in->b;
+        else
+            *next_block = in->c;
+        return true;
+    case vir::Op::Switch: {
+        uint64_t x = truncate(a.lo, f_->insns[in->a].type);
+        *next_block = in->b;
+        for (uint32_t k = 0; k < vir::switch_count(f_, in); k++) {
+            vir::SwitchCase sc = vir::switch_case_get(f_, in, k);
+            if (x >= sc.lo && x <= sc.hi) {
+                *next_block = sc.block;
+                break;
+            }
+        }
+        return true;
+    }
+    case vir::Op::Ibr: {
+        uint32_t n = f_->extra[in->c];
+        for (uint32_t k = 0; k < n; k++)
+            if (LABEL_BASE + f_->extra[in->c + 1 + k] == a.lo) {
+                *next_block = f_->extra[in->c + 1 + k];
+                return true;
+            }
+        fail(vir::RunStatus::Ub, "ibr to an address it does not list");
+        return false;
+    }
+    case vir::Op::Ret: {
+        uint32_t n = f_->extra[in->c];
+        common::buffer_string_append(log_, "ret");
+        for (uint32_t k = 0; k < n; k++) {
+            uint32_t v = f_->extra[in->c + 1 + k];
+            common::buffer_string_append(log_, " ");
+            value_log(f_->insns[v].type, values_[v]);
+        }
+        common::buffer_string_append(log_, "\n");
+        *next_block = VIR_BLOCK_NONE;
+        return false;
+    }
+    case vir::Op::Trap:
+        common::buffer_string_append(log_, "trap\n");
+        *next_block = VIR_BLOCK_NONE;
+        return false;
+    default:
+        fail(vir::RunStatus::Unsupported, "%s", oi.name);
+        return false;
+    }
+    values_[id] = r;
+    return true;
+}
+
+void Machine::memory_log()
+{
+    Page **outside =
+        static_cast<Page **>(malloc((page_count_ + 1) * sizeof(Page *)));
+    uint32_t n = 0;
+
+    for (uint32_t i = 0; i < page_capacity_; i++) {
+        Page *p = pages_[i];
+        if (p && (p->base < ALLOCA_BASE || p->base >= SLOT_BASE + (1ull << 56)))
+            outside[n++] = p;
+    }
+    std::sort(outside, outside + n,
+              [](const Page *x, const Page *y) { return x->base < y->base; });
+    for (uint32_t i = 0; i < n; i++) {
+        const Page *p = outside[i];
+        for (uint64_t o = 0; o < PAGE;) {
+            if (!(p->written[o / 64] >> (o % 64) & 1)) {
+                o++;
+                continue;
+            }
+            common::buffer_format_append(
+                log_,
+                "mem 0x%llx:", static_cast<unsigned long long>(p->base + o));
+            for (; o < PAGE && (p->written[o / 64] >> (o % 64) & 1); o++)
+                common::buffer_format_append(log_, " %02x", p->bytes[o]);
+            common::buffer_string_append(log_, "\n");
+        }
+    }
+    free(outside);
+}
+
+vir::RunReport Machine::run()
+{
+    report_.status = vir::RunStatus::Ok;
+    values_ = static_cast<Value *>(calloc(f_->insn_count + 1, sizeof *values_));
+    for (uint32_t i = 0; i < f_->constant_count; i++)
+        values_[i] = constant(&f_->insns[i]);
+    /* the arguments first, so a run's log does not depend on where param is in block 0 */
+    if (f_->block_count) {
+        const vir::Block *b0 = &f_->blocks[0];
+        for (uint32_t i = b0->first; i < b0->first + b0->insn_count; i++)
+            if (f_->insns[i].op == vir::Op::Param)
+                values_[i] = argument(&f_->insns[i]);
+    }
+    uint32_t block = 0;
+    while (block != VIR_BLOCK_NONE && block < f_->block_count && !stopped_) {
+        const vir::Block *bk = &f_->blocks[block];
+        uint32_t next = VIR_BLOCK_NONE;
+
+        block_ = block;
+        for (uint32_t i = bk->first + bk->parameter_count;
+             i < bk->first + bk->insn_count; i++) {
+            at_ = i;
+            if (++report_.steps > options_.steps) {
+                fail(vir::RunStatus::Timeout, "more than %llu steps",
+                     static_cast<unsigned long long>(options_.steps));
+                break;
+            }
+            if (!step(&f_->insns[i], i, &next)) {
+                if (!stopped_)
+                    next = VIR_BLOCK_NONE;
+                break;
+            }
+        }
+        block = next;
+        if (block == VIR_BLOCK_NONE)
+            break;
+    }
+    if (report_.status == vir::RunStatus::Ok)
+        memory_log();
+    return report_;
+}
+
+} // namespace
+
+const char *run_status_name(vir::RunStatus s)
+{
+    switch (s) {
+    case vir::RunStatus::Ok:
+        return "ok";
+    case vir::RunStatus::Ub:
+        return "ub";
+    case vir::RunStatus::Unsupported:
+        return "unsupported";
+    default:
+        return "timeout";
+    }
+}
+
+vir::RunReport run(const vir::Function *f, const vir::Unit *u,
+                   const vir::RunOptions &options, common::Buffer *log)
+{
+    Machine m(f, u, options, log);
+    return m.run();
+}
+
+} // namespace vir

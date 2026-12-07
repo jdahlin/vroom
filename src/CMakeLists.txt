@@ -248,7 +248,7 @@ vcc_glob(server_SRC server/*.cpp)
 list(REMOVE_ITEM server_SRC server/diagnostics-store.cpp server/capabilities.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/pass-list.cpp ${vir_pass})
+  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
 set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
@@ -399,11 +399,11 @@ vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp)
-vcc_tool(virtest OBJECTS virtest_main lib mod_vir
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
-vcc_tool(viralloc OBJECTS viralloc_main vira synthetic_target lib mod_vir
+vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
   LINK_FLAGS ${vcc_ldflags})
 vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
 add_custom_command(TARGET vlink POST_BUILD
