@@ -33,8 +33,10 @@ ValueEntry *value_table_lookup(State *S, const ValueEntry *x)
         ValueEntry *t = &S->value_entries[k - 1];
         if (t->opcode == x->opcode && t->far_load == x->far_load &&
             t->type == x->type && t->flags == x->flags && t->a == x->a &&
-            t->b == x->b && t->c == x->c && t->generation == x->generation)
+            t->b == x->b && t->c == x->c && t->generation == x->generation) {
+            S->value_hit_slot = i;
             return t;
+        }
     }
 }
 
@@ -310,6 +312,7 @@ Step insn_number(State *S, uint32_t q)
         S->memory_generation = ++S->block_generations;
     if (op == vir::Op::Store) {
         store_remember(S, q);
+        far_store_note(S, q, S->block_of[q]);
         return Step::Next;
     }
     if (op == vir::Op::Load) {
@@ -377,6 +380,16 @@ Step insn_number(State *S, uint32_t q)
                 if (!g->value) {
                     S->value_add(g);
                     g->value = q;
+                } else {
+                    /* q holds the bytes from here on: for the blocks it dominates (or in
+                       place, an entry of this block's) */
+                    ValueEntry far = *g;
+
+                    if (S->block_of[g->source] != S->block_of[q])
+                        g = S->value_shadow();
+                    *g = far;
+                    g->value = q;
+                    g->source = q;
                 }
                 return Step::Next;
             }

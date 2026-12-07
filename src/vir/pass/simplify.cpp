@@ -34,7 +34,7 @@ namespace
 struct Arrays {
     uint32_t *block_of, *forward, *next, *inserted_before, *use_counts,
         *pointer_copies, *positions, *writers, *stack, *table_log, *value_table,
-        *constant_table, *new_constants;
+        *constant_table, *new_constants, *path_marks, *path_queue;
     ValueEntry *value_entries;
     vir::Insn *original; /* the instructions as they came */
     uint32_t *first, *end_generations, *dominator_first_child,
@@ -69,17 +69,19 @@ void arrays_init()
     a->positions = reserve<uint32_t>(values);
     a->writers = reserve<uint32_t>(values);
     a->stack = reserve<uint32_t>(values + 2 * blocks);
-    a->table_log = reserve<uint32_t>(2 * values);
+    a->table_log = reserve<uint32_t>(6 * values + 2);
     a->value_table = reserve<uint32_t>(4 * values);
     a->constant_table = reserve<uint32_t>(4 * values);
     a->new_constants = reserve<uint32_t>(values);
-    a->value_entries = reserve<ValueEntry>(2 * values + 1);
+    a->value_entries = reserve<ValueEntry>(3 * values + 1);
     a->original = reserve<vir::Insn>(values);
     a->first = reserve<uint32_t>(blocks);
     a->end_generations = reserve<uint32_t>(blocks);
     a->dominator_first_child = reserve<uint32_t>(blocks);
     a->dominator_next_sibling = reserve<uint32_t>(blocks);
     a->block_end_positions = reserve<uint32_t>(blocks);
+    a->path_marks = reserve<uint32_t>(blocks);
+    a->path_queue = reserve<uint32_t>(blocks);
     a->loop_innermost = reserve<uint32_t>(blocks);
     a->loop_start = reserve<uint32_t>(blocks);
     a->loop_end = reserve<uint32_t>(blocks);
@@ -119,6 +121,7 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
     S->dominator_first_child = a->dominator_first_child;
     S->dominator_next_sibling = a->dominator_next_sibling;
     S->block_end_positions = a->block_end_positions;
+    S->path_marks = a->path_marks, S->path_queue = a->path_queue;
     S->loop_innermost = a->loop_innermost, S->loop_start = a->loop_start;
     S->loop_end = a->loop_end, S->loop_parent = a->loop_parent;
     S->loop_is_merged = a->loop_is_merged, S->reordered = a->reordered;
@@ -134,7 +137,7 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
 
         if (terminator)
             end = terminator;
-        S->first[b] = 0, S->reordered[b] = 0;
+        S->first[b] = 0, S->reordered[b] = 0, S->path_marks[b] = 0;
         S->dominator_first_child[b] = NONE, S->dominator_next_sibling[b] = NONE;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++)
             S->block_of[v] = b;
@@ -225,8 +228,9 @@ void dominator_tree_walk(State *S)
 
         if (phase) { /* leaving b: its entries go */
             while (S->table_log_count > phase - 1) {
-                S->table_log_count--;
-                S->value_table[S->table_log[S->table_log_count]] = 0;
+                S->table_log_count -= 2;
+                S->value_table[S->table_log[S->table_log_count]] =
+                    S->table_log[S->table_log_count + 1];
                 S->value_entry_count--;
             }
             continue;

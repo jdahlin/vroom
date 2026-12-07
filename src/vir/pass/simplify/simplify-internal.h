@@ -25,6 +25,9 @@ struct ValueEntry {
     vir::Type type;
     uint32_t flags, a, b, c, generation, value;
     bool far_load; /* far_load_find's key for the bytes at an address */
+    uint32_t
+        source; /* far_load: the load that read value, or the store that wrote it (not
+                   part of the key) */
 }; /* (key) -> value */
 
 struct Address {
@@ -66,9 +69,11 @@ struct State {
     uint32_t value_table_mask;
     ValueEntry *value_entries; /* the entries, in the order they were added */
     uint32_t value_entry_count,
-        value_pending_slot; /* a missed lookup's slot, until added */
+        value_pending_slot, /* a missed lookup's slot, until added */
+        value_hit_slot;     /* a found lookup's slot */
     uint32_t *table_log,
-        table_log_count; /* the entries added, in order (undone leaving a block) */
+        table_log_count; /* the entries added, in order, each a slot and the entry it hid
+                            (undone leaving a block) */
     uint32_t *constant_table, constant_table_mask,
         constant_entry_count; /* constants by content:
                                                                                value + 1 */
@@ -93,6 +98,9 @@ struct State {
         *loop_parent; /* per loop: first and last block, parent */
     uint8_t
         *loop_is_merged; /* ... made of retreating edges to different blocks */
+    /* per block: path_stamp when it lies on a path from the earlier load's block to the later
+       one's (far_load_find); the walk's queue */
+    uint32_t *path_marks, *path_queue, path_stamp;
 
     uint32_t resolve(uint32_t v) const
     {
@@ -111,6 +119,20 @@ struct State {
             VBUG("value_add: not the entry of the last miss");
         value_table[value_pending_slot] = ++value_entry_count;
         table_log[table_log_count++] = value_pending_slot;
+        table_log[table_log_count++] = 0;
+    }
+    /* a new entry for the key the last lookup found, in front of the found one (an outer
+       block's) until this block is left: its copy, for the caller to change */
+    ValueEntry *value_shadow()
+    {
+        uint32_t k = value_table[value_hit_slot];
+        ValueEntry *t = &value_entries[value_entry_count];
+
+        *t = value_entries[k - 1];
+        value_table[value_hit_slot] = ++value_entry_count;
+        table_log[table_log_count++] = value_hit_slot;
+        table_log[table_log_count++] = k;
+        return t;
     }
 };
 
@@ -145,6 +167,7 @@ void block_values_number(State *S, uint32_t b);
 void address_decompose(const State *S, uint32_t a, Address *A);
 void far_load_init(State *S);
 ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok);
+void far_store_note(State *S, uint32_t q, uint32_t b);
 
 } // namespace vir::simplify
 

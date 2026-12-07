@@ -15,7 +15,12 @@
  *
  * What may write: a store, unless it is to the same base at an offset range apart from the
  * load's (the same value plus different constants are different addresses), and everything
- * else that starts a new memory state, which may write anything.
+ * else that starts a new memory state, which may write anything.  A writer in a block that no
+ * path from L1's block to L2's passes does not count (far_load_find).
+ *
+ * A store of a whole value is an entry as a load is: the value it wrote, with the store as the
+ * position the range starts at (far_store_note).  Only a plain Op::Store is: an atomic store is
+ * Op::Astore, a writer like any other, and a volatile one is not noted.
  */
 #include "simplify-internal.h"
 
@@ -54,7 +59,7 @@ namespace
 
 /* nothing at positions (lo, hi] may write the w bytes at A */
 bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
-                         const Address *A, int64_t w)
+                         const Address *A, int64_t w, bool on_paths)
 {
     const vir::Function *f = S->f;
     uint32_t i = 0, n = S->writer_count;
@@ -72,6 +77,9 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
         const vir::Insn *in = &f->insns[S->writers[i]];
         Address B;
 
+        if (on_paths &&
+            S->path_marks[S->block_of[S->writers[i]]] != S->path_stamp)
+            continue; /* (a block no path between the two passes through) */
         if (n == FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
             return false;
         address_decompose(S, in->a, &B);
@@ -80,6 +88,36 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
             B.off <= -FAR_LOAD_OFFSET_MAX || B.off >= FAR_LOAD_OFFSET_MAX ||
             !(B.off + sw <= A->off || A->off + w <= B.off))
             return false;
+    }
+    return true;
+}
+
+/* the blocks on a path from block from to block to (from dominates to), marked with a new
+   S->path_stamp; false when there are more than a few, and nothing is to be skipped */
+bool path_blocks_mark(State *S, uint32_t from, uint32_t to)
+{
+    constexpr uint32_t limit = 64;
+    const vir::Function *f = S->f;
+    uint32_t n = 0;
+
+    S->path_stamp++;
+    S->path_marks[to] = S->path_stamp;
+    S->path_queue[n++] = to;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t b = S->path_queue[i];
+
+        if (b == from)
+            continue;
+        for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
+            uint32_t r = f->extra[f->blocks[b].predecessor_first + j];
+
+            if (S->path_marks[r] == S->path_stamp)
+                continue;
+            if (n == limit)
+                return false;
+            S->path_marks[r] = S->path_stamp;
+            S->path_queue[n++] = r;
+        }
     }
     return true;
 }
@@ -173,17 +211,19 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
         .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         .generation = 0,
         .value = 0,
-        .far_load = true};
+        .far_load = true,
+        .source = q};
     ValueEntry *t = value_table_lookup(S, &key);
-    uint32_t l1 = t->value, hi = S->positions[q];
+    uint32_t l1 = t->source, hi = S->positions[q];
 
     *ok = false;
-    if (!l1) {
+    if (!t->value) {
         *t = key; /* (the caller sets the value and logs it) */
         return t;
     }
     if (!S->positions[l1] || S->positions[l1] >= S->positions[q] ||
-        S->resolve(l1) != l1 || f->insns[l1].op != vir::Op::Load)
+        S->resolve(l1) != l1 ||
+        (f->insns[l1].op != vir::Op::Load && f->insns[l1].op != vir::Op::Store))
         return t;
     uint32_t ia = S->block_of[l1];
     for (uint32_t l = S->loop_innermost[S->block_of[q]]; l != NONE;
@@ -193,9 +233,59 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
         if (S->block_end_positions[S->loop_end[l]] > hi)
             hi = S->block_end_positions[S->loop_end[l]];
     }
+    /* (a writer between the two in block order that no path from l1 to q passes, a sibling
+       branch's, does not count: zlib's send_bits) */
+    bool on_paths = path_blocks_mark(S, S->block_of[l1], S->block_of[q]);
+
     *ok = bytes_are_unwritten(S, S->positions[l1], hi, A,
-                              static_cast<int64_t>(access_bytes(f, in)));
+                              static_cast<int64_t>(access_bytes(f, in)),
+                              on_paths);
     return t;
+}
+
+/* store q (in block b) of a whole value: the far table's entry for its bytes is the value it
+   wrote, for the loads it dominates (far_load_find checks what lies between).  An entry of a
+   dominating block is shadowed for b's subtree, and b's own is replaced. */
+void far_store_note(State *S, uint32_t q, uint32_t b)
+{
+    const vir::Insn *in = &S->f->insns[q];
+    uint32_t value = S->resolve(in->b);
+    vir::Type vt = S->f->insns[value].type;
+    Address A;
+
+    if (!S->positions[q] || (in->flags & vir::VirInsnFlagVol) ||
+        vir::type_is_vector(vt) || !vir::type_size(vt) ||
+        1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) != vir::type_size(vt))
+        return;
+    address_decompose(S, in->a, &A);
+    if (A.off <= -FAR_LOAD_OFFSET_MAX || A.off >= FAR_LOAD_OFFSET_MAX)
+        return;
+    uint32_t flags = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+
+    if (A.slot)
+        flags |= 0x100;
+    ValueEntry key = {
+        .opcode = vir::Op::Load,
+        .type = vt,
+        .flags = flags,
+        .a = A.base,
+        .b = static_cast<uint32_t>(static_cast<uint64_t>(A.off)),
+        .c = static_cast<uint32_t>(static_cast<uint64_t>(A.off) >> 32),
+        .generation = 0,
+        .value = value,
+        .far_load = true,
+        .source = q};
+    ValueEntry *t = value_table_lookup(S, &key);
+
+    if (!t->value) {
+        S->value_add(t);
+        *t = key;
+    } else if (S->block_of[t->source] == b) {
+        *t = key; /* (b's own entry: it goes when b's subtree is left) */
+    } else {
+        *S->value_shadow() =
+            key; /* (an outer block's: back when b's is left) */
+    }
 }
 
 } // namespace vir::simplify

@@ -1,0 +1,50 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 4096 8192 0 ; @f 4096 8192 1
+; zlib's send_bits: a store to somewhere unknown lies between the two loads in block order, in
+; the sibling branch b1, which no path from the first load to the second passes: the second
+; load (b2) is the first
+vir 1
+target x86_64-linux
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:ptr = i2p v0
+  v4:ptr = i2p v1
+  v5:i64 = load.8u v3 align 8
+  v6:i32 = icmp.eq v2, 0
+  brif v6, b1, b2
+b1:
+  store.1 v4, v2
+  ret v5
+b2:
+  v7:i64 = load.8u v3 align 8
+  v8:i64 = add v5, v7
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:ptr = i2p v0
+  v4:ptr = i2p v1
+  v5:i64 = load.8u v3 align 8
+  v6:i32 = icmp.eq v2, 0
+  brif v6, b1, b2
+b1:
+  store.1 v4, v2
+  ret v5
+b2:
+  v7:i64 = add v5, v5
+  ret v7
+}
+; pass simplify @f: changed, 2 instructions
