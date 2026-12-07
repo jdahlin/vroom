@@ -2989,6 +2989,13 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::reference_outside_lifetime);
+        /* [expr.const]/5.8: reading an automatic reference variable whose
+           lifetime did not begin within the evaluation */
+        if (x.a && e.kind == Entity::Kind::Variable && e.automatic &&
+            (tk == Type::Kind::LvalueReference ||
+             tk == Type::Kind::RvalueReference) &&
+            state.reading && !state.potential)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
