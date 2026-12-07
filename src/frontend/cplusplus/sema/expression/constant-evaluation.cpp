@@ -5228,6 +5228,30 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                     return CONST_UNKNOWN;
                 return CONST_NOT_CONSTANT_RULE;
             }
+            /* [expr.add]/5.1: one null and one non-null pointer */
+            if ((p.count != 0) != (q.count != 0) && !state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            /* [expr.add]/5.2: pointers to the same non-array object (or one
+               past its end, single_object_base) */
+            if (p.count && q.count &&
+                (!p.extent || p.base == single_object_base) &&
+                (!q.extent || q.base == single_object_base) &&
+                p.first == q.first) {
+                __int128 po = 0, qo = 0;
+                if (p.extent)
+                    po = static_cast<__int128>(p.offset);
+                if (q.extent)
+                    qo = static_cast<__int128>(q.offset);
+                v = ConstantValue();
+                v.kind = ConstantValue::Kind::Integer;
+                v.integer = static_cast<unsigned __int128>(po - qo);
+                return Constness::Constant;
+            }
+            /* [expr.add]/5.3: pointers to different complete objects */
+            if (p.count && q.count && !state.potential &&
+                complete_object_of(state, p) && complete_object_of(state, q) &&
+                complete_object_of(state, p) != complete_object_of(state, q))
+                return CONST_NOT_CONSTANT_RULE;
             /* [expr.add]/5.3: elements of two arrays the evaluation holds
                (rows of one multidimensional array, &a[2][0] - &a[1][0]):
                undefined, not constant ("subtracted pointers are not
@@ -7399,7 +7423,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     /* [stmt.return]/2: "flowing off the end of a function other than main
        ... results in undefined behavior" for one that returns a value */
     if (!returned)
-        return CONST_NOT_CONSTANT;
+        return CONST_NOT_CONSTANT_RULE;
     /* a pointer to what the call made is gone with it: its stamp tells */
     /* (an array is what a function returning a vector returns) */
     if (!is_value(result) && !is_object_value(result) &&
