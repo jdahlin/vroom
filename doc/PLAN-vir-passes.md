@@ -26,7 +26,7 @@ The builder's table (`codegen/vir/pass-table.cpp`), in order: `thread`,
 `promote-again`, `trivial-again`, `dead-params-again`, `simplify-again`,
 `condition-merge`, `simplify-merged`, `if-conversion`, `unroll-converted`,
 `simplify-unrolled`, `vectorize`, `join-blocks`, `address-clone`,
-`carry-placement`, `split`, `slot-uses`, `to-vir`, `canon`.
+`carry-placement`, `split`, `to-vir`, `canon` (`slot-uses` is part of `to-vir`).
 
 They fall into three kinds:
 
@@ -1065,3 +1065,8 @@ alias rule miscompiles silently.
   `vcc/vector-scalar-operand.c` (all 9 code modes): the VIR pass unrolls the comparison loops
   there that the pre-IR one did not, 67,772 to 67,484 lines of x86-64 `-S`.  Suites: vcc
   2371/2371, `vir-shape` 18/18.
+
+- `slot-uses` (2026-12-07): not a row any more.  Which slots a load reads is part of
+  `to-vir` (`codegen/vir/pipeline.cpp`), the one reader: it leaves out a store to a slot no
+  load reads, as before.  Identical: `vcc-same.py` against the unroll row's head, all but the
+  `-E` modes.

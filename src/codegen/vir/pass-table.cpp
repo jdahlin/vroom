@@ -59,11 +59,6 @@ static bool virbuild_pass_split(CodegenContext *e)
     virbuild_critical_edges_split(e);
     return false;
 }
-static bool virbuild_pass_slot_uses(CodegenContext *e)
-{
-    virbuild_slot_uses_compute(e);
-    return false;
-}
 
 static bool virbuild_pass_to_vir(CodegenContext *e)
 {
@@ -188,13 +183,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = U | VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* cfg.c */
-    {.name = "slot-uses",
-     .run = virbuild_pass_slot_uses,
-     .needs = O,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
-     .vir = nullptr}, /* pipeline.c */
     {.name = "to-vir",
      .run = virbuild_pass_to_vir,
      .needs = O,
