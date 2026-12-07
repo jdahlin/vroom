@@ -68,7 +68,7 @@ relative to it); `TODO.md` stays at the top.
   `-f` options of one optimization and the `-fvir-*` developer options.  No
   environment variable selects an optimization; a new one gets a row in
   `CC_OPTIMIZATIONS` (`include/frontend/c/cc.h`) and a line in that document.
-- `PLAN-vir-passes.md` (steps P0-P9, a proposal): the optimizer moved from
+- `PLAN-vir-passes.md` (steps V0, P0-P9, a proposal): the existing passes validated, then the optimizer moved from
   the builder's pre-IR onto VIR, one pass a PR, then new passes on VIR only.
 - `PLAN-vir-inline.md` (steps I0-I5, a proposal): inlining on VIR instead of
   in the walker; what today's limit and clang's threshold measure.

@@ -1,4 +1,4 @@
-# Plan: VIR's optimizer on VIR (steps P0-P9)
+# Plan: VIR's optimizer on VIR (steps V0, P0-P9)
 
 Status: proposal, 2026-12-07.  Nothing in it is started.
 
@@ -62,6 +62,37 @@ shared simplifier (`rules.cpp:195-311`).
   own get a `-f` row in `CC_OPTIMIZATIONS`.
 
 ## Steps
+
+### V0 Validate the passes that exist today
+
+Before anything moves, find out what each pre-IR pass does and whether it is
+right, so a port has a reference and a pass's bugs are not carried over
+unseen.  Per row of `codegen/vir/pass-table.cpp`:
+
+- **Verifier between passes.**  Run `-fvir-passes=verify` on the C suites,
+  SQLite, the kernel sample and Stockfish at `-O1`, `-O2`, `-O3`, both
+  targets; list each failure by pass.  The table's own comment says the
+  verifier rejects 10,741 functions and 31 tests miscompile when one row is
+  left out: find out which rows leave non-verifying state for the next.
+- **Leave-one-out.**  `bench/vir-passes.py --bisect` with each optimization
+  row off in turn: the suites must still pass (a pass the others depend on
+  for correctness, not just speed, is a bug or a hidden contract, written
+  down here).  Record what each row changes (`changed=`/`changes=`).
+- **Shape tests.**  Each row gets at least one C test in `src/test/vcc/`
+  whose `-S` shows the row's effect and fails with the row off.  These are
+  the reference the `.vir` tests of its port replace.
+- **Differential runs.**  Generated programs (`bench/vcc-ctests.py` suites
+  plus csmith-style random programs where available) at every level against
+  clang, every row on and each row off.
+- **Coverage.**  Line coverage of `src/codegen/vir/` over the suites: a
+  branch of a pass no test reaches gets a test or is deleted before the port.
+
+Results, per pass: verified clean / bugs found (each fixed or a TODO.md item
+with an `xfail`) / hidden dependency on another row.  V0 can run beside P0
+and P1.
+
+Done when: every optimization row has a status, a shape test and no
+unexplained verifier failure.
 
 ### P0 The bridge: run VIR passes in the compiler
 
@@ -139,9 +170,24 @@ Before the pass count grows: measure `vir/register-allocation.cpp` on V8's
 largest functions (budget 200 ns per instruction, target 60, SPEC-vir 22.1)
 and decide whether it needs work first.  Can run in parallel with P0-P2.
 
+## Validation of each step
+
+Every step above is accepted only on this evidence, recorded in its status:
+
+| Step | Validated by |
+|---|---|
+| V0 | the per-pass table; bugs found have tests |
+| P0 | identical output with an empty list (`vcc-same.py`, all levels, both targets); a dumped function round-trips |
+| P1 | the interpreter agrees with native runs on the suites' functions it can run (a self-check against compiled code under qemu) |
+| P2-P7, each port | byte-identical `vcc-same.py`; `.vir` tests that fail without the pass; `virtest --equiv` before/after on the suites' dumps; V0's shape test still passes; `vbench.py gate` within budget; verifier on in CI at every level |
+| P5 | also: SQLite, PostgreSQL and the kernel sample boot/test; a mutation run of the alias oracle (each rule weakened must fail a test) |
+| P6 | also: TSVC loops vectorized and checksums unchanged |
+| P8, each new pass | `.vir` tests, `--equiv`, suites at all levels, the measured gain on V8/Stockfish |
+| P9 | ns per instruction on V8's largest functions, checker on |
+
 ## Order and parallel work
 
-P0 and P1 first (P1 can run beside P0, different files).  P2 proves the
+V0, P0 and P1 first, in parallel (different files).  P2 proves the
 path.  P3-P7 in order, each pass its own PR; P9 any time.  Do the
 robustness steps R1, R2 and R6 before P5: the memory pass is where a wrong
 alias rule miscompiles silently.
