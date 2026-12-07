@@ -1677,13 +1677,13 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         /* [dcl.init.ref]: the reference is the pointer to the object it
            is bound to */
         /* (a member the constructor's mem-initializer binds later: no
-           binding yet, as an indeterminate value, [basic.indet]/1) */
-        if (!init && !zero) {
+           binding yet, as an indeterminate value, [basic.indet]/1;
+           [dcl.init]/6: zero-initialization of a reference performs no
+           initialization) */
+        if (!init || zero) {
             place_value(state, place) = ConstantValue();
             return Constness::Constant;
         }
-        if (!init || zero)
-            return CONST_UNKNOWN;
         ConstantValue v;
         Constness c = evaluate_node(state, init, v);
         if (c != Constness::Constant)
