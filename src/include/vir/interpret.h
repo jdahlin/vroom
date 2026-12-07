@@ -34,6 +34,8 @@ struct RunOptions {
     uint64_t steps = 1000000; /* instructions executed at most */
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;
+    const uint64_t *args_hi =
+        nullptr; /* a vector piece's high 64 bits, by the same index */
     uint32_t arg_count = 0;
 };
 

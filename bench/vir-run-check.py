@@ -67,9 +67,26 @@ def literal(kind, bits):
     return f'bits_f64({bits:#x}ul)'
 
 
+def returns_extended(unit):
+    """every value fn returns is an extension from 32 bits (or a select of such)"""
+    rets = re.findall(r'^\s+ret (v\d+)$', unit, re.M)
+    defs = {v: rest.split() for v, rest in re.findall(r'^\s+(v\d+)(?::\S+)? = (.*)$', unit, re.M)}
+
+    def narrow(v, depth=0):
+        d = defs.get(v, [''])
+        if d[0].startswith('ext.4'):
+            return True
+        if d[0] == 'select' and len(d) == 4 and depth < 8:
+            return all(narrow(x.rstrip(','), depth + 1) for x in d[2:])
+        return False
+    return bool(rets) and all(narrow(v) for v in rets)
+
+
 def interpret(a, path, args):
     p = subprocess.run([f'{a.bin}/virtest', '--run', '--args', ','.join(str(x) for x in args), path],
                        capture_output=True, text=True, timeout=60)
+    if p.returncode:
+        return f'virtest exit {p.returncode}: {p.stderr.strip()}', None
     head = p.stdout.split('\n', 1)[0]
     m = re.search(r'^ret (\S+):0x([0-9a-f]+)$', p.stdout, re.M)
     return head, m
@@ -85,6 +102,9 @@ def one(a, src):
                            capture_output=True, text=True, errors='replace', timeout=120)
         if p.returncode:
             return rel, [], 0
+        sections = subprocess.run([llvm('llvm-readelf'), '-S', obj], capture_output=True, text=True).stdout
+        if re.search(r'\.(init_array|fini_array|ctors)\b', sections):
+            return rel, [], 0                   # (code runs before the caller's main)
         nm = subprocess.run([llvm('llvm-nm'), '--defined-only', obj], capture_output=True, text=True).stdout
         globals_ = set(re.findall(r'^\S+ T (\S+)$', nm, re.M))
         cases, bad = [], []
@@ -92,8 +112,8 @@ def one(a, src):
             if fn == 'main' or fn not in globals_:
                 continue
             sig = signature_of(unit, fn)
-            if not sig:
-                continue
+            if not sig or re.search(r'^\s*(\S+ = )?(call|invoke)\b', unit, re.M):
+                continue                        # (a call's stub result is not the native one)
             path = f'{work}/{fn}.vir'
             with open(path, 'w') as f:
                 f.write(unit)
@@ -101,9 +121,12 @@ def one(a, src):
             for k in range(a.calls):
                 args = [value(t, rnd) for t in sig[0]]
                 head, m = interpret(a, path, args)
+                if head.startswith('virtest exit'):
+                    bad.append((fn, head))
+                    break
                 if not head.endswith(': ok') or not m or m[1] == 'ptr':
                     break                       # outside memory, calls, UB, unsupported
-                cases.append((fn, sig, args, m[1], int(m[2], 16)))
+                cases.append((fn, sig, args, m[1], int(m[2], 16), returns_extended(unit)))
         if not cases:
             return rel, [], 0
         lines = ['#include <stdio.h>', '#include <string.h>', '#include <unistd.h>', '#include <sys/wait.h>',
@@ -115,7 +138,7 @@ def one(a, src):
             ret = {'int': 'unsigned long', 'f32': 'float', 'f64': 'double'}[sig[1]]
             lines.append(f'extern {ret} {fn}({", ".join(CTYPE[t] for t in sig[0]) or "void"});')
         lines.append('int main(void) {')
-        for i, (fn, sig, args, ty, _) in enumerate(cases):
+        for i, (fn, sig, args, ty, _, _) in enumerate(cases):
             call = f'{fn}({", ".join(literal(t, x) for t, x in zip(sig[0], args))})'
             if sig[1] == 'int':
                 lines.append(f'  CALL({i}, unsigned long r = {call}; printf("%d %lx\\n", {i}, r));')
@@ -132,17 +155,23 @@ def one(a, src):
                             '-lm', '-o', f'{work}/t'],
                            capture_output=True, text=True)
         if p.returncode:                # (the suites' runtime, rt/, is not linked)
+            if a.verbose:
+                print(f'note: {rel}: not linked: {p.stderr.strip().splitlines()[:1]}', file=sys.stderr)
             return rel, [], 0
-        p = subprocess.run(a.runner + [f'{work}/t'], capture_output=True, text=True, timeout=120)
+        try:
+            p = subprocess.run(a.runner + [f'{work}/t'], capture_output=True, text=True, timeout=120,
+                               start_new_session=True)
+        except subprocess.TimeoutExpired as e:
+            return rel, [('run', f'timeout ({e})')], 0
         status = f'exit status {p.returncode}'
         got = dict(l.split() for l in p.stdout.splitlines() if len(l.split()) == 2)
-        for i, (fn, sig, args, ty, want) in enumerate(cases):
+        for i, (fn, sig, args, ty, want, extended) in enumerate(cases):
             have = got.get(str(i))
             mask = 2**64 - 1
             if ty in ('i32', 'f32'):
                 mask = 2**32 - 1
             if have is not None and not have.startswith('status') and a.target.startswith('aarch64') \
-                    and ty == 'i64' and int(have, 16) & 0xffffffff == want & 0xffffffff \
+                    and ty == 'i64' and extended and int(have, 16) & 0xffffffff == want & 0xffffffff \
                     and want in (want & 0xffffffff, (want & 0xffffffff) | 0xffffffff00000000):
                 # (a result VIR extends from 32 bits: the arm64 lowering returns the 32 bits
                 # only, as AAPCS64 lets a C function with a 32-bit result; the upper half is
@@ -166,6 +195,7 @@ def main():
     ap.add_argument('--calls', type=int, default=4, help='argument sets per function')
     ap.add_argument('--target', default='x86_64-linux-gnu')
     ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
+    ap.add_argument('-v', dest='verbose', action='store_true', help='say which TUs did not link')
     ap.add_argument('pat', nargs='?')
     a = ap.parse_args()
     a.bin = os.path.abspath(a.bin_dir)
@@ -188,6 +218,9 @@ def main():
     else:
         print('kept', a.tmp)
     print(f'vir-run-check: {total} calls in {functions} TUs, {failed} differ')
+    if not total:
+        print('vir-run-check: no call was checked (vpp, linking or the pattern)')
+        return 1
     return 1 if failed else 0
 
 

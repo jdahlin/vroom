@@ -219,7 +219,10 @@ class Machine
     uint64_t calls_ = 0;
     std::array<uint64_t, 256>
         alloca_sizes_; /* the size of each alloca's area */
-    uint32_t allocas_ = 0;
+    uint32_t allocas_ =
+        0; /* the live ones: stackrestore releases the later ones */
+    uint32_t allocas_high_ =
+        0; /* the most ever live: their areas are the frame's */
 
     void fail(vir::RunStatus s, const char *fmt, ...)
         __attribute__((format(printf, 3, 4)));
@@ -246,6 +249,18 @@ class Machine
     bool call(const vir::Insn *in, uint32_t id);
     bool jump(uint32_t to, const uint32_t *args);
     void memory_log();
+    /* addr lies in a slot or an alloca area this run may have used: the frame, not logged */
+    bool in_frame(uint64_t addr) const
+    {
+        uint64_t slots = static_cast<uint64_t>(f_->slot_count) << 32,
+                 areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
+
+        return (addr >= SLOT_BASE && addr - SLOT_BASE < slots) ||
+               (addr >= ALLOCA_BASE + (1ull << 32) &&
+                addr - ALLOCA_BASE < areas);
+    }
+    void rmw_log(const vir::Insn *in, uint64_t addr, uint32_t w, uint64_t old,
+                 uint64_t now, bool wrote);
 };
 
 Machine::~Machine()
@@ -355,11 +370,16 @@ bool Machine::check(uint64_t addr, uint64_t n)
         }
         return true;
     }
-    uint64_t areas = static_cast<uint64_t>(allocas_ + 1) << 32;
+    uint64_t areas = static_cast<uint64_t>(allocas_high_ + 1) << 32;
     if (addr >= ALLOCA_BASE && addr - ALLOCA_BASE < areas) {
         auto k = static_cast<uint32_t>((addr - ALLOCA_BASE) >> 32);
         uint64_t off = addr & 0xffffffffull;
 
+        if (k > allocas_) {
+            fail(vir::RunStatus::Ub, "access of alloca %u after stackrestore",
+                 k);
+            return false;
+        }
         if (k == 0 || off + n > alloca_sizes_[k - 1]) {
             fail(vir::RunStatus::Ub,
                  "access of %llu bytes at alloca %u%+lld, outside its area",
@@ -377,9 +397,7 @@ uint8_t Machine::byte_read(uint64_t addr)
 {
     Page *p = page(addr & ~(PAGE - 1), false);
     uint64_t o = addr & (PAGE - 1);
-    bool frame = addr >= ALLOCA_BASE && addr - ALLOCA_BASE < (2ull << 56);
-
-    if (frame && !(p && (p->written[o / 64] >> (o % 64) & 1)))
+    if (in_frame(addr) && !(p && (p->written[o / 64] >> (o % 64) & 1)))
         report_.unwritten = true;
     if (p)
         return p->bytes[o];
@@ -485,16 +503,30 @@ Value Machine::argument(const vir::Insn *in)
         return r;
     }
     uint32_t w0 = sig[3 + 2 * in->a];
+    if (options_.args) {
+        /* (a memory group's piece is its address; a vector piece takes the high half from
+           args_hi, 0 without it) */
+        if (index < options_.arg_count) {
+            r.lo = options_.args[index];
+            if (options_.args_hi)
+                r.hi = options_.args_hi[index];
+        }
+        if (!vir::type_is_vector(in->type)) {
+            r.lo = truncate(r.lo, in->type);
+            r.hi = 0;
+        }
+        return r;
+    }
     if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
         r.lo = ARGUMENT_BASE + (static_cast<uint64_t>(in->a) << 28);
         return r;
     }
-    if (options_.args) {
-        if (index < options_.arg_count)
-            r.lo = truncate(options_.args[index], in->type);
+    uint64_t h = mix(options_.seed * 0x10001 + index);
+    if (vir::type_is_vector(in->type)) {
+        r.lo = h;
+        r.hi = mix(h + 1);
         return r;
     }
-    uint64_t h = mix(options_.seed * 0x10001 + index);
     switch (in->type) {
     case vir::Type::Ptr:
         r.lo = ARGUMENT_BASE + (static_cast<uint64_t>(in->a) << 28) +
@@ -894,10 +926,12 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         if (lanes_float) {
             if (w == 32)
                 z = from_f32(float_op<float>(in->op, as_f32(x), as_f32(y),
-                                             as_f32(lane_get(c, t, i)), 0));
+                                             as_f32(lane_get(c, t, i)),
+                                             in->flags));
             else
                 z = from_f64(float_op<double>(in->op, as_f64(x), as_f64(y),
-                                              as_f64(lane_get(c, t, i)), 0));
+                                              as_f64(lane_get(c, t, i)),
+                                              in->flags));
         } else {
             switch (in->op) {
             case vir::Op::Add:
@@ -954,9 +988,18 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     }
     report_.outside = true;
     common::buffer_string_append(log, "call ");
-    if (callee->op == vir::Op::Symaddr && !callee->b && !callee->c) {
-        common::buffer_format_append(log, "@%s(", symbol_name(callee->a));
-        h = mix(h ^ name_hash(symbol_name(callee->a)));
+    /* (a computed callee at a symbol's address is that symbol, as a direct one: a pass may
+       fold the computation) */
+    uint32_t named = callee->a;
+    bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbol_count; s++)
+        if (symbol_address(s, 0) == values_[in->a].lo) {
+            named = s;
+            direct = true;
+        }
+    if (direct) {
+        common::buffer_format_append(log, "@%s(", symbol_name(named));
+        h = mix(h ^ name_hash(symbol_name(named)));
     } else {
         common::buffer_format_append(
             log, "*0x%llx(",
@@ -966,8 +1009,14 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     for (uint32_t k = 0; k < n; k++) {
         if (k)
             common::buffer_string_append(log, ", ");
-        value_log(log, f_->insns[args[k]].type, values_[args[k]]);
-        h = mix(h ^ values_[args[k]].lo ^ values_[args[k]].hi);
+        vir::Type at = f_->insns[args[k]].type;
+        Value v = values_[args[k]];
+
+        value_log(log, at, v);
+        if (vir::type_is_vector(at))
+            h = mix(h ^ v.lo ^ mix(v.hi));
+        else
+            h = mix(h ^ truncate(v.lo, at));
     }
     common::buffer_string_append(log, ")");
     /* the results: the result group's pieces */
@@ -1278,9 +1327,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         if (!write(a.lo, w, bytes.data()))
             return false;
         if (in->flags & vir::VirInsnFlagVol) {
+            Value stored =
+                b; /* (the bytes written: a narrow store's low bytes) */
+            if (w < 8)
+                stored.lo &= (1ull << (8 * w)) - 1;
             common::buffer_format_append(log_, "volatile store.%u 0x%llx ", w,
                                          static_cast<unsigned long long>(a.lo));
-            value_log(vt, b);
+            value_log(vt, stored);
             common::buffer_string_append(log_, "\n");
         }
         return true;
@@ -1296,23 +1349,37 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         memcpy(&old, bytes.data(), 8);
         if (w < 8)
             old &= (1ull << (8 * w)) - 1;
-        if (in->op == vir::Op::Axchg)
+        uint64_t mask = ~0ull;
+        if (w < 8)
+            mask = (1ull << (8 * w)) - 1;
+        bool store = true;
+        if (in->op == vir::Op::Axchg) {
             now = b.lo;
-        else if (in->op == vir::Op::Axadd)
+        } else if (in->op == vir::Op::Axadd) {
             now = old + b.lo;
-        else if (old == truncate(b.lo, in->type))
+        } else {
+            /* acas: the expected value at the access's width; no store when it differs */
             now = c.lo;
-        else
-            now = old;
+            store = old == (b.lo & mask);
+        }
+        now &= mask;
         memcpy(bytes.data(), &now, 8);
-        if (!write(a.lo, w, bytes.data()))
+        if (store && !write(a.lo, w, bytes.data()))
             return false;
+        if (in->flags & vir::VirInsnFlagVol)
+            rmw_log(in, a.lo, w, old, now, store);
         r.lo = truncate(old, in->type);
         break;
     }
     case vir::Op::Memcpy:
     case vir::Op::Memset: {
         uint64_t n = c.lo;
+        /* (a bulk access is bytes of simulated memory: beyond this many, not a run to compare) */
+        if (n > (1ull << 24)) {
+            fail(vir::RunStatus::Unsupported, "%s of %llu bytes", oi.name,
+                 static_cast<unsigned long long>(n));
+            return false;
+        }
         if (in->op == vir::Op::Memset) {
             for (uint64_t k = 0; k < n; k++) {
                 auto x = static_cast<uint8_t>(b.lo);
@@ -1341,13 +1408,27 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                  static_cast<unsigned long long>(a.lo));
             return false;
         }
-        alloca_sizes_[allocas_++] = (a.lo + 15) & ~15ull;
-        r.lo = ALLOCA_BASE + (static_cast<uint64_t>(allocas_) << 32);
-        break;
+        {
+            /* the requested bytes (the rounding to 16 moves only the stack pointer); an area
+           reused after a stackrestore starts unwritten again */
+            uint64_t base =
+                ALLOCA_BASE + (static_cast<uint64_t>(allocas_ + 1) << 32);
+            for (uint64_t o = 0; o < a.lo; o += PAGE)
+                if (Page *p = page(base + o, false))
+                    p->written = {};
+            alloca_sizes_[allocas_++] = a.lo;
+            if (allocas_ > allocas_high_)
+                allocas_high_ = allocas_;
+            r.lo = base;
+            break;
+        }
     case vir::Op::Stacksave:
-        r.lo = ALLOCA_BASE;
+        /* the number of live areas: what stackrestore goes back to */
+        r.lo = ALLOCA_BASE + allocas_;
         break;
     case vir::Op::Stackrestore:
+        if (a.lo >= ALLOCA_BASE && a.lo - ALLOCA_BASE <= allocas_)
+            allocas_ = static_cast<uint32_t>(a.lo - ALLOCA_BASE);
         return true;
     case vir::Op::Tlsaddr:
         r.lo = symbol_address(in->a, 0) + (1ull << 27);
@@ -1430,6 +1511,22 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     return true;
 }
 
+/* a volatile read-modify-write, in execution order: the old value, and what it stored (a
+   failed acas stores nothing) */
+void Machine::rmw_log(const vir::Insn *in, uint64_t addr, uint32_t w,
+                      uint64_t old, uint64_t now, bool wrote)
+{
+    common::buffer_format_append(log_, "volatile %s.%u 0x%llx 0x%llx",
+                                 vir::opcode_info(in->op).name, w,
+                                 static_cast<unsigned long long>(addr),
+                                 static_cast<unsigned long long>(old));
+    if (wrote)
+        common::buffer_format_append(log_, " -> 0x%llx\n",
+                                     static_cast<unsigned long long>(now));
+    else
+        common::buffer_string_append(log_, " (no store)\n");
+}
+
 void Machine::memory_log()
 {
     Page **outside =
@@ -1438,7 +1535,7 @@ void Machine::memory_log()
 
     for (uint32_t i = 0; i < page_capacity_; i++) {
         Page *p = pages_[i];
-        if (p && (p->base < ALLOCA_BASE || p->base >= SLOT_BASE + (1ull << 56)))
+        if (p && !in_frame(p->base))
             outside[n++] = p;
     }
     std::sort(outside, outside + n,

@@ -776,6 +776,18 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     a = &v->unit->asms[in->a];
     nops = a->output_count + a->input_count;
+    /* the compiler's form (SPEC-vir.md, the asm instruction; codegen/vir/preir.h): a descriptor also holds a register
+       and a kind above its low byte, and in-out, immediate and zero operands are inputs of
+       their own, and an alternative of the constraint is already chosen, so only each
+       operand's index is checked */
+    bool packed = false;
+    for (uint32_t k = 0; k < no + ni; k++) {
+        uint32_t at = in->b + 2 + k;
+        if (k >= no)
+            at = in->b + 2 + no + 2 * (k - no);
+        if (f->extra[at] > 0xff)
+            packed = true;
+    }
     for (auto output : common::vspan(a->outputs, a->output_count)) {
         if (vir::verify_asm_constraint_is_memory(output)) {
             memout++;
@@ -783,7 +795,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             regout++;
         }
     }
-    if (no != regout || ni != a->input_count + memout) {
+    if (!packed && (no != regout || ni != a->input_count + memout)) {
         vir::verify_fail(v, "A4", b, i,
                          "asm !%u has %u register outputs and %u inputs, the "
                          "instruction %u and %u",
@@ -801,6 +813,8 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     for (uint32_t k = 0; k < ni; k++) {
         uint32_t d = f->extra[in->b + 2 + no + 2 * k],
                  val = f->extra[in->b + 3 + no + 2 * k];
+        if (packed)
+            d &= 0xff;
         const char *c;
         if (d < a->output_count) {
             c = a->outputs[d];
@@ -815,8 +829,8 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                              "operand %u does not exist in the template", d);
             return;
         }
-        if (vir::verify_asm_constraint_is_memory(c) && val < f->insn_count &&
-            f->insns[val].type != vir::Type::Ptr) {
+        if (!packed && vir::verify_asm_constraint_is_memory(c) &&
+            val < f->insn_count && f->insns[val].type != vir::Type::Ptr) {
             vir::verify_fail(
                 v, "A4", b, i,
                 "memory operand %u has a value of type %s, not ptr", d,
