@@ -8369,6 +8369,10 @@ Constness SemanticAnalysis::evaluate_invocation(
        `e` is not read after it */
     bool nonnull_all = e.gnu_flags.has(GnuFlag::NonnullAll);
     bool nonnull = nonnull_all || e.gnu_flags.has(GnuFlag::Nonnull);
+    uint64_t nonnull_mask = e.details().nonnull_mask;
+    uint32_t nonnull_offset = 0;
+    if (self.kind == ConstantValue::Kind::Pointer || state.deferred_self)
+        nonnull_offset = 1;
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
     /* ... which until C++23 it does not where its body defines a variable
@@ -8476,12 +8480,20 @@ Constness SemanticAnalysis::evaluate_invocation(
            attribute names is not modelled */
         else if (nonnull && value.kind == ConstantValue::Kind::Pointer &&
                  !value.count) {
-            restore(state, before_arguments,
-                    kept_elements(state, before_argument_elements, returned,
-                                  result));
-            if (nonnull_all && !state.potential)
-                return CONST_NOT_CONSTANT_RULE;
-            return CONST_UNKNOWN;
+            bool required = nonnull_all;
+            if (!required && nonnull_mask) {
+                uint32_t pos = i + nonnull_offset;
+                if (pos < 64 && (nonnull_mask & (uint64_t{1} << pos)))
+                    required = true;
+            }
+            if (required || !nonnull_mask) {
+                restore(state, before_arguments,
+                        kept_elements(state, before_argument_elements, returned,
+                                      result));
+                if (required && !state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                return CONST_UNKNOWN;
+            }
         }
         values[i] = value;
     }

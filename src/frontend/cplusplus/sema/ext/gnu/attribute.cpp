@@ -916,10 +916,21 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         /* the others take no arguments analysis has rules for (format's
            and nonnull's say nothing to code generation) */
         if (rule->flag == GnuFlag::Nonnull) {
-            if (count == 1)
+            if (count <= 1 || count == 3) {
                 g.flags |= GnuFlag::NonnullAll;
-            else
+            } else {
                 g.flags |= GnuFlag::Nonnull;
+                for (uint32_t j = 2; j < count; j += 2) {
+                    if (a[j].is_token() && tokens[a[j].token()].literal ==
+                                               LiteralKind::IntegerLiteral) {
+                        uint64_t val = 0;
+                        if (gnu_integer_argument(at, a[j], val) ==
+                                AnalysisResult::WellFormed &&
+                            val >= 1 && val <= 64)
+                            g.nonnull_mask |= uint64_t{1} << (val - 1);
+                    }
+                }
+            }
             continue;
         }
         if (count > 1 && rule->flag)
@@ -1347,10 +1358,12 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         m.ext_vector.allowed &&
         tokens.files.behavior.has(Extension::ClangExtVectorType);
     g.priority = m.gnu_priority;
+    g.nonnull_mask = m.nonnull_mask;
     g.cleanup = m.gnu_cleanup;
     g.enable_if = m.enable_if;
     AnalysisResult r = gnu_attribute_specifier(n, g);
     m.gnu_priority = g.priority;
+    m.nonnull_mask = g.nonnull_mask;
     m.gnu_cleanup = g.cleanup;
     m.enable_if = g.enable_if;
     m.mode = g.mode;
@@ -1372,6 +1385,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     g.section = s.section;
     g.abi_tag = s.abi_tag;
     g.priority = s.gnu_priority;
+    g.nonnull_mask = s.nonnull_mask;
     g.cleanup = s.gnu_cleanup;
     g.enable_if = s.enable_if;
     g.ext_vector = s.ext_vector;
@@ -1383,6 +1397,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     AnalysisResult r = gnu_attribute_specifier(n, g);
     s.ext_vector = g.ext_vector;
     s.gnu_priority = g.priority;
+    s.nonnull_mask = g.nonnull_mask;
     s.gnu_cleanup = g.cleanup;
     s.enable_if = g.enable_if;
     if (g.mode || (g.vector_bytes && !s.vector_size_allowed))

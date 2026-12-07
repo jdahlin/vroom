@@ -827,6 +827,7 @@ struct EntityDetails {
     /* ... gnu_constructor's or gnu_destructor's priority (0: the default)
        and gnu_cleanup's function */
     uint32_t gnu_priority = 0;
+    uint64_t nonnull_mask = 0;
     EntityIndex gnu_cleanup = 0;
     /* [ext:gnu_asm_labels] a function's or variable's asm label: the
        string-literal that is its symbol, 0 if none */
@@ -3291,6 +3292,7 @@ class SemanticAnalysis
         GnuFlags gnu_flags;
         TokenIndex section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
+        uint64_t nonnull_mask = 0;
         EntityIndex gnu_cleanup = 0;
         uint32_t enable_if = 0;
         /* [dcl.align]/5: the strongest alignas before the
@@ -3393,6 +3395,7 @@ class SemanticAnalysis
         GnuFlags gnu_flags;
         TokenIndex section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
+        uint64_t nonnull_mask = 0;
         EntityIndex gnu_cleanup = 0;
         uint32_t enable_if = 0;
         /* mode (gnu_mode): the mode's identifier */
@@ -4282,6 +4285,7 @@ class SemanticAnalysis
         GnuFlags flags;
         TokenIndex section = 0, abi_tag = 0;
         uint32_t priority = 0;
+        uint64_t nonnull_mask = 0;
         EntityIndex cleanup = 0;
         /* enable_if's conditions (enable_if_chains, plus one) */
         uint32_t enable_if = 0;

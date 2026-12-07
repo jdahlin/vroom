@@ -1981,6 +1981,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             entity_table.set(x, &EntityDetails::gnu_cleanup, cleanup_function);
         }
         x.gnu_flags |= gnu_flags;
+        uint64_t nonnull_mask = s.nonnull_mask | m.nonnull_mask;
+        if (nonnull_mask)
+            entity_table.set(x, &EntityDetails::nonnull_mask,
+                             x.details().nonnull_mask | nonnull_mask);
         uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
         if (enable_if)
             entity_table.set(x, &EntityDetails::enable_if, enable_if);
