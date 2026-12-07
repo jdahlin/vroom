@@ -4558,7 +4558,9 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
         return c;
     uint32_t top = most_derived_place(state, place, true);
     if (!(top & element_place) && top < state.objects.size() &&
-        state.objects[top].unknown_referent)
+        (state.objects[top].unknown_referent ||
+         (state.objects[top].opaque && state.objects[top].entity &&
+          !entity_table[state.objects[top].entity].constexpr_)))
         return CONST_NOT_CONSTANT_NOTE(rule_note::unknown_dynamic_type);
     const ConstantValue &o = place_value(state, top);
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
