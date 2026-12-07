@@ -479,7 +479,9 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
     X(redundant_extensions, "redundant-extensions",                            \
       2) /* VIR: an extension or mask of a value that already fits goes */     \
     X(sink_increments, "sink-increments",                                      \
-      2) /* VIR: an addition of a constant moves behind its base's last use */
+      2) /* VIR: an addition of a constant moves behind its base's last use */ \
+    X(hoist_loop_loads, "hoist-loop-loads",                                    \
+      2) /* VIR: a load nothing in the loop writes moves in front of it */
 
 struct Optimizations {
 #define X(field, name, level) bool field;

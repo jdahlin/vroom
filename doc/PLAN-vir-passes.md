@@ -562,6 +562,19 @@ as VIR passes; they run behind `canon`, after `carry-placement`):
   pre-IR version's two companions (`rules.cpp` does not fold into an addition of another block that
   stays live; `address-clone.cpp` clones within the block only): without `vir-tbaa`'s allocator
   change for loop headers they do not take the inflate_fast copy loop's latch copies away here.
+- **hoist-loop-loads** (`vir/pass/hoist-loop-loads.cpp`, `-fhoist-loop-loads`, `-O2`): a load of a
+  natural loop (one preheader ending in a `br`) moves in front of it, with its constant-offset
+  address additions, when its block dominates every back edge, exit edge and `ret` of the loop, the
+  loop has no call, atomic, barrier, asm, `memcpy` or `memset`, and no store may write its bytes.
+  A nest is taken one level a round (up to the pass context's budget, 4).  VIR has no alias classes
+  (the load/store tag is reserved, SPEC 7.2), so the pre-IR version's "a store of another C type
+  does not write it" is missing: a store passes only to the same base value at a disjoint constant
+  offset, a store through any other pointer stops the loop.  The pass changes none of zlib's
+  functions (`-fvir-stats`): the insert loops store through other pointers (`head[]`, `prev[]`),
+  so what the pre-IR version moved there needs the tag (the pre-IR's `alias_class` kept through to-vir, SPEC O7/P3).  `.vir` tests in
+  `src/test/vir/pass/hoist-loop-loads` (aliasing store, partial overlap, other pointer, call,
+  atomic, volatile, variant address, while-loop body, a `ret` path, a nest), shape test
+  `vir-shape/hoist-loop-loads.c`, runtime test `vcc/loop-hoist-loads.c` (vir-tbaa's).
 
 ### P9 Register allocation at scale
 

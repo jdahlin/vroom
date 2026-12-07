@@ -318,6 +318,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    {.name = "hoist-loop-loads",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("hoist-loop-loads", 16),
+     .option = &cc::Optimizations::
+                   hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
     {.name = "increment-sink",
      .run = nullptr,
      .needs = 0,

@@ -1,0 +1,54 @@
+; PASSES: canon,hoist-loop-loads
+; CHANGES: no
+; EQUIV: @f 0 100 4 ; @f 3 4 5
+; a store through another pointer may write the load's bytes (no alias classes in VIR yet): it stays
+vir 1
+target x86_64-linux
+extern @g
+sig %pi = (int, int) -> int
+sig %pii = (int, int, int) -> int
+sig %c = () -> int
+func @f %pii {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v12:ptr = param 2.0
+  br b1(0, 0)
+b1(v2:i64, v3:i64) loop:
+  v6:i64 = load.8 v0
+  v9:i64 = add v3, v6
+  store.8 v12, v9
+  v11:i64 = add v2, 1
+  v4:i32 = icmp.slt v11, v1
+  brif v4, b2, b3
+b2:
+  br b1(v11, v9)
+b3:
+  ret v9
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+sig %s1 = (int, int, int) -> int
+sig %s2 = () -> int
+
+func @f %s1 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = param 2.0
+  br b1(0, 0)
+b1(v3:i64, v4:i64) loop:
+  v5:i64 = load.8u v0
+  v6:i64 = add v4, v5
+  store.8 v2, v6
+  v7:i64 = add v3, 1
+  v8:i32 = icmp.slt v7, v1
+  brif v8, b2, b3
+b2:
+  br b1(v7, v6)
+b3:
+  ret v6
+}
