@@ -46,6 +46,8 @@ struct
     uint32_t next;          /* the next one in the block's list (0: last) */
     uint32_t location;      /* source location */
     uint32_t slot_plus_one; /* load, store: its frame slot + 1, 0 none */
+    uint32_t
+        alias_class; /* load, store: its C type's alias class, 0 any (walk_alias_class_t) */
 };
 
 struct VirbuildPreirBlock {

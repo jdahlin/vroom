@@ -52,7 +52,7 @@ static const char *const capabilities_cc_exact[] = {
 	"-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fasynchronous-unwind-tables",
 	"-fomit-frame-pointer", "-fno-omit-frame-pointer",
 	"-fno-stack-protector", "-fno-stack-clash-protection", "-fno-stack-check",
-	"-fno-strict-overflow", "-fno-strict-aliasing",
+	"-fno-strict-overflow", "-fno-strict-aliasing", "-fstrict-aliasing",
 	"-fno-optimize-sibling-calls", "-fno-delete-null-pointer-checks",
 	"-fno-builtin", "-fno-addrsig", "-fno-jump-tables", "-fno-ident",
 	/* language */

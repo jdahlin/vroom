@@ -616,6 +616,9 @@ struct CodegenContext {
     uint32_t *live_slots,
         live_slot_count; /* the live ones (indices into sla, deepest last) */
     int volatile_untag_depth; /* inside a volatile access: its records stay untagged */
+    uint32_t
+        access_alias_class; /* the typed load or store being lowered: its alias class
+                                    (walk_alias_class_t; 0: it may alias anything) */
     cc::AstQualifiedType
         copied_vector; /* the 16-byte vector type a copy moves, or 0 */
     uint32_t
@@ -1003,7 +1006,9 @@ struct CodegenLvalue {
         register_number; /* CODEGEN_LVALUE_REGISTER: base register (a temp, owned); CODEGEN_LVALUE_GLOBAL_REGISTER: the register */
     uint8_t is_bitfield; /* bit-field */
     uint8_t is_signed;   /* bit-field signedness */
-    uint32_t align;      /* known alignment of the address */
+    uint8_t
+        may_alias; /* reached through a union member: may alias anything (as clang) */
+    uint32_t align; /* known alignment of the address */
     int64_t
         dynamic_bit_slot; /* packed vector lane: saved dynamic bit index, 0 for static */
     uint16_t bit_offset, width; /* bit-field: bits from the byte at off */

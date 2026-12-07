@@ -21,6 +21,9 @@ struct VirbuildValueEntry {
     uint32_t flags, a, b, c, generation, value;
     bool
         far_load; /* virbuild_far_load_find's key for the bytes at an address */
+    uint32_t
+        source; /* far_load: the load that read value, or the store that wrote it (not
+                        part of the key) */
 }; /* (key) -> value */
 
 struct VirbuildSimplifyState {

@@ -10,7 +10,8 @@
 Each compiler builds zlib's 15 library files with -O2 into work/zlib/b-NAME
 (no configure: zconf.h works as shipped); clang compiles the test programs
 and links, so only the library differs.  `vcc` is vpp's direct emitter (-O1),
-`vir` is vpp at -O2 (through VIR), `vir3` at -O3 (VIR with the loop vectorizer).
+`vir` is vpp at -O2 (through VIR), `vir3` at -O3 (VIR with the loop vectorizer),
+`vir-nsa` at -O2 with -fno-strict-aliasing (what type-based aliasing gives).
 `test`: zlib's own example and infcover, a minigzip round trip checked by
 the system gzip, and zbench's sizes and CRCs equal to the clang build's
 (deflate is deterministic, so a miscompiled matcher shows as other bytes).
@@ -64,7 +65,8 @@ def find_gcc():
 
 
 GCC = find_gcc()
-CC = {'clang': (CLANG, []), 'gcc': (GCC, []), 'vcc': (VPP, ['-O1']), 'vir': (VPP, ['-O2']), 'vir3': (VPP, ['-O3'])}
+CC = {'clang': (CLANG, []), 'gcc': (GCC, []), 'vcc': (VPP, ['-O1']), 'vir': (VPP, ['-O2']), 'vir3': (VPP, ['-O3']),
+      'vir-nsa': (VPP, ['-O2', '-fno-strict-aliasing'])}
 
 
 def sh(cmd, **kw):

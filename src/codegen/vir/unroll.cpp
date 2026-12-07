@@ -457,6 +457,7 @@ static void virbuild_unroll_copy(CodegenContext *e, VirbuildUnrollLoop *L,
 
         V->insns[copy].location = V->insns[q].location;
         V->insns[copy].slot_plus_one = V->insns[q].slot_plus_one;
+        V->insns[copy].alias_class = V->insns[q].alias_class;
         virbuild_unroll_map(L, q, copy);
     }
 }

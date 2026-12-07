@@ -268,6 +268,9 @@ struct Context {
     struct cc::Pweak *pweak;
     uint32_t npweak,
         cpweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
+    /* may_alias attributes parsed so far: the type does not keep the attribute, so a
+       TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
+    uint32_t may_alias_count;
 
     /* builtin types */
     uint32_t valist_tag;

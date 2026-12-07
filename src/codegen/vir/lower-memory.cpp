@@ -417,6 +417,7 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
     if (slot != VIRBUILD_BLOCK_NONE)
         V->insns[v].slot_plus_one =
             slot + 1; /* (which slot: for the dead-store pass) */
+    V->insns[v].alias_class = e->access_alias_class;
     virbuild_register_write(e, rd, v);
 }
 
@@ -515,6 +516,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
 
         if (slot != VIRBUILD_BLOCK_NONE)
             V->insns[s].slot_plus_one = slot + 1;
+        V->insns[s].alias_class = e->access_alias_class;
     }
     if (slot != VIRBUILD_BLOCK_NONE) {
         /* the bytes it covers are this value now */

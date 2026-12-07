@@ -540,8 +540,30 @@ static bool walk_parameter_constant_get_t(CodegenContext *e, uint32_t s,
     return false;
 }
 
+namespace codegen
+{
+template <class Target>
+static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n);
+static bool walk_reaches_union_member(cc::Context *c, uint32_t n);
+} // namespace codegen
+
 template <class Target>
 CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
+{
+    cc::Context *c = e->compile_context;
+    CodegenLvalue l = codegen::walk_lvalue_emit_node_t<Target>(e, n);
+    const cc::Node *x = N(n);
+
+    if (x->op == cc::AstNodeIndex &&
+        codegen::walk_reaches_union_member(c, x->a))
+        l.may_alias = 1;
+    return l;
+}
+
+namespace codegen
+{
+template <class Target>
+static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
@@ -669,6 +691,8 @@ CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
             l = walk_lvalue_from_value_t<Target>(
                 e, walk_value_emit_t<Target>(e, x->a),
                 b->ty); /* a record rvalue is its address */
+        if (KIND(c, b->ty) == cc::AstTypeUnion)
+            l.may_alias = 1;
         l.offset += static_cast<int64_t>(f->off / 8);
         if (f->bitfield) {
             l.is_bitfield = 1;
@@ -800,6 +824,7 @@ CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
     }
     walk_unsupported_fail(e, n, "this lvalue");
 }
+} // namespace codegen
 
 /* ---------------- bit-fields ---------------- */
 
@@ -1201,6 +1226,124 @@ static void walk_bitfield_store_t(CodegenContext *e, const CodegenLvalue *l,
 }
 
 /* r stored to l as type t (a bit-field or not); r stays */
+/* ---------------- type-based aliasing ---------------- */
+
+namespace codegen
+{
+
+/* the alias class of an access of type t (C11 6.5p7, as clang's TBAA for C): signed and
+ * unsigned variants share one, an enum is its underlying type, all pointers are one class;
+ * character types, records, unions, vectors, atomics and what is not listed alias
+ * everything (0) */
+static uint32_t walk_type_alias_class(cc::Context *c, cc::AstQualifiedType t)
+{
+    for (int hop = 0; hop < 8; hop++) {
+        const cc::Ctype *y = T(c, t);
+
+        if (y->flags & cc::AstTypeFlagAtomic)
+            return 0;
+        switch (y->kind) {
+        case cc::AstTypeBool:
+            return 1;
+        case cc::AstTypeShort:
+        case cc::AstTypeUnsignedShort:
+            return 2;
+        case cc::AstTypeInt:
+        case cc::AstTypeUnsignedInt:
+            return 3;
+        case cc::AstTypeLong:
+        case cc::AstTypeUnsignedLong:
+            return 4;
+        case cc::AstTypeLongLong:
+        case cc::AstTypeUnsignedLongLong:
+            return 5;
+        case cc::AstTypeInt128:
+        case cc::AstTypeUint128:
+            return 6;
+        case cc::AstTypeBfloat16:
+            return 7;
+        case cc::AstTypeFloat16:
+            return 8;
+        case cc::AstTypeFloat:
+            return 9;
+        case cc::AstTypeDouble:
+            return 10;
+        case cc::AstTypeLongDouble:
+            return 11;
+        case cc::AstTypeFloat128:
+            return 12;
+        case cc::AstTypePointer:
+            return 13;
+        case cc::AstTypeEnum:
+            if (!y->base)
+                return 0;
+            t = y->base;
+            continue;
+        default:
+            return 0;
+        }
+    }
+    return 0;
+}
+
+/* the alias class a load or store of l as type t carries: 0 without -fstrict-aliasing,
+ * volatile, through a union member, in a TU with a may_alias attribute (the type does not keep
+ * it) and in C++'s lowered AST (whose accesses need not be of the declared types) */
+static uint32_t walk_alias_class(CodegenContext *e, const CodegenLvalue *l,
+                                 cc::AstQualifiedType t)
+{
+    cc::Context *c = e->compile_context;
+
+    if (!e->unit->options->optimize.strict_aliasing || l->may_alias ||
+        c->may_alias_count || c->built || e->volatile_untag_depth ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile))
+        return 0; /* (VIR's verifier, M2: a volatile access has no tag) */
+    return walk_type_alias_class(c, t);
+}
+
+/* expression n's object is (part of) a union member: an index into a member array */
+static bool walk_reaches_union_member(cc::Context *c, uint32_t n)
+{
+    for (int hop = 0; hop < 64; hop++) {
+        const cc::Node *x = N(n);
+
+        if (x->op == cc::AstNodeMember) {
+            if (KIND(c, N(x->a)->ty) == cc::AstTypeUnion)
+                return true;
+        } else if (x->op == cc::AstNodeCast) {
+            if (x->aux != cc::AstCastArrayDecay && x->aux != cc::AstCastNop)
+                return false;
+        } else if (x->op != cc::AstNodeIndex)
+            return false;
+        n = x->a;
+    }
+    return true;
+}
+
+/* for the scope of one typed load or store: its alias class (e->access_alias_class) */
+class WalkAliasAccess
+{
+  public:
+    WalkAliasAccess(CodegenContext *e, const CodegenLvalue *l,
+                    cc::AstQualifiedType t)
+        : context(e), saved(e->access_alias_class)
+    {
+        e->access_alias_class = walk_alias_class(e, l, t);
+    }
+    ~WalkAliasAccess()
+    {
+        context->access_alias_class = saved;
+    }
+    WalkAliasAccess(const WalkAliasAccess &) = delete;
+    WalkAliasAccess &operator=(const WalkAliasAccess &) = delete;
+
+  private:
+    CodegenContext *context;
+    uint32_t saved;
+};
+
+} // namespace codegen
+
 template <class Target>
 static void walk_lvalue_store_register_t(CodegenContext *e,
                                          const CodegenLvalue *l,
@@ -1212,9 +1355,12 @@ static void walk_lvalue_store_register_t(CodegenContext *e,
     e->volatile_untag_depth += vol;
     if (l->is_bitfield)
         walk_bitfield_store_t<Target>(e, l, t, r);
-    else
+    else {
+        codegen::WalkAliasAccess alias(e, l, t);
+
         Target::op_store(e, r, l,
                          walk_type_size_t<Target>(e->compile_context, t));
+    }
     e->volatile_untag_depth -= vol;
 }
 
@@ -1294,7 +1440,11 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
     if (codegen_type_is_float(c, t)) {
         r = Target::op_ftreg(e);
         e->volatile_untag_depth += vol;
-        Target::op_load(e, r, l, walk_type_size_t<Target>(c, t), false);
+        {
+            codegen::WalkAliasAccess alias(e, l, t);
+
+            Target::op_load(e, r, l, walk_type_size_t<Target>(c, t), false);
+        }
         e->volatile_untag_depth -= vol;
         walk_lvalue_free_t<Target>(e, l);
         return walk_value_from_register_t<Target>(r);
@@ -1305,8 +1455,12 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
         r = Target::op_treg(e);
     }
     e->volatile_untag_depth += vol;
-    Target::op_load(e, r, l, walk_type_size_t<Target>(c, t),
-                    walk_type_is_signed_t<Target>(c, t));
+    {
+        codegen::WalkAliasAccess alias(e, l, t);
+
+        Target::op_load(e, r, l, walk_type_size_t<Target>(c, t),
+                        walk_type_is_signed_t<Target>(c, t));
+    }
     e->volatile_untag_depth -= vol;
     return walk_value_from_register_t<Target>(r);
 }
@@ -1321,7 +1475,12 @@ void walk_lvalue_store_t(CodegenContext *e, const CodegenLvalue *l,
             (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
 
     e->volatile_untag_depth += vol;
-    Target::op_store(e, r, l, walk_type_size_t<Target>(e->compile_context, t));
+    {
+        codegen::WalkAliasAccess alias(e, l, t);
+
+        Target::op_store(e, r, l,
+                         walk_type_size_t<Target>(e->compile_context, t));
+    }
     e->volatile_untag_depth -= vol;
     Target::op_tfree(e, r);
 }
@@ -2494,8 +2653,13 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
     r = walk_register_temporary_new_t<Target>(e, t);
     e->volatile_untag_depth +=
         (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
-    Target::op_load(e, r, l, walk_type_size_t<Target>(e->compile_context, t),
-                    walk_type_is_signed_t<Target>(e->compile_context, t));
+    {
+        codegen::WalkAliasAccess alias(e, l, t);
+
+        Target::op_load(e, r, l,
+                        walk_type_size_t<Target>(e->compile_context, t),
+                        walk_type_is_signed_t<Target>(e->compile_context, t));
+    }
     e->volatile_untag_depth -=
         (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
     return walk_value_from_register_t<Target>(r);

@@ -1045,6 +1045,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeMayAlias:
                 a->may_alias = 1;
+                c->may_alias_count++;
                 break;
             case cc::
                 CcAttributeError: /* a call left after folding is a build error */

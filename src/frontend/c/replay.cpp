@@ -772,7 +772,7 @@ struct Drrec {
     uint32_t base, span, pack;
     uint32_t nsym_bi, nty_bi, ntag_bi;
     uint32_t s0, t0, y0, n0, l0, i0, f0, r0, a0, st0, tl0, tla0, lb0, as0, lzf0,
-        lzt0, lzs0, pw0;
+        lzt0, lzs0, pw0, ma0;
     uint32_t lzseen; /* lazy bodies checked so far (own_fail, early) */
     uint64_t ntot;   /* the region's tokens (pp) */
     int npack0, errors0, pperr0;
@@ -1502,6 +1502,7 @@ static void rec_open(cc::Context *c, uint64_t b, const void *he, uint32_t base,
     r->tla0 = c->ntlasm;
     r->lzseen = c->nlzf;
     r->lzf0 = c->nlzf, r->lzt0 = c->nlzt, r->lzs0 = c->nlzs, r->pw0 = c->npweak;
+    r->ma0 = c->may_alias_count;
     r->npack0 = c->npack, r->errors0 = c->errors, r->ndiag0 = c->ndiag,
     r->pperr0 = pp::error_count(c->p);
     memcpy(r->cplx0, c->cplx, sizeof(r->cplx0));
@@ -2306,6 +2307,8 @@ static uint32_t own_fail(cc::Context *c, Drrec *r, bool all)
         fail |= 1u << cc::FCplx;
     if (c->npweak != r->pw0)
         fail |= 1u << cc::FWeak;
+    if (c->may_alias_count != r->ma0)
+        fail |= 1u << cc::FPragma; /* (may_alias: codegen reads the count) */
     return fail;
 }
 

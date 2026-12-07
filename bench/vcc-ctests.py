@@ -119,6 +119,9 @@ def tests(suite, pat):
         for sub in ('gcc', 'llvm'):
             d = f'{T}/inline/{sub}'
             ts += [('inline', f'{sub}/{f[:-2]}', f'{d}/{f}') for f in sorted(os.listdir(d)) if f.endswith('.c')]
+    if suite in (None, 'alias'):	# GCC's strict-aliasing run tests (gcc.dg, gcc.dg/torture)
+        d = f'{T}/alias/gcc'
+        ts += [('alias', f'gcc/{f[:-2]}', f'{d}/{f}') for f in sorted(os.listdir(d)) if f.endswith('.c')]
     if suite in (None, 'vcc'):
         d = f'{T}/vcc'
         ts += [('vcc', f[:-2], f'{d}/{f}') for f in sorted(os.listdir(d)) if f.endswith('.c')]
@@ -288,7 +291,7 @@ def reference(suite, name, path, flags, rthash, wd):
             if failure:
                 return dict(r, **failure)
             r['rc'] = rc; r['out'] = out
-            if suite in ('gcc', 'vcc', 'inline') and rc != 0:
+            if suite in ('gcc', 'vcc', 'inline', 'alias') and rc != 0:
                 r['skip'] = 'ref-fail'; r['why'] = f'clang build exits {rc}'
                 if err.strip():
                     r['why'] += ': ' + first_err(err.decode(errors='replace'))
@@ -336,7 +339,7 @@ def one_(t):
         m = re.search(r'/\*\s*vcc-skip-vflags:(.*?)\*/', src)
         if m and set(m.group(1).split()) & set(VFLAGS):
             return t, 'skip', 'vflags', ' '.join(m.group(1).split())
-    flags = dg_flags(src) if suite == 'gcc' else [f for f in dg_flags(src) if INLINE_FLAGS.match(f)] if suite == 'inline' else exec_marks(src)[0] if suite == 'vcc' else []
+    flags = dg_flags(src) if suite == 'gcc' else [f for f in dg_flags(src) if INLINE_FLAGS.match(f)] if suite in ('inline', 'alias') else exec_marks(src)[0] if suite == 'vcc' else []
     m = re.search(r'/\*\s*vcc-timeout:\s*(\d+)\s*\*/', src) if suite == 'vcc' else None
     tmo = int(m.group(1)) * TMO_SCALE if m else 60
     if name.startswith('76_dollars'):

@@ -19,8 +19,10 @@
  * which is always checked whole.
  *
  * What may write: a store, unless it is to the same base at an offset range apart from
- * the load's (the same value plus different constants are different addresses), and
- * everything else that starts a new memory state above, which may write anything.
+ * the load's (the same value plus different constants are different addresses) or of
+ * another alias class than both loads (-fstrict-aliasing: an access of one C type does
+ * not write an object of another, VirbuildPreirInsn::alias_class), and everything else
+ * that starts a new memory state above, which may write anything.
  */
 
 /* a = base + off: a value or a slot, and the constant offsets added to it */
@@ -53,11 +55,12 @@ VPRIV void virbuild_address_decompose(VirbuildContext *V, uint32_t a,
     A->off = static_cast<int64_t>(off);
 }
 
-/* nothing at positions (lo, hi] may write the w bytes at A */
+/* nothing at positions (lo, hi] may write the w bytes at A, read with alias class
+ * alias_class (0: any) */
 static bool virbuild_bytes_are_unwritten(VirbuildContext *V,
                                          VirbuildSimplifyState *S, uint32_t lo,
                                          uint32_t hi, const VirbuildAddress *A,
-                                         int64_t w)
+                                         int64_t w, uint32_t alias_class)
 {
     uint32_t i = 0, n = S->writer_count;
 
@@ -77,6 +80,10 @@ static bool virbuild_bytes_are_unwritten(VirbuildContext *V,
 
         if (n == VIRBUILD_FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
             return false;
+        if (alias_class && V->insns[S->writers[i]].alias_class &&
+            V->insns[S->writers[i]].alias_class != alias_class &&
+            !(in->flags & vir::VirInsnFlagVol))
+            continue;
         virbuild_address_decompose(V, in->a, &B);
         sw = static_cast<int64_t>(virbuild_access_bytes(V, in));
         if (B.base != A->base || B.slot != A->slot ||
@@ -176,18 +183,20 @@ virbuild_far_load_find(VirbuildContext *V, VirbuildSimplifyState *S, uint32_t q,
         .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         .generation = 0,
         .value = 0,
-        .far_load = true};
+        .far_load = true,
+        .source = q};
     VirbuildValueEntry *t = virbuild_value_table_lookup(S, &key);
-    uint32_t l1 = t->value, hi = S->positions[q], ia;
+    uint32_t l1 = t->source, hi = S->positions[q], ia;
 
     *ok = false;
-    if (!l1) {
+    if (!t->value) {
         *t = key; /* (the caller sets v and logs it) */
         return t;
     }
     if (!S->positions[l1] || S->positions[l1] >= S->positions[q] ||
         virbuild_value_resolve(V, l1) != l1 ||
-        V->insns[l1].insn.op != vir::Op::Load)
+        (V->insns[l1].insn.op != vir::Op::Load &&
+         V->insns[l1].insn.op != vir::Op::Store))
         return t;
     ia = S->reverse_postorder_index[V->insns[l1].block];
     for (uint32_t l =
@@ -198,8 +207,12 @@ virbuild_far_load_find(VirbuildContext *V, VirbuildSimplifyState *S, uint32_t q,
         if (S->block_end_positions[V->block_order[S->loop_end[l]]] > hi)
             hi = S->block_end_positions[V->block_order[S->loop_end[l]]];
     }
+    /* (both accesses of one class: the bytes are an object of that type) */
+    uint32_t alias_class = V->insns[q].alias_class;
+    if (V->insns[l1].alias_class != alias_class)
+        alias_class = 0;
     *ok = virbuild_bytes_are_unwritten(
         V, S, S->positions[l1], hi, A,
-        static_cast<int64_t>(virbuild_access_bytes(V, in)));
+        static_cast<int64_t>(virbuild_access_bytes(V, in)), alias_class);
     return t;
 }
