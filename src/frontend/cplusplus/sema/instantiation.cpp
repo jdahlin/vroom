@@ -1035,22 +1035,15 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
             (!record.unmatched &&
              (!record.named_before_definition || !definable)))
             return;
+        /* (one made incomplete by an argument still being defined stays
+           so: the argument's definition ends first.  An argument that is
+           merely incomplete does not hold it back, [temp.inst]/2: V8's
+           OffHeapCompressedObjectSlot<V8HeapCompressionScheme>) */
+        if (argument_being_defined(c))
+            return;
         OwnedArray<TemplateArgument> again;
-        for (uint32_t i = 0; i < record.argument_count; i++) {
-            const TemplateArgument &a =
-                template_arguments[record.first_argument + i];
-            /* (one made incomplete by an argument still being defined stays
-               so: the argument's definition ends first) */
-            if (a.kind == TemplateArgument::KindT::Type) {
-                const struct Type &arg = type_table[a.type.unqualified()];
-                if (arg.kind == Type::Kind::ClassType &&
-                    entity_table[arg.entity].kind == Entity::Kind::ClassType &&
-                    (!entity_table[arg.entity].details().size ||
-                     !entity_table[arg.entity].defined))
-                    return;
-            }
-            again.append(a);
-        }
+        for (uint32_t i = 0; i < record.argument_count; i++)
+            again.append(template_arguments[record.first_argument + i]);
         EntityIndex done = 0;
         /* the outcome is kept on the instantiation record */
         (void)instantiate_class(current_declaration, class_template,
