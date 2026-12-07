@@ -4643,7 +4643,7 @@ Constness SemanticAnalysis::offset_pointer(const ConstantValue &p, __int128 n,
     if (n == 0)
         return Constness::Constant;
     if (!p.count)
-        return CONST_NOT_CONSTANT;
+        return CONST_NOT_CONSTANT_RULE;
     /* an array of unknown bound: any other element is not known to exist
        (the wording of CWG direction, clang's note) */
     if (p.base == unknown_bound_base)
@@ -4656,7 +4656,7 @@ Constness SemanticAnalysis::offset_pointer(const ConstantValue &p, __int128 n,
         if (p.extent)
             j += static_cast<__int128>(p.offset);
         if (j < 0 || j > 1)
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
         moved.offset = static_cast<uint64_t>(j);
         moved.extent = 0;
         moved.base = 0;
@@ -6942,7 +6942,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return c;
         if ((place & element_place) || !state.objects[place].heap ||
             state.objects[place].raw || state.objects[place].freed)
-            return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_RULE;
         if (x.b) {
             state.allocations.append(place);
             ConstantValue discarded;
