@@ -553,6 +553,20 @@ on the pre-IR files until their passes move.
   function after the whole pipeline: 0 differ on both targets.
 - Compile time (`vir-passes.py --sets suites`): 13.7 M instructions against
   the pre-IR row's 10.0 M.
+- zlib's rules from the unpushed `vir-tbaa` branch, redone here and not in the pre-IR copies
+  (branch `vir-simplify-zlib`; each has `.vir` tests under `pass/simplify` or
+  `pass/address-clone` and a run-time test in `src/test/vcc` that fails with the rule broken):
+  `(x + c1) + c2` is `x + (c1 + c2)` (nsw/nuw kept only when `c1 + c2` does not overflow itself;
+  `add_chain_index.c`) and `address-clone` splits `ptradd(base, [mul(]ext.4s(x +- c)[, 2|4|8)])`
+  into the indexed part and a displacement (the accesses of one address in a block share the
+  indexed part); a store of `x & mask` with every stored bit in the mask stores `x`
+  (`store_masked_value.c`); on x86-64 a zero extension to i64 of an i32 whose extension to i32 is
+  numbered widens that (`ext_widen_shared.c`); far loads are forwarded along the blocks between
+  the two accesses only (writers of a sibling branch do not count) and a plain store is a far
+  entry as a load is (`far_load_paths.c`).  Since only `simplify-unrolled` runs the VIR
+  simplifier, the run-time tests put each rule in a function with an unrolled loop.  Not done:
+  the alias tag in `bytes_are_unwritten` (needs `vir-alias-tag`'s walker commit, PR #1047), and
+  the pre-IR's row reorder (`e2304effc`) and its `Sub` in the cross-block index arithmetic.
 
 ### P5 One memory pass
 
