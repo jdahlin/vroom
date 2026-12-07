@@ -3215,8 +3215,12 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             append_object(state, scratch);
             return Constness::Constant;
         }
-        if (o.kind != ConstantValue::Kind::ClassObject)
+        if (o.kind != ConstantValue::Kind::ClassObject) {
+            if (o.kind == ConstantValue::Kind::None &&
+                (state.reading || state.writing) && !state.potential)
+                return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
+        }
         const Entity &k = entity_table[o.designator];
         /* [expr.const]/5.9: reading a mutable subobject of an object that
            is usable in constant expressions is not constant; one of an
