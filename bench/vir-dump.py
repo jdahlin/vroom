@@ -63,7 +63,8 @@ def one(a, src):
     n = 0
     for fn, text in units(p.stderr):
         n += 1
-        with tempfile.NamedTemporaryFile('w', suffix='.vir', delete=False) as f:
+        # (in the save directory: os.replace does not cross file systems)
+        with tempfile.NamedTemporaryFile('w', suffix='.vir', delete=False, dir=a.save) as f:
             f.write(text)
         v = subprocess.run([f'{a.bin}/virtest', f.name], capture_output=True, text=True,
                            errors='replace', timeout=60)
