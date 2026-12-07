@@ -4626,7 +4626,14 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
            past the end of an array designates no object (a pointer to one
            object is not followed: it may be an element the evaluation
            models as an object) */
-        if (state.reading && !state.potential && p.base != single_object_base)
+        if (state.reading && !state.potential &&
+            (p.base != single_object_base ||
+             ((p.first & element_place) &&
+              (p.first & ~element_place) < state.elements.size() &&
+              state.elements[p.first & ~element_place].kind !=
+                  ConstantValue::Kind::None &&
+              state.elements[p.first & ~element_place].kind !=
+                  ConstantValue::Kind::Array)))
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_past_the_end);
         if (state.writing && !state.potential && p.base != single_object_base)
             return CONST_NOT_CONSTANT_RULE;
@@ -5305,10 +5312,15 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
     bool right_pointer = type_table[semantics[x.b].type.unqualified()].kind ==
                          Type::Kind::Pointer;
     ConstantValue p, q;
+    bool outer_member_call = state.member_call_object;
+    state.member_call_object = false;
     Constness c = evaluate_node(state, x.a, p);
-    if (c != Constness::Constant)
+    if (c != Constness::Constant) {
+        state.member_call_object = outer_member_call;
         return c;
+    }
     c = evaluate_node(state, x.b, q);
+    state.member_call_object = outer_member_call;
     if (c != Constness::Constant)
         return c;
     FundamentalType result = evaluated_type(x.type);
@@ -7022,16 +7034,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return CONST_UNKNOWN;
         }
         size_t objects_before = state.objects.size();
-        uint32_t outer_reading = state.reading;
-        uint32_t outer_writing = state.writing;
-        bool outer_member_call = state.member_call_object;
-        state.reading = 0;
-        state.writing = 0;
-        state.member_call_object = false;
         c = evaluate_object(state, x.a, object);
-        state.reading = outer_reading;
-        state.writing = outer_writing;
-        state.member_call_object = outer_member_call;
         if (c != Constness::Constant)
             return c;
         /* (a prvalue's: the temporary a cast to a reference materialized,
