@@ -7832,6 +7832,7 @@ class SemanticAnalysis
         OwnedArray<ParameterMeaning> parameters;
         size_t expressions_before = 0, uses_before = 0;
         bool argument_named = false;
+        bool source_order_horizon = false;
         bool explicit_instantiating = false;
         /* the use's require_complete_class: not the instantiated body's */
         uint32_t require_complete = 0;
@@ -7994,6 +7995,10 @@ class SemanticAnalysis
        name declared after it is not the template's to find
        (lookup_unqualified) */
     TokenIndex lookup_horizon = 0;
+    /* lookup_horizon is that of a function that is not templated, analysed
+       only when used (postponed_bodies): no instantiation context sees what
+       is declared after it */
+    bool source_order_horizon = false;
     /* the lookup_horizon of a template's declaration: its first token,
        but not 0, which means no horizon: a template that opens the
        translation unit ends after its second token, the first namespace-
