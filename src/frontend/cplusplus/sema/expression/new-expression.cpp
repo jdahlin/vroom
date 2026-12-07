@@ -814,7 +814,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(type), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = Constness::NotConstant;
+    if (!array && !placement_form &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        m.evaluation = Constness::Unknown;
+    else
+        m.evaluation = Constness::NotConstant;
     ExpressionMeaning pointer = m;
     pointer.node = expression_node(SemanticNode::Kind::Allocated, pointer, at);
     ExpressionMeaning object;

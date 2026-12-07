@@ -213,7 +213,11 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::Void), cv_none);
         m.category = ValueCategory::Prvalue;
-        m.evaluation = Constness::NotConstant;
+        if (!array &&
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+            m.evaluation = Constness::Unknown;
+        else
+            m.evaluation = Constness::NotConstant;
         m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
                                  operand.node, 0);
         semantics[m.node].c = call.node;
@@ -303,7 +307,10 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     m.type = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = Constness::NotConstant;
+    if (!array && tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        m.evaluation = Constness::Unknown;
+    else
+        m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
                              operand.node, destroyed);
     semantics[m.node].c = call.node;
