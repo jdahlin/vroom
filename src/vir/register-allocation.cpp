@@ -221,6 +221,8 @@ struct Allocator {
     uint32_t current_loop, move_base;
     std::array<uint64_t, 2> used_callee;
     std::array<uint64_t, 2> parallel_avoid;
+    /* the instruction being assigned and the end of its block (alloc_registers_fixed_ahead) */
+    uint32_t position, position_end;
     Actx *arrays;
     uint64_t register_mask
         [2]; /* registers regval may name: allocatable, and every fixed one seen */
@@ -1097,6 +1099,43 @@ static inline bool alloc_hint_prefers_callee_saved(const vir::Allocator *a,
            !(cs >> VIR_REGISTER_NUMBER(r) & 1) && (m & cs);
 }
 
+/* the registers of class c that the instructions after v's definition, up to its last use
+   or from the instruction being assigned when that is later (a reload), up to its last use
+   (at most a few, in its block, none past a call), need for operands that are not v or for results */
+static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
+                                            uint32_t c)
+{
+    constexpr uint32_t window = 48;
+    const vir::Function *f = a->function;
+    uint64_t o = 0;
+
+    if (v >= f->insn_count || f->insns[v].op == vir::Op::Bparam)
+        return 0;
+    /* (from a reload on, v's last use can be anywhere: the window alone bounds it) */
+    uint32_t start = std::max(v, a->position),
+             end = std::min(start + window, a->position_end);
+    if (start == v)
+        end = std::min(ax.endp[v], end);
+    for (uint32_t j = start + 1; j < end && j < f->insn_count; j++) {
+        const vir::Insn *in = &f->insns[j];
+        vir::RegisterConstraint x;
+
+        if (vir::op_is_call(in->op) || in->op == vir::Op::Bparam)
+            break;
+        vir::alloc_fix_get(a, j, &x);
+        const std::array<uint32_t, 3> operand = {in->a, in->b, in->c};
+        for (uint32_t k = 0; k < x.operand_count; k++)
+            if (x.operands[k] != vir::VirRegisterNone &&
+                VIR_REGISTER_CLASS(x.operands[k]) == c &&
+                (k >= 3 || operand[k] != v))
+                o |= 1ull << VIR_REGISTER_NUMBER(x.operands[k]);
+        if (x.result != vir::VirRegisterNone &&
+            VIR_REGISTER_CLASS(x.result) == c && j != v)
+            o |= 1ull << VIR_REGISTER_NUMBER(x.result);
+    }
+    return o;
+}
+
 /* a free register of class c not in avoid, by v's hint and call preference; -1 if none */
 static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
                                  uint64_t avoid)
@@ -1111,6 +1150,11 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
     if (a->before_save_point && (m & ~cs))
         m &=
             ~cs; /* in front of the save point: nothing that the frame has to save */
+    /* not in a register a later instruction of its range needs for another value (a
+       shift's count in rcx while v lives across the shift: zlib's hold), when there is a
+       choice; before the hint, which may name such a register too */
+    if (uint64_t o = vir::alloc_registers_fixed_ahead(a, v, c); m & ~o)
+        m &= ~o;
     if (h) {
         uint32_t r = vir::VirRegisterNone;
 
@@ -2135,6 +2179,9 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
     vir::RegisterConstraint fx;
     uint32_t n = ax.nop[i], *ops = &ax.ostk[a->operand_stack_count -= n];
     uint64_t lock[2] = {0, 0}, fixm[2], av[2];
+
+    a->position = i;
+    a->position_end = f->blocks[b].first + f->blocks[b].insn_count;
     uint8_t *byte = a->register_bytes;
 
     vir::alloc_fix_get(a, i, &fx);

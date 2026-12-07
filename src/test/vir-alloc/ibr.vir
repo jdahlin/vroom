@@ -44,9 +44,9 @@ b1 addr:                                ; loop to b1 depth 1
   v7:ptr = select v6, &b2, &b1          ; r2, r3, r0 -> r0
   ibr v7 [b1, b2]                       ; r0
 b2 addr:
-  ; reload r0 <- v2 (ss2)
-  ; reload r1 <- v0 (ss0)
-  v8:i64 = add v2, v0                   ; r0, r1 -> r0
+  ; reload r1 <- v2 (ss2)
+  ; reload r2 <- v0 (ss0)
+  v8:i64 = add v2, v0                   ; r1, r2 -> r0
   ret v8                                ; r0
 }
 ; spill slots: ss0(8): v0 ss1(8): v1 ss2(8): v2

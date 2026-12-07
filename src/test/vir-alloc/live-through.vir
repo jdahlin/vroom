@@ -47,8 +47,8 @@ b1(v4:i64, v5:i64) loop:                ; loop to b2 depth 1; v4 r0, v5 r1
 b2:
   br b1(v8, v9)                         ; r0, r1
 b3:
-  ; reload r0 <- v0 (ss0)
-  v11:i64 = add v9, v0                  ; r1, r0 -> r0
+  ; reload r2 <- v0 (ss0)
+  v11:i64 = add v9, v0                  ; r1, r2 -> r0
   ; reload r1 <- v1 (ss1)
   v12:i64 = add v11, v1                 ; r0, r1 -> r0
   ; reload r2 <- v2 (ss2)

@@ -2,7 +2,8 @@
 """src/test/asm-shape: C in, assembly checked.  Each file's header comment says why the code
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
 mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
-regex (no instruction's operands may contain it).  Compiled at -O2.
+regex (no instruction's operands may contain it); TEXT / NO-TEXT: function: regex (the function's
+instructions, one "\tmnemonic\toperands" line each, must / must not match it: a sequence).  Compiled at -O2.
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -35,14 +36,17 @@ def main():
         if p.returncode:
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)
-        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND): (\w+): (.+)$', text, re.M):
+        for kind, name, pattern in re.findall(r'^ \* (WITH|WITHOUT|NO-OPERAND|TEXT|NO-TEXT): (\w+): (.+)$', text, re.M):
             checks += 1
             insns = found.get(name)
-            if kind == 'NO-OPERAND':
+            if kind in ('TEXT', 'NO-TEXT'):
+                listing = ''.join(f'\t{i}\t{o}\n' for i, o in insns or [])
+                hit = re.search(pattern, listing) is not None
+            elif kind == 'NO-OPERAND':
                 hit = any(re.search(pattern, operands) for _, operands in insns or [])
             else:
                 hit = any(re.match(f'(?:{pattern})[bwlq]?$', i) for i, _ in insns or [])
-            if insns and hit == (kind == 'WITH'):
+            if insns and hit == (kind in ('WITH', 'TEXT')):
                 continue
             bad += 1
             print(f'{os.path.relpath(path, ROOT)}: {kind}: {name}: {pattern}: got {insns}')

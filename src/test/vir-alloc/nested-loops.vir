@@ -57,8 +57,8 @@ b4:
 b5:
   br b1(v11, v8)                        ; r2, r3
 b6:
-  ; reload r0 <- v2 (ss0)
-  v13:i64 = add v8, v2                  ; r3, r0 -> r0
+  ; reload r1 <- v2 (ss0)
+  v13:i64 = add v8, v2                  ; r3, r1 -> r0
   ret v13                               ; r0
 }
 ; edge b0.0 -> b1: ss0 <- r2 (v2); r3 <- 0; r2 <- 0

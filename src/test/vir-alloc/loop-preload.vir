@@ -68,8 +68,8 @@ b2:
   v14:i64 = add v8, 1                   ; r0, - -> r0
   br b1(v14, v13)                       ; r0, r1
 b3:
-  ; reload r0 <- v7 (ss1)
-  v15:i64 = add v9, v7                  ; r1, r0 -> r0
+  ; reload r2 <- v7 (ss1)
+  v15:i64 = add v9, v7                  ; r1, r2 -> r0
   ; reload r1 <- v1 (ss5)
   v16:i64 = add v15, v1                 ; r0, r1 -> r0
   ret v16                               ; r0
