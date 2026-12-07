@@ -8499,6 +8499,11 @@ bool SemanticAnalysis::ordering_values_evaluated(EntityIndex category,
                 static_cast<uint32_t>(strlen(names[static_cast<size_t>(i)]))) +
                 1,
             LookupFilter::Any);
+        /* (strong_ordering may define equal without equivalent) */
+        if (!found.entity && i == 1)
+            found =
+                lookup_qualified(category, tokens.pp.identifier("equal", 5) + 1,
+                                 LookupFilter::Any);
         /* (a strong ordering has no unordered) */
         if (!found.entity && i == 3)
             continue;
