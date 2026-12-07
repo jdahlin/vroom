@@ -1,0 +1,36 @@
+; PASSES: canon,vector-elements
+; CHANGES: yes
+; a memset of 1, then the low half stored: the high half is not 0, so the load stays
+vir 1
+target arm64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  memset $0, 1, 16
+  store.8 $0, v0
+  v2:i64x2 = load.8 $0 align 8
+  store.8 $1, v2 align 16
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 32 align 32
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  memset $0, 1, 16
+  store.8 $0, v0
+  v2:i64x2 = load.8 $0 align 8
+  store.8 $1, v2 align 16
+  ret
+}
+; pass vector-elements @f: unchanged

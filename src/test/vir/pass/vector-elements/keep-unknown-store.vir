@@ -1,6 +1,7 @@
 ; PASSES: canon,vector-elements
-; CHANGES: unchanged
-; a store through a pointer between: it may write the slot
+; CHANGES: yes
+; a store through a pointer between, into the slot at an offset not known here: it may write
+; the slot
 vir 1
 target arm64-linux
 sig %s = (int, int) -> none
@@ -12,7 +13,7 @@ b0:
   v1:i64 = param 1.0
   store.8 $0, v0
   store.8 $0+8, v1
-  v3:ptr = i2p v0
+  v3:ptr = ptradd $0, v0
   store.8 v3, v1
   v2:i32x4 = load.4 $0 align 4
   store.4 $1, v2 align 16
@@ -31,9 +32,10 @@ b0:
   v1:i64 = param 1.0
   store.8 $0, v0
   store.8 $0+8, v1
-  v2:ptr = i2p v0
+  v2:ptr = ptradd $0, v0
   store.8 v2, v1
   v3:i32x4 = load.4 $0 align 4
   store.4 $1, v3 align 16
   ret
 }
+; pass vector-elements @f: unchanged
