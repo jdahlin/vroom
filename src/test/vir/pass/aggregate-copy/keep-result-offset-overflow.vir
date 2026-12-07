@@ -1,0 +1,33 @@
+; PASSES: canon,aggregate-copy
+; CHANGES: yes
+; a temporary copied to the result object at an offset whose sum with the copy's size overflows:
+; the destination is not within the result, so the copy stays
+vir 1
+target arm64-linux
+sig %s = (int) -> sret
+func @f %s {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 0xffff.0
+  v2:ptr = ptradd v1, 0x7ffffffffffffffc:i64
+  store.8 $0, v0
+  memcpy v2, $0, 8
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> sret
+
+func @f %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 0xffff.0
+  v2:ptr = ptradd v1, 9223372036854775804
+  store.8 $0, v0
+  memcpy v2, $0, 8
+  ret
+}
+; pass aggregate-copy @f: unchanged

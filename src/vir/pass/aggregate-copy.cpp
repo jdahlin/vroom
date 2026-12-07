@@ -607,7 +607,10 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             return false;
         uint32_t result = f->extra[f->signature + 2];
 
-        if (VIR_GROUP_SIZE(result) < offset + bytes)
+        int64_t size = VIR_GROUP_SIZE(result);
+
+        /* (offset + bytes could overflow) */
+        if (bytes > size || offset > size - bytes)
             return false;
         r.base = static_cast<uint64_t>(offset);
         r.align = 1u << VIR_GROUP_ALIGN_LOG2(result);
