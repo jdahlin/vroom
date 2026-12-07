@@ -302,11 +302,21 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                                                      ExpressionMeaning &m,
                                                      bool interconvertible)
 {
-    VTRY_VALUE(b, type_id(n[2]));
-    VTRY_VALUE(d, type_id(n[4]));
+    VTRY_VALUE(b, trait_type_id(n[2]));
+    VTRY_VALUE(d, trait_type_id(n[4]));
     if (depends_on_template_parameter(b) || depends_on_template_parameter(d))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "a base-of trait of a dependent type");
+    /* [impl.clang] "variable length arrays are not supported in
+       '__builtin_is_virtual_base_of'" (and in
+       '__is_pointer_interconvertible_base_of'); __is_base_of's answer is
+       false, neither being a class */
+    if ((virtual_base || interconvertible) &&
+        (variable_length_array(b) || variable_length_array(d)))
+        return ill_formed(n,
+                          "variable length arrays are not supported in this "
+                          "type trait",
+                          "ext.clang");
     const struct Type bk = type_table[b.unqualified()];
     const struct Type dk = type_table[d.unqualified()];
     bool value = false;
@@ -1854,12 +1864,19 @@ AnalysisResult
 SemanticAnalysis::clang_layout_compatible_trait(SyntaxRef n,
                                                 ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, type_id(n[2]));
-    VTRY_VALUE(u, type_id(n[4]));
+    VTRY_VALUE(t, trait_type_id(n[2]));
+    VTRY_VALUE(u, trait_type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
             "__is_layout_compatible of a dependent type");
+    /* [impl.clang] "variable length arrays are not supported in
+       '__is_layout_compatible'" */
+    if (variable_length_array(t) || variable_length_array(u))
+        return ill_formed(n,
+                          "variable length arrays are not supported in "
+                          "__is_layout_compatible",
+                          "ext.clang");
     bool known = true;
     bool answer = layout_compatible(t, u, known);
     if (!known)

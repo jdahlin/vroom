@@ -249,6 +249,15 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:clang_vla] clang takes a variable length array as a type trait's
+   argument, at namespace scope too ("variable length arrays in C++ are a
+   Clang extension") */
+Analysed<QualifiedType> SemanticAnalysis::trait_type_id(TypeId n)
+{
+    variable_trait_type_id = true;
+    return type_id(n);
+}
+
 static int unary_trait_named(const char *s, size_t n)
 {
     static const auto names = std::to_array<const char *const>({
@@ -1046,11 +1055,32 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "ext.clang",
                 "a type trait of one type with an unknown name");
-        VTRY_VALUE(t, type_id(n[2]));
+        VTRY_VALUE(t, trait_type_id(n[2]));
         if (depends_on_template_parameter(t))
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "a unary type trait of a dependent type");
+        /* [impl.clang] a variable length array: an error for the traits of
+           its bound and of implicit-lifetime types, not a literal type or
+           trivially relocatable ("a variably-modified type"), and otherwise
+           the answer for an array of the same element type with a bound */
+        if (variable_length_array(t)) {
+            auto kind = static_cast<UnaryTraitKind>(which);
+            if (kind == UnaryTraitKind::IsBoundedArray ||
+                kind == UnaryTraitKind::IsUnboundedArray ||
+                kind == UnaryTraitKind::IsImplicitLifetime)
+                return ill_formed(n,
+                                  "variable length arrays are not supported "
+                                  "in this type trait",
+                                  "ext.clang");
+            if (kind == UnaryTraitKind::IsLiteral ||
+                kind == UnaryTraitKind::IsCppTriviallyRelocatable) {
+                m = integer_constant(FundamentalType::Bool, 0, n.first_token());
+                return AnalysisResult::WellFormed;
+            }
+            const struct Type &k = type_table[t.unqualified()];
+            t = QualifiedType::make(type_table.array_of(k.operand, 1), t.cv());
+        }
         if (incomplete_class_trait(which, t))
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
@@ -1073,11 +1103,14 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         return not_supported_because(
             n, "ext.clang",
             "a type trait builtin with an unrecognized name or argument form");
-    VTRY_VALUE(t, type_id(n[2]));
-    VTRY_VALUE(u, type_id(n[4]));
+    VTRY_VALUE(t, trait_type_id(n[2]));
+    VTRY_VALUE(u, trait_type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "a binary type trait of dependent types");
+    if (has_variable_bound(t) || has_variable_bound(u))
+        return not_supported_because(
+            n, "ext.clang", "a binary type trait of a variable length array");
     bool answer = t == u;
     if (convertible) {
         bool known = true;

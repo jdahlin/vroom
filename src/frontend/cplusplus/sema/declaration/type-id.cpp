@@ -95,8 +95,10 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     type_id_expansion = false;
     if (expansion && count == 2 && n[1].is(PreprocessingOpOrPunc::Ellipsis))
         count = 1;
-    bool run_time_bounds = variable_type_id && function_state.active;
+    bool run_time_bounds =
+        (variable_type_id && function_state.active) || variable_trait_type_id;
     variable_type_id = false;
+    variable_trait_type_id = false;
     Specified s;
     const char *forbidden = placeholder_forbidden;
     placeholder_forbidden = {};

@@ -4254,6 +4254,9 @@ class SemanticAnalysis
        values in a function body (a cast's, sizeof's, typeof's, a block
        alias's; type_id clears it) */
     bool variable_type_id = false;
+    /* [ext:clang_vla] the next type-id is a type trait's argument, whose
+       array bounds may be run-time values anywhere (type_id clears it) */
+    bool variable_trait_type_id = false;
     /* a placeholder type's deduction ([dcl.type.auto.deduct]) is running */
     bool placeholder_deduction = false;
     bool depends_on_run_time_state(uint32_t n) const;
@@ -5622,6 +5625,8 @@ class SemanticAnalysis
     /* a type-id ([dcl.name]) */
     Analysed<QualifiedType>
     type_id(TypeId n, Optional<uint32_t &> typedef_alignment = {});
+    /* a type trait's type-id, which may be a variable length array */
+    Analysed<QualifiedType> trait_type_id(TypeId n);
     AnalysisResult alignment_specifier(AlignmentSpecifier n,
                                        uint64_t &alignment);
     SyntaxElement class_head_name(SyntaxRef head) const;
