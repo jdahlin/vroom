@@ -507,9 +507,10 @@ Status (2026-12-07): `carry-placement`, `address-clone` and `vectorize` done; `c
   pass; left for a follow-up.
 - `vectorize` on VIR (`vir/pass/vectorize.cpp`: the pre-IR's `vectorize.cpp`,
   `byte-reduction.cpp` and `loop-constants.cpp` in one file), one row right
-  after `canon` (the pre-IR order: it ran last), at `-O3` and not under
-  `-mgeneral-regs-only`, `-fno-vectorize` and `-fno-hoist-loop-constants` as
-  before.  The analysis is the pre-IR's, on VIR's values; the new
+  after `canon` (the pre-IR order: it ran last), at `-O3`, gated as before:
+  `-fno-vectorize` turns the loop vectorizer and byte OR off and leaves loop
+  constants hoisted, `-fno-hoist-loop-constants` turns the hoisting off and
+  leaves the vectorizer on, and `-mgeneral-regs-only` turns both off.  The analysis is the pre-IR's, on VIR's values; the new
   instructions are staged past the function's end with their block and
   committed through the editing layer, new blocks (VPRE, VPH, VB, VX, J and
   the edge blocks rule C4 asks for) placed in front of the loop's header as
@@ -530,7 +531,8 @@ Status (2026-12-07): `carry-placement`, `address-clone` and `vectorize` done; `c
   17/17, `vir-vectorize` 12/12.  Suites with `-fvir-passes=verify
   -fvir-verify -fvir-check` at `-O0` to `-O3`: arm64 2306/2306, x86-64
   2296/2296.  `--equiv vectorize` at `-O3`: 0 differ on both targets.
-  TSVC (macOS only) not run here.
+  TSVC (macOS only) not run here: there is no macOS host in this setup
+  (see Questions for the owner).
 - Compile time (`vir-passes.py --sets suites`, `-O3`): 189 M instructions
   against the pre-IR row's 80 M, 1.8 % of `@build` against 0.8 %; the
   editing layer's `finish` on the 647 changed functions.
@@ -631,3 +633,6 @@ alias rule miscompiles silently.
    change output in the same PR when the suites show it is better?
 2. Should the walker's known values (P5's last piece) go at all at `-O1`, or
    stay as the cheap path?
+3. P6's TSVC row (loops vectorized, checksums unchanged) needs a macOS
+   host, which the sessions here do not have: run `bench/vcc-tsvc.py`
+   against the pre-port base and record it, or waive it for P6?
