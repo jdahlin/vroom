@@ -21,10 +21,10 @@
  *    no successor (a `ret`), so it runs whenever the loop is entered (the load cannot trap where
  *    the original did not run it);
  *  - the loop has no call, atomic, barrier, asm, memcpy or memset, and no store that may write its
- *    bytes.  VIR has no alias classes yet (the tag of a load and a store is reserved, SPEC 7.2),
- *    so a store is taken to write the bytes unless it is a store to the same base value at a
- *    disjoint constant offset; a store through any other pointer stops the move.  (The pre-IR
- *    version also let a store of another C type pass: that needs the tag.)  More than
+ *    bytes.  A store is taken to write the bytes unless it is a store to the same base value at a
+ *    disjoint constant offset or its alias tag is another nonzero one than the load's
+ *    (`vir::may_alias`, SPEC 7.2: C's type-based aliasing, tag 0 is any type); a store through
+ *    any other pointer stops the move.  More than
  *    HOIST_WRITERS_MAX stores in a loop: nothing moves.
  * Loops are taken innermost first, so a load leaves a nest one loop at a time: a load that an inner
  * loop moved into its preheader is a candidate of the outer loop in the next round (the pass runs
@@ -154,7 +154,7 @@ bool hoist_writers_collect(Hoist *H, uint32_t count)
 
 /* no store of the loop may write the w bytes at root + off that a load reads */
 bool hoist_bytes_unwritten(const Hoist *H, uint32_t root, int64_t off,
-                           int64_t w)
+                           int64_t w, uint32_t tag)
 {
     const vir::Function *f = H->f;
 
@@ -163,6 +163,8 @@ bool hoist_bytes_unwritten(const Hoist *H, uint32_t root, int64_t off,
         uint32_t r;
         int64_t o, sw = hoist_access_bytes(f, in);
 
+        if (!vir::may_alias(tag, vir::access_tag(in)))
+            continue; /* (a store of another C type: SPEC 7.2) */
         if (!sw || !hoist_address(f, in->a, &r, &o) || r != root ||
             !(o + sw <= off || off + w <= o))
             return false;
@@ -274,7 +276,7 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
                 !hoist_chain(H, v, &chain, &nc) ||
                 !hoist_address(f, in->a, &root, &off) ||
                 f->insns[root].op == vir::Op::Slotaddr ||
-                !hoist_bytes_unwritten(H, root, off, w))
+                !hoist_bytes_unwritten(H, root, off, w, vir::access_tag(in)))
                 continue;
             for (uint32_t c = 0; c < nc; c++)
                 hoist_move(H, chain[c], pre);

@@ -1,0 +1,46 @@
+; PASSES: canon,hoist-loop-loads
+; CHANGES: yes
+; the loop stores to the very bytes it loads, but with another nonzero alias tag (another C type: SPEC 7.2): the load moves in front of the loop
+vir 1
+target x86_64-linux
+sig %pi = (int, int) -> int
+func @f %pi {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1(0, 0)
+b1(v2:i64, v3:i64) loop:
+  v5:i64 = load.8 v0 tag 3
+  v6:i64 = add v3, v5
+  store.8 v0, v6 tag 9
+  v11:i64 = add v2, 1
+  v4:i32 = icmp.slt v11, v1
+  brif v4, b2, b3
+b2:
+  br b1(v11, v6)
+b3:
+  ret v6
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = load.8u v0 tag 3
+  br b1(0, 0)
+b1(v3:i64, v4:i64) loop:
+  v5:i64 = add v4, v2
+  store.8 v0, v5 tag 9
+  v6:i64 = add v3, 1
+  v7:i32 = icmp.slt v6, v1
+  brif v7, b2, b3
+b2:
+  br b1(v6, v5)
+b3:
+  ret v5
+}
+; pass hoist-loop-loads @f: changed, 11 instructions
