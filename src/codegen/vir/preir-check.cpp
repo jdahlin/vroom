@@ -16,9 +16,12 @@
  *   of a block in V->order; a live block parameter has its operand list (one per
  *   predecessor: npred words at in.b; the list's length is not stored, so this checks
  *   that it was made and lies inside V->x).
- * What it does not check because nothing writes it down: types, dominance of a use by
- * its definition (vir_verify checks that on VIR), that every reachable block is in
- * V->order.
+ *   with the order and the predecessors valid, from V->sealing on: every use is dominated by
+ *   its definition (in the same block: after it; a parameter's operand at the end of its
+ *   predecessor), on dominators the check computes itself (doc/PLAN-vir-passes.md V0: a
+ *   promotion that broke it went unseen until to-vir's "used before its definition").
+ * What it does not check because nothing writes it down: types, that every reachable block
+ * is in V->order.
  */
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -355,6 +358,153 @@ static void virbuild_preir_check_values(VirbuildPreirChecker *k, uint32_t valid)
     }
 }
 
+namespace codegen
+{
+
+/* the dominators of V->order (Cooper, Harvey and Kennedy), the place of each value in its block,
+   and every live use against them */
+struct VirbuildPreirDominance {
+    uint32_t
+        *rpo; /* per block: its index in V->order, or VIRBUILD_BLOCK_NONE */
+    uint32_t *idom; /* per block: the immediate dominator (the entry its own) */
+    uint32_t *
+        place; /* per value: parameters 0, then 1, 2, ... in the block's list */
+};
+
+static uint32_t virbuild_preir_dominator_meet(const VirbuildPreirDominance *d,
+                                              uint32_t a, uint32_t b)
+{
+    while (a != b) {
+        while (d->rpo[a] > d->rpo[b])
+            a = d->idom[a];
+        while (d->rpo[b] > d->rpo[a])
+            b = d->idom[b];
+    }
+    return a;
+}
+
+static bool virbuild_preir_dominates(const VirbuildPreirDominance *d,
+                                     uint32_t a, uint32_t b)
+{
+    for (;;) {
+        if (a == b)
+            return true;
+        if (d->idom[b] == b)
+            return false;
+        b = d->idom[b];
+    }
+}
+
+static void virbuild_preir_dominance_compute(const VirbuildContext *V,
+                                             VirbuildPreirDominance *d)
+{
+    bool changed = true;
+
+    for (uint32_t b = 0; b < V->block_count; b++)
+        d->rpo[b] = d->idom[b] = VIRBUILD_BLOCK_NONE;
+    for (uint32_t i = 0; i < V->block_order_count; i++)
+        d->rpo[V->block_order[i]] = i;
+    d->idom[V->block_order[0]] = V->block_order[0];
+    while (changed) {
+        changed = false;
+        for (uint32_t i = 1; i < V->block_order_count; i++) {
+            uint32_t b = V->block_order[i], best = VIRBUILD_BLOCK_NONE;
+            const VirbuildPreirBlock *B = &V->blocks[b];
+
+            for (uint32_t j = 0; j < B->predecessor_count; j++) {
+                uint32_t p = V->predecessors[B->predecessor_first + j];
+
+                if (d->idom[p] == VIRBUILD_BLOCK_NONE)
+                    continue;
+                if (best == VIRBUILD_BLOCK_NONE)
+                    best = p;
+                else
+                    best = virbuild_preir_dominator_meet(d, p, best);
+            }
+            if (best != d->idom[b]) {
+                d->idom[b] = best;
+                changed = true;
+            }
+        }
+    }
+    for (uint32_t i = 0; i < V->block_order_count; i++) {
+        uint32_t b = V->block_order[i], n = 1;
+
+        for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
+            d->place[p] = 0;
+        for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next)
+            d->place[q] = n++;
+        if (V->blocks[b].terminator)
+            d->place[V->blocks[b].terminator] = n;
+    }
+}
+
+/* operand o of live value q in block b, used at the end of block `at` (a parameter's) or at q */
+static void virbuild_preir_check_use(VirbuildPreirChecker *k,
+                                     const VirbuildPreirDominance *d,
+                                     uint32_t q, uint32_t o, uint32_t at,
+                                     bool at_end)
+{
+    VirbuildContext *V = k->context;
+    uint32_t r = virbuild_preir_check_value_find(V, o), rb;
+
+    if (!r || V->insns[r].block == VIRBUILD_BLOCK_NONE)
+        return;
+    rb = V->insns[r].block;
+    if (rb == at) {
+        if (at_end || d->place[r] < d->place[q])
+            return;
+    } else if (d->idom[at] != VIRBUILD_BLOCK_NONE &&
+               d->idom[rb] != VIRBUILD_BLOCK_NONE &&
+               virbuild_preir_dominates(d, rb, at))
+        return;
+    virbuild_preir_check_fail(
+        k, "v%u (%s) in b%u uses v%u (%s in b%u), which does not dominate it",
+        q, vir::opcode_info(V->insns[q].insn.op).name, V->insns[q].block, r,
+        vir::opcode_info(V->insns[r].insn.op).name, rb);
+}
+
+static void virbuild_preir_check_dominance(VirbuildPreirChecker *k)
+{
+    VirbuildContext *V = k->context;
+    VirbuildPreirDominance d = {
+        .rpo = static_cast<uint32_t *>(
+            calloc(static_cast<size_t>(V->block_count) + 1, 4)),
+        .idom = static_cast<uint32_t *>(
+            calloc(static_cast<size_t>(V->block_count) + 1, 4)),
+        .place = static_cast<uint32_t *>(
+            calloc(static_cast<size_t>(V->insn_count) + 1, 4))};
+
+    if (!d.rpo || !d.idom || !d.place || !V->block_order_count) {
+        free(d.rpo), free(d.idom), free(d.place);
+        return;
+    }
+    virbuild_preir_dominance_compute(V, &d);
+    for (uint32_t i = 0; i < V->block_order_count && !k->bad; i++) {
+        uint32_t b = V->block_order[i];
+        const VirbuildPreirBlock *B = &V->blocks[b];
+
+        for (uint32_t p = B->first_parameter; p && !k->bad;
+             p = V->insns[p].next)
+            if (k->is_live[p] && V->insns[p].insn.b != VIRBUILD_BLOCK_NONE)
+                for (uint32_t j = 0; j < B->predecessor_count; j++)
+                    virbuild_preir_check_use(
+                        k, &d, p, V->extra[V->insns[p].insn.b + j],
+                        V->predecessors[B->predecessor_first + j], true);
+        for (uint32_t q = B->first_insn; q && !k->bad; q = V->insns[q].next)
+            if (k->is_live[q] && !virbuild_promote_store_is_dead(V, q))
+                VIRBUILD_FOR_EACH_OPERAND(
+                    V, q, o, virbuild_preir_check_use(k, &d, q, *o, b, false));
+        if (B->terminator && !k->bad)
+            VIRBUILD_FOR_EACH_OPERAND(
+                V, B->terminator, o,
+                virbuild_preir_check_use(k, &d, B->terminator, *o, b, false));
+    }
+    free(d.rpo), free(d.idom), free(d.place);
+}
+
+} // namespace codegen
+
 VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n)
 {
@@ -393,6 +543,9 @@ VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
         virbuild_preir_check_predecessors(&k);
     if (!k.bad && (valid & VirbuildFactOrder) && V->sealing)
         virbuild_preir_check_values(&k, valid);
+    if (!k.bad && (valid & VirbuildFactOrder) && (valid & VirbuildFactPreds) &&
+        V->sealing)
+        codegen::virbuild_preir_check_dominance(&k);
 out:
     free(k.is_live), free(k.in_order), free(seen);
     return k.bad;

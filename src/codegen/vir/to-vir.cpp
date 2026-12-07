@@ -24,9 +24,18 @@ static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
         if (s->final_slot == VIRBUILD_BLOCK_NONE)
             s->final_slot = vir::slot_add(&V->f, s->size, s->align,
                                           s->exposed ? 0 : 0, s->off);
+        uint32_t low = q->insn.b, high = q->insn.c;
+        auto offset = static_cast<int64_t>(static_cast<uint64_t>(low) |
+                                           static_cast<uint64_t>(high) << 32);
+        /* an offset far outside the slot (arr[0xdeadbeefbeefdead] on a path never taken,
+           folded by the simplifier) is undefined to compute, and no lowering places it
+           (x86-64 refused the function at -O2: vcc/slot_offset_out_of_range.c): the slot's
+           own address stands for it */
+        if (offset < INT32_MIN / 2 || offset > INT32_MAX / 2)
+            low = high = 0;
         return V->value_map[v] =
                    vir::constant_add(&V->f, vir::Op::Slotaddr, vir::Type::Ptr,
-                                     s->final_slot, q->insn.b, q->insn.c);
+                                     s->final_slot, low, high);
     }
     return V->value_map[v] = vir::constant_add(&V->f, q->insn.op, q->insn.type,
                                                q->insn.a, q->insn.b, q->insn.c);

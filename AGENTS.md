@@ -529,6 +529,8 @@ bench/vcc-wasm.py -j 6 --objcmp     # [VCC_WASM=1] ... and vpp -c's object byte-
 bench/vcc-wasm.py -j 6 --obj --vlink  # [VCC_WASM=1] ... vcc's side through vpp -c and vlink as emcc's wasm-ld (~9 min)
 bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DIR/vpp (vbench.py mkbase REV; arm64, Darwin and x86-64 Linux modes), ~80 s
 python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
+bench/vir-shape.py [-v] [PAT]           # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
+bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
 bench/vir-dump.py -j 6 [-O L] [--target T] [--after PASS] [--save DIR]   # the suites' functions as -fvir-dump-after units, read back by virtest (~6 s); --save: the corpus of virtest --equiv
 bench/vas-enc.py $PWD/src/test/vas   # vas encodings vs llvm-mc
 bench/vas-obj.py                    # vasm objects vs clang -c byte for byte (src/test/vas-obj, <1 s); each also with -g (MC's debug info for assembler sources)

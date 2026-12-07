@@ -1,6 +1,6 @@
 # Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
-Status: in progress since 2026-12-07 (P0 done; see each step).
+Status: in progress since 2026-12-07 (V0 and P0 done; see each step).
 
 ## Why now
 
@@ -103,6 +103,92 @@ and P1.
 
 Done when: every optimization row has a status, a shape test and no
 unexplained verifier failure.
+
+Status (2026-12-07): done.  The tools:
+- `-fvir-passes=verify`'s pre-IR check now checks that every use is
+  dominated by its definition (`preir-check.cpp`, on dominators it computes
+  itself): the check the table's comment missed.  With it the C suites
+  verify after every pass at -O1, -O2 and -O3 on both targets.
+- `bench/vir-shape.py` and `src/test/vir-shape/`: a C test per row whose
+  VIR after `canon` shows the row's effect (CHECK, CHECK-NEXT, CHECK-NOT,
+  COUNT); the harness runs each with the verifier after every pass and
+  fails a test whose checks still hold with its row left out.  In CI.
+- `bench/vir-coverage.py`: line coverage of `src/codegen/vir/` over the
+  suites' TUs (-O1..-O3, both targets) and the shape tests; `--lines F`
+  lists a file's lines no input reaches, the list each port starts from.
+
+Per row (leave-one-out: `vcc-ctests.py` all suites on arm64 under qemu and
+`vcc-x86.py` natively, -O2 and -O3, with `-fvir-passes=-ROW,verify`; TUs:
+of the suites' 2,352, how many change VIR after `canon` with the row left
+out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
+
+| Row | Status | TUs changed | Shape test | Coverage |
+|---|---|---|---|---|
+| promote | bug found, fixed (with promote-again) | 206/256 | promote.c | slot-promotion.cpp 92.6% |
+| trivial | clean | 1577/1993 | trivial.c | block-parameters.cpp 96.2% |
+| dead-params | clean | 9/10 | dead-params.c | (block-parameters.cpp) |
+| unroll | clean; unroll-converted covers for it | 34/49 | unroll.c | unroll.cpp 95.4% |
+| simplify | clean | 1485/1921 | simplify.c | rules.cpp 96.9%, simplify.cpp 97.4%, value-numbering.cpp 99.1%, load-forwarding.cpp 98.6% |
+| aggregate-copy | clean | 64/78 | aggregate-copy.c | aggregate-copy.cpp 96.8% |
+| vector-elements | clean | 42/45 | vector-elements.c | vector-from-elements.cpp 94.5% |
+| slot-address-loads | clean | 4/7 | slot-address-loads.c | load-of-slot-address.cpp 91.9% |
+| promote-again | bug found, fixed; hidden dependency found, fixed | 233/275 | promote-again.c | (slot-promotion.cpp) |
+| trivial-again | clean | 25/37 | trivial-again.c | (block-parameters.cpp) |
+| dead-params-again | clean | 4/4 | dead-params-again.c | (block-parameters.cpp) |
+| simplify-again | clean | 128/162 | simplify-again.c | (simplify) |
+| condition-merge | hid promote-again's bug | 291/334 | condition-merge.c | condition-merge.cpp 90.4% |
+| simplify-merged | clean | 38/52 | simplify-merged.c | (simplify) |
+| if-conversion | clean | 437/446 | if-conversion.c | if-conversion.cpp 98.2% |
+| unroll-converted | clean | 19/29 | unroll-converted.c | (unroll.cpp) |
+| simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
+| vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
+| join-blocks | clean | 1734/2161 | join-blocks.c | cfg.cpp 93.2% |
+| address-clone (x86-64) | clean | 0/85 | address-clone.c | address-clone.cpp 100% |
+| carry-placement | clean | 13/18 | carry-placement.c | carry-placement.cpp 93.0% |
+| shift-counts (on VIR) | clean | 46/60 | shift-counts.c | shift-counts.cpp 95.0% |
+
+Bugs found, each fixed with a test that fails without the fix:
+- **promote-again: a use before its definition.**  A narrow store into a
+  field that promotion keeps mixed, with an i64 value: one loop put the
+  value's truncation right after the store, the next put the merge into
+  the field's value (`ext`, `and`, `or`) right after the store too, so
+  before the truncation it reads.  condition-merge's reordering hid it;
+  with condition-merge or promote left out, to-vir failed ("a value used
+  before its definition": gcc-torture 930123-1, 20040709-1/2/3).  The
+  merge now goes after the conversion.  Test:
+  `vir-shape/promote-mixed-narrow-store.c` (the verifier rejects the
+  function without the fix).
+- **A slot address no lowering places.**  The simplifier folds
+  `ptradd ($s+k2), k` into `$s+(k2+k)`; an index out of range on a path
+  never taken (`arr[0xdeadbeefbeefdead]`) gave an offset x86-64's lowering
+  refuses, so `-O2` refused valid C ("a symbol or slot address beyond the
+  32-bit range"; gcc-torture pr94734 with promote-again left out, which
+  otherwise removed the slot).  Computing such an address is undefined
+  (C 6.5.6), so to-vir writes it as the slot's own address; the fold stays,
+  so promotion still removes such slots.  Test:
+  `vcc/slot_offset_out_of_range.c` (refused by the base at -O2 on x86-64).
+
+Differential runs (`bench/vcc-csmith.py`, x86-64, against clang -O0/-O2
+and a UBSan build, every pass verified): csmith -O2 60 programs (53 pass,
+7 skipped by the reference), csmith -O3 40 (32 pass, 8 skipped), yarpgen
+-O3 30 (30 pass); and with each row left out in turn, 12 programs (6
+csmith, 6 yarpgen, -O3) per row: 264 runs, all pass.  The suites with
+`-fvir-passes=verify -fvir-verify`: arm64 2306/2306 at -O0..-O3, x86-64
+2296/2296 at -O1..-O3 (at -O0, 5 tests that expect folding fail as they did
+before: the direct emitter, not V0's).
+
+Identity: `vcc-same.py` against the base, all modes: only 930123-1 (one
+`mov` fewer, arm64 -O2/-O3) and the new test differ.
+
+Hidden dependencies: none left.  No row is needed for correctness: with
+any one row left out every suite test passes on both targets at -O2 and
+-O3 and every function verifies after every pass.  Rows that cover for one
+another (a test must leave the other out to see its row): unroll and
+unroll-converted; promote and promote-again.
+
+Seen on the way, left for the ports: x86-64 keeps `ptradd @sym, 0` in
+some functions (pr53160), which the simplifier's `k == 0` rule should
+have removed; `rules.cpp` holds x86 mnemonics (P4).
 
 ### P0 The bridge: run VIR passes in the compiler
 

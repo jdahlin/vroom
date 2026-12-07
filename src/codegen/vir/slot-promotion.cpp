@@ -563,6 +563,11 @@ VPRIV bool virbuild_slots_promote(CodegenContext *e)
             continue;
         uint32_t b = V->insns[i].block, v = V->insns[i].insn.b, at = i,
                  log2 = 0;
+        /* (the loop above put the value's conversion right after the store: the merge reads it,
+           so it goes after that; before, its ext came first and to-vir found a use before its
+           definition when condition-merge did not reorder the block, gcc-torture 930123-1) */
+        if (V->insns[i].next == v)
+            at = v;
         while ((1u << log2) < bytes)
             log2++;
         if (V->insns[v].insn.type == vir::Type::I64) {
