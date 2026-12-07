@@ -46,13 +46,16 @@ shared simplifier (`rules.cpp:195-311`).
 ## Rules for every step
 
 - **Identity first.**  A port is byte-identical: `bench/vcc-same.py --base
-  DIR -j 6` at `-O1`, `-O2`, `-O3`, arm64 and x86-64.  A port that cannot be
+  DIR -j 6` at `-O1`, `-O2`, `-O3`, arm64 and x86-64 (P0 adds the x86-64
+  modes `x1` and `x3` beside `x0` and `x2`).  A port that cannot be
   identical says which outputs differ and why, and shows the suites green at
   all levels.  Behaviour changes come in their own PR after the port.
 - **Tests in VIR's text form.**  Each pass has `src/test/vir/pass/NAME/*.vir`
   (`; PASSES: canon,NAME`), run by `bench/vir-test.py`, and each test fails
   with the pass removed (memory: codegen changes need tests).
 - **Verifier after every pass in CI** (`-fvir-passes=verify`), at every level.
+  Verification must not change which rows run: at `-O1` the optional rows
+  stay off with `verify` given (P0 makes it so).
 - **Compile time: measured, not gated.**  Architecture first (owner,
   2026-12-07): no budget per port.  Each PR records `bench/vbench.py`'s
   instruction count in its step's status; after P7 a separate step (P10)
@@ -76,18 +79,23 @@ unseen.  Per row of `codegen/vir/pass-table.cpp`:
   targets; list each failure by pass.  The table's own comment says the
   verifier rejects 10,741 functions and 31 tests miscompile when one row is
   left out: find out which rows leave non-verifying state for the next.
-- **Leave-one-out.**  `bench/vir-passes.py --bisect` with each optimization
-  row off in turn: the suites must still pass (a pass the others depend on
+- **Leave-one-out.**  Each optimization row off in turn
+  (`-fvir-passes=-ROW` over the suites; `bench/vir-passes.py --bisect` only
+  bisects a suite that already fails): the suites must still pass (a pass the others depend on
   for correctness, not just speed, is a bug or a hidden contract, written
   down here).  Record what each row changes (`changed=`/`changes=`).
-- **Shape tests.**  Each row gets at least one C test in `src/test/vcc/`
-  whose `-S` shows the row's effect and fails with the row off.  These are
+- **Shape tests.**  Each optimization row gets at least one C test
+  whose output shows the row's effect and fails with the row off.  Required
+  rows (`thread`, `split`, `seal`, ...) cannot be switched off: the verifier
+  after them and the suites validate them, not row-off tests.  These are
   the reference the `.vir` tests of its port replace.
 - **Differential runs.**  Generated programs (`bench/vcc-ctests.py` suites
   plus csmith-style random programs where available) at every level against
   clang, every row on and each row off.
-- **Coverage.**  Line coverage of `src/codegen/vir/` over the suites: a
-  branch of a pass no test reaches gets a test or is deleted before the port.
+- **Coverage.**  Coverage of `src/codegen/vir/` over the suites: a line of a
+  pass no test reaches gets a test or is deleted before the port.  Line
+  coverage for all passes; branch coverage (`llvm-cov gcov -b`) for the pass
+  being ported, since a line can run with one outcome of its condition only.
 
 Results, per pass: verified clean / bugs found (each fixed or a TODO.md item
 with an `xfail`) / hidden dependency on another row.  V0 can run beside P0
@@ -188,11 +196,12 @@ Every step above is accepted only on this evidence, recorded in its status:
 | V0 | the per-pass table; bugs found have tests |
 | P0 | identical output with an empty list (`vcc-same.py`, all levels, both targets); a dumped function round-trips |
 | P1 | the interpreter agrees with native runs on the suites' functions it can run (a self-check against compiled code under qemu) |
-| P2-P7, each port | byte-identical `vcc-same.py`; `.vir` tests that fail without the pass; `virtest --equiv` before/after on the suites' dumps; V0's shape test still passes; compile time recorded; verifier on in CI at every level |
+| P2-P7, each port | byte-identical `vcc-same.py` (or, as the rules allow, the differing outputs listed with the reason and the suites green at all levels); `.vir` tests that fail without the pass; `virtest --equiv` before/after on the suites' dumps; V0's shape test still passes; compile time recorded; verifier on in CI at every level |
 | P5 | also: SQLite, PostgreSQL and the kernel sample boot/test; a mutation run of the alias oracle (each rule weakened must fail a test) |
 | P6 | also: TSVC loops vectorized and checksums unchanged |
 | P8, each new pass | `.vir` tests, `--equiv`, suites at all levels, the measured gain on V8/Stockfish |
 | P9 | ns per instruction on V8's largest functions, checker on |
+| P10 | the profile and `bench/vbench.py` instruction counts before and after, against P0's baseline (the goal is reported, not a gate) |
 
 ## Order and parallel work
 
