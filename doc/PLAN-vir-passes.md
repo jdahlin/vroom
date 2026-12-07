@@ -1052,6 +1052,19 @@ Every step above is accepted only on this evidence, recorded in its status:
 | P9 | ns per instruction on V8's largest functions, checker on |
 | P10 | the profile and `bench/vbench.py` instruction counts before and after, against P0's baseline (the goal is reported, not a gate) |
 
+### Checks waiting for macOS
+
+What the validation table asks for and only a macOS host runs (Homebrew Tcl,
+meson, Apple's toolchain); run them in one go on the step's branch, top PR of
+the stack, and record the result in the step's status:
+
+| Check | Command | For |
+|---|---|---|
+| TSVC loops vectorized, checksums unchanged | `bench/vcc-tsvc.py --why` | P6 `vectorize` |
+| SQLite TCL tests, speedtest1 hash | `bench/sqlite/run.py all` | P5 `dead-stores` (#1082) and each later P5 PR |
+| PostgreSQL `meson test` | `bench/pg/build.sh clang && bench/pg/build.sh vcc` | P5 `dead-stores` (#1082) and each later P5 PR |
+| zlib bytes and speed | `bench/zlib/run.py all` | P5's later PRs (forwarding) |
+
 ## Order and parallel work
 
 V0, P0 and P1 first, in parallel (different files).  P2 proves the
