@@ -109,9 +109,13 @@ void Editor::replace(uint32_t old, uint32_t v)
 
 uint32_t Editor::resolve(uint32_t v) const
 {
-    /* (a chain is as long as the replacements made into one another; a cycle is a pass's bug) */
-    for (uint32_t step = 0; step < 64 && map[v] != v; step++)
+    /* a chain is as long as the replacements made into one another, at most one link per
+       value; a longer walk is a cycle, a pass's bug */
+    for (uint32_t step = 0; map[v] != v; step++) {
+        if (step > f->insn_count)
+            VBUG("vir::Editor::resolve: a cycle of replacements");
         v = map[v];
+    }
     return v;
 }
 
