@@ -3765,6 +3765,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* (a closure's function call operator may be constexpr without the
        specifier: [expr.prim.lambda.closure]/4, evaluate_invocation) */
     if (called && !entity_table[called].constexpr_ &&
+        !(entity_table[called].virtual_ &&
+          tokens.files.behavior.edition >= StandardEdition::Cplusplus20) &&
         !(entity_table[called].enclosing &&
           entity_table[entity_table[called].enclosing].details().lambda) &&
         !(entity_table[called].details().gnu_builtin_row &&
