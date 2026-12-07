@@ -139,7 +139,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | condition-merge | hid promote-again's bug | 291/334 | condition-merge.c | condition-merge.cpp 90.4% |
 | simplify-merged | clean | 38/52 | simplify-merged.c | (simplify) |
 | if-conversion | clean | 437/446 | if-conversion.c | if-conversion.cpp 98.2% |
-| unroll-converted | clean | 19/29 | unroll-converted.c | (unroll.cpp) |
+| unroll-converted | clean; on VIR (P6) | 19/29 | vir/pass/unroll | (unroll.cpp) |
 | simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
 | vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c (on VIR: `.vir` tests in `src/test/vir/pass/vectorize`) | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
 | join-blocks | clean | 1734/2161 | join-blocks.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/join-blocks`) | cfg.cpp 93.2% |
@@ -492,7 +492,7 @@ Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
 the largest file (2,676 lines); port it last in the step, behind TSVC
 (`bench/vcc-tsvc.py`) loop counts unchanged.
 
-Status (2026-12-07): `carry-placement`, `address-clone` and `vectorize` done; `carry-placement` the first port in the new order
+Status (2026-12-07): `carry-placement`, `address-clone`, `vectorize` and `unroll-converted` done; `carry-placement` the first port in the new order
 (see "Order and parallel work").
 - `carry-placement` on VIR (`vir/pass/carry-placement.cpp`), one row after
   `join-blocks` (the pre-IR order: `join-blocks` ran before it), gated by
@@ -575,6 +575,29 @@ Status (2026-12-07): `carry-placement`, `address-clone` and `vectorize` done; `c
 - Compile time (`vir-passes.py --sets suites`, `-O3`): 189 M instructions
   against the pre-IR row's 80 M, 1.8 % of `@build` against 0.8 %; the
   editing layer's `finish` on the 647 changed functions.
+- `unroll-converted` on VIR (`vir/pass/unroll.cpp`, registry pass `unroll`),
+  one row after `canon`, before `simplify-unrolled`; the early pre-IR
+  `unroll` row stays on `codegen/vir/unroll.cpp` until its neighbours move.
+  The same loops: a header with two predecessors, a chain of blocks back to
+  it, a constant trip count, copies at the end of the entry block.  What VIR
+  adds: the header's exit may be an edge block in front of the exit (the
+  last copy passes its arguments), the entry may be one (a brif's edge with
+  arguments, rule C4), and an early exit's values reach its block through an
+  edge block per copy.  After a loop with early exits the blocks go in
+  reverse postorder, as the pre-IR's `virbuild_block_order_compute`, then
+  canon.  One loop at a time, from the end, cfg rebuilt after each.
+- Byte-identical: `vcc-same.py` against simplify's head 35,230/35,250, the
+  20 others the `-E` header paths.
+- Tests: `src/test/vir/pass/unroll/` (a sum unrolled, a search with early
+  exits whose entry is an edge block, a loop with a call kept); V0's
+  `unroll-converted.c` is removed (it checks after canon, before the row).
+  `vir-test` 212/212, `vir-shape` 15/15.  Suites with `-fvir-verify
+  -fvir-check` at `-O0` to `-O3` pass; `--equiv unroll` on the suites'
+  dumps: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 114 M instructions against the
+  pre-IR row's 297 M: the size test now comes before the reads after early
+  exits (`exit_uses`, 12 % of a TU with many loops); the pre-IR's early
+  `unroll` row (823 M) has the same order.
 
 ### P7 The rest: `aggregate-copy`, `vector-elements`, `slot-address-loads`,
 `address-clone`, `split`, `slot-uses`

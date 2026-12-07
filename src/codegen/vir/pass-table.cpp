@@ -221,16 +221,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = VirbuildPassFlagThenTrivial,
      .vir = nullptr}, /* if-conversion.c */
-    /* a loop whose branches if-conversion made selects is straight-line
-       now: unrolled as the others (clang unrolls before simplifying its
-       control flow; a selection loop over a 3-entry cluster) */
-    {.name = "unroll-converted",
-     .run = virbuild_loops_unroll,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = 0,
-     .vir = nullptr},
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -272,9 +262,17 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
-    /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
-       vector loop when there is one) */
-    /* the simplifier again, when unroll-converted unrolled (the rows between only convert) */
+    /* a loop whose branches if-conversion made selects is straight-line now: unrolled as the
+       others (clang unrolls before simplifying its control flow; a selection loop over a
+       3-entry cluster) */
+    {.name = "unroll-converted",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
+    /* the simplifier again, when unroll-converted unrolled */
     {.name = "simplify-unrolled",
      .run = nullptr,
      .needs = 0,
@@ -282,6 +280,8 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
+       vector loop when there is one) */
     {.name = "vectorize",
      .run = nullptr,
      .needs = 0,
@@ -623,6 +623,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 
     ctx.simplify_host = &host;
     std::array<char, 130> name;
+    ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {
         if (e->unit->options->general_regs_only)

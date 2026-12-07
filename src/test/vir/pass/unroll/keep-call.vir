@@ -1,0 +1,40 @@
+; PASSES: canon,unroll
+; CHANGES: no
+; a call in the body: the loop is not copied
+vir 1
+target x86_64-linux
+sig %s0 = () -> none
+sig %s1 = () -> none
+extern @g
+func @f %s0 {
+b0:
+  br b1(0)
+b1(v0:i64):
+  v1:i32 = icmp.sge v0, 3
+  brif v1, b3, b2
+b2:
+  call @g %s1 ()
+  v2:i64 = add v0, 1 nsw
+  br b1(v2)
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = () -> none
+
+func @f %s0 {
+b0:
+  br b1(0)
+b1(v0:i64):
+  v1:i32 = icmp.sge v0, 3
+  brif v1, b3, b2
+b2:
+  call @g %s0 ()
+  v2:i64 = add v0, 1 nsw
+  br b1(v2)
+b3:
+  ret
+}
