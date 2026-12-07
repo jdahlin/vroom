@@ -1,5 +1,5 @@
 ; PASSES: canon,slot-address-loads
-; CHANGES: unchanged
+; CHANGES: yes
 ; EQUIV: @f 1 ; @f 3
 ; a loop's parameters swap two slot addresses each trip: the tree through them has no end within
 ; the depth bound, so the load stays
@@ -47,3 +47,4 @@ b2:
 b3:
   ret v6
 }
+; pass slot-address-loads @f: unchanged
