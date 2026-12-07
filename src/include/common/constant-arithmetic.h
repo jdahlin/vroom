@@ -49,7 +49,8 @@ enum class Comparison : uint8_t {
 
 struct IntegerResult {
     __int128 value; /* wrapped to the type */
-    /* a signed result is not the mathematical one; for ShiftLeft: a
+    /* a signed result is not the mathematical one (a remainder by -1 is
+       0, so never); for ShiftLeft: a
        negative left operand, or a bit shifted out of the type (C++17
        [expr.shift]/2) */
     bool overflowed;

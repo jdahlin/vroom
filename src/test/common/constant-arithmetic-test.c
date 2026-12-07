@@ -1,5 +1,6 @@
 /* Unit test of common/constant-arithmetic.h: the corner cases, every 8-bit
    operation against int, and float and double arithmetic against the host's. */
+#include <initializer_list>
 #include <string.h>
 #include "check.h"
 #include "common/constant-arithmetic.h"
@@ -49,7 +50,7 @@ static void integers(void)
 	common::IntegerResult r = common::integer_operate(Op::Divide, i32, INT32_MIN, -1);
 	CHECK(r.trapped && r.overflowed && r.value == INT32_MIN);
 	r = common::integer_operate(Op::Remainder, i128, least, -1);
-	CHECK(r.trapped && r.overflowed && r.value == 0);
+	CHECK(r.trapped && !r.overflowed && r.value == 0);
 	r = common::integer_operate(Op::Remainder, i32, 7, -1);
 	CHECK(!r.trapped && r.value == 0);
 	CHECK(common::integer_operate(Op::Divide, u32, 1, 0).trapped);
@@ -126,6 +127,11 @@ static void floats(void)
 	CHECK(r.value == q(1));
 	r = run(FloatOperation::Add, FloatFormat::Binary128, 1, 0x1p-64);
 	CHECK(r.value != q(1));
+	/* a signaling NaN whose payload a narrower format drops stays a NaN */
+	unsigned __int128 low = (unsigned __int128)0x7fff << 112 | 1;
+	for (FloatFormat format : {FloatFormat::Binary16, FloatFormat::BFloat16, FloatFormat::Binary32,
+				   FloatFormat::Binary64, FloatFormat::X87Extended, FloatFormat::Binary128})
+		CHECK(common::softfloat_is_nan(common::float_round(format, low)));
 	CHECK(!common::float_operate(FloatOperation::Add, FloatFormat::Binary64, FloatRounding::Dynamic, q(1), q(1)).folded);
 	CHECK(common::float_compare(common::Comparison::NotEqual, common::softfloat_quiet_nan(), q(1)));
 	CHECK(!common::float_compare(common::Comparison::GreaterEqual, common::softfloat_quiet_nan(), q(1)));

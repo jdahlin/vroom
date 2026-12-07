@@ -77,7 +77,9 @@ IntegerResult division(IntegerOperation operation, IntegerType type, __int128 a,
         __int128 value = 0;
         if (quotient)
             value = integer_extend(type, -static_cast<Unsigned>(a));
-        return {.value = value, .overflowed = overflows, .trapped = overflows};
+        return {.value = value,
+                .overflowed = quotient && overflows,
+                .trapped = overflows};
     }
     __int128 r = a % b;
     if (quotient)
@@ -104,6 +106,26 @@ IntegerResult shift(IntegerOperation operation, IntegerType type, __int128 a,
     return {.value = integer_extend(type, static_cast<Unsigned>(a) << n),
             .overflowed = type.is_signed && (a < 0 || lost),
             .trapped = false};
+}
+
+/* the stored fraction bits */
+int fraction_bits(FloatFormat format)
+{
+    switch (format) {
+    case FloatFormat::Binary16:
+        return 10;
+    case FloatFormat::BFloat16:
+        return 7;
+    case FloatFormat::Binary32:
+        return 23;
+    case FloatFormat::Binary64:
+        return 52;
+    case FloatFormat::X87Extended:
+        return VSOFTFLOAT_X87_80;
+    case FloatFormat::Binary128:
+        break;
+    }
+    return 112;
 }
 
 int float_precision(FloatFormat format)
@@ -182,27 +204,24 @@ bool integer_compare(Comparison comparison, bool is_signed, __int128 a,
 
 Unsigned float_round(FloatFormat format, Unsigned v)
 {
-    /* a NaN keeps the payload bits the format has */
-    auto nan_cut = [v](int p) {
-        return v & ~((static_cast<Unsigned>(1) << (112 - p)) - 1);
-    };
-    bool nan = softfloat_is_nan(v);
+    if (softfloat_is_nan(v)) {
+        /* the payload bits the format has; a NaN left with none would be
+           an infinity, so that one is quieted */
+        Unsigned cut =
+            v &
+            ~((static_cast<Unsigned>(1) << (112 - fraction_bits(format))) - 1);
+        if (softfloat_is_infinity(cut))
+            cut |= static_cast<Unsigned>(1) << 111;
+        return cut;
+    }
     switch (format) {
     case FloatFormat::Binary16:
-        if (nan)
-            return nan_cut(10);
         return softfloat_of_double(h_to_d(softfloat_to_half(v)));
     case FloatFormat::BFloat16:
-        if (nan)
-            return nan_cut(7);
         return softfloat_of_double(bf_to_d(softfloat_to_bfloat16(v)));
     case FloatFormat::Binary32:
-        if (nan)
-            return nan_cut(23);
         return softfloat_of_double(softfloat_to_float(v));
     case FloatFormat::Binary64:
-        if (nan)
-            return nan_cut(52);
         return softfloat_of_double(softfloat_to_double(v));
     case FloatFormat::X87Extended:
         return softfloat_to_precision(v, VSOFTFLOAT_X87_80);
