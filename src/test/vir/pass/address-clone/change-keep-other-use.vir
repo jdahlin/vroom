@@ -1,0 +1,39 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 ; @f 65536
+; v1 is also a call's argument: the load and the store get clones, v1 stays for the call
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v9:ptr = i2p v0
+  v1:ptr = ptradd v9, 8
+  v2:i64 = load.8u v1 align 8
+  store.8 v1, v2 align 8
+  call @g %v (v1)
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:ptr = ptradd v1, 8
+  v3:ptr = ptradd v1, 8
+  v4:i64 = load.8u v3 align 8
+  v5:ptr = ptradd v1, 8
+  store.8 v5, v4 align 8
+  call @g %s1 (v2)
+  ret v4
+}
+; pass address-clone @f: changed, 9 instructions

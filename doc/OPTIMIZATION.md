@@ -128,7 +128,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`if-conversion.c`): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
-8. **Address cloning** (`address-clone.cpp`, x86-64): a pointer plus a
+8. **Address cloning** (`vir/pass/address-clone.cpp`, on VIR, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
 9. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether

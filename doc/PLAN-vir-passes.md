@@ -143,7 +143,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | simplify-unrolled | clean | 19/29 | simplify-unrolled.c | (simplify) |
 | vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
 | join-blocks | clean | 1734/2161 | join-blocks.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/join-blocks`) | cfg.cpp 93.2% |
-| address-clone (x86-64) | clean | 0/85 | address-clone.c | address-clone.cpp 100% |
+| address-clone (x86-64) | clean | 0/85 | address-clone.c (on VIR: `.vir` tests in `src/test/vir/pass/address-clone`) | address-clone.cpp 100% |
 | carry-placement | clean | 13/18 | carry-placement.c (on VIR: `.vir` tests in `src/test/vir/pass/carry-placement`) | carry-placement.cpp 93.0% |
 | shift-counts (on VIR) | clean | 46/60 | shift-counts.c | shift-counts.cpp 95.0% |
 
@@ -480,6 +480,31 @@ Status (2026-12-07): `carry-placement` done, the first port in the new order
   at `-O2` and `-O3`.  `--equiv carry-placement`: 0 differ on both targets.
 - Compile time (`vir-passes.py`, suites): 77 M instructions against the
   pre-IR row's 83 M (0.8 % of `@build`).
+- `address-clone` on VIR (`vir/pass/address-clone.cpp`), one row after
+  `join-blocks` and before `carry-placement` (their pre-IR order), x86-64
+  only (`f->target`), gated by `-faddress-clone`; the pre-IR file is
+  removed.  Which pointer additions qualify depends only on the use counts
+  before the pass, so it is decided first; the blocks with a cloned use or
+  an addition left without uses are then rebuilt on the editing layer.
+  The VIR target `x8664-linux` stands for Windows x64 too, as before.
+- Byte-identical: `vcc-same.py` against carry-placement's head 35,230/35,250,
+  the 20 others the `-E` header paths.  SQLite x86-64 `.text` unchanged,
+  429 of 1,766 functions changed by both.
+- Tests: `src/test/vir/pass/address-clone/` (a load and a store, uses in
+  other blocks than the addition, an addition a call keeps; kept: one use,
+  a slot's address, an offset past 32 bits, arm64).  V0's
+  `address-clone.c` is removed.  `vir-test` 196/196, `vir-shape` 18/18.
+  Suites with `-fvir-passes=verify -fvir-verify`: x86-64 2296/2296 at
+  `-O2` and `-O3`, arm64 2306/2306 at `-O2`.  `--equiv address-clone` on
+  x86-64: 0 differ.
+- Compile time (SQLite x86-64, `-fvir-passes=time`): 177 M instructions
+  against the pre-IR row's 46 M, 6.7 % of `@build` against 1.8 %.  The
+  difference is the editing layer's `finish` (renaming every operand and a
+  whole `canon`) on the 429 changed functions; the decision itself costs
+  what the pre-IR's did.  A fast path in `finish` for edits that only
+  insert and drop instructions in place (no new blocks, no new constants,
+  block order kept) would serve `join-blocks`, `carry-placement` and this
+  pass; left for a follow-up.
 
 ### P7 The rest: `aggregate-copy`, `vector-elements`, `slot-address-loads`,
 `address-clone`, `split`, `slot-uses`

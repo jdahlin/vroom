@@ -252,13 +252,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = U | VirbuildPassFlagVectorGate,
      .vir = nullptr}, /* vectorize.c */
-    {.name = "address-clone",
-     .run = virbuild_addresses_clone,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = 0,
-     .vir = nullptr}, /* address-clone.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -312,6 +305,15 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    {.name = "address-clone",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("address-clone", 13),
+     .option =
+         &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
     {.name = "carry-placement",
      .run = nullptr,
      .needs = 0,
