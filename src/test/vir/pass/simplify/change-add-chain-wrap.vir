@@ -1,8 +1,9 @@
 ; PASSES: canon,simplify
 ; CHANGES: yes
-; EQUIV: @f 0 ; @f 5 ; @f 10
+; EQUIV: @f -20 ; @f -100 ; @f -2147483648
 ; the constants' own sum overflows i32 signed (0x7ffffff0 + 0x20): the folded addition keeps no
-; nsw (it would claim x + 0x80000010 does not overflow), and nuw stays: unsigned they fit
+; nsw (it would claim x + 0x80000010 does not overflow).  The inputs are those where neither
+; original addition overflows (x <= -17), so EQUIV compares the values.
 vir 1
 target x86_64-linux
 sig %s = (int) -> int
@@ -10,8 +11,8 @@ func @f %s {
 b0:
   v0:i64 = param 0.0
   v1:i32 = trunc v0
-  v2:i32 = add v1, 2147483632 nsw nuw
-  v3:i32 = add v2, 32 nsw nuw
+  v2:i32 = add v1, 2147483632 nsw
+  v3:i32 = add v2, 32 nsw
   v4:i64 = ext.4s v3
   ret v4
 }
@@ -24,7 +25,7 @@ func @f %s0 {
 b0:
   v0:i64 = param 0.0
   v1:i32 = trunc v0
-  v2:i32 = add v1, -2147483632 nuw
+  v2:i32 = add v1, -2147483632
   v3:i64 = ext.4s v2
   ret v3
 }

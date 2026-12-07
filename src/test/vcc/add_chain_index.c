@@ -87,15 +87,14 @@ static __attribute__((noinline)) long chain_loop_wide(int x, long *out)
 	return total;
 }
 
-/* the chain as an index: table is arr moved down by the element index it is used at (the pointer
- * arithmetic is out of the object, and works as machine arithmetic does), so the address is right
- * only when the index is the chain's wrapped value */
+/* the chain as an index: large constants of opposite signs (their sum is 1), x + 1 in the end,
+ * with every intermediate sum and the index in range */
 static __attribute__((noinline)) int chain_index(int x, const int *table)
 {
 	int total = 0;
 
 	for (int i = 0; i < 3; i++) {
-		int y = (x + 2000000000) + 2000000000;
+		int y = (x + 2000000000) + -1999999999;
 
 		total += table[y];
 		if (y & 1)
@@ -110,15 +109,21 @@ int main(void)
 	static struct S s;
 	unsigned long sum = 0;
 
-	printf("%u %u %d %d %ld\n", wrap(0), wrap(0xfffffff0u), mixed(5),
-	       mixed(0x7ffffff0), wrap64(-1));
+	{
+		/* (the inputs keep every signed sum in range) */
+		unsigned w0 = wrap(0), w1 = wrap(0xfffffff0u);
+		int m0 = mixed(5), m1 = mixed(0x7fffffff - 300);
+		long l0 = wrap64(-32);
+
+		printf("%u %u %d %d %ld\n", w0, w1, m0, m1, l0);
+	}
 	for (int i = 3; i < 900; i += 7) {
 		tally(&s, i);
 		tally(&s, i);
 	}
 	for (int i = 0; i < 1200; i++)
 		sum = sum * 31 + s.dyn[i].fc * 3 + s.dyn[i].dl;
-	for (int i = 2; i < 50; i += 3)
+	for (int i = 3; i < 50; i += 3)
 		sum += both(&s, i, i * 1000UL);
 	for (int i = 4; i < 250; i += 5)
 		sum += bytes(&s, i) * 7 + s.tag[i];
@@ -127,14 +132,18 @@ int main(void)
 		unsigned out[4];
 		long wide[3];
 		static const int arr[3] = {1000, 20000, 300000};
+		/* (each helper is called before its output is read) */
+		int index_total = chain_index(-1, arr);
+		unsigned t1 = chain_loop(1, out);
+		unsigned o0 = out[0], o1 = out[1], o2 = out[2], o3 = out[3];
+		unsigned t2 = chain_loop(0xfffffff0u, out);
+		unsigned p3 = out[3];
+		long t3 = chain_loop_wide(-2000000000, wide);
 
-		printf("%d\n", chain_index(-2000000000,
-					   (const int *)((const char *)arr - 8000000000L)));
-		printf("%u %u %u %u %u\n", chain_loop(1, out), out[0], out[1],
-		       out[2], out[3]);
-		printf("%u %u\n", chain_loop(0xfffffff0u, out), out[3]);
-		printf("%ld %ld %ld %ld\n", chain_loop_wide(-2000000000, wide),
-		       wide[0], wide[1], wide[2]);
+		printf("%d\n", index_total);
+		printf("%u %u %u %u %u\n", t1, o0, o1, o2, o3);
+		printf("%u %u\n", t2, p3);
+		printf("%ld %ld %ld %ld\n", t3, wide[0], wide[1], wide[2]);
 	}
 	return 0;
 }

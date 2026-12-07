@@ -70,7 +70,7 @@ void arrays_init()
     a->writers = reserve<uint32_t>(values);
     a->stack = reserve<uint32_t>(values + 2 * blocks);
     a->table_log = reserve<uint32_t>(6 * values + 2);
-    a->value_table = reserve<uint32_t>(4 * values);
+    a->value_table = reserve<uint32_t>(8 * values);
     a->constant_table = reserve<uint32_t>(4 * values);
     a->new_constants = reserve<uint32_t>(values);
     a->value_entries = reserve<ValueEntry>(3 * values + 1);
@@ -150,7 +150,7 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
             numbered++;
         }
     }
-    S->value_table_mask = power_of_two_at_least(2 * uint64_t{numbered} + 2) - 1;
+    S->value_table_mask = power_of_two_at_least(4 * uint64_t{numbered} + 2) - 1;
     S->value_table = a->value_table;
     memset(S->value_table, 0, (S->value_table_mask + uint64_t{1}) * 4);
     /* every constant of f, and room for as many again of the pass's own */

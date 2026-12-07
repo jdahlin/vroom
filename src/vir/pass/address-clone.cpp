@@ -217,15 +217,16 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     k *= scale;
     uint32_t row =
         0; /* (a base that is itself a constant offset: its displacement joins this one) */
-    int64_t row_offset;
+    int64_t row_offset, joined;
 
     if (base >= f->constant_count && f->insns[base].op == vir::Op::Ptradd &&
         address_constant(f, f->insns[base].b, &row_offset) &&
         f->insns[f->insns[base].a].op != vir::Op::Slotaddr &&
-        k + row_offset == static_cast<int32_t>(k + row_offset)) {
+        !__builtin_add_overflow(k, row_offset, &joined) &&
+        joined == static_cast<int32_t>(joined)) {
         row = base;
         base = f->insns[base].a;
-        k += row_offset;
+        k = joined;
     }
     *m = Split{.p = p,
                .base = base,
@@ -272,10 +273,15 @@ uint32_t split_emit(vir::Editor *ed, const Split &m, uint32_t q,
                        q);
         if (m.mul) {
             uint32_t scale = constant_insert(ed, vir::Type::I64, m.scale, q);
+            /* (no nsw or nuw: this multiplies x, not x + c) */
+            auto scale_flags = static_cast<uint16_t>(
+                f->insns[m.mul].flags &
+                ~static_cast<uint32_t>(vir::VirInsnFlagNsw |
+                                       vir::VirInsnFlagNuw));
 
             index = ed->insert(vir::Insn{.op = vir::Op::Mul,
                                          .type = vir::Type::I64,
-                                         .flags = f->insns[m.mul].flags,
+                                         .flags = scale_flags,
                                          .a = index,
                                          .b = scale,
                                          .c = 0},

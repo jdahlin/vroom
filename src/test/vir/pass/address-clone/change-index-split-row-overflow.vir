@@ -1,0 +1,40 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; the displacement does not join a row offset it overflows with (3 + INT64_MAX): the row stays
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:i32 = add v3, 3 nsw
+  v5:i64 = ext.4s v4
+  v6:ptr = ptradd v2, 9223372036854775807
+  v7:ptr = ptradd v6, v5
+  v8:i32 = load.1u v7 align 1
+  v10:i64 = ext.4u v8
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i32 = trunc v1
+  v4:ptr = ptradd v2, 9223372036854775807
+  v5:i64 = ext.4s v3
+  v6:ptr = ptradd v4, v5
+  v7:ptr = ptradd v6, 3
+  v8:i32 = load.1u v7
+  v9:i64 = ext.4u v8
+  ret v9
+}
+; pass address-clone @f: changed, 12 instructions
