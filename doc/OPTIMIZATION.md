@@ -118,7 +118,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    callee's memory result is written where it is copied to, and a zeroed
    record with a few fields copies as the zero fill and those fields;
    `vector-elements` (`vir/pass/vector-elements.cpp`) builds a vector that a slot's element
-   stores have just filled (the set intrinsics) with `vsplat` and `vinsert`;
+   stores have just filled (the set intrinsics) with `vsplat` and `vinsert`, and on x86-64
+   `x86-vector-elements` (`arch/x64/vir/vector-elements.cpp`) the 256- and 512-bit ones
+   (vsplat, `vpbroadcast`, `vpblendd`);
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of

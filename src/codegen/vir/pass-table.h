@@ -95,5 +95,7 @@ namespace codegen
 {
 /* arch/x64/vir/operators.cpp: the x86-operators row; whether it changed f */
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes);
+/* arch/x64/vir/vector-elements.cpp: the x86-vector-elements row; the loads replaced */
+VPRIV uint32_t x64_vir_vector_elements_build(vir::Function *f);
 } // namespace codegen
 #endif
