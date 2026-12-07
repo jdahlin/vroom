@@ -2322,8 +2322,14 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
         const struct Type &k = type_table[pointer.operand.unqualified()];
-        if (k.kind != Type::Kind::ClassType ||
-            (k.entity != target && base_subobjects(k.entity, target) != 1))
+        if (k.kind != Type::Kind::ClassType)
+            return CONST_UNKNOWN;
+        if (k.entity != target && base_subobjects(k.entity, target) == 0) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_UNKNOWN;
+        }
+        if (k.entity != target && base_subobjects(k.entity, target) != 1)
             return CONST_UNKNOWN;
         out = place;
         return Constness::Constant;
