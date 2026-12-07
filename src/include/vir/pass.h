@@ -38,6 +38,10 @@ struct PassContext {
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
     const char *
         vectorize_report; /* -fvir-vectorize-report: the function's name in its lines; NULL none */
+    /* whether the symbol of a symaddr (its emitter ref) is storage of its own: defined in this
+       unit, not weak, not an alias, so no other symbol names its bytes; NULL: no symbol is */
+    bool (*symbol_owns_storage)(const void *data, uint32_t ref);
+    const void *symbol_data;
 };
 
 enum { VirPassBudget = 4 };

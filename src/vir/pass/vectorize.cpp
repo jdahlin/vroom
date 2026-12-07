@@ -101,7 +101,7 @@ struct Reduction {
 /* a parameter of a new block: its operand per predecessor (VB: VPH, VB; J: VPRE, VX, VPH) */
 struct NewParameter {
     uint32_t value, block;
-    uint32_t operands[3];
+    std::array<uint32_t, 3> operands;
 };
 /* a new block's terminator before its edges are made: br x, or brif x, y, z */
 struct NewTerminator {
@@ -154,6 +154,10 @@ void vectorize_arrays_init()
                        MAP_NORESERVE, "vir: vectorize"));
 }
 
+/* an instruction's operands a, b, c and their records */
+using OperandValues = std::array<uint32_t, 3>;
+using Operands = std::array<Info *, 3>;
+
 struct State {
     vir::Function *f;
     vir::PassContext *ctx;
@@ -165,8 +169,9 @@ struct State {
     uint32_t *touched;
     uint32_t touched_count;
     bool out_of_memory;
-    uint8_t *in_loop;                           /* per block: in the loop */
-    uint32_t loop_blocks[64], loop_block_count; /* the loop's blocks, H first */
+    uint8_t *in_loop;                     /* per block: in the loop */
+    std::array<uint32_t, 64> loop_blocks; /* the loop's blocks, H first */
+    uint32_t loop_block_count;
     uint32_t header, predecessor, latch, exit, predecessor_index,
         latch_index; /* header, entry predecessor, latch, exit; their slots in H's predecessors */
     uint32_t test_block; /* ends in the exit test: the header, or the latch */
@@ -174,45 +179,53 @@ struct State {
     bool x64;           /* the target is x86-64 */
     uint32_t preheader_block, vector_header_block, vector_body_block,
         vector_exit_block, join_block;
-    Access accesses[64];
+    std::array<Access, 64> accesses;
     uint32_t access_count;
-    uint32_t gathers[64], gather_count;
-    uint32_t invariant_loads[64],
-        invariant_load_count; /* loads taken as invariant */
-    Reduction reductions[8];
+    std::array<uint32_t, 64> gathers;
+    uint32_t gather_count;
+    std::array<uint32_t, 64> invariant_loads; /* loads taken as invariant */
+    uint32_t invariant_load_count;
+    std::array<Reduction, 8> reductions;
     uint32_t reduction_count;
-    struct {
+    struct Fold {
         uint32_t p, next, acc, last, cur;
-    } fold[8];
+    };
+    std::array<Fold, 8> fold;
     uint32_t nfold;
-    struct {
+    struct Carry {
         uint32_t p, next, par, last;
         bool busy;
-    } carry[8];
+    };
+    std::array<Carry, 8> carry;
     uint32_t ncarry;
-    uint32_t ind[32], indb[32], indn[32],
-        nind;         /* H's inductions; VB's parameter and its next value */
-    int64_t indk[32]; /* ... what an iteration adds */
-    uint32_t one[8],
-        none; /* steps that are values: the vector loop runs when each is 1 */
-    uint32_t stepv[4];
-    int64_t stepc[4];
+    std::array<uint32_t, 32> ind, indb,
+        indn; /* H's inductions; VB's parameter and its next value */
+    uint32_t nind;
+    std::array<int64_t, 32> indk; /* ... what an iteration adds */
+    std::array<uint32_t, 8>
+        one; /* steps that are values: the vector loop runs when each is 1 */
+    uint32_t none;
+    std::array<uint32_t, 4> stepv;
+    std::array<int64_t, 4> stepc;
     uint32_t nstep; /* lanes 0, c, 2c, 3c (in VPH) */
-    struct {
+    struct Check {
         uint32_t a, b;
-    } chk[8];
+    };
+    std::array<Check, 8> chk;
     uint32_t
         nchk; /* pairs whose ranges must not meet (run time): an access's index, or 64 + an invariant load's */
-    struct {
+    struct Wrap {
         uint32_t value;
         int64_t step;
-    } wrap[8];
+    };
+    std::array<Wrap, 8> wrap;
     uint32_t
         nwrap; /* u32 indexes taken as linear: the vector loop runs when none wraps in it */
-    struct {
+    struct Pin {
         uint32_t a, par;
         bool rev;
-    } pin[32];
+    };
+    std::array<Pin, 32> pin;
     uint32_t npin;        /* per address: VB's pointer to its four elements */
     uint32_t vf, esz, lg; /* lanes; a lane's bytes, their log2 */
     vir::Type ity, fty;   /* ... its integer and float types */
@@ -223,7 +236,7 @@ struct State {
     uint32_t
         old_block_count; /* blocks before the pass; new ones count up from here */
     uint32_t next_block;
-    NewParameter parameters[MAX_NEW_PARAMETERS];
+    std::array<NewParameter, MAX_NEW_PARAMETERS> parameters;
     uint32_t parameter_count;
     uint32_t *replacement;
     uint32_t replacement_count;
@@ -237,11 +250,11 @@ struct State {
 
     auto loop_blocks_range() const
     {
-        return common::vspan(loop_blocks, loop_block_count);
+        return common::vspan(loop_blocks.data(), loop_block_count);
     }
     auto fold_range()
     {
-        return common::vspan(fold, nfold);
+        return common::vspan(fold.data(), nfold);
     }
     const vir::Insn &insn(uint32_t v) const
     {
@@ -502,7 +515,7 @@ bool clamped_sub_match(State *S, uint32_t q, uint32_t *m, uint32_t *w)
 }
 
 /* the kind of an add, sub or ptradd */
-void classify_additive(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
+void classify_additive(State *S, const vir::Insn &in, uint32_t q, Operands &o,
                        bool allinv, Info *r)
 {
     if (info_is_linear(o[0]) && info_is_linear(o[1])) {
@@ -535,7 +548,7 @@ void classify_additive(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
 
 /* the kind of a mul or shl */
 void classify_multiplicative(State *S, const vir::Insn &in, uint32_t q,
-                             Info *o[3], bool allinv, Info *r)
+                             Operands &o, bool allinv, Info *r)
 {
     int kc = -1;
     if (info_is_constant(o[1])) {
@@ -548,14 +561,14 @@ void classify_multiplicative(State *S, const vir::Insn &in, uint32_t q,
     if (in.type == vir::Type::I64)
         shift_limit = 63;
 
-    if (kc >= 0 && info_is_linear(o[1 - kc]) &&
-        o[1 - kc]->has_object == Object::None &&
+    if (kc >= 0 && info_is_linear(o[static_cast<size_t>(1 - kc)]) &&
+        o[static_cast<size_t>(1 - kc)]->has_object == Object::None &&
         (in.op == vir::Op::Mul ||
          (o[1]->constant >= 0 && o[1]->constant < shift_limit))) {
-        const Info *x = o[1 - kc];
+        const Info *x = o[static_cast<size_t>(1 - kc)];
         uint64_t K;
         if (in.op == vir::Op::Mul) {
-            K = static_cast<uint64_t>(o[kc]->constant);
+            K = static_cast<uint64_t>(o[static_cast<size_t>(kc)]->constant);
         } else {
             K = 1ull << o[1]->constant;
         }
@@ -592,7 +605,8 @@ void classify_multiplicative(State *S, const vir::Insn &in, uint32_t q,
 
 /* the kind of an ext */
 void classify_extension(State *S, const vir::Insn &in, uint32_t q,
-                        const uint32_t w[3], Info *o[3], bool allinv, Info *r)
+                        const OperandValues &w, Operands &o, bool allinv,
+                        Info *r)
 {
     const vir::Function *f = S->f;
     bool from_i32 = VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 &&
@@ -637,7 +651,7 @@ void classify_extension(State *S, const vir::Insn &in, uint32_t q,
 }
 
 /* the kind of a load; false: the loop is not vectorized */
-bool classify_load(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
+bool classify_load(State *S, const vir::Insn &in, uint32_t q, Operands &o,
                    Info *r)
 {
     if (vir::type_is_vector(in.type))
@@ -657,7 +671,8 @@ bool classify_load(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
                (o[0]->step == 4 || o[0]->step == -4)) {
         if (S->access_count == 64)
             return vectorize_reject(S, "too many accesses");
-        S->accesses[S->access_count++] = Access{q, S->pos, false};
+        S->accesses[S->access_count++] =
+            Access{.insn = q, .position = S->pos, .store = false};
         r->kind = Kind::W32;
     } else if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == S->lg &&
                (in.type == S->fty || is_integer_lane(S, in.type)) &&
@@ -665,7 +680,8 @@ bool classify_load(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
                 o[0]->step >= -(1 << 20) && o[0]->step <= (1 << 20))) {
         if (S->access_count == 64)
             return vectorize_reject(S, "too many accesses");
-        S->accesses[S->access_count++] = Access{q, S->pos, false};
+        S->accesses[S->access_count++] =
+            Access{.insn = q, .position = S->pos, .store = false};
         r->kind = Kind::Vec;
     } else {
         r->kind = Kind::Bad;
@@ -675,7 +691,7 @@ bool classify_load(State *S, const vir::Insn &in, uint32_t q, Info *o[3],
 
 /* the kind of a store (it has no value); false: the loop is not vectorized */
 bool classify_store(State *S, const vir::Insn &in, uint32_t q,
-                    const uint32_t w[3], Info *o[3], Info *r)
+                    const OperandValues &w, Operands &o, Info *r)
 {
     vir::Type vt = S->insn(w[1]).type;
 
@@ -702,7 +718,8 @@ bool classify_store(State *S, const vir::Insn &in, uint32_t q,
         return vectorize_reject(S, "a stored value that cannot be vectorized");
     if (S->access_count == 64)
         return vectorize_reject(S, "too many accesses");
-    S->accesses[S->access_count++] = Access{q, S->pos, true};
+    S->accesses[S->access_count++] =
+        Access{.insn = q, .position = S->pos, .store = true};
     r->kind = Kind::Bad; /* (no value) */
     return true;
 }
@@ -726,12 +743,13 @@ bool insn_classify(State *S, uint32_t q)
     const vir::Function *f = S->f;
     vir::Insn in = f->insns[q];
     const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
-    uint32_t w[3] = {in.a, in.b, in.c};
-    Info *o[3] = {nullptr, nullptr, nullptr}, r = {.kind = Kind::None};
+    OperandValues w = {in.a, in.b, in.c};
+    Operands o = {nullptr, nullptr, nullptr};
+    Info r = {.kind = Kind::None};
     bool allinv = true;
     uint32_t no = 0;
 
-    for (int k = 0; k < 3; k++)
+    for (size_t k = 0; k < 3; k++)
         if (operand_kind_is_value(oi->operand_kinds[k])) {
             o[k] = info_get(S, w[k]);
             if (w[k] < S->value_count && o[k]->use_count < 0xffff)
@@ -740,7 +758,7 @@ bool insn_classify(State *S, uint32_t q)
             no++;
         }
     bool done = false;
-    for (auto entry : common::vspan(o, no))
+    for (auto entry : common::vspan(o.data(), no))
         if (entry->kind == Kind::Fold) {
             if (!(oi->effects & vir::VirEffectP))
                 return vectorize_reject(
@@ -927,7 +945,7 @@ bool insn_classify(State *S, uint32_t q)
              in.op == vir::Op::Ptradd || in.op == vir::Op::And ||
              in.op == vir::Op::Or || in.op == vir::Op::Xor)) {
             bool ok = true;
-            for (auto entry : common::vspan(o, no))
+            for (auto entry : common::vspan(o.data(), no))
                 ok = ok && (info_is_lane(entry) || entry->kind == Kind::W32 ||
                             entry->kind == Kind::Scalar);
             if (ok) {
@@ -970,7 +988,7 @@ bool insn_classify(State *S, uint32_t q)
 /* the ranges of x and y must be checked apart when the loop is entered (at most 8 pairs, as LLVM) */
 bool range_pair_add(State *S, uint32_t x, uint32_t y)
 {
-    for (const auto &entry : common::vspan(S->chk, S->nchk))
+    for (const auto &entry : common::vspan(S->chk.data(), S->nchk))
         if (entry.a == x && entry.b == y)
             return true;
     if (S->nchk == 8)
@@ -978,6 +996,40 @@ bool range_pair_add(State *S, uint32_t x, uint32_t y)
             S, "more than 8 pairs of accesses to tell apart at run time");
     S->chk[S->nchk].a = x, S->chk[S->nchk++].b = y;
     return true;
+}
+
+/* the symbol (emitter ref) under address v when it is a symaddr plus offsets, else UINT32_MAX */
+uint32_t address_symbol(const State *S, uint32_t v)
+{
+    const vir::Function *f = S->f;
+
+    for (uint32_t budget = 16; budget; budget--) {
+        const vir::Insn &in = f->insns[v];
+        if (in.op == vir::Op::Symaddr)
+            return in.a;
+        if (in.op != vir::Op::Ptradd)
+            return UINT32_MAX;
+        v = in.a;
+    }
+    return UINT32_MAX;
+}
+
+/* whether symbols a and b (emitter refs, UINT32_MAX none) are different storage: two
+   different symbols that each own their bytes (an alias or a weak symbol may not) */
+bool symbols_distinct(const State *S, uint32_t a, uint32_t b)
+{
+    const vir::PassContext *ctx = S->ctx;
+
+    return a != UINT32_MAX && b != UINT32_MAX && a != b &&
+           ctx->symbol_owns_storage &&
+           ctx->symbol_owns_storage(ctx->symbol_data, a) &&
+           ctx->symbol_owns_storage(ctx->symbol_data, b);
+}
+
+/* the symbol of access insn q's address, UINT32_MAX none */
+uint32_t access_symbol(const State *S, uint32_t q)
+{
+    return address_symbol(S, S->f->insns[q].a);
 }
 
 /* 6.3: every store against every other access.  One object (a symbol, or one pointer value) is
@@ -990,12 +1042,16 @@ bool dependences_check(State *S)
     /* An indexed read has no range to check: the loop must store nothing */
     for (uint32_t i = 0; i < S->gather_count; i++)
         for (uint32_t j = 0; j < S->access_count; j++)
-            if (S->accesses[j].store)
+            if (S->accesses[j].store &&
+                !symbols_distinct(S, access_symbol(S, S->gathers[i]),
+                                  access_symbol(S, S->accesses[j].insn)))
                 return vectorize_reject(
                     S, "an indexed read that may alias a store");
     for (uint32_t i = 0; i < S->invariant_load_count; i++) {
         for (uint32_t j = 0; j < S->access_count; j++) {
-            if (!S->accesses[j].store)
+            if (!S->accesses[j].store ||
+                symbols_distinct(S, access_symbol(S, S->invariant_loads[i]),
+                                 access_symbol(S, S->accesses[j].insn)))
                 continue;
             if (!range_pair_add(S, j, 64 + i))
                 return false;
@@ -1011,6 +1067,9 @@ bool dependences_check(State *S)
 
             if (j == i || (S->accesses[j].store && j < i))
                 continue;
+            if (symbols_distinct(S, access_symbol(S, S->accesses[i].insn),
+                                 access_symbol(S, S->accesses[j].insn)))
+                continue; /* two symbols, each its own storage */
             if (a->has_object != s->has_object ||
                 a->object_value != s->object_value) {
                 /* (two symbols too: an alias or a weak symbol can name the same storage,
@@ -1107,7 +1166,7 @@ uint32_t parameter_new(State *S, uint32_t b, vir::Type ty, uint32_t x0,
 /* parameter p's operand from its predecessor k */
 void parameter_operand_set(State *S, uint32_t p, uint32_t k, uint32_t x)
 {
-    for (auto &entry : common::vspan(S->parameters, S->parameter_count))
+    for (auto &entry : common::vspan(S->parameters.data(), S->parameter_count))
         if (entry.value == p)
             entry.operands[k] = x;
 }
@@ -1141,7 +1200,8 @@ uint32_t arguments_make(State *S, uint32_t from, uint32_t to)
     std::array<uint32_t, MAX_NEW_PARAMETERS> w;
     uint32_t n = 0;
 
-    for (const auto &entry : common::vspan(S->parameters, S->parameter_count))
+    for (const auto &entry :
+         common::vspan(S->parameters.data(), S->parameter_count))
         if (entry.block == to)
             w[n++] = entry.operands[slot];
     return vir::extra_add(S->f, w.data(), n);
@@ -1149,7 +1209,8 @@ uint32_t arguments_make(State *S, uint32_t from, uint32_t to)
 
 bool block_has_parameters(const State *S, uint32_t b)
 {
-    for (const auto &entry : common::vspan(S->parameters, S->parameter_count))
+    for (const auto &entry :
+         common::vspan(S->parameters.data(), S->parameter_count))
         if (entry.block == b)
             return true;
     return false;
@@ -1189,9 +1250,9 @@ uint32_t insn_clone(State *S, uint32_t v, uint32_t b, Mode mode)
 {
     vir::Insn in = S->insn(v);
     const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
-    uint32_t w[3] = {in.a, in.b, in.c};
+    OperandValues w = {in.a, in.b, in.c};
 
-    for (int k = 0; k < 3; k++)
+    for (size_t k = 0; k < 3; k++)
         if (operand_kind_is_value(oi->operand_kinds[k]) &&
             !(w[k] = scalar_make(S, w[k], mode)))
             return 0;
@@ -1382,9 +1443,9 @@ uint32_t lanes_narrow(State *S, uint32_t v)
 template <typename Rebuild>
 uint32_t operands_rebuild(State *S, const vir::Insn &in, Rebuild rebuild)
 {
-    uint32_t w[3] = {in.a, in.b, in.c};
+    OperandValues w = {in.a, in.b, in.c};
 
-    for (int k = 0; k < 3; k++)
+    for (size_t k = 0; k < 3; k++)
         if (operand_kind_is_value(vir::opcode_info(in.op).operand_kinds[k]) &&
             !(w[k] = rebuild(w[k])))
             return 0;
@@ -1544,14 +1605,16 @@ uint32_t recurrence_load_lanes(State *S, uint32_t v, const vir::Insn &in,
     const Info *addr = info_get(S, in.a);
     uint32_t pos = UINT32_MAX, a, r;
 
-    for (const auto &entry : common::vspan(S->accesses, S->access_count))
+    for (const auto &entry : common::vspan(S->accesses.data(), S->access_count))
         if (entry.insn == v)
             pos = entry.position;
     if (pos == UINT32_MAX || (addr->step != static_cast<int64_t>(S->esz) &&
                               addr->step != -static_cast<int64_t>(S->esz)))
         return vectorize_reject_value(S, "an indexed recurrence load");
     for (uint32_t k = 0; k < S->access_count; k++)
-        if (S->accesses[k].store && S->accesses[k].position < pos)
+        if (S->accesses[k].store && S->accesses[k].position < pos &&
+            !symbols_distinct(S, access_symbol(S, v),
+                              access_symbol(S, S->accesses[k].insn)))
             return vectorize_reject_value(
                 S, "a recurrence load that may cross a store");
     bool rev;
@@ -1694,7 +1757,7 @@ uint32_t address_make(State *S, uint32_t q, bool *rev)
     uint32_t a = S->insn(q).a, s;
 
     *rev = info_get(S, a)->step == -static_cast<int64_t>(S->esz);
-    for (const auto &entry : common::vspan(S->pin, S->npin))
+    for (const auto &entry : common::vspan(S->pin.data(), S->npin))
         if (entry.a == a)
             return entry.par;
     if (S->npin == 32)
@@ -1879,8 +1942,8 @@ bool update_depends_on_parameter(const State *S, uint32_t v, uint32_t p,
     vir::Insn in = S->insn(v);
     if (S->block_of[v] == VIR_BLOCK_NONE || in.op == vir::Op::Bparam)
         return false;
-    uint32_t w[3] = {in.a, in.b, in.c};
-    for (int k = 0; k < 3; k++)
+    OperandValues w = {in.a, in.b, in.c};
+    for (size_t k = 0; k < 3; k++)
         if (operand_kind_is_value(vir::opcode_info(in.op).operand_kinds[k]) &&
             update_depends_on_parameter(S, w[k], p, budget))
             return true;
@@ -1968,7 +2031,7 @@ BodyRange block_body(const vir::Function *f, uint32_t b)
 
     if (t)
         end = t;
-    return BodyRange{first, end};
+    return BodyRange{.first = first, .end = end};
 }
 
 /* the lanes: the width of the loop's first store (of its first load when it stores nothing) */
@@ -2050,7 +2113,11 @@ bool header_parameter_classify(State *S, uint32_t p)
         uint32_t operand = N.a;
         if (N.a == p)
             operand = N.b;
-        S->reductions[S->reduction_count++] = Reduction{p, nx, operand, 0, 0};
+        S->reductions[S->reduction_count++] = Reduction{.parameter = p,
+                                                        .update = nx,
+                                                        .operand = operand,
+                                                        .accumulator = 0,
+                                                        .accumulator_next = 0};
         r.kind = Kind::Red;
     } else if ((ty == S->fty || (ty == S->ity && N.op == vir::Op::Select)) &&
                S->nfold < 8 && update_depends_on_parameter(S, nx, p, &budget) &&
@@ -2268,8 +2335,10 @@ bool preheader_build(State *S, const ExitTest &X, uint32_t *d,
                             more, 0);
     if (!*d || !guard)
         return false;
-    *terminator = NewTerminator{vir::Op::Brif, guard, S->vector_header_block,
-                                S->join_block};
+    *terminator = NewTerminator{.op = vir::Op::Brif,
+                                .x = guard,
+                                .y = S->vector_header_block,
+                                .z = S->join_block};
     return true;
 }
 
@@ -2536,7 +2605,7 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
         parameter_operand_set(S, S->indb[i], 1, S->indn[i]);
     }
     for (const auto &reduction :
-         common::vspan(S->reductions, S->reduction_count))
+         common::vspan(S->reductions.data(), S->reduction_count))
         parameter_operand_set(S, reduction.accumulator, 1,
                               reduction.accumulator_next);
     for (uint32_t i = 0; i < S->npin; i++)
@@ -2556,7 +2625,8 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
                                  constant_integer(S, vb, vir::Type::I64, 0), 0);
     if (!guard)
         return false;
-    *terminator = NewTerminator{vir::Op::Brif, guard, vb, S->vector_exit_block};
+    *terminator = NewTerminator{
+        .op = vir::Op::Brif, .x = guard, .y = vb, .z = S->vector_exit_block};
     return true;
 }
 
@@ -2585,7 +2655,7 @@ bool join_build(State *S, uint32_t *jp)
                                   S->reductions[i].accumulator_next, 0, 0);
                 fin = insn_append(S, vx, vir::Op::Add, S->ity, 0, init, fin, 0);
             }
-        for (const auto &entry : common::vspan(S->carry, S->ncarry))
+        for (const auto &entry : common::vspan(S->carry.data(), S->ncarry))
             if (entry.p == p)
                 fin = entry.last;
         for (const auto &entry : S->fold_range())
@@ -2608,7 +2678,8 @@ bool header_checks_build(State *S, uint32_t nv, NewTerminator *terminator)
     uint32_t vph = S->vector_header_block, span = 0, any = 0;
 
     if (!S->nchk && !S->nwrap) {
-        *terminator = NewTerminator{vir::Op::Br, S->vector_body_block, 0, 0};
+        *terminator = NewTerminator{
+            .op = vir::Op::Br, .x = S->vector_body_block, .y = 0, .z = 0};
         return true;
     }
     for (uint32_t i = 0; i < S->nwrap; i++) {
@@ -2647,8 +2718,10 @@ bool header_checks_build(State *S, uint32_t nv, NewTerminator *terminator)
     }
     if (!any)
         return false;
-    *terminator =
-        NewTerminator{vir::Op::Brif, any, S->join_block, S->vector_body_block};
+    *terminator = NewTerminator{.op = vir::Op::Brif,
+                                .x = any,
+                                .y = S->join_block,
+                                .z = S->vector_body_block};
     return true;
 }
 
@@ -2720,7 +2793,7 @@ bool loop_vectorize(State *S)
         return vectorize_reject(S, "nothing to vectorize: no store and no sum");
     bool st = S->reduction_count != 0, fold = S->nfold != 0;
 
-    for (const auto &entry : common::vspan(S->accesses, S->access_count))
+    for (const auto &entry : common::vspan(S->accesses.data(), S->access_count))
         st = st || entry.store;
     if (!st && !fold)
         return vectorize_reject(S, "nothing to vectorize: no store and no sum");
@@ -2778,7 +2851,8 @@ bool loop_vectorize(State *S)
     if (!folds_build(S) || !latch_build(S, cnt, &term[2]) ||
         !join_build(S, jp.data()))
         return false;
-    term[3] = NewTerminator{vir::Op::Br, S->join_block, 0, 0};
+    term[3] =
+        NewTerminator{.op = vir::Op::Br, .x = S->join_block, .y = 0, .z = 0};
     if (!header_checks_build(S, nv, &term[1]))
         return false;
     /* the terminators, with the edges' blocks; J goes to H with jp */
@@ -2831,7 +2905,7 @@ bool byte_or_reduce(State *S)
         cc = inverse_condition[cc];
     if ((cc != 2 && cc != 3 && cc != 6 && cc != 7) || limit < 0 || limit > 256)
         return false;
-    uint32_t count = static_cast<uint32_t>(limit);
+    auto count = static_cast<uint32_t>(limit);
     if (cc == 3 || cc == 7)
         count++;
     if (count < 16 || count > 256)
@@ -3092,7 +3166,7 @@ void loop_constants_pin(State *S, uint32_t pre)
                 continue;
             }
             uint32_t m = pinnable_operands(in);
-            for (int k = 0; k < 3; k++) {
+            for (size_t k = 0; k < 3; k++) {
                 if (!(m >> k & 1))
                     continue;
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j;

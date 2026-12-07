@@ -562,6 +562,22 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
 /* per TU counters, see below: the instructions a VIR pass rewrote or removed */
 static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes);
 
+/* vir::PassContext::symbol_owns_storage: a variable defined in this unit (or tentatively), not weak and
+ * not an alias, so no other symbol names its bytes */
+static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
+{
+    const auto *c = static_cast<const cc::Context *>(data);
+
+    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+        return false;
+    const cc::Sym *y = &c->syms[CODEGEN_REFERENCE_INDEX(ref)];
+    if (y->kind != cc::AstSymbolVariable ||
+        (y->flags & cc::AstSymbolFlagWeak) ||
+        !(y->flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
+        return false;
+    return !(y->attrs && c->attr[y->attrs].alias);
+}
+
 /* The adapter: a VIR pass's row runs its registry entry on V->f.  A pass cannot fail the function, but
  * a limit reached while it appends is the build's failure (the function goes to the direct emitter), and so
  * is a stale analysis its `keeps` claims (checked with -fvir-passes=verify or =analyses). */
@@ -583,6 +599,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
             return false;
         ctx.no_vectorize = !on->vectorize;
         ctx.no_hoist_loop_constants = !on->hoist_loop_constants;
+        ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
+        ctx.symbol_data = e->compile_context;
         if (on->vectorize && e->unit->options->vir_aid.vectorize_report)
             ctx.vectorize_report =
                 virbuild_function_name(e, name.data(), sizeof name);
