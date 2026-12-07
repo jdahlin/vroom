@@ -71,6 +71,9 @@ if off:
         known = set(re.findall(r'X\(\w+,\s*"([\w-]+)"', h.read()))
     if not re.fullmatch(r'-f(no-)?([\w-]+)', off) or re.fullmatch(r'-f(no-)?([\w-]+)', off)[2] not in known:
         sys.exit(f'record-passes: --off {off}: not an optimization of CC_OPTIMIZATIONS (frontend/c/cc.h)')
+    if off in ('-fno-strict-aliasing', '-fstrict-aliasing'):
+        # (LENIENT puts -fno-strict-aliasing on both sides: the comparison would show nothing)
+        sys.exit(f'record-passes: --off {off}: LENIENT already compiles every TU with -fno-strict-aliasing, the baseline included')
     MODES[0] = ('O1', ['-O2', off])
     HEAD = ['off', 'on']
 LENIENT = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',

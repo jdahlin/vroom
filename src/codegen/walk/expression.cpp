@@ -554,7 +554,7 @@ CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
     CodegenLvalue l = codegen::walk_lvalue_emit_node_t<Target>(e, n);
     const cc::Node *x = N(n);
 
-    if (x->op == cc::AstNodeIndex &&
+    if ((x->op == cc::AstNodeIndex || x->op == cc::AstNodeDereference) &&
         codegen::walk_reaches_union_member(c, x->a))
         l.may_alias = 1;
     return l;

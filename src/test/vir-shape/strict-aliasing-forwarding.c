@@ -7,7 +7,7 @@
 // ROW: none
 // WITHOUT: -fno-strict-aliasing
 // COUNT: insert: = load\.4u: 2
-// CHECK: insert: load\.4u v\d+ align 8 tag \d+
+// CHECK: insert: load\.4u v\d+ align 8
 struct state {
     unsigned strstart;
     unsigned short *head;
