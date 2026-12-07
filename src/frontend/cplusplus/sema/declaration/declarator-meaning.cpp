@@ -625,7 +625,11 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     ScopedValue<bool> inner(variable_length_declarator, false);
     ScopedValue<bool> inner_initialized(initialized_declarator, false);
     ScopedValue<bool> inner_constant(constant_bound_declarator, false);
-    VTRY(r, expression(bound, m));
+    bool outer_bound_context = array_bound_context;
+    array_bound_context = true;
+    AnalysisResult analysed_bound = expression(bound, m);
+    array_bound_context = outer_bound_context;
+    VTRY(r, analysed_bound);
     VTRY_SET(r, operand_value(at, m));
     /* [expr.const]/10: an integral promotion of an unscoped
        enumeration */
@@ -704,8 +708,24 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
                               "dcl.array");
+        /* [impl.clang] where no array may be variable, a bound that reads
+           nothing and that the fold proved not constant is no bound clang
+           folds either ("array size is not a constant expression") */
+        if (!run_time_allowed && fold == Constness::NotConstant &&
+            !instantiation_depth)
+            return ill_formed(at,
+                              "the constant-expression shall be a converted "
+                              "constant expression of type std::size_t",
+                              "dcl.array");
+        if (template_parameter_declarator && m.node && !instantiation_depth)
+            return ill_formed(at,
+                              "a non-type template parameter is of a "
+                              "variably modified type",
+                              "temp.param");
+        /* [ext:clang_vla] one that reads nothing and that the fold proved
+           not constant is a variable length array's bound too */
         if (!run_time_allowed || !m.node ||
-            (!depends_on_run_time_state(m.node) && fold != Constness::Constant))
+            (!depends_on_run_time_state(m.node) && fold == Constness::Unknown))
             return not_supported_because(
                 at, "expr.const",
                 "a non-constant array bound where none may be variable");
@@ -793,6 +813,21 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
         return depends_on_run_time_state(x.a) ||
                depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
     case SemanticNode::Kind::Call: {
+        /* a call of a function that is neither constexpr nor a builtin
+           clang folds: its value is the run's */
+        uint32_t callee = x.a;
+        if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
+            static_cast<ConversionKind>(semantics[callee].op) ==
+                ConversionKind::FunctionToPointer)
+            callee = semantics[callee].a;
+        if (semantics[callee].kind == SemanticNode::Kind::Entity &&
+            semantics[callee].a) {
+            const Entity &f = entity_table[semantics[callee].entity_a()];
+            if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
+                !(f.gnu_flags &
+                  (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))
+                return true;
+        }
         if (depends_on_run_time_state(x.a))
             return true;
         if (x.b && depends_on_run_time_state(x.b))
@@ -857,12 +892,18 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
                 declaration, "dcl.init",
                 "a variable length array of a non-trivial class");
     }
-    /* [dcl.constexpr]: not a literal type's variable */
+    /* [dcl.constexpr]/3 (C++20): a constexpr function's body has no
+       "definition of a variable of non-literal type", which a variable
+       length array is ([impl.clang]: "variable of non-literal type
+       'int[n]' cannot be defined in a constexpr function before C++23");
+       P2242R3 lifted the rule in C++23 */
     if (function_state.function &&
-        entity_table[function_state.function].constexpr_)
-        return not_supported_because(
-            declaration, "dcl.constexpr",
-            "a variable length array in a constexpr function");
+        entity_table[function_state.function].constexpr_ &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus23)
+        return ill_formed(declaration,
+                          "a variable of non-literal type is defined in a "
+                          "constexpr function",
+                          "dcl.constexpr");
     return AnalysisResult::WellFormed;
 }
 

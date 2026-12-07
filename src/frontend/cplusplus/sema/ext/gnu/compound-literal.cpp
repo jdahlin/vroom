@@ -33,6 +33,9 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
         return not_supported_because(
             n, "ext.gnu",
             "a compound literal that is not ( type-id ) braced-init-list");
+    /* [ext:clang_vla] the type may be variably modified in a function
+       ((int (*)[n]){0}) */
+    variable_type_id = true;
     VTRY_VALUE(to, type_id(n[1]));
     if (!is_vector_kind(type_table[to.unqualified()].kind))
         return not_supported_because(

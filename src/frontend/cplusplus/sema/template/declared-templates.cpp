@@ -757,6 +757,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                         form.has_declarator) {
                         DeclaratorMeaning dm;
                         FlagSet pack(pack_declarator, true);
+                        FlagSet parameter(template_parameter_declarator, true);
                         r = declarator(node, form.declarator, type, dm);
                         if (r == AnalysisResult::WellFormed &&
                             (dm.qualifier || dm.qualified_namespace ||
@@ -808,6 +809,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                 if (r == AnalysisResult::WellFormed && form.has_declarator) {
                     DeclaratorMeaning dm;
                     FlagSet pack(pack_declarator, true);
+                    FlagSet parameter(template_parameter_declarator, true);
                     r = declarator(node, form.declarator, type, dm);
                     if (r == AnalysisResult::WellFormed &&
                         (dm.qualifier || dm.qualified_namespace ||

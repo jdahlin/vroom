@@ -3440,6 +3440,10 @@ class SemanticAnalysis
     AnalysisResult trailing_return(SyntaxRef declaration, SyntaxRef n,
                                    QualifiedType &type, DeclaratorMeaning &m);
     bool pack_declarator = false;
+    /* a non-type template parameter's declarator: [impl.clang] no array
+       bound in it may be variable ("non-type template parameter of
+       variably modified type") */
+    bool template_parameter_declarator = false;
     /* analysing a parameter-declaration's decl-specifier-seq */
     bool parameter_specifiers = false;
     /* a type-id T ... is a pack expansion's pattern T */
@@ -4750,6 +4754,11 @@ class SemanticAnalysis
     /* in the substatement of an if consteval that is only constant
        evaluated */
     bool consteval_branch = false;
+    /* [impl.clang] an array bound is analysed as a constant-evaluated
+       context of its own, where a call of an immediate function is an
+       immediate invocation even in an immediate function (clang's
+       ConstantEvaluated expression evaluation context) */
+    bool array_bound_context = false;
     /* the constant evaluator does not destroy a discarded temporary: where
        it may be asked to (a constexpr function's body) one that needs
        destruction is still refused */
@@ -4760,6 +4769,8 @@ class SemanticAnalysis
     }
     bool immediate_function_context() const
     {
+        if (array_bound_context)
+            return false;
         return consteval_branch ||
                (function_state.function &&
                 entity_table[function_state.function].immediate);
