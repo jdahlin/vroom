@@ -28,7 +28,9 @@ The builder's table (`codegen/vir/pass-table.cpp`, `virbuild_passes`), in order:
 `simplify-unrolled`, `vectorize`, `dead-params`, `join-blocks`, `x86-operators`,
 `address-clone`, `carry-placement`, `hoist-loop-loads`, `increment-sink`,
 `shift-counts`, `compact`, `redundant-extensions` (`split` and `slot-uses` are part of
-`to-vir`; the order before this plan is in each step's status below).
+`to-vir`; the order before this plan is in each step's status below).  At V0 the
+rows after `trivial` ran on the pre-IR, `to-vir` and `canon` last, with a
+`dead-params-again` row; the ported rows now run on VIR after `canon`.
 
 They fall into three kinds:
 
@@ -1062,7 +1064,7 @@ the stack, and record the result in the step's status:
 
 | Check | Command | For |
 |---|---|---|
-| TSVC loops vectorized, checksums unchanged | `bench/vcc-tsvc.py --why` | P6 `vectorize` |
+| TSVC checksums unchanged, loops vectorized = the pre-port count | `bench/vcc-tsvc.py --why` on the candidate and on the pre-port base | P6 `vectorize` |
 | SQLite TCL tests, speedtest1 hash | `bench/sqlite/run.py all` | P5 `dead-stores` (#1082) and each later P5 PR |
 | PostgreSQL `meson test` | `bench/pg/build.sh clang && bench/pg/build.sh vcc` | P5 `dead-stores` (#1082) and each later P5 PR |
 | zlib bytes and speed | `bench/zlib/run.py all` | P5's later PRs (forwarding) |
@@ -1108,9 +1110,10 @@ alias rule miscompiles silently.
   there that the pre-IR one did not, 67,772 to 67,484 lines of x86-64 `-S`.  Suites: vcc
   2371/2371, `vir-shape` 18/18.
 
-- `slot-uses` (2026-12-07): not a row any more.  Which slots a load reads is part of
-  `to-vir` (`codegen/vir/pipeline.cpp`), the one reader: it leaves out a store to a slot no
-  load reads, as before.  Identical: `vcc-same.py` against the unroll row's head, all but the
+- `slot-uses` (2026-12-07): not a row any more.  Which slots a load reads was then part of
+  `to-vir` (`codegen/vir/pipeline.cpp`), the one reader: it left out a store to a slot no
+  load reads, as before.  Since P5 that is `dead-stores`, after `canon`: it removes the
+  non-volatile stores to an unread, unpinned slot whose address does not escape.  Identical: `vcc-same.py` against the unroll row's head, all but the
   `-E` modes.
 
 - `split` (2026-12-07): not a row any more.  `to-vir` splits the critical edges into blocks
