@@ -25,8 +25,11 @@ VPRIV void virbuild_blocks_seal(CodegenContext *e)
     virbuild_dominator_ssa_end(e);
 }
 
-/* stores to a slot that is not exposed and that nothing reads are dead */
-VPRIV void virbuild_slot_uses_compute(CodegenContext *e)
+namespace
+{
+/* which slots a load reads (to-vir leaves out the stores to any other that is not exposed,
+   pinned or volatile: dead); no VIR slot yet */
+void virbuild_slot_uses_compute(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
 
@@ -38,6 +41,7 @@ VPRIV void virbuild_slot_uses_compute(CodegenContext *e)
                 V->insns[q].slot_plus_one)
                 V->slots[V->insns[q].slot_plus_one - 1].used = 1;
 }
+} // namespace
 
 /* emission */
 VPRIV bool virbuild_function_to_vir(CodegenContext *e)
@@ -46,6 +50,8 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
     cc::Context *c = e->compile_context;
     vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
+
+    virbuild_slot_uses_compute(e);
 
     uint32_t selected;
     if ((T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
