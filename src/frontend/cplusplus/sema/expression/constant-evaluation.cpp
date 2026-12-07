@@ -643,6 +643,15 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                                      ConstantValue &out, bool *indeterminate)
 {
     const struct Type &x = type_table[t.unqualified()];
+    if (x.kind == Type::Kind::Pointer ||
+        x.kind == Type::Kind::PointerToMember ||
+        x.kind == Type::Kind::LvalueReference ||
+        x.kind == Type::Kind::RvalueReference ||
+        cv_of(type_table, t).has(cv_volatile)) {
+        if (indeterminate)
+            *indeterminate = true;
+        return false;
+    }
     uint64_t size = size_of_type(t);
     if (x.kind == Type::Kind::Array || is_vector_kind(x.kind) ||
         x.kind == Type::Kind::ClassType) {
@@ -672,7 +681,12 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
         uint32_t count = 0;
         if (x.kind == Type::Kind::ClassType) {
             const Entity &c = entity_table[x.entity];
-            if (c.kind != Entity::Kind::ClassType || c.union_ ||
+            if (c.kind == Entity::Kind::ClassType && c.union_) {
+                if (indeterminate)
+                    *indeterminate = true;
+                return false;
+            }
+            if (c.kind != Entity::Kind::ClassType ||
                 c.details().virtual_base_count)
                 return false;
             count = c.member_count;
@@ -4985,12 +4999,21 @@ Constness SemanticAnalysis::evaluate_array_pointer(ConstantEvaluation &state,
            = X86MCRegisterClassStorage.Classes[0]` of an extern object) */
         bool static_member = state.objects[array].static_part &&
                              semantics[node].type.unqualified();
-        if (static_member ||
+        bool ref_var =
+            owner && entity_table[owner].kind == Entity::Kind::Variable &&
+            (type_table[entity_table[owner].type.unqualified()].kind ==
+                 Type::Kind::LvalueReference ||
+             type_table[entity_table[owner].type.unqualified()].kind ==
+                 Type::Kind::RvalueReference);
+        if (static_member || ref_var ||
             (owner && entity_table[owner].kind == Entity::Kind::Variable &&
              !entity_table[owner].automatic)) {
             QualifiedType array_type = semantics[node].type;
-            if (!static_member)
+            if (!static_member && !ref_var)
                 array_type = entity_table[owner].type;
+            else if (ref_var)
+                array_type =
+                    type_table[entity_table[owner].type.unqualified()].operand;
             const struct Type &t = type_table[array_type.unqualified()];
             if (t.kind == Type::Kind::Array && !t.bound_known) {
                 v = ConstantValue();
