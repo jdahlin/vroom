@@ -1426,11 +1426,46 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
         !a || (a & (a - 1)) ||
         a > (static_cast<unsigned __int128>(1) << (width - 1)))
         return Constness::NotConstant;
+    if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].literal) {
+        uint64_t base = alignment_of_type(type_table[t.unqualified()].operand);
+        if (!base)
+            base = 1;
+        if (base < a)
+            return Constness::NotConstant;
+        if (which == VfoldAlignIsAligned) {
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::Integer;
+            v.integer = 1;
+            return Constness::Constant;
+        }
+        v = x[0];
+        return Constness::Constant;
+    }
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].count) {
         uint64_t offset = 0, step = 0;
         EntityIndex e = pointed_variable(state, x[0], offset, step);
-        if (!e)
+        if (!e) {
+            if (!(x[0].first & element_place) &&
+                x[0].first < state.objects.size() &&
+                state.objects[x[0].first].value.kind ==
+                    ConstantValue::Kind::Array) {
+                uint64_t base =
+                    alignment_of_type(type_table[t.unqualified()].operand);
+                if (!base)
+                    base = 1;
+                if (base < a)
+                    return Constness::NotConstant;
+                if (which == VfoldAlignIsAligned) {
+                    v = ConstantValue();
+                    v.kind = ConstantValue::Kind::Integer;
+                    v.integer = 1;
+                    return Constness::Constant;
+                }
+                v = x[0];
+                return Constness::Constant;
+            }
             return Constness::Unknown;
+        }
         /* the variable's alignment: its alignment-specifier's or its
            type's; [impl.clang] x86-64 aligns an array of 16 bytes or more
            to 16 (the target's large array alignment, which clang's
