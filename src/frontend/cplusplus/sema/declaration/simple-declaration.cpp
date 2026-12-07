@@ -2558,7 +2558,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         QualifiedType lanes = type;
         while (type_table[lanes.unqualified()].kind == Type::Kind::Array)
             lanes = type_table[lanes.unqualified()].operand;
-        if (is_vector_kind(type_table[lanes.unqualified()].kind))
+        if (is_vector_kind(type_table[lanes.unqualified()].kind) &&
+            !evaluation_trace.not_constant_certain)
             return not_supported_because(declaration, "expr.const",
                                          "a computed constexpr vector");
     }

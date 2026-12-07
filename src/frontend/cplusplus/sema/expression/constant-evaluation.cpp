@@ -8763,8 +8763,11 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
         }
         return Constness::Constant;
     }
-    if (place >= state.objects.size())
+    if (place >= state.objects.size()) {
+        if (v.stamp)
+            return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
+    }
     if (state.objects[place].frame)
         return CONST_NOT_CONSTANT_RULE;
     /* a designated member of a static object that has no tree of its
