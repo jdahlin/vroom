@@ -1,9 +1,10 @@
 ; PASSES: canon,aggregate-copy
 ; CHANGES: yes
 ; EQUIV: @f 3 ; @f 5
-; a zeroed record copied to $1, which is copied on to $2 and read: the field store the first
-; copy attaches to $1 is a use of $1 the counts do not know, so $1 is not retargeted to $2
-; (it would leave that store behind and $2 without the field; CodeRabbit on #1070)
+; change-record-copied-twice with a plain read of $1 after the second copy: the first copy
+; becomes the zero fill of $1 and an attached field store, which the counts of $1's uses do not
+; know.  The second copy must not retarget $1 to $2 (the attached store would stay at $1, and
+; $2 would read 0 for the field): it copies the zero fill and the field instead
 vir 1
 target arm64-linux
 extern @g

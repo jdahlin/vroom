@@ -111,8 +111,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the dominator tree, loads forwarded from stores and earlier loads, dead
    stores to slots and dead code removed.  Steps 3-5 run a second time when
    simplification freed a slot's address.
-   On VIR after `canon`, in this order: `vector-elements`
-   (`vir/pass/vector-elements.cpp`) builds a vector that a slot's element
+   On VIR after `canon`, in this order: `aggregate-copy`
+   (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
+   temporary filled and copied once is filled at the copy's destination, a
+   callee's memory result is written where it is copied to, and a zeroed
+   record with a few fields copies as the zero fill and those fields;
+   `vector-elements` (`vir/pass/vector-elements.cpp`) builds a vector that a slot's element
    stores have just filled (the set intrinsics) with `vsplat` and `vinsert`;
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
@@ -120,11 +124,6 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the loaded values, so that the slots can be promoted; then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
-   Before them, `aggregate-copy` (`vir/pass/aggregate-copy.cpp`, on VIR
-   after `canon`) copies records no further than needed: a temporary
-   filled and copied once is filled at the copy's destination, a callee's
-   memory result is written where it is copied to, and a zeroed record with
-   a few fields copies as the zero fill and those fields.
    Before `simplify`, `unroll` (`unroll.cpp`) unrolls in full a straight-line
    loop without calls whose counter, step and bound are constants, up to 16
    iterations and 640 instructions;

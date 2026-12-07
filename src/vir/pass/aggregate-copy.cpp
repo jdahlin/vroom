@@ -6,9 +6,12 @@
  *   - a memcpy onto itself goes;
  *   - a temporary retargeted: `memcpy D, $S` where $S is only filled (and read) earlier on the
  *     line and then copied once: its accesses go to D, and the copy goes.  D is the function's
- *     result object (the caller guarantees nothing else names it) or a local whose address goes
- *     nowhere, not touched between $S's first use and the copy;
- *   - a callee's memory result copied out (`call ... sret $S; memcpy D, $S`): the call writes D;
+ *     result object (the caller guarantees nothing else names it; the function must not hand
+ *     its address on either) or a local whose address goes nowhere, not touched between $S's
+ *     first use and the copy;
+ *   - a callee's memory result copied out (`call ... sret $S; memcpy D, $S`): the call writes D
+ *     (the result object only when the function hands its address to nothing: the callee could
+ *     read it through another argument after writing its own result);
  *   - a record zeroed and given at most four fields: a copy of it becomes the zero fill and the
  *     field stores at the copy's destination, and a word an ABI copy reads from it is the field
  *     value it holds (or 0).
@@ -93,6 +96,8 @@ struct Pass {
     uint32_t
         first_made; /* the first instruction made: those after are attached, in no block */
     bool uses_counted = false;
+    bool result_escaped =
+        false; /* the result object's address goes to more than accesses */
     bool failed = false;
 
     uint32_t resolve(uint32_t v) const
@@ -280,8 +285,21 @@ bool is_access_address(const vir::Insn &in, uint32_t pos)
     return pos == 1 && in.op == vir::Op::Memcpy;
 }
 
+/* whether value v is the result object's address, or a constant offset into it */
+bool result_address(const Pass *P, uint32_t v)
+{
+    const vir::Insn *in = &P->f->insns[P->resolve(v)];
+    int64_t k;
+
+    while (in->op == vir::Op::Ptradd && P->integer_constant(in->b, &k))
+        in = &P->f->insns[P->resolve(in->a)];
+    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
+}
+
 /* A wrapper returning a callee's memory result can pass its own ABI result buffer.  Count uses
- * by slot, including call and edge arguments, so that no other reader can see the removed copy. */
+ * by slot, including call and edge arguments, so that no other reader can see the removed copy.
+ * The result object's address is noted too: one passed to a call, a branch's argument, a select
+ * is an alias the rewrites do not follow. */
 void slot_operand_counts(Pass *P)
 {
     vir::Function *f = P->f;
@@ -309,6 +327,13 @@ void slot_operand_counts(Pass *P)
                 if (*p >= f->insn_count)
                     continue;
                 const vir::Insn *value = &f->insns[P->resolve(*p)];
+                int64_t displacement;
+
+                if (in->op != vir::Op::Ret && !is_access_address(*in, it.pos) &&
+                    !(in->op == vir::Op::Ptradd && it.pos == 0 &&
+                      P->integer_constant(in->b, &displacement)) &&
+                    result_address(P, *p))
+                    P->result_escaped = true;
 
                 if (value->op != vir::Op::Slotaddr || value->a >= f->slot_count)
                     continue;
@@ -325,16 +350,6 @@ void slot_operand_counts(Pass *P)
         for (uint32_t s = 0; s < f->slot_count; s++)
             S.uses[s].escaped = true;
     P->uses_counted = true;
-}
-
-/* whether value is the function's result object, or an offset into it */
-bool points_into_result(const Pass *P, uint32_t value)
-{
-    const vir::Insn *in = &P->f->insns[P->resolve(value)];
-
-    while (in->op == vir::Op::Ptradd)
-        in = &P->f->insns[P->resolve(in->a)];
-    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
 }
 
 bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
@@ -367,19 +382,9 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
     }
     if (!P->uses_counted)
         slot_operand_counts(P);
-    if (S.uses[src.a].count != 2 || (!returning && S.uses[dst.a].escaped))
+    if (S.uses[src.a].count != 2 || (!returning && S.uses[dst.a].escaped) ||
+        (returning && P->result_escaped))
         return false;
-    if (returning) {
-        /* the result object passed to the callee as an input too: one buffer
-           for both would let the callee's writes reach what it reads */
-        vir::OperandIterator it;
-        const uint32_t *p;
-
-        vir::operand_iterator_init(&it, f, &f->insns[call_id], false);
-        while ((p = vir::operand_iterator_next(&it)))
-            if (*p < f->insn_count && points_into_result(P, *p))
-                return false;
-    }
     if (!returning)
         S.uses[dst.a].escaped = true; /* now passed to a call */
     f->extra[call.c + 1] = copy.a;
@@ -512,9 +517,8 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
             if (at && at->a == r->slot) {
                 uses = true;
                 (*references)++;
-                /* an attached instruction is no use the counts know: one could
-                   stand in for a use after the copy, and the rewrite below
-                   leaves it at $S */
+                /* (an instruction made here is no use the counts know: it would let a use
+                   after the copy go unseen, and it is not retargeted) */
                 if (q >= P->first_made || it.pos != 0 ||
                     (in->flags & vir::VirInsnFlagVol) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
@@ -593,7 +597,8 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             r.destination = P->resolve(dst.a);
             dst = f->insns[r.destination];
         }
-        if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT)
+        if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT ||
+            P->result_escaped)
             return false;
         uint32_t result = f->extra[f->signature + 2];
 
@@ -605,21 +610,6 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
     if (r.base)
         r.align =
             static_cast<uint32_t>((r.base | r.align) & -(r.base | r.align));
-    /* a branch of the line passing a pointer into D's object: the successor
-       reaches D through a block parameter, which the walk does not follow */
-    for (uint32_t i = 0; i + 1 < count; i++) {
-        uint32_t t = vir::block_terminator(f, S.chain[i]);
-        vir::OperandIterator it;
-        const uint32_t *p;
-        int64_t offset;
-
-        if (!t)
-            continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], false);
-        while ((p = vir::operand_iterator_next(&it)))
-            if (*p < f->insn_count && retarget_points_in(P, &r, *p, &offset))
-                return false;
-    }
     uint32_t references;
 
     if (!retarget_allowed(P, count, copy, &r, bytes, &references) ||
