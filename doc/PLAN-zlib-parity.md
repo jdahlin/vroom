@@ -77,6 +77,13 @@ followed by another `mov`: runs of copies, more than the allocator's move edits
 explain.  Not yet established which code emits the rest; block-argument copies
 are the first suspect.  Check that before designing live-range splitting.
 
+Checked: the hottest run is the main loop's back edge (10 moves and reloads,
+13.8M times, 124M of the 1026M): the body leaves values in other places than
+the header expects.  A `br` argument is already hinted to its block parameter's
+register (`ax.hint`), so a hint alone does not hold under this pressure.  The
+design question is how header and latch agree, e.g. a second allocation pass
+over a loop that starts from where the first one ended.  Not tried.
+
 ## Open
 
 - Which vcc level a zlib gate measures (zlib's own build uses `-O3`; vcc
