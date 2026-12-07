@@ -712,6 +712,18 @@ bool trunc_simplify(State *S, uint32_t q, uint32_t *r)
     return false;
 }
 
+/* v is a slotaddr inside its slot, or one past its end */
+bool slot_address_inside(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &x = f->insns[v];
+
+    if (x.op != vir::Op::Slotaddr || x.a >= f->slot_count)
+        return false;
+    auto offset = static_cast<int64_t>(static_cast<uint64_t>(x.b) |
+                                       static_cast<uint64_t>(x.c) << 32);
+    return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
+}
+
 bool icmp_simplify(State *S, const vir::Insn &in, uint32_t *r)
 {
     const vir::Function *f = S->f;
@@ -725,12 +737,13 @@ bool icmp_simplify(State *S, const vir::Insn &in, uint32_t *r)
                              compare_constants(cc, f->insns[in.a].type, k, k2));
         return false;
     }
-    /* a stack slot's address is never null */
+    /* a stack slot's address is never null (an address inside it, up to one past its end:
+       another addend may wrap to 0) */
     if ((cc == 0 /* eq */ || cc == 1 /* ne */) &&
-        ((f->insns[in.a].op == vir::Op::Slotaddr &&
-          value_integer_constant(S, in.b, &k) && !k) ||
-         (f->insns[in.b].op == vir::Op::Slotaddr &&
-          value_integer_constant(S, in.a, &k) && !k))) {
+        ((slot_address_inside(f, in.a) && value_integer_constant(S, in.b, &k) &&
+          !k) ||
+         (slot_address_inside(f, in.b) && value_integer_constant(S, in.a, &k) &&
+          !k))) {
         *r = constant_integer(S, vir::Type::I32, cc == 1);
         return false;
     }
@@ -796,6 +809,9 @@ bool ptradd_simplify(State *S, uint32_t q, uint32_t *r)
         k2 = static_cast<int64_t>(
             (static_cast<uint64_t>(a.b) | static_cast<uint64_t>(a.c) << 32) +
             static_cast<uint64_t>(k));
+        /* (an addend no lowering places stays a ptradd: to-vir's bound) */
+        if (k2 < INT32_MIN / 2 || k2 > INT32_MAX / 2)
+            return false;
         *r = constant_make(
             S, vir::Op::Slotaddr, vir::Type::Ptr, a.a,
             static_cast<uint32_t>(k2),
