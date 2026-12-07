@@ -1,4 +1,4 @@
-# Plan: VIR's optimizer on VIR (steps V0, P0-P9)
+# Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 
 Status: proposal, 2026-12-07.  Nothing in it is started.
 
@@ -53,8 +53,10 @@ shared simplifier (`rules.cpp:195-311`).
   (`; PASSES: canon,NAME`), run by `bench/vir-test.py`, and each test fails
   with the pass removed (memory: codegen changes need tests).
 - **Verifier after every pass in CI** (`-fvir-passes=verify`), at every level.
-- **Compile time.**  `bench/vbench.py gate` per PR; the whole plan may cost
-  2 % instructions on VIR compiles (owner, 2026-11-13: 2-3 %).  Numbers go in
+- **Compile time: measured, not gated.**  Architecture first (owner,
+  2026-12-07): no budget per port.  Each PR records `bench/vbench.py`'s
+  instruction count in its step's status; after P7 a separate step (P10)
+  wins back as much as possible.  Numbers go in
   the step's status here.
 - **One pass, one PR.**  The pre-IR version is deleted in the same PR that
   ports it; no pass exists twice.
@@ -118,8 +120,8 @@ before and after X and reports any difference.
 ### P2 The first port: `redundant-extensions`
 
 DESIGN-vir-optimizer section 6, as designed: one analysis (known bits),
-operand rewrites only, no CFG edit.  Proves the interface, the tests, the
-time budget (0.3 %).
+operand rewrites only, no CFG edit.  Proves the interface, the tests, and records
+its compile time.
 
 ### P3 The editing layer and the CFG passes
 
@@ -170,6 +172,13 @@ Before the pass count grows: measure `vir/register-allocation.cpp` on V8's
 largest functions (budget 200 ns per instruction, target 60, SPEC-vir 22.1)
 and decide whether it needs work first.  Can run in parallel with P0-P2.
 
+### P10 Compile time back
+
+After P7, with the architecture in place: profile the VIR pipeline
+(`bench/vir-passes.py`, `perf`), merge passes that walk the function for the
+same facts, cache analyses across passes, and remove what the ports made
+redundant.  Goal: at or below today's instruction count.
+
 ## Validation of each step
 
 Every step above is accepted only on this evidence, recorded in its status:
@@ -179,7 +188,7 @@ Every step above is accepted only on this evidence, recorded in its status:
 | V0 | the per-pass table; bugs found have tests |
 | P0 | identical output with an empty list (`vcc-same.py`, all levels, both targets); a dumped function round-trips |
 | P1 | the interpreter agrees with native runs on the suites' functions it can run (a self-check against compiled code under qemu) |
-| P2-P7, each port | byte-identical `vcc-same.py`; `.vir` tests that fail without the pass; `virtest --equiv` before/after on the suites' dumps; V0's shape test still passes; `vbench.py gate` within budget; verifier on in CI at every level |
+| P2-P7, each port | byte-identical `vcc-same.py`; `.vir` tests that fail without the pass; `virtest --equiv` before/after on the suites' dumps; V0's shape test still passes; compile time recorded; verifier on in CI at every level |
 | P5 | also: SQLite, PostgreSQL and the kernel sample boot/test; a mutation run of the alias oracle (each rule weakened must fail a test) |
 | P6 | also: TSVC loops vectorized and checksums unchanged |
 | P8, each new pass | `.vir` tests, `--equiv`, suites at all levels, the measured gain on V8/Stockfish |
@@ -196,6 +205,5 @@ alias rule miscompiles silently.
 
 1. Is "identical first, improve after" right for every port, or may P4/P5
    change output in the same PR when the suites show it is better?
-2. The 2 % compile-time budget for the whole plan: confirm or change.
-3. Should the walker's known values (P5's last piece) go at all at `-O1`, or
+2. Should the walker's known values (P5's last piece) go at all at `-O1`, or
    stay as the cheap path?
