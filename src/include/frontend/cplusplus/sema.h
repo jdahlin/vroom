@@ -5972,6 +5972,7 @@ class SemanticAnalysis
                designation is the same object ([expr.eq]) */
             uint32_t part_of = 0;
             EntityIndex part_key = 0;
+            bool heap_array = false;
             QualifiedType allocated_type;
             ConstantValue value;
         };
@@ -6204,6 +6205,10 @@ class SemanticAnalysis
                                QualifiedType made) const;
     void mark_temporaries(ConstantEvaluation &state, size_t objects_before,
                           uint32_t object, QualifiedType referred) const;
+    /* the array new-expression's object whose elements p points to the
+       first of, ~0u if none */
+    uint32_t heap_array_owner(const ConstantEvaluation &state,
+                              const ConstantValue &p) const;
     uint32_t allocation_owner(const ConstantEvaluation &state,
                               const ConstantValue &p) const;
     Constness evaluate_memory_copy(ConstantEvaluation &state,

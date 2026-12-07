@@ -6441,6 +6441,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return Constness::Constant;
                 if (allocation_owner(state, v) != ~0u)
                     return cast_allocation(state, to.operand, v);
+                if (uint32_t owner = heap_array_owner(state, v); owner != ~0u) {
+                    if (similar(state.objects[owner].allocated_type,
+                                to.operand))
+                        return Constness::Constant;
+                    return CONST_NOT_CONSTANT_RULE;
+                }
                 if (!(v.first & element_place) &&
                     v.first < state.objects.size() &&
                     !state.objects[v.first].raw &&
@@ -7323,17 +7329,104 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         const struct Type pointer = type_table[x.type.unqualified()];
         if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
-        if (x.d) {
+        const bool placement =
+            x.a && semantics[x.a].kind == SemanticNode::Kind::Call &&
+            semantics[x.a].count > 1;
+        if (x.d || (x.op == 1 && !placement)) {
             ConstantValue bound;
-            c = evaluate_node(state, x.d, bound);
-            if (c != Constness::Constant)
-                return c;
-            if (bound.kind != ConstantValue::Kind::Integer)
+            if (x.d) {
+                c = evaluate_node(state, x.d, bound);
+                if (c != Constness::Constant)
+                    return c;
+                if (bound.kind != ConstantValue::Kind::Integer)
+                    return CONST_UNKNOWN;
+                if ((bound.integer < 0 || bound.integer > 16777216) &&
+                    !state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                if (placement)
+                    return CONST_UNKNOWN;
+            } else {
+                if (!x.a || semantics[x.a].kind != SemanticNode::Kind::Call)
+                    return CONST_UNKNOWN;
+                const SemanticNode call = semantics[x.a];
+                if (call.count < 1 || call.count > 1)
+                    return CONST_UNKNOWN;
+                uint64_t elem_sz = size_of_type(pointer.operand);
+                if (!elem_sz)
+                    return CONST_UNKNOWN;
+                uint32_t size = semantics.items(call.first)[0];
+                /* a bound known only at evaluation: the size is
+                   ArraySize(count), whose operand is the count itself
+                   (held in an ArrayCount when there are initializers) */
+                if (semantics[size].kind == SemanticNode::Kind::ArraySize) {
+                    uint32_t counted = semantics[size].a;
+                    if (semantics[counted].kind ==
+                        SemanticNode::Kind::ArrayCount)
+                        counted = semantics[counted].a;
+                    c = evaluate_node(state, counted, bound);
+                    if (c != Constness::Constant)
+                        return c;
+                    if (bound.kind != ConstantValue::Kind::Integer)
+                        return CONST_UNKNOWN;
+                    if ((bound.integer < 0 || bound.integer > 16777216) &&
+                        !state.potential)
+                        return CONST_NOT_CONSTANT_RULE;
+                } else {
+                    c = evaluate_node(state, size, bound);
+                    if (c != Constness::Constant)
+                        return c;
+                    if (bound.kind != ConstantValue::Kind::Integer)
+                        return CONST_UNKNOWN;
+                    if (bound.integer > 16777216 * elem_sz && !state.potential)
+                        return CONST_NOT_CONSTANT_RULE;
+                    bound.integer = bound.integer / elem_sz;
+                }
+            }
+            if (bound.integer < 0 || bound.integer > 65536 || x.b ||
+                (x.a && semantics[x.a].kind != SemanticNode::Kind::Call))
                 return CONST_UNKNOWN;
-            if ((bound.integer < 0 || bound.integer > 16777216) &&
-                !state.potential)
-                return CONST_NOT_CONSTANT_RULE;
-            return CONST_UNKNOWN;
+            const auto n = static_cast<uint32_t>(bound.integer);
+            ConstantEvaluation::Object o;
+            o.heap = true;
+            o.heap_array = true;
+            o.allocated_type = pointer.operand;
+            auto place = static_cast<uint32_t>(state.objects.size());
+            append_object(state, o);
+            pin_objects(state);
+            state.heap_live++;
+            auto elem_base = static_cast<uint32_t>(state.elements.size());
+            for (uint32_t i = 0; i < n; i++) {
+                state.elements.append(ConstantValue());
+                state.element_read_only.append(0);
+            }
+            state.element_floor = static_cast<uint32_t>(state.elements.size());
+            state.objects[place].value.kind = ConstantValue::Kind::Array;
+            state.objects[place].value.first = elem_base;
+            state.objects[place].value.count = n;
+            Type::Kind ek = type_table[pointer.operand.unqualified()].kind;
+            if (ek == Type::Kind::ClassType) {
+                for (uint32_t i = 0; i < n; i++) {
+                    c = evaluate_initialization(
+                        state, pointer.operand, 0, false,
+                        element_place | (elem_base + i));
+                    if (c != Constness::Constant)
+                        return c;
+                }
+            }
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::Pointer;
+            v.count = 1;
+            if (n) {
+                v.first = element_place | elem_base;
+                v.base = elem_base;
+                v.extent = n;
+            } else {
+                v.first = place;
+                v.base = single_object_base;
+                v.extent = 0;
+            }
+            v.stamp = state.objects[place].serial;
+            return Constness::Constant;
         }
         /* [expr.new]/10: the placement arguments are evaluated (the
            size, the first argument, is the allocation function's own) */
@@ -7469,7 +7562,29 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return CONST_UNKNOWN;
         if (!p.count)
             return Constness::Constant;
-        if (x.d || x.value)
+        if (x.value)
+            return CONST_UNKNOWN;
+        if (x.op == 1) {
+            uint32_t owner = heap_array_owner(state, p);
+            if (owner == ~0u || state.objects[owner].freed)
+                return CONST_NOT_CONSTANT_RULE;
+            QualifiedType elem_type = state.objects[owner].allocated_type;
+            QualifiedType destroyed_elem;
+            if (element_destructor(elem_type, destroyed_elem)) {
+                uint32_t elem_base = state.objects[owner].value.first;
+                uint32_t n = state.objects[owner].value.count;
+                for (uint32_t i = n; i > 0; i--) {
+                    c = destroy_object(
+                        state, element_place | (elem_base + i - 1), elem_type);
+                    if (c != Constness::Constant)
+                        return c;
+                }
+            }
+            state.objects[owner].freed = true;
+            state.heap_live--;
+            return Constness::Constant;
+        }
+        if (x.d)
             return CONST_UNKNOWN;
         uint32_t place = 0;
         c = pointed_place(state, p, place);
@@ -8253,6 +8368,27 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
     if (target_const)
         return CONST_NOT_CONSTANT_NOTE(rule_note::modify_const_object);
     return Constness::Constant;
+}
+
+uint32_t SemanticAnalysis::heap_array_owner(const ConstantEvaluation &state,
+                                            const ConstantValue &p) const
+{
+    if (p.kind != ConstantValue::Kind::Pointer || !p.count || p.offset)
+        return ~0u;
+    if (!(p.first & element_place)) {
+        if (p.first < state.objects.size() && state.objects[p.first].heap &&
+            state.objects[p.first].heap_array)
+            return p.first;
+        return ~0u;
+    }
+    for (size_t i = 0; i < state.objects.size(); i++) {
+        const auto &o = state.objects[i];
+        if (o.heap && o.heap_array &&
+            o.value.kind == ConstantValue::Kind::Array &&
+            o.value.first == p.base)
+            return static_cast<uint32_t>(i);
+    }
+    return ~0u;
 }
 
 uint32_t SemanticAnalysis::allocation_owner(const ConstantEvaluation &state,

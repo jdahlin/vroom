@@ -1018,6 +1018,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        return null ([basic.stc.dynamic.allocation]/4) */
     if (value.node && !entity_table[function].implicit && !reserved)
         semantics[m.node].c = 1;
+    if (array)
+        semantics[m.node].op = 1;
     if (elements) {
         if (!entity_table[function].implicit && !reserved)
             semantics[m.node].c = 1;
