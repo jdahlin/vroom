@@ -20,13 +20,15 @@ when" is this plan's.
 
 ## What is there today
 
-The builder's table (`codegen/vir/pass-table.cpp`), in order: `thread`,
-`rpo`, `preds`, `seal`, `promote`, `trivial`, `dead-params`, `unroll`,
-`simplify`, `aggregate-copy`, `vector-elements`, `slot-address-loads`,
-`promote-again`, `trivial-again`, `dead-params-again`, `simplify-again`,
+The builder's table (`codegen/vir/pass-table.cpp`, `virbuild_passes`), in order: `thread`,
+`rpo`, `preds`, `seal`, `promote`, `trivial`, `to-vir`, `canon`, `dead-stores`,
+`unroll`, `simplify`, `aggregate-copy`, `vector-elements`, `x86-vector-elements`,
+`slot-address-loads`, `promote-again`, `trivial-again`, `simplify-again`,
 `condition-merge`, `simplify-merged`, `if-conversion`, `unroll-converted`,
-`simplify-unrolled`, `vectorize`, `join-blocks`, `address-clone`,
-`carry-placement`, `to-vir`, `canon` (`split` and `slot-uses` are part of `to-vir`).
+`simplify-unrolled`, `vectorize`, `dead-params`, `join-blocks`, `x86-operators`,
+`address-clone`, `carry-placement`, `hoist-loop-loads`, `increment-sink`,
+`shift-counts`, `compact`, `redundant-extensions` (`split` and `slot-uses` are part of
+`to-vir`; the order before this plan is in each step's status below).
 
 They fall into three kinds:
 
