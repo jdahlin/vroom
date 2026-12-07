@@ -108,11 +108,14 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 4. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
    parameters forwarded.  Unused ones are dropped on VIR after `canon`
    (`dead-params`, `vir/pass/dead-params.cpp`).
-5. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
+5. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
+   the edges into blocks with parameters, and leaves out a store to a slot that no load reads).  It runs
+   after the block parameters and before every pass on VIR below.
+6. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
    `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
    algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
    bytes: an i32 and an i64 load of them find each other), loads forwarded from stores and
-   earlier loads, dead stores to slots and dead code removed.  Steps 3-5 run a second time
+   earlier loads, dead stores to slots and dead code removed.  Steps 3, 4 and 6 run a second time
    when simplification freed a slot's address.
    After it, on VIR, in this order: `aggregate-copy`
    (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
@@ -134,14 +137,10 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    iterations and 640 instructions;
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
    vectorizer's.
-6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
+7. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
-7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
+8. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).
-8. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
-   the edges into blocks with parameters, and leaves out a store to a slot that no load reads).  `shift-counts` (`codegen/vir/shift-counts.cpp`) runs
-   after every simplify row and VIR pass: a shift reads its count from in front of an
-   extension or truncation, which the simplifier's rules would make again.
 8b. **x86-64's operator rules** (`x86-operators`, `arch/x64/vir/operators.cpp`, a VIR pass of
    the x86-64 target's own, after `join-blocks`): the elementwise max and min as `pmaxsw` and
    `pminsw`, `x + (y - z)` on integer lanes as `(x + y) - z` with z's load behind the sum (each
@@ -159,7 +158,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    bodies of `__builtin_addc`/`__builtin_subc` are the shape.
    On VIR after carry placement, in this order: **hoist-loop-loads** and **increment-sink**
    (`vir/pass/`, both below): loads the loop never writes moved in front of it, and an addition
-   of a constant moved behind its base's last use in the block.
+   of a constant moved behind its base's last use in the block.  Then, once, `shift-counts`
+   (`codegen/vir/shift-counts.cpp`, a row of the builder's table after `increment-sink` and
+   before `compact` and `redundant-extensions`): a shift reads its count from in front of an
+   extension or truncation, which the simplifier's rules make; its dump is the first that
+   shows the narrowed counts.
 11. **Register allocation** (`vir/alloc.c`, `SPEC-vir.md` 15): greedy, in block
    order, on SSA, with parallel moves on edges; callee-saved registers chosen
    per function.
