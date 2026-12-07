@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -std=c++26 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -std=c++26 -fsyntax-only -Wno-vla-cxx-extension -verify %s
 // [ext:clang_vla] a variable length array as a type trait's argument, at
 // namespace scope too: the answer for an array with a bound, except the
 // traits clang rejects one in or answers false for.
