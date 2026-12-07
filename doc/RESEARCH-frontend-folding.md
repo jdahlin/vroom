@@ -63,6 +63,68 @@ and an optimizer fold (VIR ≈ InstCombine).  The C++ front end's fold-as-you-
 analyse differs from clang but stays internal: it records the value on the
 `expression_meaning`, and lowering emits it.
 
+### What GCC and clang fold in their front ends
+
+From their sources and design history; written from knowledge, not run here.
+
+**clang** never replaces a node with its folded value:
+- `ExprConstant.cpp` is the one evaluator (ICE, constexpr, initializers,
+  `__builtin_constant_p`, `-Wshift-overflow`, `-Wtautological-*`, array
+  bounds, `enable_if`). Sema queries it through `EvaluateAsInt`,
+  `EvaluateAsRValue` and `isIntegerConstantExpr`, and caches results for
+  constexpr variables and `ConstantExpr` nodes. The bytecode interpreter
+  (`lib/AST/ByteCode`, `-fexperimental-new-constant-interpreter`) is a second
+  implementation meant to replace it, kept equal by running the same tests on
+  both.
+- CodeGen asks the same evaluator in a few places: `ConstantEmitter` for
+  initializers and constexpr variables, `ConstantFoldsToSimpleInteger` to skip
+  dead `if`/`?:`/`&&` arms even at -O0, and `tryEmitAsConstant` for references
+  to constexpr variables.
+- Everything else is IR. IRBuilder's `ConstantFolder` folds an instruction
+  with constant operands as it is created, at -O0 too, and InstCombine and
+  SCCP fold later.
+- Every layer computes with the same `APInt`/`APFloat` types (rounding mode
+  and the exception status are arguments). The rules for when to fold differ
+  per layer, but there is one arithmetic implementation.
+
+**GCC** folds in the front ends historically and aggressively, then made it
+later and later to keep diagnostics:
+- `fold-const.cc`'s `fold()` simplifies trees, not just constants: it
+  reassociates, drops `x + 0` and canonicalises comparisons. Early on, the C
+  and C++ parsers called it while building every expression. This lost the
+  operands that diagnostics need and folded through things C does not call
+  constant.
+- C: since GCC 4.5 (Joseph Myers) the parser builds unfolded trees, wrapping
+  operands that might be constant in `C_MAYBE_CONST_EXPR`. `c_fully_fold`
+  folds a whole expression once it is complete, after the warnings ran, and
+  ICEs are checked as a separate property (`int_operands`).
+- C++: the "delayed folding" work (GCC 6, Jason Merrill and others) moved
+  folding out of the parser. Constant expressions go through the constexpr
+  evaluator (`constexpr.cc`, `cxx_eval_constant_expression`, which uses
+  `fold` for the arithmetic). `cp_fold`/`cp_fold_function` fold each function
+  body during genericization, before gimplification.
+- `match.pd`, through `genmatch`, generates both `fold-const`'s tree
+  simplifications and GIMPLE's `gimple_simplify`. The front-end fold and the
+  optimizer's fold share one set of rules. Arithmetic is `wide_int` and
+  `real.cc`/MPFR (honouring `-frounding-math`, `-ftrapping-math`).
+- At -O0 GCC still folds while genericizing and gimplifying. This is why
+  `gcc -O0` emits `mov $3` for `1 + 2`.
+
+**What this means for vcc:**
+- Both compilers moved away from folding inside the AST. GCC did it at real
+  cost, after diagnostics broke; clang never did it.
+- Both fold before or during IR construction regardless of level. vcc's
+  walker plays that role.
+- Both share one arithmetic implementation between the front-end evaluator
+  and the optimizer: `APInt`/`APFloat` in clang, and `wide_int` plus
+  `match.pd` in GCC.
+
+That last point is the part vcc lacks, and step 1 below proposes it. GCC's
+`match.pd` goes further than clang: one rule source for both the front end
+and the IR. The vcc equivalent would be the VIR simplifier's rules driving
+the walker's fold too. That is worth considering once the port lands, not
+before.
+
 ## 3. Measurements
 
 A scratch build with three relaxed atomic counters (walker integer
