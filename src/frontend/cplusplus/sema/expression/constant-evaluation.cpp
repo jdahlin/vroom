@@ -3908,13 +3908,24 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         /* (an empty class's copy reads nothing, as above: the object a
            reference parameter designates) */
         EntityIndex copied = type_table[x.type.unqualified()].entity;
-        if (tk == Type::Kind::ClassType && empty_class(copied) &&
-            copy_reads_nothing(copied) &&
+        if (tk == Type::Kind::ClassType && copy_reads_nothing(copied) &&
             (!entity_table[copied].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
-            v = ConstantValue();
-            v.kind = ConstantValue::Kind::ClassObject;
-            return Constness::Constant;
+            if (empty_class(copied) && !entity_table[copied].member_count) {
+                v = ConstantValue();
+                v.kind = ConstantValue::Kind::ClassObject;
+                return Constness::Constant;
+            }
+            ConstantEvaluation::Object temp;
+            temp.frame = state.frame;
+            auto place = static_cast<uint32_t>(state.objects.size());
+            append_object(state, temp);
+            Constness made =
+                evaluate_initialization(state, x.type, 0, false, place);
+            if (made == Constness::Constant) {
+                v = state.objects[place].value;
+                return Constness::Constant;
+            }
         }
         return opaque_access(evaluation_trace, state, state.objects[object]);
     }
