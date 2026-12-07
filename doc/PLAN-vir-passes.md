@@ -771,6 +771,12 @@ alias rule miscompiles silently.
    change output in the same PR when the suites show it is better?
 2. Should the walker's known values (P5's last piece) go at all at `-O1`, or
    stay as the cheap path?
-3. P6's TSVC row (loops vectorized, checksums unchanged) needs a macOS
+3. The simplifier folds `i2p(p2i(p))` to `p`, as the pre-IR did (vir-shape's
+   `simplify.c`: an inlined compound literal's address), which SPEC-vir 6.7
+   says no rule does: the `p2i` may be the only exposure of a slot, and
+   dead removal can then drop it while the slot stays declared exposed.
+   Narrow the fold (no slot-based `p`), or change 6.7 to allow it?
+   (CodeRabbit on #1050.)
+4. P6's TSVC row (loops vectorized, checksums unchanged) needs a macOS
    host, which the sessions here do not have: run `bench/vcc-tsvc.py`
    against the pre-port base and record it, or waive it for P6?
