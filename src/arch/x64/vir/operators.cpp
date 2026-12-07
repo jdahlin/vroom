@@ -275,33 +275,44 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
     *changes += changed;
     if (O.replaced_count || O.moved_count) {
         vir::Editor ed(f);
+        /* each moved load's block and whether its address goes along, taken before a
+           block_restart moves a block's start (block_of reads the starts) */
+        std::array<uint32_t, 64> moved_block;
+        std::array<bool, 64> moved_along;
 
         for (uint32_t i = 0; i < O.moved_count; i++) {
-            uint32_t z = O.moved[i], b = block_of(O.f, z);
+            moved_block[i] = block_of(O.f, O.moved[i]);
+            moved_along[i] = address_goes_along(O, O.moved[i]);
+        }
+        for (uint32_t i = 0; i < O.moved_count; i++) {
+            uint32_t b = moved_block[i];
             bool again =
                 false; /* (a block with two moved loads is rebuilt once) */
 
             for (uint32_t j = 0; j < i; j++)
-                again = again || block_of(O.f, O.moved[j]) == b;
+                again = again || moved_block[j] == b;
             if (again)
                 continue;
             const vir::Block old = f->blocks[b];
 
             ed.block_restart(b);
             for (uint32_t v = old.first; v < old.first + old.insn_count; v++) {
-                bool load_moved = false, behind = false;
+                bool load_moved = false, behind = false, along = false;
 
                 for (uint32_t j = i; j < O.moved_count; j++) {
                     uint32_t load = O.moved[j];
 
                     load_moved = load_moved || load == v ||
-                                 (address_goes_along(O, load) && load - 1 == v);
-                    behind = behind || load + 1 == v;
+                                 (moved_along[j] && load - 1 == v);
+                    if (load + 1 == v) {
+                        behind = true;
+                        along = moved_along[j];
+                    }
                 }
                 if (load_moved)
                     continue;
                 ed.copy(v);
-                if (behind && address_goes_along(O, v - 1))
+                if (along)
                     ed.copy(v - 2);
                 if (behind)
                     ed.copy(v - 1);
