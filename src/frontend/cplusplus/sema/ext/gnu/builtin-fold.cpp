@@ -584,6 +584,15 @@ semantic_analysis::evaluate_object_size_builtin(constant_evaluation &state,
             root = semantics[root].a;
         if (dynamic || semantics[root].kind != semantic_node::Kind::call)
             return constness::unknown;
+        /* (the run below is in the caller's evaluation, which the operand
+           must not change: only a free function of no arguments, which
+           reaches none of the caller's objects, is run or answered) */
+        uint32_t callee = semantics[root].a;
+        if (semantics[callee].kind == semantic_node::Kind::conversion)
+            callee = semantics[callee].a;
+        if (semantics[root].b || semantics[root].count ||
+            semantics[callee].kind != semantic_node::Kind::entity)
+            return constness::unknown;
         if (evaluate_node(state, node, pointer) != constness::constant) {
             constant_value which;
             if (evaluate_node(state, items[1], which) != constness::constant ||
