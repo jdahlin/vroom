@@ -1,7 +1,8 @@
 ; PASSES: canon,slot-address-loads
 ; CHANGES: unchanged
-; EQUIV: @f 0 ; @f 1
-; a leaf past its slot's end (offset 4, 8 bytes, slot of 8): not loaded
+; EQUIV: @f 0
+; a select with a leaf past its slot's end (offset 4, 8 bytes, slot of 8): the load stays (EQUIV runs
+; only the in-bounds arm: the other is undefined, so the interpreter compares nothing)
 vir 1
 target arm64-linux
 sig %s = (int) -> int
