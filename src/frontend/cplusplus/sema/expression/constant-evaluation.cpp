@@ -3104,7 +3104,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 return CONST_UNKNOWN;
             if (o.member != x.entity_b()) {
                 if (!state.writing) {
-                    if (state.reading)
+                    if (state.reading ||
+                        (state.member_call_object && !state.potential))
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::read_inactive_union_member);
                     if (state.designating) {
@@ -7250,11 +7251,10 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         } else {
             uint32_t object = 0;
             uint32_t outer_reading = state.reading;
-            bool outer_call_object = state.member_call_object;
             state.reading = 0;
-            state.member_call_object = true;
+            state.designating++;
             c = evaluate_object(state, object_expression, object);
-            state.member_call_object = outer_call_object;
+            state.designating--;
             state.reading = outer_reading;
         }
         if (c != Constness::Constant)
