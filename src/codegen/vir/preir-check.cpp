@@ -351,7 +351,7 @@ static void virbuild_preir_check_values(VirbuildPreirChecker *k, uint32_t valid)
                 }
         for (uint32_t q = V->blocks[b].first_insn; q && !k->bad;
              q = V->insns[q].next)
-            if (k->is_live[q] && !virbuild_promote_store_is_dead(V, q))
+            if (k->is_live[q])
                 virbuild_preir_check_operands(k, q);
         if (V->blocks[b].terminator && !k->bad)
             virbuild_preir_check_operands(k, V->blocks[b].terminator);
@@ -492,7 +492,7 @@ static void virbuild_preir_check_dominance(VirbuildPreirChecker *k)
                         k, &d, p, V->extra[V->insns[p].insn.b + j],
                         V->predecessors[B->predecessor_first + j], true);
         for (uint32_t q = B->first_insn; q && !k->bad; q = V->insns[q].next)
-            if (k->is_live[q] && !virbuild_promote_store_is_dead(V, q))
+            if (k->is_live[q])
                 VIRBUILD_FOR_EACH_OPERAND(
                     V, q, o, virbuild_preir_check_use(k, &d, q, *o, b, false));
         if (B->terminator && !k->bad)

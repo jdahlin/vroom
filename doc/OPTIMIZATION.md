@@ -105,8 +105,8 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    or `noinline` (`-O1` inlines only `static` and `inline` ones).
 2. **CFG clean-up** (`thread`, `rpo`, `preds`, `seal`; `cfg.c`): jumps to
    jumps threaded, unreachable blocks dropped, SSA construction completed.
-3. **Promotion** (`promote`; `promote.c`): frame slots whose address does
-   not escape become SSA values.
+3. **Promotion** (`promote`, on VIR after `canon`; `vir/pass/slot-promotion.cpp`): frame
+   slots whose address does not escape become SSA values.
 4. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
    parameters forwarded.  Unused ones are dropped on VIR after `canon`
    (`dead-params`, `vir/pass/dead-params.cpp`).

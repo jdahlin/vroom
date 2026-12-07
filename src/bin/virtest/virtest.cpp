@@ -822,7 +822,8 @@ void runs_free(Runs *r)
 }
 
 struct EquivCounts {
-    uint32_t functions, equal, differ, ub, unsupported, timeout, failed;
+    uint32_t functions, equal, differ, unwritten, ub, unsupported, timeout,
+        failed;
 };
 
 /* one file of --equiv */
@@ -933,6 +934,15 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
             }
             if (a.status != b.status || before.logs[s].n != after.logs[s].n ||
                 memcmp(before.logs[s].p, after.logs[s].p, before.logs[s].n)) {
+                /* (a run that read bytes nothing wrote saw values a pass may choose
+                   otherwise, SPEC 6.1: not a difference of the pass's) */
+                if (b.unwritten && a.status == b.status) {
+                    if (!inconclusive) {
+                        inconclusive = "unwritten";
+                        first = s;
+                    }
+                    continue;
+                }
                 verdict = "differ";
                 at = s;
                 break;
@@ -948,6 +958,8 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
         }
         if (!strcmp(verdict, "equal")) {
             k->equal++;
+        } else if (!strcmp(verdict, "unwritten")) {
+            k->unwritten++;
         } else if (!strcmp(verdict, "ub")) {
             k->ub++;
         } else if (!strcmp(verdict, "unsupported")) {
@@ -1093,10 +1105,10 @@ int virtest_interpret(int argc, char **argv, int i)
     }
     if (!equiv)
         return 0;
-    printf("equiv: %u functions: %u equal, %u differ, %u ub before, "
-           "%u unsupported, %u timeout, %u failed\n",
-           k.functions, k.equal, k.differ, k.ub, k.unsupported, k.timeout,
-           k.failed);
+    printf("equiv: %u functions: %u equal, %u differ, %u unwritten before, "
+           "%u ub before, %u unsupported, %u timeout, %u failed\n",
+           k.functions, k.equal, k.differ, k.unwritten, k.ub, k.unsupported,
+           k.timeout, k.failed);
     if (k.differ || k.failed)
         return 1;
     return 0;

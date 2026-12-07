@@ -74,8 +74,6 @@ struct VirbuildPreirSlot {
     uint32_t align;
     uint8_t exposed;     /* its address escaped (laddr) */
     uint32_t final_slot; /* VIR slot id, VIRBUILD_BLOCK_NONE none yet */
-    uint8_t
-        is_promoted; /* promoted to variables (virbuild_slots_promote): its stores go */
     uint32_t
         incoming_object; /* SysV memory parameter: address of the caller-provided argument copy */
     uint8_t
@@ -114,8 +112,6 @@ struct VirbuildContext {
         active_slot_capacity; /* slots that own their range now */
     VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
-    uint32_t
-        promoted_count; /* variables of the promoted fields so far (after the locals') */
     vir::Type *variable_types;
     uint32_t variable_type_capacity; /* per local: its VIR type */
     uint8_t *variable_is_signed;
@@ -200,7 +196,7 @@ inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
     265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
-/* the locals and promoted fields a function may have as variables: a block's
+/* the locals a function may have as variables: a block's
    parameters (one per variable at most) stay under VIR_MAX_BPARAM; the rest
    stay in their slots */
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
@@ -512,12 +508,6 @@ VPRIV void virbuild_critical_edges_split(CodegenContext *e);
 /* block-parameters.c */
 VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e);
 VPRIV void virbuild_parameters_dead_remove(CodegenContext *e);
-
-/* slot-promotion.c */
-VPRIV bool virbuild_promote_store_is_dead(const VirbuildContext *V, uint32_t q);
-VPRIV bool virbuild_slots_promote(CodegenContext *e);
-VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
-                                          uint32_t *prev, vir::Insn in);
 
 namespace codegen
 {

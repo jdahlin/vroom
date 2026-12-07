@@ -757,7 +757,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
 {
     using namespace vir::slot_promotion;
 
-    if (!f->slot_count || !vir::cfg_build(f) || !vir::dominators_build(f))
+    if (!f->slot_count)
         return false;
     state_reserve();
     vir::alias::slots_escaping(f, S.bad);
@@ -767,7 +767,8 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     bool any = false;
     for (uint32_t s = 0; s < f->slot_count; s++)
         any = any || !S.bad[s];
-    if (!any)
+    /* (the graphs only for a function with a slot to promote) */
+    if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
     vir::snapshot::blocks_save(f);
     const vir::Block *k = vir::snapshot::blocks;
