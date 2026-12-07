@@ -7022,7 +7022,16 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return CONST_UNKNOWN;
         }
         size_t objects_before = state.objects.size();
+        uint32_t outer_reading = state.reading;
+        uint32_t outer_writing = state.writing;
+        bool outer_member_call = state.member_call_object;
+        state.reading = 0;
+        state.writing = 0;
+        state.member_call_object = false;
         c = evaluate_object(state, x.a, object);
+        state.reading = outer_reading;
+        state.writing = outer_writing;
+        state.member_call_object = outer_member_call;
         if (c != Constness::Constant)
             return c;
         /* (a prvalue's: the temporary a cast to a reference materialized,
