@@ -1076,8 +1076,10 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
     SyntaxRef outer_declaration = current_declaration;
     bool bodies_only_ill_formed = false;
     /* [class.local]: a local class's member functions are analysed inside
-       the enclosing function's body, whose state is kept aside meanwhile */
-    FunctionContext enclosing_function = std::move(function_state);
+       the enclosing function's body, whose state is kept aside meanwhile
+       (on the heap: this frame recurses once per nested class
+       instantiation, [temp.inst]/17's 1024 levels must fit 8 MB) */
+    OwnedObject<FunctionContext> enclosing_function(std::move(function_state));
     function_state = FunctionContext();
     OwnedArray<EntityIndex> enclosing_block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
@@ -1357,7 +1359,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
         }
     }
     current_declaration = outer_declaration;
-    function_state = std::move(enclosing_function);
+    function_state = std::move(*enclosing_function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;
