@@ -1,0 +1,33 @@
+; PASSES: canon,aggregate-copy
+; CHANGES: yes
+; a callee's result copied out with no bytes (the parser's sret size is 0): the call keeps its
+; own result buffer, the copy moves nothing
+vir 1
+target arm64-linux
+extern @g
+sig %s = () -> none
+sig %r = () -> sret
+func @f %s {
+  slot $0 size 16 align 8
+  slot $1 size 16 align 8
+b0:
+  call @g %r ($0)
+  memcpy $1, $0, 0
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = () -> none
+sig %s1 = () -> sret
+
+func @f %s0 {
+  slot $0 size 16 align 8
+  slot $1 size 16 align 8
+b0:
+  call @g %s1 ($0:ptr)
+  memcpy $1, $0, 0
+  ret
+}
+; pass aggregate-copy @f: unchanged

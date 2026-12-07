@@ -368,7 +368,9 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
     uint32_t callee = f->extra[call.b + 2];
     int64_t bytes;
 
-    if (!P->integer_constant(copy.c, &bytes) || bytes != VIR_GROUP_SIZE(callee))
+    /* (a copy of no bytes, as the text form's sret of unknown size, says nothing of the call) */
+    if (!P->integer_constant(copy.c, &bytes) || bytes <= 0 ||
+        bytes != VIR_GROUP_SIZE(callee))
         return false;
     if (returning) {
         uint32_t result = f->extra[f->signature + 2];
