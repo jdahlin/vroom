@@ -210,8 +210,9 @@ struct Pass {
 
         if (a == b || !t || f->insns[t].op != vir::Op::Br ||
             k->predecessor_count != 1 || predecessor(f, a, 0) != b ||
-            k->parameter_count || (k->flags & vir::VirBlockFlagLpad))
-            return false;
+            k->parameter_count ||
+            (k->flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+            return false; /* (an address-taken arm stays: a labeladdr names it) */
         block_body(f, a, &begin, &end);
         for (uint32_t q = begin; q < end; q++) {
             vir::Op op = f->insns[q].op;
@@ -464,6 +465,8 @@ bool Pass::convert(uint32_t b)
     uint32_t first = blocks[b].first;
     block_body(f, b, &begin, &end);
 
+    /* (before the edit: resolve(cond) is then the copy, which block_of does not know) */
+    bool cond_is_boolean = value_is_boolean(cond, 4);
     ed->block_restart(b);
     rebuilt[b] = 1;
     for (uint32_t i = 0; i < narms; i++)
@@ -504,7 +507,7 @@ bool Pass::convert(uint32_t b)
         if (ty == vir::Type::I32 && f->insns[cond].type == vir::Type::I32 &&
             integer_constant(f, tv[k], &yes) &&
             integer_constant(f, fv[k], &no) && (yes | no) == 1 && !(yes & no)) {
-            if (yes && value_is_boolean(cond, 4)) {
+            if (yes && cond_is_boolean) {
                 args[sel[k]] = cond;
                 continue;
             }
@@ -565,7 +568,8 @@ uint32_t edge_target(const vir::Function *f, const uint8_t *gone, uint32_t e)
     uint32_t t = terminator(f, e);
 
     if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1 ||
-        !t || f->insns[t].op != vir::Op::Br)
+        (k->flags & vir::VirBlockFlagAddr) || !t ||
+        f->insns[t].op != vir::Op::Br)
         return NONE;
     const vir::Block *x = &blocks[f->insns[t].a];
     if (!x->parameter_count)
@@ -576,6 +580,9 @@ uint32_t edge_target(const vir::Function *f, const uint8_t *gone, uint32_t e)
     return f->insns[t].a;
 }
 
+/* a rebuilt br's arguments: one per parameter its target keeps */
+_Thread_local uint32_t *arguments;
+
 /* parameters whose arguments are one value become it, to a fixed point; then they and their
    arguments go */
 bool trivial_parameters_remove(vir::Function *f, vir::PassContext *ctx)
@@ -583,13 +590,20 @@ bool trivial_parameters_remove(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f))
         return false;
     blocks_save(f);
+    if (!arguments)
+        arguments = static_cast<uint32_t *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_BPARAM) * sizeof(uint32_t),
+            MAP_NORESERVE, "vir: trivial parameters"));
     vir::Editor ed(f);
     uint8_t *gone = reinterpret_cast<uint8_t *>(f->scratch); /* per value */
     bool any = false;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         gone[v] = 0;
-    for (bool again = true; again;) {
+    /* at most budget rounds (SPEC-vir 10.4): each replacement made is sound, so an unsettled
+       rest only keeps parameters */
+    uint32_t rounds = ctx->budget;
+    for (bool again = true; again && rounds; rounds--) {
         again = false;
         for (uint32_t b = 1; b < f->block_count; b++)
             for (uint32_t i = 0; i < blocks[b].parameter_count; i++) {
@@ -651,16 +665,15 @@ bool trivial_parameters_remove(vir::Function *f, vir::PassContext *ctx)
                 continue;
             }
             const vir::Block *x = &blocks[f->insns[t].a];
-            std::array<uint32_t, 256> args;
             uint32_t m = 0;
 
-            for (uint32_t i = 0; i < x->parameter_count && m < args.size(); i++)
+            for (uint32_t i = 0; i < x->parameter_count; i++)
                 if (!gone[x->first + i])
-                    args[m++] = br_argument(f, t, i);
+                    arguments[m++] = br_argument(f, t, i);
             vir::Insn br = f->insns[t];
             br.c = 0;
             if (m)
-                br.c = vir::extra_add(f, args.data(), m);
+                br.c = vir::extra_add(f, arguments, m);
             ed.insert(br, t);
         }
     }
