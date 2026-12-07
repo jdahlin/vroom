@@ -5,7 +5,7 @@
 
 Each test is one C file that includes the headers it tests and returns the
 number of failed CHECKs; it is compiled here with the host C compiler ($CC,
-else cc) against -Isrc/include, common/fail.cpp and port/reserve.cpp, under ASan and UBSan when
+else cc) against -Isrc/include, common/fail.cpp, common/constant-arithmetic.cpp and port/reserve.cpp, under ASan and UBSan when
 that compiler has them (unless the test says "common-test: no-sanitize"),
 with warnings as errors, and run.  Needs only the
 checkout (no build of vcc), so it is part of ci/premerge.sh.
@@ -17,7 +17,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test/common'
 OUT = f'{R}/build/common-test'
 CC = os.environ.get('CXX') or shutil.which('clang++-23') or 'clang++'  # vcc builds as C++, and so do its unit tests
-SOURCES = [f'{R}/src/common/fail.cpp', f'{R}/src/port/reserve.cpp']
+SOURCES = [f'{R}/src/common/fail.cpp', f'{R}/src/common/constant-arithmetic.cpp', f'{R}/src/port/reserve.cpp']
 
 
 def sanitizer_flags():

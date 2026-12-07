@@ -1,0 +1,141 @@
+/* Unit test of common/constant-arithmetic.h: the corner cases, every 8-bit
+   operation against int, and float and double arithmetic against the host's. */
+#include <string.h>
+#include "check.h"
+#include "common/constant-arithmetic.h"
+#include "common/softfloat.h"
+
+using common::FloatFormat;
+using common::FloatOperation;
+using common::FloatRounding;
+using common::IntegerOperation;
+using Op = IntegerOperation;
+
+static uint64_t rng = 0x9e3779b97f4a7c15ull;
+static uint64_t next(void) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return rng; }
+
+static void every_8_bit_operation(bool is_signed)
+{
+	common::IntegerType t = {8, is_signed};
+	for (int x = 0; x < 256; x++)
+		for (int y = 0; y < 256; y++) {
+			int a = is_signed ? (int8_t)x : x, b = is_signed ? (int8_t)y : y;
+			auto check = [&](Op op, int exact) {
+				common::IntegerResult r = common::integer_operate(op, t, a, b);
+				CHECK(r.value == common::integer_extend(t, (unsigned)exact));
+				CHECK(r.overflowed == (is_signed && (exact < -128 || exact > 127)));
+				CHECK(!r.trapped);
+			};
+			check(Op::Add, a + b);
+			check(Op::Subtract, a - b);
+			if (is_signed) /* an unsigned product overflows nothing */
+				check(Op::Multiply, a * b);
+			if (b && !(is_signed && b == -1)) {
+				check(Op::Divide, a / b);
+				check(Op::Remainder, a % b);
+			}
+			if (check_failures)
+				return;
+		}
+}
+
+static void integers(void)
+{
+	common::IntegerType i32 = {32, true}, u32 = {32, false}, i128 = {128, true};
+	__int128 least = (__int128)((unsigned __int128)1 << 127);
+
+	every_8_bit_operation(true);
+	every_8_bit_operation(false);
+	common::IntegerResult r = common::integer_operate(Op::Divide, i32, INT32_MIN, -1);
+	CHECK(r.trapped && r.overflowed && r.value == INT32_MIN);
+	r = common::integer_operate(Op::Remainder, i128, least, -1);
+	CHECK(r.trapped && r.overflowed && r.value == 0);
+	r = common::integer_operate(Op::Remainder, i32, 7, -1);
+	CHECK(!r.trapped && r.value == 0);
+	CHECK(common::integer_operate(Op::Divide, u32, 1, 0).trapped);
+	r = common::integer_operate(Op::Add, i128, least, -1);
+	CHECK(r.overflowed && r.value == (__int128)~((unsigned __int128)1 << 127));
+	r = common::integer_operate(Op::Multiply, i128, least, -1);
+	CHECK(r.overflowed && r.value == least);
+	r = common::integer_operate(Op::Negate, i32, INT32_MIN, 0);
+	CHECK(r.overflowed && r.value == INT32_MIN);
+	r = common::integer_operate(Op::Negate, u32, 1, 0);
+	CHECK(!r.overflowed && r.value == (__int128)UINT32_MAX);
+	CHECK(common::integer_operate(Op::Complement, u32, 0, 0).value == (__int128)UINT32_MAX);
+	CHECK(common::integer_operate(Op::ShiftLeft, i32, 1, 32).trapped);
+	CHECK(common::integer_operate(Op::ShiftRight, i32, 1, -1).trapped);
+	r = common::integer_operate(Op::ShiftLeft, i32, 1, 31);
+	CHECK(!r.overflowed && r.value == INT32_MIN); /* representable in unsigned */
+	CHECK(common::integer_operate(Op::ShiftLeft, i32, 2, 31).overflowed);
+	CHECK(common::integer_operate(Op::ShiftLeft, i32, -1, 1).overflowed);
+	CHECK(common::integer_operate(Op::ShiftRight, i32, -8, 1).value == -4);
+	CHECK(common::integer_operate(Op::ShiftRight, u32, -8, 1).value == 0x7ffffffc);
+	CHECK(common::integer_compare(common::Comparison::Less, true, -1, 0));
+	CHECK(!common::integer_compare(common::Comparison::Less, false, -1, 0));
+}
+
+static unsigned __int128 q(double d) { return common::softfloat_of_double(d); }
+
+static void host_arithmetic(void)
+{
+	for (int i = 0; i < 40000 && !check_failures; i++) {
+		uint64_t x = next(), y = next();
+		if (i & 1) /* near exponents, where rounding shows */
+			y = (y & 0x800fffffffffffffull) | (x & 0x7ff0000000000000ull);
+		double a, b;
+		float fa, fb;
+		memcpy(&a, &x, 8), memcpy(&b, &y, 8);
+		uint32_t wx = (uint32_t)x, wy = (uint32_t)y;
+		memcpy(&fa, &wx, 4), memcpy(&fb, &wy, 4);
+		for (int k = 0; k < 4; k++) {
+			volatile double d;
+			volatile float f;
+			switch (k) {
+			case 0: d = a + b, f = fa + fb; break;
+			case 1: d = a - b, f = fa - fb; break;
+			case 2: d = a * b, f = fa * fb; break;
+			default: d = a / b, f = fa / fb; break;
+			}
+			auto op = (FloatOperation)k;
+			if (a == a && b == b && d == d)
+				CHECK(common::float_operate(op, FloatFormat::Binary64, FloatRounding::NearestEven, q(a), q(b)).value == q(d));
+			if (fa == fa && fb == fb && f == f)
+				CHECK(common::float_operate(op, FloatFormat::Binary32, FloatRounding::NearestEven, q(fa), q(fb)).value == q(f));
+		}
+	}
+}
+
+static void floats(void)
+{
+	auto run = [](FloatOperation op, FloatFormat format, double a, double b) {
+		return common::float_operate(op, format, FloatRounding::NearestEven, q(a), q(b));
+	};
+	common::FloatResult r = run(FloatOperation::Divide, FloatFormat::Binary64, 1, 0);
+	CHECK(r.divided_by_zero && !r.overflowed && !r.invalid && common::softfloat_is_infinity(r.value));
+	r = run(FloatOperation::Divide, FloatFormat::Binary64, 0, 0);
+	CHECK(r.invalid && !r.divided_by_zero && r.value == common::softfloat_quiet_nan());
+	r = run(FloatOperation::Multiply, FloatFormat::Binary32, 0x1p100, 0x1p100);
+	CHECK(r.overflowed && common::softfloat_is_infinity(r.value));
+	r = run(FloatOperation::Add, FloatFormat::Binary16, 2048, 1); /* a tie, to even */
+	CHECK(r.value == q(2048));
+	r = run(FloatOperation::Add, FloatFormat::Binary16, 65504, 16);
+	CHECK(r.overflowed);
+	r = run(FloatOperation::Add, FloatFormat::BFloat16, 256, 1);
+	CHECK(r.value == q(256));
+	r = run(FloatOperation::Add, FloatFormat::X87Extended, 1, 0x1p-64);
+	CHECK(r.value == q(1));
+	r = run(FloatOperation::Add, FloatFormat::Binary128, 1, 0x1p-64);
+	CHECK(r.value != q(1));
+	CHECK(!common::float_operate(FloatOperation::Add, FloatFormat::Binary64, FloatRounding::Dynamic, q(1), q(1)).folded);
+	CHECK(common::float_compare(common::Comparison::NotEqual, common::softfloat_quiet_nan(), q(1)));
+	CHECK(!common::float_compare(common::Comparison::GreaterEqual, common::softfloat_quiet_nan(), q(1)));
+	CHECK(common::float_compare(common::Comparison::Equal, q(0.0), q(-0.0)));
+}
+
+int main(void)
+{
+	integers();
+	floats();
+	host_arithmetic();
+	return check_failures;
+}

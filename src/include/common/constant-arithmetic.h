@@ -1,0 +1,116 @@
+/*
+ * The operations of constant folding on values, shared by the C and C++
+ * evaluators and the code generator (doc/RESEARCH-frontend-folding.md).  No
+ * types of any front end, and no policy: an operation answers its value and
+ * what happened, and the caller decides what a flag means (C++: an overflow
+ * is not a constant expression; C: wrap; the walker: leave a trap to run
+ * time).
+ *
+ * An integer is held in 128 bits, sign- or zero-extended from its type.
+ * A floating-point value is held as binary128 bits (softfloat.h), which
+ * represents every value of the narrower formats and x87's exactly.
+ */
+#ifndef VCC_COMMON_CONSTANT_ARITHMETIC_H
+#define VCC_COMMON_CONSTANT_ARITHMETIC_H
+
+#include <cstdint>
+
+namespace common
+{
+
+struct IntegerType {
+    unsigned bits; /* 1 to 128 */
+    bool is_signed;
+};
+
+enum class IntegerOperation : uint8_t {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    And,
+    Or,
+    Xor,
+    ShiftLeft,
+    ShiftRight, /* arithmetic for a signed type */
+    Negate,     /* unary: the right operand is not read */
+    Complement, /* unary */
+};
+
+enum class Comparison : uint8_t {
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+};
+
+struct IntegerResult {
+    __int128 value; /* wrapped to the type */
+    /* a signed result is not the mathematical one; for ShiftLeft: a
+       negative left operand, or a bit shifted out of the type (C++17
+       [expr.shift]/2) */
+    bool overflowed;
+    /* the target's instruction traps or is undefined: a division by zero,
+       the least value divided by -1 (value then holds the wrapped
+       quotient or remainder), a shift count outside the type (value 0) */
+    bool trapped;
+};
+
+/* v modulo 2^bits, extended to 128 bits as the type's signedness says */
+__int128 integer_extend(IntegerType type, unsigned __int128 v);
+
+/* a operation b in type.  The operands are taken modulo the type, except a
+   shift's count b, which has a type of its own and is read as it is. */
+IntegerResult integer_operate(IntegerOperation operation, IntegerType type,
+                              __int128 a, __int128 b);
+
+/* a comparison of two values already extended to 128 bits */
+bool integer_compare(Comparison comparison, bool is_signed, __int128 a,
+                     __int128 b);
+
+enum class FloatFormat : uint8_t {
+    Binary16,
+    BFloat16,
+    Binary32,
+    Binary64,
+    X87Extended,
+    Binary128,
+};
+
+enum class FloatOperation : uint8_t { Add, Subtract, Multiply, Divide };
+
+enum class FloatRounding : uint8_t {
+    NearestEven,
+    /* a pragma or the program may have set another: nothing is folded */
+    Dynamic,
+};
+
+struct FloatResult {
+    unsigned __int128 value;
+    bool folded; /* false: value is not to be used (Dynamic rounding) */
+    /* the exceptions the operation may raise at run time, inexact and
+       underflow not tracked */
+    bool invalid;         /* a NaN from non-NaN operands, or a signaling one */
+    bool divided_by_zero; /* a finite nonzero value divided by zero */
+    bool overflowed;      /* an infinity from finite operands */
+};
+
+/* v rounded to format, to nearest, ties to even */
+unsigned __int128 float_round(FloatFormat format, unsigned __int128 v);
+
+/* a operation b, each already a value of format, rounded once to format.
+   A NaN operand's payload is kept (the left one's first), quieted, and an
+   invalid operation gives the positive quiet NaN, as clang folds. */
+FloatResult float_operate(FloatOperation operation, FloatFormat format,
+                          FloatRounding rounding, unsigned __int128 a,
+                          unsigned __int128 b);
+
+/* false for unordered operands, except NotEqual */
+bool float_compare(Comparison comparison, unsigned __int128 a,
+                   unsigned __int128 b);
+
+} // namespace common
+#endif
