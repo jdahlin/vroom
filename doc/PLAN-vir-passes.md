@@ -709,6 +709,14 @@ Status (2026-12-07): `dead-stores` on VIR, the second piece.
   2361/2361 at `-O2`; `vir-test` 340/340.
 - Compile time (`vir-passes.py -n 200`): 181 M instructions, 0.8% of the
   builder.
+- P5's validation row: `vir-dump.py --equiv dead-stores` at `-O0` and `-O2`,
+  arm64 and x86-64: 0 differ (about 21,000 functions each).  Mutation of the
+  pass's rules, each weakened in turn (volatile, escape, read, pinned): every
+  one fails a `dead-stores` test.  Stockfish (avx2) at `-O0` and `-O2`: bench
+  nodes as clang++'s.  Not run here: SQLite's TCL tests and PostgreSQL's
+  harness need macOS (Homebrew Tcl, meson); SQLite for win64 stops earlier,
+  in libvccrt's x87 `long double` helpers that VIR does not compile (not this
+  change).
 
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
