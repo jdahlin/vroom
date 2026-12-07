@@ -633,7 +633,7 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
         i++) /* (to-vir: checked after canon, the next row; a VIR pass's row checks itself) */
         if ((w->verify >> i & 1) &&
             (virbuild_passes[i].flags & VirbuildPassFlagOnVir) &&
-            !virbuild_passes[i + 1].vir)
+            !virbuild_passes[i].vir && !virbuild_passes[i + 1].vir)
             w->verify = (w->verify & ~(1ull << i)) | 1ull << (i + 1);
     w->skip &= (1ull << VIRBUILD_PASS_COUNT) - 1; /* at most 63 rows */
     w->verify &= (1ull << VIRBUILD_PASS_COUNT) - 1;
