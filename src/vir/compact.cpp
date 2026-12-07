@@ -21,6 +21,40 @@ constexpr auto VIR_COMPACT_NONE = 0xffffffffu;
 namespace vir
 {
 
+/* the kept constants to their new indices tmp[i] (below nconst, any order): each chain of
+ * displaced constants followed once; bit 31 of tmp marks a constant already picked up */
+static void constant_permute(vir::Function *f, uint32_t *tmp, uint32_t nconst)
+{
+    constexpr uint32_t taken = 1u << 31;
+
+    for (uint32_t i = 1; i < nconst; i++) {
+        uint32_t at = i;
+        vir::Insn carried = f->insns[i];
+
+        if (tmp[i] == VIR_COMPACT_NONE || (tmp[i] & taken))
+            continue;
+        for (;;) {
+            uint32_t to = tmp[at];
+
+            tmp[at] |= taken;
+            if (to == at) {
+                f->insns[to] = carried;
+                break;
+            }
+            vir::Insn displaced = f->insns[to];
+
+            f->insns[to] = carried;
+            if (tmp[to] == VIR_COMPACT_NONE || (tmp[to] & taken))
+                break;
+            carried = displaced;
+            at = to;
+        }
+    }
+    for (uint32_t i = 1; i < nconst; i++)
+        if (tmp[i] != VIR_COMPACT_NONE)
+            tmp[i] &= ~taken;
+}
+
 uint32_t function_compact(vir::Function *f)
 {
     uint32_t *tmp = f->scratch, nins = f->insn_count,
@@ -31,7 +65,9 @@ uint32_t function_compact(vir::Function *f)
         return 0;
     for (uint32_t i = 0; i < nins; i++)
         tmp[i] = VIR_COMPACT_NONE;
-    /* 1. the constants an instruction still uses (tmp = 0) */
+    /* 1. the constants an instruction still uses, numbered in the order of their first use (a
+          pass that removed a use may have changed that order, which canonical form fixes) */
+    tmp[0] = 0;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
 
@@ -45,15 +81,16 @@ uint32_t function_compact(vir::Function *f)
                 continue;
             vir::operand_iterator_init(&it, f, &y, false);
             while ((p = vir::operand_iterator_next(&it)))
-                if (*p >= 1 && *p < nconst)
-                    tmp[*p] = 0;
+                if (*p >= 1 && *p < nconst && tmp[*p] == VIR_COMPACT_NONE)
+                    tmp[*p] = nc++;
         }
     }
     /* 2. the new index of every kept value */
-    tmp[0] = 0;
+    bool moved = false;
+
     for (uint32_t i = 1; i < nconst; i++)
-        if (tmp[i] == 0)
-            tmp[i] = nc++;
+        if (tmp[i] != i)
+            moved = true;
     k = nc;
     for (const auto &block : f->blocks_range()) {
         const vir::Block *kb = &block;
@@ -63,7 +100,7 @@ uint32_t function_compact(vir::Function *f)
             if (f->insns[i].op != vir::Op::Nop)
                 tmp[i] = k++;
     }
-    if (k == nins) /* nothing to drop */
+    if (k == nins && !moved) /* nothing to drop or reorder */
         return 0;
     /* 3. the source locations: a run starts at its first instruction that is kept */
     if (f->location_count) {
@@ -92,9 +129,7 @@ uint32_t function_compact(vir::Function *f)
     }
     /* 4. move the constants, then the block instructions, renumbering operands (never reading ins[] of a
 	      value, so that overwriting an old slot is safe: kept values only move down) */
-    for (uint32_t i = 1; i < nconst; i++)
-        if (tmp[i] != VIR_COMPACT_NONE && tmp[i] != i)
-            f->insns[tmp[i]] = f->insns[i];
+    constant_permute(f, tmp, nconst);
     for (uint32_t b = 0; b < f->block_count; b++) {
         vir::Block *kb = &f->blocks[b];
         uint32_t o = 0, end = kb->first + kb->insn_count;

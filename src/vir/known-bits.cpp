@@ -51,8 +51,14 @@ uint32_t known_bits_constant(uint64_t k, uint32_t w)
     auto bits = [](uint64_t x) {
         return 64u - static_cast<uint32_t>(std::countl_zero(x));
     };
-    uint32_t z = bits(w == 32 ? k & 0xffffffffu : k);
-    uint32_t s = bits(static_cast<int64_t>(k) < 0 ? ~k : k) + 1;
+    uint64_t unsigned_value = k, magnitude = k;
+
+    if (w == 32)
+        unsigned_value &= 0xffffffffu;
+    if (static_cast<int64_t>(k) < 0)
+        magnitude = ~k;
+    uint32_t z = bits(unsigned_value);
+    uint32_t s = bits(magnitude) + 1;
     return known_bits_pack(z, s, w);
 }
 
