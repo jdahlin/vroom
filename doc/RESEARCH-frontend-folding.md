@@ -14,24 +14,26 @@ temporary counter build (described under Measurements), not committed.
 | C AST | `frontend/c/expression.cpp` | nothing: `1 + 2` stays a `BINARY` node; `constant_eval` is called on demand (one call site in expression.cpp) | — |
 | C++ analysis | `sema/expression/folding.cpp` (290 lines) used by `binary-expression.cpp`, `unary-expression.cpp` as the tree is built, and by `constant-evaluation.cpp` (9700 lines, `[expr.const]`) | every arithmetic operation on constant operands as it is analysed (`expression_meaning::evaluation == constant`), and the whole constexpr interpreter | integers sign/zero-extended to 64 bits, float/double as binary64 (float computed in float), `_Float16` rounded; long double, 128-bit integers and pragma-rounded FP are `unknown`; UB is `not_constant` ([expr.pre]/4) |
 | C++ lowering | `lower/expression.cpp` (`semantic_node::Kind::constant`) | a node analysis found constant is lowered as a literal into C's AST | — |
-| Walker | `codegen/walk/expression.cpp` `walk_integer_fold_t`, `walk_comparison_fold_t`, `walk_integer_value_evaluate_t`, `codegen_condition_fold` | integer `+ - * & \| ^ / % << >>` and comparisons whose operands are both `CODEGEN_VALUE_CONSTANT`, at every level including -O0; dead branches of constant conditions | `i128` truncated to the type; `/` and `%` by 0 or `INT_MIN/-1` and out-of-range shifts left to run time; no floats, no `_BitInt` > 64, no 128-bit |
-| VIR builder simplifier | `codegen/vir/rules.cpp` | constants that appear only after inlining or slot promotion ("what became constant only here: the walker folded the rest", line 368), `Fadd/Fsub/Fmul/Fdiv`, `Fext/Ftrunc`, identities | `uint64_t` wrapping, i32/i64 only; FP folded in host double, NaN results left alone; no FENV_ACCESS check |
+| Walker | `codegen/walk/expression.cpp` `walk_integer_fold_t`, `walk_comparison_fold_t`, `walk_integer_value_evaluate_t`, `codegen_condition_fold` | integer `+ - * & \| ^ / % << >>` and comparisons whose operands are both `CODEGEN_VALUE_CONSTANT`, at every level including -O0, for types up to 64 bits (wide types go to `op_wbin`/`op_wcmp` before the fold); `__int128` only inside conditions (`walk_integer_value_evaluate_t`); dead branches of constant conditions | `i128` truncated to the type; `/` and `%` by 0 or by a signed -1 (any dividend) and out-of-range shifts left to run time; no floats, no `_BitInt` > 64 |
+| VIR builder simplifier | `codegen/vir/rules.cpp` | constants that appear only after inlining or slot promotion ("what became constant only here: the walker folded the rest", line 368), `Fadd/Fsub/Fmul/Fdiv`, `Fext/Ftrunc`, identities | `uint64_t` wrapping, i32/i64 only; FP folded in host `float` for F32 and `double` for F64, NaN results left alone; no FENV_ACCESS check |
 
 So the same integer arithmetic exists **four times** (C evaluator, C++
 `folding.cpp`, walker, VIR rules) and FP folding three times (C evaluator,
 C++, VIR).  Differences found:
 
-- Widths: C evaluator and walker work in `i128` (they agree on `__int128`);
+- Widths: the C evaluator works in `i128`; the walker computes in `i128`
+  but folds `__int128` only in conditions (arithmetic on wide types is
+  emitted unfolded);
   C++ stops at 64 bits (`unknown`); VIR rules only i32/i64.
 - Overflow: C++ reports signed overflow as `not_constant` (required: it makes
   an expression non-constant); the C evaluator wraps and warns; walker and
   VIR wrap (fine: UB at run time, any value will do, as LLVM does).
-- Division: walker refuses `/0` and `INT_MIN/-1` (keeps the trap); VIR's
+- Division: walker refuses `/0` and every signed `/ -1` and `% -1`, not
+  only `INT_MIN / -1` (keeps the trap, folds less than it could); VIR's
   rules do not fold division at all.
-- Floats: the walker does not fold FP; VIR folds in host double for both
-  F32 and F64 operations (an F32 `Fadd` folded in double then rounded is
-  double rounding-free for `+ - * /` only because binary64 is wide enough;
-  correct, but it is an argument, not a shared rule); C++ computes float in
+- Floats: the walker does not fold FP; VIR folds F32 operations in host
+  `float` and F64 in `double` (each in its own format, in the host's
+  default rounding); C++ computes float in
   float; the C evaluator follows `FLT_EVAL_METHOD` and long double soft
   float.
 - Pointers: only the front-end evaluators fold address constants; walker and
@@ -65,7 +67,9 @@ analyse differs from clang but stays internal: it records the value on the
 
 ### What GCC and clang fold in their front ends
 
-From their sources and design history; written from knowledge, not run here.
+**Unverified:** written from memory of their sources and design history,
+ not checked against GCC's or clang's source trees or run here.  Check file
+ and function names before citing them.
 
 **clang** never replaces a node with its folded value:
 - `ExprConstant.cpp` is the one evaluator (ICE, constexpr, initializers,
@@ -155,14 +159,18 @@ Reading:
   thousand AST nodes per TU, well under 1 % of a TU's front-end time (an AST
   node costs tens of nanoseconds; SQLite -O0 compiles in ~0.4 s).  Not
   measurable with the run-to-run noise of this shared machine, so not timed.
-- What VIR folds (50 k in the suites, 700 in SQLite) appears only after
-  inlining, slot promotion and value numbering.  A front end cannot fold it.
-  This is the column the VIR simplifier port (`PLAN-vir-passes.md`) owns.
-- At -O0 there is no VIR simplifier, and nothing constant is left for it:
-  the walker already folded every both-constant integer operation.  What
-  -O0 leaves unfolded is FP arithmetic on literals (the walker does not fold
-  FP); clang folds those at -O0 through IRBuilder.  That is a code-quality
-  gap at -O0 only, not a correctness one.
+- The VIR column counts only the integer late folds (`rules.cpp` line
+  368); those appear after inlining, slot promotion and value numbering, so
+  a front end cannot fold them.  VIR's FP folds were not counted and are
+  different: the walker emits FP literal arithmetic unfolded, and the
+  simplifier folds two F32/F64 constants with no inlining needed.  Both are
+  what the VIR simplifier port (`doc/PLAN-vir-passes.md`) owns.
+- At -O0 and -O1 the VIR simplifier does not run (it is not a required
+  pass; `pipeline.cpp` skips optional passes below -O2).  The walker has
+  already folded every both-constant integer operation up to 64 bits.  What
+  -O0 and -O1 leave unfolded is FP arithmetic on literals and `__int128`
+  arithmetic outside conditions; clang folds those at -O0 through
+  IRBuilder.  That is a code-quality gap below -O2, not a correctness one.
 
 ## 4. Risks of folding in the front end
 
@@ -219,8 +227,9 @@ is to make the *arithmetic* one implementation:
    (clang's IRBuilder does), with the FENV pragma state as input; test with a
    shape test that fails without it.
 5. Later, when the VIR simplifier covers everything the walker folds, the
-   walker's fold could go (VIR runs at -O1 and up; at -O0 the walker would
-   keep only the table call).  Not before: it would add instructions at -O0.
+   walker's fold could go at -O2 and up, where the simplifier runs; at -O0
+   and -O1 the walker keeps the table call (the simplifier does not run there).
+   Not before: it would add instructions.
 
 Steps 1-3 cut code (four integer folders become one plus thin adapters);
 none changes what the front ends must evaluate.
