@@ -18,10 +18,18 @@ virtest rejects.
 import argparse, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from hostenv import BUILD, llvm
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUITES = ['vcc', 'gcc-torture', 'tcc-tests2', 'c90']
+RES = subprocess.run([llvm('clang'), '-print-resource-dir'], capture_output=True,
+                     text=True).stdout.strip() + '/include'
+# the suites' flags (bench/vcc-ctests.py): the test runtime's headers, gcc's leniency for old code
+FLAGS = ['-nostdinc', '-I', f'{R}/src/test/rt/include', '-isystem', RES, '-fno-PIE',
+         '-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
+         '-Wno-error=int-conversion', '-Wno-error=incompatible-pointer-types',
+         '-Wno-error=return-type', '-Wno-error=incompatible-function-pointer-types',
+         '-fno-strict-aliasing', '-ffp-contract=off']
 
 
 def sources(pat):
@@ -46,9 +54,8 @@ def units(stderr):
 
 def one(a, src):
     rel = os.path.relpath(src, f'{R}/src/test')
-    p = subprocess.run([f'{a.bin}/vpp', f'--target={a.target}', f'-O{a.O}', '-w',
-                        f'-fvir-dump-after={a.after}', '-S', '-o', '/dev/null',
-                        f'-I{R}/src/test/rt', src],
+    p = subprocess.run([f'{a.bin}/vpp', f'--target={a.target}', f'-O{a.O}'] + FLAGS +
+                       [f'-fvir-dump-after={a.after}', '-S', '-o', '/dev/null', src],
                        capture_output=True, text=True, errors='replace', timeout=120)
     if p.returncode:
         return rel, 0, [], True

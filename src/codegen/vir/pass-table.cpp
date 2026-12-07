@@ -712,26 +712,27 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
 namespace codegen
 {
 
-/* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE) */
+/* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE): the assembler's,
+   kind.N for the TLS forms */
 static void virbuild_reference_name(void *context, uint32_t reference,
                                     char *buffer, size_t n)
 {
     static const std::array<const char *, 9> kinds = {
-        "",      "string",  "label",     "name", "table",
-        "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
+        "", "", "", "", "", "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
     auto *e = static_cast<CodegenContext *>(context);
     uint32_t k = CODEGEN_REFERENCE_KIND(reference),
              i = CODEGEN_REFERENCE_INDEX(reference);
+    std::array<char, 4096> text;
+    common::Tbuf t = {.p = text.data(), .n = 0, .cap = text.size() - 1};
 
-    if (k == CodegenReferenceSymbol && i < e->compile_context->nsym) {
-        const common::Vident *id =
-            &common::intern_ents[e->compile_context->syms[i].name];
-
-        snprintf(buffer, n, "%.*s", static_cast<int>(id->len), id->s);
-    } else if (k < kinds.size())
-        snprintf(buffer, n, "%s.%u", kinds[k], i);
-    else
+    if (k >= kinds.size()) {
         snprintf(buffer, n, "ref.%u", reference);
+    } else if (kinds[k][0]) {
+        snprintf(buffer, n, "%s.%u", kinds[k], i);
+    } else {
+        codegen_reference_name_append(e->compile_context, &t, reference);
+        snprintf(buffer, n, "%.*s", static_cast<int>(t.n), t.p);
+    }
 }
 
 /* the asm statement of template id (c->asms) as a unit's asm */
