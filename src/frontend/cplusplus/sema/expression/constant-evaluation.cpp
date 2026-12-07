@@ -6730,6 +6730,46 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         /* [expr.const]/5.15: a reinterpret_cast between unrelated pointer
            types (not from void*, handled above) */
+        if (k == ConversionKind::PointerCast && state.folding) {
+            c = evaluate_node(state, x.a, v);
+            if (c != Constness::Constant)
+                return c;
+            if (v.kind == ConstantValue::Kind::Pointer && v.literal &&
+                v.extent && v.base + v.extent <= state.elements.size() &&
+                type_table[semantics[x.a].type.unqualified()].kind ==
+                    Type::Kind::Pointer &&
+                type_table[x.type.unqualified()].kind == Type::Kind::Pointer) {
+                uint64_t from_sz = size_of_type(
+                    type_table[semantics[x.a].type.unqualified()].operand);
+                uint64_t to_sz =
+                    size_of_type(type_table[x.type.unqualified()].operand);
+                if (to_sz == 1 && from_sz == 1)
+                    return Constness::Constant;
+                if (to_sz == 1 && (from_sz == 2 || from_sz == 4) &&
+                    v.extent <= 4096) {
+                    auto new_base =
+                        static_cast<uint32_t>(state.elements.size());
+                    for (uint64_t i = 0; i < v.extent; i++) {
+                        auto ch = static_cast<uint64_t>(
+                            state.elements[v.base + i].integer);
+                        for (uint64_t b = 0; b < from_sz; b++) {
+                            ConstantValue byte_v;
+                            byte_v.kind = ConstantValue::Kind::Integer;
+                            byte_v.integer = (ch >> (b * 8)) & 0xffu;
+                            state.elements.append(byte_v);
+                            state.element_read_only.append(1);
+                        }
+                    }
+                    v.base = new_base;
+                    v.extent = static_cast<uint32_t>(v.extent * from_sz);
+                    v.offset = v.offset * from_sz;
+                    v.first = element_place |
+                              static_cast<uint32_t>(new_base + v.offset);
+                    return Constness::Constant;
+                }
+            }
+            return CONST_UNKNOWN;
+        }
         if (k == ConversionKind::PointerCast && !state.folding &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::reinterpret_cast_);
