@@ -6428,7 +6428,7 @@ class SemanticAnalysis
        evaluated */
     bool bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                        const uint8_t *bytes, const uint8_t *set,
-                       ConstantValue &out);
+                       ConstantValue &out, bool *indeterminate = nullptr);
     /* the unsigned integer type of `size` bytes (none: no such) */
     FundamentalType unsigned_of_size(uint64_t size) const;
     ConstantValue value_of(FundamentalType t, uint64_t kept) const;

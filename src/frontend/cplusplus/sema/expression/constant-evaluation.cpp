@@ -622,7 +622,7 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
 
 bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                                      const uint8_t *bytes, const uint8_t *set,
-                                     ConstantValue &out)
+                                     ConstantValue &out, bool *indeterminate)
 {
     const struct Type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
@@ -636,8 +636,11 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
             auto count = static_cast<uint32_t>(x.bound);
             auto first = static_cast<uint32_t>(state.elements.size());
             for (uint32_t i = 0; i < count; i++) {
-                if (!set[i / 8])
+                if (!set[i / 8]) {
+                    if (indeterminate)
+                        *indeterminate = true;
                     return false;
+                }
                 uint64_t bit = (bytes[i / 8] >> (i % 8)) & 1u;
                 state.elements.append(value_of(FundamentalType::Bool, bit));
                 state.element_read_only.append(0);
@@ -683,7 +686,8 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                 at = m.details().offset;
             }
             ConstantValue element;
-            if (!bit_cast_load(state, et, bytes + at, set + at, element))
+            if (!bit_cast_load(state, et, bytes + at, set + at, element,
+                               indeterminate))
                 return false;
             state.elements[first + i] = element;
         }
@@ -711,8 +715,11 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
         if (fraction_bits == 63)
             value_bytes = 10;
         for (uint64_t i = 0; i < value_bytes && i < 16; i++) {
-            if (!set[i])
+            if (!set[i]) {
+                if (indeterminate)
+                    *indeterminate = true;
                 return false;
+            }
             bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
         }
         double d = 0;
@@ -733,8 +740,11 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
     for (uint64_t i = 0; i < size; i++) {
         /* [bit.cast]/2: a byte no value gave is indeterminate: not a
            constant ([impl.clang] clang refuses it) */
-        if (!set[i])
+        if (!set[i]) {
+            if (indeterminate)
+                *indeterminate = true;
             return false;
+        }
         bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
     }
     if (wide_integer(f)) {
@@ -6268,6 +6278,10 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             bool bytewise = false;
             for (QualifiedType side : sides) {
                 const struct Type &st = type_table[side.unqualified()];
+                if (is_vector_kind(st.kind) &&
+                    fundamental_of(st.operand) == FundamentalType::Bool &&
+                    st.bound % 8 != 0 && !state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
                 if (st.kind == Type::Kind::ClassType ||
                     st.kind == Type::Kind::Array || is_vector_kind(st.kind) ||
                     wide_integer(evaluated_type(side)) ||
@@ -6302,10 +6316,15 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     bytes[i] = 0;
                     set[i] = 0;
                 }
+                bool indeterminate = false;
                 if (!bit_cast_store(state, semantics[x.a].type, from,
                                     bytes.data(), set.data()) ||
-                    !bit_cast_load(state, x.type, bytes.data(), set.data(), v))
+                    !bit_cast_load(state, x.type, bytes.data(), set.data(), v,
+                                   &indeterminate)) {
+                    if (indeterminate && !state.potential)
+                        return CONST_NOT_CONSTANT_RULE;
                     return CONST_UNKNOWN;
+                }
                 /* (an indeterminate scalar result: whether its use is
                    permitted is not followed; a member of the result is
                    checked where it is read) */
