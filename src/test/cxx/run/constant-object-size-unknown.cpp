@@ -15,3 +15,8 @@ int main()
 {
     return 0;
 }
+
+// ... and of a call the evaluation can run, its object's
+char buffer[10];
+constexpr char *whole() { return buffer; }
+static_assert(__builtin_object_size(whole(), 1) == 10);

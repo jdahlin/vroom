@@ -1820,7 +1820,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
-        /* [dcl.init.general]/7: each element of an array of class type is
+        /* [dcl.init]/7: each element of an array of class type is
            default-initialized, by the one construct node */
         if (k == semantic_node::Kind::construct && !c_entity &&
             !semantics[init].a && record.kind == type::Kind::array) {

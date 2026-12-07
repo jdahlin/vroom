@@ -567,11 +567,14 @@ semantic_analysis::evaluate_object_size_builtin(constant_evaluation &state,
         node = semantics[node].b;
         skipped = true;
     }
+    constant_value pointer, type;
     if (!effect_free(node)) {
         /* [ext:gnu_library_builtins] of a pointer into what a call
-           returned, clang's answer is the unknown size: "(size_t)-1" for
-           the maximum estimates (types 0 and 1), 0 for the minimum ones
-           (2 and 3); __builtin_dynamic_object_size is left unanswered */
+           returned: one the evaluation can run designates its object, as
+           below; of another, clang's answer is the unknown size,
+           "(size_t)-1" for the maximum estimates (types 0 and 1), 0 for
+           the minimum ones (2 and 3); __builtin_dynamic_object_size is
+           left unanswered */
         uint32_t root = node;
         while (semantics[root].kind == semantic_node::Kind::conversion ||
                semantics[root].kind == semantic_node::Kind::address ||
@@ -579,18 +582,21 @@ semantic_analysis::evaluate_object_size_builtin(constant_evaluation &state,
                semantics[root].kind == semantic_node::Kind::indirection ||
                semantics[root].kind == semantic_node::Kind::subscript)
             root = semantics[root].a;
-        constant_value which;
-        if (dynamic || semantics[root].kind != semantic_node::Kind::call ||
-            evaluate_node(state, items[1], which) != constness::constant ||
-            which.kind != constant_value::Kind::integer || which.integer > 3)
+        if (dynamic || semantics[root].kind != semantic_node::Kind::call)
             return constness::unknown;
-        v = constant_value();
-        v.kind = constant_value::Kind::integer;
-        if (!(which.integer & 2))
-            v.integer = ~uint64_t{0};
-        return constness::constant;
+        if (evaluate_node(state, node, pointer) != constness::constant) {
+            constant_value which;
+            if (evaluate_node(state, items[1], which) != constness::constant ||
+                which.kind != constant_value::Kind::integer ||
+                which.integer > 3)
+                return constness::unknown;
+            v = constant_value();
+            v.kind = constant_value::Kind::integer;
+            if (!(which.integer & 2))
+                v.integer = ~uint64_t{0};
+            return constness::constant;
+        }
     }
-    constant_value pointer, type;
     /* (a value read after the skipped effects may be one they changed:
        clang's answer is then the unknown size, -1 for types 0 and 1, 0 for
        2 and 3) */
