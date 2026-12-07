@@ -283,7 +283,7 @@ constexpr uint32_t literal_version = 0x80000000u;
 /* designate_static_part's key for an element of such an array, apart from
    the member and base entities that key the other parts */
 constexpr uint32_t opaque_element_key = 0xe0000000u;
-constexpr uint64_t opaque_array_limit = 0x10000000u;
+constexpr uint64_t opaque_array_limit = 0xf0000000u;
 
 /* a read of an indeterminate value ([basic.indet]/2) or of a volatile
    object ([expr.const]/5.8): not constant, but the check of a body for a
@@ -2633,12 +2633,13 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 /* [expr.const]/2: one whose initializer is not a constant
                    expression is not constant-initialized, so not usable
                    (a constexpr one's declaration was ill-formed) */
-                if (c == Constness::NotConstant && !e.constexpr_) {
+                if (c == Constness::NotConstant) {
                     if (evaluation_trace.not_constant_certain &&
                         !state.potential)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::variable_initializer);
-                    return CONST_NOT_CONSTANT;
+                    if (!e.constexpr_)
+                        return CONST_NOT_CONSTANT;
                 }
                 if (c != Constness::Constant)
                     return CONST_UNKNOWN;
@@ -3757,8 +3758,11 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             Constness refused = unusable_variable_read(e, state.potential);
             if (refused == Constness::NotConstant)
                 return refused;
-            if (e.automatic)
+            if (e.automatic) {
+                if (!state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
+            }
             return CONST_UNKNOWN;
         }
         FundamentalType t = evaluated_type(e.type);
@@ -7793,9 +7797,13 @@ Constness SemanticAnalysis::evaluate_allocation_call(ConstantEvaluation &state,
     if (c != Constness::Constant)
         return c;
     if (kind == AllocationFunction::New) {
-        if (argument.kind != ConstantValue::Kind::Integer ||
-            argument.integer > (1u << 24))
+        if (argument.kind != ConstantValue::Kind::Integer)
             return CONST_UNKNOWN;
+        if (argument.integer > (1u << 24)) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_UNKNOWN;
+        }
         ConstantEvaluation::Object o;
         o.heap = true;
         o.raw = true;
