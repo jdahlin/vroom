@@ -219,7 +219,10 @@ bool virbuild_vectorize_clamped_sub_match(VirbuildVectorizeState *S, uint32_t q,
         return false;
     vir::Insn test = V->insns[virbuild_value_resolve(V, in.a)].insn;
     vir::Insn difference = V->insns[virbuild_value_resolve(V, in.c)].insn;
-    if (difference.op == vir::Op::Ext || difference.op == vir::Op::Trunc)
+    /* an extension from 8 bits narrows the 16-bit lane: not this shape */
+    if ((difference.op == vir::Op::Ext &&
+         VIR_INSN_FLAG_WIDTH_LOG2(difference.flags) >= 1) ||
+        difference.op == vir::Op::Trunc)
         difference = V->insns[virbuild_value_resolve(V, difference.a)].insn;
     if (test.op != vir::Op::Icmp || (test.flags & 15) != 6 /* ult */ ||
         difference.op != vir::Op::Sub)
@@ -890,8 +893,10 @@ static uint32_t virbuild_vectorize_scalar_make(VirbuildVectorizeState *S,
     if (V->insns[v].block == VIRBUILD_BLOCK_NONE ||
         !S->in_loop[V->insns[v].block])
         return v;
-    if (x->entry_value)
-        return x->entry_value; /* (VPRE dominates the rest) */
+    /* (VPRE dominates the rest; a linear value's snapshot is only its value at the entry) */
+    if (x->entry_value && (mode == VirbuildVectorizeModeEntry ||
+                           x->kind == VirbuildVectorizeKindInv))
+        return x->entry_value;
     if (mode != VirbuildVectorizeModeEntry && x->body_value &&
         (mode == VirbuildVectorizeModeBody ||
          x->kind == VirbuildVectorizeKindInv))
