@@ -608,7 +608,8 @@ on the pre-IR files until their passes move.
     `keep-stale-entry-in-sibling.vir` now forwards, correctly).
   - The far loads skip a store of another alias tag (`-fstrict-aliasing`, as the pre-IR's
     did by alias class; vir-shape's `strict-aliasing-forwarding.c` checks after the row).
-  - `shift-counts` moves to after every VIR pass (before `compact`, with its own canon): it
+  - `shift-counts` moves to one row after `increment-sink` (before `compact` and
+    `redundant-extensions`, with its own canon; it does not run after each simplify row): it
     ran before the VIR simplifier, whose rules want a count of the shifted value's type and
     make the conversion again (`vector-scalar.c`, `vector-halves.c`).
   - virtest's interpreter logs a volatile integer store at the store's width: the
@@ -1168,6 +1169,8 @@ alias rule miscompiles silently.
   `x86-vector-elements`, x86-64 alone, right after it) builds the 256- and 512-bit ones (I64x4
   and I64x8 are AVX2's and AVX-512's: vsplat, `vpbroadcast[bwd]`, `vpblendd`).
   `vir::SimplifyHost` has no x86 field left.  Identical: `vcc-same.py` against #1080's head,
-  all but the `-E` modes; `--equiv vector-elements` 0 differ.  Tests: `vir-shape`
+  all but the `-E` modes; `--equiv vector-elements` 0 differ (the shared registry pass
+  alone: virtest does not run the `x86-vector-elements` row, so this says nothing of the
+  256- and 512-bit rewrite).  The wide rewrite's checks are the compiler's: `vir-shape`
   `x86-vector-elements.c` (a broadcast and a vsplat, the slot gone); the two wide virtest
   units became `keep-wide-*.vir` (the shared pass leaves a 256-bit vector).
