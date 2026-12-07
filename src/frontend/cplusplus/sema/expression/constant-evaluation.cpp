@@ -2968,7 +2968,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 LanguageFeature::UnknownReferencesInConstantExpressions) &&
             (tk == Type::Kind::LvalueReference ||
              tk == Type::Kind::RvalueReference) &&
-            ((e.automatic && entity_table[e.enclosing].parameter_scope) ||
+            ((e.automatic && !e.constexpr_) ||
              (!e.automatic && !e.defined && !e.definition &&
               !e.instantiation))) {
             object = unknown_referent_object(state, x.entity_a());
