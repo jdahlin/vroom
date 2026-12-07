@@ -541,8 +541,6 @@ VPRIV bool virbuild_value_is_boolean(const VirbuildContext *V, uint32_t v,
                                      unsigned depth);
 VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
                                       int64_t b);
-/* load-of-slot-address.c */
-VPRIV bool virbuild_slot_address_loads_split(CodegenContext *e);
 
 namespace codegen
 {

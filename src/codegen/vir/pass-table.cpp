@@ -192,8 +192,8 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = U,
      .vir = nullptr}, /* simplify.c */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
-	   integer comes back as i2p(p2i $slot)): these three make more slots promotable, then
-	   promote-again on VIR, after canon */
+	   integer comes back as i2p(p2i $slot)): these two make more slots promotable, then
+	   slot-address-loads and promote-again on VIR, after canon */
     {.name = "aggregate-copy",
      .run = virbuild_aggregate_copies_forward,
      .needs = O | P,
@@ -208,13 +208,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = 0,
      .vir = nullptr}, /* vector-from-elements.c */
-    {.name = "slot-address-loads",
-     .run = virbuild_slot_address_loads_split,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = 0,
-     .vir = nullptr}, /* load-of-slot-address.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -254,8 +247,18 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* a load through a select or block parameter of slot addresses loads each slot and chooses
+       the value: the addresses then go no further, for promote-again */
+    {.name = "slot-address-loads",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("slot-address-loads",
+                           18)}, /* vir/pass/slot-address-loads.cpp */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
-       integer comes back as i2p(p2i $slot)), and the three rows before split make slots
+       integer comes back as i2p(p2i $slot)), and the two rows before split and slot-address-loads make slots
        promotable: promote again, on VIR; its row then drops the slots it emptied */
     {.name = "promote-again",
      .run = virbuild_pass_slots_drop_unused,

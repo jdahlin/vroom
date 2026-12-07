@@ -770,6 +770,34 @@ facts (DESIGN "Target facts").  The pre-IR is then construction only.
 Done when (R7's): no optimization runs on the pre-IR, and removing any one
 pass changes no test's result except its own.
 
+Status (2026-12-07): `slot-address-loads` done.
+- `vir/pass/slot-address-loads.cpp` (registry `slot-address-loads`), a row
+  after `canon`, before `promote-again`; `load-of-slot-address.cpp` is
+  gone.  The same test as the pre-IR's (a non-volatile load of at most 8
+  bytes whose tree of selects, block parameters and i2p/p2i, at most 6
+  deep, ends in at most 8 slot addresses inside their slots, nothing
+  writing between the parameter's block and the load along single
+  predecessors), then the rewrite one level a round on the editing layer:
+  a select of loads in place, or a new parameter of the merge block with a
+  load at each predecessor's br; the next round takes the loads made.  A
+  round rebuilds a block once, so a second load through the same parameter
+  waits a round.  Then the selects, i2p, p2i and parameters that only pass
+  a pointer and are no longer read go (promotion counts any use of an
+  address as an escape).
+- Identical: `vcc-same.py` against #1062's head, 35,530/35,550, the rest
+  the `-E` header paths.
+- Tests: `src/test/vir/pass/slot-address-loads/` (a select, a parameter,
+  two levels through i2p(p2i), two loads through one parameter, a loop
+  whose latch loads through the header's parameter; kept: a store after
+  the merge, a volatile load, a leaf past its slot, a leaf that is no slot
+  address, parameters that swap each trip); vir-shape's
+  `slot-address-loads.c` fails with the row off.  Suites at `-O1` to
+  `-O3` with `-fvir-verify -fvir-check`; `--equiv slot-address-loads` on
+  arm64 and x86-64: 0 differ; `cxx-run` 10128.
+- Compile time (`vir-passes.py`, suites): 10.6 M instructions against the
+  pre-IR row's 17.9 M (a scan for a load through a select or parameter
+  first; only then the CFG).
+
 ### P8 New passes, on VIR only
 
 In order of what V8 and Stockfish measure (`bench/v8/bench.py`,
