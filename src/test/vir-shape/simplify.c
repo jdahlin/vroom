@@ -1,6 +1,7 @@
 // simplify: i2p(p2i x) is x, and a load of a constant just stored reads the
 // constant: the compare of the inlined callee folds and the abort goes.
 // ROW: simplify
+// AFTER: simplify-merged
 // CHECK-NOT: bar: abort
 void abort(void);
 struct s {

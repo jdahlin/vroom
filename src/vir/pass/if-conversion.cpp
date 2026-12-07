@@ -16,17 +16,19 @@
  * pure expression, a load of the same address with no write between) read b's value: a branch
  * arm often reloads what its condition read.
  *
- * Then, as the pre-IR row (VirbuildPassFlagThenTrivial): a block parameter all of whose
+ * Then, as the pre-IR row (its ThenTrivial flag): a block parameter all of whose
  * arguments are one value (or itself) is that value, to a fixed point; the parameter and its
  * arguments go (one whose arguments are all itself, in an unreachable cycle, stays).
  *
- * Two rounds on the editing layer (vir/edit.h): the conversions, then the trivial parameters.
+ * Two rounds on the editing layer (vir/edit.h): the conversions, then the trivial parameters
+ * (vir::parameters_trivial_remove, pass/trivial-parameters.cpp).
  */
 #include <array>
 #include "../vir-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "port/reserve.h"
+#include "block-snapshot.h"
 
 namespace vir::if_conversion
 {
@@ -34,55 +36,10 @@ namespace vir::if_conversion
 namespace
 {
 
-/* the blocks as the phase found them: a restarted block's range is empty in f->blocks */
-_Thread_local vir::Block *blocks;
-
-void blocks_save(const vir::Function *f)
-{
-    if (!blocks)
-        blocks = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-            MAP_NORESERVE, "vir: if-conversion"));
-    memcpy(blocks, f->blocks,
-           static_cast<size_t>(f->block_count) * sizeof(vir::Block));
-}
-
-uint32_t terminator(const vir::Function *f, uint32_t b)
-{
-    const vir::Block *k = &blocks[b];
-
-    for (uint32_t i = k->first + k->insn_count; i > k->first; i--)
-        if (!vir::opcode_is_constant(f->insns[i - 1].op))
-            return i - 1;
-    return 0;
-}
+using namespace vir::snapshot;
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
-
-uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
-{
-    return f->extra[blocks[b].predecessor_first + i];
-}
-
-/* the argument br t passes to its target's parameter i */
-uint32_t br_argument(const vir::Function *f, uint32_t t, uint32_t i)
-{
-    return f->extra[f->insns[t].c + i];
-}
-
-/* b's non-parameter, non-terminator instructions: [*begin, *end) */
-void block_body(const vir::Function *f, uint32_t b, uint32_t *begin,
-                uint32_t *end)
-{
-    const vir::Block *k = &blocks[b];
-    uint32_t t = terminator(f, b);
-
-    *begin = k->first + k->parameter_count;
-    *end = k->first + k->insn_count;
-    if (t)
-        *end = t;
-}
 
 bool operand_kind_is_value(uint8_t k)
 {
@@ -538,149 +495,6 @@ bool Pass::convert(uint32_t b)
     return true;
 }
 
-/* the value every argument to parameter p (of block b, index i) is, other than p itself: 0
-   none, NONE two or more */
-uint32_t trivial_value(const vir::Function *f, const vir::Editor *ed,
-                       uint32_t b, uint32_t i)
-{
-    uint32_t p = blocks[b].first + i, same = 0;
-
-    for (uint32_t j = 0; j < blocks[b].predecessor_count; j++) {
-        uint32_t t = terminator(f, predecessor(f, b, j));
-
-        if (!t || f->insns[t].op != vir::Op::Br)
-            return NONE;
-        uint32_t o = ed->resolve(br_argument(f, t, i));
-        if (o == p || o == same)
-            continue;
-        if (same)
-            return NONE;
-        same = o;
-    }
-    return same;
-}
-
-/* e is an edge block (a br alone, one predecessor) into a block all of whose parameters go:
-   that block; else NONE */
-uint32_t edge_target(const vir::Function *f, const uint8_t *gone, uint32_t e)
-{
-    const vir::Block *k = &blocks[e];
-    uint32_t t = terminator(f, e);
-
-    if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1 ||
-        (k->flags & vir::VirBlockFlagAddr) || !t ||
-        f->insns[t].op != vir::Op::Br)
-        return NONE;
-    const vir::Block *x = &blocks[f->insns[t].a];
-    if (!x->parameter_count)
-        return NONE;
-    for (uint32_t i = 0; i < x->parameter_count; i++)
-        if (!gone[x->first + i])
-            return NONE;
-    return f->insns[t].a;
-}
-
-/* a rebuilt br's arguments: one per parameter its target keeps */
-_Thread_local uint32_t *arguments;
-
-/* parameters whose arguments are one value become it, to a fixed point; then they and their
-   arguments go */
-bool trivial_parameters_remove(vir::Function *f, vir::PassContext *ctx)
-{
-    if (!vir::cfg_build(f))
-        return false;
-    blocks_save(f);
-    if (!arguments)
-        arguments = static_cast<uint32_t *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BPARAM) * sizeof(uint32_t),
-            MAP_NORESERVE, "vir: trivial parameters"));
-    vir::Editor ed(f);
-    uint8_t *gone = reinterpret_cast<uint8_t *>(f->scratch); /* per value */
-    bool any = false;
-
-    for (uint32_t v = 0; v < f->insn_count; v++)
-        gone[v] = 0;
-    /* at most budget rounds (SPEC-vir 10.4): each replacement made is sound, so an unsettled
-       rest only keeps parameters */
-    uint32_t rounds = ctx->budget;
-    for (bool again = true; again && rounds; rounds--) {
-        again = false;
-        for (uint32_t b = 1; b < f->block_count; b++)
-            for (uint32_t i = 0; i < blocks[b].parameter_count; i++) {
-                uint32_t p = blocks[b].first + i, same;
-
-                if (gone[p])
-                    continue;
-                same = trivial_value(f, &ed, b, i);
-                if (same == NONE)
-                    continue;
-                if (!same)
-                    continue; /* (only itself: an unreachable cycle, left) */
-                ed.replace(p, same);
-                gone[p] = 1;
-                again = any = true;
-            }
-    }
-    if (!any)
-        return false;
-    /* each block that loses a parameter, and each br passing to one, rebuilt */
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir::Block *k = &blocks[b];
-        uint32_t t = terminator(f, b), first = k->first, n = k->insn_count;
-        bool lose = false, passes = false;
-
-        for (uint32_t i = 0; i < k->parameter_count; i++)
-            lose |= gone[first + i] != 0;
-        if (t && f->insns[t].op == vir::Op::Br) {
-            const vir::Block *x = &blocks[f->insns[t].a];
-
-            for (uint32_t i = 0; i < x->parameter_count; i++)
-                passes |= gone[x->first + i] != 0;
-        }
-        /* a brif to an edge block whose target has no parameter left: to the target (the
-           pre-IR split after this, and made no block there) */
-        vir::Insn brif{};
-        bool skips = false;
-        if (t && f->insns[t].op == vir::Op::Brif) {
-            brif = f->insns[t];
-            for (uint32_t *target : {&brif.b, &brif.c}) {
-                uint32_t x = edge_target(f, gone, *target);
-
-                if (x != NONE)
-                    *target = x, skips = true;
-            }
-        }
-        if (!lose && !passes && !skips)
-            continue;
-        ed.block_restart(b);
-        for (uint32_t q = first; q < first + n; q++) {
-            if (q < first + k->parameter_count && gone[q])
-                continue;
-            if (q == t && skips) {
-                ed.insert(brif, t);
-                continue;
-            }
-            if (q != t || !passes) {
-                ed.copy(q);
-                continue;
-            }
-            const vir::Block *x = &blocks[f->insns[t].a];
-            uint32_t m = 0;
-
-            for (uint32_t i = 0; i < x->parameter_count; i++)
-                if (!gone[x->first + i])
-                    arguments[m++] = br_argument(f, t, i);
-            vir::Insn br = f->insns[t];
-            br.c = 0;
-            if (m)
-                br.c = vir::extra_add(f, arguments, m);
-            ed.insert(br, t);
-        }
-    }
-    ctx->changes += ed.changes;
-    return ed.finish();
-}
-
 } // namespace
 
 } // namespace vir::if_conversion
@@ -736,7 +550,7 @@ bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
     ctx->changes += ed.changes;
     if (!ed.finish())
         return false;
-    trivial_parameters_remove(f, ctx);
+    vir::parameters_trivial_remove(f, ctx);
     return true;
 }
 

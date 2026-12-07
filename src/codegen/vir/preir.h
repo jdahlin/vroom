@@ -520,8 +520,6 @@ VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
 VPRIV void virbuild_empty_blocks_thread(CodegenContext *e);
 VPRIV void virbuild_block_order_compute(CodegenContext *e);
 VPRIV void virbuild_block_predecessors_compute(CodegenContext *e);
-VPRIV uint32_t virbuild_block_predecessor_index(const VirbuildContext *V,
-                                                uint32_t j, uint32_t b);
 VPRIV void virbuild_critical_edges_split(CodegenContext *e);
 
 /* block-parameters.c */
@@ -546,18 +544,12 @@ VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
 /* load-of-slot-address.c */
 VPRIV bool virbuild_slot_address_loads_split(CodegenContext *e);
 
-/* if-conversion.c */
-VPRIV bool virbuild_arm_is_hoistable(VirbuildContext *V, uint32_t a, uint32_t b,
-                                     uint32_t cond, uint32_t *n);
 namespace codegen
 {
 VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e);
 VPRIV void virbuild_function_dump_after(
     CodegenContext *e, uint32_t row); /* -fvir-dump-after (pass-table.cpp) */
 } // namespace codegen
-
-/* condition-merge.c */
-VPRIV bool virbuild_conditions_merge(CodegenContext *e);
 
 /* to-vir.c */
 VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b);

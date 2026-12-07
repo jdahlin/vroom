@@ -245,15 +245,6 @@ VPRIV void virbuild_block_dominators_compute(CodegenContext *e,
     }
 }
 
-VPRIV uint32_t virbuild_block_predecessor_index(const VirbuildContext *V,
-                                                uint32_t j, uint32_t b)
-{
-    for (uint32_t i = 0; i < V->blocks[j].predecessor_count; i++)
-        if (V->predecessors[V->blocks[j].predecessor_first + i] == b)
-            return i;
-    return VIRBUILD_BLOCK_NONE;
-}
-
 /* the edge b -> t needs a block of its own: t has parameters and b does not end in br */
 VPRIV void virbuild_critical_edges_split(CodegenContext *e)
 {

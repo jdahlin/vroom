@@ -1,6 +1,7 @@
 // simplify-merged: the constant the condition merge leaves is folded: the
 // comparison of a folded conditional is gone, f returns 5.
 // ROW: simplify-merged
+// AFTER: simplify-merged
 // CHECK: main: ret 0:i64
 extern unsigned int bad;
 static unsigned f(unsigned cmd)

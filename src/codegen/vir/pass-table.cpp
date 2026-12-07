@@ -198,22 +198,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
-    {.name = "condition-merge",
-     .run = virbuild_conditions_merge,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = VirbuildPassFlagThenTrivial,
-     .vir = nullptr}, /* condition-merge.c */
-    /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
-       known flag, a branch on a constant) */
-    {.name = "simplify-merged",
-     .run = virbuild_pass_simplify,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P | D,
-     .flags = U | VirbuildPassFlagIfPreviousChanged,
-     .vir = nullptr},
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -255,6 +239,25 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = nullptr}, /* vir/vir.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
+    /* two branches to a common destination become one (and before that, brifs on constants and
+       jumps through a block that only tests its parameter) */
+    {.name = "condition-merge",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("condition-merge",
+                           15)}, /* vir/pass/condition-merge.cpp */
+    /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
+       known flag, a branch on a constant) */
+    {.name = "simplify-merged",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,
@@ -626,6 +629,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.simplify_host = &host;
     std::array<char, 130> name;
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
+    ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {
         if (e->unit->options->general_regs_only)
@@ -667,16 +671,13 @@ static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
     }
 }
 
-/* one row: its pass, to a fixed point if it says so, then virbuild_parameters_trivial_remove if it says so; whether it changed anything */
+/* one row: its pass, to a fixed point if it says so; whether it changed anything */
 VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
 {
     bool changed = virbuild_pass_call(e, p);
 
     if (changed && (p->flags & VirbuildPassFlagFixedPoint))
         while (virbuild_pass_call(e, p))
-            ;
-    if (changed && (p->flags & VirbuildPassFlagThenTrivial))
-        while (virbuild_parameters_trivial_remove(e))
             ;
     return changed;
 }

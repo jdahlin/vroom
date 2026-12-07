@@ -595,6 +595,29 @@ bool commit(State *S)
     return ed.finish();
 }
 
+/* a brif on a constant becomes a br to the target it takes (C4: neither target takes
+   parameters); canon then drops the block no longer reached */
+bool constant_branches_fold(vir::Function *f)
+{
+    bool any = false;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        uint32_t t = vir::block_terminator(f, b);
+
+        if (!t || f->insns[t].op != vir::Op::Brif ||
+            f->insns[f->insns[t].a].op != vir::Op::Iconst)
+            continue;
+        const vir::Insn &k = f->insns[f->insns[t].a];
+        uint32_t target = f->insns[t].c;
+        if (k.b || (k.type != vir::Type::I32 && k.c))
+            target = f->insns[t].b;
+        f->insns[t] =
+            vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = target};
+        any = true;
+    }
+    return any;
+}
+
 } // namespace
 
 } // namespace vir::simplify
@@ -629,7 +652,14 @@ bool simplify_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     }
     ctx->changes += changes;
-    return commit(&S);
+    if (!commit(&S))
+        return false;
+    if (vir::cfg_build(f) && constant_branches_fold(f)) {
+        if (!vir::canon(f))
+            return false;
+        vir::parameters_trivial_remove(f, ctx);
+    }
+    return true;
 }
 
 } // namespace vir

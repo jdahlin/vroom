@@ -29,8 +29,6 @@ enum {
 enum {
     VirbuildPassFlagRequired =
         1, /* later code relies on it: -fvir-passes cannot leave it out */
-    VirbuildPassFlagThenTrivial =
-        2, /* when it changed something: virbuild_parameters_trivial_remove to a fixed point */
     VirbuildPassFlagIfPreviousChanged =
         4, /* runs only if the last row without this flag ran and changed something */
     VirbuildPassFlagVectorGate =

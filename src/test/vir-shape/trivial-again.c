@@ -1,9 +1,10 @@
 // trivial-again: after the second promotion, a block parameter whose
-// operands are all one value is that value; the branches on the inlined
-// callee's constant results fold and the abort goes.
+// operands are all one value is that value: the inlined callee's result is
+// the constant 42 where main compares it, so no compare of it is left (the
+// branches on the constants then fold in condition-merge, after canon).
 // ROW: trivial-again
-// CHECK-NOT: main: brif 0:i32
-// CHECK-NOT: main: call @abort
+// CHECK-NOT: main: icmp.ne v\d+, 42
+// CHECK-NOT: main: icmp.eq v\d+, 42
 __attribute__((noipa)) int foo(int x, int *y)
 {
     int a = 0;

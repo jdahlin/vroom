@@ -1,0 +1,44 @@
+; PASSES: canon,condition-merge
+; CHANGES: yes
+; EQUIV: @f 1 1 ; @f 1 0 ; @f 0 1 ; @f -3 -3
+; a > 0 && b > 0: b's test joins a's block, one brif on the or of the two failures
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.sle v0, 0
+  brif v2, b3, b1
+b1:
+  v3:i32 = icmp.sle v1, 0
+  brif v3, b3, b2
+b2:
+  br b5(1:i64)
+b3:
+  br b5(0:i64)
+b5(v4:i64):
+  ret v4
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.sle v0, 0
+  v3:i32 = icmp.sle v1, 0
+  v4:i32 = or v2, v3
+  brif v4, b2, b1
+b1:
+  br b3(1)
+b2:
+  br b3(0)
+b3(v5:i64):
+  ret v5
+}
+; pass condition-merge @f: changed, 6 instructions

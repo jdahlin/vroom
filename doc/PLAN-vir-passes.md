@@ -353,8 +353,8 @@ Block splitting, edge redirection and block-parameter edits as one API on
 `vir::Function` (DESIGN section 7).  Then port `join-blocks`,
 `dead-params`, `condition-merge`, `if-conversion`.
 
-Status (2026-12-07): the editing layer, `join-blocks`, `dead-params` and
-`if-conversion` done; `condition-merge` next.
+Status (2026-12-07): the editing layer, `join-blocks`, `dead-params`,
+`if-conversion` and `condition-merge` done.
 - The editing layer (`include/vir/edit.h`, `vir/edit.cpp`, `vir::Editor`), the
   short design Q6 asked for in its header: `vir::canon` already rebuilds a
   function from its block ranges wherever they lie, dropping nops and
@@ -432,9 +432,7 @@ Status (2026-12-07): the editing layer, `join-blocks`, `dead-params` and
   every operand of a function with block parameters (one without returns at
   once).  35 functions change.
 - `if-conversion` on VIR (`vir/pass/if-conversion.cpp`), one row after
-  `canon`, before `unroll-converted` (it fed it on the pre-IR); the pre-IR
-  file keeps only `virbuild_arm_is_hoistable`, which `condition-merge` uses
-  until it moves.  The same rule: a brif whose arms are empty or hold at most
+  `canon`, before `unroll-converted` (it fed it on the pre-IR).  The same rule: a brif whose arms are empty or hold at most
   two cheap instructions each, meeting in J, becomes up to eight selects (a
   1/0 choice the condition or its compare with zero), the arms' instructions
   moved up; arm64 keeps a branch whose every value keeps or replaces a block
@@ -466,6 +464,49 @@ Status (2026-12-07): the editing layer, `join-blocks`, `dead-params` and
 - Compile time (`vir-passes.py`, suites): 689 M instructions against the
   pre-IR row's 96 M, nearly all `canon` after the edits (twice when a
   parameter becomes trivial); P10's.
+- `condition-merge` on VIR (`vir/pass/condition-merge.cpp`), the first row
+  after `canon`, then `simplify-merged` (the VIR simplifier, when it
+  changed something) and `if-conversion`; the pre-IR's `condition-merge.cpp`
+  and `if-conversion.cpp` and its `ThenTrivial` flag are gone.  The same
+  three steps: a brif on a constant or a slot address becomes a br; a block
+  with one parameter that only tests it is threaded from each predecessor
+  that passes a constant; then, in rounds, `brif c1, S, O` whose S is
+  alone behind it and ends in `brif c2` with one way to O joins c2 into b
+  (`and`/`or`, `-fvir-ccmp`).  On VIR the ways to O are edge blocks, so O is
+  the block behind them, and their arguments must agree.  Threading to an
+  edge block that passes arguments targets the edge block (the pre-IR's
+  split made one block per edge and arguments, shared by every threaded
+  predecessor); without arguments, the block behind it.  After threading the
+  blocks go in reverse postorder (`vir::blocks_reverse_postorder`, as the
+  pre-IR ordered them again); trivial parameters then go
+  (`vir::parameters_trivial_remove`, `vir/pass/trivial-parameters.cpp`, now
+  shared with `if-conversion`; a brif whose two edges reach one block
+  is a br).
+- The VIR simplifier folds a brif on a constant into a br
+  (`simplify-merged`, which ran after the pre-IR's threading, left
+  `brif 1` that nothing removed).
+- Differences (`vcc-same.py` against if-conversion's head: 34,894/35,355,
+  66 files besides the `-E` paths): arm64 `-O2` over the 46 changed files
+  38,562 instructions against 39,285, 37 fewer, 5 the same, 5 more (by 1
+  to 3: 20020503-1, 990804-1, pr34415, pr86231, goto_into, a loop's blocks
+  in reverse postorder after threading where the pre-IR kept its order).
+  Fewer: the VIR simplifier on `simplify-merged` (constants merged, the
+  folded branches of 87_dead_code and loop-13 gone).
+- Tests: `src/test/vir/pass/condition-merge/` (a join into `or`, a fold, a
+  thread; kept: a store before the second test) and
+  `pass/simplify/change-constant-branch.vir`.  `vir-shape`'s
+  `simplify-merged.c`, `simplify.c` check after `simplify-merged` (the
+  folds their rows enable finish there now); `trivial-again.c` checks at
+  `canon` that main compares no constant result.  `vir-test` 223/223,
+  `vir-shape` 14/14, `cxx-run` 10124/10124.  Suites with `-fvir-verify
+  -fvir-check`: arm64 2313/2313 at `-O0` to `-O3`, x86-64 2303/2303 at
+  `-O2` and `-O3`.  `--equiv condition-merge` and `--equiv simplify` after
+  canon: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 502 M instructions against the
+  pre-IR row's 239 M (`simplify-merged` 136 M against 174 M), mostly `canon`
+  in the 454 functions it changes (after the fold, the reverse postorder and
+  the parameters); a scan of the terminators skips the use counts where no
+  brif could change.
 
 ### P4 The simplifier and value numbering
 

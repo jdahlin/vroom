@@ -1,0 +1,31 @@
+; PASSES: canon,condition-merge
+; CHANGES: yes
+; EQUIV: @f 4
+; a brif on a constant is a br; the arm it never takes goes, and so does the parameter
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  brif 1:i32, b1, b2
+b1:
+  br b3(v0)
+b2:
+  br b3(7:i64)
+b3(v1:i64):
+  ret v1
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1
+b1:
+  ret v0
+}
+; pass condition-merge @f: changed, 6 instructions

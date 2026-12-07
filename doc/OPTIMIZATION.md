@@ -124,7 +124,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    iterations and 640 instructions;
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
    vectorizer's.
-6. **Condition merge** (`condition-merge.c`): `a && b` and `a || b` whose
+6. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
 7. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
    arms become selects (`csel`, `cmov`).

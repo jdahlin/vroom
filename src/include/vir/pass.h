@@ -64,6 +64,8 @@ struct PassContext {
     const void *symbol_data;
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
+    uint8_t
+        ccmp; /* -fvir-ccmp: 0 select (default), 1 all, 2 none (cc.h's CcCcmp*) */
 };
 
 enum { VirPassBudget = 4 };
@@ -119,6 +121,13 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
+/* not a pass: the blocks in reverse postorder, then canon (pass/block-order.cpp); false if
+   canon failed */
+bool blocks_reverse_postorder(vir::Function *f);
+/* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
+   whose pre-IR rows were flagged ThenTrivial */
+bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);
+bool condition_merge_run(vir::Function *f, vir::PassContext *ctx);
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
