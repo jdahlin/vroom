@@ -386,9 +386,10 @@ Status (2026-12-07): the editing layer and `join-blocks` done; `dead-params`,
   differences that file's `s2`, `s3`, `x2`, `x3`, `ds` and 20 `-E` outputs
   of headers whose paths are the build's own (`VCC_INCDIR`), not code.
 - Tests: `src/test/vir/pass/join-blocks/` (a chain, a diamond's tail, a loop
-  body, and the three refusals); the `change-*` ones run in the interpreter
+  body, a join that is not adjacent, through the editing layer, and the three
+  refusals); the `change-*` ones run in the interpreter
   before and after.  The V0 shape test `join-blocks.c` is removed (a ported
-  row's test becomes `.vir` tests).  `vir-test` 176/176, `vir-shape` 22/22.
+  row's test becomes `.vir` tests).  `vir-test` 177/177, `vir-shape` 22/22.
   Suites with `-fvir-passes=verify`: arm64 2306/2306 at `-O2` and `-O3`,
   x86-64 2296/2296 at `-O2` and `-O3`.  `--equiv join-blocks` over the
   suites' dumps: 0 differ on both targets.
