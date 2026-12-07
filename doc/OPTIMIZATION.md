@@ -131,7 +131,7 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 8. **Address cloning** (`address-clone.cpp`, x86-64): a pointer plus a
    constant that several loads and stores use is added again in front of each,
    so that every one folds it as its displacement instead of sharing an `lea`.
-9. **Carry placement** (`carry-placement.cpp`): the compare that asks whether
+9. **Carry placement** (`vir/pass/carry-placement.cpp`, on VIR): the compare that asks whether
    an unsigned addition wrapped (`s < x` after `s = x + y`) or an unsigned
    subtraction borrowed (`x < y` beside `x - y`) moves to right behind it, and
    the lowerings read it from that instruction's flags (`adds`/`subs` and a

@@ -80,6 +80,7 @@ uint32_t function_compact(vir::Function *f);
 bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
+bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);

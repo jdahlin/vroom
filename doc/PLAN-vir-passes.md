@@ -144,7 +144,7 @@ out, arm64/x86-64 at -O2; coverage: lines run of the row's file):
 | vectorize (-O3) | clean | 120/181 at -O3 | vectorize.c | vectorize.cpp 88.4%, loop-constants.cpp 97.0% |
 | join-blocks | clean | 1734/2161 | join-blocks.c (P3: on VIR, `.vir` tests in `src/test/vir/pass/join-blocks`) | cfg.cpp 93.2% |
 | address-clone (x86-64) | clean | 0/85 | address-clone.c | address-clone.cpp 100% |
-| carry-placement | clean | 13/18 | carry-placement.c | carry-placement.cpp 93.0% |
+| carry-placement | clean | 13/18 | carry-placement.c (on VIR: `.vir` tests in `src/test/vir/pass/carry-placement`) | carry-placement.cpp 93.0% |
 | shift-counts (on VIR) | clean | 46/60 | shift-counts.c | shift-counts.cpp 95.0% |
 
 Bugs found, each fixed with a test that fails without the fix:
@@ -453,6 +453,34 @@ Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
 the largest file (2,676 lines); port it last in the step, behind TSVC
 (`bench/vcc-tsvc.py`) loop counts unchanged.
 
+Status (2026-12-07): `carry-placement` done, the first port in the new order
+(see "Order and parallel work").
+- `carry-placement` on VIR (`vir/pass/carry-placement.cpp`), one row after
+  `join-blocks` (the pre-IR order: `join-blocks` ran before it), gated by
+  `-fcarry-flags` as before; the pre-IR file is removed.  The same walk: a
+  block's instructions but its parameters and terminator as a list
+  (`f->scratch`), each carry or borrow compare within 8 behind its addition
+  or subtraction unlinked and linked in behind it unless the next
+  instruction reads it as a condition; a block whose list changed is
+  rebuilt in that order on the editing layer.
+- Differences (`vcc-same.py` against dead-params' head: 35,212/35,250, the
+  rest the `-E` header paths): `vcc/carry_flags.c` and
+  `vcc/bitint_runtime.c` get more carries placed, both better (arm64 1250
+  -> 1244 and 8139 -> 8136 instructions, x86-64 1326 -> 1320 and 12727 ->
+  12726).  On the pre-IR, instructions that value numbering had forwarded
+  (in `sub4`, `a[i]` and `b[i]` loaded again for the compare, and their
+  addresses) were still in the block's list and counted toward the window;
+  on VIR they are gone, so the borrow is within reach.  SQLite's `.text`
+  unchanged on both targets; `-fno-carry-flags` output identical.
+- Tests: `src/test/vir/pass/carry-placement/` (carries, a borrow, the
+  window's last place, and kept: the next instruction branches on it, past
+  the window, a compare that is not a carry).  V0's `carry-placement.c` is
+  removed.  `vir-test` 189/189, `vir-shape` 19/19.  Suites with
+  `-fvir-passes=verify -fvir-verify`: arm64 2306/2306 and x86-64 2296/2296
+  at `-O2` and `-O3`.  `--equiv carry-placement`: 0 differ on both targets.
+- Compile time (`vir-passes.py`, suites): 77 M instructions against the
+  pre-IR row's 83 M (0.8 % of `@build`).
+
 ### P7 The rest: `aggregate-copy`, `vector-elements`, `slot-address-loads`,
 `address-clone`, `split`, `slot-uses`
 
@@ -501,7 +529,16 @@ Every step above is accepted only on this evidence, recorded in its status:
 ## Order and parallel work
 
 V0, P0 and P1 first, in parallel (different files).  P2 proves the
-path.  P3-P7 in order, each pass its own PR; P9 any time.  Do the
+path.  Then the ports go from the end of the pre-IR pipeline backwards
+(decided 2026-12-07, after P3's `join-blocks` and `dead-params`): a VIR pass
+runs after `canon`, so porting a pass from the middle moves it behind every
+pre-IR row that followed it (`condition-merge` feeds `if-conversion`, which
+feeds `unroll-converted` and `vectorize`).  Ported last to first, each new
+row lands right after `canon` with everything that followed it already on
+VIR, and the order never changes: `carry-placement`, `address-clone`,
+`vectorize`, `unroll-converted`, `if-conversion`, `condition-merge`, then
+P4's `simplify` and the rest of P5 and P7.  Each pass its own PR; P9 any
+time.  Do the
 robustness steps R1, R2 and R6 before P5: the memory pass is where a wrong
 alias rule miscompiles silently.
 

@@ -1,0 +1,42 @@
+; PASSES: canon,carry-placement
+; CHANGES: yes
+; EQUIV: @f 0 0 0 ; @f -1 1 5 ; @f 7 -9 -1
+; two additions, then both carries (a multi-word addition written in C): each carry moves
+; to right behind its addition
+vir 1
+target arm64-linux
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = add v0, v1
+  v4:i64 = add v3, v2
+  v5:i32 = icmp.ult v3, v0
+  v6:i32 = icmp.ult v4, v3
+  v7:i32 = add v5, v6
+  v8:i64 = ext.4u v7
+  v9:i64 = xor v8, v4
+  ret v9
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = add v0, v1
+  v4:i32 = icmp.ult v3, v0
+  v5:i64 = add v3, v2
+  v6:i32 = icmp.ult v5, v3
+  v7:i32 = add v4, v6
+  v8:i64 = ext.4u v7
+  v9:i64 = xor v8, v5
+  ret v9
+}
+; pass carry-placement @f: changed, 11 instructions

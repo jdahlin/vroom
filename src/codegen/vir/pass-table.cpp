@@ -259,13 +259,6 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P,
      .flags = 0,
      .vir = nullptr}, /* address-clone.c */
-    {.name = "carry-placement",
-     .run = virbuild_carries_place,
-     .needs = O | P,
-     .makes = 0,
-     .keeps = O | P,
-     .flags = 0,
-     .vir = nullptr}, /* carry-placement.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
     {.name = "split",
@@ -319,6 +312,15 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    {.name = "carry-placement",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("carry-placement", 15),
+     .option =
+         &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
     {.name = "compact",
      .run = nullptr,
      .needs = 0,
