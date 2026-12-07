@@ -15,11 +15,12 @@ temporary counter build (described under Measurements), not committed.
 | C++ analysis | `sema/expression/folding.cpp` (290 lines) used by `binary-expression.cpp`, `unary-expression.cpp` as the tree is built, and by `constant-evaluation.cpp` (9700 lines, `[expr.const]`) | every arithmetic operation on constant operands as it is analysed (`expression_meaning::evaluation == constant`), and the whole constexpr interpreter | integers sign/zero-extended to 64 bits, float/double as binary64 (float computed in float), `_Float16` rounded; long double, 128-bit integers and pragma-rounded FP are `unknown`; UB is `not_constant` ([expr.pre]/4) |
 | C++ lowering | `lower/expression.cpp` (`semantic_node::Kind::constant`) | a node analysis found constant is lowered as a literal into C's AST | — |
 | Walker | `codegen/walk/expression.cpp` `walk_integer_fold_t`, `walk_comparison_fold_t`, `walk_integer_value_evaluate_t`, `codegen_condition_fold` | integer `+ - * & \| ^ / % << >>` and comparisons whose operands are both `CODEGEN_VALUE_CONSTANT`, at every level including -O0, for types up to 64 bits (wide types go to `op_wbin`/`op_wcmp` before the fold); `__int128` only inside conditions (`walk_integer_value_evaluate_t`); dead branches of constant conditions | `i128` truncated to the type; `/` and `%` by 0 or by a signed -1 (any dividend) and out-of-range shifts left to run time; no floats, no `_BitInt` > 64 |
-| VIR builder simplifier | `codegen/vir/rules.cpp` (since 2026-12-07 `vir/pass/simplify/rules.cpp`, on VIR) | constants that appear only after inlining or slot promotion ("what became constant only here: the walker folded the rest", line 368), `Fadd/Fsub/Fmul/Fdiv`, `Fext/Ftrunc`, identities | `uint64_t` wrapping, i32/i64 only; FP folded in host `float` for F32 and `double` for F64, NaN results left alone; no FENV_ACCESS check |
+| VIR builder simplifier | `codegen/vir/rules.cpp` (since 2026-12-07 `vir/pass/simplify/rules.cpp`, on VIR) | constants that appear only after inlining or slot promotion ("what became constant only here: the walker folded the rest", line 368), `Fadd/Fsub/Fmul/Fdiv`, `Fext/Ftrunc`, identities | `uint64_t` wrapping, i32/i64 only; `fadd`/`fsub`/`fmul`/`fdiv` through the shared `common::float_operate` (to nearest even, in binary32 for F32), `ftrunc`'s rounding through `common::float_round`; `s2f`, `u2f` and `fext` still host conversions; NaN results left alone; no FENV_ACCESS check |
 
 So the same integer arithmetic exists **four times** (C evaluator, C++
 `folding.cpp`, walker, VIR rules) and FP folding three times (C evaluator,
-C++, VIR).  Differences found:
+C++, VIR; VIR's arithmetic and narrowing now through `softfloat.h`, its
+conversions from integers and `fext` still in the host's FPU).  Differences found:
 
 - Widths: the C evaluator works in `i128`; the walker computes in `i128`
   but folds `__int128` only in conditions (arithmetic on wide types is
