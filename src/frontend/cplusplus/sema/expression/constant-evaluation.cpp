@@ -5475,9 +5475,12 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                     order = 0;
             }
         }
-    } else if (relational && !p.extent && !q.extent &&
-               !(p.first & element_place) && !(q.first & element_place) &&
-               p.first != q.first && !state.potential) {
+    } else if (relational && !state.potential &&
+               ((!p.extent && !q.extent && !(p.first & element_place) &&
+                 !(q.first & element_place) && p.first != q.first) ||
+                (complete_object_of(state, p) && complete_object_of(state, q) &&
+                 complete_object_of(state, p) !=
+                     complete_object_of(state, q)))) {
         /* [expr.rel]/4: pointers to different complete objects that are
            not members of one array or class: the result is unspecified,
            which [expr.const]/5.24 (n4861) makes not a constant */
@@ -6305,6 +6308,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             c = evaluate_node(state, x.a, p);
             if (c != Constness::Constant)
                 return c;
+            if (p.kind == ConstantValue::Kind::Integer) {
+                v = value_of(evaluated_type(x.type),
+                             static_cast<uint64_t>(p.integer));
+                return Constness::Constant;
+            }
             if (p.kind != ConstantValue::Kind::Pointer)
                 return CONST_UNKNOWN;
             v = value_of(evaluated_type(x.type), 0);
@@ -7995,7 +8003,8 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.prim.lambda.closure]/4: a closure's function call operator
            is constexpr if it satisfies those rules, not decided yet; its
            conversion function and the function it returns (/11) too */
-        if (e.enclosing && entity_table[e.enclosing].details().lambda)
+        if (e.enclosing && entity_table[e.enclosing].details().lambda &&
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
             return CONST_UNKNOWN;
         /* [impl.clang] in a body checked for a potential constant
            expression, the arguments come first: one that needs a
@@ -8683,12 +8692,14 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
             if (o.entity && entity_table[o.entity].automatic &&
                 o.value.kind == ConstantValue::Kind::Array &&
                 index >= o.value.first && index < o.value.first + o.value.count)
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
         }
         return Constness::Constant;
     }
-    if (place >= state.objects.size() || state.objects[place].frame)
+    if (place >= state.objects.size())
         return CONST_UNKNOWN;
+    if (state.objects[place].frame)
+        return CONST_NOT_CONSTANT_RULE;
     /* a designated member of a static object that has no tree of its
        address: lowering has no data for it */
     if (state.objects[place].static_part && !state.objects[place].tree)
