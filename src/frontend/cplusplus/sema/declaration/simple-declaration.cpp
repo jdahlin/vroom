@@ -1382,7 +1382,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         asked = m.alignas_suffix_value;
     if (asked) {
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        while (type_table[element.unqualified()].kind == Type::Kind::Array ||
+               type_table[element.unqualified()].kind == Type::Kind::Atomic)
             element = type_table[element.unqualified()].operand;
         const struct Type &record = type_table[element.unqualified()];
         uint64_t natural = 0;
@@ -1717,7 +1718,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            declaration declares the object as const.  Such an object shall
            have literal type and shall be initialized." */
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        while (type_table[element.unqualified()].kind == Type::Kind::Array ||
+               type_table[element.unqualified()].kind == Type::Kind::Atomic)
             element = type_table[element.unqualified()].operand;
         const struct Type record = type_table[element.unqualified()];
         if (record.kind == Type::Kind::ClassType &&
@@ -2262,7 +2264,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (s.constexpr_ && value.node &&
         value.evaluation == Constness::NotConstant) {
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        while (type_table[element.unqualified()].kind == Type::Kind::Array ||
+               type_table[element.unqualified()].kind == Type::Kind::Atomic)
             element = type_table[element.unqualified()].operand;
         if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
             value.evaluation = Constness::Unknown;
@@ -2335,7 +2338,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
         QualifiedType element = type;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        while (type_table[element.unqualified()].kind == Type::Kind::Array ||
+               type_table[element.unqualified()].kind == Type::Kind::Atomic)
             element = type_table[element.unqualified()].operand;
         /* (an array: the evaluator runs its initialization element by
            element, whatever the element type) */
