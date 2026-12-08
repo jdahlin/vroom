@@ -220,13 +220,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 
 ## Tier 1: silent wrong code
 
-- [ ] **No unwinding for a cleanup variable in a statement expression.**
-  Code generation emits no landing pad for one (C with `-fexceptions` too),
-  so the default C++ lowering leaks the temporaries of a loop's condition or
-  step when an exception passes ([except.ctor]/1).  Validate:
-  `src/test/eh/cxx_vir_cleanups.cpp`'s `loops` without its `eh-vflags`.
-- [ ] **C++: a `trivial_abi` argument is not destroyed if a later argument
-  throws** in the default lowering.  Validate: the same test's `trivial_abi`.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
