@@ -61,8 +61,16 @@ jobs:
           git config --global --add safe.directory '*'
           git clone --depth 1 --branch sf_17.1 https://github.com/official-stockfish/Stockfish.git work/stockfish
           make -C work/stockfish/src net
+      # (the inputs as data: refs split on blanks, never read as shell source)
       - name: Build and time
-        run: >
-          python3 bench/stockfish/compare.py --arch '${{ inputs.arch || 'avx2' }}'
-          -O '${{ inputs.level || '3' }}' --depth '${{ inputs.depth || '13' }}'
-          --rounds '${{ inputs.rounds || '7' }}' ${{ inputs.refs || 'origin/main HEAD' }}
+        shell: bash
+        env:
+          REFS: ${{ inputs.refs || 'origin/main HEAD' }}
+          ARCH: ${{ inputs.arch || 'avx2' }}
+          LEVEL: ${{ inputs.level || '3' }}
+          DEPTH: ${{ inputs.depth || '13' }}
+          ROUNDS: ${{ inputs.rounds || '7' }}
+        run: |
+          read -r -a refs <<< "$REFS"
+          python3 bench/stockfish/compare.py --arch "$ARCH" -O "$LEVEL" \
+            --depth "$DEPTH" --rounds "$ROUNDS" -- "${refs[@]}"
