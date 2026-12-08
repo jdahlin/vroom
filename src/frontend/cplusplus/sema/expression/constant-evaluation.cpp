@@ -3208,7 +3208,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                expression */
             if (state.writing && !state.potential && (w.outside || w.unusable))
                 return CONST_NOT_CONSTANT_NOTE(
-                    rule_note::modify_outside_lifetime);
+                    rule_note::modify_outside_object);
             /* (a variable's own declaration, which left its value unknown,
                is the reason; a temporary has none) */
             if (w.entity && entity_table[w.entity].holder)
