@@ -7,17 +7,17 @@ struct Holder {
     Tag t;
 };
 
-[[gnu::noinline]] int pick(Tag, int a, Holder, int b)
+int pick(Tag, int a, Holder, int b)
 {
     return a * 10 + b;
 }
 
-[[gnu::noinline]] Tag make(int)
+Tag make(int)
 {
     return Tag{};
 }
 
-[[gnu::noinline]] int use(int x)
+int use(int x)
 {
     Tag t = make(x);
     Holder h{};

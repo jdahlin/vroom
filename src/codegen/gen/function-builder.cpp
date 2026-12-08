@@ -788,9 +788,10 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         /* an empty class (clang's ABI lowering): a result is nothing on
            every target, an argument too on Apple's arm64 and SysV x86-64
            (no INTEGER or SSE eightbyte); AAPCS64 elsewhere passes it as
-           one byte in a general register, as GCC does */
+           one byte in a general register, as GCC does (one of size 0,
+           [ext:gnu_zero_length_array]'s, nothing) */
         out.kind = Passing::Kind::Registers;
-        if (!result && target == vir::Target::A64Linux) {
+        if (!result && target == vir::Target::A64Linux && size == 1) {
             out.pieces = 1;
             out.classes[0] = vir::VirClassInt;
         }
