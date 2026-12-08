@@ -1505,6 +1505,18 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         return true;
     }
     const Type &k = record(t);
+    Wide w = wide_kind(t);
+    if (is_int128(w)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
+    /* a quad is a vector register's, like a 16-byte vector but another
+       base type of a homogeneous aggregate: marked F64 (argument_of) */
+    if (w == Wide::Quad) {
+        out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
+        return true;
+    }
     if (vector(t)) {
         /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
         uint64_t size = a.size_of_type(t);
@@ -1680,6 +1692,15 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     }
     OwnedArray<Field> fields;
     if (!fields_of(t, 0, fields))
+        return false;
+    /* (quads and 16-byte vectors together: not homogeneous, not built) */
+    bool quads = false, vectors = false;
+    for (const Field &x : fields)
+        if (x.vector == 16 && x.scalar == Scalar::F64)
+            quads = true;
+        else if (x.vector == 16)
+            vectors = true;
+    if (quads && vectors)
         return false;
     std::sort(
         fields.data(), fields.data() + fields.size(),

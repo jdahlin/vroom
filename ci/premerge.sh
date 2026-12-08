@@ -122,6 +122,8 @@ arm64)
 	step stress-vccd  python3 bench/vcc-stress.py --vccd
 	step vccd         python3 bench/vccd-test.py
 	step abi          python3 bench/vcc-abi.py
+	# every C++ half built straight to VIR (empty classes, __int128 and quad members)
+	step abi-cxx-vir  python3 bench/vcc-abi.py --vflags -fvir-cxx=only cxx
 	# exceptions through vcc's C frames (doc/PLAN-vir-eh.md): hosted glibc, a target without clang++'s C++ run time is skipped
 	step eh           python3 bench/vcc-eh.py -j "$J" --target aarch64
 	step eh-lsda      python3 bench/vcc-eh.py -j "$J" --lsda --target aarch64
