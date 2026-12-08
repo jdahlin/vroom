@@ -1122,8 +1122,26 @@ bool Emitter::statement(uint32_t index)
         Value outer = array_index;
         array_index = b->load(counter);
         /* (the elements built are destroyed if a later one throws: no pad
-           for that yet) */
-        Counted guarded(partial);
+           for that yet; elements without a destructor leave nothing to
+           destroy) */
+        uint32_t built = n.a;
+        for (uint32_t depth = 0;
+             built && node(built).kind != SemanticNode::Kind::Construct;
+             depth++) {
+            if (depth == 4)
+                built = 0;
+            else
+                built = node(built).a;
+        }
+        QualifiedType destructible;
+        uint32_t spare = 0;
+        /* (no construction found: guarded) */
+        bool trivial =
+            built && !a.element_destructor(node(built).type, destructible);
+        uint32_t *counted = &partial;
+        if (trivial)
+            counted = &spare;
+        Counted guarded(*counted);
         Counted repeated(branches);
         bool ok = statement(n.a);
         array_index = outer;
