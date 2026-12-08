@@ -3167,7 +3167,10 @@ bool Emitter::asm_constant(uint32_t index, int64_t &out) const
     if (n.kind != SemanticNode::Kind::Entity)
         return false;
     const Entity &v = a.entity_table[n.entity_a()];
-    if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant)
+    /* (a reference's entity keeps no value of the object it is bound to) */
+    QualifiedType referee;
+    if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant ||
+        referee_of(v.type, referee))
         return false;
     out = static_cast<int64_t>(v.value);
     return true;
