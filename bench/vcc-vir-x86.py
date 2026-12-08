@@ -382,6 +382,10 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-') as tmp:
                        capture_output=True, text=True, timeout=60)
     if 'a vector output of asm goto' not in p.stderr:
         raise SystemExit(f'refused.cpp: asm goto vector output not refused\n{p.stderr}')
+    p = subprocess.run(x86 + ['-c', cxx / 'polymorphic.cpp', '-o', f'{tmp}/poly.o'],
+                       capture_output=True, text=True, timeout=60)
+    if not p.returncode or 'trivially copyable' not in p.stderr:
+        raise SystemExit(f'polymorphic.cpp: accepted\n{p.stderr}')
     # an instruction only for x86-64 and the header's number of parameters
     run(x86 + ['-c', cxx / 'own-function.cpp', '-o', f'{tmp}/own.o'])
     run(direct + ['--target=aarch64-linux-gnu', '-c', cxx / 'own-function.cpp',

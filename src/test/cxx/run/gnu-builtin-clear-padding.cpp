@@ -14,27 +14,8 @@ static void clear(P *p)
     __builtin_clear_padding(p);
 }
 
-/* the virtual table pointer is no padding */
-struct Q {
-    virtual int f()
-    {
-        return 7;
-    }
-    char c;
-};
-
-static int cleared_call(Q *q)
-{
-    __builtin_clear_padding(q);
-    Q *volatile hidden = q;
-    return hidden->f();
-}
-
 int main()
 {
-    Q q;
-    if (cleared_call(&q) != 7)
-        return 3;
     P p;
     __builtin_memset(&p, 0xff, sizeof p);
     p.c = 1;
