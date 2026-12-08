@@ -1106,6 +1106,9 @@ class CLowering
     {
         return make(cc::AstNodeComma, t, a, b, 0, 0, 0);
     }
+    template <typename Initialize>
+    uint32_t statement_expression_into(const SemanticNode &x,
+                                       Initialize initialize);
     uint32_t statement_expression(cc::AstQualifiedType t, uint32_t block_node)
     {
         return make(cc::AstNodeStatementExpression, t, block_node, 0, 0, 0, 0);
