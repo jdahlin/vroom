@@ -35,29 +35,6 @@ cc::AstQualifiedType CLowering::member_function_pointer_type()
     return member_function_pair;
 }
 
-bool CLowering::holds_data_member_pointer(QualifiedType t) const
-{
-    const struct Type &r = record(t);
-    if (r.kind == Type::Kind::Array)
-        return holds_data_member_pointer(r.operand);
-    if (r.kind == Type::Kind::PointerToMember)
-        return record(r.operand).kind != Type::Kind::Function;
-    if (r.kind != Type::Kind::ClassType)
-        return false;
-    const Entity &x = analysis.entity_table[r.entity];
-    for (EntityIndex member_index : analysis.members_of(x))
-        if (holds_data_member_pointer(analysis.entity_table[member_index].type))
-            return true;
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
-        if (holds_data_member_pointer(
-                analysis
-                    .entity_table[analysis.class_virtual_bases
-                                      [x.details().first_virtual_base + i]]
-                    .type))
-            return true;
-    return false;
-}
-
 bool CLowering::member_pointer_value(uint32_t n, EntityIndex &member,
                                      int64_t &adjustment, bool *variable) const
 {

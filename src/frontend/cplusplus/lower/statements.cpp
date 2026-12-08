@@ -704,7 +704,7 @@ uint32_t CLowering::declaration(const SemanticNode &n)
     if (!s)
         return 0;
     uint32_t init = 0;
-    if (!x.automatic && !n.b && holds_data_member_pointer(x.type)) {
+    if (!x.automatic && !n.b && analysis.holds_data_member_pointer(x.type)) {
         if (record(x.type).kind != Type::Kind::PointerToMember)
             return fail("a pointer to data member zero-initialized as part "
                         "of an object",

@@ -2759,6 +2759,9 @@ class SemanticAnalysis
     /* ... and has a destructor, which the called function then runs on its
        parameter */
     bool destroyed_by_callee(QualifiedType t) const;
+    /* whether an object of type t has a pointer to data member in it,
+       whose null value is not all zero bits */
+    bool holds_data_member_pointer(QualifiedType t) const;
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
        variable a return statement's operand copies, 0 if none; the one
        every return statement of a function body returns, 0 if none */

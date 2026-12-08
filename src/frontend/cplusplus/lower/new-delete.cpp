@@ -145,7 +145,7 @@ uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
                                   uint32_t count, cc::AstQualifiedType size,
                                   TokenIndex at)
 {
-    if (holds_data_member_pointer(element))
+    if (analysis.holds_data_member_pointer(element))
         return fail("a zero-initialized array with a pointer to data member "
                     "in it",
                     at);

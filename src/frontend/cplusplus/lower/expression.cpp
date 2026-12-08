@@ -277,7 +277,7 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::Zero:
         if (record(n.type).kind == Type::Kind::PointerToMember)
             return null_member_pointer(n.type, n.at);
-        if (holds_data_member_pointer(n.type))
+        if (analysis.holds_data_member_pointer(n.type))
             return fail("a zero-initialized object with a pointer to data "
                         "member in it",
                         n.at);

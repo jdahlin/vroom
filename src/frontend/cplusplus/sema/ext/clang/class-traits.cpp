@@ -2175,6 +2175,29 @@ EntityIndex SemanticAnalysis::named_return_variable(uint32_t body) const
     return found;
 }
 
+/* [conv.mem]: a null pointer to data member is -1, not all zero bits */
+bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
+{
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind == Type::Kind::Array)
+        return holds_data_member_pointer(r.operand);
+    if (r.kind == Type::Kind::PointerToMember)
+        return type_table[r.operand.unqualified()].kind != Type::Kind::Function;
+    if (r.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &x = entity_table[r.entity];
+    for (EntityIndex member_index : members_of(x))
+        if (holds_data_member_pointer(entity_table[member_index].type))
+            return true;
+    for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
+        if (holds_data_member_pointer(
+                entity_table
+                    [class_virtual_bases[x.details().first_virtual_base + i]]
+                        .type))
+            return true;
+    return false;
+}
+
 /*
  * [impl.clang] Whether trivial_abi applies to the complete class c whose
  * class-head has it: clang drops it (with a warning, none for a template's

@@ -221,6 +221,28 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     psabi_definition(e, s, body, parameters);
     if (!variant)
         return direct_function(e, s, body.at);
+    /* (another variant of a constructor or destructor: not built yet) */
+    return direct_declined(e, "a constructor or destructor variant", body.at);
+}
+
+bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
+{
+    const cc::Options *o = cc::ast_builder_options(c);
+    uint8_t mode = o->vir_aid.cxx_vir;
+    if (!mode)
+        return true;
+    if (o->vir_aid.report) {
+        /* -fvir-report: why the C lowering compiles it */
+        OwnedBuffer name;
+        spelling(e, name);
+        fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
+                static_cast<int>(name.size()), name.data(), why);
+    }
+    /* -fvir-cxx=only: no silent fallback */
+    if (mode == 2) {
+        fail(why, at);
+        return false;
+    }
     return true;
 }
 
@@ -263,14 +285,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
          x.exceptions.unexpected_on_violation))
         declined = "a dynamic exception specification's filter";
-    if (declined) {
-        /* -fvir-cxx=only: no silent fallback */
-        if (mode == 2) {
-            fail(declined, at);
-            return false;
-        }
-        return true;
-    }
+    if (declined)
+        return direct_declined(e, declined, at);
     codegen::FunctionRequest request;
     request.analysis = &analysis;
     request.behavior = &tokens.files.behavior;
@@ -295,18 +311,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
         return true;
     }
-    if (o->vir_aid.report) {
-        /* -fvir-report: why the C lowering compiles it */
-        OwnedBuffer name;
-        spelling(e, name);
-        fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
-                static_cast<int>(name.size()), name.data(), why);
-    }
-    if (mode == 2) {
-        fail(why, at);
-        return false;
-    }
-    return true;
+    return direct_declined(e, why, at);
 }
 
 bool CLowering::function_definition_or_drop(EntityIndex e)

@@ -387,6 +387,16 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
             .kind = Passing::Kind::Result, .size = size, .align = align};
         return true;
     }
+    if (size > 64) {
+        /* larger than any register aggregate (AAPCS64's homogeneous
+           aggregate of four quad words, SysV's two eightbytes): in memory,
+           without listing a large layout's fields */
+        Passing::Kind kind = Passing::Kind::Memory;
+        if (result)
+            kind = Passing::Kind::Result;
+        out.passing = {.kind = kind, .size = size, .align = align};
+        return true;
+    }
     OwnedArray<Field> fields;
     if (!fields_of(t, 0, fields))
         return false;
@@ -1017,11 +1027,18 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 {
     Scalar s = Scalar::I64;
     Type::Kind k = record(t).kind;
+    /* [dcl.align]: an alignment-specifier (or aligned attribute) of the
+       variable's own, never below its type's */
+    uint32_t requested = 0;
+    if (e)
+        requested = a.entity_table[e].details().alignment;
     if (k == Type::Kind::ClassType || k == Type::Kind::Array) {
         uint64_t size = a.size_of_type(t);
         if (!size)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
+        if (requested > align)
+            align = requested;
         l.entity = e;
         l.object = true;
         l.referee = t;
@@ -1034,11 +1051,14 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     if (!piece_of(t, s))
         return refuse("a variable that is not a scalar");
     uint32_t size = ::codegen::gen::scalar_size(s);
+    uint32_t align = size;
+    if (requested > align)
+        align = requested;
     l.entity = e;
     l.reference = referee_of(t, l.referee);
-    l.place = {.address = b->slot(size, size),
+    l.place = {.address = b->slot(size, align),
                .scalar = s,
-               .align = size,
+               .align = align,
                .is_volatile = !l.reference && t.cv().has(cv_volatile)};
     locals.append(l);
     return true;
@@ -1131,9 +1151,14 @@ bool Emitter::discard(uint32_t index)
         Place p;
         if (!place(index, p))
             return false;
-        /* [expr.context]/2: a discarded *p of a volatile object is read
-           (the walker's, as clang) */
-        if (n.kind == SemanticNode::Kind::Indirection && p.is_volatile)
+        /* [expr.context]/2: a discarded id-expression, subscript, member
+           access or indirection of a volatile scalar is read (as clang) */
+        Scalar s = Scalar::I64;
+        bool read_form = n.kind == SemanticNode::Kind::Indirection ||
+                         n.kind == SemanticNode::Kind::Entity ||
+                         n.kind == SemanticNode::Kind::Member ||
+                         n.kind == SemanticNode::Kind::Subscript;
+        if (read_form && p.is_volatile && piece_of(n.type, s))
             b->load(p);
         return true;
     }
@@ -1409,11 +1434,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         /* [dcl.init]/6: zero-initialization (a null pointer to data
            member is not all zero bytes; an empty class has no bytes of
            its own) */
-        OwnedArray<Field> fields;
-        if (record(t).kind != Type::Kind::Fundamental &&
-            !fields_of(t, 0, fields))
-            return refuse("a zero-initialized object of what is not all "
-                          "scalars");
+        if (a.holds_data_member_pointer(t))
+            return refuse("a zero-initialized pointer to data member");
         b->fill(x.at, x.align, 0, copy_size(t));
         return true;
     }
@@ -1531,10 +1553,8 @@ bool Emitter::construct(const SemanticNode &n, Value object)
     if (f.implicit && ft.parameter_count == 0) {
         /* [dcl.init]/8.2: zero-initialized first (value-initialization) */
         if (n.op && !empty) {
-            OwnedArray<Field> fields;
-            if (!fields_of(n.type, 0, fields))
-                return refuse("a zero-initialized class of what is not "
-                              "all scalars");
+            if (a.holds_data_member_pointer(n.type))
+                return refuse("a zero-initialized pointer to data member");
             b->fill(object, align_of(n.type), 0,
                     a.entity_table[klass].details().data_size);
         }
@@ -1604,10 +1624,12 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                            const Address *into)
 {
     /* without landing pads (CV4): a call that may throw must not leave a
-       function that cannot throw, nor one with objects to destroy */
+       function that cannot throw, nor one with objects to destroy (a
+       destructor's members and bases too, [except.ctor]/3) */
     if (r.exceptions && !non_throwing &&
         (record(a.entity_table[r.function].type).non_throwing ||
-         !cleanups.empty() || constructed_members || allocations))
+         !cleanups.empty() || constructed_members || allocations ||
+         has_epilogue))
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
@@ -1676,10 +1698,12 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
                              OwnedArray<Value> &out)
 {
     /* an lvalue's bytes read where they are (a copy of a trivially
-       copyable class, [class.copy.ctor]/14) */
+       copyable class, [class.copy.ctor]/14) into registers; in memory the
+       callee owns the object it is given, so the bytes go to a temporary */
     const SemanticNode &n = node(item);
     Address x;
-    if (!p.indirect && n.kind == SemanticNode::Kind::Conversion &&
+    if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
+        n.kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue) {
         if (!address_of(n.a, x))
             return false;

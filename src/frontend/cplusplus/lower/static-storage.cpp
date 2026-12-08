@@ -17,7 +17,7 @@ namespace cplusplus::lowering
 bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
                                            TokenIndex at)
 {
-    if (!holds_data_member_pointer(x.type))
+    if (!analysis.holds_data_member_pointer(x.type))
         return true;
     if (x.definition && constant_initializer(x.definition))
         return true;

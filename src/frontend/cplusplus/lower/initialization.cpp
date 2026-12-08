@@ -135,7 +135,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
         return call;
     /* [dcl.init]/8.2: the object is zero-initialized, then the
        implicit default constructor runs on it */
-    if (holds_data_member_pointer(n.type))
+    if (analysis.holds_data_member_pointer(n.type))
         return fail("a zero-initialized object with a pointer to data member "
                     "in it",
                     n.at);
@@ -218,7 +218,7 @@ bool CLowering::zeroed_in_place(const SemanticNode &x,
     return x.kind == SemanticNode::Kind::Zero &&
            (record(object_type).kind == Type::Kind::ClassType ||
             record(object_type).kind == Type::Kind::Array) &&
-           !holds_data_member_pointer(object_type);
+           !analysis.holds_data_member_pointer(object_type);
 }
 
 /* the object itself zeroed (memset), never a temporary as large as it
@@ -1299,10 +1299,10 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         }
         /* the members C zero-fills: a pointer to data member's null value
            is not zero bits ([abi:data-member-pointers]) */
-        if (holds_data_member_pointer(n.type)) {
+        if (analysis.holds_data_member_pointer(n.type)) {
             for (EntityIndex member : analysis.members_of(x)) {
                 if (c_fields[member] >= values.size() &&
-                    holds_data_member_pointer(
+                    analysis.holds_data_member_pointer(
                         analysis.entity_table[member].type))
                     return fail("a pointer to data member zero-initialized "
                                 "as part of an object",
@@ -1323,7 +1323,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
     }
     OwnedArray<uint32_t> runs;
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-    if (holds_data_member_pointer(n.type) &&
+    if (analysis.holds_data_member_pointer(n.type) &&
         (!record(n.type).bound_known || n.count < record(n.type).bound))
         return fail("a pointer to data member zero-initialized as part of "
                     "an object",
