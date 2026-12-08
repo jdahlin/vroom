@@ -111,6 +111,7 @@ class Emitter
     /* a constructor's members and bases built so far, destroyed if it
        throws ([except.ctor]/3); constructed_members: one in a form no pad
        destroys yet */
+    uint32_t late_object = 0;
     OwnedArray<Cleanup> subobjects;
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
@@ -1960,7 +1961,11 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     Signature signature;
     Argument result;
     bool returns = false;
-    bool with_this = object.id != 0;
+    /* the object evaluated after the arguments (taken before they are:
+       theirs are calls of their own) */
+    uint32_t after = late_object;
+    late_object = 0;
+    bool with_this = object.id != 0 || after;
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
                       parameters))
@@ -1984,6 +1989,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     /* SPEC-vir.md 9.2: the sret pointer first */
     if (aggregate && result.passing.kind == Passing::Kind::Result)
         arguments.append(destination.at);
+    size_t object_at = arguments.size();
     if (with_this)
         arguments.append(object);
     for (uint32_t i = 0; i < items.size(); i++) {
@@ -2014,6 +2020,12 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (!v)
             return {};
         arguments.append(b->to_piece(v, p.scalar));
+    }
+    if (after) {
+        object = value(after);
+        if (!object)
+            return {};
+        arguments[object_at] = object;
     }
     /* (set around this call only: the arguments' calls chose their own) */
     b->unwind_to(pad);
@@ -2561,18 +2573,11 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     /* [over.match.oper]/2: an overloaded assignment written as an operator,
        virtual or not, evaluates its right operand first: not built yet */
-    if (n.d) {
-        /* (the order cannot be seen when the object is a name or this) */
-        const SemanticNode *object = nullptr;
-        if (n.b)
-            object = &node(n.b);
-        if (object && object->kind == SemanticNode::Kind::Address)
-            object = &node(object->a);
-        while (object && object->kind == SemanticNode::Kind::Conversion)
-            object = &node(object->a);
-        if (!object || object->kind != SemanticNode::Kind::Entity)
-            return refused("an overloaded assignment operator");
-    }
+    /* [over.match.oper]/2: an overloaded assignment written as an operator
+       evaluates its right operand first: a virtual one is not built yet */
+    if (n.d && (n.c || !n.b))
+        return refused("a virtual or non-member overloaded assignment "
+                       "operator");
     if (n.c)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
@@ -2631,7 +2636,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     /* [expr.call]/7: the object argument and the arguments are
        indeterminately sequenced; clang evaluates the object first */
     Value object;
-    if (n.b) {
+    if (n.b && n.d)
+        late_object = n.b;
+    else if (n.b) {
         object = value(n.b);
         if (!object)
             return {};
