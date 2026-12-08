@@ -159,8 +159,8 @@ bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
    argument
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
-   it; false: one these rules do not cover yet (over-aligned, some vector
-   aggregates, x87, Windows) */
+   it; false: one these rules do not cover yet (some vector aggregates, x87,
+   Windows) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out);
 

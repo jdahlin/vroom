@@ -819,10 +819,19 @@ Value FunctionBuilder::negate(Value a)
     return {insn(o, a.type, 0, a.id, 0, 0), a.type};
 }
 
+/* the log2 of an alignment as an access's flags hold it: at most 32768 */
+static uint32_t access_alignment(uint32_t align)
+{
+    if (align > 32768)
+        align = 32768;
+    return log2_of(align);
+}
+
 void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
                            uint32_t src_align, uint64_t size)
 {
-    uint32_t flags = log2_of(dst_align) << 4 | log2_of(src_align) << 8;
+    uint32_t flags =
+        access_alignment(dst_align) << 4 | access_alignment(src_align) << 8;
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
     insn(vir::Op::Memcpy, vir::Type::Void, flags, dst.id, src.id, n.id);
 }
@@ -830,7 +839,7 @@ void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
 void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
                            uint64_t size)
 {
-    uint32_t flags = log2_of(align) << 4;
+    uint32_t flags = access_alignment(align) << 4;
     Value b = integer(vir::Type::I32, byte);
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
     insn(vir::Op::Memset, vir::Type::Void, flags, dst.id, b.id, n.id);
@@ -1380,7 +1389,7 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                     return false;
             return classify_vectors(target, fields, count, result, out);
         }
-    if (!count || align > 8)
+    if (!count)
         return false;
     bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
