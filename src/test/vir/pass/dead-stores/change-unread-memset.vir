@@ -1,0 +1,33 @@
+; PASSES: dead-stores
+; CHANGES: yes
+; a zero fill of a slot nothing reads goes, as a store would (gcc pr58277-2's y and z)
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 64 align 8
+  slot $1 size 16 align 8
+b0:
+  v0:i64 = param 0.0
+  memset $0, 0, 64
+  memset $1, 0, 16
+  store.8 $1+8, v0
+  v1:i64 = load.8u $1+8
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 64 align 8
+  slot $1 size 16 align 8
+b0:
+  v0:i64 = param 0.0
+  memset $1, 0, 16
+  store.8 $1+8, v0
+  v1:i64 = load.8u $1+8
+  ret v1
+}
+; pass dead-stores @f: changed, 1 instructions

@@ -1,7 +1,7 @@
 /*
  * dead-stores (doc/PLAN-vir-passes.md P5): a store to frame slot bytes that nothing reads is
  * dead.  On vir/alias.cpp's rules: in a slot whose address does not escape (every use the
- * address of a load, a store or a zero memset), a non-volatile store none of whose bytes is in
+ * address of a load, a store or a zero memset), a non-volatile store or zero memset none of whose bytes is in
  * the span of the slot's loads (from the lowest byte any load reads to the highest) goes,
  * unless the slot is pinned (SPEC 6.4a: memory as the source wrote it).  The slots then named by
  * nothing are dropped by the row (codegen/vir/pass-table.cpp), so the frame is as if they never
@@ -82,7 +82,9 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         const vir::Insn &in = f->insns[v];
 
-        if (in.op != vir::Op::Store || (in.flags & vir::VirInsnFlagVol) ||
+        /* (a zero memset is a store of its bytes: slot_access gives its range) */
+        if ((in.op != vir::Op::Store && in.op != vir::Op::Memset) ||
+            (in.flags & vir::VirInsnFlagVol) ||
             !vir::alias::slot_access(f, &in, &r) || S.escaped[r.slot] ||
             (f->slot[r.slot].flags & vir::VirSlotFlagPinned) ||
             /* a stored pointer may be its slot's only exposure, which the function's exposure
