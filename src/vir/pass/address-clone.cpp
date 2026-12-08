@@ -395,6 +395,15 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count && !address_use(f, s, i, *p))
                     s[*p] |= CLONE_KEEPS;
+            /* (a byte load through a constant offset keeps the indexed base too: the word read
+               of bytes at p + 16 and p + 17 needs them on one p) */
+            const vir::Insn *in = &f->insns[i];
+            if (in->op == vir::Op::Load &&
+                !VIR_INSN_FLAG_WIDTH_LOG2(in->flags) &&
+                in->a >= f->constant_count && in->a < f->insn_count &&
+                clone_candidate(f, in->a) &&
+                f->insns[in->a].a >= f->constant_count)
+                s[f->insns[in->a].a] |= CLONE_KEEPS;
         }
     }
     /* (an indexed addition all of whose uses take a clone is one in front of each: base, index
@@ -403,7 +412,8 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            if (uses_of(s, i) >= 2 &&
+            /* (a saturated count is not known: its decrements could reach 0 with uses left) */
+            if (uses_of(s, i) >= 2 && uses_of(s, i) < CLONE_COUNT &&
                 (clone_candidate(f, i) ||
                  (indexed_candidate(f, i) && !(s[i] & CLONE_KEEPS))))
                 s[i] |= CLONE_QUALIFIES;
