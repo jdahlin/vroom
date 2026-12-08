@@ -13,7 +13,7 @@ vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compile
 
 **Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission. [Kernel measurements](results/kernel-allmod-vir-fixed-20261113.json)
 
-For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian. [Build notes](doc/PLAN-fas2.md) · [Boot log](results/boot-20261110-133025.log)
+For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian. [Boot log](results/boot-20261110-133025.log)
 
 ## 🔧 Build and try it
 
@@ -96,7 +96,6 @@ All documentation (plans, status notes, specs, research notes and agent
 notes) is in English.
 
 - [PLAN-cxx-sema.md](doc/PLAN-cxx-sema.md), [PLAN-cxx-unsupported.md](doc/PLAN-cxx-unsupported.md): the C++ front end
-- [PLAN-fas2.md](doc/PLAN-fas2.md): the toolchain and the kernel build, with measured status per step
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
 - [PLAN-vir.md](doc/PLAN-vir.md), [SPEC-vir.md](doc/SPEC-vir.md): the SSA IR
 - [PLAN-x86.md](doc/PLAN-x86.md), [PLAN-diag.md](doc/PLAN-diag.md): further targets and diagnostics

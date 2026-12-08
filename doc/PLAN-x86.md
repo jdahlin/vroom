@@ -100,16 +100,6 @@ frontend/c/'s AST ──▶ 1. AST walker (codegen/walk/) ──LO() calls──
                                          two-address, peephole, printer/encoder (arch/x64/codegen/)
 ```
 
-**Common implementation plan (2026-11-11):** see
-`PLAN-fas2.md`, **Shared optimizer without SSA**, OPT0-OPT8. C semantics,
-strategies and record algorithms are owned there; X4 connects x86 through target
-descriptions. General rules shall be used by x86, arm64 and wasm, not developed
-as new x86 special cases. Arm64's existing optimizer is the source of the
-shared record passes. Pure extractions preserve output byte for byte; when a
-common rule is activated, its intended changes on all targets are allowed and
-verified according to the common plan. This refines the older rule above about
-unchanged arm64/wasm output.
-
 **Current scope:** x86-64 is the first and only user. arm64 and wasm keep their
 generators until they are moved, and that is a work item of its own (TODO.md:
 "arm64 and wasm on the shared walker"). The interfaces are drawn for what
@@ -295,7 +285,7 @@ of:
 | X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `vpp -dM -E` = `clang -dM -E` (also `-march` deltas, `bench/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
 | X2 | **The layers in place, integer `-S`.** `codegen/rec/rec.h` and x86's op table; `codegen/walk/` with `lower.h` and `LO()`; x86-64 in the target table (`codegen/tu.c` picks the walker for x86-64); `arch/x64/codegen/` for integers, locals in stack slots, parameters, direct calls, `if`/loops/`break`/`continue`/`switch` (chain), `return`; prologue/epilogue with `rbp`; `twoaddr.c` (needed at all levels: the records are three-address), `print.c`. Only `-O0`, no optimization passes | `-S` is assembled by `clang -c`, linked against glibc and run natively with the same result as clang's; new `bench/vcc-x86.py` (like `vcc-wasm.py`: the test headers against glibc, native run, cache); arm64/wasm byte-identical (`vcc-same.py`) |
 | X3 | **All of C in the walker and the lowering.** Aggregates and initializers, SysV classification (`abi.c`), varargs, jump tables, floating point (SSE, x87), `__int128`, `__float128` via `FN_*`, bit-fields, VLA/`alloca`, atomics, TLS, PIC/PIE, builtins, inlining and `need_fold`, known values, spill; `VCC_WALKLOG` | gcc-torture and tcc-tests2 at `-O0`: the same passes as clang; `vcc-abi.py --target x86_64` (clang/vcc x caller/callee, gcc as a third party); `vcc-pic.py`, `vcc-fpcheck.py` for x86-64; `bench/vcc-walkcmp.py` against arm64 green |
-| X4 | **Hooking up the common optimizer and `-O1`.** `PLAN-fas2.md` OPT0-OPT8 own the rules/algorithms; x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code according to the OPT plan; confirm x86 support before `vbench.py` is named as the x86 gate. |
+| X4 | **Hooking up the common optimizer and `-O1`.** x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code according to the OPT plan; confirm x86 support before `vbench.py` is named as the x86 gate. |
 | X5 | **Object files.** Encoder for what the generator writes, fixups, ELF machine 62, jump relaxation; `-c` directly from the records without text; CFI and DWARF with x86 register numbers | `vas-obj.py`: vcc's `-c` byte-identical to `clang -c` of the same `.s`; `vas-enc.py` against llvm-mc; X4's suites with `-c`; `vcc-cfi.py` and `vcc-dwarf.py` for x86-64 |
 | X6 | **Inline asm and `vas` for x86-64.** AT&T parser, constraints and modifiers, flag outputs, `asm goto`; the whole ISA including SSE/AVX/AVX-512 (the kernel's crypto `.S`) | `vas-corpus.py` for x86-64 (`clang -S` of the test files, `clang -c` against `vas`); the kernel's `.S` byte-identical to clang's objects |
 | X7 | **vlink for x86-64.** Relocations, GOT/PLT, TLS relaxation (GD/IE->LE), GOTPCRELX relaxation | `bench/vcc-x86.py` with vlink: loaded image byte-identical to lld's; `vlink-opts.py` |
@@ -504,20 +494,20 @@ kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
 
 Code review after the rebase on main: arm64 already has register locals and
 record passes, x86 lacks the hookup, wasm has its own locals and structured
-lowering. `PLAN-fas2.md` **Shared optimizer without SSA** has OPT0-OPT8 with
+lowering. The shared optimizer plan of that date had OPT0-OPT8 with
 concrete files, dependencies, cost limits and tests on all three backends. The
 x86 rules of the earlier audits are findings/prioritization, not a decision to
 implement them in x86's `lower.c`. No optimization implemented; X4 open.
 
 ### Register locals, partial progress 2026-11-11
 
-OPT3 in `PLAN-fas2.md` has common selection and x86's four callee-save homes,
+OPT3 has common selection and x86's four callee-save homes,
 with asm/nonlocal/alignment safety. Own suite 137/137, cross-ABI 22/22;
 all cold audit probes unchanged after the profitability filter. A small loop
 improves but the compiler-CPU gate is still open. Direct ABI binding is now
 delivered and verified with narrow arguments,
 stack arguments, sret and varargs. Copy cleanup remains; full O2 parity
-is not reached. See OPT3's next status block for paired measurements.
+is not reached.
 
 ### X4 (2026-11-11): reproducible level matrix and test probes
 
@@ -967,7 +957,7 @@ compile.
 Register locals use the same csslot/CFI as asm. Private asm snapshots
 preserve the current homes on all edges; real unwind tests recover the
 caller's callee-save values through ordinary and aligned frames (O1/O2).
-See OPT3's PR status in PLAN-fas2.md; full O2 and the performance gate remain.
+full O2 and the performance gate remain.
 
 ### 2026-11-11: integration of function targets, packed bool ABI and OPT3
 
@@ -1001,8 +991,7 @@ A separate copies.c uses the shared native core and requires a local
 overwrite before a copy can disappear; the two-address walk also handles
 removal/debug lines. extensions.c proves from the previous entry when the
 high bits are already zero. No new full passes/allocations/SSA.
-Targeted O0-O3 runs, debug/unwind and sanitized contracts green;
-the performance profile and its limitations are at OPT4 in PLAN-fas2.md.
+Targeted O0-O3 runs, debug/unwind and sanitized contracts green.
 
 ### OPT4 leaves without a frame (2026-11-11)
 

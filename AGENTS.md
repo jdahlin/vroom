@@ -5,7 +5,7 @@ code generator, assembler and linker, behind `vcc`/`vas`/`vld` shims and the
 `vccd` server.  Where things stand: the C++ front end is the primary focus
 (roughly 90% done); the C front end is legacy; code generation has started
 and is going through large refactorings (every level goes through VIR).  A
-cold arm64 Linux kernel build that boots Debian (`PLAN-fas2.md`) stays one of
+cold arm64 Linux kernel build that boots Debian stays one of
 the test projects.
 
 ## Goals and constraints (from the user)
@@ -22,7 +22,7 @@ the test projects.
 ## Layout
 Plans, specs, research notes and reviews are in `doc/` (names below are
 relative to it); `TODO.md` stays at the top.
-- `PLAN-fas2.md`, `PLAN-x86.md`
+- `PLAN-x86.md`
   (x86-64 Linux as a target), `PLAN-win64.md` (Windows x64 through MinGW-w64,
   steps WIN0-WIN10; paused): plans
   and per-step status.  Update the

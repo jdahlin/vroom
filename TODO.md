@@ -122,7 +122,7 @@ and need rechecking against VIR.
   subset in the Debian guest (syscalls, mm, sched, loopback net); the
   modules kernel booted with `modprobe` of a sample of modules; a debug
   config (`PROVE_LOCKING`, `DEBUG_ATOMIC_SLEEP`) that catches bugs like the
-  `scoped_guard` double unlock from PLAN-fas2 2.6.
+  `scoped_guard` double unlock.
 - [ ] **T15 code quality as numbers.**  Ratios against clang `-O0` (floor)
   and `-O2` (target), A/B on a quiet machine.  Static, every commit: text
   size and instruction count per kernel TU (`vcc-emit-stats.py`), totals
@@ -990,8 +990,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   - -Wunused-value/-Wunused-comparison: four cases (`unused_value_v2.c`);
   - -Wformat for scanf and its family (fmt.c checks printf only).
   *Validate:* `bench/vcc-diag.py`: the `diag-differs` markers go.
-- [ ] **Longer fuzz runs** and pp-diff over the whole fuzz corpus (PLAN-fas2
-  "Status fuzzning").  *Validate:* runs recorded in the plan, findings in
+- [ ] **Longer fuzz runs** and pp-diff over the whole fuzz corpus.  *Validate:* runs recorded in the plan, findings in
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
   run; links still by ld64.  *Validate:* `bench/pg/build.sh` with TAP,

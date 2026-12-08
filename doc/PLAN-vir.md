@@ -24,18 +24,10 @@ allocation has its own background, `RESEARCH-regalloc.md`.
   its own AST generator), x86-64 (the shared walker `codegen/walk/` + the
   lowering `arch/x64/codegen/` through `LO()`), wasm (`arch/wasm/codegen/`, its
   own).
-- `PLAN-fas2.md`, **Shared optimizer without SSA** (OPT0-OPT8), owns the
-  optimizations that work without an IR: algebra rules in `codegen/opt/`, post
-  passes in `codegen/rec/`, block graph and liveness in `codegen/flow/`.  TODO.md
-  says explicitly "No new IR/SSA".
-- `PLAN-x86.md`, "What cannot be done without SSA", points out the way if more
-  is needed: an optional SSA pass with virtual registers, only for `-O2`.
-  **VIR is that pass.**  So this plan does not change OPT0-OPT8 but adds a
-  level above; the TODO line needs to be made precise when V1 starts.
 - Values in the walker are physical registers handed out by the target
   (`LO(treg)`), with spills around calls and a restart of the function when
   the temporaries run out.  There is no register allocator on any target.
-- Measured on arm64 (PLAN-fas2 status 2.6, 80 kernel TUs, static): vcc 1.51x
+- Measured on arm64 (2026-11-08, 80 kernel TUs, static): vcc 1.51x
   clang -O2; clang's backend + mem2reg/SROA alone 1.15x.  The difference is
   mainly values in registers across the whole function.
 
@@ -249,9 +241,6 @@ equivalence testing remain. Generated programs use no external calls.
   impossible to speculate without clearing the flag.  A deliberate limit.
 - **Two builds of the walker** (real CPU and `vir_*`) increase the compiler's
   size and build time; measured in V2.
-- **The rule "No new IR/SSA" in TODO.md** and the heading "without SSA" in
-  PLAN-fas2 apply to OPT0-OPT8.  They are made precise ("at `-O0`/`-O1`")
-  when V1 starts.
 - **Open:** benchmark suite and X for G5 (PLAN-release).
 
 ## Status
@@ -2215,7 +2204,7 @@ allocator edge moves, including for labels named in static initializers.
 Other architectures and indirect jumps inside inline expansions use the
 direct emitter. The x86 lexer scans masks low bit first using BSF.
 
-On the SQLite 3.50.4 compile described in PLAN-fas2, seven warm runs per
+On the SQLite 3.50.4 compile of the amalgamation, seven warm runs per
 configuration alternated forward/reverse order, pinned to CPU 7 with one
 emitter thread. The pre-change baseline includes the previous bootstrap
 optimizations ported onto 9d322868.
@@ -2239,7 +2228,6 @@ The 2026-11-13 bootstrap profile added x86-64 local-exec TLS addresses,
 frame-relative slot stores, and 32-bit moves for zero-extendable constants.
 The local-exec address uses %fs:0 and a TPOFF displacement, preserving flags
 during allocator edits. Other TLS models still use direct lowering.
-See the [paired SQLite compile measurements](PLAN-fas2.md).
 
 `-O3` on x86-64 now goes through the same builder and loop vectorizer
 as arm64; the function is marked `x86_64-linux`. `arch/x64/codegen/vir.c`
