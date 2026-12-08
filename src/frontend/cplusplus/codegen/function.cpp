@@ -11030,7 +11030,13 @@ bool Emitter::atomic_update(const Place &raw, Scalar s, Scalar computed,
                             PreprocessingOpOrPunc op, Value v)
 {
     Label again = b->label(), done = b->label();
-    Place seen = {.address = b->slot(8, 8), .scalar = raw.scalar, .align = 8};
+    /* (the exchange returns a narrow one zero-extended: so is old) */
+    Scalar bits = raw.scalar;
+    if (bits == Scalar::I8)
+        bits = Scalar::U8;
+    else if (bits == Scalar::I16)
+        bits = Scalar::U16;
+    Place seen = {.address = b->slot(8, 8), .scalar = bits, .align = 8};
     b->store(seen, b->atomic_load(raw));
     b->branch(again);
     b->place(again);
