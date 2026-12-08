@@ -72,6 +72,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     GotoRecord g;
     g.point.scope = current_scope;
     g.point.at = n[0].token();
+    g.point.region = jump_region;
     g.node = n;
     function_state.indirect_gotos.append(g);
     built = statement_node(SemanticNode::Kind::IndirectGotoStatement,
@@ -121,6 +122,18 @@ AnalysisResult SemanticAnalysis::check_indirect_gotos()
                         g.node, "stmt.dcl",
                         "a computed goto to a label that was not analysed"));
                 continue;
+            }
+            /* a computed goto runs no handler's end and enters no handler:
+               it stays in its try block or handler (clang's "jump exits
+               catch block") */
+            if (target.value().point.region != g.point.region) {
+                result = worse(
+                    result,
+                    ill_formed(g.node,
+                               "a computed goto shall not leave or enter a try "
+                               "block or a handler",
+                               "ext.gnu"));
+                break;
             }
             bool exits = false;
             for (const JumpPoint &v : function_state.destroyed)

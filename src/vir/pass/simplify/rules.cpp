@@ -715,21 +715,18 @@ bool add_chain_simplify(State *S, uint32_t q, const vir::Insn &in)
     return true;
 }
 
-/* two integer constants of add sub and or xor shl mul: what became constant only here (an
-   inlined argument; the walker folded the rest) */
+/* two integer constants of add sub mul, the divisions, and or xor and the
+   shifts: what became constant only here (an inlined argument, a directly
+   built function's constant expression; the walker folded the rest).  A
+   division that would trap stays */
 bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 {
     int64_t k, k2;
 
-    if ((in.op != vir::Op::Add && in.op != vir::Op::Sub &&
-         in.op != vir::Op::And && in.op != vir::Op::Or &&
-         in.op != vir::Op::Xor && in.op != vir::Op::Shl &&
-         in.op != vir::Op::Mul) ||
-        (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
-        !value_integer_constant(S, in.a, &k) ||
-        !value_integer_constant(S, in.b, &k2))
+    if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
         return false;
     common::IntegerOperation operation;
+    bool is_signed = false, shift = false;
 
     switch (in.op) {
     case vir::Op::Add:
@@ -744,24 +741,67 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
     case vir::Op::Or:
         operation = common::IntegerOperation::Or;
         break;
+    case vir::Op::Xor:
+        operation = common::IntegerOperation::Xor;
+        break;
     case vir::Op::Mul:
         operation = common::IntegerOperation::Multiply;
         break;
+    case vir::Op::Sdiv:
+        operation = common::IntegerOperation::Divide;
+        is_signed = true;
+        break;
+    case vir::Op::Udiv:
+        operation = common::IntegerOperation::Divide;
+        break;
+    case vir::Op::Srem:
+        operation = common::IntegerOperation::Remainder;
+        is_signed = true;
+        break;
+    case vir::Op::Urem:
+        operation = common::IntegerOperation::Remainder;
+        break;
     case vir::Op::Shl:
         operation = common::IntegerOperation::ShiftLeft;
-        k2 &= 8 * vir::type_size(in.type) -
-              1; /* (VIR's shl reads its count modulo the width) */
+        shift = true;
+        break;
+    case vir::Op::Lshr:
+        operation = common::IntegerOperation::ShiftRight;
+        shift = true;
+        break;
+    case vir::Op::Ashr:
+        operation = common::IntegerOperation::ShiftRight;
+        is_signed = true;
+        shift = true;
         break;
     default:
-        operation = common::IntegerOperation::Xor;
-        break;
+        return false;
     }
+    if (!value_integer_constant(S, in.a, &k) ||
+        !value_integer_constant(S, in.b, &k2))
+        return false;
     common::IntegerType type{.bits = 8 * vir::type_size(in.type),
-                             .is_signed = false};
-    auto v = static_cast<uint64_t>(
-        common::integer_operate(operation, type, k, k2).value);
-
-    *r = constant_integer(S, in.type, static_cast<int64_t>(v));
+                             .is_signed = is_signed};
+    /* (VIR's shifts read their count modulo the width) */
+    if (shift)
+        k2 &= type.bits - 1;
+    __int128 left = k, right = k2;
+    left = common::integer_extend(type, static_cast<unsigned __int128>(left));
+    if (!shift)
+        right =
+            common::integer_extend(type, static_cast<unsigned __int128>(right));
+    common::IntegerResult result =
+        common::integer_operate(operation, type, left, right);
+    bool division = operation == common::IntegerOperation::Divide ||
+                    operation == common::IntegerOperation::Remainder;
+    /* (sdiv and srem of the least value by -1 trap on x86) */
+    __int128 least = -(static_cast<__int128>(1) << (type.bits - 1));
+    if (division && (!right || (is_signed && right == -1 && left == least)))
+        return false;
+    if (result.trapped)
+        return false;
+    *r = constant_integer(
+        S, in.type, static_cast<int64_t>(static_cast<uint64_t>(result.value)));
     return true;
 }
 
@@ -787,6 +827,22 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         return false;
     }
     bool rewritten = false;
+    /* a divisor that became a constant 2^k only here */
+    if ((in.op == vir::Op::Udiv || in.op == vir::Op::Urem) &&
+        value_integer_constant(S, in.b, &k) && k > 1 && !(k & (k - 1))) {
+        int64_t count = 0;
+        while (k >> (count + 1))
+            count++;
+        if (in.op == vir::Op::Udiv) {
+            f->insns[q].op = vir::Op::Lshr;
+            f->insns[q].b = constant_integer(S, in.type, count);
+        } else {
+            f->insns[q].op = vir::Op::And;
+            f->insns[q].b = constant_integer(S, in.type, k - 1);
+        }
+        f->insns[q].flags = 0;
+        return true;
+    }
     switch (in.op) {
     case vir::Op::I2p:
     case vir::Op::

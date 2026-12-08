@@ -911,7 +911,7 @@ bool copy_splits(const vir::Function *f, const vir::Insn &in)
 {
     int64_t length;
 
-    return in.op == vir::Op::Memcpy && !(in.flags & vir::VirInsnFlagVol) &&
+    return in.op == vir::Op::Memcpy &&
            vir::alias::integer_constant(f, in.c, &length) && length > 0 &&
            length <= split_bytes_max(f) &&
            (split_side(f, in.a) || split_side(f, in.b)) &&

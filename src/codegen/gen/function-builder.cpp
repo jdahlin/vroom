@@ -814,7 +814,47 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
     if (no_signed_wrap && !is_float &&
         (op == Binary::Add || op == Binary::Sub || op == Binary::Mul))
         flags = vir::VirInsnFlagNsw;
+    if ((op == Binary::Div || op == Binary::Rem) && !is_float) {
+        Value reduced = divide_by_power_of_two(o, a, b);
+        if (reduced.id)
+            return reduced;
+    }
     return {insn(o, a.type, flags, a.id, b.id, 0), a.type};
+}
+
+/* a division or remainder by a constant 2^k, k > 0, as shifts and masks
+   (the lowerings emit the divide instruction); none: b is no such constant.
+   A signed one rounds towards zero ([expr.mul]/4): the dividend is biased
+   by 2^k - 1 when negative */
+Value FunctionBuilder::divide_by_power_of_two(vir::Op o, Value a, Value b)
+{
+    if (a.type != vir::Type::I32 && a.type != vir::Type::I64)
+        return {};
+    const vir::Insn &k = f->insns[b.id];
+    if (k.op != vir::Op::Iconst)
+        return {};
+    uint64_t divisor = static_cast<uint64_t>(k.c) << 32 | k.b;
+    uint32_t width = 8 * vir::type_size(a.type);
+    bool is_signed = o == vir::Op::Sdiv || o == vir::Op::Srem;
+    if (divisor < 2 || !std::has_single_bit(divisor) ||
+        (is_signed && divisor >> (width - 1)))
+        return {};
+    auto count = static_cast<uint32_t>(std::countr_zero(divisor));
+    auto make = [this, &a](vir::Op made, Value x, uint64_t y) -> Value {
+        Value right = integer(a.type, static_cast<int64_t>(y));
+        return {insn(made, a.type, 0, x.id, right.id, 0), a.type};
+    };
+    if (o == vir::Op::Udiv)
+        return make(vir::Op::Lshr, a, count);
+    if (o == vir::Op::Urem)
+        return make(vir::Op::And, a, divisor - 1);
+    Value sign = make(vir::Op::Ashr, a, width - 1);
+    Value bias = make(vir::Op::Lshr, sign, width - count);
+    Value biased = {insn(vir::Op::Add, a.type, 0, a.id, bias.id, 0), a.type};
+    if (o == vir::Op::Sdiv)
+        return make(vir::Op::Ashr, biased, count);
+    Value whole = make(vir::Op::And, biased, ~(divisor - 1));
+    return {insn(vir::Op::Sub, a.type, 0, a.id, whole.id, 0), a.type};
 }
 
 Value FunctionBuilder::negate(Value a)
@@ -1180,6 +1220,13 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
+            /* (a half's piece is 4 bytes, its object 2) */
+            if (p.size - p.offsets[i] < 4) {
+                Value held = slot(4, 4);
+                copy(held, 4, at, a, 2);
+                at = held;
+                a = 4;
+            }
             pieces[i] =
                 load({.address = at, .scalar = Scalar::F32, .align = a});
             continue;
@@ -1241,6 +1288,13 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
+            if (p.size - p.offsets[i] < 4) {
+                Value held = slot(4, 4);
+                store({.address = held, .scalar = Scalar::F32, .align = 4},
+                      pieces[i]);
+                copy(at, a, held, 4, 2);
+                continue;
+            }
             store({.address = at, .scalar = Scalar::F32, .align = a},
                   pieces[i]);
             continue;
