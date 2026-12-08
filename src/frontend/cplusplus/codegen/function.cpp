@@ -864,6 +864,8 @@ class Emitter
     Value atomic_value(Value v, Scalar s);
     Value atomic_increment(const SemanticNode &n, Place &p);
     bool atomic_assignment(const SemanticNode &n, Place &p);
+    bool atomic_update(const Place &raw, Scalar s, Scalar computed,
+                       PreprocessingOpOrPunc op, Value v);
     Value va_list_address(uint32_t index);
     bool va_argument(const SemanticNode &n, Address &x);
     Value op(Binary o, Value x, Value y)
@@ -10787,23 +10789,27 @@ bool Emitter::atomic_assignment(const SemanticNode &n, Place &p)
         !scalar_of(node(n.b).type, right))
         return refuse("an assignment to this atomic");
     PreprocessingOpOrPunc base = assigned;
+    Scalar computed = Scalar::I64;
+    bool add = false;
     if (!plain) {
-        Scalar computed = Scalar::I64;
-        if (!compound_operator(assigned, base) ||
-            (base != PreprocessingOpOrPunc::Plus &&
-             base != PreprocessingOpOrPunc::Minus) ||
-            s == Scalar::Ptr || s == Scalar::Bool ||
-            ::codegen::gen::scalar_is_float(s) ||
-            !scalar_of(n.computation, computed) ||
-            ::codegen::gen::scalar_is_float(computed) ||
-            ::codegen::gen::scalar_is_float(right))
+        if (!compound_operator(assigned, base) || s == Scalar::Ptr ||
+            s == Scalar::Bool || !scalar_of(n.computation, computed))
             return refuse("a compound assignment to this atomic");
+        /* one read-modify-write instruction; anything else a
+           compare-exchange loop */
+        add = (base == PreprocessingOpOrPunc::Plus ||
+               base == PreprocessingOpOrPunc::Minus) &&
+              !::codegen::gen::scalar_is_float(s) &&
+              !::codegen::gen::scalar_is_float(computed) &&
+              !::codegen::gen::scalar_is_float(right);
     }
     Value v = value(n.b);
     if (!v)
         return false;
-    if (!plain)
+    if (add)
         v = b->convert(v, right, s);
+    else if (!plain)
+        v = b->convert(v, right, computed);
     Address x;
     if (!address_of(n.a, x))
         return false;
@@ -10813,9 +10819,34 @@ bool Emitter::atomic_assignment(const SemanticNode &n, Place &p)
         b->atomic_store(raw, atomic_bits(v, s));
         return true;
     }
+    if (!add)
+        return atomic_update(raw, s, computed, base, v);
     if (base == PreprocessingOpOrPunc::Minus)
         v = b->negate(v);
     b->atomic_add(raw, v);
+    return true;
+}
+
+/* [ext:clang_atomic] raw, holding an s, replaced by (computed)it op v until
+   no other write comes between */
+bool Emitter::atomic_update(const Place &raw, Scalar s, Scalar computed,
+                            PreprocessingOpOrPunc op, Value v)
+{
+    Label again = b->label(), done = b->label();
+    Place seen = {.address = b->slot(8, 8), .scalar = raw.scalar, .align = 8};
+    b->store(seen, b->atomic_load(raw));
+    b->branch(again);
+    b->place(again);
+    Value old = b->load(seen);
+    Value made = arithmetic(op, b->convert(atomic_value(old, s), s, computed),
+                            v, computed);
+    if (!made)
+        return false;
+    Value desired = atomic_bits(b->convert(made, computed, s), s);
+    Value found = b->atomic_compare_exchange(raw, old, desired);
+    b->store(seen, found);
+    b->branch_if(b->compare(Compare::Eq, found, old, false), done, again);
+    b->place(done);
     return true;
 }
 
