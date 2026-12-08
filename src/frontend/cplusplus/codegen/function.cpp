@@ -2972,9 +2972,32 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
        analysis found */
     Scalar s = Scalar::I64;
     if ((is("__builtin_constant_p") || is("__builtin_is_constant_evaluated") ||
-         is("__builtin_classify_type") || is("__atomic_always_lock_free")) &&
+         is("__builtin_classify_type") || is("__atomic_always_lock_free") ||
+         is("__builtin_object_size") || is("__builtin_huge_valf") ||
+         is("__builtin_inff") || is("__builtin_nanf") ||
+         is("__builtin_nansf")) &&
         n.evaluation == Constness::Constant && scalar_of(n.type, s))
         return constant(s, n.value);
+    /* [ext:gnu_library_builtins]: an evaluation that is not manifestly
+       constant is false */
+    if (is("__builtin_is_constant_evaluated") && scalar_of(n.type, s))
+        return constant(s, 0);
+    /* [ext:gnu_bit_builtins] the number of one bits, modulo 2 */
+    if ((is("__builtin_parity") || is("__builtin_parityl") ||
+         is("__builtin_parityll")) &&
+        n.count == 1) {
+        Scalar from = Scalar::I64, to = Scalar::I64;
+        if (scalar_of(node(items[0]).type, from) && scalar_of(n.type, to)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            Value ones =
+                b->convert(b->bits(vir::Op::Popcnt, v), from, Scalar::I32);
+            Value odd = b->binary(::codegen::gen::Binary::And, ones,
+                                  b->integer(vir::Type::I32, 1), false, false);
+            return b->convert(odd, Scalar::I32, to);
+        }
+    }
     /* [expr.prim]: a hint, which this builder has no use for (its operands
        are not evaluated, as clang's of one with side effects) */
     if (is("__builtin_assume"))
@@ -3146,7 +3169,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
                          GnuFlag::Weak,
                          GnuFlag::Section,
                          GnuFlag::Aligned,
-                         GnuFlag::AbiTag};
+                         GnuFlag::AbiTag,
+                         GnuFlag::ExcludeFromExplicitInstantiation};
     if (f.gnu_flags.raw() & ~harmless.raw())
         return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);
