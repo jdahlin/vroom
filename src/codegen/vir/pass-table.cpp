@@ -129,8 +129,9 @@ static bool virbuild_pass_canon(CodegenContext *e)
 
 static bool virbuild_pass_shift_counts(CodegenContext *e)
 {
-    if (codegen::virbuild_shift_counts_narrow(e))
-        virbuild_pass_canon(e);
+    if (!codegen::virbuild_shift_counts_narrow(e))
+        return false;
+    virbuild_pass_canon(e);
     return true;
 }
 
