@@ -240,6 +240,14 @@ class Emitter
     bool in_memory(QualifiedType t) const;
     /* the pair at x initialized by node init */
     bool initialize_member_function(const Address &x, uint32_t init);
+    /* the bits of adj the virtual flag takes: arm64's representation has
+       it there, x86-64's in ptr */
+    int64_t adj_shift() const
+    {
+        if (r.target == vir::Target::X8664linux)
+            return 0;
+        return 1;
+    }
     /* the pair's two words */
     Place pair_word(const Address &x, uint32_t word);
     Value member_function_test(uint32_t n);
@@ -2662,10 +2670,10 @@ Place Emitter::pair_word(const Address &x, uint32_t word)
             .align = 8};
 }
 
-/* [abi:member-function-pointers], the 32-bit ARM representation as the C
-   lowering has it (member-pointers.cpp): a virtual function's ptr is its
-   vtable offset and adj's low bit is set; adj holds the this adjustment
-   shifted left by one */
+/* [abi:member-function-pointers], as the C lowering has it
+   (member-pointers.cpp): arm64's virtual function has its vtable offset in
+   ptr, adj's low bit set and the this adjustment shifted left by one;
+   x86-64's has the offset plus one in ptr and the adjustment in adj */
 bool Emitter::initialize_member_function(const Address &x, uint32_t init)
 {
     const SemanticNode &n = node(init);
@@ -2681,10 +2689,11 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
         const Entity &f = a.entity_table[n.entity_a()];
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
-                        static_cast<int64_t>(a.pointer_size());
+                            static_cast<int64_t>(a.pointer_size()) +
+                        (1 - adj_shift());
             return words(b->convert(b->integer(vir::Type::I64, slot),
                                     Scalar::I64, Scalar::Ptr),
-                         1);
+                         adj_shift());
         }
         uint32_t symbol = r.symbol_of(r.context, n.entity_a());
         if (!symbol)
@@ -2717,7 +2726,7 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
         case ConversionKind::MemberPointerToBase: {
             if (!initialize_member_function(x, n.a))
                 return false;
-            auto by = static_cast<int64_t>(n.value) * 2;
+            auto by = static_cast<int64_t>(n.value) * (1 + adj_shift());
             if (static_cast<ConversionKind>(n.op) ==
                 ConversionKind::MemberPointerToBase)
                 by = -by;
@@ -2766,6 +2775,8 @@ Value Emitter::member_function_test(uint32_t index)
     if (!object_bytes(index, x))
         return {};
     Value ptr = truth(b->load(pair_word(x, 0)), Scalar::Ptr);
+    if (!adj_shift())
+        return ptr;
     Value odd = b->binary(::codegen::gen::Binary::And, b->load(pair_word(x, 1)),
                           b->integer(vir::Type::I64, 1), false, false);
     return b->binary(::codegen::gen::Binary::Or, ptr, truth(odd, Scalar::I64),
@@ -2790,10 +2801,12 @@ Value Emitter::member_function_equality(const SemanticNode &n)
     Value either = b->binary(::codegen::gen::Binary::Or, i, j, false, false);
     Value odd = b->binary(::codegen::gen::Binary::And, either,
                           b->integer(vir::Type::I64, 1), false, false);
-    Value null = b->binary(
-        ::codegen::gen::Binary::And,
-        b->compare(Compare::Eq, p, b->integer(vir::Type::Ptr, 0), false),
-        b->compare(Compare::Eq, odd, zero, false), false, false);
+    Value null =
+        b->compare(Compare::Eq, p, b->integer(vir::Type::Ptr, 0), false);
+    if (adj_shift())
+        null =
+            b->binary(::codegen::gen::Binary::And, null,
+                      b->compare(Compare::Eq, odd, zero, false), false, false);
     Value adj =
         b->binary(::codegen::gen::Binary::Or,
                   b->compare(Compare::Eq, i, j, false), null, false, false);
@@ -2825,18 +2838,27 @@ Value Emitter::member_function_call(const SemanticNode &n, const Address *into)
     Value ptr = b->load(pair_word(pair, 0));
     Value adj = b->load(pair_word(pair, 1));
     Value one = b->integer(vir::Type::I64, 1);
-    object = b->offset(
-        object, b->binary(::codegen::gen::Binary::Shr, adj, one, false, false));
+    Value by = adj;
+    if (adj_shift())
+        by = b->binary(::codegen::gen::Binary::Shr, adj, one, false, false);
+    object = b->offset(object, by);
     Place callee = {
         .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->store(callee, ptr);
     Label through_table = b->label(), done = b->label();
-    Value odd = b->binary(::codegen::gen::Binary::And, adj, one, false, false);
+    Value flags = adj;
+    if (!adj_shift())
+        flags = b->convert(ptr, Scalar::Ptr, Scalar::I64);
+    Value odd =
+        b->binary(::codegen::gen::Binary::And, flags, one, false, false);
     b->branch_if(truth(odd, Scalar::I64), through_table, done);
     b->place(through_table);
     Value table =
         b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
-    Value entry = b->offset(table, b->convert(ptr, Scalar::Ptr, Scalar::I64));
+    Value slot = b->convert(ptr, Scalar::Ptr, Scalar::I64);
+    if (!adj_shift())
+        slot = b->binary(::codegen::gen::Binary::Sub, slot, one, false, false);
+    Value entry = b->offset(table, slot);
     b->store(callee,
              b->load({.address = entry, .scalar = Scalar::Ptr, .align = 8}));
     b->branch(done);

@@ -12,10 +12,11 @@ namespace cplusplus::lowering
  * function pointer types are those of the following class, where fnptr_t
  * is the appropriate function-pointer type for a member function of this
  * type: struct { fnptr_t ptr; ptrdiff_t adj; };": one C struct, ptr a
- * void *.  The target (AArch64) has the 32-bit ARM representation: "the
+ * void *.  AArch64 has the 32-bit ARM representation: "the
  * this-adjustment stored in adj is left-shifted by one, and the low bit of
  * adj indicates whether ptr is a function pointer (including null) or the
- * offset of a v-table entry."
+ * offset of a v-table entry."  x86-64 has the generic one: ptr of a virtual
+ * function is one plus its v-table offset, adj the adjustment itself.
  */
 cc::AstQualifiedType CLowering::member_function_pointer_type()
 {
@@ -120,14 +121,16 @@ uint32_t CLowering::member_pointer_constant(QualifiedType t, EntityIndex member,
             c, d, static_cast<int64_t>(f.details().offset) + adjustment);
     cc::AstQualifiedType vp = pointer_to(void_type);
     uint32_t ptr = 0;
-    int64_t adj = 2 * adjustment;
+    const int shift = member_function_adj_shift();
+    int64_t adj = adjustment * (1 << shift);
     if (f.virtual_) {
         ptr = cast(cc::ast_builder_integer(
                        c, d,
                        static_cast<int64_t>(f.details().vtable_slot) *
-                           static_cast<int64_t>(analysis.pointer_size())),
+                               static_cast<int64_t>(analysis.pointer_size()) +
+                           (1 - shift)),
                    vp, cc::AstCastIntegerToPointer);
-        adj |= 1;
+        adj |= shift;
     } else {
         uint32_t s = symbol(member, at);
         if (!s)
@@ -225,10 +228,12 @@ uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
         uint32_t held = first;
         if (r.symbol)
             held = read_again(r);
-        uint32_t adj = make(cc::AstNodeBinary, d,
-                            cc::ast_builder_member(c, read_again(r), 1, d),
-                            cc::ast_builder_integer(c, d, 2 * offset), 0,
-                            lex::LexTokenPlus, 0);
+        uint32_t adj =
+            make(cc::AstNodeBinary, d,
+                 cc::ast_builder_member(c, read_again(r), 1, d),
+                 cc::ast_builder_integer(
+                     c, d, offset * (1 << member_function_adj_shift())),
+                 0, lex::LexTokenPlus, 0);
         uint32_t pair = member_function_pointer_of(
             cc::ast_builder_member(c, held, 0, pointer_to(void_type)), adj,
             n.at);
@@ -325,6 +330,11 @@ uint32_t CLowering::member_pointer_test(uint32_t n, TokenIndex at)
         return 0;
     uint32_t ptr = cc::ast_builder_member(c, first, 0, vp);
     uint32_t adj = cc::ast_builder_member(c, read_again(r), 1, d);
+    if (!member_function_adj_shift())
+        return to_bool(make(
+            cc::AstNodeUnary, i,
+            make(cc::AstNodeUnary, i, ptr, 0, 0, lex::LexTokenExclamation, 0),
+            0, 0, lex::LexTokenExclamation, 0));
     uint32_t odd =
         make(cc::AstNodeBinary, d, adj, cc::ast_builder_integer(c, d, 1), 0,
              lex::LexTokenAmpersand, 0);
@@ -384,11 +394,13 @@ uint32_t CLowering::member_pointer_equality(const SemanticNode &n, int op)
         make(cc::AstNodeBinary, d, both, cc::ast_builder_integer(c, d, 1), 0,
              lex::LexTokenAmpersand, 0),
         cc::ast_builder_integer(c, d, 0), lex::LexTokenEqualEqual);
-    uint32_t equal = make(
-        cc::AstNodeLogicalAnd, i, same_ptr,
-        make(cc::AstNodeLogicalOr, i, same_adj,
-             make(cc::AstNodeLogicalAnd, i, null_ptr, even, 0, 0, 0), 0, 0, 0),
-        0, 0, 0);
+    /* (the generic representation: a null ptr is a null pointer) */
+    uint32_t null = null_ptr;
+    if (member_function_adj_shift())
+        null = make(cc::AstNodeLogicalAnd, i, null_ptr, even, 0, 0, 0);
+    uint32_t equal =
+        make(cc::AstNodeLogicalAnd, i, same_ptr,
+             make(cc::AstNodeLogicalOr, i, same_adj, null, 0, 0, 0), 0, 0, 0);
     if (op == lex::LexTokenExclamationEqual)
         equal =
             make(cc::AstNodeUnary, i, equal, 0, 0, lex::LexTokenExclamation, 0);
@@ -437,12 +449,15 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
         return c_variable(c, s, type_);
     };
     auto adj = [&] { return cc::ast_builder_member(c, read(pair, t), 1, d); };
-    /* o = (char *)E1 + (p.adj >> 1) */
-    uint32_t moved =
-        make(cc::AstNodeIndex, byte, read(address, bytes),
-             make(cc::AstNodeBinary, d, adj(), cc::ast_builder_integer(c, d, 1),
-                  0, lex::LexTokenGreaterGreater, 0),
-             0, 0, cc::AstNodeFlagLvalue);
+    /* o = (char *)E1 + the adjustment */
+    const int shift = member_function_adj_shift();
+    uint32_t by = adj();
+    if (shift)
+        by =
+            make(cc::AstNodeBinary, d, by, cc::ast_builder_integer(c, d, shift),
+                 0, lex::LexTokenGreaterGreater, 0);
+    uint32_t moved = make(cc::AstNodeIndex, byte, read(address, bytes), by, 0,
+                          0, cc::AstNodeFlagLvalue);
     uint32_t adjusted =
         assign(bytes, read(address, bytes),
                make(cc::AstNodeAddress, bytes, moved, 0, 0, 0, 0));
@@ -459,10 +474,13 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
     uint32_t table = dereference(cast(read(address, bytes), pointer_to(bytes),
                                       cc::AstCastPointerToPointer),
                                  bytes);
-    uint32_t entry = make(cc::AstNodeIndex, byte, table,
-                          cast(cc::ast_builder_member(c, read(pair, t), 0, vp),
-                               d, cc::AstCastPointerToInteger),
-                          0, 0, cc::AstNodeFlagLvalue);
+    uint32_t slot = cast(cc::ast_builder_member(c, read(pair, t), 0, vp), d,
+                         cc::AstCastPointerToInteger);
+    if (!shift)
+        slot = make(cc::AstNodeBinary, d, slot,
+                    cc::ast_builder_integer(c, d, 1), 0, lex::LexTokenMinus, 0);
+    uint32_t entry =
+        make(cc::AstNodeIndex, byte, table, slot, 0, 0, cc::AstNodeFlagLvalue);
     uint32_t virtual_callee =
         dereference(cast(make(cc::AstNodeAddress, bytes, entry, 0, 0, 0, 0),
                          pointer_to(fp), cc::AstCastPointerToPointer),
@@ -470,8 +488,12 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
     uint32_t direct_callee =
         cast(cc::ast_builder_member(c, read(pair, t), 0, vp), fp,
              cc::AstCastPointerToPointer);
+    uint32_t flags = adj();
+    if (!shift)
+        flags = cast(cc::ast_builder_member(c, read(pair, t), 0, vp), d,
+                     cc::AstCastPointerToInteger);
     uint32_t odd =
-        make(cc::AstNodeBinary, d, adj(), cc::ast_builder_integer(c, d, 1), 0,
+        make(cc::AstNodeBinary, d, flags, cc::ast_builder_integer(c, d, 1), 0,
              lex::LexTokenAmpersand, 0);
     object = cast(read(address, bytes), pointer_to(type(class_type_, n.at)),
                   cc::AstCastPointerToPointer);
