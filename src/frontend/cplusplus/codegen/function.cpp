@@ -7283,7 +7283,7 @@ Value Emitter::member_function_call(const SemanticNode &n, const Address *into)
     Value one = b->integer(vir::Type::I64, 1);
     Value by = adj;
     if (adj_shift())
-        by = b->binary(::codegen::gen::Binary::Shr, adj, one, false, false);
+        by = b->binary(::codegen::gen::Binary::Shr, adj, one, true, false);
     object = b->offset(object, by);
     Place callee = {
         .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
