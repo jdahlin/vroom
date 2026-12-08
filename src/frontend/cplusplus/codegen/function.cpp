@@ -9783,13 +9783,7 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
         uint32_t frame = 0, function = 0;
         if (!r.noop_coroutine(r.context, &frame, &function))
             return refused("a no-operation coroutine");
-        Value at = b->symbol_address(frame);
-        Value code = b->symbol_address(function);
-        b->store({.address = at, .scalar = Scalar::Ptr, .align = 8}, code);
-        b->store(
-            {.address = b->offset(at, 8), .scalar = Scalar::Ptr, .align = 8},
-            code);
-        return at;
+        return b->symbol_address(frame);
     }
     if (!n.count)
         return refused("a coroutine builtin");

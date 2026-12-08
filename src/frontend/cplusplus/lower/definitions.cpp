@@ -419,9 +419,23 @@ bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
             cc::ast_builder_symbol(l->c, cc::AstSymbolVariable, name,
                                    strlen(name), t, cc::AstStorageStatic, 0, 0);
         cc::ast_builder_toplevel(l->c, l->noop_frame);
+        /* (both slots from the start: threads taking the handle write
+           nothing) */
+        cc::AstQualifiedType fn_t = cc::ast_builder_type_function(
+            l->c, l->void_type, nullptr, 0, false);
+        uint32_t code =
+            l->cast(l->address_of(c_variable(l->c, *function, fn_t),
+                                  l->pointer_to(fn_t)),
+                    l->pointer_to(l->void_type), cc::AstCastPointerToPointer);
+        OwnedArray<uint32_t> runs;
+        for (uint32_t i = 0; i < 2; i++) {
+            runs.append(i);
+            runs.append(i);
+            runs.append(code);
+        }
+        l->define_array(l->noop_frame, t, runs);
         cc::ast_builder_symbol_flags_add(l->c, l->noop_frame,
-                                         cc::AstSymbolFlagDefined |
-                                             cc::AstSymbolFlagUsed);
+                                         cc::AstSymbolFlagUsed);
     }
     *frame = l->noop_frame;
     return true;
@@ -435,26 +449,9 @@ uint32_t CLowering::noop_coroutine_handle(cc::AstQualifiedType result)
     uint32_t frame = 0, function = 0;
     direct_noop_coroutine(this, &frame, &function);
     cc::AstQualifiedType slot = pointer_to(void_type);
-    cc::AstQualifiedType slots = pointer_to(slot);
-    cc::AstQualifiedType fn_t =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
     cc::AstQualifiedType array = cc::ast_builder_type_array(c, slot, 2, true);
-    uint32_t at = cast(address_of(c_variable(c, frame, array), slots), result,
-                       cc::AstCastPointerToPointer);
-    for (int i = 1; i >= 0; i--) {
-        uint32_t base = address_of(c_variable(c, frame, array), slots);
-        uint32_t to =
-            make(cc::AstNodeIndex, slot, base,
-                 to_ptrdiff(cc::ast_builder_integer(
-                     c, cc::ast_builder_type_basic(cc::AstTypeInt), i)),
-                 0, 0, cc::AstNodeFlagLvalue);
-        uint32_t code =
-            cast(address_of(c_variable(c, function, fn_t), pointer_to(fn_t)),
-                 slot, cc::AstCastPointerToPointer);
-        at =
-            make(cc::AstNodeComma, result, assign(slot, to, code), at, 0, 0, 0);
-    }
-    return at;
+    return cast(address_of(c_variable(c, frame, array), pointer_to(slot)),
+                result, cc::AstCastPointerToPointer);
 }
 
 bool CLowering::direct_object_size(void *self, const SemanticNode &n,
