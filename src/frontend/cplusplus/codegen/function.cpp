@@ -292,6 +292,13 @@ class Emitter
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
     bool stack_object = false;
+    /* what the stack protector needs to know of the built function */
+    void protector_facts(::codegen::gen::NamedBlocks &out) const
+    {
+        out.stack_object = stack_object;
+        out.unprotected =
+            a.entity_table[r.function].gnu_flags.has(GnuFlag::NoStackProtector);
+    }
 
   private:
     const FunctionRequest &r;
@@ -10942,7 +10949,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
         GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
         GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
-        GnuFlag::NoInstrument,
+        GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,
@@ -11401,7 +11408,7 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         *why = e.why;
         if (!built || !e.needs_flags) {
             if (request.named_blocks)
-                request.named_blocks->stack_object = e.stack_object;
+                e.protector_facts(*request.named_blocks);
             return built;
         }
     }
@@ -11409,7 +11416,7 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
     bool built = again.build(f);
     *why = again.why;
     if (request.named_blocks)
-        request.named_blocks->stack_object = again.stack_object;
+        again.protector_facts(*request.named_blocks);
     return built;
 }
 

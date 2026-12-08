@@ -258,6 +258,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "no_reorder", .flag = {}},
     {.name = "artificial", .flag = {}},
     {.name = "no_instrument_function", .flag = GnuFlag::NoInstrument},
+    {.name = "no_stack_protector", .flag = GnuFlag::NoStackProtector},
     {.name = "no_profile_instrument_function", .flag = {}},
     {.name = "no_sanitize", .flag = {}},
     {.name = "no_sanitize_address", .flag = {}},

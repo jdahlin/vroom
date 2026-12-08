@@ -1736,14 +1736,21 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
         by_symbol.push(0);
     while (stack_objects.size() <= s)
         stack_objects.push(0);
-    stack_objects[s] = named.stack_object;
+    stack_objects[s] =
+        static_cast<uint8_t>(static_cast<unsigned>(named.stack_object) |
+                             static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.function_count;
 }
 
 bool PrebuiltFunctions::stack_object(uint32_t s) const
 {
-    return s < stack_objects.size() && stack_objects[s];
+    return s < stack_objects.size() && (stack_objects[s] & 1);
+}
+
+bool PrebuiltFunctions::unprotected(uint32_t s) const
+{
+    return s < stack_objects.size() && (stack_objects[s] & 2);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

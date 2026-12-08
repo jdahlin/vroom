@@ -410,6 +410,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-options-') as tmp:
         got = functions('-fstack-protector-strong', level)
         guarded = {n for n in ('scalar', 'array', 'address')
                    if '__stack_chk_fail' in got[n]}
+        if '__stack_chk_fail' in got['unguarded']:
+            raise SystemExit(f'no_stack_protector {level}: guarded')
         if guarded != {'array', 'address'}:
             raise SystemExit(f'-fstack-protector-strong {level}: guards {guarded}')
         if '__stack_chk_fail' not in functions('-fstack-protector-all', level)['scalar']:

@@ -214,7 +214,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (vir::inline_cost(g) > max)
         return nullptr;
     /* (its objects become this function's, which the protector guards) */
-    if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s))
+    if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
+        !c->prebuilt_functions->unprotected(caller))
         e->walk_state->stack_pointer_needed = true;
     return g;
 }
@@ -259,6 +260,8 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     /* -fstack-protector*: the lowerings guard a function with a canary
        that asks for one, as the walker's walk_local_slot_t does */
     int protector = e->unit->options->sprot;
+    if (c->prebuilt_functions->unprotected(s))
+        protector = 0;
     W->canary = protector != 0;
     W->stack_pointer_needed =
         protector == 3 || (protector && c->prebuilt_functions->stack_object(s));

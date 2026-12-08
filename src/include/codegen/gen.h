@@ -117,6 +117,8 @@ struct NamedBlocks {
     bool dispatches = false;
     /* an array or class object among the function's variables */
     bool stack_object = false;
+    /* no_stack_protector */
+    bool unprotected = false;
 };
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
@@ -513,6 +515,7 @@ class PrebuiltFunctions
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
+    bool unprotected(uint32_t s) const;
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -534,7 +537,8 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit;
-    Array<uint8_t> stack_objects; /* by symbol */
+    Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
+                                     no_stack_protector */
     Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */

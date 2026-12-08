@@ -522,6 +522,8 @@ enum class GnuFlag : uint64_t {
     NoInstrument = 1ull << 36,
     /* clang's uninitialized: a local -ftrivial-auto-var-init leaves */
     Uninitialized = 1ull << 37,
+    /* no_stack_protector: the function has no canary */
+    NoStackProtector = 1ull << 38,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;

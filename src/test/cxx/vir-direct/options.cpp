@@ -63,6 +63,12 @@ struct Constructed {
            c.set + c.unset;
 }
 
+extern "C" __attribute__((no_stack_protector)) void unguarded()
+{
+    char buffer[32];
+    use(buffer);
+}
+
 extern "C" void left()
 {
     __attribute__((uninitialized)) int list[64];
