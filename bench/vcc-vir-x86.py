@@ -25,7 +25,7 @@ if Path('/usr/include/x86_64-linux-gnu').is_dir():
 required = {'vx_shift', 'vx_stack', 'vx_fp', 'vx_rotate', 'vx_f32', 'vx_f64', 'vx_i32', 'vx_sum', 'vx_series', 'vx_division', 'vx_srem', 'vx_udiv64', 'vx_udiv32', 'vx_index_reuse', 'vx_index_siblings', 'vx_index_loop'}
 vector = {'vx_f32': 'mulps', 'vx_f64': 'mulpd', 'vx_i32': 'paddd', 'vx_sum': 'paddq', 'vx_series': 'paddq'}
 env = dict(os.environ, VCC_THREADS='1')
-# VIR's checks and reports (doc/OPTIMIZATION.md): -O3 has the vectorizer, -O2 not
+# VIR's checks and reports (doc/OPTIMIZATION.md): -O2 and -O3 both run the vectorizer
 aids = ['-fvir-verify', '-fvir-report', '-fvir-check', '-fvir-vectorize-report']
 
 # a transfer to another function: a call, or the jmp a call in tail position is (not to a .L label)
@@ -83,11 +83,10 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-') as tmp:
                     run([llvm('clang'), '-no-pie', str(inp), '-o', str(exe)])
                     if run([str(exe)]).stdout != expected:
                         raise SystemExit('allocator diagnostics changed program results')
-        if lvl == '-O3':
-            for name, opcode in vector.items():
-                body = text.split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
-                if opcode not in body:
-                    raise SystemExit(f'{name}: missing {opcode}')
+        for name, opcode in vector.items():
+            body = text.split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
+            if opcode not in body:
+                raise SystemExit(f'{name}: missing {opcode}')
         for obj in (False, True):
             inp = asm
             if obj:
@@ -162,7 +161,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-') as tmp:
                 for name in required_more:
                     body = asm.read_text().split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
                     wide = re.search(r'movups\s+[^\n]*\([^)]*\),', body)
-                    if bool(wide) != (lvl == '-O3' and name in ('one_vector', 'with_tail')):
+                    if bool(wide) != (name in ('one_vector', 'with_tail')):
                         raise SystemExit(f'{name}: unexpected byte reduction load width')
             if filename == 'vir_short_memcmp.c':
                 for name in required_more:
@@ -297,15 +296,14 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-') as tmp:
                     body = asm.read_text().split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
                     if not re.search(r'\(%\w+,%\w+,' + str(scale) + r'\)', body):
                         raise SystemExit(f'{name}: missing indexed memory operand with scale {scale}')
-            if lvl == '-O3':
-                if filename == 'vir_vector_stride.c':
-                    loops = set(re.findall(r'vec: (\w+): loop b\d+: vectorized', p.stderr))
-                    if not required_more <= loops:
-                        raise SystemExit(f'{filename}: not vectorized: {required_more-loops}\n{p.stderr}')
-                for name, op in packed.items():
-                    body = asm.read_text().split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
-                    if op not in body:
-                        raise SystemExit(f'{name}: missing packed {op}')
+            if filename == 'vir_vector_stride.c':
+                loops = set(re.findall(r'vec: (\w+): loop b\d+: vectorized', p.stderr))
+                if not required_more <= loops:
+                    raise SystemExit(f'{filename}: not vectorized: {required_more-loops}\n{p.stderr}')
+            for name, op in packed.items():
+                body = asm.read_text().split(name + ':\n', 1)[1].split('.Lfunc_end', 1)[0]
+                if op not in body:
+                    raise SystemExit(f'{name}: missing packed {op}')
             for obj in (False, True):
                 inp = asm
                 if obj:
