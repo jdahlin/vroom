@@ -60,6 +60,10 @@ bool aligned(const void *p, long n)
     return (reinterpret_cast<long>(p) & (n - 1)) == 0;
 }
 
+/* [expr.reinterpret.cast]/5: from integers narrower than a pointer */
+void *from_int(int x) { return reinterpret_cast<void *>(x); }
+void *from_unsigned(unsigned x) { return reinterpret_cast<void *>(x); }
+
 struct Plain {
     int a;
     long b;
@@ -89,6 +93,9 @@ int main()
         return 7;
     if (pick(0) || pick(4))
         return 8;
+    if (reinterpret_cast<long>(from_int(-1)) != -1 ||
+        reinterpret_cast<long>(from_unsigned(~0u)) != 0xffffffffL)
+        return 9;
     Plain p = Plain();
     if (p.a || p.b)
         return 6;

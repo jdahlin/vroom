@@ -391,8 +391,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     out.aggregate = true;
     uint64_t size = a.size_of_type(t);
     uint32_t align = align_of(t);
-    /* (a signature group holds the size in 28 bits, SPEC-vir.md 9) */
-    if (size >= uint64_t{1} << 28)
+    /* (a signature group holds the size in 28 bits and the alignment's
+       log2 in 4, SPEC-vir.md 9) */
+    if (size >= uint64_t{1} << 28 || align > 32768)
         return false;
     if (!a.passes_in_registers(k.entity)) {
         /* [abi:calls]: a class non-trivial for the purposes of calls is
@@ -506,8 +507,8 @@ bool Emitter::selection(const SemanticNode &n)
     if (n.op == 1) {
         /* [stmt.if]/2: if constexpr, the substatement the condition
            selects (a case label in the other is not built yet) */
-        for (uint32_t i = 0; i < loops.size(); i++)
-            if (loops[i].is_switch)
+        for (const Loop &l : loops)
+            if (l.is_switch)
                 return refuse("if constexpr inside a switch");
         if (n.value)
             return statement(n.b);
@@ -2303,6 +2304,10 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
 
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
+    /* [over.match.oper]/2: an overloaded assignment written as an operator,
+       virtual or not, evaluates its right operand first: not built yet */
+    if (n.d)
+        return refused("an overloaded assignment operator");
     if (n.c)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
@@ -2339,10 +2344,6 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");
-    /* [over.match.oper]/2: an overloaded assignment written as an operator
-       evaluates its right operand first: not built yet */
-    if (n.d)
-        return refused("an overloaded assignment operator");
     /* [expr.call]/7: the object argument and the arguments are
        indeterminately sequenced; clang evaluates the object first */
     Value object;

@@ -467,6 +467,8 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
     if (t == vir::Type::Ptr || a.type == vir::Type::Ptr) {
         if (a.type == t)
             return a;
+        if (t == vir::Type::Ptr && a.type != vir::Type::I64)
+            a = convert(a, from, Scalar::I64);
         if (t == vir::Type::Ptr)
             return {insn(vir::Op::I2p, t, 0, a.id, 0, 0), t};
         Value w = {insn(vir::Op::P2i, vir::Type::I64, 0, a.id, 0, 0),
