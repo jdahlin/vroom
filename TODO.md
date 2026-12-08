@@ -225,7 +225,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   return s.b;`.  Validate: a case in `src/test/volatile`
   (`bench/vcc-volatile.py`).
 - [ ] **-fvir-cxx=on loses sibling calls**: the direct builder does not inline
-  a plain `static inline` callee, so a directly built caller can keep a frame
+  a plain `static inline` callee (it inlines only
+  `always_inline`; Stockfish 17.1 -O2 bench ran at 80k nodes/s against 179k,
+  `std::clamp` alone 29% of cycles; and -g turns the direct builder off, so
+  `bench/perf-diff.py` cannot compare it), so a directly built caller can keep a frame
   per recursion and overflow the stack.  `sibling-calls-references.cpp` was
   weakened for it (`set_two`, `as_moved` made `always_inline`).  Validate: the
   test passes with those attributes removed.
