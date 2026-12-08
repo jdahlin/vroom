@@ -660,7 +660,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
         }
     }
     if (r.to == NONE && !r.pointer) {
-        int64_t offset = static_cast<int64_t>(r.base);
+        auto offset = static_cast<int64_t>(r.base);
         uint32_t result = f->extra[f->signature + 2];
 
         int64_t size = VIR_GROUP_SIZE(result);
