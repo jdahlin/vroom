@@ -1848,6 +1848,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultMemberInitializer:
         return initialize(x, t, n.a);
     case SemanticNode::Kind::Conditional: {
         Counted conditionally(branches);
@@ -2412,6 +2413,15 @@ Value Emitter::conversion(const SemanticNode &n)
             read = node(read).b;
         }
         const SemanticNode &object = node(read);
+        /* [dcl.init.list]/5: a std::initializer_list's pointer to its
+           backing array */
+        if (object.kind == SemanticNode::Kind::CompoundLiteral &&
+            record(object.type).kind == Type::Kind::Array) {
+            Address array;
+            if (!address_of(read, array))
+                return {};
+            return array.at;
+        }
         /* [expr.const]: a read that is a constant expression (a member of
            a constexpr object) is its value, which clang folds */
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr)
