@@ -50,8 +50,8 @@ VPRIV void record_slot_detail(RecordSlotCells *s, uint32_t id, int64_t off,
 VPRIV bool record_slot_finish(RecordSlotCells *s);
 VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
                                 int64_t off, uint32_t size);
-/* Value identity is target-owned: a native register with a write version, or
- * a stable wasm local. No physical register numbering or SSA is assumed here.
+/* Value identity is target-owned: a native register with a write version.
+ * No physical register numbering or SSA is assumed here.
  * The caller supplies nonzero block generations and advances value versions
  * for every definition, including partial/implicit writes and opaque records.
  */

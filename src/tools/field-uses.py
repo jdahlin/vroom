@@ -12,7 +12,6 @@ is rename-table.py --fields.
 
 Configurations (default: every one this host can run):
   files  make vcc VCC_UNITY=       unity  make vcc            x86  files for x86_64-apple-darwin (macOS)
-  asan, tsan  files with -fsanitize=...                       wasm  make vcc VCC_WASM=1 VCC_UNITY=
   fuzz   make fuzz
 The TU list is the Makefile's, never a glob: src/ld/*.c are pieces of ld/ld.cpp.
 
@@ -32,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LINUX = platform.system() == 'Linux'
 ENV = {'VCC_EAGER': '1', 'VCC_NODC': '1', 'VPP_NOHC': '1'}
-CONFIGS = ['files', 'unity', 'x86', 'asan', 'tsan', 'wasm', 'fuzz']
+CONFIGS = ['files', 'unity', 'x86', 'asan', 'tsan', 'fuzz']
 KEEP_PREFIX = ('-D', '-U', '-I', '-isystem', '-include', '-std=', '-f', '-m', '--target=')
 KEEP_SEPARATE = ('-D', '-U', '-I', '-isystem', '-include')   # the value may be the next argument
 DROP_WITH_ARG = ('-o', '-MF', '-MT', '-MQ', '-x', '-Xclang', '-Xlinker', '-L', '-l')
@@ -95,7 +94,7 @@ def system_dirs(cc):
 
 def make_commands(cfg, tmp, jobs):
     """[(cwd, vpp flags, source)] from `make -n` for one configuration"""
-    base = {'files': ['vcc', 'VCC_UNITY='], 'unity': ['vcc'], 'wasm': ['vcc', 'VCC_WASM=1', 'VCC_UNITY='], 'fuzz': ['fuzz']}
+    base = {'files': ['vcc', 'VCC_UNITY='], 'unity': ['vcc'], 'fuzz': ['fuzz']}
     derived = {'x86': 'files', 'asan': 'files', 'tsan': 'files'}
     args = base[derived.get(cfg, cfg)]
     out = f'{tmp}/{derived.get(cfg, cfg)}'
@@ -278,7 +277,6 @@ def main():
         configs.append(opt('--config'))
     if not configs:
         configs = [c for c in CONFIGS if c != 'x86' or platform.system() == 'Darwin']
-        configs = [c for c in configs if c != 'wasm' or os.environ.get('VCC_WASM')]
     bad = [c for c in configs if c not in CONFIGS]
     if bad:
         sys.exit(f'field-uses: unknown configuration {bad[0]} (one of {", ".join(CONFIGS)})')

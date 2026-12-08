@@ -15,7 +15,7 @@
  *                   hash.h          the string hash of those tables (no output byte depends on it)
  *                   intern.h        the identifier table, shared by all threads (intern.c)
  *   bytes and text  bytes.h         unaligned, byte-order and alignment helpers
- *                   leb128.h        LEB128 (DWARF, wasm)
+ *                   leb128.h        LEB128 (DWARF)
  *                   format.h        decimal and hex digits without stdio
  *   numbers         softfloat.h     binary128 and x87-80 on the host, for constants folded at the target's precision
  *                   bigint.h        fixed-width multi-limb integers
@@ -27,7 +27,7 @@
  * `port/` is what depends on the host: job-regions.h (reservations kept from
  * one job to the next), file.h (mapping, reading, writing, path joins),
  * clock.h, performance-counters.h, stack-guard.h, crc32c.h, x86native.h,
- * task.h (the thread pool and CPU budget), darwin/ and wasm/.  `common/` is
+ * task.h (the thread pool and CPU budget), darwin/.  `common/` is
  * meant to include nothing from `port/`; bench/quality.py counts the includes
  * that still do (intern.c and intern.h for the CRC and the job regions,
  * text-buffer.h for a job region).

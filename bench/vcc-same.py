@@ -4,7 +4,7 @@
   bench/vcc-same.py --base DIR [-j N] [--pat RE] [--modes M,...] [--vflags F] [--base-vflags F]
 
 For a change that must not alter code generation (a refactor; a new target
-that must leave arm64 alone, PLAN-wasm.md): every C file of the test suites
+that must leave arm64 alone): every C file of the test suites
 (src/test: gcc-torture, tcc-tests2, vcc) is compiled by DIR/vpp and by
 this tree's vpp in each mode, and the outputs (exit status, object or text)
 are compared.  Modes (default all): c0 c1 c2 c3 (-c -O0/-O1/-O2/-O3, Linux),

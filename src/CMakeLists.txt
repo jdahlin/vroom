@@ -40,7 +40,6 @@ set(VCC_OUT "${vcc_default_out}${vcc_out_suffix}" CACHE PATH "Where the tools go
 option(VCC_UNITY "Compile each split module as one TU (the Makefile's VCC_UNITY=y)" ON)
 option(VCC_WERROR "Warnings are errors" ON)
 option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
-option(VCC_WASM "Build the WebAssembly target (disabled since 2026-11-13, doc/PLAN-wasm.md)" OFF)
 option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own build)" OFF)
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
@@ -116,9 +115,6 @@ set(extra_warn -Wmissing-prototypes -Wunreachable-code -Wnull-dereference
   -Wshadow-uncaptured-local -Wimplicit-int-conversion
   -Wshorten-64-to-32 -Wshadow -Wsign-conversion)
 set(vcc_cflags -O2 -Wall -Wextra -Wimplicit-fallthrough -Wno-unused-parameter)
-if(VCC_WASM)
-  list(PREPEND vcc_cflags -DVCC_WASM)
-endif()
 if(VCC_EXTRA_WARNINGS)
   list(APPEND vcc_cflags ${extra_warn})
 endif()
@@ -225,9 +221,6 @@ endmacro()
 
 # ---- source lists (the Makefile's *_SRC) ----
 set(AS_FILES arch/a64/as/enc.cpp platform/darwin/macho.cpp)
-if(VCC_WASM)
-  list(APPEND AS_FILES arch/wasm/as/as.cpp platform/wasm/wasm.cpp)
-endif()
 set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
   as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
   as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp
@@ -265,9 +258,6 @@ vcc_glob(diag_files diag/*.cpp)
 set(pp_SRC ${pp_files} ${diag_files})
 set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
   arch/a64/codegen/*.cpp arch/a64/vir/*.cpp)
-if(VCC_WASM)
-  list(APPEND codegen_globs arch/wasm/codegen/*.cpp)
-endif()
 list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
 # (the Makefile's $(wildcard) sorts within each pattern, in pattern order)
 set(codegen_SRC "")
@@ -301,9 +291,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ld/ld.cpp)
 set(LD_PARTS ${ld_SRC})
 list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
 set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/win/pe-linker.cpp)
-if(VCC_WASM)
-  list(INSERT LD_SRC 1 ld/wasmld.cpp)
-endif()
 
 # ---- generated builtin tables (tools/gen-builtin-registrations.py) ----
 set(reader_SRC tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp)

@@ -2,16 +2,12 @@
  * vasm: assembler driver.  vasm [-o out.o] in.s  (input: preprocessed text)
  *       vasm --target=x86_64-linux-gnu [-o out.o] in.s  (x86-64 AT&T syntax, an ELF object; default is arm64 ELF)
  *       vasm --target=x86_64-w64-mingw32 [-o out.o] in.s  (x86-64 for Windows: a COFF object, .seh_* unwind tables)
- *       vasm --target=wasm64-unknown-emscripten [-o out.o] in.s  (LLVM's wasm syntax; only with make VCC_WASM=1)
  *       vasm --target=arm64-apple-macos [-o out.o] in.s  (Apple's syntax, a Mach-O object)
  *       vasm --bench N in.s...  (assemble each file N times, report MB/s)
  */
 #include <array>
 #include "as/as.h"
 #include "common/cmdlib.h"
-#ifdef VCC_WASM
-#include "arch/wasm/as/wasmas.h"
-#endif
 #include "obj/obj.h"
 #include "port/performance-counters.h"
 #include <fcntl.h>
@@ -200,7 +196,7 @@ int main(int argc, char **argv)
     }
     as::Context *a = as::as_new();
     obj::ElfObj *o = obj::elf_new();
-    int wasm = 0, macho = 0;
+    int macho = 0;
     for (int i = 1; i < argc; i++) {
         int option =
             common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
@@ -220,11 +216,8 @@ int main(int argc, char **argv)
                  !value[1])
             as::dwarf_version_set(a, value[0] - '0');
         else if (option == OptTarget && !strncmp(value, "wasm", 4)) {
-            if (strncmp(value + 4, "32", 2)) {
-                wasm = 64;
-            } else {
-                wasm = 32;
-            }
+            fprintf(stderr, "vasm: error: unsupported target '%s'\n", value);
+            return 1;
         } else if (option == OptTarget && !strncmp(value, "x86_64", 6)) {
             obj::elf_set_machine(o, obj::EmX8664);
             if (strstr(argv[i], "mingw") ||
@@ -240,7 +233,7 @@ int main(int argc, char **argv)
     }
     if (!in) {
         fprintf(stderr, "usage: vasm "
-                        "[--target=wasm64-...|arm64-apple-macos|x86_64-linux-"
+                        "[--target=arm64-apple-macos|x86_64-linux-"
                         "gnu|x86_64-w64-mingw32] [-g [-dwarf-debug-producer "
                         "S]] [-gdwarf-N] [-o out.o] in.s\n");
         return 2;
@@ -248,31 +241,6 @@ int main(int argc, char **argv)
     size_t n;
     const char *p = vasm_file_map(in, &n);
     const char *msg;
-#ifndef VCC_WASM
-    if (wasm) {
-        fprintf(stderr, "vcc: error: this build has no WebAssembly support "
-                        "(make VCC_WASM=1)\n");
-        return 1;
-    }
-#else
-    if (wasm) {
-        /* LLVM's wasm .s to a wasm object (arch/wasm/as, platform/wasm) */
-        uint8_t *ob;
-        size_t on;
-        char err[512];
-        if (wasm_assemble(p, n, wasm == 32, &ob, &on, err, sizeof err)) {
-            fprintf(stderr, "%s: %s\n", in, err);
-            return 1;
-        }
-        FILE *f = fopen(out, "wb");
-        if (!f || fwrite(ob, 1, on, f) != on || fclose(f)) {
-            perror(out);
-            return 1;
-        }
-        free(ob);
-        return 0;
-    }
-#endif
     if (macho) {
         /* Apple's dialect, as vpp -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn;

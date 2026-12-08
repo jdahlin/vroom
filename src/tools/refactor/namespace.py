@@ -74,7 +74,7 @@ GLOBAL_HEADERS = ('include/common/literal.h', 'include/common/scoped-cleanup.h',
 
 # other hosts' code: not compiled here, so neither renamed nor checked
 OTHER_HOSTS = ('codegen/walk/',  # twice-compiled, left out like other hosts' code
-               'port/darwin/', 'port/wasm/', 'include/port/darwin/', 'include/port/wasm/')
+               'port/darwin/', 'include/port/darwin/')
 
 
 def in_module(path, dirs):

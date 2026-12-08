@@ -42,41 +42,34 @@ def inverse_guard(body, arch, shift):
 
 
 def check(text, arch, enabled):
-    wasm = arch.startswith('wasm')
-    shift = r'\bi(?:32|64)\.shr_u\b' if wasm else r'\b(?:lsr|shrq?|shrl)\s'
-    guard = r'\bi(?:32|64)\.gt_u\b' if wasm else r'\bb\.hi\b' if arch == 'aarch64' else r'\bja\s'
+    shift = r'\b(?:lsr|shrq?|shrl)\s'
+    guard = (r'\bb\.hi\b' if arch == 'aarch64' else r'\bja\s')
     for name in POSITIVE + NEGATIVE:
-        body = opt.body(text, name, wasm)
+        body = opt.body(text, name)
         shifts = list(re.finditer(shift, body))
         expected = enabled and name in POSITIVE
         if bool(shifts) != expected:
             raise RuntimeError(f'{name}: expected bitset={expected}\n{body}')
         if expected:
             guarded = bool(re.search(guard, body[:shifts[0].start()]))
-            if not wasm and not guarded:
+            if not guarded:
                 guarded = inverse_guard(body, arch, shifts[0].start())
             if len(shifts) != 1 or not guarded:
                 raise RuntimeError(f'{name}: missing unsigned guard before single shift\n{body}')
-            if wasm and 'br_table' in body:
-                raise RuntimeError(f'{name}: table retained beside membership test\n{body}')
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--vpp', default=str(Path(BUILD) / 'vpp'))
     ap.add_argument('--target', default='x86_64-linux-gnu', choices=[
-        'x86_64-linux-gnu', 'aarch64-linux-gnu', 'wasm32-unknown-emscripten', 'wasm64-unknown-emscripten'])
+        'x86_64-linux-gnu', 'aarch64-linux-gnu'])
     ap.add_argument('--run', action='store_true')
     ap.add_argument('--clang', default=llvm('clang'))
-    ap.add_argument('--vlink', default=str(Path(BUILD) / 'vlink'))
-    ap.add_argument('--node', default='node')
     ap.add_argument('--qemu', default='qemu-aarch64')
     ap.add_argument('--qemu-x86')
     args = ap.parse_args()
-    args.rule, args.tail_obj, args.node_flags = 'all', False, []
+    args.rule, args.tail_obj = 'all', False
     arch = args.target.split('-')[0]
-    if args.run and arch == 'wasm64' and '--experimental-wasm-memory64' in opt.run([args.node, '--v8-options']):
-        args.node_flags.append('--experimental-wasm-memory64')
     source = Path(R) / 'src/test/vcc/switch_bitsets.c'
     with tempfile.TemporaryDirectory(prefix='vcc-switch-bitsets-') as temp:
         directory = Path(temp)
@@ -85,8 +78,6 @@ def main():
             assembly = directory / (name+'.s')
             command = [args.vpp, '--target='+args.target, '-O'+str(level), '-ffreestanding',
                        '-fno-stack-protector', '-S', str(source), '-o', str(assembly)]
-            # The shared runner also compiles wasm objects; keep the explicit
-            # disable in its environment as well as the assembly-producing job.
             previous = os.environ.get('VCC_NOOPT')
             try:
                 if disabled:

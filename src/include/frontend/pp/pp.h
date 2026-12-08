@@ -74,7 +74,7 @@ struct Opts {
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
-    int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_WASM64, PP_WASM32, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
+    int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
     int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
     int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */
@@ -123,9 +123,7 @@ static inline bool digit_separators(const pp::Opts *o)
     return o->c23 || (o->cxx >= 14 && o->cxx < 98);
 }
 
-enum { PpLinuxAarch64, PpDarwin, PpWasm64, PpWasm32, PpLinuxX8664, PpWin64 };
-/* WebAssembly, either width (wasm32: ILP32, PLAN-wasm.md W7) */
-#define PP_IS_WASM(t) ((t) == pp::PpWasm64 || (t) == pp::PpWasm32)
+enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64 };
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
 #define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)

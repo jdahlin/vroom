@@ -102,10 +102,6 @@ VPRIV void predef_build(driver::Job *job)
 {
     if (job->darwin) {
         job->pp_options.dd_order = predef_order_darwin;
-    } else if (job->wasm_bits == 64) {
-        job->pp_options.dd_order = predef_order_wasm64;
-    } else if (job->wasm_bits) {
-        job->pp_options.dd_order = predef_order_wasm32;
     } else if (job->target_win64) {
         job->pp_options.dd_order = predef_order_win64;
     } else if (job->target_x64) {
@@ -122,12 +118,6 @@ VPRIV void predef_build(driver::Job *job)
     } else if (job->darwin) {
         job->pp_options.ndd_order = static_cast<int>(
             sizeof(predef_order_darwin) / sizeof(*predef_order_darwin));
-    } else if (job->wasm_bits == 64) {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_wasm64) / sizeof(*predef_order_wasm64));
-    } else if (job->wasm_bits) {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_wasm32) / sizeof(*predef_order_wasm32));
     } else {
         job->pp_options.ndd_order = static_cast<int>(
             sizeof(predef_order_linux) / sizeof(*predef_order_linux));
@@ -139,9 +129,7 @@ VPRIV void predef_build(driver::Job *job)
                                                            : predef_undef_c);
     else
         driver::buffer_append_string(&job->predefines,
-                                     job->darwin            ? predef_darwin
-                                     : job->wasm_bits == 64 ? predef_wasm64
-                                     : job->wasm_bits       ? predef_wasm32
+                                     job->darwin         ? predef_darwin
                                      : job->target_win64 ? predef_x86_64_win64
                                      : job->target_x64 ? predef_x86_64_linux
                                                        : predef_aarch64_linux);
@@ -226,10 +214,6 @@ VPRIV void predef_build(driver::Job *job)
                                      "#define __EXCEPTIONS 1\n");
     if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;
-    } else if (job->wasm_bits == 64) {
-        job->pp_options.target = pp::PpWasm64;
-    } else if (job->wasm_bits) {
-        job->pp_options.target = pp::PpWasm32;
     } else if (job->target_win64) {
         job->pp_options.target = pp::PpWin64;
     } else if (job->target_x64) {

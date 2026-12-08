@@ -552,6 +552,26 @@ static void walk_constant_local_bind_t(CodegenContext *e, uint32_t s,
 
 namespace codegen
 {
+/* a node of the cleanup scopes' tree: cleanup variable s inside node `parent` */
+template <class Target>
+static void walk_cleanup_node_add_t(CodegenContext *e, uint32_t s,
+                                    uint32_t parent)
+{
+    WalkState *W = e->walk_state;
+
+    VVECTOR_NEED(W->cleanup_nodes, W->cleanup_node_count,
+                 W->cleanup_node_capacity, 2);
+    W->cleanup_node_count++;
+    W->cleanup_nodes[W->cleanup_node_count].symbol = s;
+    W->cleanup_nodes[W->cleanup_node_count].parent = parent;
+    W->cleanup_symbol_nodes[s] = W->cleanup_node_count;
+    W->cleanup_symbol_generations[s] = W->generation;
+}
+
+} // namespace codegen
+
+namespace codegen
+{
 /* -g: local s of the function itself folds to the constant value */
 template <class Target>
 static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
@@ -795,6 +815,16 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
     if (codegen_symbol_attributes(c, s)->cleanup) {
         WalkState *W = e->walk_state;
 
+        if (W->cleanup_symbol_generations[s] != W->generation) {
+            /* (in a statement expression, which the scan does not enter: its node's parent is
+               the innermost cleanup live here) */
+            uint32_t parent = 0;
+
+            if (W->cleanup_count)
+                parent =
+                    W->cleanup_symbol_nodes[W->cleanups[W->cleanup_count - 1]];
+            codegen::walk_cleanup_node_add_t<Target>(e, s, parent);
+        }
         VVECTOR_NEED(W->cleanups, W->cleanup_count, W->cleanup_capacity, 1);
         W->cleanups[W->cleanup_count++] = s;
     }
@@ -839,13 +869,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
             codegen_symbol_attributes(c, x->a)->cleanup) {
             /* (every one: one left out would not be run by a goto or
                an unwind) */
-            VVECTOR_NEED(W->cleanup_nodes, W->cleanup_node_count,
-                         W->cleanup_node_capacity, 2);
-            W->cleanup_node_count++;
-            W->cleanup_nodes[W->cleanup_node_count].symbol = x->a;
-            W->cleanup_nodes[W->cleanup_node_count].parent = *top;
-            W->cleanup_symbol_nodes[x->a] = W->cleanup_node_count;
-            W->cleanup_symbol_generations[x->a] = W->generation;
+            codegen::walk_cleanup_node_add_t<Target>(e, x->a, *top);
             *top =
                 W->cleanup_node_count; /* in scope for the rest of the block */
         }
@@ -2627,7 +2651,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     W->eh_vir = 0;
     W->eh_cleanup_limit = INT32_MAX;
     W->eh_fn = e->unit->options->eh && e->unit->options->cfi &&
-               W->cleanup_node_count > 0 && c->eh_resume_sym;
+               (e->unit->node_flags[y->body] & CodegenNodeHasCleanup) &&
+               c->eh_resume_sym;
     em_tail_sites_find(e, s);
     walk_statement_emit_t<Target>(e, y->body);
     if (walk_function_is_main_t<Target>(c, s) &&

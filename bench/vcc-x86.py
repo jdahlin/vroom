@@ -9,7 +9,7 @@ clang against this host's glibc and run natively (an x86-64 Linux host).
 vcc passes when its program prints what clang's prints and exits the same
 way. By default vcc's side uses `vpp -S`, assembled by clang; --obj uses
 the direct `vpp -c` path, and --objcmp compares both with clang's assembler.  The test runtime headers (src/test/rt/include) are used on
-both sides, glibc behind them, with rt/wasm.c's __rt_assert.
+both sides, glibc behind them, with rt/assert.c's __rt_assert.
 
 Failures by stage: emit (vpp fails; "not supported yet" names the plan
 step), as (clang rejects vcc's assembly), link, run.  Clang's results are
@@ -54,8 +54,8 @@ def sh(cmd, timeout=60, **kw):
     return ct.sh(cmd, timeout=timeout, **kw)
 
 def rt_obj():
-    """rt/wasm.c (__rt_assert), built by clang once per change"""
-    src = f'{ct.RT}/wasm.c'
+    """rt/assert.c (__rt_assert), built by clang once per change"""
+    src = f'{ct.RT}/assert.c'
     if not os.path.exists(RTO) or os.path.getmtime(RTO) < os.path.getmtime(src):
         os.makedirs(OUT, exist_ok=True)
         subprocess.run([CL, TGT, '-O2', '-c', src, '-o', RTO + '.tmp'], check=True)

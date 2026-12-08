@@ -708,6 +708,13 @@ class CLowering
     OwnedArray<uint32_t> saved_arguments;
     OwnedArray<cc::AstQualifiedType> saved_types;
     OwnedArray<uint8_t> saved_addresses;
+    /* per saved argument: its guard in handed_guards' sense, or 0 */
+    OwnedArray<uint32_t> saved_guards;
+    /* [except.ctor]/1, [impl.clang] trivial_abi: the guards of the arguments lowered so far that
+       the function called destroys, cleared by hand_over_arguments as it is called */
+    OwnedArray<uint32_t> handed_guards;
+    uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
+                                 uint32_t *callee);
     uint32_t saved_frame = 0, saved_frame_pointer = 0;
     cc::AstQualifiedType saved_frame_type = 0;
     bool placement_arguments_save(const SemanticNode &n, cc::AstQualifiedType t,

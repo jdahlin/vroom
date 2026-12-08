@@ -1,6 +1,6 @@
 /* Target-independent block adjacency and bounded backward mask dataflow.
  * Source ranges, effects and transformations belong to adapters. No machine
- * register numbering, record layout or wasm operand-stack model is assumed.
+ * register numbering, record layout or operand-stack model is assumed.
  */
 #ifndef VCC_EMIT_FLOW_H
 #define VCC_EMIT_FLOW_H

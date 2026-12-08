@@ -11,7 +11,7 @@
 # them too (a merged PR; gate's own fast-forward triggers nothing), which is
 # what fills the caches (arm64.yml) every new PR starts from.
 #
-# One reusable workflow per target (arm64.yml, x86.yml; win64.yml and wasm.yml are manual-only): a new
+# One reusable workflow per target (arm64.yml, x86.yml; win64.yml is manual-only): a new
 # target is its own file plus a line under jobs and gate's needs.
 name: premerge
 on:
@@ -73,7 +73,6 @@ jobs:
     with:
       image: ${{ needs.image.outputs.tag }}
   # win64.yml (Windows x64 under Wine, doc/PLAN-win64.md WIN9) is manual-only since 2026-12-02
-  # wasm is disabled (2026-11-13, doc/PLAN-wasm.md): wasm.yml is manual-only
   gate:
     needs: [format, image, arm64, x86]
     if: always()

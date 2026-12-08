@@ -21,12 +21,12 @@ import os, random, re, subprocess, sys, tempfile
 
 B = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD, has_wasm
+from hostenv import BUILD
 VPP = os.environ.get('VCC_BIN', BUILD) + '/vpp'
 CL = os.environ.get('CLANG', 'clang')
-TARGETS = ('aarch64-linux-gnu', 'arm64-apple-darwin', 'wasm64-unknown-emscripten', 'wasm32-unknown-emscripten',
+TARGETS = ('aarch64-linux-gnu', 'arm64-apple-darwin',
            'x86_64-linux-gnu', 'x86_64-linux-gnu -mms-bitfields', 'x86_64-w64-mingw32', 'x86_64-w64-mingw32 -mno-ms-bitfields')
-ILP32 = ('wasm32-unknown-emscripten', 'x86_64-w64-mingw32')	# long is 32 bits: its own records
+LONG32_TARGETS = ('x86_64-w64-mingw32',)	# long is 32 bits: its own records
 TYPES = [('char', 8), ('signed char', 8), ('unsigned char', 8), ('_Bool', 1), ('short', 16), ('unsigned short', 16),
          ('int', 32), ('unsigned', 32), ('long', 64), ('unsigned long', 64), ('long long', 64)]
 PLAIN = ['char', 'short', 'int', 'long', 'char[3]', 'double']
@@ -89,13 +89,9 @@ def main():
     d = keep or tempfile.mkdtemp(prefix='vcc-bflayout-')
     os.makedirs(d, exist_ok=True)
     bad = 0
-    targets = TARGETS
-    if not has_wasm(VPP):
-        targets = [t for t in TARGETS if not t.startswith('wasm')]
-        print('wasm targets left out: vpp is built without WebAssembly (make VCC_WASM=1)')
-    for tf in targets:
+    for tf in TARGETS:
         t, *fl = tf.split()
-        LONG32 = t in ILP32
+        LONG32 = t in LONG32_TARGETS
         MSATTR = t.startswith('x86_64')
         src = f'{d}/bf{"32" if LONG32 else ""}{"ms" if MSATTR else ""}.c'
         open(src, 'w').write(gen(n, seed))

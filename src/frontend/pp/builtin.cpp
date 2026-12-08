@@ -205,7 +205,7 @@ static bool convention_not_had(const pp::Context *p, const char *name)
         return true;
     if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
         return false;
-    return p->options->target == pp::PpWin64 || PP_IS_WASM(p->options->target);
+    return p->options->target == pp::PpWin64;
 }
 
 static int feature_query_answer(pp::Context *p, int b, const char *name,
@@ -312,14 +312,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (!c)
             c = strcmp(has_tab[mid].name, name);
         if (!c) {
-            int selected;
-            if (p->options->target == pp::PpWasm32) {
-                selected = pp::PpWasm64;
-            } else {
-                selected = p->options->target;
-            }
-            return has_tab[mid].v[selected];
-        } /* wasm32 asks as wasm64 */
+            return has_tab[mid].v[p->options->target];
+        }
         if (c < 0)
             lo = mid + 1;
         else

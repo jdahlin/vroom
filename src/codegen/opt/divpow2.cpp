@@ -4,7 +4,7 @@
  * em_divpow2(c, ty, &op, &rhs) rewrites the operator and the constant in place (x / 8 to x >> 3,
  * x % 8 to x & 7) and returns true; it does not touch operands, so the caller keeps its evaluation
  * order.  Unsigned types of up to 8 bytes only (signed division needs a bias: sdivpow2.c).  Called by
- * the shared walker, arm64's arithmetic and wasm's emitter.
+ * the shared walker, and arm64's arithmetic.
  */
 #include <bit>
 #include "../codegen-internal.h"

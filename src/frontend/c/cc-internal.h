@@ -903,12 +903,11 @@ CC_PRIVATE __attribute__((noinline)) void
 attribute_list_parse_slow(cc::Context *c, Attrs *a);
 static inline void attribute_list_parse(cc::Context *c, Attrs *a);
 static inline bool attribute_is_empty(const Attrs *a);
-/* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
+/* the data model: LP64, but
    LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
-#define CC_ILP32(c) ((c)->o->target == pp::PpWasm32)
 #define CC_LLP64(c) ((c)->o->target == pp::PpWin64)
-#define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
-#define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
+#define CC_LONG32(c) CC_LLP64(c) /* long is 4 bytes */
+#define CC_PTRSIZE(c) 8u
 /* the 64-bit integer type: long, or long long where long is 32 bits */
 #define CC_I64(c, uns)                                                         \
     (CC_LONG32(c)                                                              \

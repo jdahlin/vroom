@@ -42,7 +42,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-SKIP = ('frontend/cplusplus/', 'test/', 'port/wasm/', 'arch/wasm/',
+SKIP = ('frontend/cplusplus/', 'test/', 
         'platform/wasm/', 'runtime/', 'headers/', 'tools/', 'ld/wasmld.cpp')
 ROUNDS = 3
 COMMUTATIVE = {'add', 'mul', 'and', 'or', 'xor', 'fadd', 'fmul', 'icmp.eq',

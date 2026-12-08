@@ -4,7 +4,7 @@
  *
  * vbytes_load_u16/32/64 and vbytes_store_u16/32/64 read and write little-endian
  * values at any address (the formats of the targets, ELF and Mach-O, are little-endian);
- * the `_be` forms are big-endian (archive headers, wasm).  Both are correct on
+ * the `_be` forms are big-endian (archive headers).  Both are correct on
  * either host byte order; the compiler turns them into one load or store.
  *
  * valign_up(v, a) rounds v up to a multiple of a.  valign_skew(v, a, skew)

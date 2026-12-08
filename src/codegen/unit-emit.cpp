@@ -17,9 +17,6 @@
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
-#ifdef VCC_WASM
-#include "arch/wasm/as/wasmas.h"
-#endif
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/task.h"
@@ -216,9 +213,6 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     port::job_region_release(&r[15], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[16], VJOB_REGION_SCRATCH);
     port::job_region_pool_give(&codegen_context_pool, r);
-#ifdef VCC_WASM
-    wasm_ecx_free(e);
-#endif
     virbuild_walk_context_free(e);
     codegen_debug_context_free(e);
 }
@@ -269,9 +263,7 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
         codegen_string_literal_emit(e, it & 0x7fffffffu);
         return;
     }
-    if (WASM(c) && c->syms[it].kind == cc::AstSymbolFunction) {
-        wasm_emit_function(e, it);
-    } else if (c->syms[it].kind == cc::AstSymbolFunction && CODEGEN_IS_X64(c)) {
+    if (c->syms[it].kind == cc::AstSymbolFunction && CODEGEN_IS_X64(c)) {
         codegen::virbuild_function_compile(e, it);
     } else if (c->syms[it].kind == cc::AstSymbolFunction) {
         if (!codegen_round_chunk_reuse(e, it))
@@ -670,13 +662,12 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                               o->vir_aid.dump_after);
     E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
     E.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
-    /* wasm64: objects from the text, through arch/wasm/as */
-    E.object_text = getenv("VCC_OBJ_TEXT") != nullptr || WASM(c);
+    E.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
     /* -g: the line table is the assembler's, from the printer's .loc */
-    if (o->debug && !CODEGEN_IS_DARWIN(c) && !WASM(c) && !CODEGEN_IS_X64(c))
+    if (o->debug && !CODEGEN_IS_DARWIN(c) && !CODEGEN_IS_X64(c))
         E.object_text = true;
     /* unwind tables: .eh_frame is the assembler's, from the printer's .cfi_* */
-    if (o->cfi && !CODEGEN_IS_DARWIN(c) && !WASM(c) && !CODEGEN_IS_X64(c))
+    if (o->cfi && !CODEGEN_IS_DARWIN(c) && !CODEGEN_IS_X64(c))
         E.object_text = true;
     /* Lazy walks own only their function's automatic variables. Globals and
 	   static objects can be modified by other functions (including ones not
@@ -690,8 +681,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.float_facts[s] = CodegenFloatFactBad;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
-    if (!WASM(c))
-        E.once = codegen_function_once_flags(c);
+    E.once = codegen_function_once_flags(c);
     if (E.once)
         codegen_inline_sizes_init(
             &E, c,
@@ -753,9 +743,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     qsort(E.chunks, E.chunk_count, sizeof(CodegenChunk), codegen_chunk_compare);
     common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                               "emit.hdr");
-    if (WASM(c))
-        wasm_header(c, &hdr, ctx, nthr);
-    else if (CODEGEN_IS_X64(c) && (o->xcf & 1))
+    if (CODEGEN_IS_X64(c) && (o->xcf & 1))
         /* -fcf-protection=branch: GNU_PROPERTY_X86_FEATURE_1_AND = IBT, as clang's start of file */
         common::vtext_string_append(
             &hdr, "\t.section\t.note.gnu.property,\"a\",@note\n\t.p2align\t3, "
@@ -764,7 +752,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    bool dbg = o->debug && !CODEGEN_IS_DARWIN(c) && !WASM(c);
+    bool dbg = o->debug && !CODEGEN_IS_DARWIN(c);
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
@@ -817,7 +805,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         const AstAsmStatement *a = &c->asms[N(c->tlasm[i])->a];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
-        common::vtext_string_append(&hdr, WASM(c) ? "\n" : "\n\t.text\n");
+        common::vtext_string_append(&hdr, "\n\t.text\n");
     }
     {
         common::Tbuf tail;
@@ -850,8 +838,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
                     }
-                    if (visibility != obj::StvDefault && !CODEGEN_IS_WIN64(c) &&
-                        !WASM(c)) {
+                    if (visibility != obj::StvDefault && !CODEGEN_IS_WIN64(c)) {
                         if (visibility == obj::StvHidden)
                             common::vtext_string_append(&tail, "\t.hidden\t");
                         else
@@ -902,7 +889,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 /* (as clang: the alias's own visibility) */
                 int visibility = codegen_symbol_visibility(c, s);
                 if (visibility != obj::StvDefault && !CODEGEN_IS_DARWIN(c) &&
-                    !CODEGEN_IS_WIN64(c) && !WASM(c)) {
+                    !CODEGEN_IS_WIN64(c)) {
                     if (visibility == obj::StvHidden)
                         common::vtext_string_append(&tail, "\t.hidden\t");
                     else
@@ -940,9 +927,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             free(E.debug_frames[i]);
         }
         free(E.debug_frames);
-        if (WASM(c))
-            wasm_tail(c, &tail, E.claimed);
-        else if (CODEGEN_IS_WIN64(c))
+        if (CODEGEN_IS_WIN64(c))
             win64_tail(c, &tail, E.refptr,
                        std::atomic_load_explicit(&E.stack_guard_refptr,
                                                  std::memory_order_relaxed));
@@ -980,27 +965,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     common::vtext_append(
                         &all, static_cast<const char *>(entry.iov_base),
                         entry.iov_len);
-#ifdef VCC_WASM
-                if (WASM(c)) {
-                    uint8_t *ob;
-                    size_t on;
-                    char err[512];
-
-                    if (wasm_assemble(all.p, all.n, o->target == PpWasm32, &ob,
-                                      &on, err, sizeof err)) {
-                        codegen_assembler_error_report(c, "assembler: %s", err);
-                        E.errors++;
-                    } else {
-                        o->wasm_obj->n = 0;
-                        vbuffer_append(o->wasm_obj, ob, on);
-                        free(ob);
-                    }
-                } else
-#endif
-                    if (codegen_object_target_set(c, o->obj),
-                        as::dwarf_version_set(o->as, o->dbg_version),
-                        as::debug_directory_set(o->as, nullptr),
-                        as::run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
+                if (codegen_object_target_set(c, o->obj),
+                    as::dwarf_version_set(o->as, o->dbg_version),
+                    as::debug_directory_set(o->as, nullptr),
+                    as::run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
                     codegen_assembler_error_report(c, "assembler: %s", msg);
                     E.errors++;
                 }

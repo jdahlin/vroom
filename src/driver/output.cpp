@@ -197,10 +197,6 @@ VPRIV void object_state_release()
     pthread_mutex_unlock(&driver::object_state_lock);
 }
 
-/* -c for wasm64: the object's bytes (arch/wasm/as, platform/wasm) */
-
-_Thread_local common::Buffer wasm_object;
-
 /* lay out driver_object and write it to out */
 
 VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,

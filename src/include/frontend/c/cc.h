@@ -559,7 +559,7 @@ namespace cc
 {
 struct
     Options { /* fields before outfd: parse options, all in the decl cache key */
-    int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
+    int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
@@ -582,7 +582,6 @@ struct
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
     uint64_t
         disabled_builtins[cc::CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
-    int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
     int c2y; /* C2y additions, with the C23 keyword set */
     int strict_std; /* -std=cNN (not gnuNN): clang's GNU-only library functions are not known */
@@ -638,8 +637,6 @@ struct
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
     struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
-    struct common::Buffer
-        *wasm_obj; /* emit == 2 for wasm64: the object's bytes (arch/wasm/as) */
 };
 
 void builtin_disable(uint64_t *bits, const char *name);

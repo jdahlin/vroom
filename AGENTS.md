@@ -19,7 +19,7 @@ assembler, linker, behind `vcc`/`vas`/`vld` shims and the `vccd` server.
 ## Layout
 Plans, specs, research notes and reviews are in `doc/` (names below are
 relative to it); `TODO.md` stays at the top.
-- `PLAN.md`, `PLAN-fas2.md`, `PLAN-wasm.md` (WebAssembly as a target), `PLAN-x86.md`
+- `PLAN.md`, `PLAN-fas2.md`, `PLAN-x86.md`
   (x86-64 Linux as a target), `PLAN-win64.md` (Windows x64 through MinGW-w64,
   steps WIN0-WIN10): plans
   and per-step status.  Update the
@@ -198,9 +198,7 @@ relative to it); `TODO.md` stays at the top.
     (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
     `vtask_*`: parallel-for, jobs, blocking regions;
     doc/quality/WORK-scheduler.md; `-j`/`VCC_JOBS`), Apple PMU counters
-    (`darwin/pmc.cpp`), and the wasm build's `wasm/mman.cpp` (the big
-    reservations as small sbrk stretches) and `wasm/compat/` (ACLE CRC
-    through SIMDe).
+    (`darwin/pmc.cpp`).
   - `headers/`: vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_sve.h>`,
     `<stdatomic.h>`, the compiled program's resource headers (`VCC_INCDIR`);
     `freestanding/` (`float.h`, `stdbool.h`, `stdalign.h`, `stdnoreturn.h`,
@@ -250,7 +248,6 @@ relative to it); `TODO.md` stays at the top.
     link, each link with its own `struct ld_context`) and `vobjcopy`/`vnm`;
     `dso.cpp` reads x86-64 shared objects and GNU input scripts;
     `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
-    `wasmld.cpp` is vlink for WebAssembly (as `wasm-ld` or with `-mwasm64`).
   - `driver/`: `link-mingw.cpp`: `vcc x.c -o x.exe` for Windows x64 (compile
     each source, then vlink with clang's MinGW link line, libvccrt.a in place
     of compiler-rt; vpp spawns the vlink beside it, vccd calls ld_main).
@@ -304,20 +301,11 @@ relative to it); `TODO.md` stays at the top.
     (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
     `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
     x86-64 target's feature table is `include/arch/x64/x86features.h`.
-  - `arch/wasm/codegen/`: the WebAssembly (wasm64) code generator, AST to
-    LLVM's wasm `.s` (`wimpl.h`; `wasm.cpp` functions, ABI, header; `wexpr.cpp`,
-    `wcall.cpp`, `wstmt.cpp`), also in the `codegen` unity TU: every name starts
-    with `w`.  `codegen/` picks it per target (`WASM(c)`); PLAN-wasm.md.
-  - `arch/wasm/as/`: the wasm assembler (`as.cpp`, model in `was.h`, interface
-    `include/arch/wasm/as/wasmas.h`): LLVM's wasm `.s` to a relocatable
-    object; `-c` for wasm64 and `vasm --target=wasm64-...` go through it.
   - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
     file layout as LLVM MC).
   - `platform/darwin/`: the Mach-O writer; vld's Mach-O executables
     (`macho-linker.cpp`: libSystem only, chained fixups, ad-hoc signature, chosen
     when the first input is Mach-O; the kernel's host programs).
-  - `platform/wasm/`: the wasm object writer (`wasm.cpp`: layout, symbol table,
-    relocations as LLVM's WasmObjectWriter, byte for byte).
   - `platform/win/`: Windows x64 (x86_64-w64-mingw32, doc/PLAN-win64.md).
     COFF objects (`coff.cpp`: the writer, as MC's WinCOFFObjectWriter;
     `unwind.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH), in the
@@ -356,13 +344,6 @@ relative to it); `TODO.md` stays at the top.
 - `contrib/phase1/`: `vroom-ld`, the ld.lld wrapper the -O0 kernel build links
   with (phase 1's clang server vroomd and its client vroom-cc were removed on
   2026-12-03).
-- WebAssembly is disabled since 2026-11-13 (doc/PLAN-wasm.md): `bench/vccbuild.py -D VCC_WASM=ON vcc`
-  builds it, the default build leaves its sources out and a wasm target is an
-  error; its harnesses, `contrib/wasm/` and `ci/premerge.sh wasm` are not
-  maintained and expected to rot.
-- `contrib/wasm/`: [needs VCC_WASM=1; not maintained] vcc (vpp) as WebAssembly for a compiler-explorer page
-  (`build.sh`, emscripten memory64 -> `build/wasm/site/`; the host glue is in
-  `src/port/wasm/`).
 - `bench/`: harnesses, correctness and speed (they import each other;
   PLAN-tree.md T6).  `bench/vcc-diff.py` compares `vpp` with `clang -E`;
   `bench/vcc-sema.py` runs the front end and has clang verify its claims;
@@ -376,7 +357,7 @@ relative to it); `TODO.md` stays at the top.
 bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
 bench/vccbuild.py -j 6 --no-unity --out build/linux/src-parts vcc   # file by file: each file compiles alone
 bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
-bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_WASM, VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment
+bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment
 cd src && cmake --preset vcc && cmake --build --preset vcc   # the same by hand: presets vcc, vcc-parts, vcc-asan, vcc-tsan (tree build/cmake/PRESET, same OUT)
 bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
@@ -430,8 +411,6 @@ bench/vcc-eh.py --lsda -j 6 [-v] [--target ...]   # the C++ tests' .gcc_except_t
 bench/vcc-stress.py [--vccd]        # pathological inputs fail cleanly, vccd survives (~2 s)
 bench/vcc-abi.py                    # cross-compiler calls, clang/vcc x caller/callee, qemu (src/test/abi; C++: src/test/cxx/abi, listed as cxx/NAME; ~3 s)
 bench/vcc-abi.py --host             # the same for the Apple arm64 ABI, run natively
-bench/vcc-abi.py --target wasm64    # [needs VCC_WASM=1; not maintained] ... for wasm64 (or wasm32; --vlink), emcc + node (~20 s)
-bench/vcc-self.py -j 6              # [needs VCC_WASM=1; not maintained] vcc.wasm built by vcc itself vs the emcc build: -S byte for byte (W6, ~40 s)
 bench/vcc-darwin-s.py -j 6           # Darwin -S assembled by Apple's as, runs as the direct object (~2 min)
 bench/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (vpp -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
 bench/cxx-sema.py -j 6 [-v] [PAT]   # C++ semantic analysis (vpp -fcxx-dump=analysis,...) vs clang's test/CXX, SemaCXX, SemaTemplate: per declaration accepted/rejected, types, lookup, symbols, class layouts (vs -fdump-record-layouts), unsupported by subclause (~70 s cold)
@@ -516,7 +495,6 @@ bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--com
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
-bench/vcc-wasm.py -j 6              # [needs VCC_WASM=1; not maintained] the C suites for wasm64: vcc -S, clang -c, emcc, node vs clang's build (~2 min)
 bench/vcc-x86.py -j 6 [--vflags F]  # the C suites for x86-64 on an x86-64 host: vcc -S, clang -c, glibc, native (~10 s; first run ~10 min for the references); --vflags "-fvir-verify -fvir-check": VIR's reports fail a test
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang + lld + llvm-mingw sysroot, run under Wine (~60 s cold, <1 s cached)
@@ -535,8 +513,6 @@ bench/vccrt-test.py [-n N] [HELPER] # every helper of libvccrt.a vs compiler-rt 
 bench/vccrt-test.py chkstk          # ___chkstk_ms: registers kept, every page written (write watch), big frames on a 1 MiB thread, under Wine (<1 s)
 bench/vccrt-test.py native          # the same C sources for x86-64 Linux vs the host's compiler-rt and libgcc (known differences listed) (<1 s)
 bench/vcc-win64.py -j 6 --vasm-ref  # clang -S, vasm's COFF object (= clang -c's), lld, Wine vs the references (~70 s, cached after)
-bench/vcc-wasm.py -j 6 --objcmp     # [VCC_WASM=1] ... and vpp -c's object byte-identical to clang's for the same .s
-bench/vcc-wasm.py -j 6 --obj --vlink  # [VCC_WASM=1] ... vcc's side through vpp -c and vlink as emcc's wasm-ld (~9 min)
 bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DIR/vpp (vbench.py mkbase REV; arm64, Darwin and x86-64 Linux modes), ~80 s
 python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
 bench/vir-shape.py [-v] [PAT]           # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
@@ -615,10 +591,9 @@ headers using the pinned clang-format version. Review and stage any formatting
 edits before retrying the commit. CI runs the same hook on changed files
 before promotion. Exclusions live in `src/.clang-format-ignore`.
 `.github/workflows/premerge.yml` runs one reusable workflow per target in
-parallel (`arm64.yml`: job arm64, only what depends on the target; `x86.yml`: generic (the target-independent steps, once), x86, asan, tsan; `wasm.yml` is
-manual-only, not in the gate), each on GitHub's ubuntu-24.04-arm (tsan on
+parallel (`arm64.yml`: job arm64, only what depends on the target; `x86.yml`: generic (the target-independent steps, once), x86, asan, tsan), each on GitHub's ubuntu-24.04-arm (tsan on
 x86-64's ubuntu-24.04 for now) in a Debian 13 container
-(`ci/setup-debian.sh`: clang 23 from apt.llvm.org, qemu; `wasm` adds emsdk).
+(`ci/setup-debian.sh`: clang 23 from apt.llvm.org, qemu).
 The test set is `ci/premerge.sh JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `env/linux/run.sh ci/premerge.sh arm64`.  main is not
