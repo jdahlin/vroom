@@ -164,6 +164,10 @@ struct ImplementationDefinedBehavior {
        exported it (LLVM's Bye.so and SmallVectorBase<unsigned>::size()) */
     bool inline_under_explicit_declaration = false;
 
+    /* [abi:array-cookies] [impl.clang] Apple's arm64 cookie is the
+       element's size and the count, at least 16 bytes */
+    bool array_cookie_has_element_size = false;
+
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static ImplementationDefinedBehavior for_edition(StandardEdition edition,
                                                      bool gnu_extensions);

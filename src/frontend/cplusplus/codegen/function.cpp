@@ -3641,8 +3641,6 @@ bool Emitter::delete_object(const SemanticNode &n)
    pad for the other elements yet) */
 bool Emitter::delete_array(const SemanticNode &n)
 {
-    if (r.target == vir::Target::A64Darwin)
-        return refuse("an array cookie of Apple's arm64 ABI");
     QualifiedType element = record(n.computation).operand;
     QualifiedType destroyed;
     EntityIndex destructor = a.element_destructor(element, destroyed);
@@ -3656,7 +3654,12 @@ bool Emitter::delete_array(const SemanticNode &n)
     b->branch_if(truth(p, Scalar::Ptr), work, done);
     b->place(work);
     Value raw = b->offset(p, -static_cast<int64_t>(n.d));
-    Value count = b->load({.address = raw, .scalar = Scalar::I64, .align = 8});
+    /* (Apple's: the element's size first) */
+    Value at_count = raw;
+    if (r.target == vir::Target::A64Darwin)
+        at_count = b->offset(raw, 8);
+    Value count =
+        b->load({.address = at_count, .scalar = Scalar::I64, .align = 8});
     Value outer = allocated, outer_count = array_count;
     if (n.b &&
         !each_element(p, count, a.size_of_type(element), true, [&](Value at) {
@@ -3770,8 +3773,6 @@ bool Emitter::new_elements(const SemanticNode &n, QualifiedType element,
    pointer, /20) */
 Value Emitter::new_array(const SemanticNode &n)
 {
-    if (r.target == vir::Target::A64Darwin && n.value)
-        return refused("an array cookie of Apple's arm64 ABI");
     QualifiedType element = record(n.type).operand;
     Scalar s = Scalar::I64;
     if (!scalar_of(node(n.d).type, s))
@@ -3796,7 +3797,14 @@ Value Emitter::new_array(const SemanticNode &n)
     }
     Value first = raw;
     if (n.value) {
-        b->store({.address = raw, .scalar = Scalar::I64, .align = 8}, count);
+        Value at_count = raw;
+        if (r.target == vir::Target::A64Darwin) {
+            b->store({.address = raw, .scalar = Scalar::I64, .align = 8},
+                     word(a.size_of_type(element)));
+            at_count = b->offset(raw, 8);
+        }
+        b->store({.address = at_count, .scalar = Scalar::I64, .align = 8},
+                 count);
         first = b->offset(raw, static_cast<int64_t>(n.value));
         b->store(result, first);
     }

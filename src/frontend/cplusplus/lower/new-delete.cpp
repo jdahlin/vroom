@@ -174,9 +174,6 @@ uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
    when the allocation function may return null */
 uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
 {
-    if (target_id == pp::PpDarwin && n.value)
-        /* Apple's arm64 cookie has the element size too */
-        return fail("an array cookie of Apple's arm64 ABI", n.at);
     cc::AstQualifiedType size =
         ast_unqualified_type(type(node(n.d).type, n.at));
     cc::AstQualifiedType bytes =
@@ -215,9 +212,18 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
     OwnedArray<uint32_t> body;
     if (n.value) {
         cc::AstQualifiedType counts = pointer_to(size);
-        uint32_t stored = dereference(
-            cast(variable(raw, bytes), counts, cc::AstCastPointerToPointer),
-            size);
+        uint32_t at_count =
+            cast(variable(raw, bytes), counts, cc::AstCastPointerToPointer);
+        /* (Apple's arm64: the element's size first) */
+        if (target_id == pp::PpDarwin) {
+            uint64_t bytes_each = analysis.size_of_type(element);
+            body.append(c_statement(
+                c, assign(size, dereference(at_count, size),
+                          cc::ast_builder_integer(
+                              c, size, static_cast<int64_t>(bytes_each)))));
+            at_count = offset_pointer(variable(raw, bytes), 8, counts);
+        }
+        uint32_t stored = dereference(at_count, size);
         body.append(
             c_statement(c, assign(size, stored, variable(count, size))));
         body.append(c_statement(
@@ -270,8 +276,6 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
    last first: its destruction; deallocation (raw, k * size + cookie); } }) */
 uint32_t CLowering::delete_array(const SemanticNode &n)
 {
-    if (target_id == pp::PpDarwin)
-        return fail("an array cookie of Apple's arm64 ABI", n.at);
     cc::AstQualifiedType t = type(n.computation, n.at);
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
@@ -294,9 +298,11 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
                   offset_pointer(variable(p, t), -static_cast<int64_t>(n.d),
                                  bytes))));
     uint32_t count = declared_symbol(c, body, size);
-    uint32_t stored = dereference(cast(variable(raw, bytes), pointer_to(size),
-                                       cc::AstCastPointerToPointer),
-                                  size);
+    uint32_t at_count = cast(variable(raw, bytes), pointer_to(size),
+                             cc::AstCastPointerToPointer);
+    if (target_id == pp::PpDarwin)
+        at_count = offset_pointer(variable(raw, bytes), 8, pointer_to(size));
+    uint32_t stored = dereference(at_count, size);
     body.append(c_statement(c, assign(size, variable(count, size), stored)));
     /* [expr.delete]/7: the deallocation function is called whether or not an element's destructor
        throws: with one that may, the storage's guard and the elements' (element_loop's partial
