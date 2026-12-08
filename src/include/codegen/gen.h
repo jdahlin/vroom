@@ -59,6 +59,7 @@ template <class T> class Array
 
 /* how a scalar is kept in memory and computed with */
 enum class Scalar : uint8_t {
+    Bool, /* a byte holding 0 or 1, an i32 in a register */
     I8,
     U8,
     I16,
@@ -111,7 +112,8 @@ class Signature
   public:
     /* the result: none, or one scalar */
     void result(Scalar s);
-    void parameter(Scalar s);
+    /* unnamed: an argument passed through a variadic signature's ... */
+    void parameter(Scalar s, bool unnamed = false);
     void variadic()
     {
         is_variadic = true;
@@ -120,7 +122,7 @@ class Signature
     const uint32_t *words(uint32_t *count);
 
   private:
-    static void group(Array<uint32_t> &out, Scalar s);
+    static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
     Array<uint32_t> argument_words, built;
     uint32_t result_word = 0, groups = 0;
     bool has_result = false, is_variadic = false;
@@ -159,8 +161,16 @@ class FunctionBuilder
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
-    /* the incoming argument of parameter group g (one scalar piece) */
+    /* the incoming piece of parameter group g, of a scalar s; every
+       parameter is read before any other instruction (SPEC-vir.md 9.3) */
     Value parameter(uint32_t g, Scalar s);
+    /* a scalar from its signature piece (an integer in a whole register):
+       a parameter's or a call result's */
+    Value from_piece(Value v, Scalar s);
+    /* the signature piece of a scalar s: an integer extended to 64 bits as
+       its type says (clang's signext and zeroext), others as they are;
+       return_value and call take pieces, never narrower integers */
+    Value to_piece(Value v, Scalar s);
 
     /* a frame object: its address */
     Value slot(uint64_t size, uint32_t align);
@@ -187,15 +197,19 @@ class FunctionBuilder
     void place(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
+    /* v is the result's piece (to_piece) */
     void return_value(Value v);
     void return_void();
+    /* control does not reach here (undefined behaviour, a noreturn call) */
+    void trap();
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {
         return terminated;
     }
 
-    /* a direct call of symbol with signature; the result scalar's value */
+    /* a direct call of symbol with signature, arguments as pieces (to_piece);
+       the result scalar's value */
     Value call(uint32_t symbol, Signature &signature, const Value *arguments,
                uint32_t count, Scalar result, bool has_result);
 
@@ -205,7 +219,6 @@ class FunctionBuilder
 
   private:
     void open_block();
-    Value from_piece(Value v, Scalar s);
     uint32_t insn(vir::Op op, vir::Type t, uint32_t flags, uint32_t a,
                   uint32_t b, uint32_t c);
     void terminate(uint32_t i);
@@ -216,6 +229,28 @@ class FunctionBuilder
     Array<uint32_t> terminators;  /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     bool terminated = false;
+};
+
+/* the functions a front end built while its analysis was alive, kept until
+   the code generator compiles their symbols (a copy each, vir::function_save) */
+class PrebuiltFunctions
+{
+  public:
+    /* one per translation unit, freed by destroy */
+    static PrebuiltFunctions *create(vir::Target target);
+    static void destroy(PrebuiltFunctions *p);
+    /* f, built for the front end's symbol s, replaces s's body */
+    void add(uint32_t s, const vir::Function *f);
+    /* loads s's function into f (the thread's context); false: none */
+    bool load(uint32_t s, vir::Function *f) const;
+    vir::Target target() const
+    {
+        return unit.target;
+    }
+
+  private:
+    vir::Unit unit;
+    Array<uint32_t> by_symbol; /* symbol -> function + 1 */
 };
 
 } // namespace codegen::gen

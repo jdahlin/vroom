@@ -29,6 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "codegen/gen.h"
 #include "frontend/ast.h"
 
 namespace cc
@@ -244,6 +245,11 @@ void ast_builder_symbol_preserve(cc::Context *c, uint32_t s,
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
+/* the functions built as VIR in place of their symbols' bodies
+   (doc/PLAN-cxx-vir.md), made at the first call */
+codegen::gen::PrebuiltFunctions *
+ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
+const cc::Options *ast_builder_options(const cc::Context *c);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {

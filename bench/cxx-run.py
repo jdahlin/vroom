@@ -12,12 +12,13 @@ the -O0 object defines are also clang -O0's, by name, binding (global,
 local, weak), COMDAT group and visibility (hidden or protected; a test of
 the export rules has /* cxx-run-flags: -fvisibility=hidden ... */).  A program of several translation units names the others in
 /* cxx-run-units: FILE... */ (files of src/test/cxx/run/units, which hold
-their headers too); each compiler compiles them as the program and links
+their headers too); /* cxx-run-vflags: F */ adds flags for vcc alone
+(-fvir-cxx=only: every function built as VIR from the analysis); each compiler compiles them as the program and links
 them with it.  /* cxx-run-local-names-differ: why */ compares only the
 symbols that are not local; /* cxx-run-symbols-differ: why */ none at all
 (vcc runs code where clang has constant data).
 
-    bench/cxx-run.py [-j N] [-O LEVELS] [--no-cache] [-v] [PATTERN]
+    bench/cxx-run.py [-j N] [-O LEVELS] [--vflags F] [--no-cache] [-v] [PATTERN]
 
 Clang's answers are kept per program under a hash of the sources, flags,
 run time and clang (OUT/oracle); a level whose vcc objects are byte for
@@ -145,7 +146,7 @@ GENERATED = {'generated-macro-parameters': macro_parameters}
 
 
 def one(job):
-    name, levels = job
+    name, levels, vflags = job
     src = f'{TESTS}/{name}.cpp'
     wd = f'{OUT}/{name}'
     os.makedirs(wd, exist_ok=True)
@@ -160,6 +161,10 @@ def one(job):
         head = f.read(2000)
     found = re.search(r'cxx-run-flags:(.*?)\*/', head)
     cxx = CXX + (shlex.split(found.group(1)) if found else [])
+    # /* cxx-run-vflags: ... */: flags for vcc alone (-fvir-cxx=only: every
+    # function built straight from the analysis, else an error)
+    found = re.search(r'cxx-run-vflags:(.*?)\*/', head)
+    vflags = vflags + (shlex.split(found.group(1)) if found else [])
     found = re.search(r'cxx-run-units:(.*?)\*/', head)
     units = [f'{TESTS}/units/{u}' for u in (found.group(1).split() if found else [])]
 
@@ -199,11 +204,18 @@ def one(job):
             json.dump({'key': key, 'expected': list(expected), 'symbols': symbols}, f)
     for level in levels:
         o, elf = f'{wd}/O{level}.o', f'{wd}/O{level}.elf'
-        rc, _, err = ct.sh([VPP] + cxx + [f'-O{level}', '-c', src, '-o', o])
+        # -fvir-cxx=only: the code generator must compile the prebuilt
+        # functions, not walk their C bodies (-fvir-report says which)
+        only = '-fvir-cxx=only' in vflags
+        report = ['-fvir-report'] if only else []
+        rc, _, err = ct.sh([VPP] + cxx + vflags + report + [f'-O{level}', '-c', src, '-o', o])
         if rc:
             results.append((level, 'vcc: ' + (err.decode().strip().splitlines() or ['exit %s' % rc])[-1]))
             continue
-        objs, why = others(VPP, [f'-O{level}'], f'O{level}')
+        if only and b'prebuilt by the front end' not in err:
+            results.append((level, 'vcc: -fvir-cxx=only and no function prebuilt'))
+            continue
+        objs, why = others(VPP, vflags + [f'-O{level}'], f'O{level}')
         if why:
             results.append((level, 'vcc: ' + why))
             continue
@@ -246,8 +258,11 @@ def one(job):
     return name, results
 
 
+VFLAGS = []
+
+
 def main():
-    global ORACLE, NOCACHE
+    global ORACLE, NOCACHE, VFLAGS
     av = sys.argv[1:]
     jobs, levels, verbose, pattern = 6, '0123', False, ''
     while av:
@@ -258,6 +273,9 @@ def main():
             jobs = int(a[2:])
         elif a == '-O':
             levels = av.pop(0)
+        elif a == '--vflags':
+            # flags for vcc alone (-fvir-cxx=on: doc/PLAN-cxx-vir.md)
+            VFLAGS = shlex.split(av.pop(0))
         elif a == '--no-cache':
             NOCACHE = True
         elif a == '-v':
@@ -279,7 +297,7 @@ def main():
                 xfail[n] = why
     passed = failed = expected = 0
     with Pool(jobs) as pool:
-        for name, results in pool.imap(one, [(n, levels) for n in names]):
+        for name, results in pool.imap(one, [(n, levels, VFLAGS) for n in names]):
             if name in xfail:
                 bad = [(lv, w) for lv, w in results if w is not None]
                 if bad:

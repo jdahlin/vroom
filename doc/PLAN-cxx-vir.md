@@ -1,6 +1,6 @@
 # Plan: the C++ front end straight to VIR (steps CV0-CV9)
 
-Status: proposal, 2026-12-08 (CV0 is this document; nothing implemented).
+Status: in progress, 2026-12-08: CV0 done, CV1 and CV2 under way.
 
 ## Why
 
@@ -239,8 +239,8 @@ Recommendation: **A for C++, with two cheap shortcuts.**
   already computed for other passes; the pre-IR's SSA construction, which
   this removes, costs the same order today.  P10 of PLAN-vir-passes.md
   (pipeline +58% instructions on SQLite -O2) is the place to measure it;
-  CV2's gate (below) is that C++ compile instructions on `cxx-fe-bench`
-  and Stockfish do not grow, since the C AST build and the walk go away.
+  CV2's gate (below) is the plan's one performance threshold: user-mode
+  instructions of full `vpp -c` compiles grow by at most 0.5%, since the C AST build and the walk go away.
 - Option B stays possible later inside the library (a `Variable` API) if
   `promote` shows up in profiles; the front-end interface does not change.
 
@@ -280,15 +280,18 @@ Both paths coexist: the driver picks per *function*.  A function the new
 path cannot build yet falls back to `lower/` for that function (as today
 the TU), so each step moves constructs and the suites stay green.  The
 fallback exists only during this plan; the end state has none (AGENTS.md:
-no fallback in VIR).  `-fcxx-vir=off|fallback|only` (developer option)
+no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fvir-*` aids)
 selects, and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
 
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
-`bench/stockfish/run.py` (node count = clang's), `bench/cxx-fe-bench.py`
-(instructions, budget +0.5% per step, net negative at CV8), V8 d8 TUs
+`bench/stockfish/run.py` (node count = clang's, and its compile CPU
+time), user-mode instructions of full `vpp -c` compiles of
+`src/test/cxx/run` against a run saved before the step
+(`bench/cxx-fe-bench.py --compile 2 --vflags -fvir-cxx=on --save F`, then
+`--against F`; budget +0.5% per step, net negative at CV8), V8 d8 TUs
 (`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
 
 ### CV0 Plan and baseline
@@ -311,8 +314,8 @@ of a TU's time.  Peak memory of search.cpp: 113 MB at `-fsyntax-only`,
 125 MB with `-c` at -O2 (0.35 s vs 0.54 s): all of code generation is
 ~12 MB and ~0.2 s.  So the gain of this plan is correctness, the facts C's
 AST loses and the lines removed; speed and memory gains are bounded by
-those shares and are not its reason.  The gate stays: no step may make a
-C++ compile slower.
+those shares and are not its reason.  The gate is the one threshold
+above: +0.5% instructions per step on full compiles, net negative at CV8.
 
 ### CV1 The library's skeleton from the pre-IR's back half
 `src/codegen/gen/`: function/blocks/slots/values building VIR directly,
@@ -320,7 +323,18 @@ locations, the target calling-convention classification from
 `lower-call.cpp` as `classify(layout)` with an ABI table per target, and
 `copy/zero`.  The C walker still uses the pre-IR; the library is tested
 by `virtest`-style unit tests and by `bench/vcc-abi.py`'s C cases through
-a tiny test client.  Status: not started.
+a tiny test client.  Status: in progress.  Done (2026-12-08):
+`include/codegen/gen.h`, `codegen/gen/function-builder.cpp` (module
+`mod_gen`): values, places, labels, scalar signatures (one register piece
+per group), loads, stores, arithmetic, comparisons, conversions, branches,
+returns, traps and direct calls, written as VIR's builder form and
+canonicalised; `PrebuiltFunctions`, the functions a front end built while
+its analysis was alive, which the code generator compiles in place of a
+symbol's body (`codegen/vir/build-attempt.cpp`: the walker's state for the
+lowering, then the pass table from `canon`).  Checked: `virtest
+--selftest` builds a loop and a conversion function and runs them in VIR's
+interpreter against C's results.  Left: aggregates and memory groups in
+`classify`, the target ABI tables, `copy`/`zero`.
 
 ### CV2 Scalar C++ functions
 `frontend/cplusplus/codegen/`: functions whose bodies use only scalars,
@@ -329,7 +343,23 @@ destructors, no exceptions).  Value/place/into split; references as
 places; bool as i1; declarations in conditions as scopes.  Gate as above,
 plus: these functions produce VIR that `-fvir-verify` accepts and, at
 -O2, identical code to today's path on `cxx/run` (`vcc-same.py`-style
-check by function).  Status: not started.
+check by function).  Status: in progress.  Done (2026-12-08):
+`frontend/cplusplus/codegen/` (`codegen.h`, `function.cpp`) builds a
+function whose parameters, locals and result are arithmetic, enumeration
+or pointer scalars: blocks, declarations, if, while, for, do, break,
+continue, return; constants, lvalue-to-rvalue, integral, floating and
+boolean conversions, unary and binary operators (no pointer arithmetic),
+&&, ||, ?:, comma, assignment and compound assignment, ++/--, direct calls
+of non-builtin, non-variadic functions of scalars.  Everything else is
+refused with its reason; with `-fvir-cxx=on` the function is then compiled
+from its C lowering, with `only` the reason is an error.  The C body is
+still made (callers' inlining reads it).  Not with `-g`, the stack
+protector, instrumentation, `-fwrapv` or for Windows (the walker's work
+around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
+10144/10144 (2536 programs, -O0..3); 1037 of the 7220 functions of
+`src/test/cxx/run` at -O2 are built directly.  Next: references, class
+objects by value (CV3's start), member functions with `this`, then make
+`on` the default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
@@ -342,8 +372,9 @@ started.
 The EH half of the cleanup stack, invoke and landing pads, throw,
 try/catch, `noexcept` terminate pads, partial array destruction,
 `new` failure cleanups, guard abort.  `vcc-eh.py --lsda` against
-clang++'s tables per function.  Deletes the generated cleanup functions
-and `ast_builder_try` use.  Status: not started.
+clang++'s tables per function, with no `pass*` difference allowed for a
+function built directly.  lower/'s EH (the generated cleanup functions,
+`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: not started.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as
@@ -374,19 +405,19 @@ ssa-dominators,to-vir,lower-*,preir-check}.cpp`.  Gate: the full C
 suites at -O0..3 on both targets, `vcc-same.py`, kernel build and boot,
 PostgreSQL, SQLite, zlib parity.  Status: not started.
 
-## Decisions needed from the owner
+## Decisions (owner, 2026-12-08: all six recommendations accepted)
 
-1. **Per-function fallback during migration** (section 6) — or move
-   construct by construct with the TU failing as today?  Recommended:
-   per function, removed at CV8.
-2. **SSA: slots + `promote`** (section 4) rather than direct SSA in the
-   builder.  Recommended: slots + promote, with scalar temporaries as SSA.
-3. **-O0 / -O1 for C++**: does C++ at -O0 go through VIR too (as C does
-   now, "every function goes through VIR"), or keep a direct emitter?
-   The plan assumes VIR at every level.
-4. **Where the library lives and its name** (`src/codegen/gen/`,
-   `virgen`)?
-5. **Order of CV9**: rewrite the C walker right after CV8, or before CV4
-   to stop maintaining two calling-convention paths early?
-6. **Windows (MinGW)**: Win64 classification is in CV1; SEH unwinding for
-   C++ exceptions is out of scope here as in PLAN-vir-eh.md — confirm.
+1. **Per-function fallback during migration** (section 6): decided, per
+   function (`-fvir-cxx=on`), removed at CV8.
+2. **SSA**: decided, locals as slots and VIR's `promote`, scalar
+   temporaries as SSA values directly (section 4).
+3. **-O0 / -O1 for C++**: decided, VIR at every level, as C; no direct
+   emitter for C++.
+4. **The library**: decided, `src/codegen/gen/` (`include/codegen/gen.h`,
+   namespace `codegen::gen`, module `mod_gen`).
+5. **Order of CV9**: decided, the C walker is rewritten onto the library
+   right after CV8 (recommended: the interface is designed from C++'s
+   needs first, and the walker keeps working untouched until then; the
+   two calling-convention paths live side by side only for CV1-CV8).
+6. **Windows (MinGW)**: decided, Win64 classification belongs to CV1; SEH
+   unwinding for C++ exceptions stays out of scope, as in PLAN-vir-eh.md.

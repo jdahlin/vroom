@@ -3,7 +3,8 @@
 
 Absence is optional<T> or optional<T &> (optional.h), an empty run is
 checked_span (owned.h).  nullptr stays in the containers themselves, in
-lower/ (the C AST builder's interface), in driver/ (the C driver's), and
+lower/ (the C AST builder's interface), in codegen/ (the VIR builder's,
+include/codegen/gen.h, which replaces it), in driver/ (the C driver's), and
 where it names the null pointer type (std_nullptr_t, decltype(nullptr)).
 Elsewhere a file may not gain one.
 
@@ -20,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "bench", "cxx-nullptr.baseline")
 ALLOWED = (
     "src/frontend/cplusplus/lower/",
+    "src/frontend/cplusplus/codegen/",
     "src/frontend/cplusplus/driver/",
     "src/include/frontend/cplusplus/owned.h",
     "src/include/frontend/cplusplus/stable-array.h",

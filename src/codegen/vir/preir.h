@@ -551,7 +551,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
 } // namespace codegen
 
 /* pipeline.c */
-VPRIV bool virbuild_function_emit(CodegenContext *e);
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row);
 
 struct WalkArgument;
 namespace codegen

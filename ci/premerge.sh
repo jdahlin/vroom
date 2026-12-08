@@ -249,8 +249,9 @@ x86)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"
 	step x86-eh       python3 bench/vcc-eh.py -j "$J" --target x86_64
 	step x86-eh-lsda  python3 bench/vcc-eh.py -j "$J" --lsda --target x86_64
-	# (C++ calls clang x vcc natively: trivial_abi's convention)
-	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 cxx/trivial_abi
+	# (C++ calls clang x vcc natively: trivial_abi's convention, the direct
+	# VIR builder's stack arguments)
+	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 'cxx/(trivial_abi|vir_direct)'
 	step interrupt python3 bench/vcc-interrupt.py
 	step vir-x86 python3 bench/vcc-vir-x86.py --bin-dir "$BUILD"
 	# (VIR's interpreter against the compiled functions, natively)

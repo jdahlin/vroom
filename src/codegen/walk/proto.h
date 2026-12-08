@@ -46,6 +46,10 @@ VPRIV void virbuild_walk_cleanup_call(CodegenContext *e, uint32_t s);
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
 VPRIV uint32_t virbuild_walk_eh_call_node(CodegenContext *e);
 VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s);
+namespace codegen
+{
+VPRIV WalkState *virbuild_walk_state(CodegenContext *e);
+}
 VPRIV uint32_t virbuild_walk_label_new(CodegenContext *e);
 VPRIV void virbuild_walk_initializer_emit(CodegenContext *e,
                                           const CodegenLvalue *d,

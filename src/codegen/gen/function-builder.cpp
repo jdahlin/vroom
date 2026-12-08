@@ -38,6 +38,7 @@ template class Array<uint32_t>;
 uint32_t scalar_size(Scalar s)
 {
     switch (s) {
+    case Scalar::Bool:
     case Scalar::I8:
     case Scalar::U8:
         return 1;
@@ -101,28 +102,34 @@ static uint32_t log2_of(uint32_t n)
 
 /* ---- signatures (SPEC-vir.md 9) ---- */
 
-void Signature::group(Array<uint32_t> &out, Scalar s)
+void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
 {
     uint32_t piece = vir::VirClassInt;
     if (s == Scalar::F32)
         piece = vir::VirClassF32;
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
-    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, 0));
-    out.push(0);
+    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
+    /* (the size and alignment its stack slot takes when the registers run
+       out: Apple's arm64 packs scalars by them) */
+    uint32_t size = scalar_size(s);
+    out.push(VIR_GROUP_WORD1(size, log2_of(size)));
 }
 
 void Signature::result(Scalar s)
 {
     Array<uint32_t> words;
-    group(words, s);
+    group(words, s, 0);
     result_word = words[0];
     has_result = true;
 }
 
-void Signature::parameter(Scalar s)
+void Signature::parameter(Scalar s, bool unnamed)
 {
-    group(argument_words, s);
+    uint32_t flags = 0;
+    if (unnamed)
+        flags = VIR_GROUP_UNNAMED;
+    group(argument_words, s, flags);
     groups++;
 }
 
@@ -179,11 +186,20 @@ void FunctionBuilder::terminate(uint32_t i)
 Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 {
     vir::Type t = piece_type(s);
-    Value v = {insn(vir::Op::Param, t, 0, g, 0, 0), t};
-    return from_piece(v, s);
+    return {insn(vir::Op::Param, t, 0, g, 0, 0), t};
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
+Value FunctionBuilder::to_piece(Value v, Scalar s)
+{
+    if (scalar_is_float(s) || s == Scalar::Ptr)
+        return v;
+    Scalar wide = Scalar::U64;
+    if (scalar_is_signed(s))
+        wide = Scalar::I64;
+    return convert(v, s, wide);
+}
+
 Value FunctionBuilder::from_piece(Value v, Scalar s)
 {
     if (scalar_is_float(s) || s == Scalar::Ptr)
@@ -193,7 +209,9 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
-    uint32_t s = vir::slot_add(f, size, align, 0, 0);
+    /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md
+       6.8) */
+    uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
 }
@@ -444,6 +462,12 @@ void FunctionBuilder::return_void()
     terminated = true;
 }
 
+void FunctionBuilder::trap()
+{
+    insn(vir::Op::Trap, vir::Type::Void, 0, 0, 0, 0);
+    terminated = true;
+}
+
 Value FunctionBuilder::call(uint32_t symbol, Signature &signature,
                             const Value *arguments, uint32_t count,
                             Scalar result, bool has_result)
@@ -471,23 +495,68 @@ bool FunctionBuilder::finish()
 {
     if (!terminated)
         return false; /* (the front end ends every path) */
-    for (uint32_t k = 0; k < terminators.size(); k++) {
-        vir::Insn &in = f->insns[terminators[k]];
-        std::array<uint32_t *, 2> targets = {&in.a, nullptr};
-        if (in.op == vir::Op::Brif)
-            targets = {&in.b, &in.c};
-        for (uint32_t *t : targets) {
-            if (!t)
-                continue;
-            uint32_t block = label_blocks[*t - 1];
-            if (!block)
-                return false;
-            *t = block - 1;
+    /* every target placed and VIR within its limits before anything is
+       rewritten, so a refusal leaves the function as built */
+    for (int rewrite = 0; rewrite < 2; rewrite++) {
+        for (uint32_t k = 0; k < terminators.size(); k++) {
+            vir::Insn &in = f->insns[terminators[k]];
+            std::array<uint32_t *, 2> targets = {&in.a, nullptr};
+            if (in.op == vir::Op::Brif)
+                targets = {&in.b, &in.c};
+            for (uint32_t *t : targets) {
+                if (!t)
+                    continue;
+                uint32_t block = label_blocks[*t - 1];
+                if (!block)
+                    return false;
+                if (rewrite)
+                    *t = block - 1;
+            }
         }
+        if (!rewrite && vir::is_failed())
+            return false;
     }
-    if (vir::is_failed())
-        return false;
     return vir::canon(f);
+}
+
+/* ---- prebuilt functions ---- */
+
+/* (zeroed memory is an empty Array: no constructor runs) */
+PrebuiltFunctions *PrebuiltFunctions::create(vir::Target target)
+{
+    auto *p =
+        static_cast<PrebuiltFunctions *>(calloc(1, sizeof(PrebuiltFunctions)));
+    if (!p)
+        common::out_of_memory();
+    vir::unit_init(&p->unit);
+    p->unit.version = 1;
+    p->unit.target = target;
+    return p;
+}
+
+void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
+{
+    if (!p)
+        return;
+    vir::unit_free(&p->unit);
+    p->by_symbol.~Array();
+    free(p);
+}
+
+void PrebuiltFunctions::add(uint32_t s, const vir::Function *f)
+{
+    while (by_symbol.size() <= s)
+        by_symbol.push(0);
+    vir::function_save(&unit, f, s);
+    by_symbol[s] = unit.function_count;
+}
+
+bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const
+{
+    if (s >= by_symbol.size() || !by_symbol[s])
+        return false;
+    vir::function_load(f, &unit, by_symbol[s] - 1);
+    return true;
 }
 
 } // namespace codegen::gen

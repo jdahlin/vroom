@@ -6,6 +6,10 @@
  */
 #include <setjmp.h>
 #include "frontend/c/cc.h"
+namespace codegen::gen
+{
+class PrebuiltFunctions;
+}
 #include "frontend/ast.h"
 #include "common/asan.h"
 #include "common/intern.h"
@@ -101,6 +105,9 @@ struct Context {
     const char *
         eh_personality; /* __gxx_personality_v0 or C's __gcc_personality_v0 (0: no exceptions in the TU) */
     uint32_t eh_personality_sym; /* ... as a symbol (VIR's personality) */
+    /* functions a front end built as VIR (doc/PLAN-cxx-vir.md): the code
+       generator compiles them in place of their symbols' bodies */
+    codegen::gen::PrebuiltFunctions *prebuilt_functions;
     jmp_buf bail;
     int errors;
     struct RecoveryPoint *
