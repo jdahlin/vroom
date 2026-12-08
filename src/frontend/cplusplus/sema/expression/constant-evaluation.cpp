@@ -4190,10 +4190,11 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
     p.part_of = whole;
     p.part_key = key;
     part = static_cast<uint32_t>(state.objects.size());
+    /* (w dangles once the objects grow) */
     append_object(state, p);
     /* [basic.stc.static]/1: a subobject of a static-duration object outlives
        any constexpr call frame that first designates it */
-    if (!w.mutable_temporary)
+    if (!p.mutable_temporary)
         state.object_floor = static_cast<uint32_t>(state.objects.size());
     return true;
 }
