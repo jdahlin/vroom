@@ -1549,22 +1549,34 @@ bool Emitter::has_label(uint32_t statement) const
 {
     if (!statement)
         return false;
+    /* only a statement's substatements: the other fields are not all
+       nodes */
     const SemanticNode &n = node(statement);
-    if (n.kind == SemanticNode::Kind::CaseLabel ||
-        n.kind == SemanticNode::Kind::DefaultLabel ||
-        n.kind == SemanticNode::Kind::IdentifierLabel)
+    switch (n.kind) {
+    case SemanticNode::Kind::CaseLabel:
+    case SemanticNode::Kind::DefaultLabel:
+    case SemanticNode::Kind::IdentifierLabel:
         return true;
-    if (n.kind == SemanticNode::Kind::Block ||
-        n.kind == SemanticNode::Kind::Declarations) {
+    case SemanticNode::Kind::Block:
+    case SemanticNode::Kind::Declarations: {
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (has_label(items[i]))
                 return true;
         return false;
     }
-    if (n.kind == SemanticNode::Kind::TryStatement)
+    case SemanticNode::Kind::IfStatement:
+        return has_label(n.b) || has_label(n.c);
+    case SemanticNode::Kind::WhileStatement:
+    case SemanticNode::Kind::SwitchStatement:
+        return has_label(n.b);
+    case SemanticNode::Kind::DoStatement:
+        return has_label(n.a);
+    case SemanticNode::Kind::ForStatement:
+        return has_label(n.d);
+    default:
         return false;
-    return has_label(n.a) || has_label(n.b) || has_label(n.c) || has_label(n.d);
+    }
 }
 
 /* [stmt.switch]/5: control goes to the case label whose constant equals
