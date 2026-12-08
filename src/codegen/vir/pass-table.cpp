@@ -728,6 +728,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     vir::SimplifyHost host = codegen::virbuild_simplify_host(e);
 
     ctx.simplify_host = &host;
+    ctx.simplifies_after = e->unit->options->opt >= 2;
     std::array<char, 130> name;
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
