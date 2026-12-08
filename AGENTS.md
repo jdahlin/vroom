@@ -448,6 +448,7 @@ bench/cxx-lambda-escape.py [--selftest]   # clang-query: no lambda that captures
 bench/cxx-include-guard.py [-v]      # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, text and diagnostics vs clang -E -P (<1 s)
 bench/debug-info.py                 # -g's function signatures and C types (src/test/debug-info) against clang's, x86-64 and arm64 (<2 s)
 bench/debug-values.py               # the values gdb/lldb prints from -g -O0 programs (src/test/debug-info "PRINT") = clang's; skipped without a debugger (<5 s)
+bench/debug-coverage.py [-v] [suites]  # how much of its function -g -O2 locates each variable for (src/test/debug-coverage, in CI, <1 s); suites: llvm-dwarfdump --statistics, vcc vs clang (~2 min)
 bench/cxx-debug-lines.py            # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows, as clang++ -g's (<2 s)
 bench/cxx-reuse.py [-j N] [-O L] [PAT]   # src/test/cxx/run compiled alone and then in one process (vpp --batch, VCC_VMREG_CHECK=1: reused regions filled with 0xa5): objects byte for byte (~40 s)
 bench/cxx-thread.py [-v] [PAT]     # src/test/cxx/thread: C++ programs that need threads, built by vpp, linked by clang++ -pthread, self-checking (a variable that should be thread-local or a local emitted as a shared static; <5 s)

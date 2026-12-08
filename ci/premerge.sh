@@ -206,6 +206,8 @@ generic)
 	step debug-info env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-info.py --bin-dir "$BUILD"
 	# ... and the values gdb or lldb reads at -O0 (CI has gdb: required there)
 	step debug-values env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-values.py ${CI:+--require} --bin-dir "$BUILD"
+	# how much of a function -g -O2 locates each variable for (src/test/debug-coverage)
+	step debug-coverage env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-coverage.py --bin-dir "$BUILD"
 	step cxx-depfile env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-depfile.py --bin-dir "$BUILD"
 	step cxx-prefix   python3 bench/cxx-prefix.py -j "$J" --bin-dir "$BUILD"
 	# semantic analysis vs clang on clang's own C++ tests (CXX, SemaCXX, SemaTemplate; fetched, pinned):
