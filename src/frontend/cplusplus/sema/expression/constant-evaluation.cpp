@@ -6749,8 +6749,6 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
             }
-            if (!state.constructing.empty())
-                return CONST_UNKNOWN;
             c = evaluate_node(state, x.a, v);
             if (c != Constness::Constant)
                 return c;
@@ -6763,14 +6761,24 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
             }
-            /* [expr.dynamic.cast]/7: the most derived object, up through
-               base class subobjects only: a data member is a complete
-               object's subobject but the most derived object of its own
-               ([intro.object]/6) */
+            /* [expr.dynamic.cast]/7, [class.cdtor]/5: the most derived object
+               (or the object currently under construction/destruction whose
+               vtable pointer has been installed), up through base class
+               subobjects only ([intro.object]/6) */
             uint32_t root = v.first;
             uint32_t parent = 0;
-            while (base_link_parent(state, root, parent))
+            while (base_link_parent(state, root, parent)) {
+                bool stop = false;
+                for (const auto &running : state.constructing)
+                    if (running.place == root ||
+                        (running.place == parent && !running.typed)) {
+                        stop = true;
+                        break;
+                    }
+                if (stop)
+                    break;
                 root = parent;
+            }
             if (!(root & element_place) && root >= state.objects.size())
                 return CONST_UNKNOWN;
             if ((root & element_place) &&
@@ -6843,9 +6851,31 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 from = parent;
             }
             if (base_subobjects(dyn_class, dst) == 1) {
+                EntityIndex base_member;
+                auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
+                    const Entity &ck = entity_table[c_ent];
+                    for (uint32_t i = 0; i < ck.member_count && !base_member;
+                         i++) {
+                        EntityIndex m = class_members[ck.first_member + i];
+                        if (!entity_table[m].base_subobject)
+                            continue;
+                        EntityIndex bc_ent =
+                            type_table[entity_table[m].type.unqualified()]
+                                .entity;
+                        if (bc_ent == dst) {
+                            base_member = m;
+                            return;
+                        }
+                        if (bc_ent)
+                            self(self, bc_ent);
+                    }
+                };
+                find_member(find_member, dyn_class);
+                if (!base_member)
+                    return CONST_UNKNOWN;
                 uint32_t sub = 0;
-                Constness bc =
-                    base_subobject_place(state, root, dst, sub, to_ptr, x.at);
+                Constness bc = base_subobject_place(state, root, base_member,
+                                                    sub, to_ptr, x.at);
                 if (bc != Constness::Constant)
                     return bc;
                 v = ConstantValue();
