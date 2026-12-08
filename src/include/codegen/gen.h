@@ -100,6 +100,9 @@ struct Place {
     Scalar scalar = Scalar::I64;
     uint32_t align = 1;
     bool is_volatile = false;
+    /* a bit-field: width bits from bit shift of the bytes at address,
+       which are unit bytes (1, 2, 4 or 8); width 0: none */
+    uint8_t shift = 0, width = 0, unit = 0;
 };
 
 struct Label {

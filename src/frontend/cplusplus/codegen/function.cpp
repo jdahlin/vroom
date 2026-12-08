@@ -130,6 +130,8 @@ class Emitter
        throws ([except.ctor]/3); constructed_members: one in a form no pad
        destroys yet */
     uint32_t late_object = 0;
+    /* place() asks member() for a bit-field's first byte */
+    bool bits_wanted = false;
     bool labelled = false, has_static = false;
     /* the labels of the function's identifiers */
     struct NamedLabel {
@@ -1605,12 +1607,34 @@ bool Emitter::place(uint32_t index, Place &p)
     if (!scalar_of(n.type, s))
         return refuse("an object that is not a scalar");
     Address x;
-    if (!address_of(index, x))
+    uint8_t shift = 0, width = 0, unit = 0;
+    if (n.kind == SemanticNode::Kind::Member &&
+        a.entity_table[n.entity_b()].bit_field) {
+        const Entity &m = a.entity_table[n.entity_b()];
+        uint64_t first = m.details().bit_offset % 8;
+        uint64_t bits = m.details().bit_width;
+        uint64_t bytes = (first + bits + 7) / 8;
+        /* (only the field's own bytes are accessed, [intro.memory]/3) */
+        if (n.type.cv().has(cv_volatile) || !bits ||
+            bits > ::codegen::gen::scalar_size(s) * 8 ||
+            (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+            return refuse("a bit-field of an odd shape");
+        shift = static_cast<uint8_t>(first);
+        width = static_cast<uint8_t>(bits);
+        unit = static_cast<uint8_t>(bytes);
+        bits_wanted = true;
+        if (!member(n, x))
+            return false;
+        x.align = 1;
+    } else if (!address_of(index, x))
         return false;
     p = {.address = x.at,
          .scalar = s,
          .align = x.align,
-         .is_volatile = n.type.cv().has(cv_volatile)};
+         .is_volatile = n.type.cv().has(cv_volatile),
+         .shift = shift,
+         .width = width,
+         .unit = unit};
     return true;
 }
 
@@ -1791,8 +1815,9 @@ bool Emitter::address_of(uint32_t index, Address &x)
 bool Emitter::member(const SemanticNode &n, Address &x)
 {
     const Entity &m = a.entity_table[n.entity_b()];
-    if (m.bit_field)
+    if (m.bit_field && !bits_wanted)
         return refuse("a bit-field");
+    bits_wanted = false;
     Address object;
     if (node(n.a).category == ValueCategory::Prvalue) {
         if (!materialize(n.a, object))
@@ -3430,6 +3455,9 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
     b->store(p, next);
     if (k == IncrementKind::PostIncrement || k == IncrementKind::PostDecrement)
         return old;
+    /* (a bit-field holds the value truncated) */
+    if (p.width)
+        return b->load(p);
     return next;
 }
 
