@@ -204,6 +204,16 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     open_block();
 }
 
+void FunctionBuilder::variadic()
+{
+    f->flags |= vir::VirFunctionFlagVariadic;
+}
+
+void FunctionBuilder::start_list(Value list)
+{
+    insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
+}
+
 void FunctionBuilder::open_block()
 {
     vir::block_add(f, 0);

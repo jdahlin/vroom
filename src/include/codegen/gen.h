@@ -277,6 +277,11 @@ class FunctionBuilder
     Value landing_pad(Label pad, bool catch_all);
     void resume(Value exception);
 
+    /* a function with ... (VF_VARIADIC), and the va_list at list initialized
+       (SPEC-vir.md 7, va_start; va_arg is not lowered for a built function) */
+    void variadic();
+    void start_list(Value list);
+
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
     Value parameter_piece(uint32_t g, uint32_t p, uint8_t piece_class);

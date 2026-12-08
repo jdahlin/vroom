@@ -746,11 +746,11 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments))
         return refuse(signature_reason);
-    if (record(a.entity_table[r.function].type).variadic)
-        return refuse("a variadic function definition");
     result_scalar = result_argument.scalar;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
+    if (record(a.entity_table[r.function].type).variadic)
+        b->variadic();
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
     OwnedArray<Argument> arguments;
     for (uint32_t i = 0; i < body.count; i++) {
@@ -2803,6 +2803,23 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
     };
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     handled = true;
+    /* [ext:gnu_va_arg] the list is the argument's object, or, of an array
+       type (x86-64's), the pointer it decays to */
+    if (is("__builtin_va_start") || is("__builtin_va_end")) {
+        if (!n.count)
+            return {};
+        Value list;
+        if (node(items[0]).category == ValueCategory::Prvalue)
+            list = value(items[0]);
+        else {
+            Address x;
+            if (address_of(items[0], x))
+                list = x.at;
+        }
+        if (list && is("__builtin_va_start"))
+            b->start_list(list);
+        return {};
+    }
     if (is("__builtin_trap") || is("__builtin_unreachable")) {
         b->trap();
         return {};
