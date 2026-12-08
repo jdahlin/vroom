@@ -169,7 +169,8 @@ void written_value_remember(State *S, uint32_t a, uint32_t w, uint32_t v,
             S->value_add(t);
         *t = key;
         t->value = v;
-        t->source = source; /* (entry_holds: the written value holds every byte, whatever
+        t->source =
+            source; /* (entry_holds: the written value holds every byte, whatever
                                made it) */
     }
     if (vt == vir::Type::I32 ||
