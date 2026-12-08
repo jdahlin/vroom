@@ -401,19 +401,19 @@ ssa-dominators,to-vir,lower-*,preir-check}.cpp`.  Gate: the full C
 suites at -O0..3 on both targets, `vcc-same.py`, kernel build and boot,
 PostgreSQL, SQLite, zlib parity.  Status: not started.
 
-## Decisions needed from the owner
+## Decisions (owner, 2026-12-08: all six recommendations accepted)
 
-1. **Per-function fallback during migration** (section 6) — or move
-   construct by construct with the TU failing as today?  Recommended:
-   per function, removed at CV8.
-2. **SSA: slots + `promote`** (section 4) rather than direct SSA in the
-   builder.  Recommended: slots + promote, with scalar temporaries as SSA.
-3. **-O0 / -O1 for C++**: does C++ at -O0 go through VIR too (as C does
-   now, "every function goes through VIR"), or keep a direct emitter?
-   The plan assumes VIR at every level.
-4. **Where the library lives and its name** (`src/codegen/gen/`,
-   `virgen`)?
-5. **Order of CV9**: rewrite the C walker right after CV8, or before CV4
-   to stop maintaining two calling-convention paths early?
-6. **Windows (MinGW)**: Win64 classification is in CV1; SEH unwinding for
-   C++ exceptions is out of scope here as in PLAN-vir-eh.md — confirm.
+1. **Per-function fallback during migration** (section 6): decided, per
+   function (`-fvir-cxx=on`), removed at CV8.
+2. **SSA**: decided, locals as slots and VIR's `promote`, scalar
+   temporaries as SSA values directly (section 4).
+3. **-O0 / -O1 for C++**: decided, VIR at every level, as C; no direct
+   emitter for C++.
+4. **The library**: decided, `src/codegen/gen/` (`include/codegen/gen.h`,
+   namespace `codegen::gen`, module `mod_gen`).
+5. **Order of CV9**: decided, the C walker is rewritten onto the library
+   right after CV8 (recommended: the interface is designed from C++'s
+   needs first, and the walker keeps working untouched until then; the
+   two calling-convention paths live side by side only for CV1-CV8).
+6. **Windows (MinGW)**: decided, Win64 classification belongs to CV1; SEH
+   unwinding for C++ exceptions stays out of scope, as in PLAN-vir-eh.md.
