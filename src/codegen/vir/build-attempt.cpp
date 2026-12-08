@@ -7,6 +7,7 @@
  *   -fvir-verify           run the verifier on it (failures to stderr)
  *   -fvir-dump             print it to stderr
  *   -fvir-report           one line per function to stderr: built, lowered, or why not
+ *                          (with -fvir-cxx=on, why a C++ function was not prebuilt)
  *   -fvir-check            the allocation checker runs after the allocator
  *   -fvir-stats            per TU, on stderr, how many functions went through VIR
  *                          and why the others did not (reasons: failure.h); see
@@ -191,6 +192,11 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     /* (no label addresses: a walked function's are not this one's) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     V->indirect_count = 0;
+    /* the symbols it refers to are emitted, as the walker notes each one
+       it builds an address of (an x86-64 lowering does not again) */
+    for (uint32_t i = 0; i < V->f.insn_count; i++)
+        if (V->f.insns[i].op == vir::Op::Symaddr)
+            codegen_reference_note(e, V->f.insns[i].a);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());

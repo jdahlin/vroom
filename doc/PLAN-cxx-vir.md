@@ -1,6 +1,6 @@
 # Plan: the C++ front end straight to VIR (steps CV0-CV9)
 
-Status: in progress, 2026-12-08: CV0 done, CV1 and CV2 under way.
+Status: in progress, 2026-12-08: CV0 done, CV1, CV2 and CV3 under way.
 
 ## Why
 
@@ -282,7 +282,7 @@ the TU), so each step moves constructs and the suites stay green.  The
 fallback exists only during this plan; the end state has none (AGENTS.md:
 no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fvir-*` aids)
 selects, and CI runs `only` for the constructs already moved to catch
-silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
+silent fallback; `-fvir-report` prints each function not prebuilt with the reason.
 
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
@@ -333,8 +333,10 @@ its analysis was alive, which the code generator compiles in place of a
 symbol's body (`codegen/vir/build-attempt.cpp`: the walker's state for the
 lowering, then the pass table from `canon`).  Checked: `virtest
 --selftest` builds a loop and a conversion function and runs them in VIR's
-interpreter against C's results.  Left: aggregates and memory groups in
-`classify`, the target ABI tables, `copy`/`zero`.
+interpreter against C's results.  Since then `classify` covers aggregates
+in registers and memory on AAPCS64, Apple arm64 and SysV x86-64, and
+`copy`/`fill` exist (CV3).  Left: the cases `classify` refuses (misaligned
+or overlapping fields, vectors, x87, Windows x64).
 
 ### CV2 Scalar C++ functions
 `frontend/cplusplus/codegen/`: functions whose bodies use only scalars,
@@ -357,16 +359,31 @@ still made (callers' inlining reads it).  Not with `-g`, the stack
 protector, instrumentation, `-fwrapv` or for Windows (the walker's work
 around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
 10144/10144 (2536 programs, -O0..3); 1037 of the 7220 functions of
-`src/test/cxx/run` at -O2 are built directly.  Next: references, class
-objects by value (CV3's start), member functions with `this`, then make
-`on` the default.
+`src/test/cxx/run` at -O2 are built directly.  Then (2026-12-08):
+references (parameters, results, locals, members), `this` and member
+calls, data members, globals, `&`, subscripts, pointer arithmetic;
+`-fvir-report` says why a function was not prebuilt.  Next: switch,
+calls through pointers, virtual calls, builtins, then make `on` the
+default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
 indirect with result objects in place; constructors/destructors and their
 variants; the cleanup stack for normal paths (scopes, temporaries,
-lifetime extension, branch-through); member pointers.  Status: not
-started.
+lifetime extension, branch-through); member pointers.  Status: in
+progress.  Done (2026-12-08): class and array locals (aggregate, zero,
+copy and constructor initialization), constructor bodies with member
+initializations, destructor bodies, destructors of locals at block end,
+break, continue and return; `codegen::gen::classify` (AAPCS64, Apple
+arm64, SysV x86-64) from a flattened layout, classes passed and returned
+by value (registers, memory, sret, multi results); a class non-trivial
+for calls by a temporary's address.  Without landing pads a call that
+may throw is refused where a destructor would have to run.  Checked:
+`cxx-run.py -O 0123 --vflags -fvir-cxx=on` 10144/10144; over
+`src/test/cxx/run` (arm64 -O2) 5746 functions are built directly,
+refusals 15524 -> 4442.  Next: full-expression temporaries with
+destructors, non-trivial results in the callee (copy elision), unions,
+bit-fields, base classes in lists.
 
 ### CV4 Exceptions
 The EH half of the cleanup stack, invoke and landing pads, throw,
@@ -393,7 +410,7 @@ Status: not started.
 
 ### CV8 Debug info from C++ types; remove `lower/`
 DWARF variables and types from sema's types (PLAN-debuginfo.md D4 on the
-new path).  When `-fcxx-dump=vir-fallbacks` is empty on cxx/run, the C++
+new path).  When `-fvir-report` prints no `not prebuilt` line on cxx/run, the C++
 suites, Stockfish, json, Highway and V8's d8 TUs: delete `lower/`, the
 fallback and the option, and every `ast-builder.h` include in
 `frontend/cplusplus/`.  Report net lines.  Status: not started.

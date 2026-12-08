@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vcc-abi.py: cross-compiler calls (TODO.md T2), Linux under qemu or the Darwin host.
 
-  bench/vcc-abi.py [-v] [--host | --target wasm64|wasm32|x86_64|win64 [--vlink] [--vir]] [PAT]
+  bench/vcc-abi.py [-v] [--vflags FLAGS] [--host | --target wasm64|wasm32|x86_64|win64 [--vlink] [--vir]] [PAT]
 
 --generated dispatches to vcc-abi-generated.py for the pinned GCC/LLVM
 cross-call generators. It accepts --count, --start, --suite, -j and Linux
@@ -77,19 +77,20 @@ def compile_(cc, src, obj, inc):
     text = open(src).read()
     flags, _ = ct.exec_marks(text)
     base = [*base, *flags]
-    if cc != 'clang':	# (`/* abi-vflags: F */`: flags for vcc's half alone)
-        base += [x for m in re.finditer(r'/\*\s*abi-vflags:(.*?)\*/', text) for x in m.group(1).split()]
+    # `/* abi-vflags: F */`: flags for vcc's half alone, after --vflags so
+    # that a test's own win
+    vflags = VIRFL + [x for m in re.finditer(r'/\*\s*abi-vflags:(.*?)\*/', text) for x in m.group(1).split()]
     if src.endswith('.cpp'):
         base = [*base, *CXXFL]
     if (X86 or W64) and cc != 'clang':
-        rc, _, err = ct.sh([ct.VPP, '-S'] + base + VIRFL + ['-I', inc, src, '-o', obj + '.s'])
+        rc, _, err = ct.sh([ct.VPP, '-S'] + base + vflags + ['-I', inc, src, '-o', obj + '.s'])
         if not rc:
             rc, _, err = ct.sh([ct.CL, (X86 or W64).TGT, '-c', obj + '.s', '-o', obj])
         return rc, err.decode(errors='replace')
     if cc == 'clang':
         cmd = [ct.CL] + base + ct.CLFL + ['-I', inc, '-c', src, '-o', obj]
     else:
-        cmd = [ct.VPP] + base + ['-I', inc, '-c', src, '-o', obj]
+        cmd = [ct.VPP] + base + vflags + ['-I', inc, '-c', src, '-o', obj]
     rc, _, err = ct.sh(cmd)
     return rc, err.decode(errors='replace')
 
@@ -189,6 +190,12 @@ def main():
                 av[i] = 'x86_64-linux-gnu' if av[i] == 'x86_64' else 'x86_64-w64-mingw32'
         os.execv(sys.executable, [sys.executable, f'{B}/vcc-abi-generated.py', *av])
     verbose = '-v' in av
+    while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=on)
+        i = av.index('--vflags')
+        if i + 1 == len(av) or av[i + 1].startswith('--'):
+            sys.exit('vcc-abi: --vflags needs a value')
+        VIRFL.extend(av[i + 1].split())
+        del av[i:i + 2]
     HOST = '--host' in av
     av = [a for a in av if a not in ('-v', '--host')]
     global WASM, VLINK

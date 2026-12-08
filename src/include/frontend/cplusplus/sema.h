@@ -2759,6 +2759,16 @@ class SemanticAnalysis
     /* ... and has a destructor, which the called function then runs on its
        parameter */
     bool destroyed_by_callee(QualifiedType t) const;
+    /* whether an object of type t has a pointer to data member in it,
+       whose null value is not all zero bits */
+    bool holds_data_member_pointer(QualifiedType t) const;
+    /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
+       variable a return statement's operand copies, 0 if none; the one
+       every return statement of a function body returns, 0 if none */
+    EntityIndex returned_variable(uint32_t return_operand) const;
+    EntityIndex named_return_variable(uint32_t body) const;
+    void find_named_return(uint32_t statement, EntityIndex &found,
+                           bool &mixed) const;
     bool trivial_for_calls(EntityIndex c) const;
     bool passable_through_ellipsis(EntityIndex c) const;
     bool copy_or_move_available(EntityIndex c) const;

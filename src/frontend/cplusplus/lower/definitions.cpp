@@ -85,11 +85,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
             result_local = c_local(c, type(f.operand, body.at));
             opening.append(c_declare(c, result_local));
         }
-        bool mixed = false;
-        EntityIndex found = 0;
-        find_named_return(body.a, found, mixed);
-        if (!mixed)
-            named_return = found;
+        named_return = analysis.named_return_variable(body.a);
     }
     /* [impl.clang] the parameters destroyed here, not by the caller: after
        the body, last declared first.  An inheriting constructor hands its
@@ -225,6 +221,28 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     psabi_definition(e, s, body, parameters);
     if (!variant)
         return direct_function(e, s, body.at);
+    /* (another variant of a constructor or destructor: not built yet) */
+    return direct_declined(e, "a constructor or destructor variant", body.at);
+}
+
+bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
+{
+    const cc::Options *o = cc::ast_builder_options(c);
+    uint8_t mode = o->vir_aid.cxx_vir;
+    if (!mode)
+        return true;
+    if (o->vir_aid.report) {
+        /* -fvir-report: why the C lowering compiles it */
+        OwnedBuffer name;
+        spelling(e, name);
+        fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
+                static_cast<int>(name.size()), name.data(), why);
+    }
+    /* -fvir-cxx=only: no silent fallback */
+    if (mode == 2) {
+        fail(why, at);
+        return false;
+    }
     return true;
 }
 
@@ -232,6 +250,12 @@ uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
     return l->symbol(e, TokenIndex());
+}
+
+uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return l->special_callee(e, TokenIndex());
 }
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
@@ -261,14 +285,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
          x.exceptions.unexpected_on_violation))
         declined = "a dynamic exception specification's filter";
-    if (declined) {
-        /* -fvir-cxx=only: no silent fallback */
-        if (mode == 2) {
-            fail(declined, at);
-            return false;
-        }
-        return true;
-    }
+    if (declined)
+        return direct_declined(e, declined, at);
     codegen::FunctionRequest request;
     request.analysis = &analysis;
     request.behavior = &tokens.files.behavior;
@@ -277,6 +295,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.target = target;
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
+    request.special_symbol_of = direct_special_symbol;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */
@@ -292,11 +311,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
         return true;
     }
-    if (mode == 2) {
-        fail(why, at);
-        return false;
-    }
-    return true;
+    return direct_declined(e, why, at);
 }
 
 bool CLowering::function_definition_or_drop(EntityIndex e)

@@ -135,7 +135,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
         return call;
     /* [dcl.init]/8.2: the object is zero-initialized, then the
        implicit default constructor runs on it */
-    if (holds_data_member_pointer(n.type))
+    if (analysis.holds_data_member_pointer(n.type))
         return fail("a zero-initialized object with a pointer to data member "
                     "in it",
                     n.at);
@@ -218,7 +218,7 @@ bool CLowering::zeroed_in_place(const SemanticNode &x,
     return x.kind == SemanticNode::Kind::Zero &&
            (record(object_type).kind == Type::Kind::ClassType ||
             record(object_type).kind == Type::Kind::Array) &&
-           !holds_data_member_pointer(object_type);
+           !analysis.holds_data_member_pointer(object_type);
 }
 
 /* the object itself zeroed (memset), never a temporary as large as it
@@ -752,78 +752,6 @@ void CLowering::destroyed_temporary(const SemanticNode &n, uint32_t temporary,
     r.guard = guard;
     r.owner = declaring;
     live.append(r);
-}
-
-/* the automatic variable a return statement's operand copies (a copy
-   constructor's call on it, as [class.copy.elision]/1.1 allows to omit),
-   0 if it is not one */
-EntityIndex CLowering::returned_variable(uint32_t operand) const
-{
-    if (!operand)
-        return 0;
-    const SemanticNode &n = node(operand);
-    uint32_t argument = 0;
-    if (n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
-        /* a class trivially copyable but non-trivial for the purposes of
-           calls (a non-trivial destructor): its copy is the bytes, still
-           elided as clang does */
-        argument = n.a;
-    else if (n.kind != SemanticNode::Kind::Construct || n.a || n.count != 1)
-        return 0;
-    else
-        argument = analysis.semantics.items(n.first)[0];
-    if (node(argument).kind == SemanticNode::Kind::BindReference)
-        argument = node(argument).a;
-    const SemanticNode &named = node(argument);
-    if (named.kind != SemanticNode::Kind::Entity)
-        return 0;
-    const Entity &x = analysis.entity_table[named.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic ||
-        x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
-        analysis.entity_table[x.enclosing].parameter_scope)
-        return 0;
-    return named.entity_a();
-}
-
-/* [class.copy.elision]/1.1 as clang applies it: every return statement
-   names the same variable */
-void CLowering::find_named_return(uint32_t statement, EntityIndex &found,
-                                  bool &mixed) const
-{
-    if (!statement || statement >= analysis.semantics.size())
-        return;
-    const SemanticNode &n = node(statement);
-    if (n.kind < SemanticNode::Kind::Block ||
-        n.kind > SemanticNode::Kind::NullStatement)
-        return;
-    if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = returned_variable(n.a);
-        if (!e || (found && found != e))
-            mixed = true;
-        found = e;
-        return;
-    }
-    if (n.kind == SemanticNode::Kind::Block ||
-        n.kind == SemanticNode::Kind::Declarations) {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
-            find_named_return(items[i], found, mixed);
-        return;
-    }
-    if (n.kind == SemanticNode::Kind::DeclarationStatement)
-        return;
-    /* [except.pre]: the handlers are the list, the try block is a */
-    if (n.kind == SemanticNode::Kind::TryStatement) {
-        CheckedSpan<const uint32_t> handlers =
-            analysis.semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
-            find_named_return(handlers[i], found, mixed);
-    }
-    find_named_return(n.a, found, mixed);
-    find_named_return(n.b, found, mixed);
-    find_named_return(n.c, found, mixed);
-    find_named_return(n.d, found, mixed);
 }
 
 /* [expr.call]/7: an argument of a class constructed as the parameter: its
@@ -1371,10 +1299,10 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         }
         /* the members C zero-fills: a pointer to data member's null value
            is not zero bits ([abi:data-member-pointers]) */
-        if (holds_data_member_pointer(n.type)) {
+        if (analysis.holds_data_member_pointer(n.type)) {
             for (EntityIndex member : analysis.members_of(x)) {
                 if (c_fields[member] >= values.size() &&
-                    holds_data_member_pointer(
+                    analysis.holds_data_member_pointer(
                         analysis.entity_table[member].type))
                     return fail("a pointer to data member zero-initialized "
                                 "as part of an object",
@@ -1395,7 +1323,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
     }
     OwnedArray<uint32_t> runs;
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
-    if (holds_data_member_pointer(n.type) &&
+    if (analysis.holds_data_member_pointer(n.type) &&
         (!record(n.type).bound_known || n.count < record(n.type).bound))
         return fail("a pointer to data member zero-initialized as part of "
                     "an object",

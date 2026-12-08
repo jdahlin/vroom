@@ -470,7 +470,11 @@ class CLowering
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at);
+    /* a function the direct builder does not take: -fvir-report says why,
+       -fvir-cxx=only fails */
+    bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
+    static uint32_t direct_special_symbol(void *self, EntityIndex e);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
@@ -941,9 +945,6 @@ class CLowering
     uint32_t store(cc::AstQualifiedType t, QualifiedType object_type,
                    uint32_t object, uint32_t value);
     uint32_t initializer(uint32_t n);
-    EntityIndex returned_variable(uint32_t return_operand) const;
-    void find_named_return(uint32_t statement, EntityIndex &found,
-                           bool &mixed) const;
     /* a temporary of type t of the full-expression being collected: its
        symbol, declared in temporaries */
     uint32_t full_expression_temporary(cc::AstQualifiedType t);
@@ -1189,9 +1190,6 @@ class CLowering
     uint32_t array_temporary(uint32_t n);
     uint32_t spaceship(const SemanticNode &n);
     uint32_t compound_literal_of(uint32_t value, cc::AstQualifiedType t);
-    /* whether an object of type t has a pointer to data member in it,
-       whose null value is not all zero bits */
-    bool holds_data_member_pointer(QualifiedType t) const;
     bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
     void address_taken(uint32_t lvalue);
 

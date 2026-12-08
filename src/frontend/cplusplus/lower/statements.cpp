@@ -704,7 +704,7 @@ uint32_t CLowering::declaration(const SemanticNode &n)
     if (!s)
         return 0;
     uint32_t init = 0;
-    if (!x.automatic && !n.b && holds_data_member_pointer(x.type)) {
+    if (!x.automatic && !n.b && analysis.holds_data_member_pointer(x.type)) {
         if (record(x.type).kind != Type::Kind::PointerToMember)
             return fail("a pointer to data member zero-initialized as part "
                         "of an object",
@@ -1260,7 +1260,8 @@ uint32_t CLowering::statement(uint32_t index)
             return cc::ast_builder_node(c, cc::AstNodeReturn, void_type, value,
                                         0, 0, 0, 0);
         }
-        if (n.a && named_return && returned_variable(n.a) == named_return) {
+        if (n.a && named_return &&
+            analysis.returned_variable(n.a) == named_return) {
             /* the variable is the result object: its bytes are the
                result, and it is not destroyed */
             value = result_node(
@@ -1342,7 +1343,8 @@ uint32_t CLowering::statement(uint32_t index)
         }
         for (uint32_t a : after)
             items.append(a);
-        if (n.a && named_return && returned_variable(n.a) == named_return)
+        if (n.a && named_return &&
+            analysis.returned_variable(n.a) == named_return)
             for (const ScopeRecord &r : live)
                 if (r.in_result)
                     items.append(c_statement(c, guard_clear(r.guard)));
