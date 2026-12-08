@@ -1,6 +1,6 @@
 <h1 align="center"><a href="doc/logos/hairpin-cartoon.png"><img src="doc/logos/hairpin-cartoon.png" alt="vroom" width="420"></a></h1>
 
-vroom is a C toolchain. Its compiler, `vcc`, can run one compile job on its own or share parsed headers across a parallel build through `vccd`. GNU make still drives the build.
+vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler, `vcc`, can run one compile job on its own or share parsed headers across a parallel build through `vccd`. GNU make drives make-based builds; `vbuild` replaces ninja for Ninja-generated ones.
 
 ## ⏱️ Compile times
 
@@ -13,7 +13,7 @@ vroom is a C toolchain. Its compiler, `vcc`, can run one compile job on its own 
 
 **Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission. [Kernel measurements](results/kernel-allmod-vir-fixed-20261113.json)
 
-For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian. The project goal is a cold build of that image in under two seconds. [Build notes](doc/PLAN-fas2.md) · [Boot log](results/boot-20261110-133025.log)
+For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian. [Build notes](doc/PLAN-fas2.md) · [Boot log](results/boot-20261110-133025.log)
 
 ## 🔧 Build and try it
 
@@ -43,11 +43,12 @@ Build the C and C++ source refactoring tool separately with `bench/vccbuild.py -
 
 ## Compiler status
 
-The main targets are arm64 Linux (ELF) and macOS (Mach-O). The x86-64 Linux and WebAssembly backends are in development. There's also a [browser build of the compiler](contrib/wasm/).
+The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x64 support is paused and will come back ([doc/PLAN-win64.md](doc/PLAN-win64.md)).
 
-- **Code generation.** At `-O0` and `-O1`, vcc emits machine code directly. At `-O2` it can use VIR, an SSA intermediate representation with a register allocator and loop vectorizer. [VIR specification](doc/SPEC-vir.md)
-- **Compatibility.** The preprocessor matches clang token for token on kernel translation units. Macro dumps, dependency lists, include traces and line markers have byte-for-byte checks.
-- **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc on macOS. vcc also compiles itself. To try the PostgreSQL build, run `bench/pg/build.sh vcc`.
+- **C++.** The C++ front end is the main focus and is roughly 90% done. It lowers to the C front end's AST today; what it does not handle yet is a compile error with the reason.
+- **C.** The C front end is in maintenance. The preprocessor matches clang token for token on kernel translation units; macro dumps, dependency lists, include traces and line markers have byte-for-byte checks.
+- **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer. This part is in the middle of large refactorings. [VIR specification](doc/SPEC-vir.md)
+- **Programs that build.** PostgreSQL, SQLite, zlib and FFmpeg build with vcc. To try the PostgreSQL build, run `bench/pg/build.sh vcc`.
 - **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
 
 ## Tests
@@ -66,21 +67,21 @@ Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For
 
 | Path | What |
 |---|---|
-| [src/](src/) | the toolchain, laid out after PostgreSQL's tree ([doc/PLAN-tree.md](doc/PLAN-tree.md)) |
-| `src/frontend/` | the language side: `lex/`, `pp/`, `diag/`, `c/` (parser + sema) |
-| `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR of `-O2` |
+| [src/](src/) | the toolchain, laid out after PostgreSQL's tree |
+| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C) |
+| `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR every level goes through |
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
+| `src/diag/` | the diagnostics engine |
 | `src/driver/`, `src/server/`, `src/utils/` | compile jobs, the `vccd` server, the kbuild helpers it runs (`ar`, `sh`, fixdep) |
 | `src/bin/<prog>/` | each program's `main`: `vcc` (shim), `vpp`, `vasm`, `lextest`, `virtest`, `viralloc` |
-| `src/include/` | the headers modules share, at their module's path (`common/arena.h`, `frontend/pp/pp.h`) |
+| `src/include/` | the headers modules share, at their module's path (`common/region.h`, `frontend/pp/pp.h`) |
 | `src/common/`, `src/port/` | shared data structures; host-specific code |
 | `src/headers/` | vcc's own `<arm_neon.h>`, `<stdatomic.h>`, ... |
 | `src/tools/` | generators of checked-in source (`gen-*`) |
-| `src/arch/<cpu>/` | per-CPU code: `a64`, `x64`, `wasm` |
-| `src/platform/<os>/` | per-OS object formats: `linux` (ELF), `darwin` (Mach-O), `wasm` |
+| `src/arch/<cpu>/` | per-CPU code: `a64`, `x64` |
+| `src/platform/<os>/` | per-OS object formats: `linux` (ELF), `darwin` (Mach-O), `win` (COFF/PE, paused) |
 | [src/test/](src/test/) | test suites (own, plus vendored gcc c-torture, tcc tests2 and others) |
 | [src/test/fuzz/](src/test/fuzz/) | libFuzzer targets for the lexer, preprocessor and diagnostics |
-| [contrib/wasm/](contrib/wasm/) | vcc built as WebAssembly for the browser |
 | [contrib/phase1/](contrib/phase1/) | `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with |
 | [bench/](bench/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
 | [ci/](ci/), [env/](env/) | CI scripts, kernel configs and the Linux/macOS environments |
@@ -94,10 +95,11 @@ Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For
 All documentation (plans, status notes, specs, research notes and agent
 notes) is in English.
 
-- [PLAN.md](doc/PLAN.md), [PLAN-fas2.md](doc/PLAN-fas2.md): phase 1 (measurement, clang-based) and phase 2 (own toolchain), with measured status per step
+- [PLAN-cxx-sema.md](doc/PLAN-cxx-sema.md), [PLAN-cxx-unsupported.md](doc/PLAN-cxx-unsupported.md): the C++ front end
+- [PLAN-fas2.md](doc/PLAN-fas2.md): the toolchain and the kernel build, with measured status per step
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
-- [PLAN-vir.md](doc/PLAN-vir.md), [SPEC-vir.md](doc/SPEC-vir.md): the SSA IR used at `-O2`
-- [PLAN-x86.md](doc/PLAN-x86.md), [PLAN-wasm.md](doc/PLAN-wasm.md), [PLAN-diag.md](doc/PLAN-diag.md): further targets and diagnostics
+- [PLAN-vir.md](doc/PLAN-vir.md), [SPEC-vir.md](doc/SPEC-vir.md): the SSA IR
+- [PLAN-x86.md](doc/PLAN-x86.md), [PLAN-diag.md](doc/PLAN-diag.md): further targets and diagnostics
 - `doc/RESEARCH-*.md`: preprocessor, VIR, register allocation, vectors, diagnostics
 - [TEST.plan](doc/TEST.plan): external C test suites and how vcc is validated against them
 - [TODO.md](TODO.md): what is left before a production compiler, each item with its validation

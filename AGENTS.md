@@ -1,12 +1,15 @@
 # vroom: agent notes
 
-Fast cold arm64 Linux kernel build on macOS (M1 Pro: 8 P + 2 E cores) that
-boots Debian.  Phase 1 used clang; phase 2 (`PLAN-fas2.md`) replaces it with
-our own toolchain, `src/`: lexer, preprocessor, parser, emitter,
-assembler, linker, behind `vcc`/`vas`/`vld` shims and the `vccd` server.
+vroom is a fast C and C++ toolchain, `src/`: lexer, preprocessor, front ends,
+code generator, assembler and linker, behind `vcc`/`vas`/`vld` shims and the
+`vccd` server.  Where things stand: the C++ front end is the primary focus
+(roughly 90% done); the C front end is legacy; code generation has started
+and is going through large refactorings (every level goes through VIR).  A
+cold arm64 Linux kernel build that boots Debian (`PLAN-fas2.md`) stays one of
+the test projects.
 
 ## Goals and constraints (from the user)
-- Cold build under 2 s; every part state of the art in performance (SIMD,
+- A fast C/C++ toolchain; every part state of the art in performance (SIMD,
   parallel, minimal allocation, mmap, separate I/O and CPU threads).
 - No clang dependency at run time.  Data taken from clang once (capability
   tables, predefined macros, `__has_*` answers) lives in generated files
@@ -19,17 +22,15 @@ assembler, linker, behind `vcc`/`vas`/`vld` shims and the `vccd` server.
 ## Layout
 Plans, specs, research notes and reviews are in `doc/` (names below are
 relative to it); `TODO.md` stays at the top.
-- `PLAN.md`, `PLAN-fas2.md`, `PLAN-x86.md`
+- `PLAN-fas2.md`, `PLAN-x86.md`
   (x86-64 Linux as a target), `PLAN-win64.md` (Windows x64 through MinGW-w64,
-  steps WIN0-WIN10): plans
+  steps WIN0-WIN10; paused): plans
   and per-step status.  Update the
   status section of a step when it changes.
 - `PLAN-debuginfo.md` (steps D1-D5): DWARF beyond line tables.  Update a
   step's status there.
-- `PLAN-quality.md`: the code quality work before C++ (duplication, one
+- `PLAN-quality.md`: the code quality work (duplication, one
   scheduler, one pass per file, names): method, stages P0-P4, baseline.
-- `PLAN-tree.md`: reorganising the source tree PostgreSQL-style (`src/`,
-  `src/include/`, `frontend/`, `bin/`, ...) before a C++ front end.
 - `PLAN-build.md` (steps B0-B6): `vbuild`, a drop-in `ninja` that compiles,
   schedules and links in-process (Stockfish, Skia, then OpenTTD and V8).
 - `PLAN-release.md`: what vcc 1.0 is and its release gates G0-G9;
@@ -72,8 +73,7 @@ relative to it); `TODO.md` stays at the top.
   the builder's pre-IR onto VIR, one pass a PR, then new passes on VIR only.
 - `PLAN-vir-inline.md` (steps I0-I5, a proposal): inlining on VIR instead of
   in the walker; what today's limit and clang's threshold measure.
-- `PLAN-mangling.md` (steps M0-M8, done): restructuring the Itanium
-  mangler (`frontend/cplusplus/abi/itanium/mangling/`, internal header
+- The Itanium mangler (`frontend/cplusplus/abi/itanium/mangling/`, internal header
   `mangling-internal.h`): files by ABI section, a builder apart from the
   encoder, each encoding letter in one table; the tables and the byte
   writer are `include/frontend/itanium/` (`writer.h`, `operators.inc`,
@@ -83,15 +83,14 @@ relative to it); `TODO.md` stays at the top.
 - `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
-- `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings and
-  the direct emitter (`invoke`, landing pads, LSDA), and the AST nodes the C++
+- `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
+  (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.
 - `PLAN-vir.md` (steps V0-V7), `SPEC-vir.md` (VIR format, draft) and
-  `RESEARCH-vir.md` (LLVM IR's problems): VIR, an SSA IR used at `-O2` and up,
-  built by compiling the shared walker a second time against a virtual
-  lowering target.  Update the status of a step in `PLAN-vir.md`.
+  `RESEARCH-vir.md` (LLVM IR's problems): VIR, the SSA IR every optimization level goes
+  through, built by the shared walker against a virtual lowering target.  Update the status of a step in `PLAN-vir.md`.
 - `src/codegen/vir/`: the VIR builder, one pass per file (`preir.h` the pre-IR and what the files share, `ssa-construction.cpp`, `lower-*.cpp`, `simplify.cpp` (what the simplifier on VIR asks the compiler), `to-vir.cpp`, `pipeline.cpp`).  `vir/pass/vectorize.cpp` is the loop vectorizer, on
-  VIR, at `-O3` (`-fvectorize`; `-fvir-vectorize-report` reports each
+  VIR, from `-O2` but not `-Oz` (`-fvectorize`; `-fvir-vectorize-report` reports each
   innermost loop to stderr, `-fno-hoist-loop-constants` keeps loop constants unhoisted, `loop_constants_pin`; also the byte OR reduction).  `vir/pass/carry-placement.cpp` puts an unsigned carry or borrow test behind its addition or subtraction, whose flags the lowerings then read (`-fno-carry-flags`).  VIR's vectors: `SPEC-vir.md` 7.5.
 - `src/arch/a64/vir/` (internal header `lowering-internal.h`; files by topic: `calling-convention.cpp`, `moves.cpp`, `compares.cpp`, `memory.cpp`, `calls.cpp`, `switch.cpp`, `address-folds.cpp`, `returns-and-jumps.cpp`, `vectors.cpp`, `instructions.cpp`, `function.cpp`) and `src/arch/x64/vir/` (the same cut): VIR's arm64 and x86-64 lowerings.  A target's own VIR passes live there too, as rows that run for that target alone (`VirbuildPassFlagTargetX64`; `arch/x64/vir/operators.cpp`, the `x86-operators` row; `arch/x64/vir/vector-elements.cpp`, `x86-vector-elements`, the 256- and 512-bit vectors on vector-elements' shared scan, `include/vir/vector-elements.h`); the shared passes in `vir/` may meet a target's instructions (`Op::X86` after `x86-operators`) but never interpret their target-specific codes.  `-fno-rotate-loops` keeps VIR's block order (no loop
   rotation); arm64: `-fno-shrink-wrap` the prologue at the function's entry (no shrink-wrapping); `-fvir-probe=MASK` puts a nop after each allocator edit of the kinds in MASK, so that
@@ -107,7 +106,7 @@ relative to it); `TODO.md` stays at the top.
   scan and its descendants, optimal and learned methods) and the allocator
   `SPEC-vir.md` section 15 specifies for VIR, with its fallback.
 - `RESEARCH-cplusplus.md`: whether vroom's architecture (vccd, prefix
-  snapshots, direct -O0 emitter) carries to C++, prior compile-server work on
+  snapshots, the then direct -O0 emitter) carries to C++, prior compile-server work on
   the LLVM/GCC/kernel lists, and the inputs where it stops paying.
 - `RESEARCH-cxx-style.md`: a style guide for vcc's own C++ and a lint for it
   in vcc: other projects' rules and how they enforce them, the C++ front end
@@ -135,16 +134,13 @@ relative to it); `TODO.md` stays at the top.
   against clang, where it goes and what is left (splitting `entity`).
 - `PLAN-spec-examples.md` (steps SE0-SE8): the standard's examples as a
   conformance suite and one number per draft for the C++ front end.
-- `PLAN-cxx.md`: the first C++ plan (steps X0-X7): a minimal front end to
-  test the instantiation cache and per-symbol codegen on libc++'s tests and
-  nlohmann/json.  Update a step's status there.  `bench/cxx-profile.py
+- `bench/cxx-profile.py
   build|report|base TARGET` (json, libcxx, duckdb, simdjson, catch2; sources
-  in `work/cxx`) is X0's clang-only measurement; `src/tools/gen-cxxpredef.py`
+  in `work/cxx`) measures clang alone; `src/tools/gen-cxxpredef.py`
   regenerates the C++ predefines and `__has_*` answers from clang++.  The
-  first front end (`src/frontend/cxx/`) was removed on 2026-11-16; the new
-  one, written against the standard, is `src/frontend/cplusplus/`
+  C++ front end is `src/frontend/cplusplus/`
   (`PLAN-cxx-spec.md`, `PLAN-cxx-parse.md`, then `PLAN-cxx-sema.md`: semantics and
-  lowering to codegen, steps S0-S9, a plan under review).  Parsing and
+  lowering to codegen, steps S0-S9).  Parsing and
   analysis are separate TUs: a clause's parser is `parser/CLAUSE/NAME.cpp`
   (`parser/ext/` the extensions'; the parser's own machinery `parser/*.cpp`),
   its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes
@@ -159,7 +155,7 @@ relative to it); `TODO.md` stays at the top.
   -fcxx-dump=WHAT[,WHAT] FILE` (`dump/dump.h`; `-fcxx-dump=help` lists them).
 - `src/`: the toolchain; `src/CMakeLists.txt` (CMake + Ninja, through
   `bench/vccbuild.py`) builds into `build/linux/src/` (`build/src/` on macOS).  The tree
-  follows PostgreSQL's (`PLAN-tree.md`): generic code in the component
+  follows PostgreSQL's: generic code in the component
   directories, code for one target CPU in `arch/<cpu>/<component>/`, code for
   one target OS in `platform/<os>/` (target, not host: host-specific code is
   in `port/`, host SIMD `#ifdef`s stay with their code).
@@ -206,17 +202,17 @@ relative to it); `TODO.md` stays at the top.
     `windows.h` and `malloc.h` reach: `x86intrin.h`, `emmintrin.h`,
     `xmmintrin.h`, `mm_malloc.h`) are Windows x64's compiler headers in place
     of clang's resource directory (`-resource-dir=DIR` selects clang's).
-  - `frontend/`: the language side, from bytes to a typed AST.
+  - `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
+    HTML; ids in `diagnostic-ids.inc`).
+  - `frontend/`: the language side, from bytes to a typed AST
+    (`cplusplus/` is C++, `c/` is C).
     - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
     - `pp/`: preprocessor (pull model, clang-exact expansion), its generated
       tables (`ppdata*.inc` via `tools/gen-ppdata.sh`) and the
       include-directory cache.
-    - `diag/`: the diagnostics engine (records, text styles, JSON, SARIF,
-      HTML; ids in `diagids.inc`).  Compiled in the pp module for now: it
-      uses `pp-internal.h`.
-    - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  C++
-      and Objective-C go next to it.
-  - `codegen/`: code generator (straight from the AST): the shared part, state
+    - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
+      next to it.
+  - `codegen/`: code generator (AST, walker, VIR, machine records): the shared part, state
     and types (`codegen-internal.h`), the work queue and threads (`unit-emit.cpp`), data
     objects, the prepass; the arm64 part is `arch/a64/codegen/`.
   - `as/`: GNU as syntax (`as.cpp`: statements, directives, macros,
@@ -278,23 +274,23 @@ relative to it); `TODO.md` stays at the top.
     `include/arch/a64/a64.h`), system registers (`a64sysreg.inc`),
     relocation types (`include/arch/a64/reloc.h`), fixups (`obj/fixup.cpp`: in place or a
     relocation, as LLVM MC), the linker's relocation scan, relocation
-    application and range-extension thunks (`ld/*.c`, parts of the
+    application and range-extension thunks (`ld/*.cpp`, parts of the
     linker's module);
-    `codegen/`: instruction records and register names (`ins.h`, `a64impl.h`,
+    `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
     included by `codegen/codegen-internal.h`), expressions, statements, calls (AAPCS64
     and Apple's), builtins, inline asm, the record optimizer (`opt.cpp`), the
     printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
     in the `codegen` unity TU (`codegen_SRC`), so VPRIV stays static.
   - `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,
     frame slots, labels, the call sequence; it calls a CPU only through
-    `LO()`) and the machine records with their per-CPU op table (`rec.h`),
+    `LO()`) and the machine records with their per-CPU op table (`record.h`),
     PLAN-x86.md's layers 1 and 3; `arch/x64/codegen/`: x86-64's lowering
     (`x64-internal.h`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
     also the Windows frame and its `.seh_*`), calls by System V's rules
     (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
-    x86-64 is their only user; arm64 moves to them later (TODO.md).
-    Every walker function is a template over its target (`walk/target.h`:
-    x86-64's lowering and the VIR builder), compiled once;
+    Both CPUs go through the walker and VIR.
+    Every walker function is a template over its target (`walk/target.h`: the
+    VIR builder), compiled once;
     PLAN-walker-template.md.
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
     operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
@@ -339,13 +335,13 @@ relative to it); `TODO.md` stays at the top.
     `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
     `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (see Fuzzing).
   - `tools/`: every script that regenerates checked-in source (`gen-*`), and
-    `retarget-paths.py`: the moves of PLAN-tree.md as data, `text` to
+    `retarget-paths.py`: the source tree moves as data, `text` to
     retarget a branch started before them.
 - `contrib/phase1/`: `vroom-ld`, the ld.lld wrapper the -O0 kernel build links
   with (phase 1's clang server vroomd and its client vroom-cc were removed on
   2026-12-03).
 - `bench/`: harnesses, correctness and speed (they import each other;
-  PLAN-tree.md T6).  `bench/vcc-diff.py` compares `vpp` with `clang -E`;
+  `bench/vcc-diff.py` compares `vpp` with `clang -E`;
   `bench/vcc-sema.py` runs the front end and has clang verify its claims;
   `bench/vccd-cc.py` drives a private vccd with `-c` jobs.
 - `work/` (git-ignored, case-sensitive sparsebundle): kernel source in
@@ -401,7 +397,7 @@ bench/vir-exposure.py               # VIR: generated long, cyclic and multi-slot
 bench/vir-test.py --mutate 3000 --bin-dir build/linux/src-asan   # random mutants of those units: virtest never crashes (~1 min)
 bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
 bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline)
-bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O3 the vectorizer); clang stays -O2
+bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O2 up the vectorizer); clang stays -O2
 bench/vcc-ctests.py -j 6 -O3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
 bench/vcc-ctests.py -j 6 --cpu cortex-a53   # vcc's binaries on a CPU without LSE (atomics as LL/SC)
 VCC_LDCMP=1 bench/vcc-ctests.py -j 6 --no-cache  # also link with vlink: loaded image byte-identical to lld's (VCC_LD=vlink: run vlink's)
@@ -432,7 +428,7 @@ bench/cxx-debug-lines.py            # C++ -g line tables: the marked lines of sr
 bench/cxx-reuse.py [-j N] [-O L] [PAT]   # src/test/cxx/run compiled alone and then in one process (vpp --batch, VCC_VMREG_CHECK=1: reused regions filled with 0xa5): objects byte for byte (~40 s)
 bench/cxx-thread.py [-v] [PAT]     # src/test/cxx/thread: C++ programs that need threads, built by vpp, linked by clang++ -pthread, self-checking (a variable that should be thread-local or a local emitted as a shared static; <5 s)
 bench/cxx-mangle-unit.py [--clang] [-v] [PAT]   # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in vpp -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
-bench/cxx-mangle-same.py -j 6 --save F | --against F   # the mangler's identity gate (doc/PLAN-mangling.md M0): every -fcxx-dump=symbols symbol and refusal and vpp -c's symbols over cxx/run, clang's mangling tests, json, Stockfish, byte for byte against a saved run (~2.5 min at -j 12)
+bench/cxx-mangle-same.py -j 6 --save F | --against F   # the mangler's identity gate: every -fcxx-dump=symbols symbol and refusal and vpp -c's symbols over cxx/run, clang's mangling tests, json, Stockfish, byte for byte against a saved run (~2.5 min at -j 12)
 bench/cxx-mangle.py -j 3 [-v] [--bless] [PAT]   # clang's Itanium mangling tests (CodeGenCXX/*mangl*.cpp, not Microsoft's; fetch-testsuites.sh llvm): per file vpp -c's _Z symbols = clang++ -O0's, or the first refusal; per symbol -fcxx-dump=symbols verified/refuted/unsupported/missing; passing list bench/cxx-mangle.passing, a lost pass is an error; cache build/cxx-mangle.json; not in CI (needs work/testsuites)
 bench/cxx-c-suites.py -j 6 [-O 02] [--bless] [PAT]   # C5.1: the C suites' programs as C++ (those clang++ -O0 builds): vpp -x c++ -c runs as clang++ -O2's under qemu, -O0 symbols clang++'s; passing list bench/cxx-c-suites.passing, a lost pass is an error; what is missing by subclause (~3 min cold, ~25 s warm)
 bench/cxx-syntax-audit.py [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
@@ -526,7 +522,6 @@ bench/vas-corpus.py -j 6 [-O2] [PAT] # clang -S of the test C files: clang -c vs
 bench/vas-corpus.py -j 6 --target x86_64-w64-mingw32   # ... COFF objects (test runtime headers, no sysroot; ~2 min)
 bench/vas-corpus.py -j 6 -g [--as-g] --target x86_64-w64-mingw32   # ... clang -S -g (DWARF 4 line tables; -O '0 -gdwarf-5'); --as-g: -g to both assemblers too
 bench/vas-mutate.py -n 20000 --bin-dir build/linux/src-asan   # mutated win64-*.s: vasm (ASan) never crashes (~1 min)
-bench/skia/build.sh [--clean]      # Skia's GN build with vcc only (vpp -c, vlink, var; CPU backend): failed steps, functions with code (~25 s)
 bench/pg/build.sh clang && bench/pg/build.sh vcc   # PostgreSQL (macOS, meson+ninja): build + meson test (~2 min each)
 bench/pg/build.sh vccd             # ... CC = vcc shim + private vccd (VCC_DELEGATE=bench/pg/cc for the rest)
                                    # build: "warnings: N, not from clang: M" (M must be 0; logs in work/build-pg-*.build.log)
@@ -591,9 +586,10 @@ headers using the pinned clang-format version. Review and stage any formatting
 edits before retrying the commit. CI runs the same hook on changed files
 before promotion. Exclusions live in `src/.clang-format-ignore`.
 `.github/workflows/premerge.yml` runs one reusable workflow per target in
-parallel (`arm64.yml`: job arm64, only what depends on the target; `x86.yml`: generic (the target-independent steps, once), x86, asan, tsan), each on GitHub's ubuntu-24.04-arm (tsan on
-x86-64's ubuntu-24.04 for now) in a Debian 13 container
-(`ci/setup-debian.sh`: clang 23 from apt.llvm.org, qemu).
+parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
+the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
+once), x86, asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
+run in the prebuilt image of `ci/Dockerfile` (Debian 13, clang 23, qemu).
 The test set is `ci/premerge.sh JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `env/linux/run.sh ci/premerge.sh arm64`.  main is not
@@ -603,25 +599,11 @@ fast-forwards main when everything is green).  A new harness belongs in
 `ci/premerge.sh` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`bench/vccbuild.py fuzz-regress`).
 
-`win64.yml` (Windows x64, doc/PLAN-win64.md WIN9; manual-only since 2026-12-02, not in the gate) has two jobs.  `wine`
-(ubuntu-24.04, Debian container; `ci/setup-debian.sh win64` adds Debian's
-Wine and unpacks the pinned llvm-mingw into `work/llvm-mingw`, its tarball
-cached on the pin) runs `ci/premerge.sh win64`: `vcc-win64.py --ref-only`,
-`--vlink-ref`, `--vccrt-ref`, `vlink-pe.py --run`, `vccrt-test.py diff` and
-`chkstk`, `var-cmp.py coff`, then packs `build/linux/win64-exes.tar.xz`: the
-programs that passed (`--export DIR` of those harnesses) with
-`*.manifest.json` (argv, stdin, expected stdout and exit code, timeout).
-`native` (windows-2025, Python only) runs them with `bench/win64-native.py`;
-`ci/win64-native-allow.txt` names, with a reason, a test that legitimately
-differs on Windows (an entry that passes is an error).  The job also runs
-vcc's own toolchain (`vcc-win64.py --own`, `--own --vir`), `vcc-abi.py
---target win64`, vasm's COFF cases and WIN8's zlib and SQLite builds; the
-export holds vcc's programs.  Those steps are still guarded in
-`ci/premerge.sh` (`has FILE TEXT`, else `skip NAME (why)`), which today always
-finds them.  Locally: `CI_JOBS=4 ci/premerge.sh win64` (Wine and
-work/llvm-mingw on the host, clang 23 on PATH), then
-`bench/win64-native.py build/linux/win64-exes.tar.xz --wrapper wine`.
-`vlink-pe-bad.py` runs in the asan job.
+Windows x64 is paused (since 2026-12-03: VIR has no Windows long double yet)
+and will come back.  The jobs of `win64.yml` are `if: false`,
+`ci/premerge.sh win64` skips, and `libvccrt.a` is only built with
+`-DVCC_WIN64=ON`, so the Windows harnesses and commands in this file do not
+run today.  How the CI jobs work is in doc/PLAN-win64.md WIN9.
 
 ## Sanitizers
 ```
@@ -652,7 +634,7 @@ end's per-TU arrays, whose users grow them by index after their own capacity
 check.  Contract that ASan checks: strings
 handed to `vintern*`/`lex_file_get` must be readable 16 (or 8) bytes past their
 length (`vintern_cstr` pads a literal).  No suppressions are needed today;
-put any in `src/tsan.supp`, one reason per entry, and run with
+put any in a new `src/tsan.supp`, one reason per entry, and run with
 `TSAN_OPTIONS=suppressions=$PWD/src/tsan.supp`.
 
 ## Fuzzing (`src/test/fuzz/`)
@@ -715,7 +697,7 @@ argument in the thread.
   `bench/std-headers.py` allows (`<utility>`, `<bit>`, `<type_traits>`,
   `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
   `<array>`, `<algorithm>`, `<atomic>`), and only in C++-only code (code that
-  still builds with `VCC_LANG=c` stays C).  Containers, strings, streams,
+  is still C stays C).  Containers, strings, streams,
   `std::function`, smart pointers and `std::stable_sort` allocate and stay
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
