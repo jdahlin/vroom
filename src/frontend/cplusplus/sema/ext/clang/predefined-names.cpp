@@ -954,7 +954,11 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     SyntaxElement seq, parameters;
     OwnedBuffer operators;
     bool trailing = false;
-    if (!written_signature(a, f, seq, operators, parameters, trailing))
+    bool implicit_default_ctor =
+        x.implicit && x.special == Entity::SpecialMember::Constructor &&
+        !a.type_table[x.type.unqualified()].parameter_count;
+    if (!implicit_default_ctor &&
+        !written_signature(a, f, seq, operators, parameters, trailing))
         return false;
     /* a trailing return type: clang prints the type it denotes (int for
        -> decltype(42)); of a template's specialization or a member of a
@@ -972,7 +976,7 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
         return false;
     unqualified_function_name(a, f, name);
     OwnedBuffer list;
-    if (!written_parameters(a, parameters, f, list))
+    if (!implicit_default_ctor && !written_parameters(a, parameters, f, list))
         return false;
     append(name, "(");
     common::buffer_append(name.get(), list.data(), list.size());
