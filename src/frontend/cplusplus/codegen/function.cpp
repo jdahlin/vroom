@@ -450,11 +450,14 @@ class Emitter
         uint32_t depth = 0;
     };
     OwnedArray<NamedLabel> named_labels;
+    /* where the labels and forward gotos of the body being built begin: an
+       inlined body's are its own, made anew at each call */
+    size_t label_scope = 0, goto_scope = 0;
     NamedLabel &named_label(uint32_t identifier)
     {
-        for (NamedLabel &l : named_labels)
-            if (l.identifier == identifier)
-                return l;
+        for (size_t i = label_scope; i < named_labels.size(); i++)
+            if (named_labels[i].identifier == identifier)
+                return named_labels[i];
         named_labels.append({.identifier = identifier, .label = b->label()});
         return named_labels.back();
     }
@@ -4255,9 +4258,6 @@ bool Emitter::jump_allowed()
    enter an object's scope) */
 bool Emitter::goto_statement(const SemanticNode &n)
 {
-    /* (a body inlined twice would place a label twice) */
-    if (!inlined.empty())
-        return refuse("a label in an always_inline function");
     NamedLabel &target = named_label(static_cast<uint32_t>(n.value));
     if (b->is_terminated())
         return true;
@@ -4291,13 +4291,12 @@ bool Emitter::goto_statement(const SemanticNode &n)
 
 bool Emitter::identifier_label(const SemanticNode &n)
 {
-    if (!inlined.empty())
-        return refuse("a label in an always_inline function");
     NamedLabel &l = named_label(static_cast<uint32_t>(n.value));
     l.placed = true;
     l.named = named_destroyed;
     l.depth = static_cast<uint32_t>(cleanups.size());
-    for (const ForwardGoto &g : forward_gotos) {
+    for (size_t k = goto_scope; k < forward_gotos.size(); k++) {
+        const ForwardGoto g = forward_gotos[k];
         if (g.identifier != l.identifier)
             continue;
         if (!b->is_terminated())
@@ -4327,7 +4326,10 @@ bool Emitter::identifier_label(const SemanticNode &n)
         b->branch(l.label);
     }
     b->place(l.label);
-    uint32_t reference = r.label_reference(r.context, l.identifier);
+    /* (an inlined body's label has no address) */
+    uint32_t reference = 0;
+    if (inlined.empty())
+        reference = r.label_reference(r.context, l.identifier);
     if (reference)
         b->named_label(l.label, reference);
     return statement(n.a);
@@ -8597,6 +8599,10 @@ Value Emitter::value(uint32_t index)
         return b->symbol_address(made.reference);
     }
     case SemanticNode::Kind::LabelAddress: {
+        if (!inlined.empty()) {
+            refuse("a label's address in an always_inline function");
+            return {};
+        }
         uint32_t reference =
             r.label_reference(r.context, static_cast<uint32_t>(n.value));
         if (!reference) {
@@ -11459,6 +11465,9 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     initializing_members = false;
     branches = 0;
     inlined.append(frame);
+    size_t outer_labels = label_scope, outer_gotos = goto_scope;
+    label_scope = named_labels.size();
+    goto_scope = forward_gotos.size();
     bool ok = statement(body.a);
     if (ok && !b->is_terminated()) {
         /* [stmt.return]/2: flowing off the end of a value-returning
@@ -11469,6 +11478,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
             b->branch(frame.exit);
     }
     inlined.resize(inlined.size() - 1);
+    named_labels.resize(label_scope);
+    forward_gotos.resize(goto_scope);
+    label_scope = outer_labels;
+    goto_scope = outer_gotos;
     full_expression = outer_full;
     initializing_members = outer_members;
     branches = outer_branches;
