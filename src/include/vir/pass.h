@@ -54,6 +54,8 @@ struct PassContext {
     /* vectorize's options (on unless turned off: virtest runs both) */
     bool no_vectorize;            /* -fno-vectorize */
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
+    bool
+        simplifies_after; /* the simplifier runs later (-O2 and up; virtest: always) */
     const char *
         vectorize_report; /* -fvir-vectorize-report: the function's name in its lines; NULL none */
     /* whether the symbol of a symaddr (its emitter ref) is storage of its own: defined in this

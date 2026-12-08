@@ -2,7 +2,7 @@
 ; CHANGES: no
 ; loads that stay: after a call when the slot's address escapes to it, after a store that
 ; overlaps part of the bytes, of a pinned slot, a volatile load, after a join of two blocks,
-; a load wider than the store, after a zero memset and after a volatile store of the bytes
+; a load wider than the store, after a memset of 1s (a zero one is change-zero-fill.vir) and after a volatile store of the bytes
 vir 1
 target arm64-linux
 extern @g
@@ -31,7 +31,7 @@ b0:
   store.4 $4, v0
   v5:i64 = load.8u $4
   store.8 $5, v0
-  memset $5, 0, 8
+  memset $5, 1, 8
   v12:i64 = load.8u $5
   store.8 $6, v0
   store.8 $6, 7:i64 volatile align 8
@@ -82,7 +82,7 @@ b0:
   store.4 $4, v0
   v5:i64 = load.8u $4
   store.8 $5, v0
-  memset $5, 0, 8
+  memset $5, 1, 8
   v6:i64 = load.8u $5
   store.8 $6, v0
   store.8 $6, 7:i64 volatile align 8

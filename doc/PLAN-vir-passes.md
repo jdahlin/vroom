@@ -957,6 +957,29 @@ Status (2026-12-08): copies up to 32 bytes on arm64.
 - `slots`: 1,376 -> 1,111 records at `-O2`; off, 36 arm64 `-O2` files
   larger, +209 instructions, none smaller.
 
+Status (2026-12-08): zero fills in slot-forwarding.
+- slot-forwarding enters a zero memset of at most 64 bytes as a zero fill
+  (a bit per byte still 0; a store clears its bytes, any other write ends
+  it), and a load of bytes it still holds becomes 0 (an iconst in place,
+  then `vir::canon`).  Only when the simplifier runs after it
+  (`PassContext::simplifies_after`, `-O2` and up): at `-O1` the constant
+  stays materialized and masked where the load was (x86-64 `-O1` +47 in 20
+  files).
+- Differences (`vcc-same.py` against #1097's head): 179 of 35,550 outputs,
+  `-O2` and up only.  Instructions: arm64 `-O2` -107 (13 smaller), x86-64
+  `-O2` -494 (16 smaller), none larger.
+- Tests: `slot-forwarding/change-zero-fill.vir` (fails on #1097),
+  `keep-zero-fill-overwritten.vir` (fails when a store does not clear its
+  bytes); `keep-escaped-overlap-join.vir` now uses a memset of 1s.  Suites
+  with `-fvir-verify -fvir-check` both targets `-O0` to `-O3`;
+  `--equiv slot-forwarding` both targets 0 differ; vir-run-check 0;
+  vcc-abi, cxx-run, Stockfish nodes as clang++'s.  Compile time:
+  `slot-forwarding` 408 M -> 422 M.
+- `slots` is unchanged by it (off: +212 in 37 files): what is left is zero
+  fills whose bytes are all overwritten before a read (pr58277-2, pr52979,
+  20071202-1: the memset's stores at the lowering), the 32-byte vector
+  copies of vector-scalar-operand, and va_list copies.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is

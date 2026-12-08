@@ -878,8 +878,10 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
             if (!entry.pass) {
                 ok = vir::canon(&f);
             } else {
-                vir::PassContext ctx = {
-                    .unit = &u, .budget = vir::VirPassBudget, .checked = true};
+                vir::PassContext ctx = {.unit = &u,
+                                        .budget = vir::VirPassBudget,
+                                        .checked = true,
+                                        .simplifies_after = true};
                 std::array<char, 200> why = {};
                 vir::pass_run(&f, entry.pass, &ctx, why.data(), why.size());
                 ok = !why[0];
@@ -1272,8 +1274,10 @@ int main(int argc, char **argv)
                 vir::function_store(&u, i, &f);
                 known = false;
             } else {
-                vir::PassContext ctx = {
-                    .unit = &u, .budget = vir::VirPassBudget, .checked = true};
+                vir::PassContext ctx = {.unit = &u,
+                                        .budget = vir::VirPassBudget,
+                                        .checked = true,
+                                        .simplifies_after = true};
                 std::array<char, 200> msg;
                 bool changed;
                 common::Buffer rep = {.p = nullptr};

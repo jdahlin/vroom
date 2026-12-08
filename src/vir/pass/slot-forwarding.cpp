@@ -8,7 +8,11 @@
  * predecessor's table at its end; any other block starts empty.  In a block:
  *
  *   - a store to a slot range (not volatile, slot not pinned) is entered; the entries it
- *     overlaps go;
+ *     overlaps go, except a zero fill's, which only loses the bytes the store writes;
+ *   - a zero memset of a slot range (of at most 64 bytes) is entered as a zero fill: a load of
+ *     bytes it still holds is 0 (in place an iconst, which vir::canon then moves), when the
+ *     simplifier runs later to fold it (ctx->simplifies_after: at -O1 the constant would only
+ *     be materialized and masked where the load was);
  *   - any other access of a slot range that may write it (a volatile store, a memset) removes
  *     the entries it overlaps;
  *   - anything else that may write memory (a call, a store through a pointer, an atomic, asm,
@@ -24,6 +28,7 @@
  *
  * The loads that became values are renamed in every operand, then vir::function_compact.
  */
+#include <algorithm>
 #include "../vir-internal.h"
 #include "port/reserve.h"
 #include "vir/alias.h"
@@ -39,7 +44,26 @@ namespace
 struct Entry {
     vir::alias::SlotRange range;
     uint32_t value;
+    uint64_t
+        zero_bytes; /* a zero fill: a bit per byte of range still 0 (value unused) */
 };
+
+constexpr int64_t ZERO_FILL_BYTES_MAX = 64;
+
+/* the bits of bytes [offset, offset + size) of a zero fill starting at base, clipped to it */
+uint64_t byte_bits(int64_t base, int64_t offset, uint64_t size)
+{
+    int64_t from = std::max<int64_t>(offset - base, 0);
+    int64_t to = std::min<int64_t>(offset - base + static_cast<int64_t>(size),
+                                   ZERO_FILL_BYTES_MAX);
+    if (from >= to)
+        return 0;
+    uint64_t width = static_cast<uint64_t>(to - from);
+    uint64_t bits = ~uint64_t{0};
+    if (width < 64)
+        bits = (uint64_t{1} << width) - 1;
+    return bits << from;
+}
 
 constexpr uint32_t ENTRIES_MAX = 64; /* per table: the oldest goes beyond it */
 constexpr uint64_t POOL_BYTES = 1ull << 32;
@@ -200,13 +224,26 @@ class Table
     Entry *entries;
     uint32_t size = 0;
 
-    void remove_overlapping(const vir::alias::SlotRange &r)
+    /* the entries r overlaps go; a zero fill only loses r's bytes when store_into says r is
+       a store's */
+    void remove_overlapping(const vir::alias::SlotRange &r,
+                            bool store_into = false)
     {
-        for (uint32_t i = 0; i < size;)
-            if (vir::alias::overlap(entries[i].range, r))
-                entries[i] = entries[--size];
-            else
+        for (uint32_t i = 0; i < size;) {
+            Entry &e = entries[i];
+            if (!vir::alias::overlap(e.range, r)) {
                 i++;
+                continue;
+            }
+            if (store_into && e.zero_bytes) {
+                e.zero_bytes &= ~byte_bits(e.range.offset, r.offset, r.size);
+                if (e.zero_bytes) {
+                    i++;
+                    continue;
+                }
+            }
+            entries[i] = entries[--size];
+        }
     }
     void remove_escaped()
     {
@@ -218,22 +255,51 @@ class Table
     }
     void add(const vir::alias::SlotRange &r, uint32_t value)
     {
+        remove_overlapping(r, true);
+        append(Entry{.range = r, .value = value, .zero_bytes = 0});
+    }
+    void add_zero_fill(const vir::alias::SlotRange &r)
+    {
         remove_overlapping(r);
+        append(Entry{.range = r,
+                     .value = 0,
+                     .zero_bytes = byte_bits(r.offset, r.offset, r.size)});
+    }
+    /* the store entry of exactly r's bytes */
+    const Entry *find(const vir::alias::SlotRange &r) const
+    {
+        for (uint32_t i = 0; i < size; i++)
+            if (!entries[i].zero_bytes && entries[i].range.slot == r.slot &&
+                entries[i].range.offset == r.offset &&
+                entries[i].range.size == r.size)
+                return &entries[i];
+        return nullptr;
+    }
+    /* whether a zero fill still holds 0 in every byte of r */
+    bool zero(const vir::alias::SlotRange &r) const
+    {
+        for (uint32_t i = 0; i < size; i++) {
+            const Entry &e = entries[i];
+            if (!e.zero_bytes || !vir::alias::covers(e.range, r))
+                continue;
+            uint64_t want = byte_bits(e.range.offset, r.offset, r.size);
+            if (want && (e.zero_bytes & want) == want &&
+                r.offset + static_cast<int64_t>(r.size) - e.range.offset <=
+                    ZERO_FILL_BYTES_MAX)
+                return true;
+        }
+        return false;
+    }
+
+  private:
+    void append(const Entry &e)
+    {
         if (size == ENTRIES_MAX) {
             for (uint32_t i = 1; i < size; i++)
                 entries[i - 1] = entries[i];
             size--;
         }
-        entries[size++] = Entry{.range = r, .value = value};
-    }
-    const Entry *find(const vir::alias::SlotRange &r) const
-    {
-        for (uint32_t i = 0; i < size; i++)
-            if (entries[i].range.slot == r.slot &&
-                entries[i].range.offset == r.offset &&
-                entries[i].range.size == r.size)
-                return &entries[i];
-        return nullptr;
+        entries[size++] = e;
     }
 };
 
@@ -248,7 +314,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
 {
     using vir::slot_forwarding::Entry;
     using vir::slot_forwarding::S;
-    uint64_t pool_used = 0, removed = 0;
+    uint64_t pool_used = 0, removed = 0, zeros = 0;
     Entry scratch[vir::slot_forwarding::ENTRIES_MAX];
 
     /* what there is to do: a load of a slot (forwarding), a pointer stored (its loads may be
@@ -335,6 +401,15 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 if (slot &&
                     !vol) /* (a pinned slot's stores are never entered) */
                     e = t.find(r);
+                if (!e && slot && !vol &&
+                    (in->type == vir::Type::I32 ||
+                     in->type == vir::Type::I64) &&
+                    ctx->simplifies_after && t.zero(r)) {
+                    /* (an iconst in the block: vir::canon moves it) */
+                    *in = vir::Insn{.op = vir::Op::Iconst, .type = in->type};
+                    zeros++;
+                    continue;
+                }
                 if (!e)
                     continue;
                 uint32_t x = vir::slot_forwarding::resolve(e->value);
@@ -350,9 +425,14 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 continue;
             }
             if (slot) {
-                if (in->op == vir::Op::Store && !vol &&
-                    !(f->slot[r.slot].flags & vir::VirSlotFlagPinned))
+                int64_t length;
+                bool pinned = f->slot[r.slot].flags & vir::VirSlotFlagPinned;
+                if (in->op == vir::Op::Store && !vol && !pinned)
                     t.add(r, in->b);
+                else if (!vol && !pinned &&
+                         vir::alias::memset_zero_length(f, in, &length) &&
+                         length <= vir::slot_forwarding::ZERO_FILL_BYTES_MAX)
+                    t.add_zero_fill(r);
                 else
                     t.remove_overlapping(r);
                 continue;
@@ -368,7 +448,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 S.pool[pool_used++] = t.entries[i];
         }
     }
-    if (!removed)
+    if (!removed && !zeros)
         return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it;
@@ -380,8 +460,13 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         while ((p = vir::operand_iterator_next(&it)))
             *p = vir::slot_forwarding::resolve(*p);
     }
-    ctx->changes += removed;
-    vir::function_compact(f);
+    ctx->changes += removed + zeros;
+    if (zeros) {
+        if (!vir::canon(f))
+            return true;
+    } else {
+        vir::function_compact(f);
+    }
     vir::slot_forwarding::pointer_bitcasts_split(f, ctx);
     return true;
 }
