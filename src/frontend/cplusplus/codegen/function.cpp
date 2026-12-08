@@ -2831,8 +2831,7 @@ bool Emitter::place(uint32_t index, Place &p)
         uint64_t bytes = (first + bits + 7) / 8;
         /* (only the field's own bytes are accessed, [intro.memory]/3) */
         if (n.type.cv().has(cv_volatile) || !bits ||
-            bits > ::codegen::gen::scalar_size(s) * 8 ||
-            (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+            bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
             return refuse("a bit-field of an odd shape");
         shift = static_cast<uint8_t>(first);
         width = static_cast<uint8_t>(bits);
@@ -3486,8 +3485,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             uint64_t bytes = (first + bits + 7) / 8;
             if (!scalar_of(member.type, field) || !bits ||
                 member.type.cv().has(cv_volatile) ||
-                bits > ::codegen::gen::scalar_size(field) * 8 ||
-                (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+                bits > ::codegen::gen::scalar_size(field) * 8 || bytes > 8)
                 return refuse("a bit-field of an odd shape");
             Value v = value(items[i++]);
             if (!v)
