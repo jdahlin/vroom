@@ -6826,15 +6826,10 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (type_table[to_obj.unqualified()].kind != Type::Kind::ClassType)
                 return CONST_UNKNOWN;
             EntityIndex dst = type_table[to_obj.unqualified()].entity;
-            if (dyn_class == dst) {
-                v = make_root_ptr();
-                return Constness::Constant;
-            }
             /* [expr.dynamic.cast]/9.1: the one dst object derived from the
-               subobject v points to, found from v itself before the whole
-               object is asked (a base reached through two paths) */
-            /* (the place itself: a base at offset 0 may share its
-               derived object's place) */
+               subobject v points to, via public bases only, found from v
+               itself before the whole object is asked */
+            bool public_to_root = true;
             for (uint32_t from = v.first;;) {
                 const ConstantValue &up = place_value(state, from);
                 if (up.kind == ConstantValue::Kind::ClassObject &&
@@ -6846,18 +6841,37 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         v.stamp = source_stamp;
                     return Constness::Constant;
                 }
+                if (from == root)
+                    break;
                 if (!base_link_parent(state, from, parent))
                     break;
+                ConstantValue held;
+                if (place_container(state, from, parent, held) &&
+                    held.kind == ConstantValue::Kind::ClassObject) {
+                    const Entity &hk = entity_table[held.designator];
+                    EntityIndex bm =
+                        class_members[hk.first_member +
+                                      ((from & ~element_place) - held.first)];
+                    if (entity_table[bm].access != Access::Public) {
+                        public_to_root = false;
+                        break;
+                    }
+                }
                 from = parent;
             }
-            if (base_subobjects(dyn_class, dst) == 1) {
+            if (public_to_root && dyn_class == dst) {
+                v = make_root_ptr();
+                return Constness::Constant;
+            }
+            if (public_to_root && base_subobjects(dyn_class, dst) == 1) {
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     const Entity &ck = entity_table[c_ent];
                     for (uint32_t i = 0; i < ck.member_count && !base_member;
                          i++) {
                         EntityIndex m = class_members[ck.first_member + i];
-                        if (!entity_table[m].base_subobject)
+                        if (!entity_table[m].base_subobject ||
+                            entity_table[m].access != Access::Public)
                             continue;
                         EntityIndex bc_ent =
                             type_table[entity_table[m].type.unqualified()]
@@ -6871,21 +6885,21 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     }
                 };
                 find_member(find_member, dyn_class);
-                if (!base_member)
-                    return CONST_UNKNOWN;
-                uint32_t sub = 0;
-                Constness bc = base_subobject_place(state, root, base_member,
-                                                    sub, to_ptr, x.at);
-                if (bc != Constness::Constant)
-                    return bc;
-                v = ConstantValue();
-                v.kind = ConstantValue::Kind::Pointer;
-                v.first = sub;
-                v.base = single_object_base;
-                v.extent = 1;
-                v.count = 1;
-                v.stamp = stamp;
-                return Constness::Constant;
+                if (base_member) {
+                    uint32_t sub = 0;
+                    Constness bc = base_subobject_place(
+                        state, root, base_member, sub, to_ptr, x.at);
+                    if (bc != Constness::Constant)
+                        return bc;
+                    v = ConstantValue();
+                    v.kind = ConstantValue::Kind::Pointer;
+                    v.first = sub;
+                    v.base = single_object_base;
+                    v.extent = 1;
+                    v.count = 1;
+                    v.stamp = stamp;
+                    return Constness::Constant;
+                }
             }
             if (k == ConversionKind::DynamicCast) {
                 v = ConstantValue();
