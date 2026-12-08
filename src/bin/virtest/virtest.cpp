@@ -44,6 +44,7 @@
 #include "vir/pass.h"
 #include "common/span.h"
 #include "edit-test.h"
+#include "gen-test.h"
 
 static char *virtest_file_read(const char *path, size_t *n)
 {
@@ -472,6 +473,7 @@ static int virtest_selftest()
     free(out.p);
     free(ver.p);
     vir_alloc_check_failure_add += virtest::edit_selftest();
+    vir_alloc_check_failure_add += virtest::gen_selftest();
     if (!vir_alloc_check_failure_add)
         printf("selftest: ok\n");
     if (vir_alloc_check_failure_add) {

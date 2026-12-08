@@ -1,0 +1,493 @@
+/* function-builder.cpp: VIR built directly from a front end's calls
+   (include/codegen/gen.h; doc/PLAN-cxx-vir.md CV1) */
+#include <array>
+#include <bit>
+#include <stdlib.h>
+#include <string.h>
+
+#include "codegen/gen.h"
+#include "common/fail.h"
+
+namespace codegen::gen
+{
+
+template <class T> Array<T>::~Array()
+{
+    free(items);
+}
+
+template <class T> void Array<T>::push(const T &x)
+{
+    if (count == capacity) {
+        uint32_t grown = 16;
+        if (capacity)
+            grown = capacity * 2;
+        auto *p = static_cast<T *>(realloc(items, sizeof(T) * grown));
+        if (!p)
+            common::out_of_memory();
+        items = p;
+        capacity = grown;
+    }
+    items[count++] = x;
+}
+
+template class Array<uint32_t>;
+
+/* ---- scalars ---- */
+
+uint32_t scalar_size(Scalar s)
+{
+    switch (s) {
+    case Scalar::I8:
+    case Scalar::U8:
+        return 1;
+    case Scalar::I16:
+    case Scalar::U16:
+        return 2;
+    case Scalar::I32:
+    case Scalar::U32:
+    case Scalar::F32:
+        return 4;
+    case Scalar::I64:
+    case Scalar::U64:
+    case Scalar::F64:
+    case Scalar::Ptr:
+        return 8;
+    }
+    return 8;
+}
+
+bool scalar_is_signed(Scalar s)
+{
+    return s == Scalar::I8 || s == Scalar::I16 || s == Scalar::I32 ||
+           s == Scalar::I64;
+}
+
+bool scalar_is_float(Scalar s)
+{
+    return s == Scalar::F32 || s == Scalar::F64;
+}
+
+vir::Type scalar_type(Scalar s)
+{
+    switch (s) {
+    case Scalar::F32:
+        return vir::Type::F32;
+    case Scalar::F64:
+        return vir::Type::F64;
+    case Scalar::Ptr:
+        return vir::Type::Ptr;
+    case Scalar::I64:
+    case Scalar::U64:
+        return vir::Type::I64;
+    default:
+        return vir::Type::I32;
+    }
+}
+
+/* the type a scalar has as a register piece of a signature (9.1): VC_INT's
+   is i64 or ptr */
+static vir::Type piece_type(Scalar s)
+{
+    if (scalar_is_float(s) || s == Scalar::Ptr)
+        return scalar_type(s);
+    return vir::Type::I64;
+}
+
+static uint32_t log2_of(uint32_t n)
+{
+    return static_cast<uint32_t>(std::countr_zero(n));
+}
+
+/* ---- signatures (SPEC-vir.md 9) ---- */
+
+void Signature::group(Array<uint32_t> &out, Scalar s)
+{
+    uint32_t piece = vir::VirClassInt;
+    if (s == Scalar::F32)
+        piece = vir::VirClassF32;
+    else if (s == Scalar::F64)
+        piece = vir::VirClassF64;
+    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, 0));
+    out.push(0);
+}
+
+void Signature::result(Scalar s)
+{
+    Array<uint32_t> words;
+    group(words, s);
+    result_word = words[0];
+    has_result = true;
+}
+
+void Signature::parameter(Scalar s)
+{
+    group(argument_words, s);
+    groups++;
+}
+
+const uint32_t *Signature::words(uint32_t *count)
+{
+    built.clear();
+    built.push(VIR_SIGNATURE_HEADER(groups, is_variadic));
+    if (has_result)
+        built.push(result_word);
+    else
+        built.push(VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
+    built.push(0);
+    for (uint32_t i = 0; i < argument_words.size(); i++)
+        built.push(argument_words[i]);
+    *count = built.size();
+    return built.data();
+}
+
+/* ---- the function ---- */
+
+FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
+                                 uint32_t symbol, Signature &signature)
+    : f(function)
+{
+    vir::function_begin(f, target, symbol, 0);
+    uint32_t n = 0;
+    const uint32_t *w = signature.words(&n);
+    f->signature = vir::extra_add(f, w, n);
+    open_block();
+}
+
+void FunctionBuilder::open_block()
+{
+    vir::block_add(f, 0);
+    terminated = false;
+}
+
+uint32_t FunctionBuilder::insn(vir::Op op, vir::Type t, uint32_t flags,
+                               uint32_t a, uint32_t b, uint32_t c)
+{
+    /* code after a return or a jump: a block of its own nothing reaches,
+       which canon removes */
+    if (terminated)
+        open_block();
+    return vir::insn_add(f, op, t, flags, a, b, c);
+}
+
+void FunctionBuilder::terminate(uint32_t i)
+{
+    terminators.push(i);
+    terminated = true;
+}
+
+Value FunctionBuilder::parameter(uint32_t g, Scalar s)
+{
+    vir::Type t = piece_type(s);
+    Value v = {insn(vir::Op::Param, t, 0, g, 0, 0), t};
+    return from_piece(v, s);
+}
+
+/* a scalar from its signature piece (an integer in a whole register) */
+Value FunctionBuilder::from_piece(Value v, Scalar s)
+{
+    if (scalar_is_float(s) || s == Scalar::Ptr)
+        return v;
+    return convert(v, Scalar::I64, s);
+}
+
+Value FunctionBuilder::slot(uint64_t size, uint32_t align)
+{
+    uint32_t s = vir::slot_add(f, size, align, 0, 0);
+    return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::integer(vir::Type t, int64_t value)
+{
+    auto bits = static_cast<uint64_t>(value);
+    if (t == vir::Type::I32)
+        bits = static_cast<uint32_t>(value);
+    return {vir::constant_add(f, vir::Op::Iconst, t, 0,
+                              static_cast<uint32_t>(bits),
+                              static_cast<uint32_t>(bits >> 32)),
+            t};
+}
+
+Value FunctionBuilder::floating(vir::Type t, double value)
+{
+    auto bits = std::bit_cast<uint64_t>(value);
+    if (t == vir::Type::F32)
+        bits = std::bit_cast<uint32_t>(static_cast<float>(value));
+    return {vir::constant_add(f, vir::Op::Fconst, t, 0,
+                              static_cast<uint32_t>(bits),
+                              static_cast<uint32_t>(bits >> 32)),
+            t};
+}
+
+Value FunctionBuilder::symbol_address(uint32_t symbol)
+{
+    return {
+        vir::constant_add(f, vir::Op::Symaddr, vir::Type::Ptr, symbol, 0, 0),
+        vir::Type::Ptr};
+}
+
+uint16_t FunctionBuilder::memory_flags(const Place &p) const
+{
+    uint32_t flags = log2_of(scalar_size(p.scalar)) | log2_of(p.align) << 4;
+    if (p.is_volatile)
+        flags |= vir::VirInsnFlagVol;
+    return static_cast<uint16_t>(flags);
+}
+
+Value FunctionBuilder::load(const Place &p)
+{
+    uint32_t flags = memory_flags(p);
+    vir::Type t = scalar_type(p.scalar);
+    /* (an integer narrower than its register is loaded into an i64, extended
+       as its type says, then truncated: the form the walker gives the
+       simplifier) */
+    if (!scalar_is_float(p.scalar) && p.scalar != Scalar::Ptr &&
+        t == vir::Type::I32) {
+        if (scalar_is_signed(p.scalar))
+            flags |= vir::VirInsnFlagMs;
+        Value wide = {
+            insn(vir::Op::Load, vir::Type::I64, flags, p.address.id, 0, 0),
+            vir::Type::I64};
+        return {insn(vir::Op::Trunc, vir::Type::I32, 0, wide.id, 0, 0),
+                vir::Type::I32};
+    }
+    return {insn(vir::Op::Load, t, flags, p.address.id, 0, 0), t};
+}
+
+void FunctionBuilder::store(const Place &p, Value v)
+{
+    insn(vir::Op::Store, vir::Type::Void, memory_flags(p), p.address.id, v.id,
+         0);
+}
+
+Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
+                              bool no_signed_wrap)
+{
+    vir::Op o = vir::Op::Add;
+    uint32_t flags = 0;
+    bool is_float = a.type == vir::Type::F32 || a.type == vir::Type::F64;
+    switch (op) {
+    case Binary::Add:
+        o = vir::Op::Add;
+        if (is_float)
+            o = vir::Op::Fadd;
+        break;
+    case Binary::Sub:
+        o = vir::Op::Sub;
+        if (is_float)
+            o = vir::Op::Fsub;
+        break;
+    case Binary::Mul:
+        o = vir::Op::Mul;
+        if (is_float)
+            o = vir::Op::Fmul;
+        break;
+    case Binary::Div:
+        o = vir::Op::Udiv;
+        if (is_float)
+            o = vir::Op::Fdiv;
+        else if (is_signed)
+            o = vir::Op::Sdiv;
+        break;
+    case Binary::Rem:
+        o = vir::Op::Urem;
+        if (is_signed)
+            o = vir::Op::Srem;
+        break;
+    case Binary::And:
+        o = vir::Op::And;
+        break;
+    case Binary::Or:
+        o = vir::Op::Or;
+        break;
+    case Binary::Xor:
+        o = vir::Op::Xor;
+        break;
+    case Binary::Shl:
+        o = vir::Op::Shl;
+        break;
+    case Binary::Shr:
+        o = vir::Op::Lshr;
+        if (is_signed)
+            o = vir::Op::Ashr;
+        break;
+    }
+    if (no_signed_wrap && !is_float &&
+        (op == Binary::Add || op == Binary::Sub || op == Binary::Mul))
+        flags = vir::VirInsnFlagNsw;
+    return {insn(o, a.type, flags, a.id, b.id, 0), a.type};
+}
+
+Value FunctionBuilder::negate(Value a)
+{
+    vir::Op o = vir::Op::Neg;
+    if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
+        o = vir::Op::Fneg;
+    return {insn(o, a.type, 0, a.id, 0, 0), a.type};
+}
+
+Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
+{
+    auto code = static_cast<uint32_t>(c);
+    if (a.type == vir::Type::F32 || a.type == vir::Type::F64) {
+        /* fcmp: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge: Compare's order */
+        return {insn(vir::Op::Fcmp, vir::Type::I32, code, a.id, b.id, 0),
+                vir::Type::I32};
+    }
+    /* icmp: 0 eq, 1 ne, 2-5 signed lt le gt ge, 6-9 unsigned */
+    if (c != Compare::Eq && c != Compare::Ne && !is_signed)
+        code += 4;
+    return {insn(vir::Op::Icmp, vir::Type::I32, code, a.id, b.id, 0),
+            vir::Type::I32};
+}
+
+Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
+{
+    vir::Type t = scalar_type(to);
+    bool float_from = scalar_is_float(from), float_to = scalar_is_float(to);
+    if (float_from && float_to) {
+        if (a.type == t)
+            return a;
+        vir::Op o = vir::Op::Fext;
+        if (t == vir::Type::F32)
+            o = vir::Op::Ftrunc;
+        return {insn(o, t, 0, a.id, 0, 0), t};
+    }
+    if (float_to) {
+        vir::Op o = vir::Op::U2f;
+        if (scalar_is_signed(from))
+            o = vir::Op::S2f;
+        return {insn(o, t, 0, a.id, 0, 0), t};
+    }
+    if (float_from) {
+        vir::Type wide = vir::Type::I64;
+        vir::Op o = vir::Op::F2u;
+        if (scalar_is_signed(to))
+            o = vir::Op::F2s;
+        Value w = {insn(o, wide, 0, a.id, 0, 0), wide};
+        return convert(w, Scalar::I64, to);
+    }
+    if (t == vir::Type::Ptr || a.type == vir::Type::Ptr) {
+        if (a.type == t)
+            return a;
+        if (t == vir::Type::Ptr)
+            return {insn(vir::Op::I2p, t, 0, a.id, 0, 0), t};
+        Value w = {insn(vir::Op::P2i, vir::Type::I64, 0, a.id, 0, 0),
+                   vir::Type::I64};
+        return convert(w, Scalar::I64, to);
+    }
+    /* integers.  A register holds a scalar narrower than it extended as the
+       scalar's signedness says.  First the register type: truncated, or
+       extended as from says */
+    Value v = a;
+    if (v.type == vir::Type::I64 && t == vir::Type::I32)
+        v = {insn(vir::Op::Trunc, t, 0, v.id, 0, 0), t};
+    else if (v.type == vir::Type::I32 && t == vir::Type::I64) {
+        uint32_t flags = log2_of(4);
+        if (scalar_is_signed(from))
+            flags |= vir::VirInsnFlagMs;
+        v = {insn(vir::Op::Ext, t, flags, v.id, 0, 0), t};
+    }
+    /* then to's own extension, unless from's already is one */
+    uint32_t size = scalar_size(to);
+    if (size >= 4 || from == to)
+        return v;
+    if (scalar_size(from) < size &&
+        (!scalar_is_signed(from) || scalar_is_signed(to)))
+        return v;
+    uint32_t flags = log2_of(size);
+    if (scalar_is_signed(to))
+        flags |= vir::VirInsnFlagMs;
+    return {insn(vir::Op::Ext, t, flags, v.id, 0, 0), t};
+}
+
+Label FunctionBuilder::label()
+{
+    label_blocks.push(0);
+    return {label_blocks.size()};
+}
+
+void FunctionBuilder::place(Label l)
+{
+    if (!terminated)
+        branch(l);
+    open_block();
+    label_blocks[l.id - 1] = f->block_count;
+}
+
+void FunctionBuilder::branch(Label to)
+{
+    uint32_t none = 0;
+    terminate(insn(vir::Op::Br, vir::Type::Void, 0, to.id, 0,
+                   vir::extra_add(f, &none, 1)));
+}
+
+void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
+{
+    terminate(insn(vir::Op::Brif, vir::Type::Void, 0, condition.id, if_true.id,
+                   if_false.id));
+}
+
+void FunctionBuilder::return_value(Value v)
+{
+    std::array<uint32_t, 2> words = {1, v.id};
+    insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0,
+         vir::extra_add(f, words.data(), 2));
+    terminated = true;
+}
+
+void FunctionBuilder::return_void()
+{
+    uint32_t none = 0;
+    insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0, vir::extra_add(f, &none, 1));
+    terminated = true;
+}
+
+Value FunctionBuilder::call(uint32_t symbol, Signature &signature,
+                            const Value *arguments, uint32_t count,
+                            Scalar result, bool has_result)
+{
+    uint32_t n = 0;
+    const uint32_t *w = signature.words(&n);
+    uint32_t sig = vir::extra_add(f, w, n);
+    argument_words.clear();
+    argument_words.push(count);
+    for (uint32_t i = 0; i < count; i++)
+        argument_words.push(arguments[i].id);
+    uint32_t list =
+        vir::extra_add(f, argument_words.data(), argument_words.size());
+    vir::Type t = vir::Type::Void;
+    if (has_result)
+        t = piece_type(result);
+    Value callee = symbol_address(symbol);
+    Value v = {insn(vir::Op::Call, t, 0, callee.id, sig, list), t};
+    if (!has_result)
+        return {};
+    return from_piece(v, result);
+}
+
+bool FunctionBuilder::finish()
+{
+    if (!terminated)
+        return false; /* (the front end ends every path) */
+    for (uint32_t k = 0; k < terminators.size(); k++) {
+        vir::Insn &in = f->insns[terminators[k]];
+        std::array<uint32_t *, 2> targets = {&in.a, nullptr};
+        if (in.op == vir::Op::Brif)
+            targets = {&in.b, &in.c};
+        for (uint32_t *t : targets) {
+            if (!t)
+                continue;
+            uint32_t block = label_blocks[*t - 1];
+            if (!block)
+                return false;
+            *t = block - 1;
+        }
+    }
+    if (vir::is_failed())
+        return false;
+    return vir::canon(f);
+}
+
+} // namespace codegen::gen
