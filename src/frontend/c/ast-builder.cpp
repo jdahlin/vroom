@@ -551,6 +551,19 @@ static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
     return s;
 }
 
+codegen::gen::PrebuiltFunctions *
+ast_builder_prebuilt_functions(cc::Context *c, vir::Target target)
+{
+    if (!c->prebuilt_functions)
+        c->prebuilt_functions = codegen::gen::PrebuiltFunctions::create(target);
+    return c->prebuilt_functions;
+}
+
+const cc::Options *ast_builder_options(const cc::Context *c)
+{
+    return c->o;
+}
+
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
 {
     if (!c->o->eh)

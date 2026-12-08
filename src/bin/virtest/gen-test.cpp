@@ -89,7 +89,7 @@ bool build_loop(vir::Function *f, uint32_t symbol)
     signature.result(Scalar::I32);
     signature.parameter(Scalar::I32);
     FunctionBuilder b(f, target, symbol, signature);
-    Value n = b.parameter(0, Scalar::I32);
+    Value n = b.from_piece(b.parameter(0, Scalar::I32), Scalar::I32);
     Place s = {.address = b.slot(4, 4), .scalar = Scalar::I32, .align = 4};
     Place i = {.address = b.slot(4, 4), .scalar = Scalar::I32, .align = 4};
     Value zero = b.integer(vir::Type::I32, 0);
@@ -134,7 +134,7 @@ bool build_conversions(vir::Function *f, uint32_t symbol)
     signature.result(Scalar::I64);
     signature.parameter(Scalar::I64);
     FunctionBuilder b(f, target, symbol, signature);
-    Value x = b.parameter(0, Scalar::I64);
+    Value x = b.from_piece(b.parameter(0, Scalar::I64), Scalar::I64);
     Value c = b.convert(b.convert(x, Scalar::I64, Scalar::I8), Scalar::I8,
                         Scalar::I64);
     Value h = b.convert(b.convert(x, Scalar::I64, Scalar::U16), Scalar::U16,
