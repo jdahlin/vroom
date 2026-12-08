@@ -899,6 +899,12 @@ class Emitter
     Value atomic_bits(uint32_t item, QualifiedType held, uint32_t size);
     /* builtin()'s families; name: the spelling, after __builtin_ */
     Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
+    struct Signed {
+        Value value;
+        bool is_signed = false;
+    };
+    Value mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
+                         ::codegen::gen::Scalar to, Value &stored);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
     Value population(Value x);
     Value count_zeros(vir::Op bit, Value y);
@@ -9401,6 +9407,71 @@ Value Emitter::virtual_callee(Value object, int64_t slot)
                     .align = 8});
 }
 
+/* ... of operands of different signedness, one of them 64 bits: each as a
+   sign and a magnitude, so that no 64-bit type need hold the exact result */
+Value Emitter::mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
+                              ::codegen::gen::Scalar to, Value &stored)
+{
+    using ::codegen::gen::Binary;
+    using ::codegen::gen::Compare;
+    using ::codegen::gen::Scalar;
+    Value zero = word(0);
+    auto wide = [&](Value flag) {
+        return b->convert(flag, Scalar::U32, Scalar::I64);
+    };
+    auto below = [&](Value l, Value m) {
+        return wide(b->compare(Compare::Lt, l, m, false));
+    };
+    auto differs = [&](Value l, Value m) {
+        return wide(b->compare(Compare::Ne, l, m, false));
+    };
+    /* v, negated if negative (0 or 1) */
+    auto negated = [&](Value v, Value negative) {
+        Value m = op(Binary::Sub, zero, negative);
+        return op(Binary::Sub, op(Binary::Xor, v, m), m);
+    };
+    auto sign = [&](const Signed &v) {
+        if (!v.is_signed)
+            return zero;
+        return wide(b->compare(Compare::Lt, v.value, zero, true));
+    };
+    Value xs = sign(x), ys = sign(y);
+    Value xm = negated(x.value, xs), ym = negated(y.value, ys);
+    if (o == Binary::Sub)
+        ys = op(Binary::Xor, ys, word(1));
+    Value magnitude, negative, over;
+    if (o == Binary::Mul) {
+        magnitude = op(Binary::Mul, xm, ym);
+        negative = op(Binary::Xor, xs, ys);
+        over = differs(b->multiply_high(xm, ym, false), zero);
+    } else {
+        Value apart = op(Binary::Xor, xs, ys);
+        Value sum = op(Binary::Add, xm, ym);
+        Value less = below(xm, ym);
+        Value difference = negated(op(Binary::Sub, xm, ym), less);
+        Value m = op(Binary::Sub, zero, apart);
+        magnitude = op(Binary::Xor, sum,
+                       op(Binary::And, op(Binary::Xor, sum, difference), m));
+        /* of opposite signs: that of the larger */
+        negative = op(Binary::Xor, xs, op(Binary::And, apart, less));
+        over = op(Binary::And, below(sum, xm), op(Binary::Xor, apart, word(1)));
+    }
+    stored = negated(magnitude, negative);
+    uint32_t bits = ::codegen::gen::scalar_size(to) * 8;
+    uint64_t largest = ~uint64_t{0} >> (64 - bits);
+    Value out_of_range;
+    if (::codegen::gen::scalar_is_signed(to)) {
+        largest >>= 1;
+        out_of_range =
+            below(op(Binary::Add, word(largest), negative), magnitude);
+    } else {
+        out_of_range = op(Binary::Or, below(word(largest), magnitude),
+                          op(Binary::And, negative, differs(magnitude, zero)));
+    }
+    over = op(Binary::Or, over, out_of_range);
+    return b->convert(over, Scalar::I64, Scalar::U32);
+}
+
 /* [ext:gnu_library_builtins] __builtin_{,s,u}{add,sub,mul}{,l,ll}_overflow
    and __builtin_addc: the exact result stored truncated, true if it does
    not fit */
@@ -9448,9 +9519,6 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     bool same = left_signed == right_signed && left_signed == to_signed;
     bool narrow = ::codegen::gen::scalar_size(left) <= 4 &&
                   ::codegen::gen::scalar_size(right) <= 4;
-    /* (mixed signedness with a 64-bit operand: not built yet) */
-    if (!carry && !same && !narrow)
-        return {};
     handled = true;
     Value x = value(items[0]);
     if (!x)
@@ -9491,8 +9559,16 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     }
     x = b->convert(b->convert(x, written_left, left), left, Scalar::I64);
     y = b->convert(b->convert(y, written_right, right), right, Scalar::I64);
-    Value exact = op(o, x, y);
     Value zero = word(0);
+    if (!same && !narrow) {
+        Value stored;
+        Value over =
+            mixed_overflow(o, {.value = x, .is_signed = left_signed},
+                           {.value = y, .is_signed = right_signed}, to, stored);
+        b->store(result, b->convert(stored, Scalar::I64, to));
+        return over;
+    }
+    Value exact = op(o, x, y);
     /* whether exact is read as a signed number: a sum or difference of
        narrow operands of unsigned types is when the result is */
     bool exact_signed = left_signed || right_signed;
