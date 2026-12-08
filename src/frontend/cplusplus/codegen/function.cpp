@@ -4359,9 +4359,13 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     handled = false;
+    bool borrow =
+        n.count == 4 && (name == "subcb" || name == "subcs" || name == "subc" ||
+                         name == "subcl" || name == "subcll");
     bool carry =
-        n.count == 4 && (name == "addcb" || name == "addcs" || name == "addc" ||
-                         name == "addcl" || name == "addcll");
+        borrow || (n.count == 4 &&
+                   (name == "addcb" || name == "addcs" || name == "addc" ||
+                    name == "addcl" || name == "addcll"));
     Binary o = Binary::Add;
     if (!carry) {
         if (n.count != 3 || !name.contains("_overflow"))
@@ -4418,10 +4422,21 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     Place result = {.address = out, .scalar = to, .align = size};
     if (carry) {
         /* (unsigned, all of one width) */
-        Value first = b->convert(op(Binary::Add, x, y), left, to);
-        Value sum = b->convert(op(Binary::Add, first, carried), left, to);
-        Value over = op(Binary::Or, b->compare(Compare::Lt, first, x, false),
-                        b->compare(Compare::Lt, sum, first, false));
+        Scalar computed = left;
+        if (::codegen::gen::scalar_size(left) < 4)
+            computed = Scalar::I32;
+        Binary step = Binary::Add;
+        if (borrow)
+            step = Binary::Sub;
+        Value first = b->convert(op(step, x, y), computed, to);
+        Value sum = b->convert(op(step, first, carried), computed, to);
+        Value over;
+        if (borrow)
+            over = op(Binary::Or, b->compare(Compare::Lt, x, y, false),
+                      b->compare(Compare::Lt, first, carried, false));
+        else
+            over = op(Binary::Or, b->compare(Compare::Lt, first, x, false),
+                      b->compare(Compare::Lt, sum, first, false));
         b->store(result, b->convert(over, Scalar::I32, to));
         return sum;
     }
@@ -4484,14 +4499,17 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     bool swap = name == "bswapg" || name == "bswap16";
     bool reverse = name.starts_with("bitreverse");
     bool redundant = name == "clrsb" || name == "clrsbl" || name == "clrsbll";
-    if (!(stdc || counted || swap || reverse || redundant))
+    bool population = name == "popcountg" && n.count == 1;
+    if (!(stdc || counted || swap || reverse || redundant || population))
         return {};
     Name what = name;
     if (stdc)
         what = name.from(5);
-    if (what == "bit_ceil")
-        return {};
     if (!n.count || n.count > 2 || (n.count == 2 && !counted))
+        return {};
+    /* (x86-64's lowering has no clz or popcnt of these yet) */
+    if (r.target == vir::Target::X8664linux &&
+        (what == "bit_ceil" || population))
         return {};
     Scalar from = Scalar::U32, to = Scalar::U32;
     if (!scalar_of(node(items[0]).type, from) || !scalar_of(n.type, to) ||
@@ -4576,7 +4594,7 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
         made = after(x, trailing(x));
     } else if (what == "first_trailing_zero") {
         made = after(inverted, trailing(inverted));
-    } else if (what == "count_ones") {
+    } else if (what == "count_ones" || what == "popcountg") {
         made = b->bits(vir::Op::Popcnt, x);
     } else if (what == "count_zeros") {
         made = b->bits(vir::Op::Popcnt, inverted);
@@ -4585,6 +4603,12 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     } else if (what == "has_single_bit") {
         made = wide(
             b->compare(Compare::Eq, b->bits(vir::Op::Popcnt, x), one, false));
+    } else if (what == "bit_ceil") {
+        /* (shifted twice: past the width is 0) */
+        Value less = op(Binary::Or, op(Binary::Sub, x, one), one);
+        Value top = op(Binary::Sub, word(63), b->bits(vir::Op::Clz, less));
+        Value next = op(Binary::Shl, op(Binary::Shl, one, top), one);
+        made = unless(wide(b->compare(Compare::Le, x, one, false)), next, one);
     } else if (what == "bit_floor") {
         Value top =
             op(Binary::And, op(Binary::Sub, word(63), b->bits(vir::Op::Clz, x)),
@@ -4627,12 +4651,12 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name, bool &handled)
     if (exchange_if)
         held = node(items[2]).type;
     Scalar s = Scalar::I64;
-    if (!scalar_of(held, s) || ::codegen::gen::scalar_size(s) < 4 ||
-        s == Scalar::Ptr)
+    if (!scalar_of(held, s) || ::codegen::gen::scalar_size(s) < 4)
         return {};
+    bool pointer = s == Scalar::Ptr;
     bool floating = ::codegen::gen::scalar_is_float(s);
     /* (the integer ones are builtin()'s) */
-    if ((load || store || swap) && !floating)
+    if ((load || store || swap) && !floating && !pointer)
         return {};
     if (exchange_if && floating)
         return {};
@@ -4670,16 +4694,36 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name, bool &handled)
         b->store(p, operand);
         return {};
     }
+    /* a pointer or floating value as the integer of its bits, and back */
+    Value null;
+    if (pointer)
+        null = b->integer(vir::Type::Ptr, 0);
+    auto bits_of = [&](Value v) {
+        if (pointer)
+            return b->difference(v, null);
+        return b->bitcast(v, integer);
+    };
+    auto value_of = [&](Value v) {
+        if (pointer)
+            return b->offset(null, v);
+        return b->bitcast(v, typed);
+    };
     if (load)
-        return b->bitcast(b->atomic_load(raw), typed);
+        return value_of(b->atomic_load(raw));
     if (store) {
-        b->atomic_store(raw, b->bitcast(operand, integer));
+        b->atomic_store(raw, bits_of(operand));
         return {};
     }
     if (swap)
-        return b->bitcast(b->atomic_exchange(raw, b->bitcast(operand, integer)),
-                          typed);
-    Place expected_place = {.address = expected_at, .scalar = s, .align = size};
+        return value_of(b->atomic_exchange(raw, bits_of(operand)));
+    Scalar compared = s;
+    if (pointer) {
+        compared = Scalar::I64;
+        p = raw;
+        operand = bits_of(operand);
+    }
+    Place expected_place = {
+        .address = expected_at, .scalar = compared, .align = size};
     Value expected = b->load(expected_place);
     Value old = b->atomic_compare_exchange(p, expected, operand);
     Value same = b->compare(Compare::Eq, old, expected, false);
@@ -4815,7 +4859,9 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
                              false);
         }
     }
-    if (is("__builtin_trap") || is("__builtin_unreachable")) {
+    /* (verbose_trap's operands are string literals) */
+    if (is("__builtin_trap") || is("__builtin_unreachable") ||
+        is("__builtin_verbose_trap")) {
         b->trap();
         return {};
     }
@@ -4949,8 +4995,95 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             return b->convert(test, Scalar::I32, to);
         }
     }
-    if (is("__builtin_assume_aligned") && n.count == 2)
-        return value(items[0]);
+    if (is("__builtin_assume_aligned") && (n.count == 2 || n.count == 3)) {
+        Value v = value(items[0]);
+        for (uint32_t i = 1; v && i < n.count; i++)
+            if (!discard(items[i]))
+                return {};
+        return v;
+    }
+    /* [ext:gnu_library_builtins] the stack frame's */
+    if ((is("__builtin_alloca") || is("__builtin_alloca_uninitialized")) &&
+        n.count == 1) {
+        Scalar from = Scalar::U64;
+        if (scalar_of(node(items[0]).type, from)) {
+            Value size = value(items[0]);
+            if (!size)
+                return {};
+            return b->stack_allocate(b->convert(size, from, Scalar::I64));
+        }
+    }
+    bool frame = is("__builtin_frame_address");
+    if ((frame || is("__builtin_return_address")) && n.count == 1 &&
+        node(items[0]).evaluation == Constness::Constant) {
+        auto level = static_cast<uint32_t>(node(items[0]).value);
+        if (frame)
+            return b->frame_address(level);
+        return b->return_address(level);
+    }
+    /* [ext:gnu_library_builtins] the first two exception registers are
+       DWARF's 0 and 1 on both targets */
+    if (is("__builtin_eh_return_data_regno") && n.count == 1 &&
+        node(items[0]).evaluation == Constness::Constant &&
+        node(items[0]).value < 2 && scalar_of(n.type, s))
+        return constant(s, node(items[0]).value);
+    /* [ext:gnu_library_builtins] normal and subnormal values by ordered
+       comparisons with the least normal one */
+    bool normal = is("__builtin_isnormal");
+    if ((normal || is("__builtin_issubnormal")) && n.count == 1) {
+        Scalar from = Scalar::F64, to = Scalar::I32;
+        if (scalar_of(node(items[0]).type, from) &&
+            ::codegen::gen::scalar_is_float(from) && scalar_of(n.type, to)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            vir::Type t = ::codegen::gen::scalar_type(from);
+            double least = __DBL_MIN__;
+            if (from == Scalar::F32)
+                least = __FLT_MIN__;
+            Value low = b->floating(t, least),
+                  negative = b->floating(t, -least);
+            Value test;
+            if (normal) {
+                Value high = b->floating(t, __builtin_huge_val());
+                Value bottom = b->floating(t, -__builtin_huge_val());
+                Value above =
+                    op(Binary::And, b->compare(Compare::Ge, v, low, false),
+                       b->compare(Compare::Lt, v, high, false));
+                Value below =
+                    op(Binary::And, b->compare(Compare::Le, v, negative, false),
+                       b->compare(Compare::Gt, v, bottom, false));
+                test = op(Binary::Or, above, below);
+            } else {
+                Value zero = b->floating(t, 0);
+                Value nonzero =
+                    op(Binary::Or, b->compare(Compare::Lt, v, zero, false),
+                       b->compare(Compare::Gt, v, zero, false));
+                Value small =
+                    op(Binary::And, b->compare(Compare::Lt, v, low, false),
+                       b->compare(Compare::Gt, v, negative, false));
+                test = op(Binary::And, nonzero, small);
+            }
+            return b->convert(test, Scalar::I32, to);
+        }
+    }
+    if (is("__builtin_isunordered") && n.count == 2) {
+        Scalar first = Scalar::F64, second = Scalar::F64, to = Scalar::I32;
+        if (scalar_of(node(items[0]).type, first) &&
+            scalar_of(node(items[1]).type, second) &&
+            ::codegen::gen::scalar_is_float(first) &&
+            ::codegen::gen::scalar_is_float(second) && scalar_of(n.type, to)) {
+            Value x = value(items[0]);
+            if (!x)
+                return {};
+            Value y = value(items[1]);
+            if (!y)
+                return {};
+            Value test = op(Binary::Or, b->compare(Compare::Ne, x, x, false),
+                            b->compare(Compare::Ne, y, y, false));
+            return b->convert(test, Scalar::I32, to);
+        }
+    }
     /* [ext:clang_builtin_functions] the value or pointer moved to a
        multiple of a power of two */
     bool up = is("__builtin_align_up");
@@ -5111,24 +5244,22 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return v;
     }
     /* what changes nothing about how a call is made */
-    GnuFlags harmless = {GnuFlag::Noinline,
-                         GnuFlag::Noreturn,
-                         GnuFlag::Nothrow,
-                         GnuFlag::LibraryFunction,
-                         GnuFlag::Overloadable,
-                         GnuFlag::EnableIf,
-                         GnuFlag::DefaultVisibility,
-                         GnuFlag::HiddenVisibility,
-                         GnuFlag::Used,
-                         GnuFlag::Weak,
-                         GnuFlag::Section,
-                         GnuFlag::Aligned,
-                         GnuFlag::AbiTag,
-                         GnuFlag::ExcludeFromExplicitInstantiation,
-                         GnuFlag::Nonnull,
-                         GnuFlag::NonnullAll,
-                         GnuFlag::DiagnoseIf,
-                         GnuFlag::Nodebug};
+    GnuFlags harmless = {
+        GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
+        GnuFlag::LibraryFunction, GnuFlag::Overloadable, GnuFlag::EnableIf,
+        GnuFlag::DefaultVisibility, GnuFlag::HiddenVisibility, GnuFlag::Used,
+        GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
+        GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
+        GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
+        /* (the callee keeps more registers than the
+                            caller counts on) */
+        GnuFlag::PreserveMost, GnuFlag::PreserveAll,
+        /* (ignored: no target here is Windows) */
+        GnuFlag::Dllimport,
+        /* (not inlined: the external definition's) */
+        GnuFlag::InlineDefinition};
+    /* always_inline: no inliner here, and a call would emit a definition
+       clang does not */
     if (f.gnu_flags.raw() & ~harmless.raw())
         return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);

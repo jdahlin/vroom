@@ -309,6 +309,11 @@ class FunctionBuilder
     /* the same bits as type to (i32 with f32, i64 with f64) */
     Value bitcast(Value a, vir::Type to);
     void fence();
+    /* bytes (an i64) below the stack pointer, freed at the return (alloca),
+       and __builtin_frame_address, __builtin_return_address */
+    Value stack_allocate(Value bytes);
+    Value frame_address(uint32_t level);
+    Value return_address(uint32_t level);
 
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */

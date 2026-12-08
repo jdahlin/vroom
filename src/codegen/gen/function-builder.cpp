@@ -273,6 +273,24 @@ void FunctionBuilder::fence()
     insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
 }
 
+Value FunctionBuilder::stack_allocate(Value bytes)
+{
+    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::frame_address(uint32_t level)
+{
+    return {insn(vir::Op::Frameaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::return_address(uint32_t level)
+{
+    return {insn(vir::Op::Retaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
+}
+
 void FunctionBuilder::open_block()
 {
     vir::block_add(f, 0);
