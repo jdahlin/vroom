@@ -1,0 +1,42 @@
+; PASSES: canon,address-clone
+; CHANGES: yes
+; EQUIV: @f 4096 5 ; @f 4096 0
+; an indexed address that a load and a constant offset's load use is one addition in front of
+; each, so base, index and offset are one operand of each access (Stockfish's NNUE propagate:
+; two 32-byte halves of one weight row)
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:ptr = ptradd v2, v1
+  v4:i32 = load.4u v3 align 4
+  v5:ptr = ptradd v3, 32
+  v6:i32 = load.4u v5 align 4
+  v7:i32 = add v4, v6
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:ptr = ptradd v2, v1
+  v4:i32 = load.4u v3 align 4
+  v5:ptr = ptradd v2, v1
+  v6:ptr = ptradd v5, 32
+  v7:i32 = load.4u v6 align 4
+  v8:i32 = add v4, v7
+  v9:i64 = ext.4u v8
+  ret v9
+}
+; pass address-clone @f: changed, 11 instructions

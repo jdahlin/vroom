@@ -1,0 +1,35 @@
+; PASSES: canon,address-clone
+; CHANGES: no
+; an indexed address that is also returned keeps its register: no clone
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:ptr = ptradd v2, v1
+  v4:i32 = load.4u v3 align 4
+  v5:ptr = ptradd v3, 32
+  v6:i32 = load.4u v5 align 4
+  v7:i64 = p2i v3
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:ptr = ptradd v2, v1
+  v4:i32 = load.4u v3 align 4
+  v5:ptr = ptradd v3, 32
+  v6:i32 = load.4u v5 align 4
+  v7:i64 = p2i v3
+  ret v7
+}
