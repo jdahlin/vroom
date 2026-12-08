@@ -855,8 +855,12 @@ Status (2026-12-08): the walker's known values removed, the seventh piece.
   sets (`emit.kvs`, 2^18 entries) and the merging in `arch/a64/codegen/`.
   What stays of the labels is a state byte (open, placed, dropped) for the
   internal check of a jump back to a dropped label.  Every `-O1` and up
-  function goes through VIR, whose `promote` row does the same (vir-shape
-  `array-constant-elements.c`); at `-O0` the walker never tracked them.
+  function goes through VIR: at `-O2` and up its `promote` row does the
+  same (vir-shape `array-constant-elements.c`, which runs at `-O2`); at
+  `-O1`, where optional rows do not run, the required `slot-forwarding`
+  row gives a load of a stored element that element's value
+  (`int a[3] = {4,5,6}; return a[1] + i;` is one add at `-O1`); at `-O0`
+  the walker never tracked them.
   Question 2 below is answered by that: nothing is left at `-O1` to keep.
 - Differences (`vcc-same.py` against #1086's head): 1 of 35,550 outputs
   besides the `-E` header paths: x86-64 `-O1` `array_constants.c` gains an

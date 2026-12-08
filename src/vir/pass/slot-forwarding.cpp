@@ -449,7 +449,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                     t.remove_overlapping(r);
                 continue;
             }
-            if (vir::alias::may_write(in->op))
+            /* a second return from setjmp finds memory as a later longjmp left it: nothing
+               known before it holds after (a slot not pinned is VIR from elsewhere) */
+            if (in->op == vir::Op::Setjmp)
+                t.size = 0;
+            else if (vir::alias::may_write(in->op))
                 t.remove_escaped();
         }
         if (pool_used + t.size <=

@@ -516,7 +516,9 @@ bool slots_only(const Pass *P, uint32_t q)
         return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a) &&
                private_slot(in.b);
     default:
-        return !vir::alias::may_write(in.op);
+        /* (nor a read: a gather could read D's early bytes) */
+        return !vir::alias::may_write(in.op) &&
+               !(vir::opcode_info(in.op).effects & vir::VirEffectR);
     }
 }
 

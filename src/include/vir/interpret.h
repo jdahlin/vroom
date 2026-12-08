@@ -30,7 +30,9 @@ enum class RunStatus : uint8_t {
 };
 
 struct RunOptions {
-    uint64_t seed = 1;        /* arguments and unwritten bytes */
+    uint64_t seed = 1; /* arguments and unwritten bytes */
+    /* the unwritten frame bytes' own seed, when not 0 (the same arguments, other bytes) */
+    uint64_t unwritten_seed = 0;
     uint64_t steps = 1000000; /* instructions executed at most */
     /* the argument pieces in order (group, piece), in place of generated ones */
     const uint64_t *args = nullptr;

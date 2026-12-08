@@ -801,6 +801,8 @@ void run_item_print(common::Buffer *out, const RunItem &item,
 struct Runs {
     std::array<common::Buffer, 16> logs;
     std::array<vir::RunReport, 16> reports;
+    /* per seed: a run that read unwritten bytes logged otherwise with other ones */
+    std::array<bool, 16> fill_dependent;
     uint32_t n;
 };
 
@@ -812,6 +814,16 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n)
         o.seed = s + 1;
         r->logs[s] = {.p = nullptr};
         r->reports[s] = vir::run(f, u, o, &r->logs[s]);
+        r->fill_dependent[s] = false;
+        if (!r->reports[s].unwritten)
+            continue;
+        common::Buffer other = {.p = nullptr};
+        o.unwritten_seed = ~o.seed;
+        vir::RunReport again = vir::run(f, u, o, &other);
+        r->fill_dependent[s] = again.status != r->reports[s].status ||
+                               other.n != r->logs[s].n ||
+                               memcmp(other.p, r->logs[s].p, other.n);
+        free(other.p);
     }
 }
 
@@ -936,9 +948,10 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
             }
             if (a.status != b.status || before.logs[s].n != after.logs[s].n ||
                 memcmp(before.logs[s].p, after.logs[s].p, before.logs[s].n)) {
-                /* (a run that read bytes nothing wrote saw values a pass may choose
-                   otherwise, SPEC 6.1: not a difference of the pass's) */
-                if (b.unwritten && a.status == b.status) {
+                /* (a run whose log depends on bytes nothing wrote saw values a pass may
+                   choose otherwise, SPEC 6.1: not a difference of the pass's; an unwritten
+                   read the log does not depend on excuses nothing) */
+                if (before.fill_dependent[s] && a.status == b.status) {
                     if (!inconclusive) {
                         inconclusive = "unwritten";
                         first = s;

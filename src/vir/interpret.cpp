@@ -477,7 +477,10 @@ uint8_t Machine::byte_read(uint64_t addr)
        unwritten frame byte is the seed's, as on its first use) */
     if (p && (written || !in_frame(addr)))
         return p->bytes[o];
-    return static_cast<uint8_t>(mix(options_.seed ^ mix((addr & ~7ull))) >>
+    uint64_t seed = options_.seed;
+    if (options_.unwritten_seed)
+        seed = options_.unwritten_seed;
+    return static_cast<uint8_t>(mix(seed ^ mix((addr & ~7ull))) >>
                                 (8 * (addr & 7)));
 }
 
