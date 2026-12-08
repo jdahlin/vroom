@@ -353,6 +353,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     # (the header calls are instructions: the C lowering's, so =on)
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
+                       ('vir-direct-scalar-semantics', 'only'),
                        ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):

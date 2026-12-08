@@ -5620,7 +5620,7 @@ Value Emitter::wide_to_scalar(const Address &x, Wide from, Scalar to)
         return called(h, to);
     }
     if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-        from != Wide::Quad)
+        from == Wide::X87)
         return refused("a floating conversion to unsigned 64 bits");
     if (from == Wide::Half || from == Wide::Bfloat) {
         if (floating)
@@ -6629,10 +6629,6 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         !scalar_of(record(t).operand, to) ||
         !scalar_of(record(source_type).operand, from))
         return refuse("a conversion of this vector");
-    /* (as the scalar conversion's) */
-    if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-        ::codegen::gen::scalar_is_float(from))
-        return refuse("a floating conversion to unsigned 64 bits");
     Address source;
     if (!materialize(n.a, source))
         return false;
@@ -8267,11 +8263,6 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         if (!scalar_of(node(n.a).type, from))
             return refused("a conversion from a type that is not a scalar");
-        /* (x86-64's lowering has no f2u to a 64-bit integer: the walker's
-           sequence around 2^63 is not built yet) */
-        if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-            ::codegen::gen::scalar_is_float(from))
-            return refused("a floating conversion to unsigned 64 bits");
         Value v = value(n.a);
         if (!v)
             return {};

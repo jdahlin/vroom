@@ -959,6 +959,21 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
             o = vir::Op::S2f;
         return {insn(o, t, 0, a.id, 0, 0), t};
     }
+    /* (x86-64 has no f2u to 64 bits: clang's x | (y & x >> 63), x the
+       signed conversion and y that of the number less 2^63, whose top bit x
+       already has when the number is that large) */
+    if (float_from && x86_64 && to == Scalar::U64) {
+        Value limit = floating(a.type, 0x1p63);
+        Value low = {insn(vir::Op::F2s, t, 0, a.id, 0, 0), t};
+        Value less = {insn(vir::Op::Fsub, a.type, 0, a.id, limit.id, 0),
+                      a.type};
+        Value high = {insn(vir::Op::F2s, t, 0, less.id, 0, 0), t};
+        Value large =
+            binary(Binary::Shr, low, integer(vir::Type::I64, 63), true, false);
+        return binary(Binary::Or, low,
+                      binary(Binary::And, high, large, false, false), false,
+                      false);
+    }
     if (float_from) {
         vir::Type wide = vir::Type::I64;
         vir::Op o = vir::Op::F2u;
