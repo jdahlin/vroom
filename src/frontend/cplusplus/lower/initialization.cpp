@@ -569,6 +569,8 @@ uint32_t CLowering::static_array(uint32_t n)
         return 0;
     const SemanticNode *outer = static_backing;
     static_backing = nullptr;
+    size_t entry = static_storage.size();
+    static_storage.append({.owner = static_owner, .temporary = s});
     uint32_t made = initialize_into(s, x.type, t, n);
     static_backing = outer;
     if (!made)
@@ -583,6 +585,7 @@ uint32_t CLowering::static_array(uint32_t n)
             return 0;
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
+        static_storage[entry].destroyer = f;
         uint32_t registered = destructor_registration(
             f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
             cast(cc::ast_builder_integer(
@@ -970,6 +973,7 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
     uint32_t s = reference_temporary_symbol(t, n.at);
     if (!s)
         return 0;
+    static_storage.append({.owner = static_owner, .temporary = s});
     uint32_t made = initialize_into(s, bound.type, t, n.a);
     if (!made)
         return 0;

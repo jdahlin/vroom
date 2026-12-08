@@ -227,6 +227,14 @@ class CLowering
        again (a member template's) defines its guard once */
     OwnedArray<EntityIndex> guarded_entities;
     OwnedArray<uint32_t> guards;
+    /* what a static's initialization made, for the VIR builder: a
+       temporary of static storage, or (temporary 0) the static array
+       itself, with the function that destroys its elements */
+    struct StaticStorage {
+        EntityIndex owner;
+        uint32_t temporary = 0, destroyer = 0;
+    };
+    OwnedArray<StaticStorage> static_storage;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;

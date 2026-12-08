@@ -368,6 +368,18 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
                     .abort = l->guard_abort,
                     .atexit = registered,
                     .dso_handle = l->dso_handle};
+            for (const StaticStorage &made : l->static_storage) {
+                if (made.owner != e)
+                    continue;
+                if (!made.temporary) {
+                    out->array_destroyer = made.destroyer;
+                    continue;
+                }
+                if (!out->temporaries++) {
+                    out->temporary = made.temporary;
+                    out->temporary_destroyer = made.destroyer;
+                }
+            }
             return true;
         }
     return false;
