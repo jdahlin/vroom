@@ -625,7 +625,7 @@ struct
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
 	   -mindirect-branch-cs-prefix; -fpatchable-function-entry=N,M; -fstack-protector (1),
 	   -strong (2), -all (3) with its guard (sp_gs: %gs, sp_sym: the symbol, else %fs:40);
-	   -ftrivial-auto-var-init=zero */
+	   -ftrivial-auto-var-init=zero (every target) */
     int xcf, pfe_n, pfe_m, sprot, sp_gs, autozero;
     const char *sp_sym;
     /* arm64's guard: global __stack_chk_guard, or with sp_sysreg the word at sp_off from the
