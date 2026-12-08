@@ -1,0 +1,54 @@
+; PASSES: canon,hoist-loop-loads
+; CHANGES: yes
+; a count a call wrote through a slot's address, read as the loop's bound every round (Stockfish's
+; find_nnz(input, nnz, &count), then for (j = 0; j < count; ++j)): nothing in the loop writes it,
+; so the load goes in front of the loop
+vir 1
+target x86_64-linux
+extern @fill
+sig %pi = (int) -> int
+sig %fill = (int) -> none
+func @f %pi {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  call @fill %fill ($0:ptr)
+  br b1(0, 0)
+b1(v2:i32, v3:i64) loop:
+  v4:i32 = load.4u $0
+  v5:i32 = icmp.ult v2, v4
+  brif v5, b2, b3
+b2:
+  v6:i64 = ext.4u v2
+  v7:i64 = add v3, v6
+  v8:i32 = add v2, 1
+  br b1(v8, v7)
+b3:
+  ret v3
+}
+; ---
+vir 1
+target x86_64-linux
+extern @fill
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  call @fill %s1 ($0:ptr)
+  v1:i32 = load.4u $0
+  br b1(0, 0)
+b1(v2:i32, v3:i64) loop:
+  v4:i32 = icmp.ult v2, v1
+  brif v4, b2, b3
+b2:
+  v5:i64 = ext.4u v2
+  v6:i64 = add v3, v5
+  v7:i32 = add v2, 1
+  br b1(v7, v6)
+b3:
+  ret v3
+}
+; pass hoist-loop-loads @f: changed, 8 instructions

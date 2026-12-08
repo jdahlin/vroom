@@ -16,7 +16,8 @@
  * with one block in front of it, the preheader, that ends in a `br` to the header alone.  A load of
  * the loop moves to the end of the preheader (in front of its `br`) when
  *  - it is not volatile and of a scalar type, and its address is constant offsets from a value
- *    defined outside the loop (not a slot's address: promotion has those);
+ *    defined outside the loop, a frame slot's too (one whose address escapes, which promotion
+ *    leaves: a count a call wrote through a pointer, read as a loop's bound);
  *  - its block dominates every block of the loop that has a back edge, an edge out of the loop or
  *    no successor (a `ret`), so it runs whenever the loop is entered (the load cannot trap where
  *    the original did not run it);
@@ -275,7 +276,6 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
                 !(w = hoist_access_bytes(f, in)) ||
                 !hoist_chain(H, v, &chain, &nc) ||
                 !hoist_address(f, in->a, &root, &off) ||
-                f->insns[root].op == vir::Op::Slotaddr ||
                 !hoist_bytes_unwritten(H, root, off, w, vir::access_tag(in)))
                 continue;
             for (uint32_t c = 0; c < nc; c++)
