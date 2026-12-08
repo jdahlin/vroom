@@ -371,6 +371,22 @@ inline constexpr uint32_t target_count = 4;
  * Whatever changes blocks or edges calls vir_analyses_invalidate (construction does). */
 enum { VirValidCfg = 1, VirValidDom = 2 };
 
+/* icmp's condition codes, the low four bits of its flags (SPEC-vir.md 6) */
+enum class IntCondition : uint32_t {
+    Eq = 0,
+    Ne = 1,
+    Slt = 2,
+    Sle = 3,
+    Sgt = 4,
+    Sge = 5,
+    Ult = 6,
+    Ule = 7,
+    Ugt = 8,
+    Uge = 9
+};
+/* icmp in's condition */
+inline IntCondition int_condition(const struct Insn *in);
+
 /* ---- 3: the records ---- */
 struct Insn {
     vir::Op op;
@@ -381,6 +397,11 @@ struct Insn {
 };
 _Static_assert(sizeof(vir::Insn) == 16,
                "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
+
+inline IntCondition int_condition(const vir::Insn *in)
+{
+    return static_cast<IntCondition>(in->flags & 15u);
+}
 
 /* the alias tag of a load (operand b) or a store (operand c), 0 for any other
    instruction (SPEC-vir.md 7.2) */
