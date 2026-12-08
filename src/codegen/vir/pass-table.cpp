@@ -419,6 +419,15 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    /* a loop counter's scaled value (an array walk's byte offset) a counter of its own, as
+       clang's loop strength reduction does (vir/pass/induction-offsets.cpp) */
+    {.name = "induction-offsets",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("induction-offsets", 17)},
     {.name = "hoist-loop-loads",
      .run = nullptr,
      .needs = 0,

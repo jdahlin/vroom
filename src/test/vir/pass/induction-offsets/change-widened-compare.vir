@@ -1,0 +1,44 @@
+; PASSES: canon,induction-offsets
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 5
+; C++'s `for (unsigned i = 0; i < N; ++i)` with a size_t N compares the widened index: the
+; offset still becomes the counter and the compare reads it (Stockfish's NNUE loops)
+vir 1
+target x86_64-linux
+sig %p = (int) -> int
+func @f %p {
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i32, v0)
+b1(v1:i32, v2:i64):
+  v3:i64 = ext.4u v1
+  v4:i32 = icmp.uge v3, 192
+  brif v4, b3, b2
+b2:
+  v5:i64 = mul v3, 32
+  v6:i64 = add v2, v5
+  v7:i32 = add v1, 1
+  br b1(v7, v6)
+b3:
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(v0, 0)
+b1(v1:i64, v2:i64):
+  v3:i32 = icmp.uge v2, 6144
+  brif v3, b3, b2
+b2:
+  v4:i64 = add v1, v2
+  v5:i64 = add v2, 32
+  br b1(v4, v5)
+b3:
+  ret v1
+}
+; pass induction-offsets @f: changed, 14 instructions
