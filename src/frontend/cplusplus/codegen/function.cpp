@@ -3363,7 +3363,8 @@ bool Emitter::declaration(const SemanticNode &n)
         const SemanticNode &o = node(target);
         /* the temporary bound is extended and the others of the
            initializer are not; a call's result extends none */
-        if ((o.category == ValueCategory::Prvalue && in_memory(o.type)) ||
+        if ((o.category == ValueCategory::Prvalue &&
+             (in_memory(o.type) || record(o.type).kind == Type::Kind::Array)) ||
             o.kind == SemanticNode::Kind::Call) {
             FullExpression initializer(*this);
             extending = target;
@@ -5790,7 +5791,7 @@ Value Emitter::reference(uint32_t index)
        lifetime is the reference's ([class.temporary]/6), the function's
        for a slot */
     Scalar s = Scalar::I64;
-    if (in_memory(o.type)) {
+    if (in_memory(o.type) || record(o.type).kind == Type::Kind::Array) {
         Address x;
         if (!materialize(bound, x))
             return {};
