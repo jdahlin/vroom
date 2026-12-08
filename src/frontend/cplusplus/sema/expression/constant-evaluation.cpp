@@ -4086,6 +4086,10 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
     p.part_key = key;
     part = static_cast<uint32_t>(state.objects.size());
     append_object(state, p);
+    /* [basic.stc.static]/1: a subobject of a static-duration object outlives
+       any constexpr call frame that first designates it */
+    if (!w.mutable_temporary)
+        state.object_floor = static_cast<uint32_t>(state.objects.size());
     return true;
 }
 
@@ -5241,6 +5245,20 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
                                              uint32_t node, ConstantValue &v)
 {
     uint32_t bound = semantics[node].a;
+    /* [dcl.init.ref]/5: binding a reference to an element of an opaque array
+       keeps the array pointer so address-of and pointer subtraction see the
+       same array */
+    if (semantics[bound].kind == SemanticNode::Kind::Subscript) {
+        ConstantValue p;
+        Constness sc = evaluate_subscript_pointer(state, bound, p);
+        if (sc == Constness::Constant &&
+            p.kind == ConstantValue::Kind::Pointer && p.count &&
+            !(p.extent && p.offset >= p.extent) &&
+            p.base >= opaque_array_base && p.base < unknown_bound_base) {
+            v = p;
+            return Constness::Constant;
+        }
+    }
     /* [dcl.init.ref]/5.4.2: a prvalue of class type is materialized as a
        temporary the reference is bound to ([class.temporary]/2): outside
        a function's invocation (a call's arguments and returns have their
@@ -7395,6 +7413,34 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 operand.base >= opaque_array_base &&
                 operand.base < unknown_bound_base)
                 return CONST_UNKNOWN;
+        }
+        /* [expr.unary.op]/3: the address of a reference returned by a call
+           into an opaque array is that pointer directly (no element is read) */
+        if (semantics[x.a].kind == SemanticNode::Kind::Call &&
+            semantics[x.a].category != ValueCategory::Prvalue &&
+            !std_identity_argument(x.a)) {
+            ConstantValue p;
+            c = evaluate_call(state, x.a, p);
+            if (c != Constness::Constant)
+                return c;
+            if (p.kind != ConstantValue::Kind::Pointer || !p.count)
+                return CONST_UNKNOWN;
+            if (p.base >= opaque_array_base && p.base < unknown_bound_base) {
+                v = p;
+                return Constness::Constant;
+            }
+            c = pointed_place(state, p, object);
+            if (c != Constness::Constant)
+                return c;
+            v = ConstantValue();
+            v.kind = ConstantValue::Kind::Pointer;
+            v.first = object;
+            v.count = 1;
+            if (!(object & element_place))
+                v.stamp = state.objects[object].serial;
+            else
+                array_element_pointer(state, object, v);
+            return Constness::Constant;
         }
         size_t objects_before = state.objects.size();
         c = evaluate_object(state, x.a, object);
