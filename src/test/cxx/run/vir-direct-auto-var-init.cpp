@@ -33,9 +33,18 @@ struct Constructed {
     return one + list[5] + c.set + c.unset;
 }
 
+[[gnu::noinline]] static long variable(int n)
+{
+    long list[n];
+    use(list);
+    return list[n - 1];
+}
+
 int main()
 {
     dirty();
     printf("%ld\n", zeros());
+    dirty();
+    printf("%ld\n", variable(20));
     return 0;
 }

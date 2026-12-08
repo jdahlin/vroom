@@ -297,6 +297,11 @@ class Emitter
     const FunctionRequest &r;
     const SemanticAnalysis &a;
     bool clears_flags;
+    /* -ftrivial-auto-var-init=zero applies to the local x */
+    bool auto_zeroed(const Entity &x) const
+    {
+        return r.auto_zero && !x.gnu_flags.has(GnuFlag::Uninitialized);
+    }
     bool instrumented = false;
     FunctionBuilder *b = nullptr;
     OwnedArray<Local> locals;
@@ -4091,6 +4096,16 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         at = b->offset(at, op(Binary::And, op(Binary::Sub, word(0), address),
                               word(align - 1)));
     }
+    if (auto_zeroed(a.entity_table[e])) {
+        Signature three;
+        three.parameter(Scalar::Ptr);
+        three.parameter(Scalar::I32);
+        three.parameter(Scalar::U64);
+        std::array<Value, 3> arguments = {at, b->integer(vir::Type::I32, 0),
+                                          bytes};
+        b->call(b->symbol_address(r.memset_symbol(r.context)), three,
+                arguments.data(), 3, Scalar::Ptr, false);
+    }
     Local l;
     l.entity = e;
     l.object = true;
@@ -4597,11 +4612,12 @@ bool Emitter::declared_variable(const SemanticNode &n)
     if (named)
         named_object = {.at = l.place.address, .align = l.place.align};
     /* (an object is zeros before its constructor too, as clang) */
-    if (r.auto_zero && l.object) {
+    bool zeroed = auto_zeroed(x);
+    if (zeroed && l.object) {
         uint64_t size = a.size_of_type(x.type);
         if (size)
             b->fill(l.place.address, l.place.align, 0, size);
-    } else if (r.auto_zero && !n.b) {
+    } else if (zeroed && !n.b) {
         b->store(l.place, b->convert(b->integer(vir::Type::I32, 0), Scalar::I32,
                                      l.place.scalar));
     }

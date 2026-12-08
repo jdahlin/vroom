@@ -63,6 +63,12 @@ struct Constructed {
            c.set + c.unset;
 }
 
+extern "C" void left()
+{
+    __attribute__((uninitialized)) int list[64];
+    use(list);
+}
+
 int main()
 {
     dirty();

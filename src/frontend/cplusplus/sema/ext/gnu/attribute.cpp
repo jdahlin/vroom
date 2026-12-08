@@ -216,8 +216,8 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        information only, nothing for analysis */
     {.name = "preferred_type", .flag = {}},
     /* [ext.clang] "uninitialized": a local variable left out of
-       -ftrivial-auto-var-init, which vcc does not do: nothing to leave */
-    {.name = "uninitialized", .flag = {}},
+       -ftrivial-auto-var-init */
+    {.name = "uninitialized", .flag = GnuFlag::Uninitialized},
     {.name = "min_vector_width", .flag = {}},
     {.name = "target", .flag = {}},
     {.name = "may_alias", .flag = {}},

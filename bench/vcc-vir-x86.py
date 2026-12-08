@@ -423,6 +423,9 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-options-') as tmp:
                 '__cyg_profile_func_exit' not in got['scalar'] or
                 '__cyg_profile' in got['unhooked']):
             raise SystemExit(f'-finstrument-functions {level}: hooks')
+        left = functions('-ftrivial-auto-var-init=zero', level)['left']
+        if re.search(r'xmm|\$0|memset|rep', left):
+            raise SystemExit(f'uninitialized {level}: zeroed\n{left}')
         run(x86 + ['-ftrivial-auto-var-init=zero', level, '-c', source,
                    '-o', f'{tmp}/o.o'])
         run([llvm('clang++'), '-no-pie', f'{tmp}/o.o', '-o', f'{tmp}/o'])
