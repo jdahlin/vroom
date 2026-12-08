@@ -1110,8 +1110,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
             entity_table[semantics[argument.a].entity_a()].type;
         complete = declared.unqualified() == pointee.unqualified();
     }
-    if (held.kind == Type::Kind::ClassType &&
-        (!complete || polymorphic_class(held.entity)) &&
+    if (held.kind == Type::Kind::ClassType && !complete &&
         !class_trivially_copyable(held.entity, known) && known)
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "

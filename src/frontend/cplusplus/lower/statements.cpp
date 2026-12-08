@@ -862,6 +862,20 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
             label_paths.append(e);
         label_scopes(n.a, path);
         return;
+    case SemanticNode::Kind::TryStatement: {
+        /* the block, then each handler with its own variable */
+        label_scopes(n.a, path);
+        CheckedSpan<const uint32_t> handlers =
+            analysis.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++) {
+            const SemanticNode &h = node(handlers[i]);
+            size_t mark = path.size();
+            label_scopes(h.a, path);
+            label_scopes(h.c, path);
+            path.resize(mark);
+        }
+        return;
+    }
     default:
         break;
     }

@@ -131,6 +131,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
         jump_region_parents.append(jump_region);
         ScopedValue<uint32_t> region(
             jump_region, static_cast<uint32_t>(jump_region_parents.size()));
+        ScopedValue<uint32_t> in_handler(jump_handler, jump_region);
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
     }

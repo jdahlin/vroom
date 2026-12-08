@@ -305,6 +305,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.breakable = 0;
     function_state.labels.clear();
     jump_region = 0;
+    jump_handler = 0;
     function_state.gotos.clear();
     function_state.indirect_gotos.clear();
     function_state.label_addresses.clear();
@@ -702,6 +703,23 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                    "or into a handler",
                                    "except.handle"));
             continue;
+        }
+        /* (the lowering to C ends a handler's exception after destroying
+           what is around the try block: goto *&&label stays in its handler,
+           as every computed goto) */
+        if (uint32_t handler = g.computed_in_handler) {
+            uint32_t r = target.value().point.region;
+            while (r && r != handler)
+                r = jump_region_parents[r - 1];
+            if (!r) {
+                result = worse(
+                    result,
+                    ill_formed(g.node,
+                               "a computed goto shall not leave or enter a "
+                               "try block or a handler",
+                               "ext.gnu"));
+                continue;
+            }
         }
         if (jump_bypasses(g.point, target.value().point))
             result = worse(result,

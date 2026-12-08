@@ -9425,6 +9425,11 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
     const Entity &c = a.entity_table[k.entity];
     if (c.details().virtual_base_count)
         return false;
+    /* [abi:vtable]: a dynamic class's first word is its virtual table
+       pointer */
+    if (a.polymorphic_class(k.entity))
+        for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
+            bits[base + i] = 0xff;
     for (EntityIndex bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,

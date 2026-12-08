@@ -196,9 +196,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   its type-id writes**: `(void)(int (*)[m++])p` with `p` an `int (*)[n]`
   leaves `m` (clang increments it), in both lowerings.  The Conversion node
   does not say that the type was written.  Validate: a cxx-run case.
-- [ ] **C++: the C lowering drops `__builtin_clear_padding`**
-  (`-fvir-cxx=off`): the padding keeps its bytes.  Validate:
-  `src/test/cxx/run/vir-direct-clear-padding.cpp` without its vflags.
+- [ ] **C++: leaving a handler by goto or break destroys what is around the
+  try block before the exception** (the lowering to C: `__cxa_end_catch` is a
+  cleanup at the jump itself; clang ends the catch first).  `goto *&&label`
+  out of a handler is rejected until then.  Validate: a cxx-run case where
+  both destructors record their order.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.

@@ -12,6 +12,23 @@ struct X {
 
 static X global;
 
+/* the virtual table pointers stay, also of a member object */
+struct Polymorphic {
+    virtual int seven()
+    {
+        return 7;
+    }
+    char c;
+};
+struct Holder {
+    Polymorphic member;
+};
+
+__attribute__((noinline)) int dispatch(Polymorphic *p)
+{
+    return p->seven();
+}
+
 static int padding(const X &x)
 {
     const unsigned char *p = reinterpret_cast<const unsigned char *>(&x);
@@ -36,5 +53,11 @@ __attribute__((noinline)) int cleared(X parameter)
 
 int main()
 {
+    Holder holder;
+    Polymorphic direct;
+    __builtin_clear_padding(&holder);
+    __builtin_clear_padding(&direct);
+    if (dispatch(&holder.member) != 7 || dispatch(&direct) != 7)
+        return 2;
     return cleared(X{});
 }

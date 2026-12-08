@@ -78,6 +78,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         direct.point.at = n[0].token();
         direct.point.region = jump_region;
         direct.node = n;
+        direct.computed_in_handler = jump_handler;
         function_state.gotos.append(direct);
         built = statement_node(SemanticNode::Kind::GotoStatement, n[0].token());
         semantics[built].value = direct.name;
