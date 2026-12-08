@@ -1,0 +1,49 @@
+; PASSES: canon,induction-offsets
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 9
+; an i64 counter the compare and a call also read stays; its product with a constant becomes a
+; second counter stepped by the constant (gcc's 930921-1: a second edit on the offset the
+; first one made)
+vir 1
+target x86_64-linux
+sig %p = (int) -> int
+func @f %p {
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i64, v0)
+b1(v1:i64, v2:i64):
+  v3:i32 = icmp.uge v1, 1000
+  brif v3, b3, b2
+b2:
+  v4:i64 = mul v1, 2863311531
+  v5:i64 = lshr v4, 33
+  v6:i64 = add v2, v5
+  v7:i64 = add v6, v1
+  v8:i64 = add v1, 1
+  br b1(v8, v7)
+b3:
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, v0, 0)
+b1(v1:i64, v2:i64, v3:i64):
+  v4:i32 = icmp.uge v1, 1000
+  brif v4, b3, b2
+b2:
+  v5:i64 = lshr v3, 33
+  v6:i64 = add v2, v5
+  v7:i64 = add v6, v1
+  v8:i64 = add v1, 1
+  v9:i64 = add v3, 2863311531
+  br b1(v8, v7, v9)
+b3:
+  ret v2
+}
+; pass induction-offsets @f: changed, 16 instructions

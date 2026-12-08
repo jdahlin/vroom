@@ -129,6 +129,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
+bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);

@@ -1,0 +1,44 @@
+; PASSES: canon,induction-offsets
+; CHANGES: no
+; the index may reach 2^32 - 1 where the add runs, so zext(i + 1) is not zext(i) + 1: nothing
+; changes
+vir 1
+target x86_64-linux
+sig %p = (int) -> int
+func @f %p {
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i32, v0)
+b1(v1:i32, v2:i64):
+  v3:i32 = icmp.ugt v1, 4294967295
+  brif v3, b3, b2
+b2:
+  v4:i64 = ext.4u v1
+  v5:i64 = mul v4, 8
+  v6:i64 = add v2, v5
+  v7:i32 = add v1, 1
+  br b1(v7, v6)
+b3:
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, v0)
+b1(v1:i32, v2:i64):
+  v3:i32 = icmp.ugt v1, -1
+  brif v3, b3, b2
+b2:
+  v4:i64 = ext.4u v1
+  v5:i64 = mul v4, 8
+  v6:i64 = add v2, v5
+  v7:i32 = add v1, 1
+  br b1(v7, v6)
+b3:
+  ret v2
+}
