@@ -1,4 +1,5 @@
 // std: c++20
+/* cxx-run-vflags: -fvir-cxx=only */
 // the builtins of codegen/builtins.list: floating classification (long double too), the constants,
 // integers (clz, ctz, bswap, overflow), the generic and _n atomics, fences, lock-free queries,
 // launder, assume, expect; clang's library builtins (libbuiltins.inc); a constexpr enumeration constant

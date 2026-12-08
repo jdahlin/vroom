@@ -152,6 +152,17 @@ struct Inlined {
     uint32_t cleanups = 0;
 };
 
+/* what a classification builtin asks of a long double */
+enum class WideClass : uint8_t {
+    Zero,
+    Subnormal,
+    Normal,
+    Nan,
+    Infinite,
+    Finite,
+    Negative
+};
+
 /* a builtin's spelling, taken apart by its family */
 struct Name {
     const char *text = "";
@@ -645,6 +656,9 @@ class Emitter
                     Value count);
     Value wide_compare(Compare c, Wide w, const Address &x, const Address &y);
     bool wide_constant(const Address &out, Wide w, const SemanticNode &n);
+    void store_quad(const Address &out, Wide w, common::F128U q);
+    bool nan_literal(uint32_t argument, int fraction, bool signaling,
+                     common::F128U &q) const;
     bool wide_initialize(const Address &x, QualifiedType t, uint32_t init,
                          bool &handled);
     bool wide_increment(const SemanticNode &n, Address &object,
@@ -806,7 +820,9 @@ class Emitter
                   bool &handled);
     Value floating_builtin(const SemanticNode &n, Name name, bool &handled);
     Value sync_builtin(const SemanticNode &n, Name name, bool &handled);
-    Value wide_class_test(const SemanticNode &n, bool zero, bool &handled);
+    Value wide_class_test(const SemanticNode &n, WideClass test_for,
+                          bool &handled);
+    Value signaling_test(const SemanticNode &n, bool &handled);
     Value wide_count(const SemanticNode &n, Name name, bool &handled);
     Value target_builtin(const SemanticNode &n, Name name, bool &handled);
     Value coroutine_builtin(const SemanticNode &n, Name name);
@@ -5799,18 +5815,39 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
         q = common::softfloat_parse_with_precision(spelled.data(), length,
                                                    precision);
     }
-    if (w == Wide::Quad) {
-        store_words(out, word(static_cast<uint64_t>(q)),
-                    word(static_cast<uint64_t>(q >> 64)));
-        return true;
-    }
-    std::array<uint8_t, 10> bytes = {};
-    common::softfloat_to_x87(q, bytes.data());
-    uint64_t low = 0, high = 0;
-    memcpy(&low, bytes.data(), 8);
-    memcpy(&high, bytes.data() + 8, 2);
-    store_words(out, word(low), word(high));
+    store_quad(out, w, q);
     return true;
+}
+
+/* a long double (binary128 or x87) of the bits q */
+void Emitter::store_quad(const Address &out, Wide w, common::F128U q)
+{
+    auto low = static_cast<uint64_t>(q);
+    auto high = static_cast<uint64_t>(q >> 64);
+    if (w == Wide::X87) {
+        std::array<uint8_t, 10> bytes = {};
+        common::softfloat_to_x87(q, bytes.data());
+        high = 0;
+        memcpy(&low, bytes.data(), 8);
+        memcpy(&high, bytes.data() + 8, 2);
+    }
+    store_words(out, word(low), word(high));
+}
+
+/* [ext:gnu_library_builtins] the NaN a string literal argument of
+   __builtin_nan or nans names, of fraction bits; false: not a literal that
+   names one */
+bool Emitter::nan_literal(uint32_t argument, int fraction, bool signaling,
+                          common::F128U &q) const
+{
+    while (node(argument).kind == SemanticNode::Kind::Conversion)
+        argument = node(argument).a;
+    std::array<char, 64> text = {};
+    return node(argument).kind == SemanticNode::Kind::StringLiteral &&
+           r.asm_string(r.context, node(argument).at, text.data(),
+                        text.size()) &&
+           strlen(text.data()) + 1 == a.size_of_type(node(argument).type) &&
+           common::softfloat_nan_payload(text.data(), fraction, signaling, &q);
 }
 
 /* what of a wide object's initialization is not the objects' common one */
@@ -9271,17 +9308,8 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
         int fraction = 52;
         if (single)
             fraction = 23;
-        uint32_t literal = items[0];
-        while (node(literal).kind == SemanticNode::Kind::Conversion)
-            literal = node(literal).a;
-        std::array<char, 64> text = {};
         common::F128U q = 0;
-        if (node(literal).kind == SemanticNode::Kind::StringLiteral &&
-            r.asm_string(r.context, node(literal).at, text.data(),
-                         text.size()) &&
-            strlen(text.data()) + 1 == a.size_of_type(node(literal).type) &&
-            common::softfloat_nan_payload(text.data(), fraction, signaling,
-                                          &q)) {
+        if (nan_literal(items[0], fraction, signaling, q)) {
             handled = true;
             /* (the bits, not a conversion, which would quiet it) */
             uint64_t payload = static_cast<uint64_t>(q >> (112 - fraction)) &
@@ -9311,6 +9339,8 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
         call.parameter(Scalar::Ptr);
         return b->call(b->symbol_address(symbol), call, &from, 1, to, true);
     }
+    if (name == "issignaling" && n.count == 1)
+        return signaling_test(n, handled);
     bool sign = name == "isinf_sign" && n.count == 1;
     bool classify = name == "fpclassify" && n.count == 6;
     if (!sign && !classify)
@@ -9372,8 +9402,74 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
     return b->load(place);
 }
 
-/* __builtin_iszero and _issubnormal of a long double: its bits */
-Value Emitter::wide_class_test(const SemanticNode &n, bool zero, bool &handled)
+/* [ext:clang_builtin_functions] __builtin_issignaling of a float, double or
+   long double, from its bits: a NaN whose quiet bit is clear */
+Value Emitter::signaling_test(const SemanticNode &n, bool &handled)
+{
+    handled = false;
+    uint32_t item = a.semantics.items(n.first)[0];
+    Wide w = wide_kind(node(item).type);
+    Scalar from = Scalar::I32, to = Scalar::I32;
+    bool quad = w == Wide::Quad || w == Wide::X87;
+    if (!scalar_of(n.type, to) ||
+        (!quad && (!scalar_of(node(item).type, from) ||
+                   (from != Scalar::F32 && from != Scalar::F64))))
+        return {};
+    handled = true;
+    Value test;
+    if (quad) {
+        Address x;
+        if (!wide_operand(item, x))
+            return {};
+        Value low = word_at(x, 0), high = word_at(x, 1);
+        if (w == Wide::X87) {
+            /* the exponent all ones, the integer bit set, the quiet bit
+               clear and a payload */
+            Value exponent =
+                b->compare(Compare::Eq, op(Binary::And, high, word(0x7fff)),
+                           word(0x7fff), false);
+            Value payload = op(Binary::Sub, low, word(0x8000000000000001));
+            test = op(Binary::And, exponent,
+                      b->compare(Compare::Lt, payload, word(0x3fffffffffffffff),
+                                 false));
+        } else {
+            Value rest =
+                b->convert(b->compare(Compare::Ne, low, word(0), false),
+                           Scalar::I32, Scalar::U64);
+            Value bits =
+                op(Binary::Or, op(Binary::And, high, word(~uint64_t{0} >> 1)),
+                   rest);
+            test = b->compare(Compare::Lt,
+                              op(Binary::Sub, bits, word(0x7fff000000000001)),
+                              word(0x00007fffffffffff), false);
+        }
+    } else {
+        Value v = value(item);
+        if (!v)
+            return {};
+        vir::Type t = vir::Type::I64;
+        uint64_t magnitude = ~uint64_t{0} >> 1, first = 0x7ff0000000000001;
+        uint64_t count = 0x0007ffffffffffff;
+        if (from == Scalar::F32) {
+            t = vir::Type::I32;
+            magnitude = 0x7fffffff;
+            first = 0x7f800001;
+            count = 0x003fffff;
+        }
+        auto of = [&](uint64_t c) {
+            return b->integer(t, static_cast<int64_t>(c));
+        };
+        Value bits = op(Binary::And, b->bitcast(v, t), of(magnitude));
+        test = b->compare(Compare::Lt, op(Binary::Sub, bits, of(first)),
+                          of(count), false);
+    }
+    return b->convert(test, Scalar::I32, to);
+}
+
+/* [ext:gnu_library_builtins] a classification of a long double, from its
+   bits */
+Value Emitter::wide_class_test(const SemanticNode &n, WideClass test_for,
+                               bool &handled)
 {
     handled = false;
     uint32_t item = a.semantics.items(n.first)[0];
@@ -9387,19 +9483,51 @@ Value Emitter::wide_class_test(const SemanticNode &n, bool zero, bool &handled)
         return {};
     Value low = word_at(x, 0), high = word_at(x, 1);
     uint64_t exponent = 0x7fff000000000000, magnitude = ~uint64_t{0} >> 1;
-    if (w == Wide::X87)
+    uint64_t sign = uint64_t{1} << 63;
+    if (w == Wide::X87) {
         exponent = magnitude = 0x7fff;
+        sign = 0x8000;
+    }
+    auto is = [&](Compare c, Value v, uint64_t with) {
+        return b->compare(c, v, word(with), false);
+    };
     Value rest = op(Binary::Or, low, op(Binary::And, high, word(magnitude)));
-    Value test = b->compare(Compare::Eq, rest, word(0), false);
-    if (!zero) {
-        Value small = b->compare(
-            Compare::Eq, op(Binary::And, high, word(exponent)), word(0), false);
-        Value nonzero = b->compare(Compare::Ne, rest, word(0), false);
-        test = op(Binary::And, small, nonzero);
-        /* (x87 keeps the integer bit: a subnormal's is 0) */
+    Value top = op(Binary::And, high, word(exponent));
+    Value all_ones = is(Compare::Eq, top, exponent);
+    /* the fraction's bits (x87: without the integer bit it keeps) */
+    Value fraction =
+        op(Binary::Or, low, op(Binary::And, high, word(0x0000ffffffffffff)));
+    if (w == Wide::X87)
+        fraction = op(Binary::Shl, low, word(1));
+    Value test;
+    switch (test_for) {
+    case WideClass::Zero:
+        test = is(Compare::Eq, rest, 0);
+        break;
+    case WideClass::Subnormal:
+        test =
+            op(Binary::And, is(Compare::Eq, top, 0), is(Compare::Ne, rest, 0));
+        /* (x87: a subnormal's integer bit is 0) */
         if (w == Wide::X87)
             test = op(Binary::And, test,
                       b->compare(Compare::Ge, low, word(0), true));
+        break;
+    case WideClass::Normal:
+        test = op(Binary::And, is(Compare::Ne, top, 0),
+                  is(Compare::Ne, top, exponent));
+        break;
+    case WideClass::Nan:
+        test = op(Binary::And, all_ones, is(Compare::Ne, fraction, 0));
+        break;
+    case WideClass::Infinite:
+        test = op(Binary::And, all_ones, is(Compare::Eq, fraction, 0));
+        break;
+    case WideClass::Finite:
+        test = is(Compare::Ne, top, exponent);
+        break;
+    case WideClass::Negative:
+        test = is(Compare::Ne, op(Binary::And, high, word(sign)), 0);
+        break;
     }
     return b->convert(test, Scalar::I32, to);
 }
@@ -9758,6 +9886,21 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         }
     }
     /* [ext:gnu_library_builtins] a NaN is unequal to itself */
+    static constexpr std::array<std::pair<const char *, WideClass>, 7>
+        wide_classes = {{{"__builtin_iszero", WideClass::Zero},
+                         {"__builtin_issubnormal", WideClass::Subnormal},
+                         {"__builtin_isnormal", WideClass::Normal},
+                         {"__builtin_isnan", WideClass::Nan},
+                         {"__builtin_isinf", WideClass::Infinite},
+                         {"__builtin_isfinite", WideClass::Finite},
+                         {"__builtin_signbit", WideClass::Negative}}};
+    for (const auto &[spelling, test_for] : wide_classes)
+        if (is(spelling) && n.count == 1) {
+            bool of_wide = false;
+            Value v = wide_class_test(n, test_for, of_wide);
+            if (of_wide)
+                return v;
+        }
     if (is("__builtin_isnan") && n.count == 1) {
         Scalar from = Scalar::F64, to = Scalar::I32;
         if (scalar_of(node(items[0]).type, from) &&
@@ -9829,17 +9972,12 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         return constant(s, 0);
     if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
         return b->floating(vir::Type::F32, __builtin_huge_val());
+    if ((is("__builtin_inf") || is("__builtin_huge_val")) && !n.count)
+        return b->floating(vir::Type::F64, __builtin_huge_val());
     /* [ext:gnu_library_builtins] the classifications, by ordered
        comparisons */
     bool infinite = is("__builtin_isinf"), finite = is("__builtin_isfinite");
     bool zero_test = is("__builtin_iszero");
-    if ((zero_test || is("__builtin_issubnormal")) && n.count == 1) {
-        bool of_wide = false;
-        Value v = wide_class_test(n, zero_test, of_wide);
-        if (of_wide)
-            return v;
-        handled = true;
-    }
     if ((infinite || finite || zero_test) && n.count == 1) {
         Scalar from = Scalar::F64, to = Scalar::I32;
         if (scalar_of(node(items[0]).type, from) &&
@@ -10416,6 +10554,34 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         a.token_spelling(node(named).at, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         Wide w = wide_kind(n.type);
+        bool signaling = whole == "__builtin_nansl";
+        if ((signaling || whole == "__builtin_nanl") && n.count == 1 &&
+            (w == Wide::Quad || w == Wide::X87)) {
+            int fraction = 112;
+            if (w == Wide::X87)
+                fraction = VSOFTFLOAT_X87_80;
+            common::F128U q = 0;
+            if (nan_literal(a.semantics.items(n.first)[0], fraction, signaling,
+                            q)) {
+                Address out;
+                if (into)
+                    out = *into;
+                else
+                    out = temporary_object(n.type);
+                store_quad(out, w, q);
+                return out.at;
+            }
+        }
+        if ((whole == "__builtin_huge_vall" || whole == "__builtin_infl") &&
+            !n.count && (w == Wide::Quad || w == Wide::X87)) {
+            Address out;
+            if (into)
+                out = *into;
+            else
+                out = temporary_object(n.type);
+            store_quad(out, w, static_cast<common::F128U>(0x7fff) << 112);
+            return out.at;
+        }
         /* the sign bit cleared: no library call */
         if (whole == "__builtin_fabsl" && n.count == 1 &&
             (w == Wide::Quad || w == Wide::X87)) {
@@ -10455,16 +10621,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
                     out = *into;
                 else
                     out = temporary_object(n.type);
-                auto low = static_cast<uint64_t>(q);
-                auto high = static_cast<uint64_t>(q >> 64);
-                if (w == Wide::X87) {
-                    std::array<uint8_t, 10> bytes = {};
-                    common::softfloat_to_x87(q, bytes.data());
-                    high = 0;
-                    memcpy(&low, bytes.data(), 8);
-                    memcpy(&high, bytes.data() + 8, 2);
-                }
-                store_words(out, word(low), word(high));
+                store_quad(out, w, q);
                 return out.at;
             }
         }
