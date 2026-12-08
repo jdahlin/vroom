@@ -553,8 +553,6 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->debug_row_count = 0;
     e->raw.n = 0;
     e->label_count = 0;
-    e->known_value_count = 0, e->known_values_valid = 0,
-    e->known_value_state_count = 0, e->array_element_count = 0;
     e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max =
         e->compound_literal_top = 0;
     e->slot_allocation_count = e->live_slot_count = 0;

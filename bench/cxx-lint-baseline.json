@@ -511,7 +511,6 @@
   "src/codegen/function-output.cpp": 5,
   "src/codegen/identifier-equal.h": 1,
   "src/codegen/known-bits.cpp": 2,
-  "src/codegen/known-values.cpp": 1,
   "src/codegen/local-variables.cpp": 1,
   "src/codegen/musttail.cpp": 3,
   "src/codegen/opt/cmpbounds.cpp": 3,

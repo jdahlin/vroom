@@ -150,16 +150,8 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
         static_cast<uint32_t *>(port::job_region_acquire(
             &r[8], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
             "emit.lrefc"));
-    e->label_known_values_index =
-        static_cast<uint32_t *>(port::job_region_acquire(
-            &r[9], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
-            "emit.lkvi"));
-    e->known_value_states =
-        static_cast<CodegenKnownValues *>(port::job_region_acquire(
-            &r[10],
-            static_cast<size_t>(CODEGEN_KNOWN_VALUES_CAPACITY) *
-                sizeof(CodegenKnownValues),
-            "emit.kvs"));
+    e->label_states = static_cast<uint8_t *>(port::job_region_acquire(
+        &r[9], static_cast<size_t>(e->label_capacity), "emit.lstate"));
     e->cases = static_cast<uint32_t *>(port::job_region_acquire(
         &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
     e->weak_references = static_cast<uint32_t *>(port::job_region_acquire(

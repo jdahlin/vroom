@@ -843,6 +843,25 @@ Status (2026-12-08): value numbering's memory state split, the sixth piece.
   differ; vir-run-check 0; Stockfish avx2 -O2 nodes as clang++'s.
 - Compile time (`vir-passes.py -n 200`): `simplify` 2,555 M -> 2,574 M.
 
+Status (2026-12-08): the walker's known values removed, the seventh piece.
+- `codegen/known-values.cpp` (`a[K]` of a local integer array tracked as a
+  constant while walking, carried along forward edges to labels by arm64's
+  emitter) is gone, with its state in `CodegenContext`, the per-label value
+  sets (`emit.kvs`, 2^18 entries) and the merging in `arch/a64/codegen/`.
+  What stays of the labels is a state byte (open, placed, dropped) for the
+  internal check of a jump back to a dropped label.  Every `-O1` and up
+  function goes through VIR, whose `promote` row does the same (vir-shape
+  `array-constant-elements.c`); at `-O0` the walker never tracked them.
+  Question 2 below is answered by that: nothing is left at `-O1` to keep.
+- Differences (`vcc-same.py` against #1086's head): 1 of 35,550 outputs
+  besides the `-E` header paths: x86-64 `-O1` `array_constants.c` gains an
+  empty label (a block VIR folds where the walker had not made it); same
+  instructions.  `__builtin_constant_p(a[K])` answers as before (0; clang
+  says 1 at `-O1` and up, a difference that was already there).
+- Suites with `-fvir-verify -fvir-check` arm64 and x86-64 at `-O0` to `-O3`
+  (x86-64 `-O0`: the 5 known -O2-only failures), vir-test, vir-shape,
+  vir-run-check 0, Stockfish nodes as clang++'s.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is

@@ -474,27 +474,19 @@ struct CodegenBinding {
     uint32_t instance;
     uint8_t kind;
     uint8_t register_number; /* register variable: asm("xN") (0xff: none) */
-    uint8_t
-        known_value_index; /* known-value tracking: index + 1 (0: untracked) */
-    int64_t slot;          /* CODEGEN_BINDING_SLOT, CODEGEN_BINDING_INDIRECT */
-    CodegenValue value;    /* CODEGEN_BINDING_CONSTANT */
+    int64_t slot;       /* CODEGEN_BINDING_SLOT, CODEGEN_BINDING_INDIRECT */
+    CodegenValue value; /* CODEGEN_BINDING_CONSTANT */
 };
 
 struct CodegenLabel {
     uint32_t instance, id;
 };
 
-#define CODEGEN_KNOWN_VALUE_MAX 16
-#define CODEGEN_KNOWN_VALUES_CAPACITY (1u << 18)
-/* lkvi once the label is placed (or dropped): a later edge to it is a jump back */
-enum {
-    CodegenKnownLabelPlaced = UINT32_MAX - 2,
-    CodegenKnownLabelKnown = UINT32_MAX - 1,
-    CodegenKnownLabelDropped = UINT32_MAX
-};
-struct CodegenKnownValues {
-    uint16_t valid;
-    int64_t values[CODEGEN_KNOWN_VALUE_MAX];
+/* label_states: a label once placed (or dropped); a later edge to it is a jump back */
+enum : uint8_t {
+    CodegenLabelStateOpen = 0,
+    CodegenLabelStatePlaced,
+    CodegenLabelStateDropped
 };
 
 #define CODEGEN_NESTING_CAPACITY                                               \
@@ -654,25 +646,7 @@ struct CodegenContext {
     uint32_t *
         label_reference_counts; /* per local label: branches to it; CODEGEN_LABEL_EXTERNAL: also reached from outside the records */
     uint32_t label_count, label_capacity;
-    /*
-	 * Known values of locals only ever assigned constants (CODEGEN_SYMBOL_CONSTANT_WRITTEN):
-	 * forward edges carry them to their label, which keeps what all
-	 * incoming edges agree on; loop heads and unknown targets drop them.
-	 */
-    uint8_t known_value_count;
-    uint16_t known_values_valid;
-    int64_t known_values[CODEGEN_KNOWN_VALUE_MAX];
-    /* elements a[CONST] of local arrays that do not escape (no CODEGEN_SYMBOL_ARRAY_ESCAPES), tracked like those locals */
-    uint8_t array_element_count;
-    struct {
-        uint32_t symbol;
-        uint32_t index;
-        uint8_t known_value_index;
-    } array_elements[CODEGEN_KNOWN_VALUE_MAX];
-    uint32_t *
-        label_known_values_index; /* per local label: kvst index + 1 (0: none) */
-    CodegenKnownValues *known_value_states;
-    uint32_t known_value_state_count;
+    uint8_t *label_states; /* per local label: CodegenLabelState* */
     uint32_t next_instance;
     /* frame */
     int64_t frame_offset, frame_maximum;
@@ -1565,8 +1539,6 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
                          CodegenValue a, CodegenValue b);
 /* call.c */
 VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s);
-VPRIV int codegen_array_element_slot(CodegenContext *e, uint32_t n,
-                                     bool create);
 VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
                                       uint32_t call, uint32_t pointer,
                                       uint32_t mode, I128 *size);
