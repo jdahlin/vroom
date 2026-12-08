@@ -1,0 +1,599 @@
+/*
+ * unroll-branches: full unrolling of a loop that branches or calls inside and that a test of a
+ * counter of constant start and step bounds to a few rounds, as clang unrolls a decoder's inner
+ * loop:
+ *
+ *     do {                                        (shift 0, 7, 14: three rounds)
+ *         if (pos == end) refill();
+ *         byte = buf[pos++];
+ *         result |= (byte & 0x7f) << shift;
+ *         shift += 7;
+ *         if (!(byte & 0x80)) break;
+ *     } while (shift < 16);
+ *
+ * Stockfish reads its network that way (read_leb_128); with the loop kept, `shift` and `result`
+ * live across the refill call on every byte, which with the callee-saved registers taken puts
+ * them in memory, and the shift is by a register.  unroll (vir/pass/unroll.cpp) takes only a
+ * straight-line loop without calls; this one takes what is left.
+ *
+ * The loop: a header h with one predecessor from outside, the entry, and back edges from the
+ * latches, which h dominates (the natural loop: the blocks that reach a latch without passing h).
+ * A parameter p of h takes a constant from the entry and `add p, step` (step constant) from
+ * every latch; a block X of the loop that dominates every latch ends in `brif (icmp q, K)`, one
+ * side in the loop and one out, where q is p or that addition and K a constant.  The rounds run
+ * until X's test leaves (at most UNROLL_BRANCHES_TRIPS), the count from the constants, with the
+ * counter's wrap at its width.
+ *
+ * The rewrite makes one copy of the loop's blocks per round: the entry goes to the first copy's
+ * header, a latch of a copy to the next copy's header, p reads its constant in each copy, and
+ * X's brif becomes a br to the side the constants choose (in the last copy out of the loop, so
+ * that copy's latches are not reached).  A value of the loop that a block outside reads goes
+ * through a new slot: each copy stores it where it is defined, the reader loads it, and the
+ * promotion after (promote-again) makes the values meet again at the joins.  The blocks of the
+ * old loop are no longer reached.
+ *
+ * Only a loop that branches inside or calls (straight-line ones are unroll's) of at most
+ * UNROLL_BRANCHES_SIZE instructions over all copies; no asm, setjmp, label address, switch,
+ * indirect branch, invoke or stack allocation in it.  One loop per edit, at most
+ * UNROLL_BRANCHES_LOOPS per function.
+ */
+#include <array>
+#include "../vir-internal.h"
+#include "vir/alias.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+namespace vir::branch_unrolling
+{
+
+namespace
+{
+
+constexpr uint32_t UNROLL_BRANCHES_TRIPS = 8;
+constexpr uint32_t UNROLL_BRANCHES_SIZE =
+    480; /* instructions over all copies */
+constexpr uint32_t UNROLL_BRANCHES_BLOCKS = 32;
+constexpr uint32_t UNROLL_BRANCHES_DEMOTED = 16; /* values read outside */
+constexpr uint32_t UNROLL_BRANCHES_LOOPS = 4;
+constexpr uint32_t UNROLL_BRANCHES_LIST =
+    64; /* words of a copied operand list */
+
+struct BranchLoop {
+    uint32_t header, entry;
+    std::array<uint32_t, UNROLL_BRANCHES_BLOCKS> block; /* in block order */
+    uint32_t block_count;
+    uint32_t counter; /* the counter: h's parameter (a value) */
+    uint32_t test;    /* X's brif */
+    uint32_t trips;   /* copies */
+    int64_t first, step;
+    std::array<uint32_t, UNROLL_BRANCHES_DEMOTED> demoted, slot;
+    uint32_t demoted_count;
+};
+
+bool in_loop(const BranchLoop &L, uint32_t b)
+{
+    for (uint32_t i = 0; i < L.block_count; i++)
+        if (L.block[i] == b)
+            return true;
+    return false;
+}
+
+uint32_t block_of_value(const vir::Function *f, uint32_t v)
+{
+    uint32_t lo = 0, hi = f->block_count;
+
+    while (lo < hi) { /* the last block that starts at or before v */
+        uint32_t m = lo + (hi - lo) / 2;
+
+        if (f->blocks[m].first <= v)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    return lo - 1;
+}
+
+bool value_in_loop(const vir::Function *f, const BranchLoop &L, uint32_t v)
+{
+    return v >= f->constant_count && v < f->insn_count &&
+           in_loop(L, block_of_value(f, v));
+}
+
+uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
+{
+    return f->extra[f->blocks[b].predecessor_first + i];
+}
+
+bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
+{
+    auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
+
+    if (ty == vir::Type::I32) {
+        x = static_cast<uint32_t>(x), y = static_cast<uint32_t>(y);
+        a = static_cast<int32_t>(a), b = static_cast<int32_t>(b);
+    }
+    switch (cc) {
+    case 0:
+        return x == y;
+    case 1:
+        return x != y;
+    case 2:
+        return a < b;
+    case 3:
+        return a <= b;
+    case 4:
+        return a > b;
+    case 5:
+        return a >= b;
+    case 6:
+        return x < y;
+    case 7:
+        return x <= y;
+    case 8:
+        return x > y;
+    default:
+        return x >= y;
+    }
+}
+
+/* the counter's value in round n */
+int64_t counter_at(const BranchLoop &L, vir::Type ty, uint32_t n)
+{
+    auto v = static_cast<int64_t>(static_cast<uint64_t>(L.first) +
+                                  static_cast<uint64_t>(L.step) * n);
+    if (ty == vir::Type::I32)
+        v = static_cast<int32_t>(v);
+    return v;
+}
+
+bool copyable(const vir::Function *f, const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Asm:
+    case vir::Op::Asmgoto:
+    case vir::Op::Setjmp:
+    case vir::Op::Labeladdr:
+    case vir::Op::Switch:
+    case vir::Op::Ibr:
+    case vir::Op::Invoke:
+    case vir::Op::Alloca:
+    case vir::Op::Stacksave:
+    case vir::Op::Stackrestore:
+    case vir::Op::VaStart:
+    case vir::Op::VaArg:
+        return false;
+    case vir::Op::Call:
+    case vir::Op::Ret:
+        return in.c < f->extra_count && f->extra[in.c] < UNROLL_BRANCHES_LIST;
+    default:
+        return true;
+    }
+}
+
+/* the natural loop of header h (its latches: the predecessors it dominates), when it has one
+   entry; false otherwise */
+bool loop_blocks(const vir::Function *f, uint32_t h, BranchLoop *L)
+{
+    const vir::Block *k = &f->blocks[h];
+
+    L->header = h;
+    L->entry = VIR_BLOCK_NONE;
+    L->block[0] = h;
+    L->block_count = 1;
+    for (uint32_t i = 0; i < k->predecessor_count; i++) {
+        uint32_t p = predecessor(f, h, i);
+
+        if (vir::block_dominates(f, h, p)) {
+            if (!in_loop(*L, p)) {
+                if (L->block_count == UNROLL_BRANCHES_BLOCKS)
+                    return false;
+                L->block[L->block_count++] = p;
+            }
+        } else if (L->entry == VIR_BLOCK_NONE) {
+            L->entry = p;
+        } else {
+            return false;
+        }
+    }
+    if (L->entry == VIR_BLOCK_NONE || L->block_count == 1)
+        return false;
+    /* backwards from the latches to h */
+    for (uint32_t w = 1; w < L->block_count; w++)
+        for (uint32_t i = 0; i < f->blocks[L->block[w]].predecessor_count;
+             i++) {
+            uint32_t p = predecessor(f, L->block[w], i);
+
+            if (in_loop(*L, p))
+                continue;
+            if (!vir::block_dominates(f, h, p) ||
+                L->block_count == UNROLL_BRANCHES_BLOCKS)
+                return false;
+            L->block[L->block_count++] = p;
+        }
+    /* block order (the copies are made in it: a definition before its uses) */
+    for (uint32_t i = 1; i < L->block_count; i++)
+        for (uint32_t j = i; j > 0 && L->block[j - 1] > L->block[j]; j--)
+            std::swap(L->block[j - 1], L->block[j]);
+    return L->block[0] == h;
+}
+
+/* the counter, the test that bounds it and the number of rounds */
+bool loop_trips(const vir::Function *f, BranchLoop *L)
+{
+    const vir::Block *k = &f->blocks[L->header];
+    uint32_t et = vir::block_terminator(f, L->entry);
+
+    if (!et || f->insns[et].op != vir::Op::Br)
+        return false;
+    for (uint32_t i = 0; i < L->block_count; i++) {
+        uint32_t x = L->block[i], t = vir::block_terminator(f, x);
+
+        if (!t || f->insns[t].op != vir::Op::Brif ||
+            in_loop(*L, f->insns[t].b) == in_loop(*L, f->insns[t].c))
+            continue;
+        bool dominates = true;
+        for (uint32_t j = 0; j < k->predecessor_count; j++) {
+            uint32_t p = predecessor(f, L->header, j);
+            if (p != L->entry && !vir::block_dominates(f, x, p))
+                dominates = false;
+        }
+        const vir::Insn &compare = f->insns[f->insns[t].a];
+        int64_t bound;
+        if (!dominates || compare.op != vir::Op::Icmp ||
+            !vir::alias::integer_constant(f, compare.b, &bound))
+            continue;
+        for (uint32_t pi = 0; pi < k->parameter_count; pi++) {
+            uint32_t p = k->first + pi;
+            vir::Type ty = f->insns[p].type;
+            uint32_t step_value = 0;
+            int64_t first, step = 0;
+
+            if ((ty != vir::Type::I32 && ty != vir::Type::I64) ||
+                !vir::alias::integer_constant(f, f->extra[f->insns[et].c + pi],
+                                              &first))
+                continue;
+            bool counts = true;
+            for (uint32_t j = 0; j < k->predecessor_count && counts; j++) {
+                uint32_t q = predecessor(f, L->header, j);
+                if (q == L->entry)
+                    continue;
+                uint32_t lt = vir::block_terminator(f, q);
+                uint32_t next = f->extra[f->insns[lt].c + pi];
+                const vir::Insn &add = f->insns[next];
+                int64_t s = 0;
+                counts = f->insns[lt].op == vir::Op::Br &&
+                         add.op == vir::Op::Add && add.a == p &&
+                         vir::alias::integer_constant(f, add.b, &s) &&
+                         (!step_value || s == step);
+                step = s;
+                step_value = next;
+            }
+            bool next_tested = compare.a == step_value;
+            if (!counts || (compare.a != p && !next_tested))
+                continue;
+            L->counter = p;
+            L->test = t;
+            L->first = first;
+            L->step = step;
+            for (uint32_t n = 0; n < UNROLL_BRANCHES_TRIPS; n++) {
+                int64_t q = counter_at(*L, ty, n + next_tested);
+                bool taken =
+                    compare_constants(compare.flags & 15, ty, q, bound);
+                uint32_t to = f->insns[t].c;
+                if (taken)
+                    to = f->insns[t].b;
+                if (!in_loop(*L, to)) {
+                    L->trips = n + 1;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+/* what the copies may hold: no straight-line loop (unroll's), within the size; the values that
+   blocks outside read */
+bool loop_contents(const vir::Function *f, BranchLoop *L)
+{
+    uint32_t size = 0;
+    bool branches = L->block_count > 2, calls = false;
+
+    for (uint32_t i = 0; i < L->block_count; i++) {
+        const vir::Block *k = &f->blocks[L->block[i]];
+        for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
+            if (!copyable(f, f->insns[q]))
+                return false;
+            calls |= f->insns[q].op == vir::Op::Call;
+        }
+        size += k->insn_count;
+    }
+    if ((!branches && !calls) || size * L->trips > UNROLL_BRANCHES_SIZE)
+        return false;
+    L->demoted_count = 0;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        if (in_loop(*L, b))
+            continue;
+        const vir::Block *k = &f->blocks[b];
+        for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
+            vir::Insn in = f->insns[q];
+            vir::OperandIterator it;
+
+            vir::operand_iterator_init(&it, const_cast<vir::Function *>(f), &in,
+                                       false);
+            for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+                if (!value_in_loop(f, *L, *o))
+                    continue;
+                bool known = false;
+                for (uint32_t j = 0; j < L->demoted_count; j++)
+                    known |= L->demoted[j] == *o;
+                uint32_t bytes = vir::type_size(f->insns[*o].type);
+                if (known)
+                    continue;
+                if (L->demoted_count == UNROLL_BRANCHES_DEMOTED ||
+                    vir::type_is_vector(f->insns[*o].type) ||
+                    (bytes != 4 && bytes != 8))
+                    return false;
+                L->demoted[L->demoted_count++] = *o;
+            }
+        }
+    }
+    return true;
+}
+
+/* load and store flags for a value of type ty in its own slot */
+uint16_t slot_access_flags(vir::Type ty)
+{
+    uint32_t log2 = 2;
+    if (vir::type_size(ty) == 8)
+        log2 = 3;
+    return static_cast<uint16_t>(log2 | log2 << 4);
+}
+
+struct Copier {
+    vir::Editor *ed;
+    BranchLoop *L;
+    uint32_t *
+        value; /* old value -> this copy's (f->scratch): itself outside the loop */
+    uint32_t old_count;
+    uint32_t first_block;
+    uint32_t round;
+};
+
+/* v is a value of the loop (the map marks them: the blocks move while the edit runs) */
+bool loop_value(const Copier &C, uint32_t v)
+{
+    return v < C.old_count && C.value[v] != v;
+}
+
+uint32_t copy_block_id(const Copier &C, uint32_t round, uint32_t b)
+{
+    for (uint32_t i = 0; i < C.L->block_count; i++)
+        if (C.L->block[i] == b)
+            return C.first_block + round * C.L->block_count + i;
+    return b;
+}
+
+/* stores of the demoted v (defined as this copy's nv) */
+void demoted_store(Copier *C, uint32_t v, uint32_t nv)
+{
+    vir::Function *f = C->ed->f;
+
+    for (uint32_t j = 0; j < C->L->demoted_count; j++) {
+        if (C->L->demoted[j] != v)
+            continue;
+        uint32_t at = C->ed->insert(vir::Insn{.op = vir::Op::Slotaddr,
+                                              .type = vir::Type::Ptr,
+                                              .a = C->L->slot[j]},
+                                    v);
+        C->ed->insert(vir::Insn{.op = vir::Op::Store,
+                                .type = vir::Type::Void,
+                                .flags = slot_access_flags(f->insns[v].type),
+                                .a = at,
+                                .b = nv},
+                      v);
+    }
+}
+
+/* the open block gets this round's copy of old instruction q */
+void copy_insn(Copier *C, uint32_t q)
+{
+    vir::Function *f = C->ed->f;
+    const BranchLoop &L = *C->L;
+    vir::Insn in = f->insns[q];
+    std::array<uint32_t, UNROLL_BRANCHES_LIST + 1> words;
+
+    if (q == L.test) {
+        /* (the side the constants choose) */
+        const vir::Insn &compare = f->insns[in.a];
+        vir::Type ty = f->insns[L.counter].type;
+        int64_t bound = 0;
+
+        vir::alias::integer_constant(f, compare.b, &bound);
+        uint32_t tested = C->round;
+        if (compare.a != L.counter)
+            tested++;
+        uint32_t to = in.c;
+        if (compare_constants(compare.flags & 15, ty, counter_at(L, ty, tested),
+                              bound))
+            to = in.b;
+        C->value[q] =
+            C->ed->insert(vir::Insn{.op = vir::Op::Br,
+                                    .type = vir::Type::Void,
+                                    .a = copy_block_id(*C, C->round, to)},
+                          q);
+        return;
+    }
+    if ((in.op == vir::Op::Call || in.op == vir::Op::Ret) && in.c) {
+        uint32_t n = f->extra[in.c] + 1;
+        for (uint32_t i = 0; i < n; i++)
+            words[i] = f->extra[in.c + i];
+        in.c = vir::extra_add(f, words.data(), n);
+    } else if (in.op == vir::Op::Br && f->blocks[in.a].parameter_count) {
+        uint32_t n = f->blocks[in.a].parameter_count;
+        for (uint32_t i = 0; i < n; i++)
+            words[i] = f->extra[in.c + i];
+        in.c = vir::extra_add(f, words.data(), n);
+    }
+    vir::OperandIterator it;
+    vir::operand_iterator_init(&it, f, &in, false);
+    for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+        if (loop_value(*C, *o))
+            *o = C->value[*o];
+    vir::operand_iterator_init(&it, f, &in, true);
+    for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+        uint32_t round = C->round;
+        /* (a latch goes to the next round's header; the last round's are not reached) */
+        if (*o == L.header && round + 1 < L.trips)
+            round++;
+        *o = copy_block_id(*C, round, *o);
+    }
+    C->value[q] = C->ed->insert(in, q);
+}
+
+bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
+{
+    uint32_t old_blocks = f->block_count, old_count = f->insn_count;
+
+    for (uint32_t v = 0; v < old_count; v++)
+        f->scratch[v] = v;
+    for (uint32_t i = 0; i < L->block_count; i++) {
+        const vir::Block &k = f->blocks[L->block[i]];
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
+            f->scratch[v] = VIR_BLOCK_NONE;
+    }
+    vir::Editor ed(f);
+
+    for (uint32_t j = 0; j < L->demoted_count; j++) {
+        L->slot[j] = vir::slot_add(
+            f, vir::type_size(f->insns[L->demoted[j]].type),
+            vir::type_size(f->insns[L->demoted[j]].type), 0, INT64_MIN);
+        if (L->slot[j] == VIR_BLOCK_NONE)
+            return false;
+    }
+    Copier C{.ed = &ed,
+             .L = L,
+             .value = f->scratch,
+             .old_count = old_count,
+             .first_block = old_blocks};
+    for (uint32_t i = 0; i < L->trips * L->block_count; i++)
+        if (ed.block_add(f->blocks[L->block[i % L->block_count]].flags &
+                         ~vir::VirBlockFlagCold) != old_blocks + i)
+            return false;
+    /* the entry, to the first round's header */
+    uint32_t entry_first = f->blocks[L->entry].first,
+             entry_end = entry_first + f->blocks[L->entry].insn_count;
+    ed.block_restart(L->entry);
+    for (uint32_t q = entry_first; q < entry_end; q++) {
+        uint32_t n = ed.copy(q);
+        if (n && f->insns[n].op == vir::Op::Br && f->insns[n].a == L->header)
+            f->insns[n].a = old_blocks;
+    }
+    for (C.round = 0; C.round < L->trips; C.round++)
+        for (uint32_t i = 0; i < L->block_count; i++) {
+            const vir::Block old = f->blocks[L->block[i]];
+
+            ed.block_restart(old_blocks + C.round * L->block_count + i);
+            for (uint32_t q = old.first; q < old.first + old.parameter_count;
+                 q++)
+                C.value[q] = ed.insert(f->insns[q], q);
+            if (L->block[i] == L->header) {
+                /* (the counter is this round's constant) */
+                vir::Type ty = f->insns[L->counter].type;
+                auto u = static_cast<uint64_t>(counter_at(*L, ty, C.round));
+                uint32_t high = 0; /* (an i32's c is 0) */
+                if (ty == vir::Type::I64)
+                    high = static_cast<uint32_t>(u >> 32);
+                C.value[L->counter] =
+                    ed.insert(vir::Insn{.op = vir::Op::Iconst,
+                                        .type = ty,
+                                        .b = static_cast<uint32_t>(u),
+                                        .c = high},
+                              L->counter);
+            }
+            for (uint32_t q = old.first; q < old.first + old.parameter_count;
+                 q++)
+                demoted_store(&C, q, C.value[q]);
+            for (uint32_t q = old.first + old.parameter_count;
+                 q < old.first + old.insn_count; q++) {
+                copy_insn(&C, q);
+                demoted_store(&C, q, C.value[q]);
+            }
+        }
+    /* the readers outside load what the copies stored */
+    for (uint32_t b = 0; b < old_blocks; b++) {
+        if (in_loop(*L, b) || b == L->entry)
+            continue;
+        const vir::Block old = f->blocks[b];
+        bool reads = false;
+        for (uint32_t q = old.first; q < old.first + old.insn_count && !reads;
+             q++) {
+            vir::Insn in = f->insns[q];
+            vir::OperandIterator it;
+            vir::operand_iterator_init(&it, f, &in, false);
+            for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+                reads |= loop_value(C, *o);
+        }
+        if (!reads)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            vir::Insn in = f->insns[q];
+            vir::OperandIterator it;
+            vir::operand_iterator_init(&it, f, &in, false);
+            for (uint32_t *o; (o = vir::operand_iterator_next(&it));) {
+                if (!loop_value(C, *o))
+                    continue;
+                for (uint32_t j = 0; j < L->demoted_count; j++)
+                    if (L->demoted[j] == *o) {
+                        vir::Type ty = f->insns[*o].type;
+                        uint32_t at =
+                            ed.insert(vir::Insn{.op = vir::Op::Slotaddr,
+                                                .type = vir::Type::Ptr,
+                                                .a = L->slot[j]},
+                                      q);
+                        *o = ed.insert(vir::Insn{.op = vir::Op::Load,
+                                                 .type = ty,
+                                                 .flags = slot_access_flags(ty),
+                                                 .a = at},
+                                       q);
+                    }
+            }
+            ed.replace(q, ed.insert(in, q));
+        }
+    }
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+} // namespace
+
+} // namespace vir::branch_unrolling
+
+namespace vir
+{
+
+bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx)
+{
+    using namespace vir::branch_unrolling;
+    bool any = false;
+
+    for (uint32_t round = 0; round < UNROLL_BRANCHES_LOOPS; round++) {
+        if (!vir::cfg_build(f) || !vir::dominators_build(f))
+            return any;
+        BranchLoop L;
+        bool found = false;
+        for (uint32_t h = 0; h < f->block_count && !found; h++)
+            found = loop_blocks(f, h, &L) && loop_trips(f, &L) &&
+                    loop_contents(f, &L);
+        if (!found)
+            return any;
+        if (!loop_unroll(f, &L, ctx))
+            return any;
+        any = true;
+    }
+    return any;
+}
+
+} // namespace vir

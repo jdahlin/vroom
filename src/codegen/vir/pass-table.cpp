@@ -244,6 +244,17 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
+    /* a loop that branches or calls inside, bounded by a counter's test to a few rounds,
+       unrolled in full (vir/pass/unroll-branches.cpp); its values read after it go through
+       slots that promote-again makes values again */
+    {.name = "unroll-branches",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("unroll-branches",
+                           15)}, /* vir/pass/unroll-branches.cpp */
     /* the simplifier (vir/pass/simplify.cpp): algebraic rules, value numbering, loads forwarded,
        dead code removed */
     {.name = "simplify",
