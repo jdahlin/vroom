@@ -77,6 +77,8 @@ struct Cleanup {
     /* ... or the stack given back to object, a stacksave's value (a
        variable length array's scope): nothing for a landing pad */
     bool stack = false;
+    /* a parameter relocated to a callee, which destroys it: nothing */
+    bool handed_on = false;
 };
 
 /* a landing pad to be emitted after the body: it destroys
@@ -6765,6 +6767,8 @@ void Emitter::built_element(QualifiedType t, Value object)
 /* the code of one cleanup */
 bool Emitter::run(const Cleanup &c)
 {
+    if (c.handed_on)
+        return true;
     if (c.stack) {
         b->stack_restore(c.object);
         return true;
@@ -7324,10 +7328,16 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
         /* a parameter handed on (an inheriting constructor's, a closure's
            __invoke's): the object the caller made, no copy */
         QualifiedType element;
-        if (!p.indirect && a.element_destructor(p.type, element))
+        bool relocated = a.destroyed_by_callee(p.type);
+        if (!p.indirect && !relocated && a.element_destructor(p.type, element))
             return refuse("an argument temporary with a destructor");
         if (!address_of(item, x))
             return false;
+        /* ([[clang::trivial_abi]]: handed on by its bytes, and the callee
+           alone destroys it, as clang's) */
+        for (Cleanup &c : cleanups)
+            if (relocated && c.object.id == x.at.id)
+                c.handed_on = true;
         /* (a half's piece is 4 bytes: only from a temporary's whole word) */
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
                p.passing.size != 2 && !node(n.a).type.cv().has(cv_volatile) &&
