@@ -1,0 +1,372 @@
+# Plan: the C++ front end straight to VIR (steps CV0-CV9)
+
+Status: proposal, 2026-12-08 (CV0 is this document; nothing implemented).
+
+## Why
+
+The C++ front end (`src/frontend/cplusplus/`) analyses a translation unit
+into a semantic tree where every implicit step is explicit, then
+`lower/` (14.7k lines, 19 files) rewrites that tree as C's AST through
+`frontend/c/ast-builder.h` (757 calls to 103 builder functions), and the
+shared C walker (`codegen/walk/`, 9.2k lines, templated over its target,
+87 target operations in `walk/target.h`) drives the builder's pre-IR
+(`codegen/vir/`: `lower-*.cpp`, `ssa-construction.cpp`, `to-vir.cpp`,
+~13k lines) into VIR.  Since PLAN-vir-passes.md moved the optimizer onto
+VIR, the pre-IR only builds SSA.
+
+So C++ crosses two representations that were designed for C, and each
+C++ concept is said in C's words, then recovered (or not) by the walker.
+This plan replaces the path for C++ by one library that builds VIR from
+calls designed around C++'s needs, and keeps every program working while
+constructs move one by one.  The C walker moves onto the same library
+afterwards (CV9); it is not the design's input.
+
+## 1. What `lower/` does today, and what C's AST costs
+
+| File | Lines | Topic |
+|---|---|---|
+| `initialization.cpp` | 1417 | object initialization, temporaries, full-expressions, references, initializer lists |
+| `operators-and-calls.cpp` | 1400 | operators, assignment, calls, conditionals |
+| `statements.cpp` | 1359 | blocks, selection, iteration, jumps, asm, `musttail` |
+| `lower-internal.h` | 1261 | the `CLowering` class and C node helpers |
+| `exceptions.cpp` | 1139 | `throw`, try-blocks, handlers, unwinding destruction |
+| `definitions.cpp` | 970 | function and variable definitions, the TU |
+| `symbols.cpp` | 828 | symbols, ctor/dtor variants called |
+| `static-storage.cpp` | 808 | zero/dynamic/guarded init, `atexit` destruction |
+| `vtables.cpp` | 802 | vtables, VTTs, thunks |
+| `values.cpp` | 779 | constants, constexpr results as data |
+| `types.cpp` | 741 | C++ types as C types (classes as structs, layout given) |
+| `virtual-bases.cpp` | 631 | virtual base offsets, construction variants |
+| `member-pointers.cpp` | 505 | pointer-to-member representation and calls |
+| `typeinfo.cpp` | 497 | RTTI objects |
+| `expression.cpp` | 448 | dispatch over semantic node kinds |
+| `new-delete.cpp` | 422 | new/delete, array cookies |
+| `scopes.cpp` | 275 | destruction order, element loops, constructed flags |
+| `debug-names.cpp` | 255 | `-g` names and scopes |
+| `psabi.cpp` | 182 | `-Wpsabi` sites |
+
+Where C's AST forces a workaround or loses information:
+
+- **References are pointers** (`lower-internal.h:7-12`): the binding, and
+  that the referent is non-null and does not alias a fresh object, is lost;
+  every name of a reference becomes a load of an address.
+- **Temporaries are compound literals**, full-expressions with
+  destructions are statement expressions (`initialization.cpp:915`: "({
+  ... destructions; r; }), a glvalue's address held instead of its value").
+  Lifetime-extended temporaries need a block-scoped C variable invented for
+  them.  The slots are the walker's, sized and placed by C's rules.
+- **Cleanups are C `cleanup(f)` variables** (`exceptions.cpp:136, 282,
+  454, 505`; PLAN-vir-eh.md "Cleanups are cleanup variables").  Each
+  destruction that must run on unwinding becomes a generated C function
+  taking `void **g`, plus a guard variable that is cleared when the object
+  is complete (`exceptions.cpp:367` `cleanup_body`, `partial_array_cleanup`,
+  `scopes.cpp` constructed flags).  An out-of-line function, a guard slot
+  and an indirect test per cleanup, where clang emits the destructor call
+  in the pad and a flag only for conditional cleanups.
+- **try/catch** goes through `ast_builder_try` (`exceptions.cpp:165, 191,
+  241`), a C extension node invented for it; `noexcept` and dynamic
+  exception specifications are try-blocks with a catch-all or filter
+  handler rather than a function attribute and a terminate pad.
+- **Comparisons and logical operators are int** in C, converted back to
+  bool (`lower-internal.h:13-14`): extra extensions VIR then removes.
+- **Conditions that declare, init-statements, glvalue `?:` and comma** are
+  rebuilt as blocks and address selections (`lower-internal.h:15-19`).
+- **Pointers to members** are a C struct `{void *ptr; ptrdiff_t adj}`
+  (`member-pointers.cpp:10-19`) whose calls are open-coded C; the walker
+  then passes the pair by C's aggregate rules.
+- **Class ABI**: a non-trivially-copyable argument or result must be
+  passed indirectly ([abi:calls]); C has no such type, so the lowering
+  spells the address argument itself and marks the result object
+  (`AstNodeResultObject`, `initialization.cpp`), and the walker must not
+  copy it.  `this` adjustment and thunks (`vtables.cpp`) are C functions
+  calling C functions, the tail call hoped for rather than stated.
+- **Symbols and linkage** (`symbols.cpp`, `static-storage.cpp`): COMDAT
+  groups, linkonce_odr/weak_odr and guard variables go through flags on C
+  symbols the C front end otherwise does not need.
+- **Debug info** (`debug-names.cpp`): classes are C structs to the DWARF
+  writer; their template arguments are spelled into a name string, scopes
+  are a string prefix, and member functions, references, inheritance and
+  access are lost (PLAN-debuginfo.md D4).
+- **Diagnostics after lowering** (`psabi.cpp`): `-Wpsabi` is reported by
+  the C code generator, so lowering must keep the token of the type
+  specifier.
+- **Failure**: a construct the C AST or the walker cannot say is
+  `lowering_failure` (`lower-internal.h:21-22`) or a VIR refusal
+  (`codegen/vir/failure.h`) far from the C++ source.
+
+Each of these is either a cost per compile (two trees built and walked,
+generated helper functions, extra slots) or a lost fact.  Per
+`RESEARCH-cxx-performance.md`, the front end's budget per token is small;
+building and re-walking a second AST is a large share of it on
+template-heavy code (Stockfish, V8).
+
+## 2. What C++ needs from a VIR building interface
+
+Start from sema's representation: entities (`entity_table`), types,
+`SemanticNode` trees with implicit conversions, constructor calls and
+destructions explicit.  The builder must accept these concepts directly.
+
+### Values and places
+- `Value` (an SSA value, VIR type) and `Place` (address + type +
+  alignment + volatile + TBAA class): every glvalue is a `Place`, a
+  reference is a `Place` held in a slot or SSA value, never a C pointer
+  with a deref.  `bool` is `i1` in values and `i8` in memory, as clang.
+- Locals and temporaries are `slot`s (`SPEC-vir.md`), allocated through
+  the builder with size/alignment from sema's layout; nothing re-derives
+  layout.
+
+### Object lifetimes and cleanups (clang's `EHScopeStack`)
+- `push_cleanup(kind, Place, Destroyer)` / `pop_cleanups(depth)`: a stack
+  of cleanups, each a small record (destroy object, destroy array range,
+  end catch, guard abort, call `operator delete` on a failed new, restore
+  value), not a generated function.
+- `normal` and `eh` flags per cleanup, as clang's
+  `NormalAndEHCleanup`; a cleanup becomes *conditional* only inside a
+  conditional branch of a full-expression (then it gets an `i1` flag slot,
+  which `promote` turns into SSA).
+- Branch-through: `break`/`continue`/`return`/`goto` leave scopes by a
+  builder call `jump(target)` that emits the normal paths of the cleanups
+  between; one shared exit block per cleanup scope with a destination
+  selector only when two or more jumps cross it (clang's
+  `cleanup.dest.slot`; most functions need none).
+- Lifetime-extended temporaries: a cleanup pushed into the enclosing
+  scope rather than the full-expression's.
+- `lifetime.start/end` markers on slots (needed for stack coloring later;
+  optional in CV2).
+
+### Exceptions as control flow (`PLAN-vir-eh.md`, VIR 8.8)
+- A call made while an EH cleanup or handler is active is an `invoke`
+  whose unwind edge goes to the *current* landing pad; the builder keeps
+  the pad per cleanup-stack depth and builds it lazily (clang's
+  `getInvokeDest`).  The `landingpad` clauses (`cleanup`, `catch @_ZTI`,
+  filters) come from the handlers above in the scope stack.
+- `throw` is calls to `__cxa_allocate_exception` / `__cxa_throw`
+  (noreturn), with a cleanup that frees the exception if its
+  initialization throws.  try/catch: a dispatch block comparing the
+  selector with `llvm.eh.typeid.for`'s equivalent (a VIR constant of the
+  type info), then `__cxa_begin_catch` with an end-catch cleanup.
+- `noexcept` functions: a terminate landing pad (clang's
+  `getTerminateLandingPad`), not a try-block.
+- Function attribute `nounwind` from sema's exception specification and
+  the existing "mutually recursive functions cannot throw" analysis
+  (`definitions.cpp:804`), so calls to them are plain calls.
+
+### Itanium class ABI (one module, clang's `ItaniumCXXABI`)
+- Argument and return classification per *C++ type*: `indirect` for a
+  class that is not trivially copyable for the purpose of calls
+  ([class.temporary]/3, [abi:calls]), else the target's C classification
+  of the layout.  The result object is the caller's `Place` passed as
+  `sret` (`x8` on AAPCS64), constructed in place (no copy).
+- `this` adjustment, virtual calls (load vptr, slot, call), thunks as
+  VIR functions ending in a `musttail`-style tail call, covariant return
+  thunks.
+- Constructor/destructor variants (C1/C2, D0/D1/D2) and VTT parameters;
+  emitting C2 = C1 as an alias when there are no virtual bases.
+- Vtables, VTTs, RTTI, typeinfo names: data objects of relocations
+  built by the same module as now (`vtables.cpp`, `typeinfo.cpp`), only
+  written as VIR/object data instead of C initializers.
+- Member pointers: `{ptr, adj}` as two VIR values with the AArch64 and
+  x86-64 encodings in one place; calls through them as builder code, not C.
+- `new`/`delete` with array cookies and `operator delete` cleanups.
+
+### Linkage
+- Per symbol: linkage (external, internal, linkonce_odr, weak_odr,
+  available_externally), visibility, COMDAT group (a vtable with its
+  VTT and RTTI; an inline variable with its guard), section, alignment.
+  The object writer already has COMDAT for COFF and ELF groups.
+- Guard variables: `__cxa_guard_acquire/release/abort` with an
+  acquire-load fast path ([stmt.dcl]/4, [abi:once-ctor]); the abort is an
+  EH cleanup on the stack.  Thread-local: `_ZTW`/`_ZTH` wrappers.
+
+### Constants
+- Constexpr results and static initializers as data: sema's evaluator
+  produces values (`values.cpp`); the builder writes them as a data
+  object with relocations (an `APValue`-like record → bytes + relocations),
+  never as an initializer expression the C side folds again.
+
+### Debug info (`PLAN-debuginfo.md`)
+- Locations: every builder call takes the current `SourceLocation`
+  (today's `Located` RAII, kept), and inlined-at later.
+- Variables: `dbg.declare` of a slot with the *C++ type*: the DWARF
+  writer gets classes with members, bases, methods, template parameters,
+  references, namespaces as DIEs, not a spelled name (D4 then becomes
+  simple).
+
+## 3. The shared, front-end-neutral library
+
+Name it `virgen` (`src/codegen/gen/`, header `include/codegen/gen.h`).
+It contains what does not depend on the source language, extracted from
+the walker's target operations and `codegen/vir/lower-*.cpp`:
+
+| Part | Today | Interface |
+|---|---|---|
+| Function, blocks, slots, values, locations | `lowering-driver.cpp`, `preir.cpp`, `to-vir.cpp` | build VIR directly with `vir.h`'s construction API and `edit.h`; no pre-IR |
+| Calling conventions AAPCS64, Apple arm64, SysV x86-64, Win64 | `lower-call.cpp` (2.1k), `arch/*/codegen/abi*.cpp` | `classify(layout)` → `ArgInfo` (direct regs, split, indirect, sret, byval, ignored); prologue/epilogue mapping; front ends pass layouts, never C types |
+| Aggregates by value, copies, zeroing | `lower-memory.cpp` | `copy(Place, Place, size)`, `zero(Place)` |
+| va_arg, va_start/copy/end | walker + `lower-call.cpp` | per target |
+| Atomics (C11 and GNU builtins, `std::atomic`'s builtins) | `lower-value.cpp` | `atomic_load/store/rmw/cmpxchg(order)` |
+| Inline asm | `lower-asm.cpp` (1.3k) | constraints already parsed by the front end, operands as `Value`/`Place` |
+| Builtins | `builtins-bit.cpp`, walker, `builtin-registry.h` | one table: builtin id → builder routine; both front ends call it |
+| Soft float (binary128, x87 long double, `_Float16`) | `lower-soft-float.cpp` | arithmetic ops on VIR types; lowering to helper calls stays a VIR concern |
+| Integer division by constants, shifts | `walk/division-*.h`, `shift-counts.cpp` | VIR passes or builder ops |
+| Cleanup stack, landing pads, invoke | `codegen/vir/exceptions.cpp`, walker's `cleanup_nodes` | the section-2 cleanup API; C uses it for `cleanup(f)` and `-fexceptions` |
+| Debug locations and variables | walker | as section 2 |
+
+Rule: the library knows layouts, VIR types and target ABI, never a
+front end's AST.  C++-only knowledge (Itanium class ABI, mangling,
+vtables, RTTI, guards) lives in `frontend/cplusplus/codegen/` (new) and
+calls the library.  The C walker becomes a second client in CV9.
+
+## 4. SSA construction
+
+Option A: every local is a slot; the front end emits loads/stores; VIR's
+`promote` (`vir/pass/slot-promotion.cpp`) builds SSA.  Option B: build
+SSA directly (Braun et al.'s on-the-fly algorithm: sealed blocks,
+incomplete block parameters), as Cranelift's frontend and the old
+pre-IR's `ssa-construction.cpp` do.
+
+Recommendation: **A for C++, with two cheap shortcuts.**
+- Clang does A (allocas + mem2reg/SROA), and it keeps the front end free
+  of SSA bookkeeping across cleanups, landing pads and `goto`; `promote`
+  already exists, is verified and covers the address-not-taken locals.
+- Shortcut 1: values that are never named after definition (temporaries
+  of scalar type, conditions, the result of a call used once) are emitted
+  as SSA values directly, never slots; most of a C++ expression tree is
+  this.
+- Shortcut 2: `-O0` keeps slots and runs no `promote` (as clang `-O0`),
+  which is also what debuggers want.
+- Cost: `promote` is one pass over the function with dominance frontiers
+  already computed for other passes; the pre-IR's SSA construction, which
+  this removes, costs the same order today.  P10 of PLAN-vir-passes.md
+  (pipeline +58% instructions on SQLite -O2) is the place to measure it;
+  CV2's gate (below) is that C++ compile instructions on `cxx-fe-bench`
+  and Stockfish do not grow, since the C AST build and the walk go away.
+- Option B stays possible later inside the library (a `Variable` API) if
+  `promote` shows up in profiles; the front-end interface does not change.
+
+## 5. Clang's structure: what to copy, what to avoid
+
+Copy:
+- `CodeGenFunction` per function emitting over the AST directly
+  (`EmitScalarExpr`/`EmitLValue`/`EmitAggExpr` split by value category):
+  in vcc, three entry points over `SemanticNode` — `value`, `place`,
+  `into(Place)` (aggregate/class prvalue into its result object).
+- `CGCall`'s `CGFunctionInfo`: one classification per signature, cached
+  (vcc: by `FunctionType` index), used for both definition and call.
+- `CGCleanup`'s `EHScopeStack`: cleanups as records on a stack, lazily
+  built landing pads, branch-through with a destination selector only
+  when needed, conditional cleanups with flags.
+- `ItaniumCXXABI` as one place for the class ABI (and nothing else):
+  ctor/dtor variants, vtable layout use, thunks, guard variables, member
+  pointers, `this` adjustment, RTTI emission.
+- `CGDebugInfo` fed from the semantic types.
+
+Avoid:
+- A second language-neutral AST, or emitting a lowered C++ (Clang
+  doesn't; we do today).
+- Clang's `CodeGenModule` deferred-emission maze: vcc's sema already
+  knows which entities are odr-used; emit in sema's order with one
+  worklist for inline/template functions referenced.
+- Building IR that relies on later passes to clean up what the front end
+  knew (e.g. clang emits `bool` round trips and `cleanup.dest` switches
+  that SimplifyCFG removes); with the cleanup stack's "only when needed"
+  rules the VIR is close to final at -O0.
+- Virtual `CGCXXABI` for one ABI: we have Itanium (and later MS for
+  Windows MSVC? not planned); a plain module, no vtable.
+
+## 6. Migration
+
+Both paths coexist: the driver picks per *function*.  A function the new
+path cannot build yet falls back to `lower/` for that function (as today
+the TU), so each step moves constructs and the suites stay green.  The
+fallback exists only during this plan; the end state has none (AGENTS.md:
+no fallback in VIR).  `-fcxx-vir=off|fallback|only` (developer option)
+selects, and CI runs `only` for the constructs already moved to catch
+silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
+
+Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
+(cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
+targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
+`bench/stockfish/run.py` (node count = clang's), `bench/cxx-fe-bench.py`
+(instructions, budget +0.5% per step, net negative at CV8), V8 d8 TUs
+(`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
+
+### CV0 Plan
+This document.  Status: done 2026-12-08 (proposal).
+
+### CV1 The library's skeleton from the pre-IR's back half
+`src/codegen/gen/`: function/blocks/slots/values building VIR directly,
+locations, the target calling-convention classification from
+`lower-call.cpp` as `classify(layout)` with an ABI table per target, and
+`copy/zero`.  The C walker still uses the pre-IR; the library is tested
+by `virtest`-style unit tests and by `bench/vcc-abi.py`'s C cases through
+a tiny test client.  Status: not started.
+
+### CV2 Scalar C++ functions
+`frontend/cplusplus/codegen/`: functions whose bodies use only scalars,
+references, pointers, control flow (no class objects with non-trivial
+destructors, no exceptions).  Value/place/into split; references as
+places; bool as i1; declarations in conditions as scopes.  Gate as above,
+plus: these functions produce VIR that `-fvir-verify` accepts and, at
+-O2, identical code to today's path on `cxx/run` (`vcc-same.py`-style
+check by function).  Status: not started.
+
+### CV3 Class objects without exceptions
+Trivially copyable classes by value through `classify`, non-trivial ones
+indirect with result objects in place; constructors/destructors and their
+variants; the cleanup stack for normal paths (scopes, temporaries,
+lifetime extension, branch-through); member pointers.  Status: not
+started.
+
+### CV4 Exceptions
+The EH half of the cleanup stack, invoke and landing pads, throw,
+try/catch, `noexcept` terminate pads, partial array destruction,
+`new` failure cleanups, guard abort.  `vcc-eh.py --lsda` against
+clang++'s tables per function.  Deletes the generated cleanup functions
+and `ast_builder_try` use.  Status: not started.
+
+### CV5 Virtual dispatch and class data
+Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as
+data objects, virtual bases, `dynamic_cast`/`typeid` calls.  V8 sample.
+Status: not started.
+
+### CV6 Static storage and linkage
+Guarded and dynamic initialization, `__cxa_atexit`, thread-locals,
+COMDAT groups and linkonce/weak_odr from the entity, constexpr results as
+data with relocations.  Status: not started.
+
+### CV7 The rest of the language surface
+Builtins through the shared table, atomics, inline asm, va_arg,
+vector extensions, `musttail`, `-Wpsabi` reported from `classify`.
+Status: not started.
+
+### CV8 Debug info from C++ types; remove `lower/`
+DWARF variables and types from sema's types (PLAN-debuginfo.md D4 on the
+new path).  When `-fcxx-dump=vir-fallbacks` is empty on cxx/run, the C++
+suites, Stockfish, json, Highway and V8's d8 TUs: delete `lower/`, the
+fallback and the option, and every `ast-builder.h` include in
+`frontend/cplusplus/`.  Report net lines.  Status: not started.
+
+### CV9 The C walker on the library; remove the pre-IR
+Rewrite `codegen/walk/` as a client of `codegen/gen/` (C's AST →
+library calls), then delete `codegen/vir/{preir,ssa-construction,
+ssa-dominators,to-vir,lower-*,preir-check}.cpp`.  Gate: the full C
+suites at -O0..3 on both targets, `vcc-same.py`, kernel build and boot,
+PostgreSQL, SQLite, zlib parity.  Status: not started.
+
+## Decisions needed from the owner
+
+1. **Per-function fallback during migration** (section 6) — or move
+   construct by construct with the TU failing as today?  Recommended:
+   per function, removed at CV8.
+2. **SSA: slots + `promote`** (section 4) rather than direct SSA in the
+   builder.  Recommended: slots + promote, with scalar temporaries as SSA.
+3. **-O0 / -O1 for C++**: does C++ at -O0 go through VIR too (as C does
+   now, "every function goes through VIR"), or keep a direct emitter?
+   The plan assumes VIR at every level.
+4. **Where the library lives and its name** (`src/codegen/gen/`,
+   `virgen`)?
+5. **Order of CV9**: rewrite the C walker right after CV8, or before CV4
+   to stop maintaining two calling-convention paths early?
+6. **Windows (MinGW)**: Win64 classification is in CV1; SEH unwinding for
+   C++ exceptions is out of scope here as in PLAN-vir-eh.md — confirm.
