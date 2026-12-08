@@ -430,6 +430,9 @@ class Emitter
         uint32_t outer_branches;
     };
     void temporary_made(QualifiedType t, Value object);
+    /* [class.temporary]/6: the node whose temporary a reference bound to
+       the glvalue index extends (the C lowering's bound_temporary) */
+    uint32_t bound_temporary(uint32_t index) const;
     /* [ext:gnu_statement_expressions] the statements of n, then last() for
        the value, while the block's locals live; the statements are
        full-expressions of their own */
@@ -3655,6 +3658,10 @@ bool Emitter::declared_variable(const SemanticNode &n)
         uint32_t target = n.b;
         if (node(target).kind == SemanticNode::Kind::BindReference)
             target = node(target).a;
+        /* (a subobject bound extends the whole temporary) */
+        uint32_t whole = bound_temporary(target);
+        if (node(whole).category == ValueCategory::Prvalue)
+            target = whole;
         const SemanticNode &o = node(target);
         /* the temporary bound is extended and the others of the
            initializer are not; a call's result extends none */
@@ -3666,9 +3673,14 @@ bool Emitter::declared_variable(const SemanticNode &n)
             extend_arrays = o.kind != SemanticNode::Kind::Call;
             Value bound = reference(n.b);
             extend_arrays = false;
+            bool missed = extending != 0;
             extending = 0;
             if (!bound)
                 return false;
+            QualifiedType element;
+            if (missed && o.category == ValueCategory::Prvalue &&
+                a.element_destructor(o.type, element))
+                return refuse("a temporary with a destructor");
             b->store(l.place, bound);
             return initializer.end();
         }
@@ -4050,12 +4062,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
     case SemanticNode::Kind::Indirection: {
         if (node(n.a).category == ValueCategory::Prvalue &&
             in_memory(node(n.a).type)) {
-            /* [conv.rval]: the temporary a base subobject is taken of; one
-               with a destructor may be extended by a reference, which is
-               not seen from here */
-            QualifiedType element;
-            if (a.element_destructor(node(n.a).type, element))
-                return refuse("a temporary with a destructor");
+            /* [conv.rval]: the temporary a base subobject is taken of */
             return materialize(n.a, x);
         }
         Value address = value(n.a);
@@ -4102,14 +4109,18 @@ bool Emitter::address_of(uint32_t index, Address &x)
     }
     case SemanticNode::Kind::CompoundLiteral: {
         /* [expr.type.conv]: the object of a braced list */
-        if (!can_destroy_temporary(n.type))
+        bool extended = index == extending;
+        if (extended)
+            extending = 0;
+        if (!extended && !can_destroy_temporary(n.type))
             return refuse("a temporary with a destructor");
         x = temporary_object(n.type);
         if (!initialize(x, n.type, n.a))
             return false;
         auto mark = cleanups.size();
         temporary_made(n.type, x.at);
-        if (extend_arrays && record(n.type).kind == Type::Kind::Array &&
+        if ((extended ||
+             (extend_arrays && record(n.type).kind == Type::Kind::Array)) &&
             cleanups.size() > mark)
             cleanups.back().extended = true;
         return true;
@@ -6166,10 +6177,53 @@ void Emitter::temporary_made(QualifiedType t, Value object)
     cleanups.append(c);
 }
 
+uint32_t Emitter::bound_temporary(uint32_t index) const
+{
+    bool through_base = false;
+    for (;;) {
+        const SemanticNode &root = node(index);
+        /* [expr.ref]/6.2: a member of a class prvalue, or of such one */
+        if (root.kind == SemanticNode::Kind::Member &&
+            (node(root.a).category == ValueCategory::Prvalue ||
+             node(root.a).kind == SemanticNode::Kind::Member)) {
+            index = root.a;
+            continue;
+        }
+        if (root.kind != SemanticNode::Kind::Indirection)
+            return index;
+        const SemanticNode &operand = node(root.a);
+        /* a base class subobject, *(Base *)&temporary */
+        if (operand.kind == SemanticNode::Kind::Conversion &&
+            static_cast<ConversionKind>(operand.op) ==
+                ConversionKind::DerivedToBase &&
+            node(operand.a).kind == SemanticNode::Kind::Address) {
+            index = node(operand.a).a;
+            through_base = true;
+            continue;
+        }
+        /* [class.temporary]/6.6: a cast to a reference, *&prvalue */
+        if (operand.kind == SemanticNode::Kind::Address && operand.a) {
+            if (node(operand.a).category == ValueCategory::Prvalue)
+                return operand.a;
+            if (node(operand.a).kind == SemanticNode::Kind::Indirection) {
+                index = operand.a;
+                continue;
+            }
+        }
+        if (operand.category == ValueCategory::Prvalue &&
+            (through_base || in_memory(operand.type)) &&
+            record(operand.type).kind == Type::Kind::ClassType)
+            return root.a;
+        return index;
+    }
+}
+
 bool Emitter::materialize(uint32_t index, Address &x)
 {
     const SemanticNode &n = node(index);
     bool extended = index == extending;
+    if (extended)
+        extending = 0;
     if (!extended && !can_destroy_temporary(n.type))
         return refuse("a temporary with a destructor");
     x = temporary_object(n.type);
