@@ -838,6 +838,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                 job->optimize = 0;
             }
             job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
+            job->optimize_minimum_size = !strcmp(a, "-Oz");
         } else if (driver::optimization_option(job, a))
             ;
         else if (!strcmp(a, "-fpie"))

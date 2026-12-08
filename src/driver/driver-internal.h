@@ -122,10 +122,12 @@ struct Job {
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
     int march_has_lse, mcpu_has_lse, lse;
     int sjlj;
-    int optimize, optimization_level, optimize_size, pie, pic, tls_model,
-        function_data_sections, debug, dwarf_version, unwind_tables, no_seh,
-        freestanding, no_builtin, no_jump_tables, instrument_functions, cfi,
-        strict_align, code_model_tiny, general_regs_only, wrapv,
+    int optimize, optimization_level, optimize_size,
+        optimize_minimum_size, /* -Oz: the loop vectorizer off by default, as clang */
+        pie, pic, tls_model, function_data_sections, debug, dwarf_version,
+        unwind_tables, no_seh, freestanding, no_builtin, no_jump_tables,
+        instrument_functions, cfi, strict_align, code_model_tiny,
+        general_regs_only, wrapv,
         default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
         inlines_hidden;     /* -f[no-]visibility-inlines-hidden */
     X86Features x64_features, x64_features_disabled, x64_features_raw,

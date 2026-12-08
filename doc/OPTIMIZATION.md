@@ -20,11 +20,13 @@ options are per job, like every other option.
 |---|---|---|---|
 | `-O0` (default) | 0 | VIR with required construction passes | no |
 | `-O1`, `-Og`, `-O` | 1 | VIR with required construction passes and local optimizations | yes |
-| `-O2`, `-Os`, `-Oz` | 2 | VIR with its optimization passes and the loop vectorizer | yes |
+| `-O2`, `-Os` | 2 | VIR with its optimization passes and the loop vectorizer | yes |
+| `-Oz` | 2 | as `-O2` without the loop vectorizer (`-fvectorize` turns it on) | yes |
 | `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2` (clang and GCC 12+ vectorize at `-O2` too) | yes |
 
-`-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`; vcc makes no size-specific
-choices yet, so their code is `-O2`'s.  `-Ofast` sets the level only: as with
+`-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`.  The one size-specific choice
+is clang's: `-Oz` runs no loop vectorizer unless `-fvectorize` is given
+(`src/test/asm-shape/x64-vectorize-oz.c`); otherwise their code is `-O2`'s.  `-Ofast` sets the level only: as with
 clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 
 ### -O0
