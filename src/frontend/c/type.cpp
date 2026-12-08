@@ -654,14 +654,15 @@ CC_PRIVATE cc::AstQualifiedType type_unsigned(cc::Context *c,
     }
 }
 
-/* the result of comparing vectors of type v: signed integers of the lane size */
+/* the result of comparing vectors of type v: integers of the lane size, plain
+   char for bytes (clang's, unsigned where the target's char is) */
 CC_PRIVATE cc::AstQualifiedType type_vector_mask(cc::Context *c,
                                                  cc::AstQualifiedType v)
 {
     if (cc::type_is_bool_vector(c, v))
         return AST_QUALIFIED_TYPE_UNQUALIFIED(v);
     auto es = static_cast<uint32_t>(AST_TYPE(c, AST_TYPE(c, v)->base)->size);
-    int k = es == 1   ? cc::AstTypeSignedChar
+    int k = es == 1   ? cc::AstTypeChar
             : es == 2 ? cc::AstTypeShort
             : es == 4 ? cc::AstTypeInt
             : es == 8 ? CC_I64(c, false)
