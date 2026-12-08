@@ -21,7 +21,7 @@ using ::codegen::gen::Value;
 
 /* an automatic variable's object */
 struct Local {
-    EntityIndex entity = 0;
+    EntityIndex entity;
     Place place;
 };
 
@@ -181,13 +181,22 @@ bool Emitter::signature_of(QualifiedType function_type, Signature &signature,
         return false;
     else
         signature.result(result);
+    uint32_t floats = 0, integers = 0;
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
         Scalar s = Scalar::I64;
         if (!scalar_of(p, s))
             return false;
         signature.parameter(s);
+        if (::codegen::gen::scalar_is_float(s))
+            floats++;
+        else
+            integers++;
     }
+    /* (Apple's arm64 packs stack arguments to their size, which the
+       signature's pieces do not say yet: none on the stack) */
+    if (r.target == vir::Target::A64Darwin && (floats > 8 || integers > 8))
+        return false;
     return true;
 }
 
@@ -230,7 +239,10 @@ bool Emitter::build(vir::Function *f)
         l.place = {.address = b->slot(size, size),
                    .scalar = s,
                    .align = size,
-                   .is_volatile = types[i].cv().has(cv_volatile)};
+                   /* (the function type drops a parameter's top-level
+                      cv-qualifiers, [dcl.fct]/5; its entity keeps them) */
+                   .is_volatile =
+                       a.entity_table[l.entity].type.cv().has(cv_volatile)};
         b->store(l.place, v);
         locals.append(l);
     }
@@ -244,7 +256,7 @@ bool Emitter::build(vir::Function *f)
                 b->integer(::codegen::gen::scalar_type(result_scalar), 0),
                 result_scalar));
         else
-            /* [stmt.return]/4: flowing off the end of a value-returning
+            /* [stmt.return]/2: flowing off the end of a value-returning
                function is undefined */
             b->trap();
     }
@@ -382,6 +394,8 @@ bool Emitter::declaration(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     if (x.kind != Entity::Kind::Variable || !x.automatic)
         return refuse("a declaration that is not of an automatic variable");
+    if (x.details().gnu_cleanup)
+        return refuse("a variable with a cleanup attribute");
     Scalar s = Scalar::I64;
     if (!scalar_of(x.type, s))
         return refuse("a variable that is not a scalar");
@@ -444,7 +458,13 @@ bool Emitter::discard(uint32_t index)
     const SemanticNode &n = node(index);
     if (n.category != ValueCategory::Prvalue) {
         Place p;
-        return place(index, p);
+        if (!place(index, p))
+            return false;
+        /* [expr.context]/2: a discarded *p of a volatile object is read
+           (the walker's, as clang) */
+        if (n.kind == SemanticNode::Kind::Indirection && p.is_volatile)
+            b->load(p);
+        return true;
     }
     const Type &t = record(n.type);
     if (t.kind == Type::Kind::Fundamental &&
@@ -582,6 +602,11 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::FloatingIntegral: {
         if (!scalar_of(node(n.a).type, from))
             return refused("a conversion from a type that is not a scalar");
+        /* (x86-64's lowering has no f2u to a 64-bit integer: the walker's
+           sequence around 2^63 is not built yet) */
+        if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
+            ::codegen::gen::scalar_is_float(from))
+            return refused("a floating conversion to unsigned 64 bits");
         Value v = value(n.a);
         if (!v)
             return {};
@@ -907,7 +932,12 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     Value result = arithmetic(arithmetic_op, x, v, computation);
     if (!result)
         return false;
-    b->store(p, b->convert(result, computation, p.scalar));
+    /* [conv.bool]: a bool is the result compared with zero */
+    if (p.scalar == Scalar::Bool)
+        result = truth(result, computation);
+    else
+        result = b->convert(result, computation, p.scalar);
+    b->store(p, result);
     return true;
 }
 

@@ -287,10 +287,11 @@ silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
-`bench/stockfish/run.py` (node count = clang's), user-mode
-instructions of full `vpp -c` compiles of `src/test/cxx/run` and Stockfish
-against a run saved before the step (`--save`/`--against`; budget +0.5% per
-step, net negative at CV8), V8 d8 TUs
+`bench/stockfish/run.py` (node count = clang's, and its compile CPU
+time), user-mode instructions of full `vpp -c` compiles of
+`src/test/cxx/run` against a run saved before the step
+(`bench/cxx-fe-bench.py --compile 2 --vflags -fvir-cxx=on --save F`, then
+`--against F`; budget +0.5% per step, net negative at CV8), V8 d8 TUs
 (`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
 
 ### CV0 Plan and baseline

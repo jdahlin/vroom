@@ -244,15 +244,31 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
        variables, the stack protector, instrumentation, patchable entries,
        control-flow protection; Windows x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
+    const char *declined = nullptr;
+    const Entity &x = analysis.entity_table[e];
     if (o->target == pp::PpLinuxX8664)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
-        return true;
+        declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
     if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
         o->autozero || o->wrapv)
+        declined = "-g, the stack protector, instrumentation, patchable "
+                   "entries, control-flow protection or -fwrapv";
+    /* (definition_body puts the C body in an exception filter) */
+    if (cc::ast_builder_exceptions_enabled(c) &&
+        (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
+         x.exceptions.unexpected_on_violation))
+        declined = "a dynamic exception specification's filter";
+    if (declined) {
+        /* -fvir-cxx=only: no silent fallback */
+        if (mode == 2) {
+            fail(declined, at);
+            return false;
+        }
         return true;
+    }
     codegen::FunctionRequest request;
     request.analysis = &analysis;
     request.behavior = &tokens.files.behavior;

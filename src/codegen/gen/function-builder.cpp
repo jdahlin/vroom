@@ -206,7 +206,9 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
-    uint32_t s = vir::slot_add(f, size, align, 0, 0);
+    /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md
+       6.8) */
+    uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
 }

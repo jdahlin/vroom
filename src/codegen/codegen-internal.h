@@ -73,7 +73,6 @@
 #include <sys/mman.h>
 #include <sys/uio.h>
 #include <time.h>
-#include "codegen/gen.h"
 #include <unistd.h>
 #include "common/span.h"
 

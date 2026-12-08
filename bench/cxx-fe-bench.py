@@ -13,10 +13,13 @@ them: the percentages are a floor on what the analysis alone would show.
 
   bench/cxx-fe-bench.py [-j N] [--bin-dir DIR] [--save FILE]
   bench/cxx-fe-bench.py --against FILE [--budget PERCENT]   exit 1 over budget
+  bench/cxx-fe-bench.py --compile 2 [--vflags F] ...   full `vpp -c -O2`
+      compiles instead (code generation too; doc/PLAN-cxx-vir.md's gate)
 
 Skipped without perf.
 """
 import argparse
+import shlex
 import concurrent.futures
 import json
 import os
@@ -58,6 +61,9 @@ def main():
     ap.add_argument("--save")
     ap.add_argument("--against")
     ap.add_argument("--budget", type=float, default=0.5)
+    ap.add_argument("--compile", metavar="LEVEL",
+                    help="vpp -c -OLEVEL instead of -fsyntax-only")
+    ap.add_argument("--vflags", default="", help="more flags for vpp")
     args = ap.parse_args()
     if not shutil.which("perf"):
         print("cxx-fe-bench: skipped (no perf)")
@@ -68,7 +74,12 @@ def main():
         print("cxx-fe-bench: needs %s and clang's resource directory" % vpp)
         return 1
     flags = ["--target=aarch64-linux-gnu", "-nostdinc", "-I", RT + "/include", "-isystem", res,
-             "-x", "c++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-w", "-fsyntax-only"]
+             "-x", "c++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-w"]
+    if args.compile:
+        flags += ["-O" + args.compile, "-c", "-o", "/dev/null"]
+    else:
+        flags += ["-fsyntax-only"]
+    flags += shlex.split(args.vflags)
     files = sorted(os.path.join(TESTS, f) for f in os.listdir(TESTS) if f.endswith(".cpp"))
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
         counts = list(pool.map(lambda p: count(vpp, flags, p), files))

@@ -18,6 +18,7 @@
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
+#include "codegen/gen.h"
 #include "preir.h"
 #include "pass-table.h"
 #include "port/performance-counters.h"
@@ -187,6 +188,9 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = V->block_count = V->extra_count = 0;
+    /* (no label addresses: a walked function's are not this one's) */
+    V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
+    V->indirect_count = 0;
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());
@@ -196,8 +200,12 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     const VirbuildPass *t = virbuild_pass_list(&n);
     while (canon < n && strcmp(t[canon].name, "canon") != 0)
         canon++;
-    if (!virbuild_function_emit(e, canon))
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    /* a failure in the passes or the lowering (virbuild_fail) comes back
+       here, as to the walker's, and virbuild_function_try reports it */
+    if (_setjmp(e->bail_jump))
+        return true;
+    if (!virbuild_function_emit(e, canon) && !e->vir_failure_reason)
+        e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
     return true;
 }
 
