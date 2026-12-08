@@ -300,8 +300,10 @@ class FunctionBuilder
     /* the source location of the instructions appended from now on */
     void location(uint32_t at);
     /* -g: the source variable `symbol` is the memory of slot (a slot()
-       value) from here on; keep: it stays memory */
-    void describe(Value slot, uint32_t symbol, bool keep);
+       value) from here on (symbol 0: no -g); keep: it stays memory;
+       indirect: the slot holds the variable's address (-O0 only) */
+    void describe(Value slot, uint32_t symbol, bool keep,
+                  bool indirect = false);
     Value slot(uint64_t size, uint32_t align);
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);

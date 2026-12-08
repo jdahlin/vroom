@@ -62,8 +62,12 @@ enum Plain { minus = -2, plus = 7 };
 outer::Color shade = outer::Color::green;
 Plain plains[2] = {plus, minus};
 
+struct Wide {
+    long part[4];
+};
+
 __attribute__((noinline)) static int use(const S &s, Box<long> box, S *p,
-                                         int &&moved)
+                                         int &&moved, Wide wide)
 {
     outer::Many<Box<long>, 2> many{{{1}, {2}}};
 
@@ -79,7 +83,7 @@ __attribute__((noinline)) static int use(const S &s, Box<long> box, S *p,
     diamond.right = 22;
     Right &through = diamond;
 
-    sum += outer::anonymous + (int)many.item[1].item;
+    sum += outer::anonymous + (int)many.item[1].item + (int)wide.part[2];
     sum += counter.get(1) + Counter::twice(2) + Counter::count;
     calls++;
     return sum; /* STOP */
@@ -91,7 +95,7 @@ int main()
     S s(v);
     Box<long> box{9};
 
-    return use(s, box, &s, 4) == 0;
+    return use(s, box, &s, 4, Wide{{10, 11, 12, 13}}) == 0;
 }
-/* PRINT s.m s.b s.r box.item p->m p->b moved x alias total ns::hidden outer::anonymous shade plains Counter::count counter diamond.root diamond.right through.root calls */
+/* PRINT s.m s.b s.r box.item p->m p->b moved x alias total ns::hidden outer::anonymous shade plains Counter::count counter diamond.root diamond.right through.root calls wide.part[0] wide.part[2] */
 /* WHATIS box many s p shade plains counter */

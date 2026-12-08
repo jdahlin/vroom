@@ -709,7 +709,6 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
        is at its caller's line) */
     if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
         request.location_of = direct_location;
-        request.body_location = tokens.location(at);
     }
     request.variant = variant;
     request.target = target;

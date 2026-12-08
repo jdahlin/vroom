@@ -731,6 +731,8 @@ class Emitter
     /* -g: tell the debugger local l of the function's own body is at its
        slot */
     void describe(const Local &l);
+    /* ... or, at -O0, of one whose address a parameter passed */
+    void describe_indirect(EntityIndex e, Value address);
     /* whether a constructor's initializations construct an object with a
        destructor */
     /* the object of type t at x initialized by node init */
@@ -2431,10 +2433,10 @@ bool Emitter::build(vir::Function *f)
     result_scalar = result_argument.scalar;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
-    if (r.location_of) {
-        location = r.body_location;
-        b->location(location);
-    }
+    /* -g: what runs before the first statement is the prologue's, at the
+       function's own location, which the code generator puts for 0 */
+    if (r.location_of)
+        b->location(0);
     if (record(a.entity_table[r.function].type).variadic)
         b->variadic();
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
@@ -2526,7 +2528,10 @@ bool Emitter::build(vir::Function *f)
             l.place = {
                 .address = at.at, .scalar = Scalar::I8, .align = at.align};
             locals.append(l);
-            describe(l);
+            if (p.indirect || p.passing.kind != Passing::Kind::Registers)
+                describe_indirect(l.entity, at.at);
+            else
+                describe(l);
             /* [impl.clang] trivial_abi: a class with a destructor passed
                as C's struct is destroyed by the function called */
             Cleanup c;
@@ -4216,6 +4221,19 @@ void Emitter::describe(const Local &l)
     if (r.variable_of)
         symbol = r.variable_of(r.context, l.entity);
     b->describe(l.place.address, symbol, r.keep_variables);
+}
+
+void Emitter::describe_indirect(EntityIndex e, Value address)
+{
+    /* (above -O0 it has no location, as the walker's) */
+    if (!r.keep_variables || !e)
+        return;
+    uint32_t symbol = 0;
+    if (r.variable_of)
+        symbol = r.variable_of(r.context, e);
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->describe(held.address, symbol, true, true);
+    b->store(held, address);
 }
 
 bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
@@ -10641,7 +10659,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     /* (the rest of the calling statement is at its line again) */
     nodebug_inline = outer_nodebug;
     location = call_location;
-    if (r.location_of)
+    if (location)
         b->location(location);
     cleanups.resize(frame.cleanups);
     if (class_result)

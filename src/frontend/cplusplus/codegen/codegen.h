@@ -71,10 +71,8 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
-    /* -g: the code generator's location of a token, null without -g; and
-       that of the body's '{', the function's own line */
+    /* -g: the code generator's location of a token, null without -g.  */
     uint32_t (*location_of)(void *context, TokenIndex at) = nullptr;
-    uint32_t body_location = 0;
     /* -g: the symbol the variable or parameter e is described by, 0 if
        none; and whether variables' slots stay memory (-O0, with and
        without -g, which changes no code) */

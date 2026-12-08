@@ -530,7 +530,8 @@ void FunctionBuilder::location(uint32_t at)
     vir::location_add(f, at);
 }
 
-void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep)
+void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
+                               bool indirect)
 {
     vir::Insn address = f->insns[slot.id];
     if (address.op != vir::Op::Slotaddr)
@@ -541,7 +542,8 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep)
         return;
     vir::debug_value_add(f, symbol, 0);
     address.flags = vir::VIR_DEBUG_VALUE_MEMORY;
-    address.b = address.c = 0;
+    address.b = static_cast<uint32_t>(indirect);
+    address.c = 0;
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 

@@ -27,6 +27,12 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
             for (auto &l : common::vspan(e->debug_locals, e->debug_local_count))
                 if (l.symbol == d.variable && !l.is_placed) {
                     l.offset = offsets[d.constant.a];
+                    /* (a class passed by invisible reference is a pointer
+                       to the C lowering: the slot itself) */
+                    cc::Context *c = e->compile_context;
+                    l.is_indirect =
+                        d.constant.b != 0 &&
+                        KIND(c, c->syms[l.symbol].ty) != cc::AstTypePointer;
                     l.is_placed = true;
                 }
     codegen::SlotAtOffset *index = codegen::slots_by_offset(V);
