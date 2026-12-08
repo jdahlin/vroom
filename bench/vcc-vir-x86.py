@@ -380,10 +380,13 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-avx-values', 'only'),
                        ('../thread/thread-local-static-member', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
+        std = []
+        if name.startswith('../thread/'):
+            std = ['-std=gnu++20']
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
-            run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
+            run([llvm('clang++'), *std, lvl, str(source), '-o', str(ref)])
+            run([vpp, '-x', 'c++', *std, '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
