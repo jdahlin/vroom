@@ -2504,14 +2504,15 @@ Value Emitter::conversion(const SemanticNode &n)
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr)
             return constant(to, n.value);
         /* (a read of a const object of static storage the C walker
-           folds from its constant initializer, a member of one too: not
-           yet, its definition is not emitted for it) */
+           folds from its constant initializer, a member of one too: a
+           load keeps an internal one's definition, which clang drops) */
         uint32_t base = read;
         while (node(base).kind == SemanticNode::Kind::Member)
             base = node(base).a;
         if (node(base).kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[node(base).entity_a()];
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
+                x.linkage_of_name != Entity::Linkage::External &&
                 x.type.cv().has(cv_const) && !x.type.cv().has(cv_volatile) &&
                 (base != read || x.usable != Constness::Constant) &&
                 /* (one initialized at run time is only loaded) */
