@@ -10,6 +10,7 @@
 
 #include "edit-test.h"
 #include "vir/edit.h"
+#include "vir/inline.h"
 #include "vir/interpret.h"
 
 namespace
@@ -403,11 +404,114 @@ int limits()
     return failures;
 }
 
+/* vir::inline_calls over a unit whose last function calls the others */
+struct Inlining {
+    vir::Unit unit = {.version = 0};
+    vir::Function f = {};
+
+    Inlining(const char *body, size_t size)
+    {
+        vir::ParseError error;
+
+        vir::unit_init(&unit);
+        if (!vir::parse(&unit, body, size, &error)) {
+            printf("selftest: inline: %u:%u: %s\n", error.line, error.col,
+                   error.message);
+            exit(1);
+        }
+        vir::function_load(&f, &unit, unit.function_count - 1);
+    }
+
+    ~Inlining()
+    {
+        vir::unit_free(&unit);
+    }
+
+    static const vir::Function *callee(void *context, uint32_t symbol)
+    {
+        const vir::Unit &u = static_cast<Inlining *>(context)->unit;
+
+        for (uint32_t i = 0; i + 1 < u.function_count; i++)
+            if (u.function_symbols[i] == symbol)
+                return &u.functions[i];
+        return nullptr;
+    }
+
+    uint32_t run()
+    {
+        vir::InlineHost host = {
+            .context = this, .callee = callee, .caller_max = 1000, .rounds = 1};
+        return vir::inline_calls(&f, host);
+    }
+};
+
+constexpr const char *INLINE_HEAD =
+    "vir 1\ntarget arm64-linux\nextern @g\nextern @p1\nextern @p2\n"
+    "sig %i = (int) -> int\n";
+constexpr const char *INLINE_EH_BODY =
+    "b0:\n  v0:i64 = param 0.0\n"
+    "  v1:i64 = invoke @g %i (v0) -> b1 unwind b2\n"
+    "b1:\n  ret v1\n"
+    "b2 lpad:\n  v2:multi = landingpad cleanup\n"
+    "  v3:ptr = proj v2, 0\n  resume v3\n}\n";
+
+int inline_calls()
+{
+    int failures = 0;
+    {
+        /* two personalities: the callee with the second stays a call */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_format_append(&text,
+                                     "%sfunc @a %%i personality @p1 {\n%s"
+                                     "func @b %%i personality @p2 {\n%s",
+                                     INLINE_HEAD, INLINE_EH_BODY,
+                                     INLINE_EH_BODY);
+        common::buffer_string_append(
+            &text, "func @f %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @a %i (v0)\n  v2:i64 = call @b %i (v1)\n"
+                   "  ret v2\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        if (t.run() != 1 ||
+            t.f.personality != t.unit.functions[0].personality) {
+            printf("selftest: inline: two personalities in one function\n");
+            failures++;
+        }
+    }
+    {
+        /* no room for the copy's extra words: a failure, and the words
+           there are stay as they were */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_string_append(&text, INLINE_HEAD);
+        common::buffer_string_append(
+            &text, "func @a %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @g %i (v0)\n  ret v1\n}\n"
+                   "func @f %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @a %i (v0)\n  ret v1\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        common::Buffer words = {.p = nullptr};
+        size_t n = static_cast<size_t>(t.f.extra_count) * 4;
+
+        common::buffer_append(&words, t.f.extra, n);
+        t.f.extra_count = VIR_MAX_EXTRA;
+        t.run();
+        if (!vir::is_failed() || memcmp(words.p, t.f.extra, n)) {
+            printf("selftest: inline: extra words changed after a failure\n");
+            failures++;
+        }
+        free(words.p);
+    }
+    return failures;
+}
+
 } // namespace
 
 int virtest::edit_selftest()
 {
     return split_block() + redirect_edge() + add_parameter() +
            remove_parameter() + unreachable_branch() + insert_and_drop() +
-           long_chain() + source_locations() + limits();
+           long_chain() + source_locations() + limits() + inline_calls();
 }

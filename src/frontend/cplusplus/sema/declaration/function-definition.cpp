@@ -65,7 +65,11 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
     case SemanticNode::Kind::DeclarationStatement:
         found.variables.append(n);
         return;
+    case SemanticNode::Kind::GotoStatement:
     case SemanticNode::Kind::IndirectGotoStatement:
+        /* (a goto with op 1 was written as a computed one) */
+        if (x.kind == SemanticNode::Kind::GotoStatement && !x.op)
+            break;
         if (!found.computed_goto)
             found.computed_goto = x.at;
         return;
@@ -300,7 +304,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.loops = 0;
     function_state.breakable = 0;
     function_state.labels.clear();
-    jump_region = 0;
+    function_state.jump_region = 0;
+    function_state.jump_handler = 0;
     function_state.gotos.clear();
     function_state.indirect_gotos.clear();
     function_state.label_addresses.clear();
@@ -433,9 +438,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         /* [except.pre]/2: "A goto, break, return, or continue statement can be used to transfer control
            out of a try block or handler" only: the compound-statement a region of its own, as a
            try-block's */
-        jump_region_parents.append(jump_region);
+        jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(
-            jump_region, static_cast<uint32_t>(jump_region_parents.size()));
+            function_state.jump_region,
+            static_cast<uint32_t>(jump_region_parents.size()));
         result = worse(result, block_items(compound, block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
@@ -698,6 +704,23 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                    "or into a handler",
                                    "except.handle"));
             continue;
+        }
+        /* (the lowering to C ends a handler's exception after destroying
+           what is around the try block: goto *&&label stays in its handler,
+           as every computed goto) */
+        if (uint32_t handler = g.computed_in_handler) {
+            uint32_t r = target.value().point.region;
+            while (r && r != handler)
+                r = jump_region_parents[r - 1];
+            if (!r) {
+                result = worse(
+                    result,
+                    ill_formed(g.node,
+                               "a computed goto shall not leave or enter a "
+                               "try block or a handler",
+                               "ext.gnu"));
+                continue;
+            }
         }
         if (jump_bypasses(g.point, target.value().point))
             result = worse(result,

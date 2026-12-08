@@ -728,12 +728,14 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         QualifiedType ptr_type = node(arg_node).type;
         QualifiedType pointee = record(ptr_type).operand;
         uint64_t total = cc::ast_builder_type_size(c, type(pointee, n.at));
-        if (!total || record(pointee).kind != Type::Kind::ClassType)
+        if (!total || (record(pointee).kind != Type::Kind::ClassType &&
+                       record(pointee).kind != Type::Kind::Array))
             return cast(arguments[0], void_type, cc::AstCastVoid);
         OwnedArray<uint8_t> covered;
         covered.resize(static_cast<size_t>(total));
         for (size_t i = 0; i < covered.size(); i++)
             covered[i] = 0;
+        bool virtual_bases = false;
         auto mark_type = [&](auto &&self, QualifiedType qt,
                              uint64_t base_off) -> void {
             const struct Type &rt = record(qt);
@@ -747,6 +749,12 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             if (rt.kind == Type::Kind::ClassType) {
                 EntityIndex ce = rt.entity;
                 const Entity &cx = analysis.entity_table[ce];
+                virtual_bases |= cx.details().virtual_base_count != 0;
+                /* [abi:vtable]: a dynamic class's first word is its
+                   virtual table pointer */
+                if (analysis.polymorphic_class(ce))
+                    for (uint64_t b = 0; b < 8 && base_off + b < total; b++)
+                        covered[static_cast<size_t>(base_off + b)] = 0xff;
                 for (EntityIndex base_index : analysis.bases_of(cx)) {
                     const Entity &b = analysis.entity_table[base_index];
                     if (!b.virtual_base)
@@ -776,6 +784,8 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                 covered[static_cast<size_t>(base_off + b)] = 0xff;
         };
         mark_type(mark_type, pointee, 0);
+        if (virtual_bases)
+            return fail("the padding of a class with virtual bases", n.at);
         cc::AstQualifiedType u8 =
             cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
         cc::AstQualifiedType u8p = pointer_to(u8);

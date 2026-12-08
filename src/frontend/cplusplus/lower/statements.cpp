@@ -59,6 +59,10 @@ void CLowering::block_items(uint32_t first, uint32_t count,
                             OwnedArray<uint32_t> &out)
 {
     CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
+    /* (a statement expression's declarations, inside an initializer: what
+       that initializer's variable extends is kept) */
+    const SemanticNode *outer_temporary = extended_temporary;
+    OwnedArray<const SemanticNode *> outer_members(std::move(extended_members));
     /* after a return, up to a statement that may hold a label */
     bool returned = false;
     for (uint32_t i = 0; i < count; i++) {
@@ -91,6 +95,8 @@ void CLowering::block_items(uint32_t first, uint32_t count,
         }
         out.append(statement(item));
     }
+    extended_temporary = outer_temporary;
+    extended_members = std::move(outer_members);
 }
 
 /* [stmt.dcl]/4: control never passes through this declaration, so a
@@ -856,6 +862,20 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
             label_paths.append(e);
         label_scopes(n.a, path);
         return;
+    case SemanticNode::Kind::TryStatement: {
+        /* the block, then each handler with its own variable */
+        label_scopes(n.a, path);
+        CheckedSpan<const uint32_t> handlers =
+            analysis.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++) {
+            const SemanticNode &h = node(handlers[i]);
+            size_t mark = path.size();
+            label_scopes(h.a, path);
+            label_scopes(h.c, path);
+            path.resize(mark);
+        }
+        return;
+    }
     default:
         break;
     }

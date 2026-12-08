@@ -407,11 +407,8 @@ Then constructors' members and bases, non-trivial results, constant static
 locals, class conditionals and more, then full-expression temporaries and
 some builtins: 17 refused.  Then (`-fwrapv`, volatile bit-fields,
 constant polymorphic lists and more): none of `cxx/run` refused at arm64
--O2.  Plain `static inline` calls are not inlined in a directly built
-function.  Then (`-fwrapv`, volatile bit-fields,
-constant polymorphic lists and more): none of `cxx/run` refused at arm64
--O2.  Plain `static inline` calls are not inlined in a directly built
-function.
+-O2.  (Until the VIR inliner, below, plain `static inline` calls were not
+inlined in a directly built function.)
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as

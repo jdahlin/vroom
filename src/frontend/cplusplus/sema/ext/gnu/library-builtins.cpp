@@ -1100,7 +1100,17 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
         element = type_table[element.unqualified()].operand;
     const Type &held = type_table[element.unqualified()];
     bool known = true;
-    if (held.kind == Type::Kind::ClassType &&
+    /* clang's exception: the address of a variable that is the whole
+       object (no reference, no pointer to what may be a base) */
+    const SemanticNode &argument = semantics[nodes[0]];
+    bool complete = false;
+    if (argument.kind == SemanticNode::Kind::Address &&
+        semantics[argument.a].kind == SemanticNode::Kind::Entity) {
+        QualifiedType declared =
+            entity_table[semantics[argument.a].entity_a()].type;
+        complete = declared.unqualified() == pointee.unqualified();
+    }
+    if (held.kind == Type::Kind::ClassType && !complete &&
         !class_trivially_copyable(held.entity, known) && known)
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "

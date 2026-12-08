@@ -16,7 +16,7 @@ namespace vir
 struct InlineHost {
     void *context;
     /* the function to copy for a direct call of symbol from f, or null to
-       keep the call; size: set to the callee's cost (inline_cost) */
+       keep the call */
     const vir::Function *(*callee)(void *context, uint32_t symbol);
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;

@@ -40,5 +40,7 @@ int main()
     }
     for (int x = -40; x < 40; x += 7)
         s += quotients(x);
-    printf("%d %ld %d\n", s, records(7), drops);
+    long r = records(7);
+    printf("%d %ld %d\n", s, r, drops);
+    return !(s == 2308118 && r == 13721 && drops == 18);
 }

@@ -205,7 +205,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             g.name = tokens.identifier(c.token());
             g.point.scope = current_scope;
             g.point.at = c.token();
-            g.point.region = jump_region;
+            g.point.region = function_state.jump_region;
             g.node = n;
             function_state.gotos.append(g);
         }

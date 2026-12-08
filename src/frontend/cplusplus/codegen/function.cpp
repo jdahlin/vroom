@@ -511,6 +511,7 @@ class Emitter
         auto mark = static_cast<uint32_t>(cleanups.size());
         bool outer = full_expression, outer_arrays = extend_arrays;
         uint32_t outer_branches = branches, outer_extending = extending;
+        OwnedArray<uint32_t> outer_members(std::move(extended_members));
         full_expression = false;
         extend_arrays = false;
         branches = 0;
@@ -531,6 +532,7 @@ class Emitter
         extend_arrays = outer_arrays;
         branches = outer_branches;
         extending = outer_extending;
+        extended_members = std::move(outer_members);
         return true;
     }
     bool constructed_members = false;
@@ -575,7 +577,9 @@ class Emitter
     void begin_try(const SemanticNode &handlers);
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
-    bool run_pad_cleanups(const Pad &p);
+    /* handled: the pad branches to a handler of this frame, so a variable
+       length array's storage is released too */
+    bool run_pad_cleanups(const Pad &p, bool handled);
     EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
@@ -7153,11 +7157,11 @@ bool Emitter::unwind_pad(Label &pad)
     return true;
 }
 
-bool Emitter::run_pad_cleanups(const Pad &p)
+bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
     for (uint32_t i = p.count; i-- > 0;) {
         const Cleanup c = pad_cleanups[p.first + i];
-        if (c.stack)
+        if (c.stack && !handled)
             continue;
         /* [except.throw]/7: a second exception on the way ends the
            program */
@@ -7199,7 +7203,7 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
     for (size_t i = t.first_pad; i < try_pads.size(); i++) {
         const Pad p = try_pads[i];
         Value exception = b->landing_pad(p.label, true);
-        if (!run_pad_cleanups(p))
+        if (!run_pad_cleanups(p, true))
             return false;
         b->store(held, exception);
         b->branch(handler);
@@ -7247,7 +7251,7 @@ bool Emitter::emit_pads()
         Value exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
-        if (!run_pad_cleanups(p))
+        if (!run_pad_cleanups(p, false))
             return false;
         b->resume(exception);
     }
@@ -9421,6 +9425,11 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
     const Entity &c = a.entity_table[k.entity];
     if (c.details().virtual_base_count)
         return false;
+    /* [abi:vtable]: a dynamic class's first word is its virtual table
+       pointer */
+    if (a.polymorphic_class(k.entity))
+        for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
+            bits[base + i] = 0xff;
     for (EntityIndex bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,
@@ -9783,13 +9792,7 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
         uint32_t frame = 0, function = 0;
         if (!r.noop_coroutine(r.context, &frame, &function))
             return refused("a no-operation coroutine");
-        Value at = b->symbol_address(frame);
-        Value code = b->symbol_address(function);
-        b->store({.address = at, .scalar = Scalar::Ptr, .align = 8}, code);
-        b->store(
-            {.address = b->offset(at, 8), .scalar = Scalar::Ptr, .align = 8},
-            code);
-        return at;
+        return b->symbol_address(frame);
     }
     if (!n.count)
         return refused("a coroutine builtin");
