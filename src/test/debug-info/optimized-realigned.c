@@ -1,6 +1,6 @@
 /* A local of a realigned frame, left in memory, at -O2 (PLAN-debuginfo D5d). */
 /* LEVELS -O2 */
-/* PRINT a */
+/* PRINT a[0] a[1] a[2] a[3] */
 __attribute__((noinline)) void use(int *p)
 {
     __asm__ volatile("" : : "r"(p) : "memory");

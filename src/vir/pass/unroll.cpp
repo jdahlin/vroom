@@ -713,8 +713,19 @@ bool unroll_apply(vir::Function *f, Loop *L)
                 bool carried = false;
 
                 if (record.before < k.first ||
-                    record.before >= k.first + k.insn_count || !record.value ||
-                    !in_loop(f, L, record.value))
+                    record.before >= k.first + k.insn_count || !record.value)
+                    continue;
+                /* (the loop's own blocks, unedited: in_loop searches block starts, which
+                   the copies have put out of order) */
+                bool inside = false;
+
+                for (uint32_t j = 0; j < L->block_count; j++) {
+                    const vir::Block &m = f->blocks[L->block[j]];
+
+                    inside |= record.value >= m.first &&
+                              record.value < m.first + m.insn_count;
+                }
+                if (!inside)
                     continue;
                 for (uint32_t j = 0; j < nv; j++)
                     carried |= L->exit_value[i][j] == record.value;
