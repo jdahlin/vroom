@@ -1665,6 +1665,8 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
     uint64_t bytes = codegen_type_size(c, from);
 
     if (codegen_type_is_float(c, fe) && codegen_type_is_float(c, te) &&
+        KIND(c, fe) != cc::AstTypeBfloat16 &&
+        KIND(c, te) != cc::AstTypeBfloat16 &&
         ((codegen_type_size(c, fe) == 2 && codegen_type_size(c, te) == 4) ||
          (codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 2))) {
         /* half floats: vcvtph2ps and vcvtps2ph (round to nearest), 8 or 16
@@ -2113,7 +2115,14 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
         return false;
     unsigned bytes = static_cast<unsigned>(codegen_type_size(c, vt)),
              width = 16;
+    cc::AstQualifiedType element = T(c, vt)->base;
 
+    /* (the instructions below are for float and double lanes: a sign bit or a
+       cmpps on _Float16, long double or __float128 lanes is wrong) */
+    if (codegen_type_is_float(c, element) &&
+        codegen_type_size(c, element) != 4 &&
+        codegen_type_size(c, element) != 8)
+        return false;
     if (bytes <= 16 || (bytes & (bytes - 1)))
         return virbuild_vector_operation_part(e, op, vt, bytes, 0, a_vector,
                                               b_vector, ra, rb, d, unary);
