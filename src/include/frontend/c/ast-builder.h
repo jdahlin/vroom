@@ -445,7 +445,9 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
                          const cc::AstBuilderAsmOperand *operands,
                          uint32_t outputs, uint32_t count,
                          const cc::AstBuilderAsmText *clobbers,
-                         uint32_t clobber_count);
+                         uint32_t clobber_count,
+                         const uint32_t *labels = nullptr,
+                         uint32_t label_count = 0);
 
 } // namespace cc
 #endif

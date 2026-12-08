@@ -1172,7 +1172,8 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
                          const cc::AstBuilderAsmOperand *operands,
                          uint32_t outputs, uint32_t count,
                          const cc::AstBuilderAsmText *clobbers,
-                         uint32_t clobber_count)
+                         uint32_t clobber_count, const uint32_t *labels,
+                         uint32_t label_count)
 {
     uint32_t ai = c->nasm++;
     AstAsmStatement *a = &c->asms[ai];
@@ -1202,7 +1203,11 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
         cc::heap_allocate(c, (clobber_count + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < clobber_count; i++)
         a->clob[i] = ast_builder_asm_string(c, clobbers[i]);
-    a->labels = static_cast<uint32_t *>(cc::heap_allocate(c, sizeof(uint32_t)));
+    a->nlabel = label_count;
+    a->labels = static_cast<uint32_t *>(
+        cc::heap_allocate(c, (label_count + 1) * sizeof(uint32_t)));
+    for (uint32_t i = 0; i < label_count; i++)
+        a->labels[i] = labels[i];
     return cc::statement_new(c, cc::AstNodeAsm, 0, ai, 0, 0);
 }
 

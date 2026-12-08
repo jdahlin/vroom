@@ -137,6 +137,14 @@ struct Passing {
     bool x87 = false;
 };
 
+/* [ext:gnu_asm_statements] the register a clobber or a register variable
+   names, into integer or vector (neither: "memory", "cc" and the like);
+   false: one the function cannot give up, or unknown */
+bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
+                 uint32_t &vector);
+/* whether value suits the immediate constraint letter of target */
+bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
+
 /* the target's classification of an aggregate of size bytes and alignment
    align made of fields (sorted by offset; a union's overlap, a bit-field is
    one U8 per byte it occupies, a packed class's may be unaligned), as an
@@ -299,6 +307,12 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* ... of asm goto (8.6), which ends the block: targets[0] the
+       fallthrough, then a label per label of the template, each reached from
+       here alone */
+    void inline_assembly_goto(uint32_t statement, const uint32_t *words,
+                              uint32_t count, const Label *targets,
+                              uint32_t target_count);
     /* the address of this thread's object of thread-local symbol, by TLS
        model 0 local-exec, 1 initial-exec or 2 general dynamic */
     Value thread_address(uint32_t symbol, int model);
