@@ -5998,13 +5998,6 @@ Value Emitter::runtime_call(Runtime h, Wide result, const Address *into,
         return b->call(callee, signature, words.data(), count, s, true);
     std::array<Value, 4> pieces;
     b->call(callee, signature, words.data(), count, &returned, pieces.data());
-    if (returned.kind == Passing::Kind::Registers && returned.size == 2) {
-        /* (a half's piece is 4 bytes: two of them are the object's) */
-        Value held = b->slot(4, 4);
-        b->store_pieces(returned, held, 4, pieces.data());
-        b->copy(into->at, into->align, held, 4, 2);
-        return into->at;
-    }
     b->store_pieces(returned, into->at, into->align, pieces.data());
     return into->at;
 }
@@ -8115,12 +8108,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             static_cast<uint32_t>(arguments.size()), &result.passing,
             pieces.data());
     b->unwind_to({});
-    if (result.passing.kind == Passing::Kind::Registers &&
-        result.passing.size == 2 && wide(result.type)) {
-        Address word = temporary_object(result.type);
-        b->store_pieces(result.passing, word.at, word.align, pieces.data());
-        b->copy(destination.at, destination.align, word.at, word.align, 2);
-    } else if (result.passing.kind == Passing::Kind::Registers) {
+    if (result.passing.kind == Passing::Kind::Registers) {
         b->store_pieces(result.passing, destination.at, destination.align,
                         pieces.data());
     }
