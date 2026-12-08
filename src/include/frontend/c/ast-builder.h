@@ -210,6 +210,9 @@ void ast_builder_type_record_set_size(cc::Context *c,
                                       cc::AstQualifiedType record,
                                       uint64_t size, uint32_t align);
 
+/* the value of node n if it is an integer constant */
+bool ast_builder_integer_value(cc::Context *c, uint32_t n, uint64_t *value);
+
 /* ---- symbols ---- */
 /* kind AST_SYMBOL_*, storage AST_STORAGE_*, flags AST_SYMBOL_FLAG_*; depth
    0 for file scope */

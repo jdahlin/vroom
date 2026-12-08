@@ -1145,6 +1145,15 @@ uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address)
 
 /* a string of c->strs for text, its index + 1 (as the C parser's asm
    strings are) */
+bool ast_builder_integer_value(cc::Context *c, uint32_t n, uint64_t *value)
+{
+    cc::Value v;
+    if (!cc::eval(c, n, &v) || v.kind != cc::CcValueInteger)
+        return false;
+    *value = static_cast<uint64_t>(v.i);
+    return true;
+}
+
 static uint32_t ast_builder_asm_string(cc::Context *c,
                                        cc::AstBuilderAsmText text)
 {
