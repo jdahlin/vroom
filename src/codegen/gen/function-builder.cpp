@@ -525,6 +525,11 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
     return convert(v, Scalar::I64, s);
 }
 
+void FunctionBuilder::location(uint32_t at)
+{
+    vir::location_add(f, at);
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
     /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */

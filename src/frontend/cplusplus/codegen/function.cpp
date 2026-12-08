@@ -452,6 +452,10 @@ class Emitter
        conditionally or repeatedly */
     bool full_expression = false;
     uint32_t branches = 0;
+    /* -g: the location code is appended at, and whether an always_inline
+       body being built is a nodebug function's, which stays there */
+    uint32_t location = 0;
+    bool nodebug_inline = false;
     /* the temporary of type t at object, constructed or about to be: its
        destruction at the end of the full-expression */
     bool can_destroy_temporary(QualifiedType t) const;
@@ -2424,6 +2428,10 @@ bool Emitter::build(vir::Function *f)
     result_scalar = result_argument.scalar;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
+    if (r.location_of) {
+        location = r.body_location;
+        b->location(location);
+    }
     if (record(a.entity_table[r.function].type).variadic)
         b->variadic();
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
@@ -3743,6 +3751,14 @@ bool Emitter::statement(uint32_t index)
     if (!index)
         return true;
     const SemanticNode &n = node(index);
+    /* -g: a statement's code is at its line ([impl.clang]: a block has
+       none of its own) */
+    if (r.location_of && !nodebug_inline &&
+        n.kind != SemanticNode::Kind::Block &&
+        n.kind != SemanticNode::Kind::Declarations) {
+        location = r.location_of(r.context, n.at);
+        b->location(location);
+    }
     switch (n.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
@@ -10595,6 +10611,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     initializing_members = false;
     branches = 0;
     inlined.append(frame);
+    uint32_t call_location = location;
+    bool outer_nodebug = nodebug_inline;
+    nodebug_inline =
+        nodebug_inline || a.entity_table[e].gnu_flags.has(GnuFlag::Nodebug);
     bool ok = statement(body.a);
     if (ok && !b->is_terminated()) {
         /* [stmt.return]/2: flowing off the end of a value-returning
@@ -10613,6 +10633,11 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (!ok || why)
         return true;
     b->place(frame.exit);
+    /* (the rest of the calling statement is at its line again) */
+    nodebug_inline = outer_nodebug;
+    location = call_location;
+    if (r.location_of)
+        b->location(location);
     cleanups.resize(frame.cleanups);
     if (class_result)
         out = frame.result.address;

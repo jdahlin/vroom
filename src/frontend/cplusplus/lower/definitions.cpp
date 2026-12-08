@@ -242,6 +242,11 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     return true;
 }
 
+uint32_t CLowering::direct_location(void *self, TokenIndex at)
+{
+    return static_cast<CLowering *>(self)->tokens.location(at);
+}
+
 uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -637,7 +642,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     if (!mode)
         return true;
     /* (what the walker does around a body the builder does not yet: -g's
-       variables, the stack protector, instrumentation, patchable entries,
+       variables (-fvir-cxx=only builds line tables alone), the stack protector, instrumentation, patchable entries,
        control-flow protection; Windows x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
     const char *declined = nullptr;
@@ -648,9 +653,10 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
-    if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
-        o->autozero)
-        declined = "-g, the stack protector, instrumentation, patchable "
+    if (o->debug && mode != 2)
+        declined = "-g's variables";
+    if (o->sprot || o->instrument || o->pfe_n || o->xcf || o->autozero)
+        declined = "the stack protector, instrumentation, patchable "
                    "entries or control-flow protection";
     /* (definition_body puts the C body in an exception filter) */
     if (cc::ast_builder_exceptions_enabled(c) &&
@@ -664,6 +670,12 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.behavior = &tokens.files.behavior;
     request.function = e;
     request.symbol = s;
+    /* (a nodebug function has no line rows of its own, so an inlined copy
+       is at its caller's line) */
+    if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
+        request.location_of = direct_location;
+        request.body_location = tokens.location(at);
+    }
     request.variant = variant;
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);

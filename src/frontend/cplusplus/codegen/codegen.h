@@ -71,6 +71,10 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* -g: the code generator's location of a token, null without -g; and
+       that of the body's '{', the function's own line */
+    uint32_t (*location_of)(void *context, TokenIndex at) = nullptr;
+    uint32_t body_location = 0;
     /* -fwrapv: signed overflow wraps */
     bool wrapv = false;
     /* the C library's functions may be treated as the compiler's own (no
