@@ -266,15 +266,6 @@ static inline uint32_t alloc_block_last(const vir::Function *f, uint32_t b)
 {
     return f->blocks[b].first + f->blocks[b].insn_count - 1;
 }
-/* whether instructions first..last (a loop's) have a call */
-static bool alloc_positions_have_call(const vir::Function *f, uint32_t first,
-                                      uint32_t last)
-{
-    for (uint32_t i = first; i <= last; i++)
-        if (vir::op_is_call(f->insns[i].op))
-            return true;
-    return false;
-}
 
 static uint32_t
 alloc_value_block(const vir::Function *f,
@@ -729,6 +720,25 @@ static void alloc_loop_depths(vir::Allocator *a)
     }
 }
 
+/* block b runs on every round of loop l: it dominates each of the loop's back edges.  A call
+ * in a block that does not (a refill of a buffer, an error path) leaves the loop's values in
+ * registers, caller-saved ones too, spilled around that call only (lcall) */
+static bool alloc_runs_every_round(const vir::Allocator *a, uint32_t b,
+                                   uint32_t l)
+{
+    const vir::Function *f = a->function;
+    uint32_t head = a->loops->loops[l].head;
+    const vir::Block *h = &f->blocks[head];
+
+    for (uint32_t j = 0; j < h->predecessor_count; j++) {
+        uint32_t p = f->extra[h->predecessor_first + j];
+
+        if (p >= head && !vir::block_dominates(f, b, p))
+            return false;
+    }
+    return true;
+}
+
 static bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -840,7 +850,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (vir::op_is_call(in->op) && !cold) {
                 lastcall = i;
                 callloop = li != VIR_BLOCK_NONE;
-                if (callloop)
+                if (callloop && alloc_runs_every_round(a, b, li))
                     ax.lcall[li] = 1;
                 if (!a->linear) /* the values live after it (W, before its operands join) */
                     for (uint32_t j = 0; j < wn; j++)
@@ -2211,8 +2221,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                    call: used on every trip, though not by the header (a loop-carried vector
                    whose first value crossed a call before the loop) */
                 if (late && loop_header && u && u <= ax.lendpos[l] &&
-                    !(ax.vfl[q] & vir::VirAllocFlagCallFirst) &&
-                    !vir::alloc_positions_have_call(f, k->first, ax.lendpos[l]))
+                    !(ax.vfl[q] & vir::VirAllocFlagCallFirst) && !ax.lcall[l])
                     late = false;
 
                 if (u == e && t->op == vir::Op::Br && t->a <= b) {
