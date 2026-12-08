@@ -575,7 +575,9 @@ class Emitter
     void begin_try(const SemanticNode &handlers);
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
-    bool run_pad_cleanups(const Pad &p);
+    /* handled: the pad branches to a handler of this frame, so a variable
+       length array's storage is released too */
+    bool run_pad_cleanups(const Pad &p, bool handled);
     EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
@@ -7153,11 +7155,11 @@ bool Emitter::unwind_pad(Label &pad)
     return true;
 }
 
-bool Emitter::run_pad_cleanups(const Pad &p)
+bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
     for (uint32_t i = p.count; i-- > 0;) {
         const Cleanup c = pad_cleanups[p.first + i];
-        if (c.stack)
+        if (c.stack && !handled)
             continue;
         /* [except.throw]/7: a second exception on the way ends the
            program */
@@ -7199,7 +7201,7 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
     for (size_t i = t.first_pad; i < try_pads.size(); i++) {
         const Pad p = try_pads[i];
         Value exception = b->landing_pad(p.label, true);
-        if (!run_pad_cleanups(p))
+        if (!run_pad_cleanups(p, true))
             return false;
         b->store(held, exception);
         b->branch(handler);
@@ -7247,7 +7249,7 @@ bool Emitter::emit_pads()
         Value exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
-        if (!run_pad_cleanups(p))
+        if (!run_pad_cleanups(p, false))
             return false;
         b->resume(exception);
     }
