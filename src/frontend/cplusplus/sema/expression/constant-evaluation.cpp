@@ -6312,9 +6312,9 @@ Constness SemanticAnalysis::evaluate_vector_binary(ConstantEvaluation &state,
                                                    ConstantValue &v)
 {
     const struct Type &result = type_table[x.type.unqualified()];
-    /* (a logical operator's nodes are marked not constant: clang's
-       evaluator gives its lanes 1, not -1) */
-    if (!is_vector_kind(result.kind) || x.evaluation != Constness::Unknown ||
+    bool logical = x.evaluation == Constness::NotConstant;
+    if (!is_vector_kind(result.kind) ||
+        (!logical && x.evaluation != Constness::Unknown) ||
         result.bound > constant_full_expression_limit)
         return CONST_UNKNOWN;
     auto count = static_cast<uint32_t>(result.bound);
@@ -6340,9 +6340,18 @@ Constness SemanticAnalysis::evaluate_vector_binary(ConstantEvaluation &state,
              whole[static_cast<size_t>(k)].count != count))
             return CONST_UNKNOWN;
     }
-    return evaluate_vector_lanes(
+    Constness res = evaluate_vector_lanes(
         state, static_cast<PreprocessingOpOrPunc>(x.op), whole, vector, lane,
         count, evaluated_type(result.operand), v);
+    if (res == Constness::Constant && logical &&
+        v.kind == ConstantValue::Kind::Array) {
+        FundamentalType out = evaluated_type(result.operand);
+        for (uint32_t i = 0; i < v.count; i++) {
+            ConstantValue &elem = state.elements[v.first + i];
+            elem = value_of(out, static_cast<uint64_t>(elem.integer != 0));
+        }
+    }
+    return res;
 }
 
 /* [expr.pre] and [ext:gnu_vector_size]: the operator lane by lane on two
