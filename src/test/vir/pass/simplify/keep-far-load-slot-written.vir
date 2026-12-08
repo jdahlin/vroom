@@ -1,0 +1,58 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; the far load stays: $0's address escapes to the call, which may write it; $1 is written in
+; part between the loads
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %v = (int) -> none
+func @f %s {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  call @g %v ($0:ptr)
+  v1:i64 = load.8u $0
+  v2:i64 = load.8u $1
+  brif v0, b1, b2
+b1:
+  call @g %v (0:i64)
+  store.1 $1+2, v0
+  br b2
+b2:
+  v3:i64 = load.8u $0
+  v4:i64 = load.8u $1
+  v5:i64 = add v1, v3
+  v6:i64 = add v5, v2
+  v7:i64 = add v6, v4
+  ret v7
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  call @g %s1 ($0:ptr)
+  v1:i64 = load.8u $0
+  v2:i64 = load.8u $1
+  brif v0, b1, b2
+b1:
+  call @g %s1 (0:i64)
+  store.1 $1+2, v0
+  br b2
+b2:
+  v3:i64 = load.8u $0
+  v4:i64 = load.8u $1
+  v5:i64 = add v1, v3
+  v6:i64 = add v5, v2
+  v7:i64 = add v6, v4
+  ret v7
+}

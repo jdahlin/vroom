@@ -799,6 +799,31 @@ Status (2026-12-08): the pre-IR promotion retired, the fourth piece.
   (5.4%) against the pre-IR row's 527 M (2.3%); with `trivial-promoted` 38 M.
   The per-function arrays it clears are P10's.
 
+Status (2026-12-08): far loads on the alias rules, the fifth piece.
+- `include/vir/alias.h` gains `may_write(op)` (the one list of what writes
+  memory other than through its own address: stores, calls, atomics, asm,
+  barriers, va_start/va_arg; slot-forwarding's and the far loads' copies
+  removed) and `slot_may_be_written(f, escaped, w, range)`: a slot access
+  writes only its range, anything else reaches a slot only when its address
+  escapes.
+- The simplifier's far loads (`simplify/load-forwarding.cpp`) ask it for a
+  load of a slot: a call or a store elsewhere between the two loads no longer
+  stops forwarding a slot whose address does not escape.  Loads through
+  pointers keep the base + offset rule and the alias tags.
+- Differences (`vcc-same.py` against #1084's head): 440 of 35,550 outputs
+  (20 `-E` header paths).  Instructions in the changed files: arm64 -O2
+  24,783 -> 24,534 (19 smaller, 13 larger), x86-64 -O2 264,279 -> 263,893
+  (22/17).  Larger: a value kept across a call in a callee-saved register
+  instead of reloaded (bitfield_int128 +29, conversion +13).
+- Tests: `simplify/change-far-load-slot-across-call.vir`,
+  `keep-far-load-slot-written.vir`; mutation of the oracle (escape always,
+  escape never, overlap never) fails one of them each.  Suites with
+  `-fvir-verify -fvir-check` arm64 at `-O0` to `-O3`, x86-64 at `-O2` and
+  `-O3`; `--equiv simplify` at `-O2` both targets: 0 differ; vir-run-check 0;
+  Stockfish nodes as clang++'s.
+- Compile time (`vir-passes.py -n 200`): `simplify` 2,485 M -> 2,555 M
+  instructions (the escape scan, only for functions with slots).
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is

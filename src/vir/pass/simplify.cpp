@@ -42,6 +42,7 @@ struct Arrays {
         *dominator_next_sibling, *block_end_positions, *loop_innermost,
         *loop_start, *loop_end, *loop_parent; /* per block */
     uint8_t *loop_is_merged, *reordered;      /* per block */
+    uint8_t *escaped;                         /* per slot */
     bool
         ready; /* every array reserved (a failed reservation ends the job half way) */
 };
@@ -89,6 +90,7 @@ void arrays_init()
     a->loop_parent = reserve<uint32_t>(blocks);
     a->loop_is_merged = reserve<uint8_t>(blocks);
     a->reordered = reserve<uint8_t>(blocks);
+    a->escaped = reserve<uint8_t>(VIR_MAX_SLOT);
     a->ready = true;
 }
 
@@ -126,6 +128,7 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
     S->loop_innermost = a->loop_innermost, S->loop_start = a->loop_start;
     S->loop_end = a->loop_end, S->loop_parent = a->loop_parent;
     S->loop_is_merged = a->loop_is_merged, S->reordered = a->reordered;
+    S->escaped = a->escaped;
     for (uint32_t v = 0; v < n; v++) {
         S->block_of[v] = NONE, S->forward[v] = v, S->next[v] = 0;
         S->inserted_before[v] = 0, S->use_counts[v] = 0, S->positions[v] = 0;

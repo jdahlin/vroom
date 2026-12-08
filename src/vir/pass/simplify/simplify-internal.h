@@ -13,6 +13,7 @@
 #define VCC_VIR_PASS_SIMPLIFY_INTERNAL_H
 
 #include "../../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
 
 namespace vir::simplify
@@ -102,6 +103,7 @@ struct State {
     /* per block: path_stamp when it lies on a path from the earlier load's block to the later
        one's (far_load_find); the walk's queue */
     uint32_t *path_marks, *path_queue, path_stamp;
+    uint8_t *escaped; /* per slot: its address escapes (vir/alias.h) */
 
     uint32_t resolve(uint32_t v) const
     {

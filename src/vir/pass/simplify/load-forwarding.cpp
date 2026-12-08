@@ -82,7 +82,20 @@ bool bytes_are_unwritten(const State *S, uint32_t lo, uint32_t hi,
         if (on_paths &&
             S->path_marks[S->block_of[S->writers[i]]] != S->path_stamp)
             continue; /* (a block no path between the two passes through) */
-        if (n == FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
+        if (n == FAR_LOAD_WRITERS_MAX)
+            return false;
+        if (A->slot) {
+            /* a slot's bytes: vir/alias.h decides (a call or a store elsewhere does not reach
+               a slot whose address does not escape) */
+            if (vir::alias::slot_may_be_written(
+                    f, S->escaped, in,
+                    vir::alias::SlotRange{.slot = A->base,
+                                          .offset = A->off,
+                                          .size = static_cast<uint64_t>(w)}))
+                return false;
+            continue;
+        }
+        if (in->op != vir::Op::Store)
             return false;
         if (!vir::may_alias(tag, vir::access_tag(in)) &&
             !(in->flags & vir::VirInsnFlagVol))
@@ -127,20 +140,15 @@ bool path_blocks_mark(State *S, uint32_t from, uint32_t to)
     return true;
 }
 
-bool insn_may_write(vir::Op op)
-{
-    return (vir::opcode_info(op).effects &
-            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
-           op == vir::Op::Barrier || op == vir::Op::VaArg ||
-           op == vir::Op::VaStart;
-}
-
 } // namespace
 
 /* positions, writers and loops for far_load_find (the blocks in their order) */
 void far_load_init(State *S)
 {
     const vir::Function *f = S->f;
+
+    if (f->slot_count) /* (read only for a load of a slot) */
+        vir::alias::slots_escaping(f, S->escaped);
     uint32_t n = f->block_count, pos = 0, sp = 0, nl = 0, *stk = S->stack;
     uint32_t *iend = stk + n;
 
@@ -156,7 +164,7 @@ void far_load_init(State *S)
                 break;
             if (S->resolve(x) == x) {
                 S->positions[x] = ++pos;
-                if (insn_may_write(f->insns[x].op))
+                if (vir::alias::may_write(f->insns[x].op))
                     S->writers[S->writer_count++] = x;
             }
             if (!q)
