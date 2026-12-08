@@ -405,7 +405,7 @@ Checked: `vcc-eh.py --vflags -fvir-cxx=on` 240/240.  Left: throw, try,
 partial construction (arrays, new, delegating), destructors' epilogues.
 Then constructors' members and bases, non-trivial results, constant static
 locals, class conditionals and more, then full-expression temporaries and
-some builtins: 1300 refused.
+some builtins: 1159 refused.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as
