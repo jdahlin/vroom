@@ -84,6 +84,9 @@ struct VirbuildLowering {
     /* -g: the target's record count, and per instruction whether it is folded away */
     const uint32_t *record_count = nullptr;
     uint8_t *folded = nullptr;
+    /* -g, arm64: per value, only its low half is read (a64VirContext's low32): an ext.4 to
+       64 bits in its operand's register then leaves the upper half as it was */
+    const uint8_t *low32 = nullptr;
     const uint32_t *points;
     uint32_t point_count;
     uint8_t *point_done;

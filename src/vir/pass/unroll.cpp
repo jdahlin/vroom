@@ -539,53 +539,59 @@ bool unroll_block_is_own(const Loop *L, uint32_t b)
     return own;
 }
 
+/* the records in b of a value of the loop become none */
+void unroll_records_clear(const vir::Editor *ed, const Loop *L, uint32_t b)
+{
+    vir::Function *f = ed->f;
+    const vir::Block &k = f->blocks[b];
+
+    for (uint32_t d = 0; d < ed->old_debug_value_count; d++) {
+        vir::DebugValue &record = f->debug_values[d];
+
+        if (record.before < k.first ||
+            record.before >= k.first + k.insn_count || !record.value)
+            continue;
+        for (uint32_t i = 0; i < L->block_count; i++) {
+            const vir::Block &m = f->blocks[L->block[i]];
+
+            if (record.value >= m.first &&
+                record.value < m.first + m.insn_count)
+                record.value = 0;
+        }
+    }
+}
+
 /* the blocks an early exit reaches past its region (shared with the normal exit, or below such
    a block): a record of a loop value there is none, not the last copy's */
 void unroll_shared_records_clear(vir::Editor *ed, const Loop *L)
 {
     vir::Function *f = ed->f;
-    auto *reached = static_cast<uint8_t *>(calloc(f->block_count, 1));
+    uint32_t *reached = vir::context_get()->bs[6],
+             *queue = vir::context_get()->bs[7], count = 0;
 
-    if (!reached)
-        common::out_of_memory();
+    memset(reached, 0, static_cast<size_t>(f->block_count) * 4);
     for (uint32_t i = 0; i < L->block_count; i++)
-        for (uint32_t j = 0; j < L->exit_region_count[i]; j++)
+        for (uint32_t j = 0; j < L->exit_region_count[i]; j++) {
             reached[L->exit_region[i][j]] = 1;
-    for (bool more = true; more;) {
-        more = false;
-        for (uint32_t b = 0; b < f->block_count; b++) {
-            const vir::Block &k = f->blocks[b];
-
-            if (reached[b] || unroll_block_is_own(L, b))
-                continue;
-            for (uint32_t p = 0; p < k.predecessor_count; p++)
-                if (reached[f->extra[k.predecessor_first + p]]) {
-                    reached[b] = 1;
-                    more = true;
-                }
+            queue[count++] = L->exit_region[i][j];
         }
-    }
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir::Block &k = f->blocks[b];
+    while (count) {
+        uint32_t t = vir::block_terminator(f, queue[--count]);
+        vir::OperandIterator it;
+        uint32_t *s;
 
-        if (!reached[b] || unroll_block_is_own(L, b))
+        if (!t)
             continue;
-        for (uint32_t d = 0; d < ed->old_debug_value_count; d++) {
-            vir::DebugValue &record = f->debug_values[d];
-
-            if (record.before < k.first ||
-                record.before >= k.first + k.insn_count || !record.value)
+        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        while ((s = vir::operand_iterator_next(&it))) {
+            if (*s >= f->block_count || reached[*s] ||
+                unroll_block_is_own(L, *s))
                 continue;
-            for (uint32_t i = 0; i < L->block_count; i++) {
-                const vir::Block &m = f->blocks[L->block[i]];
-
-                if (record.value >= m.first &&
-                    record.value < m.first + m.insn_count)
-                    record.value = 0;
-            }
+            reached[*s] = 1;
+            queue[count++] = *s;
+            unroll_records_clear(ed, L, *s);
         }
     }
-    free(reached);
 }
 
 /* the debug values (D5b) before the original instructions [from, to) as records of this copy

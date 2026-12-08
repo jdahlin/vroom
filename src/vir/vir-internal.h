@@ -54,6 +54,8 @@ struct Context {
        debug value, 3 words: the old range of the block it was in when that block was restarted
        (start, end) and the block (all 0: not in a restarted block) */
     uint32_t *debug_anchor, *debug_restart;
+    /* join-blocks: per instruction, where the records before a br it removes go */
+    uint32_t *debug_joined;
     vir::Cent *ctab;
     uint32_t gen, ncon; /* the current generation; constants in the table */
     bool fail;
