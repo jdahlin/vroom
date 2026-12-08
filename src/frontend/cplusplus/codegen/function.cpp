@@ -135,6 +135,35 @@ class Emitter
     /* the temporary of type t at object, constructed or about to be: its
        destruction at the end of the full-expression */
     bool can_destroy_temporary(QualifiedType t) const;
+    /* a full-expression being evaluated: end() destroys its temporaries;
+       leaving the scope forgets them */
+    class FullExpression
+    {
+      public:
+        explicit FullExpression(Emitter &e)
+            : emitter(e), mark(static_cast<uint32_t>(e.cleanups.size())),
+              outer(e.full_expression)
+        {
+            e.full_expression = true;
+        }
+        FullExpression(const FullExpression &) = delete;
+        FullExpression &operator=(const FullExpression &) = delete;
+        ~FullExpression()
+        {
+            emitter.full_expression = outer;
+            if (emitter.cleanups.size() > mark)
+                emitter.cleanups.resize(mark);
+        }
+        bool end()
+        {
+            return emitter.leave(mark, true);
+        }
+
+      private:
+        Emitter &emitter;
+        uint32_t mark;
+        bool outer;
+    };
     void temporary_made(QualifiedType t, Value object);
     OwnedArray<Cleanup> subobjects;
     bool constructed_members = false;
@@ -1018,11 +1047,8 @@ bool Emitter::statement(uint32_t index)
         if (n.d)
             return refuse("a statement of a constructor variant");
         {
-            auto mark = static_cast<uint32_t>(cleanups.size());
-            full_expression = true;
-            bool ok = discard(n.a);
-            full_expression = false;
-            return ok && leave(mark, true);
+            FullExpression whole(*this);
+            return discard(n.a) && whole.end();
         }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
@@ -1111,6 +1137,8 @@ bool Emitter::statement(uint32_t index)
         return statement(n.a);
     }
     case SemanticNode::Kind::ReturnStatement: {
+        /* the operand's temporaries, destroyed with the locals */
+        FullExpression returned_operand(*this);
         if (n.op)
             return refuse("a musttail return");
         if (!has_result) {
@@ -1224,8 +1252,19 @@ bool Emitter::declaration(const SemanticNode &n)
         named_object = {.at = l.place.address, .align = l.place.align};
     if (l.object) {
         Address at = {.at = l.place.address, .align = l.place.align};
-        if (n.b && !initialize(at, x.type, n.b))
-            return false;
+        if (n.b) {
+            /* (a braced list's temporaries may be bound to reference
+               members, which extends them: not built yet) */
+            SemanticNode::Kind form = node(n.b).kind;
+            if (form == SemanticNode::Kind::Construct ||
+                form == SemanticNode::Kind::Call) {
+                FullExpression initializer(*this);
+                if (!initialize(at, x.type, n.b) || !initializer.end())
+                    return false;
+            } else if (!initialize(at, x.type, n.b)) {
+                return false;
+            }
+        }
         /* (no initializer: [dcl.init]/7.3, nothing is done; a constructor
            that runs is a construct node) */
         QualifiedType element;
@@ -1239,15 +1278,21 @@ bool Emitter::declaration(const SemanticNode &n)
     }
     if (!n.b)
         return true;
-    Value v;
-    if (l.reference)
-        v = reference(n.b);
-    else
-        v = value(n.b);
+    /* ([class.temporary]/6: a temporary a reference binds to lives on: no
+       full-expression for one) */
+    if (l.reference) {
+        Value bound = reference(n.b);
+        if (!bound)
+            return false;
+        b->store(l.place, bound);
+        return true;
+    }
+    FullExpression initializer(*this);
+    Value v = value(n.b);
     if (!v)
         return false;
     b->store(l.place, v);
-    return true;
+    return initializer.end();
 }
 
 bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
@@ -1267,10 +1312,22 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
+    /* (a condition inside an expression is part of that one) */
+    if (full_expression) {
+        Value part = value(index);
+        if (!part)
+            return false;
+        b->branch_if(truth(part, s), if_true, if_false);
+        return true;
+    }
+    FullExpression whole(*this);
     Value v = value(index);
     if (!v)
         return false;
-    b->branch_if(truth(v, s), if_true, if_false);
+    v = truth(v, s);
+    if (!whole.end())
+        return false;
+    b->branch_if(v, if_true, if_false);
     return true;
 }
 
