@@ -296,7 +296,7 @@ class FunctionBuilder
     void start_list(Value list);
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
-    Value bits(vir::Op op, Value a);
+    Value bits(vir::Op op, Value a, uint16_t flags = 0);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);

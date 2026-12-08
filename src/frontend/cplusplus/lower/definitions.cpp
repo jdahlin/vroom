@@ -405,6 +405,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.symbol = s;
     request.variant = variant;
     request.target = target;
+    request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;

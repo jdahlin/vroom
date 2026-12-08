@@ -219,9 +219,9 @@ void FunctionBuilder::start_list(Value list)
     insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
 }
 
-Value FunctionBuilder::bits(vir::Op op, Value a)
+Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
 {
-    return {insn(op, a.type, 0, a.id, 0, 0), a.type};
+    return {insn(op, a.type, flags, a.id, 0, 0), a.type};
 }
 
 Value FunctionBuilder::atomic_load(const Place &p)

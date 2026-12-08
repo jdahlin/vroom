@@ -41,6 +41,8 @@ struct FunctionRequest {
     /* the symbol the code generator compiles it as */
     uint32_t symbol = 0;
     vir::Target target = vir::Target::A64Linux;
+    /* a population count instruction may be used (x86-64: POPCNT) */
+    bool popcount = true;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs
