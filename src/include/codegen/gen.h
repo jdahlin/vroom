@@ -187,6 +187,11 @@ class FunctionBuilder
     Value binary(Binary op, Value a, Value b, bool is_signed,
                  bool no_signed_wrap);
     Value negate(Value a);
+    /* the address bytes (an i64) past p, and the same for a constant */
+    Value offset(Value p, Value bytes);
+    Value offset(Value p, int64_t bytes);
+    /* a - b in bytes, an i64 */
+    Value difference(Value a, Value b);
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
     /* the value of a as type to (from's signedness extends) */

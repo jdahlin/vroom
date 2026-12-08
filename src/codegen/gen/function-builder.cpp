@@ -345,6 +345,25 @@ Value FunctionBuilder::negate(Value a)
     return {insn(o, a.type, 0, a.id, 0, 0), a.type};
 }
 
+Value FunctionBuilder::offset(Value p, Value bytes)
+{
+    return {insn(vir::Op::Ptradd, vir::Type::Ptr, 0, p.id, bytes.id, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::offset(Value p, int64_t bytes)
+{
+    if (!bytes)
+        return p;
+    return offset(p, integer(vir::Type::I64, bytes));
+}
+
+Value FunctionBuilder::difference(Value a, Value b)
+{
+    return {insn(vir::Op::Psub, vir::Type::I64, 0, a.id, b.id, 0),
+            vir::Type::I64};
+}
+
 Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
 {
     auto code = static_cast<uint32_t>(c);

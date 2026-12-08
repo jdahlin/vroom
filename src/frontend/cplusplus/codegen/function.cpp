@@ -19,10 +19,19 @@ using ::codegen::gen::Scalar;
 using ::codegen::gen::Signature;
 using ::codegen::gen::Value;
 
-/* an automatic variable's object */
+/* an automatic variable's object; a reference's holds the address of the
+   object it refers to */
 struct Local {
     EntityIndex entity;
     Place place;
+    bool reference = false;
+    QualifiedType referee;
+};
+
+/* a glvalue's address and the alignment known of it */
+struct Address {
+    Value at;
+    uint32_t align = 1;
 };
 
 /* where break and continue go */
@@ -69,8 +78,17 @@ class Emitter
         return a.type_table[t.unqualified()];
     }
     bool scalar_of(QualifiedType t, Scalar &s) const;
-    bool signature_of(QualifiedType function_type, Signature &signature,
-                      Scalar &result, bool &returns) const;
+    /* what a reference refers to: false for a type that is none */
+    bool referee_of(QualifiedType t, QualifiedType &to) const;
+    /* a scalar, or a reference passed as its address */
+    bool piece_of(QualifiedType t, Scalar &s) const;
+    uint32_t align_of(QualifiedType t) const;
+    /* with_this: a non-static member function's, its object's address
+       first */
+    bool signature_of(QualifiedType function_type, bool with_this,
+                      Signature &signature, Scalar &result,
+                      bool &returns) const;
+    bool add_local(EntityIndex e, QualifiedType t, Local &l);
 
     /* statements */
     bool statement(uint32_t n);
@@ -80,6 +98,15 @@ class Emitter
     /* expressions */
     Value value(uint32_t n);
     bool place(uint32_t n, Place &p);
+    bool address_of(uint32_t n, Address &x);
+    bool member(const SemanticNode &n, Address &x);
+    bool subscript(const SemanticNode &n, Address &x);
+    /* the address a reference is bound to ([dcl.init.ref]) */
+    Value reference(uint32_t n);
+    Value pointer_arithmetic(const SemanticNode &n, Scalar left, Scalar right);
+    /* p plus count elements of the type pointer type t points to */
+    Value advance(Value p, QualifiedType t, Value count, Scalar count_scalar,
+                  bool subtract);
     bool discard(uint32_t n);
     Value conversion(const SemanticNode &n);
     Value binary(const SemanticNode &n);
@@ -166,8 +193,37 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     return true;
 }
 
-bool Emitter::signature_of(QualifiedType function_type, Signature &signature,
-                           Scalar &result, bool &returns) const
+bool Emitter::referee_of(QualifiedType t, QualifiedType &to) const
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::LvalueReference &&
+        k.kind != Type::Kind::RvalueReference)
+        return false;
+    to = k.operand;
+    return true;
+}
+
+bool Emitter::piece_of(QualifiedType t, Scalar &s) const
+{
+    QualifiedType to;
+    if (referee_of(t, to)) {
+        s = Scalar::Ptr;
+        return true;
+    }
+    return scalar_of(t, s);
+}
+
+uint32_t Emitter::align_of(QualifiedType t) const
+{
+    uint64_t align = a.alignment_of_type(t);
+    if (!align)
+        return 1;
+    return static_cast<uint32_t>(align);
+}
+
+bool Emitter::signature_of(QualifiedType function_type, bool with_this,
+                           Signature &signature, Scalar &result,
+                           bool &returns) const
 {
     const Type &f = record(function_type);
     if (f.kind != Type::Kind::Function || f.variadic)
@@ -177,14 +233,16 @@ bool Emitter::signature_of(QualifiedType function_type, Signature &signature,
     if (rt.kind == Type::Kind::Fundamental &&
         rt.fundamental == FundamentalType::Void)
         returns = false;
-    else if (!scalar_of(f.operand, result))
+    else if (!piece_of(f.operand, result))
         return false;
     else
         signature.result(result);
+    if (with_this)
+        signature.parameter(Scalar::Ptr);
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
         Scalar s = Scalar::I64;
-        if (!scalar_of(p, s))
+        if (!piece_of(p, s))
             return false;
         signature.parameter(s);
     }
@@ -202,40 +260,43 @@ bool Emitter::build(vir::Function *f)
         return refuse("member initializers, destructions or handlers");
     if (x.special != Entity::SpecialMember::None)
         return refuse("a special member function");
+    /* [class.this]/1: a non-static member function's `this` is the first
+       parameter entity */
+    uint32_t declared = record(x.type).parameter_count;
+    bool with_this = body.count == declared + 1;
+    if (!with_this && body.count != declared)
+        return refuse("parameters that are not the function type's");
     Signature signature;
-    if (!signature_of(x.type, signature, result_scalar, has_result))
+    if (!signature_of(x.type, with_this, signature, result_scalar, has_result))
         return refuse("a parameter or result that is not a scalar");
-    if (body.count != record(x.type).parameter_count)
-        return refuse("an implicit object parameter");
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
-    CheckedSpan<const QualifiedType> types =
+    CheckedSpan<const QualifiedType> declared_types =
         a.type_table.parameters(x.type.unqualified());
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
+    OwnedArray<QualifiedType> types;
+    for (uint32_t i = 0; i < body.count; i++) {
+        if (with_this && i == 0)
+            types.append(a.entity_table[entity_index_in(items[0])].type);
+        else
+            types.append(declared_types[i - static_cast<uint32_t>(with_this)]);
+    }
     OwnedArray<Value> pieces;
     for (uint32_t i = 0; i < body.count; i++) {
         Scalar s = Scalar::I64;
-        scalar_of(types[i], s);
+        piece_of(types[i], s);
         pieces.append(b->parameter(i, s));
     }
     for (uint32_t i = 0; i < body.count; i++) {
         Scalar s = Scalar::I64;
-        scalar_of(types[i], s);
+        piece_of(types[i], s);
         Value v = b->from_piece(pieces[i], s);
         if (!items[i])
             continue;
-        uint32_t size = ::codegen::gen::scalar_size(s);
         Local l;
-        l.entity = entity_index_in(items[i]);
-        l.place = {.address = b->slot(size, size),
-                   .scalar = s,
-                   .align = size,
-                   /* (the function type drops a parameter's top-level
-                      cv-qualifiers, [dcl.fct]/5; its entity keeps them) */
-                   .is_volatile =
-                       a.entity_table[l.entity].type.cv().has(cv_volatile)};
+        if (!add_local(entity_index_in(items[i]), types[i], l))
+            return false;
         b->store(l.place, v);
-        locals.append(l);
     }
     if (!statement(body.a))
         return false;
@@ -369,7 +430,12 @@ bool Emitter::statement(uint32_t index)
             b->return_void();
             return true;
         }
-        Value v = value(n.a);
+        QualifiedType to;
+        Value v;
+        if (referee_of(record(a.entity_table[r.function].type).operand, to))
+            v = reference(n.a);
+        else
+            v = value(n.a);
         if (!v)
             return false;
         b->return_value(b->to_piece(v, result_scalar));
@@ -380,34 +446,43 @@ bool Emitter::statement(uint32_t index)
     }
 }
 
+/* a slot for e, a scalar or a reference, in scope from now */
+bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
+{
+    Scalar s = Scalar::I64;
+    if (!piece_of(t, s))
+        return refuse("a variable that is not a scalar");
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    l.entity = e;
+    l.reference = referee_of(t, l.referee);
+    l.place = {.address = b->slot(size, size),
+               .scalar = s,
+               .align = size,
+               .is_volatile = !l.reference && t.cv().has(cv_volatile)};
+    locals.append(l);
+    return true;
+}
+
 bool Emitter::declaration(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
     if (x.kind != Entity::Kind::Variable || !x.automatic)
         return refuse("a declaration that is not of an automatic variable");
-    if (x.details().gnu_cleanup)
-        return refuse("a variable with a cleanup attribute");
-    Scalar s = Scalar::I64;
-    if (!scalar_of(x.type, s))
-        return refuse("a variable that is not a scalar");
-    uint32_t size = ::codegen::gen::scalar_size(s);
+    /* [basic.scope.pdecl]/1: the variable is in scope in its own
+       initializer */
     Local l;
-    l.entity = n.entity_a();
-    l.place = {.address = b->slot(size, size),
-               .scalar = s,
-               .align = size,
-               .is_volatile = x.type.cv().has(cv_volatile)};
-    if (n.b) {
-        /* [basic.scope.pdecl]/1: the variable is in scope in its own
-           initializer */
-        locals.append(l);
-        Value v = value(n.b);
-        if (!v)
-            return false;
-        b->store(l.place, v);
+    if (!add_local(n.entity_a(), x.type, l))
+        return false;
+    if (!n.b)
         return true;
-    }
-    locals.append(l);
+    Value v;
+    if (l.reference)
+        v = reference(n.b);
+    else
+        v = value(n.b);
+    if (!v)
+        return false;
+    b->store(l.place, v);
     return true;
 }
 
@@ -474,29 +549,6 @@ bool Emitter::place(uint32_t index, Place &p)
 {
     const SemanticNode &n = node(index);
     switch (n.kind) {
-    case SemanticNode::Kind::Entity: {
-        EntityIndex e = n.entity_a();
-        for (size_t i = locals.size(); i-- > 0;)
-            if (locals[i].entity == e) {
-                p = locals[i].place;
-                return true;
-            }
-        return refuse("a name of an object that is not a local scalar");
-    }
-    case SemanticNode::Kind::Indirection: {
-        Scalar s = Scalar::I64;
-        if (!scalar_of(n.type, s))
-            return refuse("an indirection to an object that is not a scalar");
-        Value address = value(n.a);
-        if (!address)
-            return false;
-        uint32_t size = ::codegen::gen::scalar_size(s);
-        p = {.address = address,
-             .scalar = s,
-             .align = size,
-             .is_volatile = n.type.cv().has(cv_volatile)};
-        return true;
-    }
     case SemanticNode::Kind::Assignment:
         return assignment(n, p);
     case SemanticNode::Kind::Increment: {
@@ -507,8 +559,193 @@ bool Emitter::place(uint32_t index, Place &p)
         return increment(n, p).id != 0;
     }
     default:
+        break;
+    }
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s))
+        return refuse("an object that is not a scalar");
+    Address x;
+    if (!address_of(index, x))
+        return false;
+    p = {.address = x.at,
+         .scalar = s,
+         .align = x.align,
+         .is_volatile = n.type.cv().has(cv_volatile)};
+    return true;
+}
+
+/* the largest power of two dividing both an alignment and an offset */
+static uint32_t align_at(uint32_t align, uint64_t offset)
+{
+    while (align > 1 && offset % align)
+        align /= 2;
+    return align;
+}
+
+bool Emitter::address_of(uint32_t index, Address &x)
+{
+    const SemanticNode &n = node(index);
+    switch (n.kind) {
+    case SemanticNode::Kind::Entity: {
+        EntityIndex e = n.entity_a();
+        for (size_t i = locals.size(); i-- > 0;) {
+            const Local &l = locals[i];
+            if (l.entity != e)
+                continue;
+            if (!l.reference) {
+                x = {.at = l.place.address, .align = l.place.align};
+                return true;
+            }
+            /* [expr.prim.id.unqual]/3: a reference names the object it
+               refers to */
+            x = {.at = b->load(l.place), .align = align_of(l.referee)};
+            return true;
+        }
+        const Entity &v = a.entity_table[e];
+        if (n.op || v.automatic || v.c11_thread_local || v.cxx_thread_local ||
+            (v.kind != Entity::Kind::Variable &&
+             v.kind != Entity::Kind::Function))
+            return refuse("a name of an object that is not a local scalar");
+        uint32_t symbol = r.symbol_of(r.context, e);
+        if (!symbol)
+            return refuse("a variable without a symbol");
+        x = {.at = b->symbol_address(symbol), .align = align_of(v.type)};
+        QualifiedType to;
+        if (referee_of(v.type, to)) {
+            Place held = {.address = x.at,
+                          .scalar = Scalar::Ptr,
+                          .align = align_of(v.type)};
+            x = {.at = b->load(held), .align = align_of(to)};
+        }
+        return true;
+    }
+    case SemanticNode::Kind::Indirection: {
+        Value address = value(n.a);
+        if (!address)
+            return false;
+        x = {.at = address, .align = align_of(n.type)};
+        return true;
+    }
+    case SemanticNode::Kind::Member:
+        return member(n, x);
+    case SemanticNode::Kind::Subscript:
+        return subscript(n, x);
+    case SemanticNode::Kind::Comma:
+        if (!discard(n.a))
+            return false;
+        return address_of(n.b, x);
+    case SemanticNode::Kind::Call: {
+        /* a call of a function returning a reference */
+        Value v = call(n);
+        if (!v)
+            return false;
+        x = {.at = v, .align = align_of(n.type)};
+        return true;
+    }
+    case SemanticNode::Kind::Assignment:
+    case SemanticNode::Kind::Increment: {
+        Place p;
+        if (!place(index, p))
+            return false;
+        x = {.at = p.address, .align = p.align};
+        return true;
+    }
+    default:
         return refuse(semantic_kind_name(n.kind));
     }
+}
+
+bool Emitter::member(const SemanticNode &n, Address &x)
+{
+    const Entity &m = a.entity_table[n.entity_b()];
+    if (m.bit_field)
+        return refuse("a bit-field");
+    if (node(n.a).category == ValueCategory::Prvalue)
+        return refuse("a member of a class prvalue");
+    Address object;
+    if (!address_of(n.a, object))
+        return false;
+    /* [class.mem]/19: the member's offset in its class */
+    x = {.at = b->offset(object.at, static_cast<int64_t>(m.details().offset)),
+         .align = align_at(object.align, m.details().offset)};
+    QualifiedType to;
+    if (referee_of(m.type, to)) {
+        if (referee_of(n.type, to))
+            return refuse("a reference member being initialized");
+        /* [expr.ref]/6.1: a reference member is the object it refers to */
+        Place held = {.address = x.at, .scalar = Scalar::Ptr, .align = x.align};
+        x = {.at = b->load(held), .align = align_of(to)};
+    }
+    return true;
+}
+
+bool Emitter::subscript(const SemanticNode &n, Address &x)
+{
+    /* [expr.sub]/2: E1[E2] is *((E1)+(E2)) */
+    Scalar index = Scalar::I64;
+    if (!scalar_of(node(n.b).type, index))
+        return refuse("a subscript that is not an integer");
+    Value p = value(n.a);
+    if (!p)
+        return false;
+    Value i = value(n.b);
+    if (!i)
+        return false;
+    Value at = advance(p, node(n.a).type, i, index, false);
+    if (!at)
+        return false;
+    x = {.at = at, .align = align_of(n.type)};
+    return true;
+}
+
+Value Emitter::advance(Value p, QualifiedType t, Value count,
+                       Scalar count_scalar, bool subtract)
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::Pointer)
+        return refused("arithmetic on what is not a pointer");
+    uint64_t size = a.size_of_type(k.operand);
+    if (!size)
+        return refused("arithmetic on a pointer to an incomplete type");
+    Scalar wide = Scalar::U64;
+    if (::codegen::gen::scalar_is_signed(count_scalar))
+        wide = Scalar::I64;
+    Value n = b->convert(count, count_scalar, wide);
+    if (subtract)
+        n = b->negate(n);
+    if (size != 1)
+        n = b->binary(Binary::Mul, n,
+                      b->integer(vir::Type::I64, static_cast<int64_t>(size)),
+                      true, false);
+    return b->offset(p, n);
+}
+
+Value Emitter::reference(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    uint32_t bound = index;
+    if (n.kind == SemanticNode::Kind::BindReference)
+        bound = n.a;
+    const SemanticNode &o = node(bound);
+    if (o.category != ValueCategory::Prvalue) {
+        Address x;
+        if (!address_of(bound, x))
+            return {};
+        return x.at;
+    }
+    /* [dcl.init.ref]/5.3: a temporary materialized from the prvalue; its
+       lifetime is the reference's ([class.temporary]/6), the function's
+       for a slot */
+    Scalar s = Scalar::I64;
+    if (!scalar_of(o.type, s))
+        return refused("a reference bound to a class prvalue");
+    Value v = value(bound);
+    if (!v)
+        return {};
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    Place slot = {.address = b->slot(size, size), .scalar = s, .align = size};
+    b->store(slot, v);
+    return slot.address;
 }
 
 Value Emitter::value(uint32_t index)
@@ -554,6 +791,13 @@ Value Emitter::value(uint32_t index)
         default:
             return refused("a unary operator");
         }
+    }
+    case SemanticNode::Kind::Address: {
+        /* [expr.unary.op]/3: the address of the object or function */
+        Address x;
+        if (!address_of(n.a, x))
+            return {};
+        return x.at;
     }
     case SemanticNode::Kind::Binary:
         return binary(n);
@@ -617,6 +861,15 @@ Value Emitter::conversion(const SemanticNode &n)
         if (!discard(n.a))
             return {};
         return b->integer(vir::Type::Ptr, 0);
+    case ConversionKind::ArrayToPointer:
+    case ConversionKind::FunctionToPointer: {
+        /* [conv.array], [conv.func]: the first element's address, the
+           function's */
+        Address x;
+        if (!address_of(n.a, x))
+            return {};
+        return x.at;
+    }
     case ConversionKind::Pointer:
     case ConversionKind::QualificationCast:
     case ConversionKind::PointerCast:
@@ -665,9 +918,9 @@ Value Emitter::binary(const SemanticNode &n)
     if (left == Scalar::Ptr || right == Scalar::Ptr) {
         auto op = preprocessing_op_or_punc_primary(
             static_cast<PreprocessingOpOrPunc>(n.op));
-        if (op != PreprocessingOpOrPunc::EqualEqual &&
-            op != PreprocessingOpOrPunc::ExclamationEqual)
-            return refused("pointer arithmetic or ordering");
+        if (op == PreprocessingOpOrPunc::Plus ||
+            op == PreprocessingOpOrPunc::Minus)
+            return pointer_arithmetic(n, left, right);
     }
     Value x = value(n.a);
     if (!x)
@@ -677,6 +930,7 @@ Value Emitter::binary(const SemanticNode &n)
         return {};
     auto op = preprocessing_op_or_punc_primary(
         static_cast<PreprocessingOpOrPunc>(n.op));
+    /* (pointers compare as addresses, unsigned) */
     bool is_signed = ::codegen::gen::scalar_is_signed(left);
     switch (op) {
     case PreprocessingOpOrPunc::EqualEqual:
@@ -703,6 +957,41 @@ Value Emitter::binary(const SemanticNode &n)
         break;
     }
     return arithmetic(op, x, y, left);
+}
+
+/* [expr.add]/4, /5: a pointer plus or minus an integer, the difference of
+   two pointers in elements */
+Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
+                                  Scalar right)
+{
+    bool subtract = preprocessing_op_or_punc_primary(
+                        static_cast<PreprocessingOpOrPunc>(n.op)) ==
+                    PreprocessingOpOrPunc::Minus;
+    Value x = value(n.a);
+    if (!x)
+        return {};
+    Value y = value(n.b);
+    if (!y)
+        return {};
+    if (left == Scalar::Ptr && right == Scalar::Ptr) {
+        const Type &k = record(node(n.a).type);
+        uint64_t size = a.size_of_type(k.operand);
+        if (k.kind != Type::Kind::Pointer || !size)
+            return refused("a difference of pointers to incomplete types");
+        Value bytes = b->difference(x, y);
+        Scalar result = Scalar::I64;
+        if (!scalar_of(n.type, result))
+            return refused("a difference's type");
+        if (size != 1)
+            bytes = b->binary(
+                Binary::Div, bytes,
+                b->integer(vir::Type::I64, static_cast<int64_t>(size)), true,
+                false);
+        return b->convert(bytes, Scalar::I64, result);
+    }
+    if (left == Scalar::Ptr)
+        return advance(x, node(n.a).type, y, right, subtract);
+    return advance(y, node(n.b).type, x, left, false);
 }
 
 /* a slot for a value chosen by control flow, and the label after it */
@@ -775,8 +1064,8 @@ Value Emitter::conditional(const SemanticNode &n)
 
 Value Emitter::call(const SemanticNode &n)
 {
-    if (n.b || n.c)
-        return refused("a member or virtual call");
+    if (n.c)
+        return refused("a virtual call");
     /* the function named, or its address ([conv.func]) */
     uint32_t named = n.a;
     if (node(named).kind == SemanticNode::Kind::Conversion &&
@@ -796,7 +1085,8 @@ Value Emitter::call(const SemanticNode &n)
     Signature signature;
     Scalar result = Scalar::I64;
     bool returns = false;
-    if (!signature_of(f.type, signature, result, returns))
+    bool with_this = n.b != 0;
+    if (!signature_of(f.type, with_this, signature, result, returns))
         return refused("a call with arguments that are not scalars");
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
@@ -807,10 +1097,23 @@ Value Emitter::call(const SemanticNode &n)
     if (n.count != types.size())
         return refused("default or variadic arguments");
     OwnedArray<Value> arguments;
+    /* [expr.call]/7: the object argument and the arguments are
+       indeterminately sequenced; clang evaluates the object first */
+    if (with_this) {
+        Value object = value(n.b);
+        if (!object)
+            return {};
+        arguments.append(object);
+    }
     for (uint32_t i = 0; i < n.count; i++) {
         Scalar s = Scalar::I64;
-        scalar_of(types[i], s);
-        Value v = value(items[i]);
+        piece_of(types[i], s);
+        QualifiedType to;
+        Value v;
+        if (referee_of(types[i], to))
+            v = reference(items[i]);
+        else
+            v = value(items[i]);
         if (!v)
             return {};
         arguments.append(b->to_piece(v, s));
@@ -826,10 +1129,23 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
 {
     if (!place(n.a, p))
         return {};
-    if (p.scalar == Scalar::Ptr || p.scalar == Scalar::Bool)
-        return refused("an increment of a pointer or bool");
+    if (p.scalar == Scalar::Bool)
+        return refused("an increment of a bool");
     auto k = static_cast<IncrementKind>(n.op);
     Value old = b->load(p);
+    bool down =
+        k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement;
+    if (p.scalar == Scalar::Ptr) {
+        Value next = advance(old, node(n.a).type, b->integer(vir::Type::I32, 1),
+                             Scalar::I32, down);
+        if (!next)
+            return {};
+        b->store(p, next);
+        if (k == IncrementKind::PostIncrement ||
+            k == IncrementKind::PostDecrement)
+            return old;
+        return next;
+    }
     Value one;
     if (p.scalar == Scalar::F32 || p.scalar == Scalar::F64)
         one = b->floating(old.type, 1);
@@ -873,8 +1189,17 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         b->store(p, v);
         return true;
     }
-    if (p.scalar == Scalar::Ptr)
-        return refuse("a compound assignment to a pointer");
+    if (p.scalar == Scalar::Ptr) {
+        if (op != PreprocessingOpOrPunc::PlusEqual &&
+            op != PreprocessingOpOrPunc::MinusEqual)
+            return refuse("a compound assignment to a pointer");
+        Value next = advance(b->load(p), node(n.a).type, v, right,
+                             op == PreprocessingOpOrPunc::MinusEqual);
+        if (!next)
+            return false;
+        b->store(p, next);
+        return true;
+    }
     Scalar computation = Scalar::I64;
     if (!scalar_of(n.computation, computation))
         return refuse("a compound assignment's computation type");
