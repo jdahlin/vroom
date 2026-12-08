@@ -3751,10 +3751,34 @@ bool Emitter::address_of(uint32_t index, Address &x)
         if (n.category == ValueCategory::Prvalue)
             return materialize(index, x);
         /* [expr.cond]/4: the object either operand names */
-        if (!n.b)
-            return refuse("a conditional without a second operand");
         Place held = {
             .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+        if (!n.b) {
+            /* [ext:gnu_conditional_omitted] the first operand's object,
+               its address taken once, when its value is nonzero */
+            Scalar s = Scalar::I64;
+            if (!scalar_of(n.type, s))
+                return refuse("a conditional without a second operand");
+            Address first, second;
+            if (!address_of(n.d, first))
+                return false;
+            b->store(held, first.at);
+            Label otherwise = b->label(), done = b->label();
+            Value tested =
+                b->load({.address = first.at,
+                         .scalar = s,
+                         .align = first.align,
+                         .is_volatile = n.type.cv().has(cv_volatile)});
+            b->branch_if(truth(tested, s), done, otherwise);
+            b->place(otherwise);
+            if (!address_of(n.c, second))
+                return false;
+            b->store(held, second.at);
+            b->place(done);
+            x = {.at = b->load(held),
+                 .align = std::min(first.align, second.align)};
+            return true;
+        }
         Label then = b->label(), otherwise = b->label(), done = b->label();
         if (!condition(n.a, then, otherwise))
             return false;
@@ -5708,11 +5732,26 @@ Value Emitter::conditional(const SemanticNode &n)
     Counted conditionally(branches);
     Scalar s = Scalar::I64;
     scalar_of(n.type, s);
-    if (!n.b)
-        return refused("a conditional without a second operand");
     Label done;
     Place slot;
     temporary(s, done, slot);
+    if (!n.b) {
+        /* [ext:gnu_conditional_omitted] the first operand, converted (d)
+           and evaluated once, is the result when it is nonzero */
+        Value first = value(n.d);
+        if (!first)
+            return {};
+        b->store(slot, first);
+        Label otherwise = b->label();
+        b->branch_if(truth(first, s), done, otherwise);
+        b->place(otherwise);
+        Value second = value(n.c);
+        if (!second)
+            return {};
+        b->store(slot, second);
+        b->place(done);
+        return b->load(slot);
+    }
     Label then = b->label(), otherwise = b->label();
     if (!condition(n.a, then, otherwise))
         return {};
