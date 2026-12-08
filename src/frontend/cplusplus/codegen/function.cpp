@@ -1372,6 +1372,14 @@ bool Emitter::discard(uint32_t index)
             return false;
         return destroy(x.at, n.entity_b());
     }
+    /* [conv.rval]/1: a discarded class prvalue's temporary */
+    if (record(n.type).kind == Type::Kind::ClassType &&
+        (n.kind == SemanticNode::Kind::Conversion ||
+         n.kind == SemanticNode::Kind::InitializerList ||
+         n.kind == SemanticNode::Kind::Conditional)) {
+        Address x;
+        return materialize(index, x);
+    }
     const Type &t = record(n.type);
     if (t.kind == Type::Kind::Fundamental &&
         t.fundamental == FundamentalType::Void) {
