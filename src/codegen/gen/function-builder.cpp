@@ -400,6 +400,29 @@ Value FunctionBuilder::load(const Place &p)
     return {insn(vir::Op::Load, t, flags, p.address.id, 0, 0), t};
 }
 
+/* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
+static uint16_t vector_flags(vir::Type t, uint32_t align)
+{
+    uint32_t lane = 4;
+    if (t == vir::Type::I64x2 || t == vir::Type::F64x2)
+        lane = 8;
+    else if (t == vir::Type::I16x8)
+        lane = 2;
+    return static_cast<uint16_t>(log2_of(lane) | log2_of(align) << 4);
+}
+
+Value FunctionBuilder::load_vector(Value address, vir::Type t, uint32_t align)
+{
+    return {insn(vir::Op::Load, t, vector_flags(t, align), address.id, 0, 0),
+            t};
+}
+
+void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
+{
+    insn(vir::Op::Store, vir::Type::Void, vector_flags(v.type, align),
+         address.id, v.id, 0);
+}
+
 void FunctionBuilder::store(const Place &p, Value v)
 {
     if (p.width) {
@@ -431,7 +454,8 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
 {
     vir::Op o = vir::Op::Add;
     uint32_t flags = 0;
-    bool is_float = a.type == vir::Type::F32 || a.type == vir::Type::F64;
+    bool is_float = a.type == vir::Type::F32 || a.type == vir::Type::F64 ||
+                    a.type == vir::Type::F32x4 || a.type == vir::Type::F64x2;
     switch (op) {
     case Binary::Add:
         o = vir::Op::Add;
@@ -730,6 +754,8 @@ static vir::Type class_type(uint8_t piece_class)
         return vir::Type::F32;
     if (piece_class == vir::VirClassF64)
         return vir::Type::F64;
+    if (piece_class == vir::VirClassV128)
+        return vir::Type::I64x2;
     return vir::Type::I64;
 }
 
@@ -770,6 +796,17 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
+        if (p.classes[i] == vir::VirClassV128) {
+            Value from = at;
+            uint32_t from_align = a;
+            if (from_align < 8) {
+                from = slot(16, 16);
+                from_align = 16;
+                copy(from, from_align, at, a, 16);
+            }
+            pieces[i] = load_vector(from, vir::Type::I64x2, from_align);
+            continue;
+        }
         if (p.classes[i] == vir::VirClassF32) {
             pieces[i] =
                 load({.address = at, .scalar = Scalar::F32, .align = a});
@@ -821,6 +858,16 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
+        if (p.classes[i] == vir::VirClassV128) {
+            if (a >= 8) {
+                store_vector(at, pieces[i], a);
+                continue;
+            }
+            Value held = slot(16, 16);
+            store_vector(held, pieces[i], 16);
+            copy(at, a, held, 16, 16);
+            continue;
+        }
         if (p.classes[i] == vir::VirClassF32) {
             store({.address = at, .scalar = Scalar::F32, .align = a},
                   pieces[i]);
@@ -919,6 +966,42 @@ uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
         return vir::VirClassF32;
     return vir::VirClassF64;
 }
+/* a class with vector members: AAPCS64's homogeneous short-vector
+   aggregate in as many vector registers (C.2), one of over 16 bytes else by
+   reference; SysV's single vector in one, over 16 bytes in memory */
+bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
+                      bool result, Passing &out)
+{
+    uint64_t size = out.size;
+    uint32_t bytes = fields[0].vector;
+    bool homogeneous = bytes && count <= 4 && size == uint64_t{count} * bytes;
+    for (uint32_t i = 0; homogeneous && i < count; i++)
+        homogeneous = fields[i].vector == bytes &&
+                      fields[i].offset == uint64_t{i} * bytes;
+    bool a64 =
+        target == vir::Target::A64Linux || target == vir::Target::A64Darwin;
+    if (!a64 && target != vir::Target::X8664linux)
+        return false;
+    if (homogeneous && (a64 || count == 1 || (bytes == 8 && count == 2))) {
+        if (out.align > 16)
+            return false;
+        out.kind = Passing::Kind::Registers;
+        out.pieces = static_cast<uint8_t>(count);
+        for (uint32_t i = 0; i < count; i++) {
+            out.classes[i] = vir::VirClassF64;
+            if (bytes == 16)
+                out.classes[i] = vir::VirClassV128;
+            out.offsets[i] = static_cast<uint8_t>(i * bytes);
+        }
+        return true;
+    }
+    if (size <= 16 || out.align > 16)
+        return false;
+    out.kind = Passing::Kind::Memory;
+    if (result)
+        out.kind = Passing::Kind::Result;
+    return true;
+}
 } // namespace
 
 bool classify(vir::Target target, const Field *fields, uint32_t count,
@@ -940,6 +1023,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         }
         return true;
     }
+    for (uint32_t i = 0; i < count; i++)
+        if (fields[i].vector)
+            return classify_vectors(target, fields, count, result, out);
     if (!count || align > 8)
         return false;
     for (uint32_t i = 0; i < count; i++) {

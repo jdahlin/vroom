@@ -238,6 +238,13 @@ class Emitter
     /* a value that lives in memory: a class, or a pointer to member
        function's pair */
     bool in_memory(QualifiedType t) const;
+    /* a GNU or extended vector kept as an object (not volatile, whose
+       copies would not be one access) */
+    bool vector(QualifiedType t) const;
+    bool vector_passing(QualifiedType t, bool result, Passing &out) const;
+    bool vector_binary(const Address &x, QualifiedType t,
+                       PreprocessingOpOrPunc op, uint32_t left, uint32_t right);
+    bool vector_operand(uint32_t index, Address &x);
     /* the pair at x initialized by node init */
     bool initialize_member_function(const Address &x, uint32_t init);
     /* the bits of adj the virtual flag takes: arm64's representation has
@@ -370,7 +377,17 @@ bool Emitter::member_function_pointer(QualifiedType t) const
 bool Emitter::in_memory(QualifiedType t) const
 {
     return record(t).kind == Type::Kind::ClassType ||
-           member_function_pointer(t);
+           member_function_pointer(t) || vector(t);
+}
+
+bool Emitter::vector(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (!is_vector_kind(k.kind) || t.cv().has(cv_volatile))
+        return false;
+    /* (a boolean vector is packed bits) */
+    Scalar element = Scalar::I64;
+    return scalar_of(k.operand, element) && element != Scalar::Bool;
 }
 
 bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
@@ -492,6 +509,16 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         return true;
     }
     const Type &k = record(t);
+    if (vector(t)) {
+        /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
+        uint64_t size = a.size_of_type(t);
+        if (size != 16 && (size != 8 || a.size_of_type(k.operand) == 8))
+            return false;
+        out.append({.offset = base,
+                    .scalar = Scalar::I64,
+                    .vector = static_cast<uint8_t>(size)});
+        return true;
+    }
     if (k.kind == Type::Kind::Array) {
         uint64_t element = a.size_of_type(k.operand);
         uint64_t size = a.size_of_type(t);
@@ -558,6 +585,8 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
             .kind = Passing::Kind::Result, .size = size, .align = align};
         return true;
     }
+    if (is_vector_kind(k.kind))
+        return vector_passing(t, result, out.passing);
     if (size > 64) {
         /* larger than any register aggregate (AAPCS64's homogeneous
            aggregate of four quad words, SysV's two eightbytes): in memory,
@@ -577,6 +606,121 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     return ::codegen::gen::classify(r.target, fields.data(),
                                     static_cast<uint32_t>(fields.size()), size,
                                     align, result, out.passing);
+}
+
+/* AAPCS64 C.3-C.4 and B.4, SysV 3.2.3, as the C lowering's
+   virbuild_classify: 16 bytes in one vector register, 8 in a
+   floating-point one, a larger one on arm64 by reference */
+bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
+{
+    bool a64 =
+        r.target == vir::Target::A64Linux || r.target == vir::Target::A64Darwin;
+    if (!a64 && r.target != vir::Target::X8664linux)
+        return false;
+    uint64_t size = a.size_of_type(t);
+    out = {};
+    out.size = size;
+    out.align = align_of(t);
+    /* (SysV's one-lane 8-byte vectors and wider registers: not yet) */
+    uint64_t element = a.size_of_type(record(t).operand);
+    if (size == 16 || (size == 8 && (a64 || element < 8))) {
+        out.kind = Passing::Kind::Registers;
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassF64;
+        if (size == 16)
+            out.classes[0] = vir::VirClassV128;
+        return true;
+    }
+    if (!a64 || size <= 16 || out.align > 16)
+        return false;
+    out.kind = Passing::Kind::Memory;
+    if (result)
+        out.kind = Passing::Kind::Result;
+    return true;
+}
+
+/* the vector an operand holds, in a temporary of 16-byte alignment */
+bool Emitter::vector_operand(uint32_t index, Address &x)
+{
+    const SemanticNode &n = node(index);
+    x = temporary_object(n.type);
+    return initialize(x, n.type, index);
+}
+
+/* [ext:gnu_vector_size] x = left op right, lane by lane, where VIR has the
+   lanes' operation (SPEC-vir.md 7.5.2) */
+bool Emitter::vector_binary(const Address &x, QualifiedType t,
+                            PreprocessingOpOrPunc op, uint32_t left,
+                            uint32_t right)
+{
+    Scalar element = Scalar::I64;
+    if (!vector(t) || !scalar_of(record(t).operand, element) ||
+        a.size_of_type(t) != 16 || !vector(node(left).type) ||
+        !vector(node(right).type))
+        return refuse("an operator on this vector");
+    uint32_t lane = ::codegen::gen::scalar_size(element);
+    bool floating = ::codegen::gen::scalar_is_float(element);
+    ::codegen::gen::Binary o = ::codegen::gen::Binary::Add;
+    bool bitwise = false, built = false;
+    switch (op) {
+    case PreprocessingOpOrPunc::Plus:
+        built = floating || lane >= 2;
+        break;
+    case PreprocessingOpOrPunc::Minus:
+        o = ::codegen::gen::Binary::Sub;
+        built = floating || lane >= 2;
+        break;
+    case PreprocessingOpOrPunc::Star:
+        o = ::codegen::gen::Binary::Mul;
+        built = floating || lane == 4;
+        break;
+    case PreprocessingOpOrPunc::Slash:
+        o = ::codegen::gen::Binary::Div;
+        built = floating;
+        break;
+    case PreprocessingOpOrPunc::Ampersand:
+        o = ::codegen::gen::Binary::And;
+        bitwise = true;
+        built = !floating;
+        break;
+    case PreprocessingOpOrPunc::Bar:
+        o = ::codegen::gen::Binary::Or;
+        bitwise = true;
+        built = !floating;
+        break;
+    case PreprocessingOpOrPunc::Caret:
+        o = ::codegen::gen::Binary::Xor;
+        bitwise = true;
+        built = !floating;
+        break;
+    default:
+        break;
+    }
+    if (!built)
+        return refuse("an operator on this vector");
+    vir::Type type = vir::Type::I64x2;
+    if (floating && lane == 4)
+        type = vir::Type::F32x4;
+    else if (floating)
+        type = vir::Type::F64x2;
+    else if (!bitwise && lane == 4)
+        type = vir::Type::I32x4;
+    else if (!bitwise && lane == 2)
+        type = vir::Type::I16x8;
+    Address first, second;
+    if (!vector_operand(left, first) || !vector_operand(right, second))
+        return false;
+    Value l = b->load_vector(first.at, type, first.align);
+    Value m = b->load_vector(second.at, type, second.align);
+    Value made = b->binary(o, l, m, false, false);
+    if (x.align >= 8) {
+        b->store_vector(x.at, made, x.align);
+        return true;
+    }
+    Address held = temporary_object(t);
+    b->store_vector(held.at, made, held.align);
+    b->copy(x.at, x.align, held.at, held.align, 16);
+    return true;
 }
 
 bool Emitter::signature_of(QualifiedType function_type, bool with_this,
@@ -1616,6 +1760,11 @@ bool Emitter::discard(uint32_t index)
             return false;
         return destroy(x.at, n.entity_b());
     }
+    if (vector(n.type) && n.kind != SemanticNode::Kind::Assignment &&
+        n.kind != SemanticNode::Kind::Comma) {
+        Address x;
+        return materialize(index, x);
+    }
     /* [conv.rval]/1: a discarded class prvalue's temporary */
     if (in_memory(n.type) && (n.kind == SemanticNode::Kind::MemberPointer ||
                               n.kind == SemanticNode::Kind::Conversion ||
@@ -1895,6 +2044,30 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
     Scalar index = Scalar::I64;
     if (!scalar_of(node(n.b).type, index))
         return refuse("a subscript that is not an integer");
+    if (vector(node(n.a).type)) {
+        /* [ext:gnu_vector_size] a lane of the vector object */
+        Address object;
+        if (node(n.a).category == ValueCategory::Prvalue) {
+            if (!materialize(n.a, object))
+                return false;
+        } else if (!address_of(n.a, object)) {
+            return false;
+        }
+        Value i = value(n.b);
+        if (!i)
+            return false;
+        Scalar wide = Scalar::U64;
+        if (::codegen::gen::scalar_is_signed(index))
+            wide = Scalar::I64;
+        uint64_t lane = a.size_of_type(n.type);
+        Value bytes =
+            b->binary(::codegen::gen::Binary::Mul, b->convert(i, index, wide),
+                      b->integer(vir::Type::I64, static_cast<int64_t>(lane)),
+                      false, false);
+        x = {.at = b->offset(object.at, bytes),
+             .align = align_at(object.align, lane)};
+        return true;
+    }
     Value p = value(n.a);
     if (!p)
         return false;
@@ -1956,6 +2129,11 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     if (member_function_pointer(t))
         return initialize_member_function(x, init);
     switch (n.kind) {
+    case SemanticNode::Kind::Binary:
+        return vector_binary(x, t,
+                             preprocessing_op_or_punc_primary(
+                                 static_cast<PreprocessingOpOrPunc>(n.op)),
+                             n.a, n.b);
     case SemanticNode::Kind::Zero: {
         /* [dcl.init]/6: zero-initialization (a null pointer to data
            member is not all zero bytes; an empty class has no bytes of
@@ -2018,9 +2196,35 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             b->copy(x.at, x.align, source.at, source.align, a.size_of_type(t));
             return true;
         }
+        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorCast) {
+            Address source;
+            if (!object_bytes(n.a, source))
+                return false;
+            b->copy(x.at, x.align, source.at, source.align, a.size_of_type(t));
+            return true;
+        }
+        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorSplat) {
+            /* [ext:clang_ext_vector_type] the scalar once, in every lane */
+            Scalar element = Scalar::I64;
+            if (!vector(t) || !scalar_of(record(t).operand, element))
+                return refuse("a conversion");
+            Value v = value(n.a);
+            if (!v)
+                return false;
+            uint64_t step = ::codegen::gen::scalar_size(element);
+            for (uint64_t at = 0; at < a.size_of_type(t); at += step)
+                b->store({.address = b->offset(x.at, static_cast<int64_t>(at)),
+                          .scalar = element,
+                          .align = align_at(x.align, at)},
+                         v);
+            return true;
+        }
         /* a trivially copyable class copied as its bytes */
         if (static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue)
             return refuse("a conversion");
+        if (is_vector_kind(record(t).kind) &&
+            node(n.a).type.cv().has(cv_volatile))
+            return refuse("a volatile vector");
         Address from;
         if (!address_of(n.a, from))
             return false;
@@ -2109,6 +2313,25 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             b->fill(b->offset(x.at, static_cast<int64_t>(n.count * element)),
                     align_at(x.align, n.count * element), 0,
                     size - n.count * element);
+        return true;
+    }
+    if (vector(t)) {
+        /* [ext:gnu_vector_size] the lanes in order, the rest zero; or one
+           vector, the whole value */
+        if (n.count == 1 && vector(node(items[0]).type))
+            return initialize(x, t, items[0]);
+        uint64_t element = a.size_of_type(k.operand);
+        b->fill(x.at, x.align, 0, size);
+        for (uint32_t i = 0; i < n.count; i++) {
+            Scalar lane = Scalar::I64;
+            if (!scalar_of(node(items[i]).type, lane))
+                return refuse("a vector list of vectors");
+            Address at = {
+                .at = b->offset(x.at, static_cast<int64_t>(i * element)),
+                .align = align_at(x.align, i * element)};
+            if (!initialize(at, k.operand, items[i]))
+                return false;
+        }
         return true;
     }
     if (k.kind != Type::Kind::ClassType)
@@ -2464,6 +2687,9 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
     if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
         n.kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue) {
+        if (is_vector_kind(record(p.type).kind) &&
+            node(n.a).type.cv().has(cv_volatile))
+            return refuse("a volatile vector");
         if (!address_of(n.a, x))
             return false;
     } else {
@@ -2649,6 +2875,13 @@ Value Emitter::value(uint32_t index)
         if (!discard(n.a))
             return {};
         return value(n.b);
+    case SemanticNode::Kind::Subscript: {
+        /* [ext:gnu_vector_size] a prvalue vector's lane */
+        Address x;
+        if (!vector(node(n.a).type) || !subscript(n, x))
+            return refused("subscript");
+        return b->load({.address = x.at, .scalar = s, .align = x.align});
+    }
     case SemanticNode::Kind::Call:
         return call(n);
     case SemanticNode::Kind::Increment: {
@@ -3768,6 +4001,14 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     /* a bit-field member's initialization is a store of its bits */
     bool bits = left.kind == SemanticNode::Kind::Member &&
                 a.entity_table[left.entity_b()].bit_field;
+    auto assigned = preprocessing_op_or_punc_primary(
+        static_cast<PreprocessingOpOrPunc>(n.op));
+    /* (a compound assignment: not yet) */
+    if (is_vector_kind(k) && !(n.c || n.d) &&
+        assigned != PreprocessingOpOrPunc::Equal)
+        return refuse("a compound assignment to a vector");
+    if (is_vector_kind(k) && target.cv().has(cv_volatile))
+        return refuse("a volatile vector");
     if (((n.c || n.d) && !bits) || referee_of(target, to) ||
         in_memory(target) || k == Type::Kind::Array) {
         /* a member's initialization ([class.base.init]), or a class's

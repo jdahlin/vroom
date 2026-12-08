@@ -115,6 +115,8 @@ struct Label {
 struct Field {
     uint64_t offset = 0;
     Scalar scalar = Scalar::I64;
+    /* a whole vector of this many bytes (8 or 16), else 0 */
+    uint8_t vector = 0;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -220,6 +222,10 @@ class FunctionBuilder
     Value symbol_address(uint32_t symbol);
 
     Value load(const Place &p);
+    /* a 16-byte vector of type t (SPEC-vir.md 7.5) at an address aligned
+       to at least 8 */
+    Value load_vector(Value address, vir::Type t, uint32_t align);
+    void store_vector(Value address, Value v, uint32_t align);
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
