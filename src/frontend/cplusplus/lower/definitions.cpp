@@ -249,6 +249,17 @@ uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
     return l->symbol(e, TokenIndex());
 }
 
+bool CLowering::direct_instruction_call(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const Entity &f = l->analysis.entity_table[e];
+    if (!f.c_language_linkage || f.defined || !f.name)
+        return false;
+    size_t length = 0;
+    const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
+    return cc::ast_builder_x86_header_name(name, length);
+}
+
 uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -546,6 +557,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
+    request.instruction_call = direct_instruction_call;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
     request.base_symbol_of = direct_base_symbol;

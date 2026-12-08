@@ -128,6 +128,9 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* a call of e is an instruction, not a call (x86-64's _mm_pause and
+       kin, declared and never defined) */
+    bool (*instruction_call)(void *context, EntityIndex e) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
     /* false: the variable has no symbol or wrapper */
