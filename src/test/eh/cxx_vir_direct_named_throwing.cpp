@@ -1,5 +1,5 @@
 // eh-vflags: -fvir-cxx=on
-// eh-refused: make
+// eh-prebuilt: _Z4makei
 // a named return object with a destructor that may throw is destroyed when a
 // later call throws ([except.ctor]/1)
 int destroyed;

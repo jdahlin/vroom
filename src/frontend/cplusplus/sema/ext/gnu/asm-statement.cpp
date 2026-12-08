@@ -140,8 +140,8 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
 /*
  * [ext:gnu_asm_statements]: a statement, which names its operands to the
  * code generator.  Two symbolic names of one statement are one error (clang:
- * "duplicate symbolic operand name").  asm goto's labels are recorded, not
- * lowered.
+ * "duplicate symbolic operand name").  asm goto's labels are recorded as
+ * their identifiers' numbers, as a goto_statement's.
  */
 AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
                                                    uint32_t &built)
@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
-            labels.append(c.token().index());
+            labels.append(tokens.identifier(c.token()));
         }
     }
     if (result != AnalysisResult::WellFormed)

@@ -37,6 +37,12 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::DefaultArgument:
         return default_argument(n);
     case SemanticNode::Kind::StatementExpression: {
+        /* a class that must be built where it is, with no result object
+           given: a temporary ([class.temporary]/2) */
+        if (n.b && !at_result_object && collecting &&
+            record(n.type).kind == Type::Kind::ClassType &&
+            built_in_place(n.type))
+            return temporary_object(index);
         size_t mark = live.size();
         OwnedArray<uint32_t> items;
         const SemanticNode &blk = node(n.a);
@@ -396,6 +402,7 @@ uint32_t CLowering::expression(uint32_t index)
                                     list, 0, 0, 0, 0);
     }
     case SemanticNode::Kind::LabelAddress:
+        label_address_taken = true;
         return cc::ast_builder_label_address(
             c, label(static_cast<uint32_t>(n.value)));
     case SemanticNode::Kind::VtablePointerStore:

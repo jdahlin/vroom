@@ -116,13 +116,13 @@ void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
     out.push(VIR_GROUP_WORD1(size, log2_of(size)));
 }
 
-void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
+void Signature::group(Array<uint32_t> &out, const Passing &p, bool result,
+                      uint32_t flags)
 {
     switch (p.kind) {
     case Passing::Kind::Registers: {
-        uint32_t flags = 0;
         if (p.x87)
-            flags = vir::GROUP_X87;
+            flags |= vir::GROUP_X87;
         out.push(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
                                  p.classes[1], p.classes[2], p.classes[3],
                                  flags));
@@ -141,7 +141,7 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
         uint32_t kind = vir::VirGroupMem;
         if (result)
             kind = vir::VirGroupSret;
-        out.push(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, 0));
+        out.push(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, flags));
         out.push(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
         return;
     }
@@ -164,9 +164,12 @@ void Signature::result(const Passing &p)
     has_result = true;
 }
 
-void Signature::parameter(const Passing &p)
+void Signature::parameter(const Passing &p, bool unnamed)
 {
-    group(argument_words, p, false);
+    uint32_t flags = 0;
+    if (unnamed)
+        flags = VIR_GROUP_UNNAMED;
+    group(argument_words, p, false, flags);
     groups++;
 }
 
@@ -203,6 +206,7 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     : f(function)
 {
     x86_64 = target == vir::Target::X8664linux;
+    aapcs_list = target == vir::Target::A64Linux;
     vir::function_begin(f, target, symbol, 0);
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n);
@@ -218,6 +222,174 @@ void FunctionBuilder::variadic()
 void FunctionBuilder::start_list(Value list)
 {
     insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
+}
+
+Place FunctionBuilder::list_field(Value list, int64_t at, Scalar s)
+{
+    return {.address = offset(list, at), .scalar = s, .align = scalar_size(s)};
+}
+
+Value FunctionBuilder::align_up(Value pointer, uint32_t align)
+{
+    Value address = convert(pointer, Scalar::Ptr, Scalar::U64);
+    Value less =
+        binary(Binary::Sub, integer(vir::Type::I64, 0), address, false, false);
+    return offset(pointer, binary(Binary::And, less,
+                                  integer(vir::Type::I64, int64_t{align} - 1),
+                                  false, false));
+}
+
+Value FunctionBuilder::next_argument(Value list, const Passing &p)
+{
+    if (x86_64)
+        return next_argument_x64(list, p);
+    if (aapcs_list)
+        return next_argument_a64(list, p);
+    return {};
+}
+
+/* the bytes of piece i of p */
+static uint64_t list_piece_bytes(const Passing &p, uint32_t i)
+{
+    uint64_t room = 8;
+    if (p.classes[i] == vir::VirClassV128)
+        room = 16;
+    else if (p.classes[i] == vir::VirClassF32)
+        room = 4;
+    uint64_t left = p.size - p.offsets[i];
+    if (left < room)
+        return left;
+    return room;
+}
+
+/* AAPCS64 appendix B, va_arg(): __stack at 0, __gr_top 8, __vr_top 16,
+   __gr_offs 24, __vr_offs 28 */
+Value FunctionBuilder::next_argument_a64(Value list, const Passing &p)
+{
+    bool reference = p.kind != Passing::Kind::Registers;
+    uint64_t size = p.size;
+    if (reference)
+        size = 8;
+    /* (an ignored empty class takes nothing) */
+    if (!reference && !p.pieces)
+        return slot(8, 8);
+    bool floating = !reference && p.classes[0] != vir::VirClassInt;
+    bool pair = !reference && p.align == 16;
+    auto words = static_cast<int64_t>((size + 7) / 8);
+    int64_t field = 24, top = 8, bytes = words * 8;
+    if (floating) {
+        field = 28;
+        top = 16;
+        bytes = 16 * int64_t{p.pieces};
+    }
+    Place found = {.address = slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    Label registers = label(), room = label(), stack = label(), done = label();
+    Place offs = list_field(list, field, Scalar::I32);
+    Value at = load(offs);
+    Value zero = integer(vir::Type::I32, 0);
+    branch_if(compare(Compare::Ge, at, zero, true), stack, registers);
+    place(registers);
+    if (pair && !floating)
+        at = binary(
+            Binary::And,
+            binary(Binary::Add, at, integer(vir::Type::I32, 15), false, false),
+            integer(vir::Type::I32, -16), false, false);
+    Value next =
+        binary(Binary::Add, at, integer(vir::Type::I32, bytes), false, false);
+    store(offs, next);
+    branch_if(compare(Compare::Gt, next, zero, true), stack, room);
+    place(room);
+    Value area = offset(load(list_field(list, top, Scalar::Ptr)),
+                        convert(at, Scalar::I32, Scalar::I64));
+    if (floating) {
+        /* each member of a homogeneous aggregate from its own register's
+           16 bytes */
+        Value whole = slot((size + 15) & ~uint64_t{15}, 16);
+        for (uint32_t i = 0; i < p.pieces; i++)
+            copy(offset(whole, int64_t{p.offsets[i]}), 1,
+                 offset(area, 16 * int64_t{i}), 8, list_piece_bytes(p, i));
+        area = whole;
+    }
+    store(found, area);
+    branch(done);
+    place(stack);
+    Place overflow = list_field(list, 0, Scalar::Ptr);
+    Value here = load(overflow);
+    if (pair)
+        here = align_up(here, 16);
+    store(overflow, offset(here, words * 8));
+    store(found, here);
+    branch(done);
+    place(done);
+    Value result = load(found);
+    if (reference)
+        result = load({.address = result, .scalar = Scalar::Ptr, .align = 8});
+    return result;
+}
+
+/* gp_offset at 0, fp_offset 4, overflow_arg_area 8, reg_save_area 16 */
+Value FunctionBuilder::next_argument_x64(Value list, const Passing &p)
+{
+    if (p.kind == Passing::Kind::Registers && !p.pieces)
+        return slot(8, 8);
+    Place found = {.address = slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    Label stack = label(), done = label();
+    if (p.kind == Passing::Kind::Registers) {
+        int64_t general = 0, vectors = 0;
+        for (uint32_t i = 0; i < p.pieces; i++) {
+            if (p.classes[i] == vir::VirClassInt)
+                general++;
+            else
+                vectors++;
+        }
+        Place gp = list_field(list, 0, Scalar::U32);
+        Place fp = list_field(list, 4, Scalar::U32);
+        if (general) {
+            Label enough = label();
+            Value limit = integer(vir::Type::I32, 48 - 8 * general);
+            branch_if(compare(Compare::Gt, load(gp), limit, false), stack,
+                      enough);
+            place(enough);
+        }
+        if (vectors) {
+            Label enough = label();
+            Value limit = integer(vir::Type::I32, 176 - 16 * vectors);
+            branch_if(compare(Compare::Gt, load(fp), limit, false), stack,
+                      enough);
+            place(enough);
+        }
+        Value area = load(list_field(list, 16, Scalar::Ptr));
+        Value whole = slot((p.size + 15) & ~uint64_t{15}, 16);
+        for (uint32_t i = 0; i < p.pieces; i++) {
+            Place cursor = fp;
+            int64_t step = 16;
+            if (p.classes[i] == vir::VirClassInt) {
+                cursor = gp;
+                step = 8;
+            }
+            Value at = load(cursor);
+            copy(offset(whole, int64_t{p.offsets[i]}), 1,
+                 offset(area, convert(at, Scalar::U32, Scalar::I64)), 8,
+                 list_piece_bytes(p, i));
+            store(cursor, binary(Binary::Add, at, integer(vir::Type::I32, step),
+                                 false, false));
+        }
+        store(found, whole);
+        branch(done);
+    } else {
+        branch(stack);
+    }
+    place(stack);
+    Place overflow = list_field(list, 8, Scalar::Ptr);
+    Value here = load(overflow);
+    if (p.align > 8)
+        here = align_up(here, p.align);
+    store(overflow,
+          offset(here, static_cast<int64_t>((p.size + 7) & ~uint64_t{7})));
+    store(found, here);
+    branch(done);
+    place(done);
+    return load(found);
 }
 
 Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
@@ -378,6 +550,19 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
 {
     return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
+}
+
+void FunctionBuilder::inline_assembly_goto(uint32_t statement,
+                                           const uint32_t *words,
+                                           uint32_t count, const Label *targets,
+                                           uint32_t target_count)
+{
+    uint32_t list = vir::extra_add(f, words, count);
+    uint32_t labels = target_count - 1;
+    uint32_t at = vir::extra_add(f, &labels, 1);
+    for (uint32_t i = 0; i < target_count; i++)
+        vir::extra_add(f, &targets[i].id, 1);
+    terminate(insn(vir::Op::Asmgoto, vir::Type::Void, 0, statement, list, at));
 }
 
 Value FunctionBuilder::stack_save()
@@ -1277,6 +1462,17 @@ bool FunctionBuilder::finish()
         for (uint32_t k = 0; k < terminators.size(); k++) {
             vir::Insn &in = f->insns[terminators[k]];
             std::array<uint32_t *, 2> targets = {&in.a, nullptr};
+            if (in.op == vir::Op::Asmgoto) {
+                uint32_t *list = &f->extra[in.c];
+                for (uint32_t i = 0; i <= list[0]; i++) {
+                    uint32_t block = label_blocks[list[1 + i] - 1];
+                    if (!block)
+                        return false;
+                    if (rewrite)
+                        list[1 + i] = block - 1;
+                }
+                continue;
+            }
             if (in.op == vir::Op::Brif)
                 targets = {&in.b, &in.c};
             if (in.op == vir::Op::Invoke) {

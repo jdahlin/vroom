@@ -407,6 +407,8 @@ uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             uint8_t kind);
 /* the code generator's number of the string node ast_builder_string made */
 uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
+/* node's value as the front end folds it, an integer; false: none */
+bool ast_builder_integer_value(cc::Context *c, uint32_t node, uint64_t *value);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);
@@ -443,7 +445,9 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
                          const cc::AstBuilderAsmOperand *operands,
                          uint32_t outputs, uint32_t count,
                          const cc::AstBuilderAsmText *clobbers,
-                         uint32_t clobber_count);
+                         uint32_t clobber_count,
+                         const uint32_t *labels = nullptr,
+                         uint32_t label_count = 0);
 
 } // namespace cc
 #endif

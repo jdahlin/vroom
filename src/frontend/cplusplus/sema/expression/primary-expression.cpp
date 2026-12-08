@@ -195,6 +195,20 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
                         Type::Kind::ClassType) {
                     VTRY_SET(result, operand_value(n, val));
                 }
+                /* [ext:gnu_statement_expressions]: the result of class
+                   type is a prvalue copy-initialized from the last
+                   expression ([dcl.init]/17.6), a glvalue's by a
+                   constructor: clang moves no local implicitly */
+                if (val.category != ValueCategory::Prvalue &&
+                    type_table[val.type.unqualified()].kind ==
+                        Type::Kind::ClassType) {
+                    QualifiedType object =
+                        QualifiedType::make(val.type.unqualified(), cv_none);
+                    VTRY_VALUE(copy,
+                               initialize_with(n, val, object, InitForm::Copy));
+                    val.node = copy.node;
+                    val.type = object;
+                }
                 m = val;
                 m.category = ValueCategory::Prvalue;
                 m.evaluation = Constness::Unknown;

@@ -346,15 +346,15 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-') as tmp:
             raise SystemExit(f'{opt}: VIR changed assembly')
 print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conversions; assembly and own objects run; O0/O1 unchanged')
 
-# The C++ front end's own VIR (-fvir-cxx=on): cxx-run runs these on arm64 only
+# The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    for name in ('vir-direct-bit-counts',):
+    for name in ('vir-direct-bit-counts', 'vir-direct-half-store'):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
             run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', '-fvir-cxx=on',
+            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', '-fvir-cxx=only',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             if run([str(exe)]).stdout != run([str(ref)]).stdout:

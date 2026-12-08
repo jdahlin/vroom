@@ -14,6 +14,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
+    label_address_taken = false;
     label_paths.clear();
     label_paths_made = false;
     function_root = body.a;
@@ -368,6 +369,18 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
                     .abort = l->guard_abort,
                     .atexit = registered,
                     .dso_handle = l->dso_handle};
+            for (const StaticStorage &made : l->static_storage) {
+                if (made.owner != e)
+                    continue;
+                if (!made.temporary) {
+                    out->array_destroyer = made.destroyer;
+                    continue;
+                }
+                if (!out->temporaries++) {
+                    out->temporary = made.temporary;
+                    out->temporary_destroyer = made.destroyer;
+                }
+            }
             return true;
         }
     return false;
@@ -406,6 +419,53 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
        (CodegenReferenceString, codegen-internal.h) */
     uint32_t made = l->expression(node);
     return (1U << 28) | cc::ast_builder_string_index(l->c, made);
+}
+
+uint32_t CLowering::direct_referent(void *self, EntityIndex e)
+{
+    return static_cast<CLowering *>(self)->constant_reference_referent(e);
+}
+
+bool CLowering::direct_source_location(void *self, const SemanticNode &n,
+                                       TokenIndex at, EntityIndex function,
+                                       codegen::SourceLocationValue *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    TokenIndex outer_at = l->call_site_at;
+    EntityIndex outer_function = l->call_site_function;
+    l->call_site_at = at;
+    l->call_site_function = function;
+    l->location_reference = 0;
+    uint32_t made = l->SourceLocation(n);
+    l->call_site_at = outer_at;
+    l->call_site_function = outer_function;
+    if (!made)
+        return false;
+    auto which = static_cast<SourceLocationBuiltin>(n.op);
+    if (which == SourceLocationBuiltin::Line ||
+        which == SourceLocationBuiltin::Column) {
+        TokenIndex where = n.at;
+        if (at)
+            where = at;
+        SourcePosition p = l->tokens.position(where);
+        out->number = p.line;
+        if (which == SourceLocationBuiltin::Column)
+            out->number = p.column;
+        return true;
+    }
+    out->reference = l->location_reference;
+    return out->reference != 0;
+}
+
+bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
+{
+    auto *l = static_cast<CLowering *>(self);
+    /* (only a question: what cannot be built outside its function does not
+       fold, and is not the unit's error) */
+    LoweringFailure before = l->failure;
+    uint32_t made = l->expression(node);
+    l->failure = before;
+    return made && cc::ast_builder_integer_value(l->c, made, value);
 }
 
 uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
@@ -497,6 +557,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.sub_vtt = direct_sub_vtt;
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
+    request.referent_of = direct_referent;
+    request.integer_value = direct_integer_value;
+    request.source_location = direct_source_location;
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
@@ -504,6 +567,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.label_addresses = label_address_taken;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {
@@ -757,6 +821,8 @@ bool CLowering::variable_definition(EntityIndex e)
         cc::ast_builder_symbol_body(
             c, s, wide_integer(x.type, analysis.wide_variable_value(e)));
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        if (exports_thread_wrapper(e))
+            return thread_entry(e, TokenIndex()) != SIZE_MAX;
         return true;
     }
     if (x.definition && !x.c11_thread_local &&

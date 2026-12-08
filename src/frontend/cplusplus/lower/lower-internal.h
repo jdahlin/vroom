@@ -227,6 +227,14 @@ class CLowering
        again (a member template's) defines its guard once */
     OwnedArray<EntityIndex> guarded_entities;
     OwnedArray<uint32_t> guards;
+    /* what a static's initialization made, for the VIR builder: a
+       temporary of static storage, or (temporary 0) the static array
+       itself, with the function that destroys its elements */
+    struct StaticStorage {
+        EntityIndex owner;
+        uint32_t temporary = 0, destroyer = 0;
+    };
+    OwnedArray<StaticStorage> static_storage;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
@@ -282,6 +290,8 @@ class CLowering
         uint32_t identifier = 0, label = 0;
     };
     OwnedArray<LabelRecord> labels;
+    /* the body takes a label's address ([ext:gnu_labels_as_values]) */
+    bool label_address_taken = false;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
@@ -483,6 +493,15 @@ class CLowering
                                     TypeIndex target, uint32_t *source_info,
                                     uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
+    static uint32_t direct_referent(void *self, EntityIndex e);
+    static bool direct_integer_value(void *self, uint32_t node,
+                                     uint64_t *value);
+    static bool direct_source_location(void *self, const SemanticNode &n,
+                                       TokenIndex at, EntityIndex function,
+                                       codegen::SourceLocationValue *out);
+    /* the symbol or string the last SourceLocation made, as the code
+       generator's reference */
+    uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
     static uint32_t direct_memset(void *self);
     static bool direct_thread_access(void *self, EntityIndex e,
@@ -1094,6 +1113,9 @@ class CLowering
     {
         return make(cc::AstNodeComma, t, a, b, 0, 0, 0);
     }
+    template <typename Initialize>
+    uint32_t statement_expression_into(const SemanticNode &x,
+                                       Initialize initialize);
     uint32_t statement_expression(cc::AstQualifiedType t, uint32_t block_node)
     {
         return make(cc::AstNodeStatementExpression, t, block_node, 0, 0, 0, 0);

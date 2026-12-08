@@ -27,6 +27,13 @@ namespace cplusplus::codegen
 struct StaticGuard {
     uint32_t guard = 0, acquire = 0, release = 0, abort = 0;
     uint32_t atexit = 0, dso_handle = 0;
+    /* the function that destroys an array's elements, registered in place
+       of a destructor; 0: not an array with one */
+    uint32_t array_destroyer = 0;
+    /* [class.temporary]/6: the temporaries of static storage the
+       initialization makes, and the first one's symbol and the function
+       that destroys its elements (0: none) */
+    uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
@@ -36,6 +43,13 @@ struct StaticGuard {
 struct ThreadAccess {
     uint32_t wrapper = 0, symbol = 0;
     int model = 0;
+};
+
+/* [ext:clang_source_location] a builtin's value: the reference to its
+   string or object, or (reference 0) its line or column */
+struct SourceLocationValue {
+    uint32_t reference = 0;
+    uint64_t number = 0;
 };
 
 struct FunctionRequest {
@@ -57,6 +71,8 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* the body takes a label's address, which a static may hold */
+    bool label_addresses = false;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete
@@ -81,6 +97,19 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the glvalue node a reference variable's name stands for without
+       reading the reference; 0: it is read */
+    uint32_t (*referent_of)(void *context, EntityIndex e) = nullptr;
+    /* the source location builtin of node n, evaluated at the call (at,
+       function) of the default argument it is in (at none: where it is
+       written) */
+    bool (*source_location)(void *context, const SemanticNode &n, TokenIndex at,
+                            EntityIndex function,
+                            SourceLocationValue *out) = nullptr;
+    /* the integer a read of node's glvalue folds to, as the C lowering's
+       data says; false: not folded */
+    bool (*integer_value)(void *context, uint32_t node,
+                          uint64_t *value) = nullptr;
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,

@@ -148,6 +148,26 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
     return comma(type_of(call), assign(t, object, zero), call);
 }
 
+/* [ext:gnu_statement_expressions]: the statements, then the last
+   expression's prvalue initializing the result object itself
+   (initialize), then the locals destroyed */
+template <typename Initialize>
+uint32_t CLowering::statement_expression_into(const SemanticNode &x,
+                                              Initialize initialize)
+{
+    size_t mark = live.size();
+    OwnedArray<uint32_t> items;
+    const SemanticNode &body = node(x.a);
+    block_items(body.first, body.count, items);
+    uint32_t value = initialize(x.b);
+    if (!value)
+        return 0;
+    items.append(c_statement(c, cast(value, void_type, cc::AstCastVoid)));
+    destroy(mark, items, x.at);
+    live.resize(mark);
+    return statement_expression(void_type, block(items));
+}
+
 /* [dcl.init]/17.6.1: the prvalue n initializes the object in symbol s
    (of C type t) itself: a constructor's call on it, a conditional's
    operand chosen at run time initializing it ([expr.cond]/7), else its
@@ -198,6 +218,11 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
                     cast(b, void_type, cc::AstCastVoid),
                     cast(c_, void_type, cc::AstCastVoid), 0, 0);
     }
+    if (x.kind == SemanticNode::Kind::StatementExpression && x.b &&
+        built_in_place(object_type))
+        return statement_expression_into(x, [&](uint32_t value) {
+            return initialize_into(s, object_type, t, value, through);
+        });
     if (x.kind == SemanticNode::Kind::InitializerList &&
         piecewise_initializer(n))
         return initialize_list_into(object, object_type, t, n);
@@ -335,6 +360,11 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
             return 0;
         return comma(void_type, a, cast(b, void_type, cc::AstCastVoid));
     }
+    if (x.kind == SemanticNode::Kind::StatementExpression && x.b &&
+        built_in_place(object_type))
+        return statement_expression_into(x, [&](uint32_t value) {
+            return initialize_list_into(object, object_type, t, value);
+        });
     /* [expr.cond]/7: the operand chosen initializes the element */
     if (x.kind == SemanticNode::Kind::Conditional && x.b && !is_glvalue(x) &&
         built_in_place(object_type)) {
@@ -573,6 +603,8 @@ uint32_t CLowering::static_array(uint32_t n)
         return 0;
     const SemanticNode *outer = static_backing;
     static_backing = nullptr;
+    size_t entry = static_storage.size();
+    static_storage.append({.owner = static_owner, .temporary = s});
     uint32_t made = initialize_into(s, x.type, t, n);
     static_backing = outer;
     if (!made)
@@ -587,6 +619,7 @@ uint32_t CLowering::static_array(uint32_t n)
             return 0;
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
+        static_storage[entry].destroyer = f;
         uint32_t registered = destructor_registration(
             f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
             cast(cc::ast_builder_integer(
@@ -1024,6 +1057,7 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
     uint32_t s = reference_temporary_symbol(t, n.at);
     if (!s)
         return 0;
+    static_storage.append({.owner = static_owner, .temporary = s});
     uint32_t made = initialize_into(s, bound.type, t, n.a);
     if (!made)
         return 0;

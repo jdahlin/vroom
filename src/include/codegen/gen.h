@@ -137,6 +137,14 @@ struct Passing {
     bool x87 = false;
 };
 
+/* [ext:gnu_asm_statements] the register a clobber or a register variable
+   names, into integer or vector (neither: "memory", "cc" and the like);
+   false: one the function cannot give up, or unknown */
+bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
+                 uint32_t &vector);
+/* whether value suits the immediate constraint letter of target */
+bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
+
 /* the target's classification of an aggregate of size bytes and alignment
    align made of fields (sorted by offset; a union's overlap, a bit-field is
    one U8 per byte it occupies, a packed class's may be unaligned), as an
@@ -158,7 +166,7 @@ class Signature
     void result(const Passing &p);
     /* unnamed: an argument passed through a variadic signature's ... */
     void parameter(Scalar s, bool unnamed = false);
-    void parameter(const Passing &p);
+    void parameter(const Passing &p, bool unnamed = false);
     void variadic()
     {
         is_variadic = true;
@@ -168,7 +176,8 @@ class Signature
 
   private:
     static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
-    static void group(Array<uint32_t> &out, const Passing &p, bool result);
+    static void group(Array<uint32_t> &out, const Passing &p, bool result,
+                      uint32_t flags = 0);
     Array<uint32_t> argument_words, built;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
@@ -298,6 +307,12 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* ... of asm goto (8.6), which ends the block: targets[0] the
+       fallthrough, then a label per label of the template, each reached from
+       here alone */
+    void inline_assembly_goto(uint32_t statement, const uint32_t *words,
+                              uint32_t count, const Label *targets,
+                              uint32_t target_count);
     /* the address of this thread's object of thread-local symbol, by TLS
        model 0 local-exec, 1 initial-exec or 2 general dynamic */
     Value thread_address(uint32_t symbol, int model);
@@ -375,9 +390,14 @@ class FunctionBuilder
     void resume(Value exception);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
-       (SPEC-vir.md 7, va_start; va_arg is not lowered for a built function) */
+       (SPEC-vir.md 7, va_start) */
     void variadic();
     void start_list(Value list);
+    /* the address of the next argument of the va_list at list, passed as p,
+       which the list moves past: va_arg as clang expands it, for AAPCS64's
+       va_list (not Apple's) and SysV x86-64's __va_list_tag (3.5.7); none
+       on another target */
+    Value next_argument(Value list, const Passing &p);
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
@@ -429,6 +449,11 @@ class FunctionBuilder
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
+    Value next_argument_a64(Value list, const Passing &p);
+    Value next_argument_x64(Value list, const Passing &p);
+    /* a va_list's field of 4 or 8 bytes */
+    Place list_field(Value list, int64_t at, Scalar s);
+    Value align_up(Value pointer, uint32_t align);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
     uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,
@@ -442,6 +467,7 @@ class FunctionBuilder
     bool terminated = false;
     bool musttail = false;
     bool x86_64 = false;
+    bool aapcs_list = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until
