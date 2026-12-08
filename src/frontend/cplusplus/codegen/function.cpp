@@ -3911,9 +3911,16 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         }
         if (!v.automatic && v.linkage_of_name != Entity::Linkage::External &&
             v.type.cv().has(cv_const) && v.definition &&
-            r.static_initialized(r.context, v.definition))
+            r.static_initialized(r.context, v.definition)) {
+            /* (a half's value is the analysis's exactly) */
+            const SemanticNode &d = node(v.definition);
+            if ((w == Wide::Half || w == Wide::Bfloat) &&
+                d.category == ValueCategory::Prvalue &&
+                d.evaluation == Constness::Constant && wide_kind(d.type) == w)
+                return wide_constant(x, w, d);
             return refuse("a read of a constant object of static storage "
                           "duration");
+        }
         break;
     }
     default:
@@ -5407,9 +5414,16 @@ Value Emitter::conversion(const SemanticNode &n)
                 if (!x.automatic &&
                     x.linkage_of_name != Entity::Linkage::External &&
                     x.type.cv().has(cv_const) && !address && x.definition &&
-                    r.static_initialized(r.context, x.definition))
+                    r.static_initialized(r.context, x.definition)) {
+                    const SemanticNode &d = node(x.definition);
+                    Scalar held = Scalar::I64;
+                    if (d.category == ValueCategory::Prvalue &&
+                        d.evaluation == Constness::Constant &&
+                        scalar_of(d.type, held) && held == to)
+                        return constant(to, d.value);
                     return refused("a read of a constant object of static "
                                    "storage duration");
+                }
             }
         }
         Place p;
