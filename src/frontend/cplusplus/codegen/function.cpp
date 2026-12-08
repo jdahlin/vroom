@@ -3488,12 +3488,16 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
 {
     QualifiedType target = node(n.a).type, to;
     Type::Kind k = record(target).kind;
-    if (n.c || n.d || referee_of(target, to) || k == Type::Kind::ClassType ||
-        k == Type::Kind::Array) {
+    const SemanticNode &left = node(n.a);
+    /* a bit-field member's initialization is a store of its bits */
+    bool bits = left.kind == SemanticNode::Kind::Member &&
+                a.entity_table[left.entity_b()].bit_field;
+    if (((n.c || n.d) && !bits) || referee_of(target, to) ||
+        k == Type::Kind::ClassType || k == Type::Kind::Array) {
         /* a member's initialization ([class.base.init]), or a class's
            trivial copy: the object at the left operand from the right */
         Address x;
-        if (n.c || n.d || referee_of(target, to)) {
+        if (((n.c || n.d) && !bits) || referee_of(target, to)) {
             if (!address_of(n.a, x))
                 return false;
             p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
