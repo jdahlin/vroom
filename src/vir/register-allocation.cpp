@@ -2690,6 +2690,28 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
 
 /* ---------------- the driver ---------------- */
 
+/* an invoke's `proj`s are the first instructions of its normal successor,
+   which only it reaches: that block need not be laid out next */
+static bool alloc_invoke_proj_first(const vir::Function *f, uint32_t i)
+{
+    uint32_t c = f->insns[i].a;
+
+    for (const vir::Block &k : common::vspan(f->blocks, f->block_count)) {
+        if (i < k.first || i >= k.first + k.insn_count)
+            continue;
+        if (k.predecessor_count != 1)
+            return false;
+        const vir::Block &from = f->blocks[f->extra[k.predecessor_first]];
+        if (from.first + from.insn_count - 1 != c)
+            return false;
+        for (uint32_t p = k.first + k.parameter_count; p < i; p++)
+            if (f->insns[p].op != vir::Op::Proj || f->insns[p].a != c)
+                return false;
+        return true;
+    }
+    return false;
+}
+
 static bool alloc_preconditions_check(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -2710,7 +2732,8 @@ static bool alloc_preconditions_check(vir::Allocator *a)
             while (p > c && f->insns[p].op == vir::Op::Proj &&
                    f->insns[p].a == c)
                 p--;
-            if (p != c)
+            if (p != c && !(f->insns[c].op == vir::Op::Invoke &&
+                            vir::alloc_invoke_proj_first(f, i)))
                 return vir::alloc_failure_set(
                     a, "`proj` at instruction %u does not follow its call", i);
         }
