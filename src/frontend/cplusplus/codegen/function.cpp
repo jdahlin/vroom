@@ -2694,6 +2694,26 @@ Value Emitter::conversion(const SemanticNode &n)
         return b->integer(vir::Type::I64, -1);
     case ConversionKind::MemberPointerQualification:
         return value(n.a);
+    case ConversionKind::MemberPointerToDerived:
+    case ConversionKind::MemberPointerToBase: {
+        /* [abi:data-member-pointers] the base's offset added or
+           subtracted, a null pointer kept */
+        if (!data_member_pointer(n.type))
+            return refused("a conversion");
+        auto by = static_cast<int64_t>(n.value);
+        if (static_cast<ConversionKind>(n.op) ==
+            ConversionKind::MemberPointerToBase)
+            by = -by;
+        Value v = value(n.a);
+        if (!v)
+            return {};
+        Value held = b->convert(
+            b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1), false),
+            Scalar::Bool, Scalar::I64);
+        Value moved = b->binary(::codegen::gen::Binary::Mul, held,
+                                b->integer(vir::Type::I64, by), false, false);
+        return b->binary(::codegen::gen::Binary::Add, v, moved, false, false);
+    }
     case ConversionKind::NullPointer:
         if (!discard(n.a))
             return {};
