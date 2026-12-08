@@ -6344,6 +6344,14 @@ class SemanticAnalysis
        operand */
     bool place_in_object(const ConstantEvaluation &state, uint32_t place,
                          uint32_t &root, uint64_t &offset) const;
+    /* the one object or element whose value holds the element place */
+    bool place_container(const ConstantEvaluation &state, uint32_t place,
+                         uint32_t &parent, ConstantValue &held) const;
+    /* [expr.dynamic.cast]/7, /9: the class object of which the place is a
+       base class subobject, through base links only (a data member is a
+       most derived object of its own) */
+    bool base_link_parent(const ConstantEvaluation &state, uint32_t place,
+                          uint32_t &parent) const;
     bool weak_address(const ConstantEvaluation &state,
                       const ConstantValue &pointer) const;
     bool declaration_well_formed(SyntaxRef node) const;

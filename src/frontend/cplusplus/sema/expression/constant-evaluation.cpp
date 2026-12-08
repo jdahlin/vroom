@@ -5285,26 +5285,9 @@ bool SemanticAnalysis::place_in_object(const ConstantEvaluation &state,
             return place < state.objects.size();
         }
         uint32_t element = place & ~element_place;
-        uint32_t containers = 0, parent = 0;
+        uint32_t parent = 0;
         ConstantValue held;
-        auto consider = [&](const ConstantValue &v, uint32_t at) {
-            if ((v.kind == ConstantValue::Kind::ClassObject ||
-                 v.kind == ConstantValue::Kind::UnionObject ||
-                 v.kind == ConstantValue::Kind::Array) &&
-                v.first <= element && element - v.first < v.count) {
-                if (containers > 0 && held.kind == v.kind &&
-                    held.first == v.first && held.count == v.count)
-                    return;
-                containers++;
-                parent = at;
-                held = v;
-            }
-        };
-        for (uint32_t i = 0; i < state.objects.size(); i++)
-            consider(state.objects[i].value, i);
-        for (uint32_t i = 0; i < state.elements.size(); i++)
-            consider(state.elements[i], element_place | i);
-        if (containers != 1)
+        if (!place_container(state, place, parent, held))
             return false;
         if (held.kind == ConstantValue::Kind::Array) {
             /* an element of an array of class objects is at the element's
@@ -5330,6 +5313,47 @@ bool SemanticAnalysis::place_in_object(const ConstantEvaluation &state,
         place = parent;
     }
     return false;
+}
+
+bool SemanticAnalysis::place_container(const ConstantEvaluation &state,
+                                       uint32_t place, uint32_t &parent,
+                                       ConstantValue &held) const
+{
+    uint32_t element = place & ~element_place;
+    uint32_t containers = 0;
+    auto consider = [&](const ConstantValue &v, uint32_t at) {
+        if ((v.kind == ConstantValue::Kind::ClassObject ||
+             v.kind == ConstantValue::Kind::UnionObject ||
+             v.kind == ConstantValue::Kind::Array) &&
+            v.first <= element && element - v.first < v.count) {
+            if (containers > 0 && held.kind == v.kind &&
+                held.first == v.first && held.count == v.count)
+                return;
+            containers++;
+            parent = at;
+            held = v;
+        }
+    };
+    for (uint32_t i = 0; i < state.objects.size(); i++)
+        consider(state.objects[i].value, i);
+    for (uint32_t i = 0; i < state.elements.size(); i++)
+        consider(state.elements[i], element_place | i);
+    return containers == 1;
+}
+
+bool SemanticAnalysis::base_link_parent(const ConstantEvaluation &state,
+                                        uint32_t place, uint32_t &parent) const
+{
+    if (!(place & element_place))
+        return false;
+    ConstantValue held;
+    if (!place_container(state, place, parent, held) ||
+        held.kind != ConstantValue::Kind::ClassObject)
+        return false;
+    const Entity &k = entity_table[held.designator];
+    return entity_table[class_members[k.first_member +
+                                      ((place & ~element_place) - held.first)]]
+        .base_subobject;
 }
 
 /* [ext:gnu_attributes] a pointer to a weak function or variable, whose
@@ -6705,21 +6729,29 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
             }
+            /* [expr.dynamic.cast]/7: the most derived object, up through
+               base class subobjects only: a data member is a complete
+               object's subobject but the most derived object of its own
+               ([intro.object]/6) */
             uint32_t root = v.first;
-            uint64_t offset = 0;
-            bool has_root =
-                !(v.first & element_place) && v.first < state.objects.size();
-            if (!has_root && (v.first & element_place))
-                has_root = place_in_object(state, v.first, root, offset) &&
-                           root < state.objects.size();
-            if (!has_root)
+            uint32_t parent = 0;
+            while (base_link_parent(state, root, parent))
+                root = parent;
+            if (!(root & element_place) && root >= state.objects.size())
                 return CONST_UNKNOWN;
-            const auto &ro = state.objects[root];
+            if ((root & element_place) &&
+                (root & ~element_place) >= state.elements.size())
+                return CONST_UNKNOWN;
+            uint32_t stamp = v.stamp;
+            if (!(root & element_place))
+                stamp = state.objects[root].serial;
+            const ConstantValue &most_derived = place_value(state, root);
             EntityIndex dyn_class;
-            if (ro.value.kind == ConstantValue::Kind::ClassObject &&
-                ro.value.designator)
-                dyn_class = ro.value.designator;
-            else if (ro.entity) {
+            if (most_derived.kind == ConstantValue::Kind::ClassObject &&
+                most_derived.designator)
+                dyn_class = most_derived.designator;
+            else if (!(root & element_place) && state.objects[root].entity) {
+                const auto &ro = state.objects[root];
                 QualifiedType rt = entity_table[ro.entity].type;
                 if (type_table[rt.unqualified()].kind ==
                         Type::Kind::LvalueReference ||
@@ -6742,7 +6774,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 r.base = single_object_base;
                 r.extent = 1;
                 r.count = 1;
-                r.stamp = ro.serial;
+                r.stamp = stamp;
                 return r;
             };
             if (fundamental_of(to_obj) == FundamentalType::Void) {
@@ -6756,6 +6788,26 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 v = make_root_ptr();
                 return Constness::Constant;
             }
+            /* [expr.dynamic.cast]/9.1: the one dst object derived from the
+               subobject v points to, found from v itself before the whole
+               object is asked (a base reached through two paths) */
+            /* (the place itself: a base at offset 0 may share its
+               derived object's place) */
+            for (uint32_t from = v.first;;) {
+                const ConstantValue &up = place_value(state, from);
+                if (up.kind == ConstantValue::Kind::ClassObject &&
+                    up.designator == dst) {
+                    uint32_t source_stamp = v.stamp;
+                    v = make_root_ptr();
+                    v.first = from;
+                    if (from & element_place)
+                        v.stamp = source_stamp;
+                    return Constness::Constant;
+                }
+                if (!base_link_parent(state, from, parent))
+                    break;
+                from = parent;
+            }
             if (base_subobjects(dyn_class, dst) == 1) {
                 uint32_t sub = 0;
                 Constness bc =
@@ -6768,7 +6820,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 v.base = single_object_base;
                 v.extent = 1;
                 v.count = 1;
-                v.stamp = ro.serial;
+                v.stamp = stamp;
                 return Constness::Constant;
             }
             if (k == ConversionKind::DynamicCast) {
