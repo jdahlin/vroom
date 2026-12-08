@@ -76,6 +76,8 @@ struct FunctionRequest {
     /* the C library's functions may be treated as the compiler's own (no
        -fno-builtin or -ffreestanding) */
     bool builtin_functions = false;
+    /* ... and memcpy by its plain name (no -fno-builtin-memcpy either) */
+    bool builtin_memcpy = false;
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;

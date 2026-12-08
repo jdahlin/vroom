@@ -667,6 +667,12 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
     request.builtin_functions = !o->no_builtin;
+    std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
+    cc::builtin_disable(memcpy_bit.data(), "memcpy");
+    request.builtin_memcpy = request.builtin_functions;
+    for (size_t i = 0; i < memcpy_bit.size(); i++)
+        if (memcpy_bit[i] & o->disabled_builtins[i])
+            request.builtin_memcpy = false;
     request.symbol_of = direct_symbol;
     request.instruction_call = direct_instruction_call;
     request.special_symbol_of = direct_special_symbol;

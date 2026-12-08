@@ -10839,7 +10839,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         const SemanticNode &size = node(items[2]);
-        if ((whole == "memcpy" || whole == "__builtin_memcpy") &&
+        /* (-fno-builtin-memcpy: the plain name is an ordinary call) */
+        if (((whole == "memcpy" && r.builtin_memcpy) ||
+             whole == "__builtin_memcpy") &&
             size.evaluation == Constness::Constant && size.value &&
             size.value <= 64) {
             Value to = value(items[0]);
