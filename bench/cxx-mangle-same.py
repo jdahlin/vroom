@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-bench/cxx-mangle-same.py: the identity gate of doc/PLAN-mangling.md (M0).
+bench/cxx-mangle-same.py: the mangler's identity gate.
 
 For each input, vpp's -fsyntax-only -fcxx-dump=symbols output (every
 symbol, and every declaration the mangler refuses, with its reason on

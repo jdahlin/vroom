@@ -238,8 +238,8 @@ SEMANTIC_KIND(ReturnStatement, "return_statement")
 /* [ext:gnu_asm_statements] asm (...): at: the template's
    string-literal token; list[first .. first + count): the outputs then
    the inputs, gnu_asm_operand nodes; a: how many are outputs; b, c:
-   the clobbers' string-literal tokens, list[b .. b + c); d: the labels
-   of asm goto, list[d .. d + value >> 8); value & 1: volatile, & 2:
+   the clobbers' string-literal tokens, list[b .. b + c); d: the labels'
+   identifier numbers of asm goto, list[d .. d + value >> 8); value & 1: volatile, & 2:
    inline, & 4: goto, & 8: extended (a colon) */
 SEMANTIC_KIND(GnuAsmStatement, "gnu_asm_statement")
 /* [except.pre]: a: the compound-statement (0: a function-try-block's, which is the function_body's

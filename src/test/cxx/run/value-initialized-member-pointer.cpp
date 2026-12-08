@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [expr.type.conv]/2: T{} and T() of a pointer to member type is its null
    value (default_initializable<int S::*>, views::transform(&S::m)) */
 struct S {

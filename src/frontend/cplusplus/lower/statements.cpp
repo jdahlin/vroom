@@ -909,14 +909,32 @@ uint32_t CLowering::label(uint32_t identifier)
  * as the lvalue it designates, an input read (a variable usable in a
  * constant expression as its value, as `read` gives it).  The temporaries
  * of the operands are the statement's own, destroyed after it.  What the
- * C front end's asm record has no room for is refused: asm goto, and an
+ * C front end's asm record has no room for is refused: an
  * operand that is not a scalar (a class or union object, which C's code
  * generator cannot put in a register).
  */
 uint32_t CLowering::asm_statement(const SemanticNode &n)
 {
-    if (n.value & 4)
-        return fail("an asm goto statement (labels as asm operands)", n.at);
+    /* the labels of asm goto, which destroys nothing on its way out
+       (clang: "cannot jump from this asm goto statement to one of its
+       possible targets") */
+    OwnedArray<uint32_t> targets;
+    auto label_count = static_cast<uint32_t>(n.value >> 8);
+    while (targets.size() < label_count) {
+        uint32_t identifier = analysis.semantics.items(n.d)[targets.size()];
+        targets.append(label(identifier));
+        if (!leaving_objects())
+            continue;
+        if (!label_paths_made) {
+            OwnedArray<uint32_t> path;
+            label_scopes(function_root, path);
+            label_paths_made = true;
+        }
+        for (const ScopeRecord &s : live)
+            if (s.kind == ScopeRecord::Kind::Object &&
+                !in_label_scope(identifier, s.owner))
+                return fail("an asm goto that leaves an object's scope", n.at);
+    }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
     CheckedSpan<const uint32_t> clobbers = analysis.semantics.items(n.b);
     /* the strings, in one buffer: the template, then each operand's name
@@ -948,8 +966,17 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
                         "vector type",
                         o.at);
     }
-    for (uint32_t i = 0; i < n.c; i++)
+    for (uint32_t i = 0; i < n.c; i++) {
+        size_t from = pool.size();
         written(TokenIndex{clobbers[i]}, true);
+        /* ([ext:gnu_asm_statements] "unwind": the asm may throw, which needs
+           an unwind edge the code generator does not give an asm) */
+        size_t length = pool.size() - from;
+        if (cc::ast_builder_exceptions_enabled(c) && length >= 6 &&
+            !memcmp(pool.data() + from, "unwind", 6) &&
+            (length == 6 || !pool.data()[from + 6]))
+            return fail("an asm that may unwind", n.at);
+    }
     auto text = [&](size_t index) {
         cc::AstBuilderAsmText t;
         t.text = pool.data() + ends[index];
@@ -978,9 +1005,9 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     OwnedArray<cc::AstBuilderAsmText> clobber_text;
     for (uint32_t i = 0; i < n.c; i++)
         clobber_text.append(text(1 + 2 * n.count + i));
-    uint32_t made = cc::ast_builder_asm(c, text(0), n.value & 1, n.value & 2,
-                                        n.value & 8, operands.data(), n.a,
-                                        n.count, clobber_text.data(), n.c);
+    uint32_t made = cc::ast_builder_asm(
+        c, text(0), n.value & 1, n.value & 2, n.value & 8, operands.data(), n.a,
+        n.count, clobber_text.data(), n.c, targets.data(), label_count);
     asm_records.append(
         {.node = &n, .index = cc::ast_builder_ast(c)->nodes[made].a});
     OwnedArray<uint32_t> before, after;

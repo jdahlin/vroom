@@ -2,10 +2,8 @@
 
 The rules a module follows once it has had its quality pass
 (`PLAN-quality.md`).  The aim is that someone new can find the code for a
-job from its name, and understand a file from its first lines.  Formatting
-(tabs, kernel brace style) is unchanged and not covered here.
-
-Paths are those of the reorganised tree (`src/`, PR #134).
+job from its name, and understand a file from its first lines.  Formatting is
+`src/.clang-format`'s and not covered here.
 
 ## Files
 
@@ -106,8 +104,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
   history, not the list of functions.
 - **Every module has one overview**, the opening comment of its public
   header: what the module is for, its data structures and their lifetimes,
-  the order things happen in, and its dependencies.  `ARCHITECTURE.md`
-  links to these and does not repeat them.
+  the order things happen in, and its dependencies.
 - A comment says why, or what must hold; code that needs a comment to say
   what it does gets a better name instead.
 - A comment that names another file, function or number is checked when

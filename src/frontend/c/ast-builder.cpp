@@ -228,6 +228,13 @@ void ast_builder_type_record_complete(
     cc::layout_record(c, r, aligned, packed);
 }
 
+void ast_builder_type_record_aligned(cc::Context *c,
+                                     cc::AstQualifiedType record,
+                                     uint32_t alignment)
+{
+    c->tags[AST_TYPE(c, record)->aux].maxalign = alignment;
+}
+
 void ast_builder_type_record_in_memory(cc::Context *c,
                                        cc::AstQualifiedType record)
 {
@@ -901,6 +908,11 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     return cc::builtin_node_new(c, b->id, t, 0, &list);
 }
 
+int ast_builder_x86_header_params(const char *name, size_t length)
+{
+    return cc::x86_header_body_params(name, length);
+}
+
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
                                      size_t length, const uint32_t *args,
                                      uint32_t n)
@@ -1109,6 +1121,15 @@ uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node)
     return c->nodes[node].a;
 }
 
+bool ast_builder_integer_value(cc::Context *c, uint32_t node, uint64_t *value)
+{
+    cc::Value v;
+    if (!cc::eval(c, node, &v) || v.kind != cc::CcValueInteger)
+        return false;
+    *value = static_cast<uint64_t>(v.i);
+    return true;
+}
+
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)
 {
     uint32_t l = c->nlabel++;
@@ -1138,6 +1159,13 @@ uint32_t ast_builder_label_address(cc::Context *c, uint32_t l)
     return r;
 }
 
+uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l)
+{
+    if (!c->labels[l].addr_taken)
+        return 0;
+    return codegen::codegen_label_reference(l);
+}
+
 uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address)
 {
     return cc::statement_new(c, cc::AstNodeGotoIndirect, 0, address, 0, 0);
@@ -1163,7 +1191,8 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
                          const cc::AstBuilderAsmOperand *operands,
                          uint32_t outputs, uint32_t count,
                          const cc::AstBuilderAsmText *clobbers,
-                         uint32_t clobber_count)
+                         uint32_t clobber_count, const uint32_t *labels,
+                         uint32_t label_count)
 {
     uint32_t ai = c->nasm++;
     AstAsmStatement *a = &c->asms[ai];
@@ -1193,7 +1222,11 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
         cc::heap_allocate(c, (clobber_count + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < clobber_count; i++)
         a->clob[i] = ast_builder_asm_string(c, clobbers[i]);
-    a->labels = static_cast<uint32_t *>(cc::heap_allocate(c, sizeof(uint32_t)));
+    a->nlabel = label_count;
+    a->labels = static_cast<uint32_t *>(
+        cc::heap_allocate(c, (label_count + 1) * sizeof(uint32_t)));
+    for (uint32_t i = 0; i < label_count; i++)
+        a->labels[i] = labels[i];
     return cc::statement_new(c, cc::AstNodeAsm, 0, ai, 0, 0);
 }
 

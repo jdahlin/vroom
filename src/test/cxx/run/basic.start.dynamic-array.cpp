@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=on */
 /* [basic.start.dynamic], [dcl.init.general]/7.2: arrays of a class with a
    non-constant default constructor at namespace and block scope, initialized
    element by element and destroyed in reverse order

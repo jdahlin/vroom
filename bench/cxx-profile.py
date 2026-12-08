@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PLAN-cxx.md X0: where clang spends a C++ build, and how much repeats across TUs.
+"""Where clang spends a C++ build, and how much repeats across TUs.
 
   bench/cxx-profile.py build TARGET [-j 6]   compile with clang -ftime-trace into work/cxx/out/TARGET
   bench/cxx-profile.py summarize TARGET     reduce leftover raw traces to TU.sum.json
@@ -8,7 +8,7 @@
 
 TARGET: json (nlohmann/json unit tests), libcxx (libc++ tests for a header
 subset), duckdb, simdjson, catch2 (amalgamations, one TU each).  Sources come
-from work/cxx (see PLAN-cxx.md X0 for how they were fetched).  Objects are
+from work/cxx (fetched by hand).  Objects are
 -O0 -g0 with libc++.
 
 COMDAT identity: for every section group (a COMDAT function or variable) the

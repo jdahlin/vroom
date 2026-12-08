@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:gnu_zero_length_array] a class of only zero-length arrays, or of such
    classes, is complete and takes no bytes (cppgc's AgeTable and
    CagedHeapLocalData) */

@@ -27,6 +27,13 @@ namespace cplusplus::codegen
 struct StaticGuard {
     uint32_t guard = 0, acquire = 0, release = 0, abort = 0;
     uint32_t atexit = 0, dso_handle = 0;
+    /* the function that destroys an array's elements, registered in place
+       of a destructor; 0: not an array with one */
+    uint32_t array_destroyer = 0;
+    /* [class.temporary]/6: the temporaries of static storage the
+       initialization makes, and the first one's symbol and the function
+       that destroys its elements (0: none) */
+    uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
@@ -36,6 +43,13 @@ struct StaticGuard {
 struct ThreadAccess {
     uint32_t wrapper = 0, symbol = 0;
     int model = 0;
+};
+
+/* [ext:clang_source_location] a builtin's value: the reference to its
+   string or object, or (reference 0) its line or column */
+struct SourceLocationValue {
+    uint32_t reference = 0;
+    uint64_t number = 0;
 };
 
 struct FunctionRequest {
@@ -57,6 +71,18 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* -fwrapv: signed overflow wraps */
+    bool wrapv = false;
+    /* the C library's functions may be treated as the compiler's own (no
+       -fno-builtin or -ffreestanding) */
+    bool builtin_functions = false;
+    /* ... and memcpy by its plain name (no -fno-builtin-memcpy either) */
+    bool builtin_memcpy = false;
+    /* [ext:gnu_labels_as_values] the code generator's reference to the
+       label of an identifier whose address is taken, 0 if it is not */
+    uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* the labels the built function names, filled in with it */
+    ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete
@@ -81,10 +107,24 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the glvalue node a reference variable's name stands for without
+       reading the reference; 0: it is read */
+    uint32_t (*referent_of)(void *context, EntityIndex e) = nullptr;
+    /* the source location builtin of node n, evaluated at the call (at,
+       function) of the default argument it is in (at none: where it is
+       written) */
+    bool (*source_location)(void *context, const SemanticNode &n, TokenIndex at,
+                            EntityIndex function,
+                            SourceLocationValue *out) = nullptr;
+    /* the integer a read of node's glvalue folds to, as the C lowering's
+       data says; false: not folded */
+    bool (*integer_value)(void *context, uint32_t node,
+                          uint64_t *value) = nullptr;
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,
-                       uint32_t *begin_catch, uint32_t *terminate) = nullptr;
+                       uint32_t *begin_catch, uint32_t *terminate,
+                       uint32_t *end_catch, uint32_t *rethrow) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
@@ -99,8 +139,26 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* a call of e is an instruction, not a call (x86-64's _mm_pause and
+       kin, declared and never defined) */
+    bool (*instruction_call)(void *context, EntityIndex e,
+                             uint32_t arguments) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
+    /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
+       0 if it cannot be declared */
+    uint32_t (*nan_symbol)(void *context, bool single) = nullptr;
+    /* the back end's record of an asm statement that reads the thread
+       pointer into its one register output; false: the target has none */
+    bool (*thread_pointer_asm)(void *context, uint32_t *index) = nullptr;
+    /* the no-operation coroutine's frame (two pointers, zero until stored)
+       and the function both of them hold */
+    bool (*noop_coroutine)(void *context, uint32_t *frame,
+                           uint32_t *function) = nullptr;
+    /* [ext:gnu_library_builtins] the answer for the call node n, which the C
+       lowering of the body made; false: none */
+    bool (*object_size)(void *context, const SemanticNode &n,
+                        uint64_t *size) = nullptr;
     /* false: the variable has no symbol or wrapper */
     bool (*thread_access)(void *context, EntityIndex e,
                           ThreadAccess *out) = nullptr;

@@ -109,6 +109,14 @@ struct Label {
     uint32_t id = 0;
 };
 
+/* [ext:gnu_labels_as_values] the labels of a built function whose address
+   is taken: the code generator's reference to each, in the order of the
+   computed gotos' targets; dispatches: the function has a goto * */
+struct NamedBlocks {
+    Array<uint32_t> references;
+    bool dispatches = false;
+};
+
 /* a scalar of an aggregate, at its offset: what the calling conventions
    classify ([abi:calls]'s C rules; a front end flattens its classes, bases
    and arrays into these) */
@@ -137,14 +145,22 @@ struct Passing {
     bool x87 = false;
 };
 
+/* [ext:gnu_asm_statements] the register a clobber or a register variable
+   names, into integer or vector (neither: "memory", "cc" and the like);
+   false: one the function cannot give up, or unknown */
+bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
+                 uint32_t &vector);
+/* whether value suits the immediate constraint letter of target */
+bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
+
 /* the target's classification of an aggregate of size bytes and alignment
    align made of fields (sorted by offset; a union's overlap, a bit-field is
    one U8 per byte it occupies, a packed class's may be unaligned), as an
    argument
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
-   it; false: one these rules do not cover yet (over-aligned, some vector
-   aggregates, x87, Windows) */
+   it; false: one these rules do not cover yet (some vector aggregates, x87,
+   Windows) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out);
 
@@ -158,7 +174,7 @@ class Signature
     void result(const Passing &p);
     /* unnamed: an argument passed through a variadic signature's ... */
     void parameter(Scalar s, bool unnamed = false);
-    void parameter(const Passing &p);
+    void parameter(const Passing &p, bool unnamed = false);
     void variadic()
     {
         is_variadic = true;
@@ -168,7 +184,8 @@ class Signature
 
   private:
     static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
-    static void group(Array<uint32_t> &out, const Passing &p, bool result);
+    static void group(Array<uint32_t> &out, const Passing &p, bool result,
+                      uint32_t flags = 0);
     Array<uint32_t> argument_words, built;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
@@ -298,6 +315,12 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* ... of asm goto (8.6), which ends the block: targets[0] the
+       fallthrough, then a label per label of the template, each reached from
+       here alone */
+    void inline_assembly_goto(uint32_t statement, const uint32_t *words,
+                              uint32_t count, const Label *targets,
+                              uint32_t target_count);
     /* the address of this thread's object of thread-local symbol, by TLS
        model 0 local-exec, 1 initial-exec or 2 general dynamic */
     Value thread_address(uint32_t symbol, int model);
@@ -335,6 +358,12 @@ class FunctionBuilder
     void place(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
+    /* the address of the label placed at l is reference (a
+       symbol_address); a goto * to such an address */
+    void named_label(Label l, uint32_t reference);
+    void indirect_branch(Value address);
+    /* after finish */
+    void take_named_blocks(NamedBlocks &out);
     /* v is the result's piece (to_piece) */
     void return_value(Value v);
     void return_void();
@@ -375,9 +404,14 @@ class FunctionBuilder
     void resume(Value exception);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
-       (SPEC-vir.md 7, va_start; va_arg is not lowered for a built function) */
+       (SPEC-vir.md 7, va_start) */
     void variadic();
     void start_list(Value list);
+    /* the address of the next argument of the va_list at list, passed as p,
+       which the list moves past: va_arg as clang expands it, for AAPCS64's
+       va_list (not Apple's) and SysV x86-64's __va_list_tag (3.5.7); none
+       on another target */
+    Value next_argument(Value list, const Passing &p);
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
@@ -429,6 +463,11 @@ class FunctionBuilder
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
+    Value next_argument_a64(Value list, const Passing &p);
+    Value next_argument_x64(Value list, const Passing &p);
+    /* a va_list's field of 4 or 8 bytes */
+    Place list_field(Value list, int64_t at, Scalar s);
+    Value align_up(Value pointer, uint32_t align);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
     uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,
@@ -439,9 +478,15 @@ class FunctionBuilder
     Array<uint32_t> terminators;  /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
+    NamedBlocks named;
+    Array<uint32_t> named_labels; /* label ids, as named.references */
+    /* every goto * goes through one block: SPEC-vir.md's ibr */
+    Label dispatch;
+    Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
     bool x86_64 = false;
+    bool aapcs_list = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until
@@ -453,9 +498,14 @@ class PrebuiltFunctions
     static PrebuiltFunctions *create(vir::Target target);
     static void destroy(PrebuiltFunctions *p);
     /* f, built for the front end's symbol s, replaces s's body */
-    void add(uint32_t s, const vir::Function *f);
+    void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
+    /* the count of labels s's function names, label k's reference, and
+       whether it has a goto * */
+    uint32_t label_count(uint32_t s) const;
+    uint32_t label_reference(uint32_t s, uint32_t k) const;
+    bool dispatches(uint32_t s) const;
     vir::Target target() const
     {
         return unit.target;
@@ -464,6 +514,11 @@ class PrebuiltFunctions
   private:
     vir::Unit unit;
     Array<uint32_t> by_symbol; /* symbol -> function + 1 */
+    /* the functions that name labels: symbol, count, dispatches, then the
+       references */
+    Array<uint32_t> labels;
+    /* where s's entry starts in labels, plus 1; 0: none */
+    uint32_t label_entry(uint32_t s) const;
 };
 
 } // namespace codegen::gen

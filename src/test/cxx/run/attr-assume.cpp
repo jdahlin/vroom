@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [dcl.attr.assume] (C++23, clang's extension): [[assume(expr)]] on a null
    statement: the expression is analysed, not evaluated, the attribute
    may be ignored.  libc++'s __assume is [[__assume__(__cond)]]; */

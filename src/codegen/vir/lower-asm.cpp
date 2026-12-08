@@ -8,6 +8,7 @@
 #include "../walk/proto.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "preir.h"
+#include "codegen/gen.h"
 #include "common/softfloat.h"
 #include "port/cpu.h"
 
@@ -279,8 +280,11 @@ int asm_clobber_integer(const char *s, bool *bad)
     if ((s[0] == 'x' || s[0] == 'w') && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        if (r > 30)
+        if (r > 30) {
+            /* (no index: the callers shift by it) */
             *bad = true;
+            return -1;
+        }
         return r;
     }
     if (!strcmp(s, "fp"))
@@ -299,8 +303,11 @@ int asm_clobber_float(const char *s, bool *bad)
     if (s[0] && strchr("vqdshb", s[0]) && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        if (r > 31)
+        if (r > 31) {
+            /* (no index: the callers shift by it) */
             *bad = true;
+            return -1;
+        }
         return r;
     }
     return -1;
@@ -655,6 +662,46 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
 }
 
 } // namespace
+
+namespace gen
+{
+
+bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
+                 uint32_t &vector)
+{
+    bool bad = false;
+
+    if (target == vir::Target::X8664linux) {
+        asm_clobber_x64(name, &integer, &vector, &bad);
+        return !bad;
+    }
+    int r = asm_clobber_integer(name, &bad);
+    if (r >= 0) {
+        integer |= 1u << r;
+        return !bad;
+    }
+    r = asm_clobber_float(name, &bad);
+    if (r >= 0) {
+        vector |= 1u << r;
+        return !bad;
+    }
+    return !bad && (!strcmp(name, "memory") || !strcmp(name, "cc"));
+}
+
+bool asm_immediate_letter(vir::Target target, char letter, int64_t value)
+{
+    AsmLetters letters = asm_letters(target == vir::Target::X8664linux);
+
+    if (!letter || !strchr(letters.immediate, letter) || letter == 's')
+        return false;
+    if (letter == 'g')
+        return true;
+    if (target == vir::Target::X8664linux)
+        return x64_asm_immediate_check(letter, value);
+    return codegen_constraint_immediate_fits(letter, value);
+}
+
+} // namespace gen
 
 /* asm statement a with operands as a VIR asm (arm64, x86-64), true; false
    when it is not one this handles (the function then falls back) */

@@ -1,7 +1,7 @@
 // [ext:clang_builtin_functions] bit counts of values known only at run time,
 // zero included where it is defined; x86-64 has neither a defined bsr of
 // zero nor, without -mpopcnt, a population count instruction.
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 extern "C" int printf(const char *, ...);
 
 void counts(unsigned u, unsigned long long w)

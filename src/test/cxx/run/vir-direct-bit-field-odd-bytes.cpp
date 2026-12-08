@@ -1,6 +1,6 @@
 // [class.bit] bit-fields whose bytes are 3, 5, 6 or 7: loads, stores,
 // increments and lists that leave the neighbouring bytes alone
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 extern "C" int printf(const char *, ...);
 
 struct [[gnu::packed]] three {

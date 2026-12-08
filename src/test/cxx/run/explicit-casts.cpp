@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [expr.static.cast], [expr.const.cast], [expr.reinterpret.cast],
    [expr.cast], [expr.type.conv]: the named casts, the cast notation and the
    functional one, through conversion functions and constructors, between

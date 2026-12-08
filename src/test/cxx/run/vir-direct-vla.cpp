@@ -16,10 +16,10 @@ bool near(unsigned long a, unsigned long b)
         return b - a < 4096;
     return a - b < 4096;
 }
-int loop(int n, int rounds)
+long long loop(int n, int rounds)
 {
     unsigned long first = 0;
-    int total = 0;
+    long long total = 0;
     for (int r = 0; r < rounds; r++) {
         int a[bound(n)];
         int b[n] __attribute__((aligned(64)));
@@ -50,6 +50,6 @@ int rows(int n)
 
 int main()
 {
-    int looped = loop(100, 100000);
-    printf("%d %d %d\n", looped, calls, rows(5));
+    long long looped = loop(100, 100000);
+    printf("%lld %d %d\n", looped, calls, rows(5));
 }

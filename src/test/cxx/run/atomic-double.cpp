@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:clang_atomic] _Atomic(double) through the __c11 builtins, as
    libc++'s std::atomic<double> (Highway's spin_test): init, store, load,
    exchange, compare-exchange, assignment and compound assignment */
@@ -24,6 +25,18 @@ int main()
     a.value += 1.0;
     if (load(&a) != 9.0)
         return 4;
+    a.value -= 1.0;
+    a.value *= 4.0;
+    a.value /= 2.0;
+    if (load(&a) != 16.0)
+        return 6;
+    _Atomic(int) i = 7;
+    i *= 6;
+    i <<= 2;
+    i %= 100;
+    i += 2.5;
+    if (i != 70)
+        return 7;
     _Atomic(float) f = 0.5f;
     f = 1.5f;
     return f == 1.5f ? 0 : 5;

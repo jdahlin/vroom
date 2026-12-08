@@ -136,7 +136,7 @@ where a fast C++ vroom would succeed or fail.
 
 ## 6. What this asks of the C++ preparation
 
-`PLAN-tree.md` leaves the `ast.h` split and C++ lexing to a `PLAN-cxx.md`;
+the tree reorganisation leaves the `ast.h` split and C++ lexing to a the first C++ plan;
 `PLAN-quality.md` names `struct cc` as the obstacle and has the split drafted.
 Section 3 adds requirements to that split:
 

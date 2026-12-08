@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // sibling calls after a callee was passed the address of a local: a jump when the callee provably
 // drops it before returning (the neg_ functions below must keep their call: each hands the address
 // on, and reads it after the callee has used the stack, which a jump would have overwritten)
@@ -31,8 +32,8 @@ template <class D, class S> SI D load(const S *p)
     return d;
 }
 SI const float &smaller(const float &a, const float &b) { return b < a ? b : a; }
-static inline void set_two(float *x, float *y) { *x += 1.0f, *y += 2.0f; }
-template <class T> static inline T &&as_moved(T &t) { return static_cast<T &&>(t); }
+SI void set_two(float *x, float *y) { *x += 1.0f, *y += 2.0f; }
+template <class T> SI T &&as_moved(T &t) { return static_cast<T &&>(t); }
 
 SI void stage_k(F &r, F &g, F &b, F &a)
 {

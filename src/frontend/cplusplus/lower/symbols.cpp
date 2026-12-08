@@ -743,6 +743,10 @@ void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
         uint32_t function = symbol(x.details().gnu_cleanup, 0);
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
+        /* (the enclosing function calls it) */
+        note_call_may_throw(
+            x.details().gnu_cleanup,
+            analysis.entity_table[x.details().gnu_cleanup].type);
     }
     symbol_visibility(e, s);
     if (x.details().section) {

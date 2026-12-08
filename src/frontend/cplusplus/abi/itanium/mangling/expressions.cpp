@@ -1,6 +1,6 @@
 /*
  * mangling/expressions.cpp: [abi:expressions] and [abi:mangling.literal]: what the four sources of
- * expressions share, and the refusals (doc/PLAN-mangling.md).
+ * expressions share, and the refusals.
  */
 #include <array>
 #include "mangling-internal.h"

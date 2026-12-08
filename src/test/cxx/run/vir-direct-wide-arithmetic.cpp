@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
 extern "C" int printf(const char *, ...);
@@ -28,7 +29,9 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     u128 ua = a, ub = b;
     words(a + b);
     words(a - b);
-    words(a * b);
+    // (the products that overflow are unsigned; the signed one fits)
+    words(ua * ub);
+    words(a / b * b);
     words(a / b);
     words(a % b);
     words(ua / ub);
@@ -56,7 +59,7 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     i128 c = a;
     c += b;
     c -= 3;
-    c *= b;
+    c *= ub;
     c /= 7;
     c %= b;
     c <<= n;
@@ -97,7 +100,7 @@ __attribute__((noinline)) void doubles(long double a, long double b)
         show(v);
     printf("%d%d%d%d%d%d%d\n", a == b, a != b, a < b, a <= b, a > b, a >= b,
            !a);
-    printf("%d %u %lld %d %d %a %a\n", static_cast<int>(a),
+    printf("%d %u %lld %d %d %a %a\n", static_cast<int>(a / 1e10L),
            static_cast<unsigned>(b), static_cast<long long>(a),
            static_cast<short>(b), static_cast<bool>(a),
            static_cast<double>(a),

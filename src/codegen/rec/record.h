@@ -6,8 +6,7 @@
  * places: r[0] the result, r[1..3] the operands, so that a pass can ask a
  * CPU's op table (opdesc) which fields a record reads and writes without
  * knowing the instruction.  x86-64 is the only user so far; arm64 keeps
- * its own struct ins until it moves (TODO.md "arm64 and wasm on the
- * shared walker"), so this one is called rec.
+ * its own struct ins, not moved to these records, so this one is called rec.
  */
 #ifndef VCC_CODEGEN_RECORD_H
 #define VCC_CODEGEN_RECORD_H

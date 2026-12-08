@@ -6,11 +6,6 @@
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels (.Lvcclsda, .Lvcc_personality), clang -O0 with symbols
    (GCC_except_table, DW.ref.__gxx_personality_v0) */
-/* nothing throws, and the test links no C++ runtime */
-extern "C" {
-void __gxx_personality_v0() {}
-void _Unwind_Resume() {}
-}
 struct Pair {
     long a, b;
 };

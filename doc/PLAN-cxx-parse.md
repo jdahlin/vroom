@@ -1,6 +1,7 @@
 # The C++ parser, written against the standard
 
-Status: plan, for review before any code (2026-11-16).  Continues
+Status: implemented in `src/frontend/cplusplus/parser/` (planned
+2026-11-16).  Continues
 `PLAN-cxx-spec.md` after L3 (the preprocessor); its conventions hold here
 (layout mirrors the standard, the standard's terms as names, comments cite
 and quote, extensions in `ext/`, owners, no conditional operator).

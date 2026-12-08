@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // reads of internal const variables with constant initializers that are not
 // usable in constant expressions: their values, as the C lowering folds them
 extern "C" int printf(const char *, ...);

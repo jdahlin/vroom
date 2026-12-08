@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Volatile accesses survive one for one: the loads and stores of each function in
-src/test/volatile/*.c (-S), against the "/* ld N st N */" before it, for the
+src/test/volatile/*.c and *.cpp (-S), against the "/* ld N st N */" before it, for the
 direct emitter (-O1) and for VIR (-O2, -O3).  --bin-dir DIR picks vpp."""
 import os, re, subprocess, sys, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +16,10 @@ ST = re.compile(r'^\t(str|stur|strb|strh|sturb|sturh|stp)\t(.*)')
 SAVE = re.compile(r'^(x(19|2\d|30)|d(8|9|1[0-5]))\b.*\[x29')   # callee-save traffic (x29-relative; locals are at sp)
 
 def counts(src, level):
-    s = subprocess.run([vpp, level, '-S', src, '-o', '-'], capture_output=True, text=True)
+    flags = []
+    if src.endswith('.cpp'):
+        flags = ['-fvir-cxx=only']
+    s = subprocess.run([vpp, level, *flags, '-S', src, '-o', '-'], capture_output=True, text=True)
     if s.returncode:
         sys.exit(f'{src}: vpp failed\n{s.stderr}')
     out, fn = {}, None
@@ -33,7 +36,7 @@ def counts(src, level):
     return out
 
 bad = n = 0
-for src in sorted(glob.glob(os.path.join(root, 'src/test/volatile/*.c'))):
+for src in sorted(glob.glob(os.path.join(root, 'src/test/volatile/*.c*'))):
     want = {m.group(3): [int(m.group(1)), int(m.group(2))]
             for m in re.finditer(r'/\* ld (\d+) st (\d+) \*/[^(\n]*?(\w+)\(', open(src).read())}
     for level in ('-O1', '-O2', '-O3'):

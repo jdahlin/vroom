@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 bench/cxx-json.py: how far vcc's C++ front end gets on nlohmann/json's unit
-tests (doc/PLAN-cxx.md: "Progress is measured by bench/cxx-json.py").
+tests (progress on the front end is measured by this).
 
 Each test TU of work/cxx/json/src/tests (src/unit.cpp, the doctest main, and
 src/unit-*.cpp; unit-comparison.cpp a second time as test-comparison_legacy)

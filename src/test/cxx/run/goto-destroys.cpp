@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=on */
 /* [stmt.dcl]/2: "Upon each transfer of control ... within a function from
    a point P to a point Q, each variable with automatic storage duration
    that is active at P and not at Q is destroyed": a goto out of blocks, a

@@ -453,6 +453,14 @@ static const auto x86_header_bodies = std::to_array<const cc::X86HeaderBody>({
 
 #undef X86_ASM
 
+int x86_header_body_params(const char *name, size_t length)
+{
+    for (const auto &body : cc::x86_header_bodies)
+        if (strlen(body.name) == length && !memcmp(body.name, name, length))
+            return body.params;
+    return -1;
+}
+
 uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc)
 {
