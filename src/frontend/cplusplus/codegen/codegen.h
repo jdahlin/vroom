@@ -52,7 +52,23 @@ struct SourceLocationValue {
     uint64_t number = 0;
 };
 
+/* a function the implementation makes, with no body of the program's:
+   request.function is what it is made for */
+struct Synthesis {
+    enum class Kind : uint8_t {
+        None,
+        /* [abi:mangling-special-thunks]: target(this adjusted by
+           adjustment and then by the vcall offset at vcall in the object's
+           virtual table, the parameters) */
+        Thunk,
+    };
+    Kind kind = Kind::None;
+    int64_t adjustment = 0, vcall = 0;
+    uint32_t target = 0;
+};
+
 struct FunctionRequest {
+    Synthesis synthesis;
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;

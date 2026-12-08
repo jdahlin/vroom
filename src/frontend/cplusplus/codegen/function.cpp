@@ -288,6 +288,7 @@ class Emitter
        entry: to be built again */
     bool needs_flags = false;
     bool build(vir::Function *f);
+    bool build_thunk(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
@@ -11399,9 +11400,85 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
 
 } // namespace
 
+/* the parameters forwarded as they came, so that no object is copied */
+bool Emitter::build_thunk(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    Signature signature, called;
+    Argument result;
+    bool returns = false;
+    OwnedArray<Argument> parameters, again;
+    if (record(x.type).variadic)
+        return refuse("a thunk of a variadic function");
+    if (r.target == vir::Target::A64Darwin &&
+        x.special == Entity::SpecialMember::Destructor)
+        return refuse("a destructor's thunk returning this");
+    if (!signature_of(x.type, true, signature, result, returns, parameters) ||
+        !signature_of(x.type, true, called, result, returns, again))
+        return refuse(signature_reason);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    OwnedArray<Value> arguments;
+    bool in_result = returns && result.aggregate &&
+                     result.passing.kind == Passing::Kind::Result;
+    if (in_result)
+        arguments.append(b->result_pointer());
+    size_t object = arguments.size();
+    arguments.append(b->parameter(0, Scalar::Ptr));
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        const Argument &p = parameters[i];
+        if (!p.aggregate || p.indirect) {
+            arguments.append(b->parameter(i + 1, p.scalar));
+        } else if (p.passing.kind == Passing::Kind::Registers) {
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                arguments.append(
+                    b->parameter_piece(i + 1, k, p.passing.classes[k]));
+        } else {
+            arguments.append(b->parameter(i + 1, Scalar::Ptr));
+        }
+    }
+    Value self = arguments[object];
+    Value adjusted = self;
+    if (r.synthesis.adjustment)
+        adjusted = b->offset(self, r.synthesis.adjustment);
+    if (r.synthesis.vcall) {
+        Value table =
+            b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
+        Value by = b->load({.address = b->offset(table, r.synthesis.vcall),
+                            .scalar = Scalar::I64,
+                            .align = 8});
+        adjusted = b->offset(adjusted, by);
+    }
+    arguments[object] = adjusted;
+    Value callee = b->symbol_address(r.synthesis.target);
+    auto count = static_cast<uint32_t>(arguments.size());
+    if (returns && result.aggregate) {
+        std::array<Value, 4> pieces;
+        b->call(callee, called, arguments.data(), count, &result.passing,
+                pieces.data());
+        b->return_pieces(result.passing, pieces.data());
+    } else {
+        Value v = b->call(callee, called, arguments.data(), count,
+                          result.scalar, returns);
+        if (returns)
+            b->return_value(b->to_piece(v, result.scalar));
+        else
+            b->return_void();
+    }
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
 bool build_function(const FunctionRequest &request, vir::Function *f,
                     const char **why)
 {
+    if (request.synthesis.kind == Synthesis::Kind::Thunk) {
+        Emitter e(request, false);
+        bool built = e.build_thunk(f);
+        *why = e.why;
+        return built;
+    }
     {
         Emitter e(request, false);
         bool built = e.build(f);

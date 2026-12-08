@@ -485,7 +485,8 @@ class CLowering
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
-    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant);
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
+                         const codegen::Synthesis &made = {});
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);

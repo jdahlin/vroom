@@ -702,7 +702,7 @@ uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
 }
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
-                                int variant)
+                                int variant, const codegen::Synthesis &made)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;
@@ -728,6 +728,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.function = e;
     request.symbol = s;
     request.variant = variant;
+    request.synthesis = made;
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
