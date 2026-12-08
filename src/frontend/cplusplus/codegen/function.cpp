@@ -2038,8 +2038,24 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     if (k.kind != Type::Kind::ClassType)
         return refuse("a list for what is not a class or array");
     const Entity &c = a.entity_table[k.entity];
-    if (c.union_ || c.details().virtual_base_count)
-        return refuse("a list of a union or of a class with virtual bases");
+    if (c.details().virtual_base_count)
+        return refuse("a list of a class with virtual bases");
+    if (c.union_) {
+        /* [dcl.init.aggr]/19: one member, the first or the designated one
+           (n.a), at the start; the bytes beyond it zero, as C's */
+        EntityIndex chosen;
+        if (n.a)
+            chosen = n.entity_a();
+        else
+            for (EntityIndex m : a.members_of(c))
+                if (!chosen && a.initializer_member(m))
+                    chosen = m;
+        if (n.count != 1 || !chosen || a.entity_table[chosen].bit_field ||
+            a.holds_data_member_pointer(t))
+            return refuse("a list of a union not built yet");
+        b->fill(x.at, x.align, 0, size);
+        return initialize(x, a.entity_table[chosen].type, items[0]);
+    }
     /* (a constant object's value as a list has no virtual table pointers) */
     if (c.details().dynamic)
         return refuse("a list of a polymorphic class");
