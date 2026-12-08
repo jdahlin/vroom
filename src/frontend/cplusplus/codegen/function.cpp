@@ -44,6 +44,8 @@ struct Cleanup {
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... or the function of a cleanup attribute, given object */
+    uint32_t function = 0;
     /* ... or the __cxa_guard_abort of a static's guard (object) */
     uint32_t abort = 0;
     /* an array (step not 0): count elements step bytes apart, or as many
@@ -482,6 +484,8 @@ class Emitter
     /* statements */
     bool statement(uint32_t n);
     bool declaration(const SemanticNode &n);
+    bool declared_variable(const SemanticNode &n);
+    bool attribute_cleanup(EntityIndex variable, EntityIndex function);
     bool guarded_static(const SemanticNode &n);
     bool static_object(const SemanticNode &n, const StaticGuard &g,
                        Value object, Value aborted, bool constant,
@@ -3202,7 +3206,49 @@ bool Emitter::guarded_static(const SemanticNode &n)
     return true;
 }
 
+/* [ext:gnu_attributes] cleanup: the function is called with the variable's
+   address when its scope is left, before its destructor */
+bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
+{
+    if (variable == named_return && named_return)
+        return refuse("a cleanup attribute on a named return object");
+    const Entity &f = a.entity_table[function];
+    if (r.exceptions && !record(f.type).non_throwing) {
+        /* no landing pad is made around the call: right only where an
+           exception from it has nothing to destroy on its way out */
+        bool needs_pad = record(a.entity_table[r.function].type).non_throwing ||
+                         constructed_members || allocations || has_epilogue ||
+                         partial ||
+                         std::any_of(cleanups.begin(), cleanups.end(),
+                                     [](const Cleanup &c) { return !c.stack; });
+        if (needs_pad)
+            return refuse("a cleanup function that may throw");
+    }
+    uint32_t symbol = r.symbol_of(r.context, function);
+    if (!symbol)
+        return refuse("a cleanup function without a symbol");
+    Value object;
+    for (size_t i = locals.size(); i-- > 0 && !object;)
+        if (locals[i].entity == variable)
+            object = locals[i].place.address;
+    if (!object)
+        return refuse("a variable with a cleanup attribute");
+    cleanups.append({.object = object, .destructor = {}, .function = symbol});
+    return true;
+}
+
 bool Emitter::declaration(const SemanticNode &n)
+{
+    if (!declared_variable(n))
+        return false;
+    const Entity &x = a.entity_table[n.entity_a()];
+    if (x.kind != Entity::Kind::Variable || !x.automatic ||
+        !x.details().gnu_cleanup)
+        return true;
+    return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
+}
+
+bool Emitter::declared_variable(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
     if (x.kind != Entity::Kind::Variable)
@@ -3222,9 +3268,9 @@ bool Emitter::declaration(const SemanticNode &n)
     }
     if (x.details().asm_label)
         register_variables = true;
-    if (x.details().gnu_cleanup)
-        return refuse("a variable with a cleanup attribute");
     if (a.variable_length_array(x.type)) {
+        if (x.details().gnu_cleanup)
+            return refuse("a variable with a cleanup attribute");
         if (n.b)
             return refuse("an initialized variable length array");
         return variable_array(n.entity_a(), x.type);
@@ -4382,6 +4428,13 @@ bool Emitter::run(const Cleanup &c)
                 false);
         return true;
     }
+    if (c.function) {
+        Signature one;
+        one.parameter(Scalar::Ptr);
+        b->call(b->symbol_address(c.function), one, &c.object, 1, Scalar::Ptr,
+                false);
+        return true;
+    }
     if (c.deallocation) {
         allocated = c.object;
         return discard(c.deallocation);
@@ -4472,8 +4525,8 @@ bool Emitter::unwind_pad(Label &pad)
             const Cleanup &y = cleanups[i];
             same = x.object.id == y.object.id && x.destructor == y.destructor &&
                    x.deallocation == y.deallocation && x.abort == y.abort &&
-                   x.count == y.count && x.built.id == y.built.id &&
-                   x.flag.id == y.flag.id;
+                   x.function == y.function && x.count == y.count &&
+                   x.built.id == y.built.id && x.flag.id == y.flag.id;
         }
         if (same) {
             pad = last.label;
