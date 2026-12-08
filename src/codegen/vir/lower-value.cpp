@@ -1665,6 +1665,8 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
     uint64_t bytes = codegen_type_size(c, from);
 
     if (codegen_type_is_float(c, fe) && codegen_type_is_float(c, te) &&
+        KIND(c, fe) != cc::AstTypeBfloat16 &&
+        KIND(c, te) != cc::AstTypeBfloat16 &&
         ((codegen_type_size(c, fe) == 2 && codegen_type_size(c, te) == 4) ||
          (codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 2))) {
         /* half floats: vcvtph2ps and vcvtps2ph (round to nearest), 8 or 16
