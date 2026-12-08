@@ -4009,6 +4009,11 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
                     return CONST_NOT_CONSTANT_RULE;
                 return CONST_NOT_CONSTANT;
             }
+            /* [expr.const]/5.12: reading an extern variable or reference
+               with no definition */
+            if (!e.defined && !e.definition && !state.potential)
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::read_non_constexpr_variable);
             return CONST_UNKNOWN;
         }
         FundamentalType t = evaluated_type(e.type);
