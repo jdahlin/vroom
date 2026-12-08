@@ -338,14 +338,14 @@ static inline bool operand_kind_is_value(uint32_t k)
 }
 
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
-static std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
-    field_masks;
+std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
+    operand_field_masks;
 
 __attribute__((constructor)) static void field_masks_init()
 {
     for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
         for (int k = 0; k < 3; k++)
-            vir::field_masks[op] |= static_cast<uint8_t>(
+            vir::operand_field_masks[op] |= static_cast<uint8_t>(
                 (vir::operand_kind_is_value(
                      vir::opcode_table[op].operand_kinds[k])
                      ? 1u
@@ -356,10 +356,21 @@ __attribute__((constructor)) static void field_masks_init()
                      ? 8u
                      : 0)
                     << k);
+    /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
+    for (vir::Op op :
+         {vir::Op::Call, vir::Op::Ret, vir::Op::Invoke, vir::Op::Br,
+          vir::Op::Asm, vir::Op::Asmgoto, vir::Op::Switch, vir::Op::Ibr})
+        vir::operand_field_masks[std::to_underlying(op)] |=
+            vir::OperandFieldsOnly;
+    for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++) {
+        if (!vir::opcode_table[op].name)
+            vir::operand_field_masks[op] = vir::OperandFieldsOnly;
+        vir::operand_field_masks[op] ^= vir::OperandFieldsOnly;
+    }
 }
 
-void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
-                           vir::Insn *in, bool blocks)
+void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
+                                 vir::Insn *in, bool blocks)
 {
     const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     vir::Op op = in->op;
@@ -369,9 +380,10 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                       .stride = 1);
     if (op >= vir::Op::TargetFirst || !oi->name)
         return;
-    it->field_mask = (blocks ? vir::field_masks[std::to_underlying(op)] >> 3
-                             : vir::field_masks[std::to_underlying(op)]) &
-                     7;
+    it->field_mask =
+        (blocks ? vir::operand_field_masks[std::to_underlying(op)] >> 3
+                : vir::operand_field_masks[std::to_underlying(op)]) &
+        7;
     /* extra lists: n words at base (each a pointer-sized group, stride apart) */
     if (!blocks) {
         if ((op == vir::Op::Call || op == vir::Op::Ret ||
