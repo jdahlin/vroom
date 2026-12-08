@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [class.temporary]/6: a temporary bound to a reference member in an aggregate's braced-init-list lives as
 // long as the aggregate variable; from parentheses it does not.  vcc destroyed it at the end of the
 // full-expression either way.

@@ -299,6 +299,11 @@ class Emitter
     uint32_t lists = 0;
     /* the prvalue whose temporary a reference variable extends */
     uint32_t extending = 0;
+    /* [class.temporary]/6: the temporaries that reference members of the
+       aggregate variable being initialized extend */
+    OwnedArray<uint32_t> extended_members;
+    void extend_members(uint32_t list);
+    bool take_extended(uint32_t index);
     /* in a variable's initializer, outside its calls: an initializer_list's
        backing array lives as long as the variable ([dcl.init.list]/6) */
     bool extend_arrays = false;
@@ -411,6 +416,8 @@ class Emitter
     bool jump_allowed();
     bool variable_array(EntityIndex e, QualifiedType t);
     Value variable_size(const SemanticNode &n);
+    bool evaluate_bounds(QualifiedType t);
+    Value bytes_of(QualifiedType t);
     /* inside an expression statement, whose temporaries are destroyed at
        its end ([class.temporary]/4), and not in a part of it evaluated
        conditionally or repeatedly */
@@ -3702,28 +3709,13 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         return refuse("an asm or variable length array in an always_inline "
                       "function");
     const Type &k = record(t);
-    uint64_t element = a.size_of_type(k.operand);
     QualifiedType destructible;
-    if (!element || a.element_destructor(k.operand, destructible))
+    if ((!a.has_variable_bound(k.operand) && !a.size_of_type(k.operand)) ||
+        a.element_destructor(k.operand, destructible))
         return refuse("a variable length array of these elements");
-    Scalar s = Scalar::I64;
-    if (!scalar_of(node(k.variable_bound).type, s))
-        return refuse("a variable length array's bound");
-    Value bytes;
-    /* (the cleanup of the stack below is not the bound's) */
-    {
-        FullExpression bound(*this);
-        Value count = value(k.variable_bound);
-        if (!count)
-            return false;
-        bytes =
-            op(Binary::Mul, b->convert(count, s, Scalar::U64), word(element));
-        if (!bound.end())
-            return false;
-    }
-    Value kept = b->slot(8, 8);
-    b->store({.address = kept, .scalar = Scalar::U64, .align = 8}, bytes);
-    variable_arrays.append({.type = t.unqualified(), .bytes = kept});
+    if (!evaluate_bounds(t))
+        return false;
+    Value bytes = bytes_of(t);
     uint32_t align =
         std::max(align_of(k.operand), a.entity_table[e].details().alignment);
     cleanups.append(
@@ -3746,14 +3738,111 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
     return true;
 }
 
-Value Emitter::variable_size(const SemanticNode &n)
+/* the bytes of an object of type t: of a variable length array type, as
+   its bounds made them where they were evaluated; no value: not met */
+Value Emitter::bytes_of(QualifiedType t)
 {
+    if (!a.has_variable_bound(t) || record(t).kind != Type::Kind::Array)
+        return word(a.size_of_type(t));
     for (size_t i = variable_arrays.size(); i-- > 0;)
-        if (variable_arrays[i].type == n.computation.unqualified())
+        if (variable_arrays[i].type == t.unqualified())
             return b->load({.address = variable_arrays[i].bytes,
                             .scalar = Scalar::U64,
                             .align = 8});
-    return refused("the size of a variably modified type not declared here");
+    return {};
+}
+
+/* [ext:clang_vla] the bounds of the variably modified type t, evaluated
+   here, outermost first, and the bytes of each array type in it kept; one
+   met before (named again through a typedef) keeps its own */
+bool Emitter::evaluate_bounds(QualifiedType t)
+{
+    const Type &k = record(t);
+    switch (k.kind) {
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::PointerToMember:
+        return evaluate_bounds(k.operand);
+    case Type::Kind::Array:
+        break;
+    default:
+        return true;
+    }
+    if (!a.has_variable_bound(t) || bytes_of(t))
+        return true;
+    Value count = word(k.bound);
+    if (k.variable_bound) {
+        Scalar s = Scalar::I64;
+        if (!scalar_of(node(k.variable_bound).type, s))
+            return refuse("a variable length array's bound");
+        /* (a cleanup of the stack around it is not the bound's) */
+        FullExpression bound(*this);
+        Value v = value(k.variable_bound);
+        if (!v)
+            return false;
+        count = b->convert(v, s, Scalar::U64);
+        if (!bound.end())
+            return false;
+    }
+    /* (kept: the element's bounds may branch) */
+    Value counted = b->slot(8, 8);
+    Place kept_count = {.address = counted, .scalar = Scalar::U64, .align = 8};
+    b->store(kept_count, count);
+    if (!evaluate_bounds(k.operand))
+        return false;
+    Value element = bytes_of(k.operand);
+    if (!element)
+        return refuse("a variably modified type of these elements");
+    Value kept = b->slot(8, 8);
+    b->store({.address = kept, .scalar = Scalar::U64, .align = 8},
+             op(Binary::Mul, b->load(kept_count), element));
+    variable_arrays.append({.type = t.unqualified(), .bytes = kept});
+    return true;
+}
+
+Value Emitter::variable_size(const SemanticNode &n)
+{
+    /* (sizeof a type-id that writes the bounds evaluates them) */
+    if (!evaluate_bounds(n.computation))
+        return {};
+    Value bytes = bytes_of(n.computation);
+    if (!bytes)
+        return refused("the size of a variably modified type not declared "
+                       "here");
+    return bytes;
+}
+
+void Emitter::extend_members(uint32_t list)
+{
+    const SemanticNode &x = node(list);
+    /* (op 1: from parentheses, which extend nothing) */
+    if (x.kind != SemanticNode::Kind::InitializerList || x.op)
+        return;
+    CheckedSpan<const uint32_t> items = a.semantics.items(x.first);
+    for (uint32_t i = 0; i < x.count; i++) {
+        if (node(items[i]).kind != SemanticNode::Kind::BindReference) {
+            extend_members(items[i]);
+            continue;
+        }
+        uint32_t target = node(items[i]).a;
+        uint32_t whole = bound_temporary(target);
+        if (node(whole).category == ValueCategory::Prvalue)
+            target = whole;
+        extended_members.append(target);
+    }
+}
+
+bool Emitter::take_extended(uint32_t index)
+{
+    if (index == extending) {
+        extending = 0;
+        return true;
+    }
+    for (uint32_t i : extended_members)
+        if (i == index)
+            return true;
+    return false;
 }
 
 /* a slot for e, a scalar or a reference, in scope from now */
@@ -4089,6 +4178,10 @@ bool Emitter::declaration(const SemanticNode &n)
 bool Emitter::declared_variable(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
+    /* [ext:clang_vla] a typedef or alias of a variably modified type
+       evaluates its bounds here */
+    if (x.kind == Entity::Kind::TypedefName)
+        return evaluate_bounds(x.type);
     if (x.kind != Entity::Kind::Variable)
         return refuse("a declaration that is not of a variable");
     if (!x.automatic) {
@@ -4115,6 +4208,8 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return refuse("an initialized variable length array");
         return variable_array(n.entity_a(), x.type);
     }
+    if (a.has_variable_bound(x.type) && !evaluate_bounds(x.type))
+        return false;
     /* [basic.scope.pdecl]/1: the variable is in scope in its own
        initializer */
     Local l;
@@ -4141,12 +4236,13 @@ bool Emitter::declared_variable(const SemanticNode &n)
     if (l.object) {
         Address at = {.at = l.place.address, .align = l.place.align};
         if (n.b) {
-            /* (a reference member that would extend a temporary is refused
-               in initialize) */
             FullExpression initializer(*this);
+            extended_members.clear();
+            extend_members(n.b);
             extend_arrays = true;
             bool ok = initialize(at, x.type, n.b);
             extend_arrays = false;
+            extended_members.clear();
             if (!ok || !initializer.end())
                 return false;
         }
@@ -4418,6 +4514,22 @@ bool Emitter::discard(uint32_t index)
         /* [expr.comma]/1 */
         if (n.kind == SemanticNode::Kind::Comma)
             return discard(n.a) && discard(n.b);
+        /* [expr.cond]/2: both operands void */
+        if (n.kind == SemanticNode::Kind::Conditional && n.b) {
+            Counted conditionally(branches);
+            Label then = b->label(), otherwise = b->label(), done = b->label();
+            if (!condition(n.a, then, otherwise))
+                return false;
+            b->place(then);
+            if (!discard(n.b))
+                return false;
+            b->branch(done);
+            b->place(otherwise);
+            if (!discard(n.c))
+                return false;
+            b->place(done);
+            return true;
+        }
         /* [expr.type.conv]/2: void() has no effect */
         if (n.kind == SemanticNode::Kind::Constant)
             return true;
@@ -4644,9 +4756,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
             }
             return true;
         }
-        bool extended = index == extending;
-        if (extended)
-            extending = 0;
+        bool extended = take_extended(index);
         if (!extended && !can_destroy_temporary(n.type))
             return refuse("a temporary with a destructor");
         x = temporary_object(n.type);
@@ -4833,7 +4943,10 @@ Value Emitter::advance(Value p, QualifiedType t, Value count,
     if (k.kind != Type::Kind::Pointer)
         return refused("arithmetic on what is not a pointer");
     uint64_t size = a.size_of_type(k.operand);
-    if (!size)
+    Value bytes;
+    if (a.has_variable_bound(k.operand))
+        bytes = bytes_of(k.operand);
+    if (!size && !bytes)
         return refused("arithmetic on a pointer to an incomplete type");
     Scalar wide = Scalar::U64;
     if (::codegen::gen::scalar_is_signed(count_scalar))
@@ -4841,10 +4954,10 @@ Value Emitter::advance(Value p, QualifiedType t, Value count,
     Value n = b->convert(count, count_scalar, wide);
     if (subtract)
         n = b->negate(n);
-    if (size != 1)
-        n = b->binary(::codegen::gen::Binary::Mul, n,
-                      b->integer(vir::Type::I64, static_cast<int64_t>(size)),
-                      true, false);
+    if (!bytes && size != 1)
+        bytes = b->integer(vir::Type::I64, static_cast<int64_t>(size));
+    if (bytes)
+        n = b->binary(::codegen::gen::Binary::Mul, n, bytes, true, false);
     return b->offset(p, n);
 }
 
@@ -5730,14 +5843,9 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     Scalar s = Scalar::I64;
     QualifiedType to;
     if (referee_of(t, to)) {
-        auto mark = cleanups.size();
         Value v = reference(init);
         if (!v)
             return false;
-        /* [class.temporary]/6: a reference member of an aggregate extends
-           its temporary: not built yet */
-        if (lists && cleanups.size() > mark)
-            return refuse("a temporary a reference member extends");
         b->store({.address = x.at, .scalar = Scalar::Ptr, .align = x.align}, v);
         return true;
     }
@@ -6854,9 +6962,7 @@ uint32_t Emitter::bound_temporary(uint32_t index) const
 bool Emitter::materialize(uint32_t index, Address &x)
 {
     const SemanticNode &n = node(index);
-    bool extended = index == extending;
-    if (extended)
-        extending = 0;
+    bool extended = take_extended(index);
     if (!extended && !can_destroy_temporary(n.type))
         return refuse("a temporary with a destructor");
     x = temporary_object(n.type);
@@ -7144,6 +7250,11 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
             return refuse("a list of a pointer to member function");
         return initialize_member_function(x, a.semantics.items(n.first)[0]);
     }
+    case SemanticNode::Kind::Constant:
+        /* [expr.type.conv]/2: T() is the null value */
+        if (n.value)
+            break;
+        return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize_member_function(x, n.b);
     case SemanticNode::Kind::Call:
@@ -7329,6 +7440,11 @@ Value Emitter::conversion(const SemanticNode &n)
 {
     Scalar to = Scalar::I64, from = Scalar::I64;
     scalar_of(n.type, to);
+    /* [ext:clang_vla] a cast to a variably modified type evaluates the
+       bounds its type-id writes */
+    if (a.has_variable_bound(n.type) && !a.has_variable_bound(node(n.a).type) &&
+        !evaluate_bounds(n.type))
+        return {};
     switch (static_cast<ConversionKind>(n.op)) {
     case ConversionKind::LvalueToRvalue: {
         /* [basic.def.odr]/4: a variable usable in constant expressions
@@ -9126,6 +9242,10 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (f.immediate && n.evaluation == Constness::Constant &&
             scalar_of(n.type, s) && s != Scalar::Ptr)
             return constant(s, n.value);
+        /* (of a void function: nothing, and no refusal) */
+        if (f.immediate && record(n.type).kind == Type::Kind::Fundamental &&
+            record(n.type).fundamental == FundamentalType::Void)
+            return {};
         return refused("a call of an immediate function");
     }
     /* [ext:gnu_library_builtins] std::move, forward, addressof and their
