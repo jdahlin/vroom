@@ -61,6 +61,9 @@ struct Cleanup {
     bool argument = false;
     /* an element of the initializer list at this depth, 0: none */
     uint32_t list = 0;
+    /* ... or the stack given back to object, a stacksave's value (a
+       variable length array's scope): nothing for a landing pad */
+    bool stack = false;
 };
 
 /* a landing pad to be emitted after the body: it destroys
@@ -236,6 +239,15 @@ class Emitter
     }
     /* the enclosing array loop's index */
     Value array_index;
+    /* [ext:clang_vla] the byte size of each variable length array declared,
+       by its type, in a slot */
+    struct VariableArray {
+        TypeIndex type;
+        Value bytes;
+    };
+    OwnedArray<VariableArray> variable_arrays;
+    bool variable_array(EntityIndex e, QualifiedType t);
+    Value variable_size(const SemanticNode &n);
     /* inside an expression statement, whose temporaries are destroyed at
        its end ([class.temporary]/4), and not in a part of it evaluated
        conditionally or repeatedly */
@@ -2054,6 +2066,65 @@ bool Emitter::statement(uint32_t index)
     }
 }
 
+/* [ext:clang_vla] an array whose bound is evaluated here, on the stack
+   until its scope is left */
+bool Emitter::variable_array(EntityIndex e, QualifiedType t)
+{
+    const Type &k = record(t);
+    uint64_t element = a.size_of_type(k.operand);
+    QualifiedType destructible;
+    if (!element || a.element_destructor(k.operand, destructible))
+        return refuse("a variable length array of these elements");
+    Scalar s = Scalar::I64;
+    if (!scalar_of(node(k.variable_bound).type, s))
+        return refuse("a variable length array's bound");
+    Value bytes;
+    /* (the cleanup of the stack below is not the bound's) */
+    {
+        FullExpression bound(*this);
+        Value count = value(k.variable_bound);
+        if (!count)
+            return false;
+        bytes =
+            op(Binary::Mul, b->convert(count, s, Scalar::U64), word(element));
+        if (!bound.end())
+            return false;
+    }
+    Value kept = b->slot(8, 8);
+    b->store({.address = kept, .scalar = Scalar::U64, .align = 8}, bytes);
+    variable_arrays.append({.type = t.unqualified(), .bytes = kept});
+    uint32_t align =
+        std::max(align_of(k.operand), a.entity_table[e].details().alignment);
+    cleanups.append(
+        {.object = b->stack_save(), .destructor = {}, .stack = true});
+    Value room = bytes;
+    if (align > 16)
+        room = op(Binary::Add, bytes, word(align));
+    Value at = b->stack_allocate(room);
+    if (align > 16) {
+        Value address = b->convert(at, Scalar::Ptr, Scalar::U64);
+        at = b->offset(at, op(Binary::And, op(Binary::Sub, word(0), address),
+                              word(align - 1)));
+    }
+    Local l;
+    l.entity = e;
+    l.object = true;
+    l.referee = t;
+    l.place = {.address = at, .scalar = Scalar::I8, .align = align};
+    locals.append(l);
+    return true;
+}
+
+Value Emitter::variable_size(const SemanticNode &n)
+{
+    for (size_t i = variable_arrays.size(); i-- > 0;)
+        if (variable_arrays[i].type == n.computation.unqualified())
+            return b->load({.address = variable_arrays[i].bytes,
+                            .scalar = Scalar::U64,
+                            .align = 8});
+    return refused("the size of a variably modified type not declared here");
+}
+
 /* a slot for e, a scalar or a reference, in scope from now */
 bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 {
@@ -2066,6 +2137,10 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         requested = a.entity_table[e].details().alignment;
     if (in_memory(t) || k == Type::Kind::Array) {
         uint64_t size = a.size_of_type(t);
+        /* [ext:gnu_zero_length_arrays] an object of no bytes */
+        if (!size && k == Type::Kind::Array && record(t).bound_known &&
+            !record(t).bound)
+            size = 1;
         if (!size)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
@@ -2264,6 +2339,11 @@ bool Emitter::declaration(const SemanticNode &n)
     }
     if (x.details().gnu_cleanup)
         return refuse("a variable with a cleanup attribute");
+    if (a.variable_length_array(x.type)) {
+        if (n.b)
+            return refuse("an initialized variable length array");
+        return variable_array(n.entity_a(), x.type);
+    }
     /* [basic.scope.pdecl]/1: the variable is in scope in its own
        initializer */
     Local l;
@@ -3425,6 +3505,10 @@ void Emitter::built_element(QualifiedType t, Value object)
 /* the code of one cleanup */
 bool Emitter::run(const Cleanup &c)
 {
+    if (c.stack) {
+        b->stack_restore(c.object);
+        return true;
+    }
     if (c.abort) {
         Signature one;
         one.parameter(Scalar::Ptr);
@@ -3498,7 +3582,8 @@ bool Emitter::unwind_pad(Label &pad)
            partial destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
             return false;
-        if (cleanups.empty())
+        if (std::all_of(cleanups.begin(), cleanups.end(),
+                        [](const Cleanup &c) { return c.stack; }))
             return true;
     }
     uint32_t personality = 0;
@@ -3546,7 +3631,8 @@ bool Emitter::emit_pads()
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
         for (uint32_t i = p.count; i-- > 0;)
-            if (!run(pad_cleanups[p.first + i]))
+            if (!pad_cleanups[p.first + i].stack &&
+                !run(pad_cleanups[p.first + i]))
                 return false;
         b->resume(exception);
     }
@@ -3951,6 +4037,12 @@ Value Emitter::value(uint32_t index)
         return new_object(n);
     case SemanticNode::Kind::ArraySize:
         return array_size(n);
+    case SemanticNode::Kind::VariableSize: {
+        Value bytes = variable_size(n);
+        if (!bytes)
+            return {};
+        return b->convert(bytes, Scalar::U64, s);
+    }
     case SemanticNode::Kind::ArrayCount:
         if (!array_count)
             return refused("an array count outside new or delete");

@@ -220,6 +220,12 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
+    /* bytes (an i64) taken from the stack, 16-byte aligned; given back by a
+       stack_restore to a stack_save from before, or at the return
+       (SPEC-vir.md alloca) */
+    Value stack_allocate(Value bytes);
+    Value stack_save();
+    void stack_restore(Value saved);
     /* the address of this thread's object of thread-local symbol, by TLS
        model 0 local-exec, 1 initial-exec or 2 general dynamic */
     Value thread_address(uint32_t symbol, int model);

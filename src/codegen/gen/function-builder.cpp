@@ -327,6 +327,23 @@ Value FunctionBuilder::slot(uint64_t size, uint32_t align)
             vir::Type::Ptr};
 }
 
+Value FunctionBuilder::stack_allocate(Value bytes)
+{
+    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::stack_save()
+{
+    return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
+            vir::Type::Ptr};
+}
+
+void FunctionBuilder::stack_restore(Value saved)
+{
+    insn(vir::Op::Stackrestore, vir::Type::Void, 0, saved.id, 0, 0);
+}
+
 Value FunctionBuilder::integer(vir::Type t, int64_t value)
 {
     auto bits = static_cast<uint64_t>(value);
