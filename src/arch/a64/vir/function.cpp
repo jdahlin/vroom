@@ -254,6 +254,7 @@ static void vl_target_order_adjust(void *ctx)
     for (uint32_t p = 0; p < n; p++)
         L->order_positions[L->order[p]] = p;
 }
+
 VPRIV void a64_vir_function_body_lower(A64VirContext *L)
 {
     virbuild_lower_body(&L->drv);
