@@ -439,6 +439,13 @@ bool CLowering::direct_source_location(void *self, const SemanticNode &n,
     return out->reference != 0;
 }
 
+bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
+{
+    auto *l = static_cast<CLowering *>(self);
+    uint32_t made = l->expression(node);
+    return made && cc::ast_builder_integer_value(l->c, made, value);
+}
+
 uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -527,6 +534,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.sub_vtt = direct_sub_vtt;
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
+    request.integer_value = direct_integer_value;
     request.source_location = direct_source_location;
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;

@@ -6224,18 +6224,21 @@ Value Emitter::conversion(const SemanticNode &n)
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type))
             return constant(to, n.value);
-        /* (an arithmetic member of an internal constexpr object, which
-           clang folds, dropping the object: not yet) */
+        /* an integer member of a constexpr object of static storage
+           duration, which clang folds, dropping an internal object */
         uint32_t base = read;
         while (node(base).kind == SemanticNode::Kind::Member)
             base = node(base).a;
         if (base != read && node(base).kind == SemanticNode::Kind::Entity &&
-            to != Scalar::Ptr && !data_member_pointer(n.type)) {
+            to != Scalar::Ptr && !data_member_pointer(n.type) &&
+            !::codegen::gen::scalar_is_float(to) &&
+            !object.type.cv().has(cv_volatile)) {
             const Entity &x = a.entity_table[node(base).entity_a()];
+            uint64_t folded = 0;
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                x.constexpr_ && x.linkage_of_name != Entity::Linkage::External)
-                return refused("a read of a constant object of static "
-                               "storage duration");
+                x.constexpr_ && !x.type.cv().has(cv_volatile) &&
+                r.integer_value(r.context, read, &folded))
+                return constant(to, folded);
         }
         if (object.kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[object.entity_a()];

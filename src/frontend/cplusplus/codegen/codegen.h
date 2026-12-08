@@ -92,6 +92,10 @@ struct FunctionRequest {
     bool (*source_location)(void *context, const SemanticNode &n, TokenIndex at,
                             EntityIndex function,
                             SourceLocationValue *out) = nullptr;
+    /* the integer a read of node's glvalue folds to, as the C lowering's
+       data says; false: not folded */
+    bool (*integer_value)(void *context, uint32_t node,
+                          uint64_t *value) = nullptr;
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,
