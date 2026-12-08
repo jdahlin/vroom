@@ -1087,7 +1087,16 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     if (!inst && e->unit->options->debug) {
         uint32_t before = e->debug_local_count;
 
-        codegen_debug_local_add(e, s, 0, false, false);
+        /* (a constant local has its entry already, in its declaration's scope) */
+        uint32_t found = before;
+
+        for (uint32_t k = before; k-- && found == before;)
+            if (e->debug_locals[k].symbol == s &&
+                e->debug_locals[k].is_variable && !e->debug_locals[k].variable)
+                found = k;
+        if (found == before)
+            codegen_debug_local_add(e, s, 0, false, false);
+        before = found;
         if (e->debug_local_count > before) {
             e->debug_locals[before].is_variable = true;
             e->debug_locals[before].variable =

@@ -1697,6 +1697,9 @@ VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope);
 /* D5d: local `local` (an index of e->debug_locals) was declared here: from here on it is in its
    slot, unless it is a VIR builder's variable */
 VPRIV void debug_local_declared(CodegenContext *e, uint32_t local);
+/* D5d: local s, declared here, is the constant value and is stored nowhere */
+VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
+                                bool wide);
 /* D5d: a range for the frame (codegen_debug_frame_store takes them) */
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
 } // namespace codegen
