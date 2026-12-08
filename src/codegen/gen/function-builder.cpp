@@ -380,6 +380,19 @@ Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
     return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
 }
 
+void FunctionBuilder::inline_assembly_goto(uint32_t statement,
+                                           const uint32_t *words,
+                                           uint32_t count, const Label *targets,
+                                           uint32_t target_count)
+{
+    uint32_t list = vir::extra_add(f, words, count);
+    uint32_t labels = target_count - 1;
+    uint32_t at = vir::extra_add(f, &labels, 1);
+    for (uint32_t i = 0; i < target_count; i++)
+        vir::extra_add(f, &targets[i].id, 1);
+    terminate(insn(vir::Op::Asmgoto, vir::Type::Void, 0, statement, list, at));
+}
+
 Value FunctionBuilder::stack_save()
 {
     return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
@@ -1277,6 +1290,17 @@ bool FunctionBuilder::finish()
         for (uint32_t k = 0; k < terminators.size(); k++) {
             vir::Insn &in = f->insns[terminators[k]];
             std::array<uint32_t *, 2> targets = {&in.a, nullptr};
+            if (in.op == vir::Op::Asmgoto) {
+                uint32_t *list = &f->extra[in.c];
+                for (uint32_t i = 0; i <= list[0]; i++) {
+                    uint32_t block = label_blocks[list[1 + i] - 1];
+                    if (!block)
+                        return false;
+                    if (rewrite)
+                        list[1 + i] = block - 1;
+                }
+                continue;
+            }
             if (in.op == vir::Op::Brif)
                 targets = {&in.b, &in.c};
             if (in.op == vir::Op::Invoke) {
