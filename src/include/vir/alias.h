@@ -42,6 +42,14 @@ bool slot_access(const vir::Function *f, const vir::Insn *in,
    load, a store or a zero memset (f->slot_count bytes, cleared first) */
 void slots_escaping(const vir::Function *f, uint8_t *escaped);
 
+/* whether op may write memory it is not given as a load/store address: a store, a call, an
+   atomic, asm, a barrier, va_start/va_arg */
+bool may_write(vir::Op op);
+/* whether instruction w may write any byte of r, given the escape flags of slots_escaping: an
+   access of a slot range writes only that range, and nothing else reaches a slot whose address
+   does not escape */
+bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
+                         const vir::Insn *w, const vir::alias::SlotRange &r);
 static inline bool overlap(const vir::alias::SlotRange &x,
                            const vir::alias::SlotRange &y)
 {

@@ -91,4 +91,24 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped)
     }
 }
 
+bool may_write(vir::Op op)
+{
+    return (vir::opcode_info(op).effects &
+            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
+           op == vir::Op::Barrier || op == vir::Op::VaArg ||
+           op == vir::Op::VaStart;
+}
+
+bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
+                         const vir::Insn *w, const vir::alias::SlotRange &r)
+{
+    vir::alias::SlotRange wr;
+
+    if (!may_write(w->op))
+        return false;
+    if (vir::alias::slot_access(f, w, &wr))
+        return vir::alias::overlap(wr, r);
+    return escaped[r.slot] != 0;
+}
+
 } // namespace vir::alias

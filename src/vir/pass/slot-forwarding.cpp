@@ -74,14 +74,6 @@ void state_reserve()
     S.call_args_only = reserve<uint8_t>(VIR_MAX_INS);
 }
 
-bool may_write(vir::Op op)
-{
-    return (vir::opcode_info(op).effects &
-            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
-           op == vir::Op::Barrier || op == vir::Op::VaArg ||
-           op == vir::Op::VaStart;
-}
-
 uint32_t resolve(uint32_t v)
 {
     while (S.rep[v] != v)
@@ -365,7 +357,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                     t.remove_overlapping(r);
                 continue;
             }
-            if (vir::slot_forwarding::may_write(in->op))
+            if (vir::alias::may_write(in->op))
                 t.remove_escaped();
         }
         if (pool_used + t.size <=
