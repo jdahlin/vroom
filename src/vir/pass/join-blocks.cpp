@@ -167,6 +167,24 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
     return true;
 }
 
+/* debug values (D5a): a record before a br that goes is before the tail's first, on through
+   tails that are only a br; one sweep, each chain walked once */
+void join_records_move(const vir::Editor *ed, uint32_t *moved)
+{
+    for (auto &d :
+         common::vspan(ed->f->debug_values, ed->old_debug_value_count)) {
+        uint32_t to = d.before;
+
+        while (moved[to])
+            to = moved[to];
+        for (uint32_t at = d.before, next; at != to; at = next) {
+            next = moved[at];
+            moved[at] = to;
+        }
+        d.before = to;
+    }
+}
+
 } // namespace
 
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
@@ -219,6 +237,14 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
         return join_blocks_in_place(f, taken);
     /* otherwise on the editing layer: each head rebuilt with its chain's instructions */
     vir::Editor ed(f);
+    /* (-g: per br that goes, its tail's first instruction) */
+    uint32_t *moved = nullptr;
+
+    if (ed.old_debug_value_count) {
+        moved = static_cast<uint32_t *>(calloc(f->insn_count, 4));
+        if (!moved)
+            common::out_of_memory();
+    }
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         if (taken[b])
@@ -242,16 +268,17 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
                     ed.copy(i);
             if (!br)
                 break;
-            /* (D5a: a record before the br that goes is before the tail's first) */
-            for (auto &d :
-                 common::vspan(f->debug_values, ed.old_debug_value_count))
-                if (d.before == br)
-                    d.before = f->blocks[f->insns[br].a].first;
+            if (moved)
+                moved[br] = f->blocks[f->insns[br].a].first;
             from = f->insns[br].a;
             first = f->blocks[from].first;
             count = f->blocks[from].insn_count;
             last = vir::block_terminator(f, from);
         }
+    }
+    if (moved) {
+        join_records_move(&ed, moved);
+        free(moved);
     }
     return ed.finish();
 }
