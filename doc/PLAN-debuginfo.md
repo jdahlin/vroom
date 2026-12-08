@@ -98,6 +98,20 @@ registers; D3 changes that and measures run time and compile time.
     `canon/debug-values`, `pass/promote/debug-values`,
     `pass/join-blocks/debug-values{,-edit}`, `bad/G2-*`.  Nothing makes
     records yet (D5b), so no compile changes.
+  - **D5a', records kept honest** (done): a lost record is worse than a
+    missing one (the debugger shows the value from before), so
+    `vir::pass_run` with `checked` (`-fvir-passes=verify`, virtest) fails a
+    pass after which a variable that had records has none; it caught the
+    editor dropping the records of a block join-blocks copies and then
+    drops.  Rules: a record goes with its instruction's copy only inside its
+    rebuilt block; an instruction hoisted or cloned elsewhere leaves the
+    record where the source assigns (never earlier), and a copy in a block
+    not rebuilt gets a copy of the record.  The vectorizer clears (`none`)
+    every variable its loop assigns in the blocks it makes.  Left: unroll-two's
+    second copy of the body has no record (the variable lags half a round);
+    salvaging deleted values as DWARF expressions, once D5e's numbers show
+    where values are lost.  Tests: `pass/{hoist-loop-loads,unroll-two,
+    vectorize}/debug-values`.
   - **D5b, records made**: where a named local's slot is promoted (the
     builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
     to the variable's field becomes a record of the stored value, and a

@@ -174,10 +174,12 @@ bool Editor::finish()
     return true;
 }
 
-/* D5a: a debug value goes with its instruction's copy.  One in a restarted block whose
-   instruction was not copied goes right after the copy of the last instruction before it in the
-   old range that was copied (what the pass appended next), else before the copy of the next one,
-   else before the block's terminator.  Its value is canon's to rename (through the map). */
+/* D5a: a debug value in a restarted block goes before the copy of its instruction in that block.
+   One whose instruction was dropped, or copied to another block (hoisted, cloned), goes right
+   after the copy of the last instruction before it in the old range that was copied there, else
+   before the copy of the next one, else before the block's terminator: the variable still takes
+   its value where the source says, never earlier.  One in a block not rebuilt stays, and a copy
+   of its instruction elsewhere gets a copy of it.  Its value is canon's to rename (through the map). */
 void Editor::debug_values_move()
 {
     if (!f->debug_value_count)
@@ -185,28 +187,43 @@ void Editor::debug_values_move()
     vir::Context *c = vir::context_get();
     const uint32_t *anchor = c->debug_anchor;
 
-    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+    for (uint32_t i = 0, n = f->debug_value_count; i < n; i++) {
         vir::DebugValue &d = f->debug_values[i];
         const uint32_t *restart = &c->debug_restart[3 * i];
         uint32_t q = d.before, start = restart[0], end = restart[1];
 
-        if (q < f->insn_count && anchor[q] != VIR_BLOCK_NONE) {
+        if (!end) {
+            /* (a copy elsewhere carries a copy: cloned code assigns the variable too, and the
+               original's block may go) */
+            if (q < f->insn_count && anchor[q] != VIR_BLOCK_NONE &&
+                f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
+                vir::DebugValue copy = d;
+
+                copy.before = anchor[q];
+                f->debug_values[f->debug_value_count++] = copy;
+            }
+            continue;
+        }
+        const vir::Block &k = f->blocks[restart[2]];
+        uint32_t k_end = k.first + k.insn_count;
+        auto here = [&](uint32_t x) {
+            return anchor[x] != VIR_BLOCK_NONE && anchor[x] >= k.first &&
+                   anchor[x] < k_end;
+        };
+
+        if (here(q)) {
             d.before = anchor[q];
             continue;
         }
-        if (!end)
-            continue; /* (its block was not rebuilt) */
-        const vir::Block &k = f->blocks[restart[2]];
-        uint32_t k_end = k.first + k.insn_count, back = q;
+        uint32_t back = q;
 
-        while (back > start && anchor[back - 1] == VIR_BLOCK_NONE)
+        while (back > start && !here(back - 1))
             back--;
-        if (back > start && anchor[back - 1] + 1 >= k.first &&
-            anchor[back - 1] + 1 < k_end) {
+        if (back > start && anchor[back - 1] + 1 < k_end) {
             d.before = anchor[back - 1] + 1;
             continue;
         }
-        while (q < end && anchor[q] == VIR_BLOCK_NONE)
+        while (q < end && !here(q))
             q++;
         if (q < end) {
             d.before = anchor[q];

@@ -846,10 +846,10 @@ VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q)
 
 /* canon's copy of debug value d before new instruction k: its value through replaced (a
    replacement by a constant becomes the constant) and renumbered by tmp; gone: none */
-VPRIV void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
-                                uint32_t k, const uint32_t *replaced,
-                                const uint32_t *tmp, vir::DebugValue *out,
-                                uint32_t *count)
+static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
+                                 uint32_t k, const uint32_t *replaced,
+                                 const uint32_t *tmp, vir::DebugValue *out,
+                                 uint32_t *count)
 {
     if (d.value) {
         uint32_t v = d.value;

@@ -3411,6 +3411,49 @@ int staged_phase(vir::Op op)
     return 1;
 }
 
+/* PLAN-debuginfo D5a': in each block the loop's vectorization made (the checks, the vector loop),
+   a variable the loop assigns has no value: the vector loop computes no scalar of it, and the
+   value from before would be wrong.  A record before the block's first staged instruction that
+   is not a parameter, which the editor carries to its copy.  Staged: [first_insn, insn_count),
+   blocks [first_block, next_block). */
+void debug_values_cleared(State *S, uint32_t first_insn, uint32_t first_block)
+{
+    vir::Function *f = S->f;
+    uint32_t n = 0, end = f->insn_count;
+
+    if (!f->debug_value_count)
+        return;
+    /* the variables the loop assigns, once each */
+    auto *variables = static_cast<uint32_t *>(
+        malloc(static_cast<size_t>(f->debug_value_count) * 4));
+    if (!variables)
+        common::out_of_memory();
+    for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        if (d.before < first_insn && S->block_of[d.before] != VIR_BLOCK_NONE &&
+            S->in_loop[S->block_of[d.before]])
+            variables[n++] = d.variable;
+    std::sort(variables, variables + n,
+              [](uint32_t x, uint32_t y) { return x < y; });
+    n = static_cast<uint32_t>(std::unique(variables, variables + n) -
+                              variables);
+    for (uint32_t b = first_block; n && b < S->next_block; b++) {
+        uint32_t first = 0;
+
+        for (uint32_t v = first_insn; v < end && !first; v++)
+            if (S->block_of[v] == b && staged_phase(f->insns[v].op) != 0)
+                first = v;
+        for (uint32_t i = 0;
+             first && i < n && f->debug_value_count < VIR_MAX_DEBUG_VALUE; i++)
+            f->debug_values[f->debug_value_count++] =
+                vir::DebugValue{.before = first,
+                                .variable = variables[i],
+                                .value = 0,
+                                .sequence = 0,
+                                .constant = {}};
+    }
+    free(variables);
+}
+
 /* the staged instructions given their blocks, the predecessors rebuilt; whether f changed */
 bool staging_commit(State *S, uint32_t staged_first)
 {
@@ -3573,6 +3616,8 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
                 else if (f->insns[pt].op == vir::Op::Br && f->insns[pt].a == H)
                     loop_constants_pin(&S, S.predecessor);
             }
+            if (done)
+                debug_values_cleared(&S, mark_insns, mark_blocks);
             if (!ctx->no_vectorize) {
                 if (done) {
                     loop_report(&S, H, "vectorized");
