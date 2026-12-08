@@ -280,6 +280,35 @@ class Emitter
     int64_t late_slot = -1;
     /* in a constructor's mem-initializers */
     bool initializing_members = false;
+    /* [ext:clang_source_location] inside a default argument, the call it
+       belongs to */
+    TokenIndex call_site_at = {};
+    EntityIndex call_site_function = {};
+    class CallSite
+    {
+      public:
+        CallSite(Emitter &e, const SemanticNode &n)
+            : emitter(e), outer_at(e.call_site_at),
+              outer_function(e.call_site_function)
+        {
+            if (n.kind == SemanticNode::Kind::DefaultArgument && !outer_at) {
+                e.call_site_at = n.at;
+                e.call_site_function = n.entity_b();
+            }
+        }
+        CallSite(const CallSite &) = delete;
+        CallSite &operator=(const CallSite &) = delete;
+        ~CallSite()
+        {
+            emitter.call_site_at = outer_at;
+            emitter.call_site_function = outer_function;
+        }
+
+      private:
+        Emitter &emitter;
+        TokenIndex outer_at;
+        EntityIndex outer_function;
+    };
     /* the flags of conditional temporaries, cleared at entry */
     OwnedArray<Value> temporary_flags;
     /* the cleanup of the t at object (an array's every element); false: no
@@ -3729,8 +3758,10 @@ bool Emitter::address_of(uint32_t index, Address &x)
              .align = align_of(record(n.type).operand)};
         return true;
     }
-    case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultArgument: {
+        CallSite site(*this, n);
         return address_of(n.a, x);
+    }
     case SemanticNode::Kind::Member:
         return member(n, x);
     case SemanticNode::Kind::MemberPointerAccess: {
@@ -4998,8 +5029,10 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         return initialize(x, t, n.a);
+    }
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize(x, t, n.b);
     case SemanticNode::Kind::Conditional: {
@@ -5877,8 +5910,19 @@ Value Emitter::value(uint32_t index)
             return refused("an array index outside an array loop");
         return b->convert(array_index, Scalar::I64, s);
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         return value(n.a);
+    }
+    case SemanticNode::Kind::SourceLocation: {
+        SourceLocationValue made;
+        if (!r.source_location(r.context, n, call_site_at, call_site_function,
+                               &made))
+            return refused("SourceLocation");
+        if (!made.reference)
+            return constant(s, made.number);
+        return b->symbol_address(made.reference);
+    }
     case SemanticNode::Kind::Allocated:
         if (!allocated)
             return refused("an allocated pointer outside new or delete");
@@ -5955,8 +5999,10 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
         return words(b->symbol_address(symbol), 0);
     }
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         return initialize_member_function(x, n.a);
+    }
     case SemanticNode::Kind::InitializerList: {
         if (!n.count)
             return words(b->integer(vir::Type::Ptr, 0), 0);

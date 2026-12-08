@@ -408,6 +408,37 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
     return (1U << 28) | cc::ast_builder_string_index(l->c, made);
 }
 
+bool CLowering::direct_source_location(void *self, const SemanticNode &n,
+                                       TokenIndex at, EntityIndex function,
+                                       codegen::SourceLocationValue *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    TokenIndex outer_at = l->call_site_at;
+    EntityIndex outer_function = l->call_site_function;
+    l->call_site_at = at;
+    l->call_site_function = function;
+    l->location_reference = 0;
+    uint32_t made = l->SourceLocation(n);
+    l->call_site_at = outer_at;
+    l->call_site_function = outer_function;
+    if (!made)
+        return false;
+    auto which = static_cast<SourceLocationBuiltin>(n.op);
+    if (which == SourceLocationBuiltin::Line ||
+        which == SourceLocationBuiltin::Column) {
+        TokenIndex where = n.at;
+        if (at)
+            where = at;
+        SourcePosition p = l->tokens.position(where);
+        out->number = p.line;
+        if (which == SourceLocationBuiltin::Column)
+            out->number = p.column;
+        return true;
+    }
+    out->reference = l->location_reference;
+    return out->reference != 0;
+}
+
 uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -496,6 +527,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.sub_vtt = direct_sub_vtt;
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
+    request.source_location = direct_source_location;
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
