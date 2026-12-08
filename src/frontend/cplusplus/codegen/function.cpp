@@ -171,7 +171,7 @@ class Emitter
     bool leave(uint32_t mark, bool pop);
     /* a call of a special member or a function by symbol */
     /* into: where a class result goes (0: a temporary) */
-    Value call_symbol(uint32_t symbol, QualifiedType function_type,
+    Value call_symbol(Value callee, QualifiedType function_type,
                       bool non_throwing, Value object,
                       CheckedSpan<const uint32_t> arguments,
                       const Address *into = nullptr);
@@ -1568,8 +1568,8 @@ bool Emitter::construct(const SemanticNode &n, Value object)
             return true;
         }
     }
-    call_symbol(symbol, f.type, record(f.type).non_throwing, object,
-                CheckedSpan<const uint32_t>(items.data(), n.count));
+    call_symbol(b->symbol_address(symbol), f.type, record(f.type).non_throwing,
+                object, CheckedSpan<const uint32_t>(items.data(), n.count));
     return !why;
 }
 
@@ -1583,7 +1583,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor)
        [except.spec]/8; one that is not would need a landing pad) */
     if (r.exceptions && !record(f.type).non_throwing)
         return refuse("a destructor that may throw");
-    call_symbol(symbol, f.type, true, object, {});
+    call_symbol(b->symbol_address(symbol), f.type, true, object, {});
     return !why;
 }
 
@@ -1598,7 +1598,7 @@ bool Emitter::leave(uint32_t mark, bool pop)
     return true;
 }
 
-Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
+Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                            bool non_throwing, Value object,
                            CheckedSpan<const uint32_t> items,
                            const Address *into)
@@ -1655,7 +1655,7 @@ Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
         arguments.append(b->to_piece(v, p.scalar));
     }
     if (!aggregate) {
-        Value v = b->call(symbol, signature, arguments.data(),
+        Value v = b->call(callee, signature, arguments.data(),
                           static_cast<uint32_t>(arguments.size()),
                           result.scalar, returns);
         if (!returns)
@@ -1663,7 +1663,7 @@ Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
         return v;
     }
     std::array<Value, 4> pieces;
-    b->call(symbol, signature, arguments.data(),
+    b->call(callee, signature, arguments.data(),
             static_cast<uint32_t>(arguments.size()), &result.passing,
             pieces.data());
     if (result.passing.kind == Passing::Kind::Registers)
@@ -2125,8 +2125,26 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
         named = node(named).a;
-    if (node(named).kind != SemanticNode::Kind::Entity)
-        return refused("a call through a pointer");
+    if (node(named).kind != SemanticNode::Kind::Entity ||
+        a.entity_table[node(named).entity_a()].kind != Entity::Kind::Function) {
+        if (n.b)
+            return refused("a member call through a pointer");
+        /* [expr.call]/1: a prvalue of function pointer type, evaluated
+           before the arguments ([expr.call]/8) */
+        QualifiedType pointer = node(n.a).type;
+        if (record(pointer).kind != Type::Kind::Pointer)
+            return refused("a call of what is not a function pointer");
+        QualifiedType function_type = record(pointer).operand;
+        if (record(function_type).kind != Type::Kind::Function)
+            return refused("a call of what is not a function pointer");
+        Value callee = value(n.a);
+        if (!callee)
+            return {};
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        return call_symbol(
+            callee, function_type, record(function_type).non_throwing, {},
+            CheckedSpan<const uint32_t>(items.data(), n.count), into);
+    }
     EntityIndex e = node(named).entity_a();
     const Entity &f = a.entity_table[e];
     if (f.kind != Entity::Kind::Function || f.immediate ||
@@ -2144,9 +2162,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return {};
     }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-    return call_symbol(symbol, f.type, record(f.type).non_throwing, object,
-                       CheckedSpan<const uint32_t>(items.data(), n.count),
-                       into);
+    return call_symbol(
+        b->symbol_address(symbol), f.type, record(f.type).non_throwing, object,
+        CheckedSpan<const uint32_t>(items.data(), n.count), into);
 }
 
 Value Emitter::increment(const SemanticNode &n, Place &p)

@@ -546,7 +546,7 @@ void FunctionBuilder::trap()
     terminated = true;
 }
 
-Value FunctionBuilder::call(uint32_t symbol, Signature &signature,
+Value FunctionBuilder::call(Value callee, Signature &signature,
                             const Value *arguments, uint32_t count,
                             Scalar result, bool has_result)
 {
@@ -562,7 +562,6 @@ Value FunctionBuilder::call(uint32_t symbol, Signature &signature,
     vir::Type t = vir::Type::Void;
     if (has_result)
         t = piece_type(result);
-    Value callee = symbol_address(symbol);
     Value v = {insn(vir::Op::Call, t, 0, callee.id, sig, list), t};
     if (!has_result)
         return {};
@@ -722,7 +721,7 @@ void FunctionBuilder::return_pieces(const Passing &p, const Value *pieces)
     terminated = true;
 }
 
-void FunctionBuilder::call(uint32_t symbol, Signature &signature,
+void FunctionBuilder::call(Value callee, Signature &signature,
                            const Value *arguments, uint32_t count,
                            const Passing *result, Value *results)
 {
@@ -743,7 +742,6 @@ void FunctionBuilder::call(uint32_t symbol, Signature &signature,
         if (pieces > 1)
             t = vir::Type::Multi;
     }
-    Value callee = symbol_address(symbol);
     uint32_t c = insn(vir::Op::Call, t, 0, callee.id, sig, list);
     if (pieces == 1)
         results[0] = {c, t};

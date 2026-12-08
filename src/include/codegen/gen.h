@@ -256,13 +256,13 @@ class FunctionBuilder
         return terminated;
     }
 
-    /* a direct call of symbol with signature, arguments as pieces (to_piece);
-       the result scalar's value */
-    Value call(uint32_t symbol, Signature &signature, const Value *arguments,
+    /* a call of callee (a symbol_address, or a function pointer) with
+       signature, arguments as pieces (to_piece); the result scalar's value */
+    Value call(Value callee, Signature &signature, const Value *arguments,
                uint32_t count, Scalar result, bool has_result);
     /* the same with the values of every group's pieces (an sret pointer
        first, SPEC-vir.md 9.2): the result's pieces in results */
-    void call(uint32_t symbol, Signature &signature, const Value *arguments,
+    void call(Value callee, Signature &signature, const Value *arguments,
               uint32_t count, const Passing *result, Value *results);
 
     /* aggregates: piece p of parameter group g; the sret pointer
