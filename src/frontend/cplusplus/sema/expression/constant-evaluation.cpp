@@ -1126,7 +1126,9 @@ Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
     state.temporaries_ok++;
     Constness c = evaluate_node(state, node, v);
     state.temporaries_ok--;
-    if (c == Constness::Constant && is_value(v))
+    if (c == Constness::Constant &&
+        (is_value(v) ||
+         fundamental_of(semantics[node].type) == FundamentalType::StdNullptrT))
         c = end_full_expression(state, 0, c, v);
     /* [expr.const]/5.18: an allocation not deallocated in the evaluation:
        whether this expression is the whole of the constant expression is
