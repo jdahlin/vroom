@@ -1217,6 +1217,39 @@ Next: fewer canons (passes whose edits keep the order, and rounds that canon
 once at the end), and the passes' own costs (if-conversion 59M -> 295M,
 condition-merge 60M -> 245M, promote 178M -> 433M, simplify 287M -> 785M).
 
+Where the remaining +2452M goes (SQLite -O2, 6680M against 4228M; `perf
+record` of both builds, self instructions grouped by mechanism, millions):
+
+| mechanism | before | now | change |
+|---|---|---|---|
+| canon (`canon_dominated`) | 115 | 1095 | +980 |
+| editing layer (`Editor::finish`, `copy`, `function_compact`, list operands) | 0 | 304 | +304 |
+| CFG and dominators rebuilt after each edit (`successors_build`, `dominators_build`, `cfg_build`) | 68 | 355 | +286 |
+| the simplifier's own work | 234 | 505 | +271 |
+| other passes' own work (slot-forwarding 124, promote 115, join-blocks 49, address-clone 47, increment-sink 33, dead-params 30, redundant-extensions 27, ...) | - | - | about +600 |
+| alias and escape (`slots_escaping` per pass, `slot_colour`) | 89 | 230 | +142 |
+| constant table, known bits, operand iteration | 120 | 270 | +150 |
+| front end, lowering, assembler (noise and the builder's new constants) | 1149 | 1347 | +198 |
+| the builder's walk and pre-IR passes (gone or moved) | 1654 | 983 | -670 |
+
+Per pass (`-fvir-passes=time`, before -> now, millions): simplify (all four
+rows) 501 -> 1119, slot-forwarding 0 -> 267, promote 178 -> 433,
+if-conversion 59 -> 295, condition-merge 60 -> 245, address-clone 45 ->
+180, increment-sink 0 -> 125, redundant-extensions 0 -> 122, to-vir 93 ->
+175, hoist-loop-loads 0 -> 81, dead-params 45 -> 117, canon 151 -> 210,
+join-blocks 8 -> 61; the walk itself 608 -> 626.
+
+So it is one structural cost more than many small ones: canon, the editing
+layer and the CFG/dominator rebuild that each edit triggers are 1570M,
+two thirds of the gap, paid once per pass that changes anything (most
+passes change most functions: simplify 1654 of 1766, promote 1597,
+slot-forwarding 1458, join-blocks 1352).  The passes' own work is the
+remaining third, partly offset by the walk's 670M less.  The largest next
+step is therefore canon per edit: an edit that keeps the block order and
+appends nothing (most of slot-forwarding's, join-blocks', dead-params') can
+renumber without dominators and without the constant sweep.
+
+
 ## Validation of each step
 
 Every step above is accepted only on this evidence, recorded in its status:
