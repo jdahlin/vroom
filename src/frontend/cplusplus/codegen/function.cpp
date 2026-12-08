@@ -258,6 +258,7 @@ class Emitter
     Value conditional(const SemanticNode &n);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
+    Value builtin(const SemanticNode &n, TokenIndex name, bool &handled);
     Value increment(const SemanticNode &n, Place &p);
     bool assignment(const SemanticNode &n, Place &p);
     Value arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s);
@@ -2617,6 +2618,34 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
                        into);
 }
 
+/* [ext:gnu_library_builtins] the builtins that need no operation of their
+   own; handled: n is one of them (the value none for a void one) */
+Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
+{
+    OwnedBuffer spelled;
+    a.token_spelling(name, spelled.get());
+    auto is = [&](const char *text) {
+        size_t length = strlen(text);
+        return spelled.size() == length &&
+               !memcmp(spelled.data(), text, length);
+    };
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    handled = true;
+    if (is("__builtin_trap") || is("__builtin_unreachable")) {
+        b->trap();
+        return {};
+    }
+    if (is("__builtin_expect") || is("__builtin_launder")) {
+        Value v = value(items[0]);
+        /* (the expected value is evaluated) */
+        if (v && n.count == 2 && !discard(items[1]))
+            return {};
+        return v;
+    }
+    handled = false;
+    return {};
+}
+
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
     /* [class.copy.assign]/9: a trivial assignment operator copies the
@@ -2691,6 +2720,12 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (n.count != 1)
             return refused("a library builtin of several arguments");
         return reference(a.semantics.items(n.first)[0]);
+    }
+    if (f.gnu_flags & GnuFlag::CompilerBuiltin) {
+        bool handled = false;
+        Value v = builtin(n, node(named).at, handled);
+        if (handled)
+            return v;
     }
     /* what changes nothing about how a call is made */
     GnuFlags harmless = {GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
