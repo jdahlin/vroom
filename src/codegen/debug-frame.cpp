@@ -11,8 +11,9 @@ VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
                                    bool is_indirect)
 {
-    /* (C++'s this has no name in its symbol, only for -g) */
-    if (!e->unit->debug_frames ||
+    /* (C++'s this has no name in its symbol, only for -g; at -O1 and up for the VIR builder's
+       debug values, PLAN-debuginfo D5b) */
+    if (!e->unit->options->debug ||
         (!e->compile_context->syms[s].name &&
          !codegen_symbol_attributes(e->compile_context, s)->debug_name))
         return;

@@ -526,7 +526,40 @@ void unroll_map(Loop *L, uint32_t from, uint32_t to)
     L->to[L->mapped++] = to;
 }
 
-/* one copy of block b's instructions at the end of the open block */
+/* the debug values (D5b) before the original instructions [from, to) as records of this copy
+   (their values through the copy's map) before what is appended next; the originals are the
+   first ed->old_debug_value_count, sorted */
+void unroll_debug_values(vir::Editor *ed, const Loop *L, uint32_t from,
+                         uint32_t to)
+{
+    vir::Function *f = ed->f;
+    uint32_t lo = 0, hi = ed->old_debug_value_count;
+
+    while (lo < hi) {
+        uint32_t m = (lo + hi) / 2;
+
+        if (f->debug_values[m].before < from)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    for (; lo < ed->old_debug_value_count && f->debug_values[lo].before < to;
+         lo++) {
+        vir::DebugValue d = f->debug_values[lo];
+
+        if (d.value)
+            ed->debug_value_add(d.variable, unroll_value(L, d.value));
+        else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
+            f->debug_values[f->debug_value_count++] =
+                vir::DebugValue{.before = f->insn_count,
+                                .variable = d.variable,
+                                .value = 0,
+                                .sequence = 0,
+                                .constant = d.constant};
+    }
+}
+
+/* one copy of block b's instructions at the end of the open block, with its debug values */
 void unroll_copy(vir::Editor *ed, Loop *L, uint32_t b)
 {
     vir::Function *f = ed->f;
@@ -537,11 +570,15 @@ void unroll_copy(vir::Editor *ed, Loop *L, uint32_t b)
         vir::Insn in = f->insns[q];
         vir::OperandIterator it;
 
+        unroll_debug_values(ed, L, q, q + 1);
         vir::operand_iterator_init(&it, f, &in, false);
         for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
             *o = unroll_value(L, *o);
         unroll_map(L, q, ed->insert(in, q));
     }
+    /* (those before the terminator, which is not copied) */
+    unroll_debug_values(ed, L, end,
+                        f->blocks[b].first + f->blocks[b].insn_count);
 }
 
 /* a br to target with the arguments args[0..n) */
@@ -698,6 +735,12 @@ bool unroll_apply(vir::Function *f, Loop *L)
                     for (uint32_t j = 0; j < nv; j++)
                         if (L->exit_value[i][j] == *o)
                             *o = parameter[j];
+                /* (and the debug values there, D5b) */
+                for (uint32_t k = 0; k < ed.old_debug_value_count; k++)
+                    if (f->debug_values[k].before == at)
+                        for (uint32_t j = 0; j < nv; j++)
+                            if (L->exit_value[i][j] == f->debug_values[k].value)
+                                f->debug_values[k].value = parameter[j];
             }
         }
         for (uint32_t q = begin; q < end; q++)

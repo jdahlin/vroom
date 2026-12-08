@@ -95,6 +95,7 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
 
     if (!f->slot_count)
         return false;
+    uint32_t old_slot_count = f->slot_count;
     auto *to = static_cast<uint32_t *>(
         virbuild_pass_scratch_get(e, f->slot_count * sizeof(uint32_t)));
     for (uint32_t s = 0; s < f->slot_count; s++)
@@ -113,6 +114,16 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
     for (uint32_t i = 0; i < f->constant_count; i++)
         if (f->insns[i].op == vir::Op::Slotaddr)
             f->insns[i].a = to[f->insns[i].a];
+    /* (a debug value's slot too; one of a slot that went has no value: D5b) */
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        if (!d.value && d.constant.op == vir::Op::Slotaddr) {
+            if (d.constant.a < old_slot_count &&
+                to[d.constant.a] != VIRBUILD_BLOCK_NONE) {
+                d.constant.a = to[d.constant.a];
+            } else {
+                d.constant = vir::Insn{};
+            }
+        }
     for (uint32_t s = 0; s < V->slot_count; s++)
         if (V->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
             V->slots[s].final_slot = to[V->slots[s].final_slot];

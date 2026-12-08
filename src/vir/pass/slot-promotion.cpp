@@ -90,6 +90,8 @@ struct State {
     uint32_t *zero;   /* per field: its value read before any store */
     uint32_t *terminator; /* per block: its terminator's copy */
     uint32_t *touched;    /* the fields the block being rebuilt wrote */
+    uint32_t *
+        slot_variable; /* per slot: the variable its memory is (+1, D5b), when one field is all of it */
 };
 
 thread_local State S;
@@ -133,6 +135,7 @@ void state_reserve()
     reserve(S.zero, PROMOTE_FIELDS, "vir: promote");
     reserve(S.terminator, VIR_MAX_BLK, "vir: promote");
     reserve(S.touched, PROMOTE_FIELDS, "vir: promote");
+    reserve(S.slot_variable, VIR_MAX_SLOT, "vir: promote");
 }
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: Op::Nop
@@ -653,6 +656,14 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             ed.insert(vir::Insn{.op = vir::Op::Bparam,
                                 .type = S.fields[S.phis_sorted[j].field].type},
                       k->first);
+    /* (D5b: a variable's parameter is its value from the block's top) */
+    for (uint32_t j = S.phi_first[b]; j < S.phi_first[b] + S.phi_count[b];
+         j++) {
+        uint32_t s = S.fields[S.phis_sorted[j].field].range.slot;
+
+        if (S.slot_variable[s])
+            ed.debug_value_add(S.slot_variable[s] - 1, S.phis_sorted[j].value);
+    }
     if (entry) {
         for (; i < end && f->insns[i].op == vir::Op::Param; i++)
             ed.copy(i);
@@ -682,6 +693,9 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                         S.touched[nt++] = j - 1;
                     S.current_set[j - 1] = b + 1;
                     S.current[j - 1] = zero_make(ed, S.fields[j - 1].type, i);
+                    if (S.slot_variable[r.slot])
+                        ed.debug_value_add(S.slot_variable[r.slot] - 1,
+                                           S.current[j - 1]);
                 }
             continue;
         }
@@ -697,6 +711,9 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                 S.current_set[g] = b + 1;
             }
             S.current[g] = stored_value(ed, f, i, S.fields[g], old);
+            if (S.slot_variable[S.fields[g].range.slot])
+                ed.debug_value_add(S.slot_variable[S.fields[g].range.slot] - 1,
+                                   S.current[g]);
             continue;
         }
         uint32_t v = S.current[g];
@@ -725,6 +742,33 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
     for (uint32_t j = 0; j < nt; j++)
         S.ends[(*ne)++] =
             FieldValue{.field = S.touched[j], .value = S.current[S.touched[j]]};
+}
+
+/* PLAN-debuginfo D5b: a promoted slot's memory record (`mem $s`) says no more where the
+   variable is: none from there; when one field is the whole slot, each store to it (and a zero
+   memset) becomes a record of the value stored (S.slot_variable).  A slot of several fields
+   leaves the variable without a value. */
+void debug_variables_find(vir::Function *f)
+{
+    for (uint32_t s = 0; s < f->slot_count; s++)
+        S.slot_variable[s] = 0;
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+        uint32_t s = d.constant.a;
+
+        if (d.value || d.constant.op != vir::Op::Slotaddr ||
+            !(d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) ||
+            s >= f->slot_count || S.bad[s] || !S.slot_first[s])
+            continue;
+        const Field &g = S.fields[S.slot_first[s] - 1];
+        bool promoted = field_promoted(S.slot_first[s] - 1);
+
+        if (!promoted)
+            continue;
+        if (!g.next && g.range.offset == 0 && g.range.size == f->slot[s].size &&
+            !g.mixed && !d.constant.b && !d.constant.c)
+            S.slot_variable[s] = d.variable + 1;
+        d.constant = vir::Insn{};
+    }
 }
 
 /* the arguments block p passes to t's parameters: t's own, then the new ones */
@@ -873,6 +917,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     }
     for (uint32_t g = 0; g < nf; g++)
         S.current_set[g] = 0;
+    debug_variables_find(f);
     vir::Editor ed(f);
     uint32_t ne = 0;
     for (uint32_t o = 0; o < f->block_count; o++)

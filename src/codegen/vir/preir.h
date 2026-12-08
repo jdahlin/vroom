@@ -87,7 +87,16 @@ struct VirbuildLocation {
     uint32_t symbol, instance;
 };
 
+/* -g at -O1 and up (PLAN-debuginfo D5b): a named local's variable written in block `block`
+   after its instruction `after` (0: none yet), to value (pre-IR; 0: none) */
+struct VirbuildDebugValue {
+    uint32_t block, after, symbol, value;
+    uint32_t sequence; /* the order noted (the last of equal ones wins) */
+};
+
 struct VirbuildContext {
+    VirbuildDebugValue *debug_values;
+    uint32_t debug_value_count, debug_value_capacity;
     VirbuildPreirInsn *insns;
     uint32_t insn_count, insn_capacity;
     VirbuildPreirBlock *blocks;
@@ -409,6 +418,18 @@ VPRIV void virbuild_branch_if(
 VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
 VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
+namespace codegen
+{
+/* D5b: local variable var (VIRBUILD_LOCAL_VARIABLE_FIRST + k) has value v in block b after its
+   instruction after (0: from the top) */
+VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
+                            uint32_t b, uint32_t after);
+/* D5b: the noted values and the named locals left in slots as VIR debug values */
+VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
+                             uint32_t q);
+VPRIV void debug_locals_in_memory(CodegenContext *e);
+VPRIV void debug_values_sort(CodegenContext *e);
+} // namespace codegen
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v);
 VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,

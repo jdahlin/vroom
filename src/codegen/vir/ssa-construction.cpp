@@ -121,6 +121,10 @@ VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,
     else
         k->first_parameter = i;
     k->last_parameter = i;
+    /* (D5b: a local's parameter is its value from the block's top; a trivial one is forwarded
+       to its value, which the record then names) */
+    if (var >= VIRBUILD_LOCAL_VARIABLE_FIRST)
+        codegen::debug_value_note(e, var, i, b, 0);
     return i;
 }
 

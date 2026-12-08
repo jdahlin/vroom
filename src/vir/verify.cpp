@@ -1184,6 +1184,11 @@ static void verify_debug_values_check(vir::VerifyState *v)
         }
         b = v->value_blocks[d.before];
         if (!d.value) {
+            if ((d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) &&
+                (d.constant.op != vir::Op::Slotaddr ||
+                 d.constant.a >= f->slot_count))
+                vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,
+                                 "debug value %u's memory is not a slot", i);
             if (d.constant.op != vir::Op::Nop &&
                 !vir::opcode_is_constant(d.constant.op))
                 vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,

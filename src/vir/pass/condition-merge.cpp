@@ -364,6 +364,9 @@ bool Pass::fold_and_thread()
         ed.block_restart(b);
         for (uint32_t q = first; q < t; q++)
             ed.copy(q);
+        /* (D5b: the block the jump went through is bypassed: what it assigned has no value) */
+        if (f->insns[t].op == vir::Op::Br)
+            ed.debug_values_none(f->insns[t].a, false);
         vir::Insn br{
             .op = vir::Op::Br, .type = vir::Type::Void, .a = made_target[b]};
         if (made_like[b]) {
@@ -474,6 +477,8 @@ bool Pass::join_round()
                     ed.copy(q);
             ed.copy(c1);
             uint32_t c2b = ed.copy(c2);
+            ed.debug_values_none(
+                S, true); /* (D5b: S's records ran on c1's side only) */
             if (flip && c2b)
                 f->insns[c2b].flags =
                     static_cast<uint16_t>((f->insns[c2b].flags & ~15u) |

@@ -221,6 +221,7 @@ struct ParseDebugValue { /* `dbg N = operand|none` (D5a) */
     uint32_t variable;
     uint32_t operand; /* ~0: none */
     uint32_t value;   /* resolved in parse_function_finish */
+    bool memory;      /* `mem $N`: the variable is that slot's memory */
 };
 
 struct ParseState {
@@ -2432,10 +2433,14 @@ static void parse_function_finish(vir::ParseState *p,
         o = &p->operands.v[d.operand];
         if (o->kind == vir::VirParseOperandKindName)
             continue;
-        if (o->type == vir::Type::Void)
+        if (o->type == vir::Type::Void && !d.memory)
             vir::parse_error_at(p, o->line, o->column,
                                 "a debug value's constant needs its :type");
-        d.value = vir::parse_constant_make(p, o, o->type, false);
+        vir::Type type = o->type;
+
+        if (d.memory)
+            type = vir::Type::Ptr;
+        d.value = vir::parse_constant_make(p, o, type, false);
     }
     nconst = f->insn_count;
     for (auto &d : common::vspan(p->debug_values.v, p->debug_values.n))
@@ -2567,6 +2572,9 @@ static void parse_function_finish(vir::ParseState *p,
 
         f->insn_count = nconst + d.before; /* (debug_value_add's place) */
         vir::debug_value_add(f, d.variable, d.value);
+        if (d.memory)
+            f->debug_values[f->debug_value_count - 1].constant.flags =
+                vir::VIR_DEBUG_VALUE_MEMORY;
         f->insn_count = end;
     }
     for (uint32_t i = 0; i < nb; i++) {
@@ -2759,7 +2767,8 @@ static void parse_function(vir::ParseState *p)
                 vir::ParseDebugValue d = {.before = p->blocks.n,
                                           .variable = 0,
                                           .operand = ~0u,
-                                          .value = 0};
+                                          .value = 0,
+                                          .memory = false};
                 uint64_t var;
 
                 if (!p->parsed_block.n)
@@ -2773,6 +2782,15 @@ static void parse_function(vir::ParseState *p)
                 if (vir::parse_token_is_identifier(vir::parse_token_current(p),
                                                    "none")) {
                     p->position++;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "mem")) {
+                    p->position++;
+                    if (vir::parse_token_current(p)->kind !=
+                        vir::VirParseTokenSlot)
+                        VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                        "expected a slot ($N) after mem");
+                    d.memory = true;
+                    d.operand = vir::parse_operand_read(p);
                 } else {
                     d.operand = vir::parse_operand_read(p);
                 }

@@ -467,6 +467,9 @@ struct DebugValue {
     vir::Insn constant;
 };
 _Static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
+/* constant.flags of a debug value whose constant is a slotaddr: the variable is the memory at
+   that address (a local left in its slot), not the address (D5b) */
+inline constexpr uint16_t VIR_DEBUG_VALUE_MEMORY = 1;
 
 struct Function {
     uint32_t version; /* 1 */

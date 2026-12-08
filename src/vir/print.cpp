@@ -911,6 +911,10 @@ static void print_debug_value_append(vir::PrintState *p,
     vir::print_append_format(p, "  dbg %u = ", d->variable);
     if (d->value) {
         vir::print_value_append(p, d->value, false);
+    } else if (d->constant.op == vir::Op::Slotaddr &&
+               (d->constant.flags & vir::VIR_DEBUG_VALUE_MEMORY)) {
+        vir::print_append(p, "mem ");
+        vir::print_constant_append(p, &d->constant);
     } else if (d->constant.op != vir::Op::Nop) {
         vir::print_constant_append(p, &d->constant);
         vir::print_append_format(p, ":%s",

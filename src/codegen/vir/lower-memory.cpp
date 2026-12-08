@@ -433,6 +433,8 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             v = virbuild_value_convert(e, v, lt);
         }
         virbuild_variable_write(e, l->reference, V->current_block, v);
+        codegen::debug_value_note(e, l->reference, v, V->current_block,
+                                  V->blocks[V->current_block].last_insn);
         return;
     }
     {
@@ -1078,6 +1080,8 @@ VPRIV void virbuild_undecl(CodegenContext *e, const CodegenLvalue *l,
         virbuild_variable_write(
             e, l->reference, V->current_block,
             virbuild_undefined_value(e, virbuild_lvalue_type(e, l)));
+        codegen::debug_value_note(e, l->reference, 0, V->current_block,
+                                  V->blocks[V->current_block].last_insn);
         return;
     }
     if (l->kind != CodegenLvalueFrame || !size || size > INT32_MAX)

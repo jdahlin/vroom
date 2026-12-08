@@ -11,7 +11,9 @@ namespace vir
 constexpr auto EDIT_NO_LOCATION = 0xffffffffu;
 
 Editor::Editor(vir::Function *function)
-    : f(function), map(vir::context_get()->auxiliary)
+    : f(function), map(vir::context_get()->auxiliary),
+      old_insn_count(function->insn_count),
+      old_debug_value_count(function->debug_value_count)
 {
     for (uint32_t v = 0; v < f->insn_count; v++)
         map[v] = v;
@@ -31,7 +33,7 @@ void Editor::block_restart(uint32_t b)
         vir::Context *c = vir::context_get();
         uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
 
-        for (uint32_t i = 0; i < f->debug_value_count; i++)
+        for (uint32_t i = 0; i < old_debug_value_count; i++)
             if (f->debug_values[i].before >= f->blocks[b].first &&
                 f->debug_values[i].before < end) {
                 c->debug_restart[3 * i] = f->blocks[b].first;
@@ -117,7 +119,7 @@ uint32_t Editor::copy(uint32_t old)
 
     if (v) {
         map[old] = v;
-        if (f->debug_value_count)
+        if (f->debug_value_count && old < old_insn_count)
             vir::context_get()->debug_anchor[old] = v;
     }
     return v;
@@ -126,6 +128,32 @@ uint32_t Editor::copy(uint32_t old)
 uint32_t Editor::insert(vir::Insn y, uint32_t at)
 {
     return append(y, location_of(at));
+}
+
+void Editor::debug_value_add(uint32_t variable, uint32_t v)
+{
+    vir::debug_value_add(f, variable,
+                         v); /* (before f->insn_count: the next one appended) */
+}
+
+void Editor::debug_values_none(uint32_t b, bool speculated)
+{
+    if (b >= f->block_count ||
+        f->blocks[b].first + f->blocks[b].insn_count > old_insn_count)
+        return; /* (a block the edit made or rebuilt: its records are not b's) */
+    const vir::Block &k = f->blocks[b];
+
+    for (uint32_t i = 0; i < old_debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.before < k.first || d.before >= k.first + k.insn_count)
+            continue;
+        vir::debug_value_add(f, d.variable, 0);
+        if (speculated) {
+            d.value = 0;
+            d.constant = vir::Insn{};
+        }
+    }
 }
 
 void Editor::replace(uint32_t old, uint32_t v)
@@ -187,7 +215,7 @@ void Editor::debug_values_move()
     vir::Context *c = vir::context_get();
     const uint32_t *anchor = c->debug_anchor;
 
-    for (uint32_t i = 0, n = f->debug_value_count; i < n; i++) {
+    for (uint32_t i = 0; i < old_debug_value_count; i++) {
         vir::DebugValue &d = f->debug_values[i];
         const uint32_t *restart = &c->debug_restart[3 * i];
         uint32_t q = d.before, start = restart[0], end = restart[1];
@@ -195,7 +223,7 @@ void Editor::debug_values_move()
         if (!end) {
             /* (a copy elsewhere carries a copy: cloned code assigns the variable too, and the
                original's block may go) */
-            if (q < f->insn_count && anchor[q] != VIR_BLOCK_NONE &&
+            if (q < old_insn_count && anchor[q] != VIR_BLOCK_NONE &&
                 f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
                 vir::DebugValue copy = d;
 

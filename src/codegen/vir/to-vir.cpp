@@ -1,4 +1,5 @@
 /* The pre-IR emitted as VIR instructions. */
+#include <algorithm>
 #include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -193,3 +194,140 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
     }
     return true;
 }
+
+/* ---------------- debug values (PLAN-debuginfo D5b) ---------------- */
+
+namespace codegen
+{
+
+/* the noted values by block and place, in the order noted (to-vir emits a block's in its
+   turn) */
+VPRIV void debug_values_sort(CodegenContext *e)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    std::sort(V->debug_values, V->debug_values + V->debug_value_count,
+              [](const VirbuildDebugValue &x, const VirbuildDebugValue &y) {
+                  if (x.block != y.block)
+                      return x.block < y.block;
+                  if (x.after != y.after)
+                      return x.after < y.after;
+                  return x.sequence < y.sequence;
+              });
+}
+
+/* -g at -O1 and up: a named local's variable of the function itself (not an inlined copy's,
+   D7) has value v in block b after pre-IR instruction after */
+VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
+                            uint32_t b, uint32_t after)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    if (!e->unit->options->debug || !e->unit->options->opt)
+        return;
+    const VirbuildLocation &l =
+        V->locations[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
+
+    if (l.instance)
+        return;
+    if (V->debug_value_count == V->debug_value_capacity) {
+        uint32_t capacity = 256;
+
+        if (V->debug_value_capacity)
+            capacity = V->debug_value_capacity * 2;
+        void *grown =
+            realloc(V->debug_values, capacity * sizeof *V->debug_values);
+
+        if (!grown)
+            virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+        V->debug_values = static_cast<VirbuildDebugValue *>(grown);
+        V->debug_value_capacity = capacity;
+    }
+    V->debug_values[V->debug_value_count++] =
+        VirbuildDebugValue{.block = b,
+                           .after = after,
+                           .symbol = l.symbol,
+                           .value = v,
+                           .sequence = V->debug_value_count};
+}
+
+/* a noted value as a VIR debug value before the next instruction: a constant is copied (a slot's
+   address is none: making its slot for a debugger would change the frame), a value not emitted
+   is none */
+static void debug_value_add_noted(CodegenContext *e,
+                                  const VirbuildDebugValue &d)
+{
+    VirbuildContext *V = e->vir_builder;
+    vir::Function *f = &V->f;
+    uint32_t v = d.value;
+
+    vir::debug_value_add(f, d.symbol, 0);
+    if (!v)
+        return;
+    v = virbuild_value_resolve(V, v);
+    const VirbuildPreirInsn &q = V->insns[v];
+
+    if (q.block != VIRBUILD_BLOCK_NONE) {
+        f->debug_values[f->debug_value_count - 1].value = V->value_map[v];
+    } else if (q.insn.op != vir::Op::Slotaddr) {
+        f->debug_values[f->debug_value_count - 1].constant = q.insn;
+    }
+}
+
+/* the noted values of block b (sorted by block from *next on) that come before its pre-IR
+   instruction q (0: all that are left) */
+VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
+                             uint32_t q)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    for (; *next < V->debug_value_count && V->debug_values[*next].block == b &&
+           (!q || V->debug_values[*next].after < q);
+         ++*next)
+        debug_value_add_noted(e, V->debug_values[*next]);
+}
+
+/* the named locals left in frame slots: a `mem` record at the entry (their scope's blocks say
+   where they are seen), which promotion on VIR turns into values; not at -O0, where the slot
+   is the debugger's (debug-frame.cpp) */
+VPRIV void debug_locals_in_memory(CodegenContext *e)
+{
+    VirbuildContext *V = e->vir_builder;
+    vir::Function *f = &V->f;
+
+    if (!e->unit->options->debug || !e->unit->options->opt || !f->block_count)
+        return;
+    for (const auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
+        uint32_t limit = V->slot_count;
+
+        if (l.is_indirect)
+            continue;
+        if (l.slot_limit && l.slot_limit < limit)
+            limit = l.slot_limit;
+        for (uint32_t k = limit; k-- > 0;) {
+            const VirbuildPreirSlot &s = V->slots[k];
+
+            if (s.off != l.offset)
+                continue;
+            if (s.final_slot != VIRBUILD_BLOCK_NONE && !s.incoming_object) {
+                uint32_t end = f->insn_count;
+
+                f->insn_count =
+                    f->blocks[0].first; /* (before the entry's first) */
+                vir::debug_value_add(f, l.symbol, 0);
+                f->insn_count = end;
+                f->debug_values[f->debug_value_count - 1].constant =
+                    vir::Insn{.op = vir::Op::Slotaddr,
+                              .type = vir::Type::Ptr,
+                              .flags = vir::VIR_DEBUG_VALUE_MEMORY,
+                              .a = s.final_slot,
+                              .b = 0,
+                              .c = 0};
+            }
+            break;
+        }
+    }
+    vir::debug_values_sort(f);
+}
+
+} // namespace codegen

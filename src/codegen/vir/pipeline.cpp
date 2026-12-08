@@ -66,8 +66,10 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
     f->signature = vir::extra_add(
         f, &V->extra[V->function_signature],
         3 + 2 * VIR_SIGNATURE_GROUP_COUNT(V->extra[V->function_signature]));
+    codegen::debug_values_sort(e);
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
+        uint32_t debug_next = 0;
 
         if (vir::block_add(f, 0) == VIR_BLOCK_NONE)
             return false;
@@ -92,9 +94,23 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
                 !(V->value_map[p] = vir::insn_add(
                       f, vir::Op::Bparam, V->insns[p].insn.type, 0, 0, 0, 0)))
                 return false;
+        if (V->debug_value_count) { /* (the block's noted values: sorted by block) */
+            uint32_t lo = 0, hi = V->debug_value_count;
+
+            while (lo < hi) {
+                uint32_t m = (lo + hi) / 2;
+
+                if (V->debug_values[m].block < b)
+                    lo = m + 1;
+                else
+                    hi = m;
+            }
+            debug_next = lo;
+        }
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
             VirbuildPreirInsn *x = &V->insns[q];
 
+            codegen::debug_values_emit(e, b, &debug_next, q);
             if (virbuild_value_resolve(V, q) != q)
                 continue;
             if (x->insn.op == vir::Op::Memset &&
@@ -111,9 +127,11 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
             V->failure_reason = VIRBUILD_FAILURE(block_without_terminator);
             return false;
         }
+        codegen::debug_values_emit(e, b, &debug_next, 0);
         if (!virbuild_to_vir_insn_emit(e, V->blocks[b].terminator, b))
             return false;
     }
+    codegen::debug_locals_in_memory(e);
     if (V->indirect_count && V->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         if (!V->blocks[V->indirect_dispatch].is_reachable)
             virbuild_fail(e, VIRBUILD_FAILURE(label_address));

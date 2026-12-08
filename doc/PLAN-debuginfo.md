@@ -117,6 +117,20 @@ registers; D3 changes that and measures run time and compile time.
     to the variable's field becomes a record of the stored value, and a
     parameter gets one at the entry.  A variable whose slot is not promoted
     keeps its slot's location, as at `-O0`.
+    Status: done.  The walker notes a record at each store to a local and
+    at each block parameter its SSA construction adds (`to-vir.cpp`
+    places them before the next instruction); a local left in a slot gets a
+    `mem $N` record at the entry; `slot-promotion` turns a promoted slot's
+    `mem` record into `none` and records each store, zero memset and new
+    parameter; `drop-unused-slots` renumbers or drops them.  Speculated code
+    (if-conversion, condition-merge's copies) and jump threading leave
+    `none` records, so no stale value is shown.  Records are made only for
+    the function's own locals (inlined callees' wait for D6's scopes).
+    Trivial parameters that canon removes leave redundant records (same
+    value twice), harmless.  Verified: C suites at -O1/-O2/-O3 with
+    `-g -fvir-passes=verify` (no pass loses a variable), `vcc-dwarf.py`
+    (`.text` unchanged with `-g`) on arm64 and x86-64.  Tests:
+    `vir-shape/debug-values.c`, `pass/promote/debug-memory`.
   - **D5c, locations after allocation**: a forward dataflow over the
     allocation, as `alloc_check` (SPEC 15.11) already runs to check it,
     gives where each value is (register or spill slot) at each instruction;

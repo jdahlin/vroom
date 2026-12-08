@@ -463,6 +463,9 @@ bool Pass::convert(uint32_t b)
                     speculate(ed->copy(x));
         }
     }
+    /* (D5b: the arms' records ran on one path only; the join's give the values again) */
+    for (uint32_t i = 0; i < narms; i++)
+        ed->debug_values_none(arms[i], true);
     for (uint32_t i = 0; i < np; i++)
         args[i] = resolve(br_argument(f, tbr, i));
     for (uint32_t k = 0; k < nsel; k++) {
