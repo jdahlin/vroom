@@ -101,7 +101,7 @@ struct Place {
     uint32_t align = 1;
     bool is_volatile = false;
     /* a bit-field: width bits from bit shift of the bytes at address,
-       which are unit bytes (1, 2, 4 or 8); width 0: none */
+       which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
 };
 
@@ -380,7 +380,7 @@ class FunctionBuilder
     void start_list(Value list);
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
-    Value bits(vir::Op op, Value a);
+    Value bits(vir::Op op, Value a, uint16_t flags = 0);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);
@@ -428,6 +428,7 @@ class FunctionBuilder
                   uint32_t b, uint32_t c);
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
+    Place unit_piece(const Place &p, uint32_t done);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
     uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,

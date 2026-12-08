@@ -77,6 +77,8 @@ struct WalkInlineCall {
         return_slot; /* the result's slot (a value held by address: its object) */
     int cleanup_base; /* the cleanups live at the call */
     int vla_base;     /* caller VLA saves must outlive callee alloca */
+    /* the label count while the copy is still in its entry block */
+    uint32_t entry_labels;
     bool any_return,
         constant_is_ok; /* a return seen; every return so far the constant cst */
     CodegenValue constant;

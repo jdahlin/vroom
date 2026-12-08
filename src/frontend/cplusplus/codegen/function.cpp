@@ -628,6 +628,8 @@ class Emitter
     /* builtin()'s families; name: the spelling, after __builtin_ */
     Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value population(Value x);
+    Value count_zeros(vir::Op bit, Value y);
     Value atomic_builtin(const SemanticNode &n, Name name, bool &handled);
     Value op(Binary o, Value x, Value y)
     {
@@ -3572,8 +3574,7 @@ bool Emitter::place(uint32_t index, Place &p)
         uint64_t bytes = (first + bits + 7) / 8;
         /* (only the field's own bytes are accessed, [intro.memory]/3) */
         if (n.type.cv().has(cv_volatile) || !bits ||
-            bits > ::codegen::gen::scalar_size(s) * 8 ||
-            (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+            bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
             return refuse("a bit-field of an odd shape");
         shift = static_cast<uint8_t>(first);
         width = static_cast<uint8_t>(bits);
@@ -5127,8 +5128,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             uint64_t bytes = (first + bits + 7) / 8;
             if (!scalar_of(member.type, field) || !bits ||
                 member.type.cv().has(cv_volatile) ||
-                bits > ::codegen::gen::scalar_size(field) * 8 ||
-                (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+                bits > ::codegen::gen::scalar_size(field) * 8 || bytes > 8)
                 return refuse("a bit-field of an odd shape");
             Value v = value(items[i++]);
             if (!v)
@@ -6797,6 +6797,56 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
 
 /* [ext:clang_builtin_functions], [ext:gnu_library_builtins]: the bit
    operations of one integer */
+/* the one bits of an i32 or i64; without the instruction, the sums of
+   neighbouring bit fields */
+Value Emitter::population(Value x)
+{
+    if (r.popcount)
+        return b->bits(vir::Op::Popcnt, x);
+    using ::codegen::gen::Binary;
+    vir::Type t = x.type;
+    auto of = [&](Binary what, Value l, Value m) {
+        return b->binary(what, l, m, false, false);
+    };
+    auto repeated = [&](uint64_t v) {
+        if (t == vir::Type::I32)
+            v = static_cast<uint32_t>(v);
+        return b->integer(t, static_cast<int64_t>(v));
+    };
+    auto shifted = [&](Value y, uint64_t by) {
+        return of(Binary::Shr, y, repeated(by));
+    };
+    x = of(Binary::Sub, x,
+           of(Binary::And, shifted(x, 1), repeated(0x5555555555555555)));
+    Value pairs = repeated(0x3333333333333333);
+    x = of(Binary::Add, of(Binary::And, x, pairs),
+           of(Binary::And, shifted(x, 2), pairs));
+    x = of(Binary::And, of(Binary::Add, x, shifted(x, 4)),
+           repeated(0x0f0f0f0f0f0f0f0f));
+    uint64_t top = 56;
+    if (t == vir::Type::I32)
+        top = 24;
+    return shifted(of(Binary::Mul, x, repeated(0x0101010101010101)), top);
+}
+
+/* the leading (Clz) or trailing (Ctz) zeros of an i64, 64 of zero.  x86-64's
+   bsr and bsf leave zero undefined: count with one bit set at the far end,
+   then add the zero case */
+Value Emitter::count_zeros(vir::Op bit, Value y)
+{
+    if (r.target != vir::Target::X8664linux)
+        return b->bits(bit, y);
+    uint64_t end = 1;
+    if (bit == vir::Op::Ctz)
+        end = uint64_t{1} << 63;
+    Value counted = b->bits(bit, op(::codegen::gen::Binary::Or, y, word(end)),
+                            vir::VirInsnFlagNz);
+    Value none =
+        b->convert(b->compare(::codegen::gen::Compare::Eq, y, word(0), false),
+                   ::codegen::gen::Scalar::U32, ::codegen::gen::Scalar::I64);
+    return op(::codegen::gen::Binary::Add, counted, none);
+}
+
 Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
@@ -6806,17 +6856,13 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     bool swap = name == "bswapg" || name == "bswap16";
     bool reverse = name.starts_with("bitreverse");
     bool redundant = name == "clrsb" || name == "clrsbl" || name == "clrsbll";
-    bool population = name == "popcountg" && n.count == 1;
-    if (!(stdc || counted || swap || reverse || redundant || population))
+    bool popcountg = name == "popcountg" && n.count == 1;
+    if (!(stdc || counted || swap || reverse || redundant || popcountg))
         return {};
     Name what = name;
     if (stdc)
         what = name.from(5);
     if (!n.count || n.count > 2 || (n.count == 2 && !counted))
-        return {};
-    /* (x86-64's lowering has no clz or popcnt of these yet) */
-    if (r.target == vir::Target::X8664linux &&
-        (what == "bit_ceil" || population))
         return {};
     Scalar from = Scalar::U32, to = Scalar::U32;
     if (!scalar_of(node(items[0]).type, from) || !scalar_of(n.type, to) ||
@@ -6851,12 +6897,12 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
                   op(Binary::And, other, m));
     };
     auto leading = [&](Value y) {
-        return op(Binary::Sub, b->bits(vir::Op::Clz, y), word(64 - width));
+        return op(Binary::Sub, count_zeros(vir::Op::Clz, y), word(64 - width));
     };
     auto trailing = [&](Value y) {
         if (width < 64)
             y = op(Binary::Or, y, word(uint64_t{1} << width));
-        return b->bits(vir::Op::Ctz, y);
+        return count_zeros(vir::Op::Ctz, y);
     };
     auto after = [&](Value y, Value count) {
         return unless(is_zero(y), op(Binary::Add, count, one), zero);
@@ -6902,24 +6948,23 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     } else if (what == "first_trailing_zero") {
         made = after(inverted, trailing(inverted));
     } else if (what == "count_ones" || what == "popcountg") {
-        made = b->bits(vir::Op::Popcnt, x);
+        made = population(x);
     } else if (what == "count_zeros") {
-        made = b->bits(vir::Op::Popcnt, inverted);
+        made = population(inverted);
     } else if (what == "bit_width") {
         made = op(Binary::Sub, word(width), leading(x));
     } else if (what == "has_single_bit") {
-        made = wide(
-            b->compare(Compare::Eq, b->bits(vir::Op::Popcnt, x), one, false));
+        made = wide(b->compare(Compare::Eq, population(x), one, false));
     } else if (what == "bit_ceil") {
         /* (shifted twice: past the width is 0) */
         Value less = op(Binary::Or, op(Binary::Sub, x, one), one);
-        Value top = op(Binary::Sub, word(63), b->bits(vir::Op::Clz, less));
+        Value top = op(Binary::Sub, word(63), count_zeros(vir::Op::Clz, less));
         Value next = op(Binary::Shl, op(Binary::Shl, one, top), one);
         made = unless(wide(b->compare(Compare::Le, x, one, false)), next, one);
     } else if (what == "bit_floor") {
-        Value top =
-            op(Binary::And, op(Binary::Sub, word(63), b->bits(vir::Op::Clz, x)),
-               word(63));
+        Value top = op(Binary::And,
+                       op(Binary::Sub, word(63), count_zeros(vir::Op::Clz, x)),
+                       word(63));
         made = unless(is_zero(x), op(Binary::Shl, one, top), zero);
     } else {
         return refused("a bit builtin");
@@ -7105,7 +7150,13 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             Value v = value(items[0]);
             if (!v)
                 return {};
-            Value made = b->bits(bit, v);
+            Value made;
+            if (bit == vir::Op::Popcnt)
+                made = population(v);
+            else if (bit == vir::Op::Bswap)
+                made = b->bits(bit, v);
+            else /* (undefined of zero) */
+                made = b->bits(bit, v, vir::VirInsnFlagNz);
             if (bit == vir::Op::Bswap)
                 return made;
             return b->convert(made, from, to);
@@ -7195,8 +7246,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             Value v = value(items[0]);
             if (!v)
                 return {};
-            Value ones =
-                b->convert(b->bits(vir::Op::Popcnt, v), from, Scalar::I32);
+            Value ones = b->convert(population(v), from, Scalar::I32);
             Value odd = b->binary(::codegen::gen::Binary::And, ones,
                                   b->integer(vir::Type::I32, 1), false, false);
             return b->convert(odd, Scalar::I32, to);

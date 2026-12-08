@@ -2214,6 +2214,9 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     cc::Context *c = e->compile_context;
     WalkState *W = e->walk_state;
     const cc::Node *x = N(n), *body = N(c->syms[s].body);
+    /* (this copy's labels are no control flow of the caller's) */
+    bool caller_in_entry =
+        W->inline_call && W->inline_call->entry_labels == W->label_count;
     WalkInlineCall I = {.outer = W->inline_call,
                         .function = s,
                         .end_label = walk_label_new_t<Target>(e),
@@ -2405,6 +2408,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     /* (the body's branches decide nothing for a condition the call is in: a
 	   while (1) in it would make the caller's if drop its then branch) */
     bool condition_jumped = W->condition_jumped;
+    I.entry_labels = W->label_count;
     walk_statement_emit_t<Target>(e, c->syms[s].body);
     W->condition_jumped = condition_jumped;
     W->depth--;
@@ -2421,6 +2425,8 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     codegen::debug_inline_leave(e, outer_call);
     e->current_location = call_location;
     walk_label_place_t<Target>(e, I.end_label);
+    if (caller_in_entry)
+        I.outer->entry_labels = W->label_count;
     if (saved_sp) {
         CodegenLvalue l = {
             .kind = CodegenLvalueFrame, .align = 8, .offset = saved_sp};

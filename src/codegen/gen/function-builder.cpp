@@ -220,9 +220,9 @@ void FunctionBuilder::start_list(Value list)
     insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
 }
 
-Value FunctionBuilder::bits(vir::Op op, Value a)
+Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
 {
-    return {insn(op, a.type, 0, a.id, 0, 0), a.type};
+    return {insn(op, a.type, flags, a.id, 0, 0), a.type};
 }
 
 Value FunctionBuilder::atomic_load(const Place &p)
@@ -447,16 +447,41 @@ Scalar unit_scalar(uint32_t bytes)
 
 } // namespace
 
+/* the largest piece of 1, 2 or 4 bytes (8: the whole) of a bit-field's unit
+   from byte done on */
+Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
+{
+    uint32_t bytes = 8;
+    while (bytes > p.unit - done)
+        bytes /= 2;
+    Place piece = p;
+    if (done)
+        piece.address = offset(p.address, static_cast<int64_t>(done));
+    piece.scalar = unit_scalar(bytes);
+    piece.width = 0;
+    return piece;
+}
+
 Value FunctionBuilder::load(const Place &p)
 {
     if (p.width) {
         /* the bits shifted to the top, then down, extended as the
            field's type says */
-        Scalar unit = unit_scalar(p.unit);
-        Place whole = p;
-        whole.scalar = unit;
-        whole.width = 0;
-        Value bits = convert(load(whole), unit, Scalar::U64);
+        Value bits;
+        /* (3, 5, 6 or 7 bytes: pieces of 4, 2 and 1) */
+        for (uint32_t done = 0; done < p.unit;) {
+            Place piece = unit_piece(p, done);
+            Value part = convert(load(piece), piece.scalar, Scalar::U64);
+            if (done)
+                bits = binary(Binary::Or, bits,
+                              binary(Binary::Shl, part,
+                                     integer(vir::Type::I64, 8 * done), false,
+                                     false),
+                              false, false);
+            else
+                bits = part;
+            done += scalar_size(piece.scalar);
+        }
         bool is_signed = scalar_is_signed(p.scalar);
         Value top = binary(Binary::Shl, bits,
                            integer(vir::Type::I64, 64 - p.shift - p.width),
@@ -513,23 +538,29 @@ void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
 void FunctionBuilder::store(const Place &p, Value v)
 {
     if (p.width) {
-        Scalar unit = unit_scalar(p.unit);
-        Place whole = p;
-        whole.scalar = unit;
-        whole.width = 0;
         uint64_t ones = ~uint64_t{0} >> (64 - p.width);
         uint64_t mask = ones << p.shift;
-        Value old = convert(load(whole), unit, Scalar::U64);
-        Value kept = binary(
-            Binary::And, old,
-            integer(vir::Type::I64, static_cast<int64_t>(~mask)), false, false);
         Value moved = binary(Binary::Shl, convert(v, p.scalar, Scalar::U64),
                              integer(vir::Type::I64, p.shift), false, false);
         Value added = binary(
             Binary::And, moved,
             integer(vir::Type::I64, static_cast<int64_t>(mask)), false, false);
-        store(whole, convert(binary(Binary::Or, kept, added, false, false),
-                             Scalar::U64, unit));
+        for (uint32_t done = 0; done < p.unit;) {
+            Place piece = unit_piece(p, done);
+            uint32_t at = 8 * done;
+            done += scalar_size(piece.scalar);
+            Value old = convert(load(piece), piece.scalar, Scalar::U64);
+            Value kept = binary(
+                Binary::And, old,
+                integer(vir::Type::I64, static_cast<int64_t>(~mask >> at)),
+                false, false);
+            Value part = added;
+            if (at)
+                part = binary(Binary::Shr, added, integer(vir::Type::I64, at),
+                              false, false);
+            store(piece, convert(binary(Binary::Or, kept, part, false, false),
+                                 Scalar::U64, piece.scalar));
+        }
         return;
     }
     insn(vir::Op::Store, vir::Type::Void, memory_flags(p), p.address.id, v.id,
