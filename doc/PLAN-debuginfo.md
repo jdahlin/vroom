@@ -69,7 +69,40 @@ registers; D3 changes that and measures run time and compile time.
   `bench/debug-info.py` compares the calls with clang's on programs marked
   inline-frames.  Left: the inlined copies' parameters and locals.
 - **D5, optimized code**: location lists at `-O1` and up; until then a
-  variable there is optimized out.
+  variable there is optimized out.  VIR keeps a named variable's value
+  through its passes (a debug use that is not a use: no pass may keep a value
+  alive for it), the allocator says where that value is over which
+  instruction ranges, and the unit writes the ranges as a location list
+  (`.debug_loclists`, `DW_FORM_loclistx` in DWARF 5; `.debug_loc` in 4), a
+  constant as `DW_OP_stack_value`, as clang.  `-g` must still not change the
+  code (`bench/vcc-dwarf.py` checks `.text`).  Validation: `bench/debug-values.py`
+  at `-O2` with the values clang's build prints, and a coverage number
+  (bytes of each variable's scope with a location, `llvm-dwarfdump
+  --statistics`) against clang's.
+- **D7, inlined variables** (after D5 and D6): the parameters and locals of
+  an inlined copy as `DW_TAG_formal_parameter`/`DW_TAG_variable` under its
+  `DW_TAG_inlined_subroutine`, each with `DW_AT_abstract_origin` to the
+  abstract subprogram's entry and its own location (list).  The abstract
+  subprogram gets the parameters and locals without locations.
+- **D8, line-table flags**: `is_stmt` set only on the rows a debugger should
+  stop at (clang clears it on a row that goes back to a line already begun,
+  and writes line 0 for code of no line, as after a merge),
+  `prologue_end` and `epilogue_begin`, as clang's rows at `-O2`.  Today every
+  row is a statement.  Compared with clang row by row in `vcc-dwarf.py`
+  (flags, not just lines).
+- **D9, call sites**: at `-O1` and up a `DW_TAG_call_site` per call
+  (`DW_AT_call_return_pc`, `DW_AT_call_origin` or `DW_AT_call_target` for an
+  indirect one, `DW_AT_call_tail_call`), `DW_AT_call_all_calls` on the
+  subprogram, and `DW_TAG_call_site_parameter` with `DW_AT_call_value` for
+  arguments whose value can be recomputed; locations of parameters after
+  their register is reused as `DW_OP_entry_value`.  clang writes them on
+  x86-64 and arm64 by default (DWARF 4: the `DW_TAG_GNU_call_site` forms, as
+  clang's `-gdwarf-4`).  Validation: gdb prints a parameter clobbered before
+  a call (`bench/debug-values.py` case), entries vs clang's.
+- **D10, discriminators**: `-fdebug-info-for-profiling` writes
+  `DW_LNE_set_discriminator` for code of one line in different blocks or
+  copies, as clang (not by default: clang writes none without the flag; gcc
+  does).  For sample-based profiles of vcc's own builds.
 
 ## Cost of `-g` (x86-64, `-O0`, compiler instructions)
 
@@ -94,7 +127,11 @@ registers; D3 changes that and measures run time and compile time.
 6. C: typedef names under a pointer or on a result; vectors, `_BitInt`,
    scalable types.
 7. Check on Windows (winedbg), C++ on arm64, and COFF weak functions.
-8. D5: optimized code (location lists).
+8. D5: optimized code (location lists), then D7 (inlined variables), D8
+   (line-table flags), D9 (call sites), D10 (discriminators).  clang 23 at
+   `-g -O2` writes all but D10 on x86-64 and arm64 (checked 2026-12-08 on a
+   loop with an inlined call: loclists, inlined parameters, `is_stmt`
+   cleared on some rows, call sites; entry values on x86-64).
 
 ## Lexical blocks
 
