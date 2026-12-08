@@ -377,7 +377,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-x86-header-calls', 'only'),
                        ('vir-direct-handlers', 'only'),
                        ('except.throw-unwind', 'only'),
-                       ('vir-direct-avx-values', 'only')):
+                       ('vir-direct-avx-values', 'only'),
+                       ('../thread/thread-local-static-member', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'

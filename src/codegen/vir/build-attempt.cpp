@@ -267,6 +267,16 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         const auto &in = V->f.insns[i];
         if (in.op == vir::Op::Symaddr)
             codegen_reference_note(e, in.a);
+        /* a thread-local's address names its symbol too (an inline
+           variable is emitted only if something does) */
+        uint32_t kind = CODEGEN_REFERENCE_KIND(in.a);
+        if (in.op == vir::Op::Tlsaddr ||
+            (in.op == vir::Op::Symaddr && (kind == CodegenReferenceTlsLe ||
+                                           kind == CodegenReferenceTlsOffset ||
+                                           kind == CodegenReferenceTlsGd)))
+            codegen_reference_note(
+                e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
+                                          CODEGEN_REFERENCE_INDEX(in.a)));
         if (in.op != vir::Op::Landingpad)
             continue;
         /* a landing pad's catch types, which only the tables name */
