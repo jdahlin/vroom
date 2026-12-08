@@ -443,6 +443,7 @@ class Emitter
     Address named_object;
     /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
+    bool function_try = false;
     EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
@@ -1906,8 +1907,11 @@ bool Emitter::build(vir::Function *f)
     if (x.kind != Entity::Kind::Function || !x.definition)
         return refuse("not a function definition");
     const SemanticNode &body = node(x.definition);
-    if (body.kind != SemanticNode::Kind::FunctionBody || body.d)
+    if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a function-try-block");
+    /* [except.pre]/1 a function-try-block whose handlers nothing reaches:
+       built without them, and refused where something may throw */
+    function_try = body.d != 0;
     /* (Apple's arm64 constructors and destructors return this) */
     if (r.target == vir::Target::A64Darwin &&
         (x.special == Entity::SpecialMember::Constructor ||
@@ -3442,7 +3446,8 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
     if (r.exceptions && !record(f.type).non_throwing) {
         /* no landing pad is made around the call: right only where an
            exception from it has nothing to destroy on its way out */
-        bool needs_pad = record(a.entity_table[r.function].type).non_throwing ||
+        bool needs_pad = function_try ||
+                         record(a.entity_table[r.function].type).non_throwing ||
                          constructed_members || allocations || has_epilogue ||
                          partial ||
                          std::any_of(cleanups.begin(), cleanups.end(),
@@ -3865,6 +3870,8 @@ bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
     }
     /* [basic.stc.thread]: the wrapper runs the initialization, which may
        throw */
+    if (function_try)
+        return refuse("a function-try-block");
     Signature wrapper;
     wrapper.result(Scalar::Ptr);
     Label pad;
@@ -5832,6 +5839,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (!cleanups.empty() || has_epilogue)
             return refused("a musttail return with objects to destroy");
         b->musttail_next();
+    } else if (function_try && !non_throwing) {
+        return refused("a function-try-block");
     } else if (r.exceptions && !non_throwing && !unwind_pad(pad)) {
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
