@@ -338,8 +338,8 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
 /* x86-64: the instruction a call of the header-declared function
    name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
    ...); 0 if it is not one */
-/* name[0..length) is one of those */
-bool ast_builder_x86_header_name(const char *name, size_t length);
+/* the parameters of the one name[0..length) is, -1 if it is none */
+int ast_builder_x86_header_params(const char *name, size_t length);
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
                                      size_t length, const uint32_t *args,
                                      uint32_t n);

@@ -901,9 +901,9 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     return cc::builtin_node_new(c, b->id, t, 0, &list);
 }
 
-bool ast_builder_x86_header_name(const char *name, size_t length)
+int ast_builder_x86_header_params(const char *name, size_t length)
 {
-    return cc::x86_header_body_named(name, length);
+    return cc::x86_header_body_params(name, length);
 }
 
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,

@@ -141,7 +141,8 @@ struct FunctionRequest {
                        size_t room) = nullptr;
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
-    bool (*instruction_call)(void *context, EntityIndex e) = nullptr;
+    bool (*instruction_call)(void *context, EntityIndex e,
+                             uint32_t arguments) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
     /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
