@@ -75,6 +75,11 @@ struct FunctionRequest {
        that of the body's '{', the function's own line */
     uint32_t (*location_of)(void *context, TokenIndex at) = nullptr;
     uint32_t body_location = 0;
+    /* -g: the symbol the variable or parameter e is described by, 0 if
+       none; and whether variables' slots stay memory (-O0, with and
+       without -g, which changes no code) */
+    uint32_t (*variable_of)(void *context, EntityIndex e) = nullptr;
+    bool keep_variables = false;
     /* -fwrapv: signed overflow wraps */
     bool wrapv = false;
     /* the C library's functions may be treated as the compiler's own (no

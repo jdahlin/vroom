@@ -728,6 +728,9 @@ class Emitter
     /* whether block's own declarations (not a nested block's) declare e */
     bool declares(uint32_t block, EntityIndex e) const;
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
+    /* -g: tell the debugger local l of the function's own body is at its
+       slot */
+    void describe(const Local &l);
     /* whether a constructor's initializations construct an object with a
        destructor */
     /* the object of type t at x initialized by node init */
@@ -2523,6 +2526,7 @@ bool Emitter::build(vir::Function *f)
             l.place = {
                 .address = at.at, .scalar = Scalar::I8, .align = at.align};
             locals.append(l);
+            describe(l);
             /* [impl.clang] trivial_abi: a class with a destructor passed
                as C's struct is destroyed by the function called */
             Cleanup c;
@@ -4203,6 +4207,17 @@ bool Emitter::take_extended(uint32_t index)
 }
 
 /* a slot for e, a scalar or a reference, in scope from now */
+void Emitter::describe(const Local &l)
+{
+    /* (an inlined body's are not the function's) */
+    if (!l.entity || !inlined.empty())
+        return;
+    uint32_t symbol = 0;
+    if (r.variable_of)
+        symbol = r.variable_of(r.context, l.entity);
+    b->describe(l.place.address, symbol, r.keep_variables);
+}
+
 bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 {
     Scalar s = Scalar::I64;
@@ -4231,6 +4246,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
                    .scalar = Scalar::I8,
                    .align = align};
         locals.append(l);
+        describe(l);
         return true;
     }
     if (!piece_of(t, s) && !atomic_of(t, s))
@@ -4246,6 +4262,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
                .align = align,
                .is_volatile = !l.reference && t.cv().has(cv_volatile)};
     locals.append(l);
+    describe(l);
     return true;
 }
 

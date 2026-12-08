@@ -488,6 +488,7 @@ class CLowering
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_location(void *self, TokenIndex at);
+    static uint32_t direct_variable(void *self, EntityIndex e);
     static bool direct_instruction_call(void *self, EntityIndex e,
                                         uint32_t arguments);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);

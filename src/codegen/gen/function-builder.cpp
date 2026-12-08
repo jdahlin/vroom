@@ -530,6 +530,21 @@ void FunctionBuilder::location(uint32_t at)
     vir::location_add(f, at);
 }
 
+void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep)
+{
+    vir::Insn address = f->insns[slot.id];
+    if (address.op != vir::Op::Slotaddr)
+        return;
+    if (keep)
+        f->slot[address.a].flags |= vir::VirSlotFlagPinned;
+    if (!symbol)
+        return;
+    vir::debug_value_add(f, symbol, 0);
+    address.flags = vir::VIR_DEBUG_VALUE_MEMORY;
+    address.b = address.c = 0;
+    f->debug_values[f->debug_value_count - 1].constant = address;
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
     /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */

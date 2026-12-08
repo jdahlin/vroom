@@ -232,6 +232,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     e->has_calls = false;
     e->current_location = c->syms[s].loc;
     e->debug_row_count = 0;
+    codegen::debug_prebuilt_locals(e, s);
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = V->block_count = V->extra_count = 0;

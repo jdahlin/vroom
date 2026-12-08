@@ -19,6 +19,16 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
 
     if (!e->debug_local_count || e->unit->options->opt)
         return; /* above -O0 no slot is pinned: the locals are D5's debug values */
+    /* a function the front end built: its records name their slots */
+    for (const auto &d :
+         common::vspan(V->f.debug_values, V->f.debug_value_count))
+        if (d.constant.op == vir::Op::Slotaddr &&
+            (d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY))
+            for (auto &l : common::vspan(e->debug_locals, e->debug_local_count))
+                if (l.symbol == d.variable && !l.is_placed) {
+                    l.offset = offsets[d.constant.a];
+                    l.is_placed = true;
+                }
     codegen::SlotAtOffset *index = codegen::slots_by_offset(V);
 
     for (auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
@@ -127,6 +137,10 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
         for (uint32_t k = 0; k < V->slot_count; k++)
             if (V->slots[k].is_pinned && V->slots[k].final_slot < n)
                 apart[V->slots[k].final_slot] = 1;
+        /* (a function the front end built has its pinned flags alone) */
+        for (uint32_t k = 0; k < n; k++)
+            if (f->slot[k].flags & vir::VirSlotFlagPinned)
+                apart[k] = 1;
         groups = vir::slot_colour(f, apart, group, size, align, alone);
         /* a retargeted copy's destination is written before the walker gave
          * it its range, while an earlier owner of those bytes may still be

@@ -247,6 +247,11 @@ uint32_t CLowering::direct_location(void *self, TokenIndex at)
     return static_cast<CLowering *>(self)->tokens.location(at);
 }
 
+uint32_t CLowering::direct_variable(void *self, EntityIndex e)
+{
+    return static_cast<CLowering *>(self)->symbols[e];
+}
+
 uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -671,8 +676,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     uint8_t mode = o->vir_aid.cxx_vir;
     if (!mode)
         return true;
-    /* (what the walker does around a body the builder does not yet: -g's
-       variables (-fvir-cxx=only builds line tables alone), the stack protector, instrumentation, patchable entries,
+    /* (what the walker does around a body the builder does not yet: the stack protector, instrumentation, patchable entries,
        control-flow protection; Windows x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
     const char *declined = nullptr;
@@ -683,8 +687,6 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
-    if (o->debug && mode != 2)
-        declined = "-g's variables";
     if (o->sprot || o->instrument || o->pfe_n || o->xcf || o->autozero)
         declined = "the stack protector, instrumentation, patchable "
                    "entries or control-flow protection";
@@ -700,6 +702,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.behavior = &tokens.files.behavior;
     request.function = e;
     request.symbol = s;
+    request.keep_variables = !o->opt;
+    if (o->debug)
+        request.variable_of = direct_variable;
     /* (a nodebug function has no line rows of its own, so an inlined copy
        is at its caller's line) */
     if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
