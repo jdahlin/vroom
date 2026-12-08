@@ -232,6 +232,41 @@ floating_operation_rounded(FundamentalType t, PreprocessingOpOrPunc op,
     return r;
 }
 
+/* [basic.fundamental]/12: an exact or directed double result rounded in the
+   same direction to a format of precision bits with minimum exponent
+   min_exponent and the largest finite value largest (_Float16, __bf16):
+   rounding in one direction twice, through double, gives the once-rounded
+   value */
+double directed_narrowed(double d, int precision, int min_exponent,
+                         double largest, int fe_mode)
+{
+    if (d == 0 || isinf(d) || isnan(d))
+        return d;
+    int exponent = ilogb(d);
+    if (exponent < min_exponent)
+        exponent = min_exponent;
+    double unit = ldexp(1.0, exponent - (precision - 1));
+    double units = d / unit;
+    if (fe_mode == FE_DOWNWARD)
+        units = floor(units);
+    else if (fe_mode == FE_UPWARD)
+        units = ceil(units);
+    else
+        units = trunc(units);
+    double r = units * unit;
+    if (r > largest) {
+        if (fe_mode == FE_UPWARD)
+            return HUGE_VAL;
+        return largest;
+    }
+    if (r < -largest) {
+        if (fe_mode == FE_DOWNWARD)
+            return -HUGE_VAL;
+        return -largest;
+    }
+    return r;
+}
+
 } /* namespace */
 
 /*
@@ -284,6 +319,10 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
             else if (floating_point_pragma == Mode::Upward)
                 fe_mode = FE_UPWARD;
             r = floating_operation_rounded(t, op, p, q, fe_mode);
+            if (t == FundamentalType::Float16)
+                r = directed_narrowed(r, 11, -14, 65504.0, fe_mode);
+            else if (t == FundamentalType::Bfloat16)
+                r = directed_narrowed(r, 8, -126, 0x1.fep127, fe_mode);
         }
         /* [expr.pre]/4: a division by zero or an operation with no
            mathematical result (a NaN) is undefined; a result beyond the
