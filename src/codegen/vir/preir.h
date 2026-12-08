@@ -34,6 +34,7 @@
 /* The VIR builder's state (codegen/vir/): one per ecx, reused by every function. */
 #ifndef VCC_CODEGEN_VIR_PREIR_H
 #define VCC_CODEGEN_VIR_PREIR_H
+#include <algorithm>
 #include "common/scratch.h"
 #include "vir/vir.h"
 #include "vir/register-allocation.h"
@@ -432,6 +433,31 @@ VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
                              uint32_t q);
 VPRIV void debug_locals_in_memory(CodegenContext *e);
 VPRIV void debug_values_sort(CodegenContext *e);
+/* the builder's slots by the walker's offset, for the named locals (noted at an offset): sorted
+   by (offset, slot), malloc'd, slot_count entries */
+struct SlotAtOffset {
+    int64_t off;
+    uint32_t slot;
+};
+VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V);
+/* the latest slot below limit at offset off that accept(slot) takes, VIRBUILD_BLOCK_NONE none */
+template <class Accept>
+uint32_t slot_at_offset_find(const SlotAtOffset *index, uint32_t count,
+                             int64_t off, uint32_t limit, Accept accept)
+{
+    const SlotAtOffset *end = std::lower_bound(
+        index, index + count, SlotAtOffset{.off = off, .slot = limit},
+        [](const SlotAtOffset &a, const SlotAtOffset &b) {
+            if (a.off != b.off)
+                return a.off < b.off;
+            return a.slot < b.slot;
+        });
+
+    for (; end != index && end[-1].off == off; --end)
+        if (accept(end[-1].slot))
+            return end[-1].slot;
+    return VIRBUILD_BLOCK_NONE;
+}
 /* D5c: with -g, V->debug_locations from the allocation (a lowering calls it once it is checked) */
 VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
                                  const vir::TargetRegisters *regs);

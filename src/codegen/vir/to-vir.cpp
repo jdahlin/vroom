@@ -295,8 +295,11 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
     VirbuildContext *V = e->vir_builder;
     vir::Function *f = &V->f;
 
-    if (!e->unit->options->debug || !e->unit->options->opt || !f->block_count)
+    if (!e->unit->options->debug || !e->unit->options->opt || !f->block_count ||
+        !e->debug_local_count)
         return;
+    SlotAtOffset *index = slots_by_offset(V);
+
     for (const auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
         uint32_t limit = V->slot_count;
 
@@ -304,11 +307,13 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
             continue;
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;
-        for (uint32_t k = limit; k-- > 0;) {
+        /* the latest slot at its offset, whatever it is */
+        uint32_t k = slot_at_offset_find(index, V->slot_count, l.offset, limit,
+                                         [](uint32_t) { return true; });
+
+        if (k != VIRBUILD_BLOCK_NONE) {
             const VirbuildPreirSlot &s = V->slots[k];
 
-            if (s.off != l.offset)
-                continue;
             if (s.final_slot != VIRBUILD_BLOCK_NONE && !s.incoming_object) {
                 uint32_t end = f->insn_count;
 
@@ -324,9 +329,9 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
                               .b = 0,
                               .c = 0};
             }
-            break;
         }
     }
+    free(index);
     vir::debug_values_sort(f);
 }
 

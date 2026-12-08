@@ -17,25 +17,53 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
 {
     const VirbuildContext *V = e->vir_builder;
 
-    for (auto &debug_local :
-         common::vspan(e->debug_locals, e->debug_local_count)) {
-        CodegenDebugLocal *l = &debug_local;
+    if (!e->debug_local_count || e->unit->options->opt)
+        return; /* above -O0 no slot is pinned: the locals are D5's debug values */
+    codegen::SlotAtOffset *index = codegen::slots_by_offset(V);
 
+    for (auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
         uint32_t limit = V->slot_count;
 
-        if (l->slot_limit && l->slot_limit < limit)
-            limit = l->slot_limit;
-        for (uint32_t k = limit; !l->is_placed && k-- > 0;) {
-            const VirbuildPreirSlot *s = &V->slots[k];
+        if (l.is_placed)
+            continue;
+        if (l.slot_limit && l.slot_limit < limit)
+            limit = l.slot_limit;
+        uint32_t k = codegen::slot_at_offset_find(
+            index, V->slot_count, l.offset, limit, [V](uint32_t q) {
+                const VirbuildPreirSlot &s = V->slots[q];
 
-            if (s->is_pinned && s->off == l->offset &&
-                s->final_slot != VIRBUILD_BLOCK_NONE && !s->incoming_object) {
-                l->offset = offsets[s->final_slot];
-                l->is_placed = true;
-            }
+                return s.is_pinned && s.final_slot != VIRBUILD_BLOCK_NONE &&
+                       !s.incoming_object;
+            });
+
+        if (k != VIRBUILD_BLOCK_NONE) {
+            l.offset = offsets[V->slots[k].final_slot];
+            l.is_placed = true;
         }
     }
+    free(index);
 }
+
+namespace codegen
+{
+VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V)
+{
+    auto *index = static_cast<SlotAtOffset *>(
+        malloc((V->slot_count + 1) * sizeof(SlotAtOffset)));
+
+    if (!index)
+        common::out_of_memory();
+    for (uint32_t k = 0; k < V->slot_count; k++)
+        index[k] = SlotAtOffset{.off = V->slots[k].off, .slot = k};
+    std::sort(index, index + V->slot_count,
+              [](const SlotAtOffset &a, const SlotAtOffset &b) {
+                  if (a.off != b.off)
+                      return a.off < b.off;
+                  return a.slot < b.slot;
+              });
+    return index;
+}
+} // namespace codegen
 
 /* The VIR slots' frame objects: one per vir::slot_colour group, so slots
  * whose lifetimes never overlap share storage.  A slot the colouring keeps
