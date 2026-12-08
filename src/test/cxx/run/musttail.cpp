@@ -81,6 +81,15 @@ static int &pick(long n, int &r)
     TAIL return pick(n - 1, r);
 }
 
+// six integer and two floating arguments, all in registers on both targets
+static double many(long n, long a, long b, long c, long d, long e, double x,
+                   double y)
+{
+    if (!n)
+        return a + b + c + d + e + x + y;
+    TAIL return many(n - 1, b, c, d, e, a, y, x);
+}
+
 int main()
 {
     stage_list program[2] = {{(void *)add}, {(void *)just_return}};
@@ -94,4 +103,5 @@ int main()
     int v = 5;
     pick(depth, v) = 7;
     printf("%ld %ld %d\n", s.a, s.b, v);
+    printf("%g\n", many(depth, 1, 2, 3, 4, 5, 0.5, 0.25));
 }

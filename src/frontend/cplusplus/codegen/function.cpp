@@ -606,7 +606,10 @@ class Emitter
     bool argument(const Argument &p, uint32_t item, OwnedArray<Value> &out);
     bool tail_possible(QualifiedType function_type, const Argument &result,
                        bool returns, const OwnedArray<Argument> &parameters,
-                       bool non_throwing, CheckedSpan<const uint32_t> items);
+                       bool non_throwing, CheckedSpan<const uint32_t> items,
+                       bool with_this, bool vtt);
+    bool arguments_in_registers(const OwnedArray<Argument> &parameters,
+                                bool with_this, bool vtt) const;
     Value virtual_callee(Value object, int64_t slot);
     /* a class prvalue materialized ([class.temporary]/2) */
     bool materialize(uint32_t n, Address &x);
@@ -3070,9 +3073,14 @@ bool Emitter::statement(uint32_t index)
         /* (a musttail call not made by call_symbol is refused at the end of
            the function) */
         if (n.op) {
-            if (!n.a || node(n.a).kind != SemanticNode::Kind::Call)
+            uint32_t call = n.a;
+            /* (a reference result: the lvalue the call gives, bound) */
+            if (call && node(call).kind == SemanticNode::Kind::BindReference &&
+                node(node(call).a).category != ValueCategory::Prvalue)
+                call = node(call).a;
+            if (!call || node(call).kind != SemanticNode::Kind::Call)
                 return refuse("a musttail return of this form");
-            tail_node = &node(n.a);
+            tail_node = &node(call);
             tail_wanted++;
         }
         if (!has_result) {
@@ -5702,7 +5710,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             destination = temporary_object(result.type);
     }
     if (tail && !tail_possible(function_type, result, returns, parameters,
-                               non_throwing, items))
+                               non_throwing, items, with_this, vtt.id != 0))
         return {};
     OwnedArray<Value> arguments;
     /* SPEC-vir.md 9.2: the sret pointer first */
@@ -5811,21 +5819,53 @@ bool Emitter::argument(const Argument &p, uint32_t item, OwnedArray<Value> &out)
     return true;
 }
 
+/* whether none of the arguments goes on the stack (AAPCS64's x0-x7 and
+   v0-v7, System V's six and eight), counted on the safe side */
+bool Emitter::arguments_in_registers(const OwnedArray<Argument> &parameters,
+                                     bool with_this, bool vtt) const
+{
+    uint32_t general = 0, vector = 0;
+    if (with_this)
+        general++;
+    if (vtt)
+        general++;
+    for (const Argument &p : parameters) {
+        if (p.aggregate) {
+            /* (a 16-byte aligned one may skip a register) */
+            if (p.passing.align > 8)
+                general++;
+            for (uint32_t i = 0; i < p.passing.pieces; i++) {
+                if (p.passing.classes[i] == vir::VirClassInt)
+                    general++;
+                else
+                    vector++;
+            }
+        } else if (::codegen::gen::scalar_is_float(p.scalar)) {
+            vector++;
+        } else {
+            general++;
+        }
+    }
+    uint32_t limit = 8;
+    if (r.target == vir::Target::X8664linux)
+        limit = 6;
+    return general <= limit && vector <= 8;
+}
+
 /* [ext:clang_musttail]: the cases the targets' tail jumps cover without
    anything of this frame reaching the callee */
 bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
                             bool returns,
                             const OwnedArray<Argument> &parameters,
                             bool non_throwing,
-                            CheckedSpan<const uint32_t> items)
+                            CheckedSpan<const uint32_t> items, bool with_this,
+                            bool vtt)
 {
     const Entity &own = a.entity_table[r.function];
-    if (own.gnu_flags.has(GnuFlag::PreserveMost) ||
-        own.gnu_flags.has(GnuFlag::PreserveAll))
-        return refuse("a musttail return in a preserving function");
     if (r.exceptions && !non_throwing && record(own.type).non_throwing)
         return refuse("a musttail call that needs a terminate pad");
-    if (record(function_type).variadic || parameters.size() > 5)
+    if (record(function_type).variadic ||
+        !arguments_in_registers(parameters, with_this, vtt))
         return refuse("a musttail call with arguments on the stack");
     if (returns && result.aggregate &&
         result.passing.kind != Passing::Kind::Registers)
