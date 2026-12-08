@@ -31,7 +31,9 @@ int main()
     int sum = whole.v + whole.in.s + whole.bits;
     if (sum != 30)
         return 2;
-    if (whole.d != 1.5 || whole.a[one] != 2 || word.i != 5)
+    if (word.i != 5)
+        return 5;
+    if (whole.d != 1.5 || whole.a[one] != 2)
         return 3;
     if (local(one) != 13)
         return 4;

@@ -662,6 +662,15 @@ class Emitter
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
     Value atomic_builtin(const SemanticNode &n, Name name, bool &handled);
     bool va_list_record(QualifiedType t) const;
+    /* a read of a constant variable of a type VIR has no values of, which
+       the C lowering folds, dropping the variable: not built here */
+    bool folded_object(uint32_t index) const;
+    /* whether index reads a member of a constexpr object of static storage
+       duration */
+    bool constexpr_member_read(uint32_t index) const;
+    /* a condition on such a read that the C lowering folds, as clang does,
+       dropping an internal object (elsewhere the object is kept) */
+    bool folded_comparison(uint32_t index, uint64_t &folded) const;
     /* [ext:gnu_complex] _Complex float or double */
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t, uint32_t init,
@@ -795,6 +804,42 @@ bool Emitter::in_memory(QualifiedType t) const
     return record(t).kind == Type::Kind::ClassType ||
            member_function_pointer(t) || vector(t) || wide(t) ||
            va_list_record(t) || complex(t);
+}
+
+bool Emitter::folded_object(uint32_t index) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind != SemanticNode::Kind::Conversion ||
+        static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue ||
+        !wide(n.type) || node(n.a).kind != SemanticNode::Kind::Entity)
+        return false;
+    const Entity &x = a.entity_table[node(n.a).entity_a()];
+    return x.kind == Entity::Kind::Variable &&
+           (x.constexpr_ || x.usable == Constness::Constant);
+}
+
+bool Emitter::constexpr_member_read(uint32_t index) const
+{
+    while (node(index).kind == SemanticNode::Kind::Conversion)
+        index = node(index).a;
+    uint32_t base = index;
+    while (node(base).kind == SemanticNode::Kind::Member)
+        base = node(base).a;
+    if (base == index || node(base).kind != SemanticNode::Kind::Entity)
+        return false;
+    const Entity &x = a.entity_table[node(base).entity_a()];
+    return x.kind == Entity::Kind::Variable && !x.automatic && x.constexpr_ &&
+           !x.type.cv().has(cv_volatile);
+}
+
+bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
+{
+    const SemanticNode &n = node(index);
+    Scalar s = Scalar::I64;
+    return n.kind == SemanticNode::Kind::Binary && scalar_of(n.type, s) &&
+           !::codegen::gen::scalar_is_float(s) && s != Scalar::Ptr &&
+           (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+           r.integer_value(r.context, index, &folded);
 }
 
 bool Emitter::complex(QualifiedType t) const
@@ -3445,6 +3490,14 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
+    uint64_t folded = 0;
+    if (folded_comparison(index, folded)) {
+        if (folded)
+            b->branch(if_true);
+        else
+            b->branch(if_false);
+        return true;
+    }
     /* (a condition inside an expression is part of that one) */
     if (full_expression) {
         Value part = value(index);
@@ -5617,7 +5670,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             if (!scalar_of(node(items[i]).type, s)) {
                 Argument x;
                 if (!argument_of(node(items[i]).type, false, x) ||
-                    !x.aggregate || x.indirect)
+                    !x.aggregate || x.indirect || folded_object(items[i]))
                     return refused("a variadic argument that is not a scalar");
                 if (!class_argument(x, items[i], arguments))
                     return {};
@@ -6304,22 +6357,6 @@ Value Emitter::conversion(const SemanticNode &n)
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type))
             return constant(to, n.value);
-        /* an integer member of a constexpr object of static storage
-           duration, which clang folds, dropping an internal object */
-        uint32_t base = read;
-        while (node(base).kind == SemanticNode::Kind::Member)
-            base = node(base).a;
-        if (base != read && node(base).kind == SemanticNode::Kind::Entity &&
-            to != Scalar::Ptr && !data_member_pointer(n.type) &&
-            !::codegen::gen::scalar_is_float(to) &&
-            !object.type.cv().has(cv_volatile)) {
-            const Entity &x = a.entity_table[node(base).entity_a()];
-            uint64_t folded = 0;
-            if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                x.constexpr_ && !x.type.cv().has(cv_volatile) &&
-                r.integer_value(r.context, read, &folded))
-                return constant(to, folded);
-        }
         if (object.kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[object.entity_a()];
             if (x.kind == Entity::Kind::Variable &&
