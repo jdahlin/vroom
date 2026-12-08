@@ -10,6 +10,7 @@
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
+#include "codegen/x86-stencil.h"
 
 /* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
    result inverted; both signs flipped first for an unsigned order */
@@ -824,9 +825,10 @@ static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
 }
 /* whether operand i of builtin call n (a stencil or an instruction) is in
    its block (not a constant) */
-VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
+namespace codegen
 {
-    cc::Context *c = e->compile_context;
+static bool x64_stencil_operand_in_block(cc::Context *c, uint32_t n, unsigned i)
+{
     const cc::Node *x = N(n);
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
 
@@ -835,6 +837,31 @@ VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
                  i == x->c - 2);
     return !(x64_stencil_kinds[x64_stencil_rows[row]].constants & (1u << i));
 }
+} // namespace codegen
+
+VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
+{
+    return codegen::x64_stencil_operand_in_block(e->compile_context, n, i);
+}
+
+namespace codegen
+{
+bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
+{
+    const cc::Node *x = N(n);
+
+    if (x->op != cc::AstNodeBuiltin ||
+        (x->aux != cc::CcBuiltinX86Stencil &&
+         x->aux != cc::CcBuiltinX86Instruction) ||
+        !x->c || x->c > 33)
+        return false;
+    *in_block = 0;
+    for (unsigned i = 0; i + 1 < x->c; i++)
+        if (x64_stencil_operand_in_block(c, n, i))
+            *in_block |= 1u << i;
+    return true;
+}
+} // namespace codegen
 
 /* builtin call n as clang's code for it (VIR's stencil asm): rdi holds the
    block of the result and the operands.  The code runs as a leaf function

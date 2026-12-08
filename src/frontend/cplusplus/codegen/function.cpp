@@ -321,6 +321,17 @@ class Emitter
                 return &saved[i];
         return nullptr;
     }
+    /* the x86 builtin n as its stencil's asm: the result and the operands in
+       one block at multiples of 16, the result first, its address in rdi */
+    Value stencil_call(const SemanticNode &n, const Stencil &s,
+                       const Address *into);
+    /* x86-64's functions that are one instruction without vector operands
+       (_mm_pause, rdtsc), as asm; false: name is none of them */
+    bool x86_instruction(const SemanticNode &n, const Name &name, Value &out);
+    /* the SSE builtins the C front end expands into lanes
+       (builtins-x86.cpp); false: name is none of them, or refused */
+    bool x86_lanes(const SemanticNode &n, const Name &name, const Address *into,
+                   Value &out);
     /* false: an argument that cannot be kept (refused if why is set) */
     bool save_placement(const SemanticNode &call);
     /* the pad of a function that cannot throw ([except.terminate]) */
@@ -2882,6 +2893,406 @@ bool Emitter::return_object(uint32_t operand)
 /* [expr.new]: the allocation function's call, then the object's
    initialization in the memory it returned (skipped for a null pointer
    when the function may return one, /20) */
+Value Emitter::stencil_call(const SemanticNode &n, const Stencil &s,
+                            const Address *into)
+{
+    auto rounded = [this](QualifiedType t) {
+        return (a.size_of_type(t) + 15) & ~uint64_t{15};
+    };
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    bool returns = !(record(n.type).kind == Type::Kind::Fundamental &&
+                     record(n.type).fundamental == FundamentalType::Void);
+    uint64_t result_size = 0;
+    if (returns)
+        result_size = rounded(n.type);
+    uint64_t size = result_size;
+    for (uint32_t i = 0; i < n.count; i++)
+        if (s.in_block & (1u << i))
+            size += rounded(node(items[i]).type);
+    if (!size)
+        size = 16;
+    Value block = b->slot(size, 16);
+    uint64_t at = result_size;
+    for (uint32_t i = 0; i < n.count; i++) {
+        if (!(s.in_block & (1u << i)))
+            continue;
+        QualifiedType t = node(items[i]).type;
+        Value to = b->offset(block, static_cast<int64_t>(at));
+        Scalar piece = Scalar::I64;
+        if (in_memory(t)) {
+            if (!initialize({.at = to, .align = 16}, t, items[i]))
+                return {};
+        } else if (scalar_of(t, piece)) {
+            Value v = value(items[i]);
+            if (!v)
+                return {};
+            b->store({.address = to, .scalar = piece, .align = 16}, v);
+        } else {
+            return refused("a builtin's argument of this type");
+        }
+        at += rounded(t);
+    }
+    b->stencil(s.record, block);
+    if (!returns)
+        return {};
+    Scalar piece = Scalar::I64;
+    if (!in_memory(n.type)) {
+        if (!scalar_of(n.type, piece))
+            return refused("a builtin's result of this type");
+        return b->load({.address = block, .scalar = piece, .align = 16});
+    }
+    Address out;
+    if (into)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    b->copy(out.at, out.align, block, 16, a.size_of_type(n.type));
+    return out.at;
+}
+
+/* the template, the registers of the outputs (rax 0, rcx 1, rdx 2) in
+   order, and how the one argument is passed */
+struct X86Instruction {
+    const char *name, *text;
+    uint8_t arguments, outputs;
+    /* the argument is a value whose address the template is given */
+    bool by_address;
+};
+
+static constexpr std::array<X86Instruction, 12> x86_instructions = {{
+    {.name = "_mm_pause",
+     .text = "pause",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_lfence",
+     .text = "lfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_mfence",
+     .text = "mfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_sfence",
+     .text = "sfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_clflush",
+     .text = "clflush (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_m_prefetch",
+     .text = "prefetcht0 (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_m_prefetchw",
+     .text = "prefetchw (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_setcsr",
+     .text = "ldmxcsr (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = true},
+    {.name = "_mm_getcsr",
+     .text = "stmxcsr (%0)",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = true},
+    {.name = "__rdtsc",
+     .text = "rdtsc",
+     .arguments = 0,
+     .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_rdtsc",
+     .text = "rdtsc",
+     .arguments = 0,
+     .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_rdtscp",
+     .text = "rdtscp",
+     .arguments = 1,
+     .outputs = 3,
+     .by_address = false},
+}};
+
+bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
+                              Value &out)
+{
+    const X86Instruction *k = nullptr;
+    for (const X86Instruction &x : x86_instructions)
+        if (name == x.name && n.count == x.arguments)
+            k = &x;
+    if (!k)
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    /* (rax, rdx, then rdtscp's rcx) */
+    constexpr std::array<uint32_t, 3> registers = {0, 2, 1};
+    bool getcsr = k->by_address && !k->arguments;
+    /* rdtscp's argument is stored to, not read by the template */
+    bool input = (k->arguments && !k->outputs) || getcsr;
+    Value held, argument_value;
+    if (k->arguments) {
+        argument_value = value(items[0]);
+        if (!argument_value)
+            return true;
+        held = argument_value;
+    }
+    if (k->by_address) {
+        held = b->slot(4, 4);
+        if (!getcsr)
+            b->store({.address = held, .scalar = Scalar::U32, .align = 4},
+                     argument_value);
+    }
+    uint32_t statement = 0;
+    if (!r.machine_asm(r.context, k->text, k->outputs, input, &statement)) {
+        refuse("an instruction of this target");
+        return true;
+    }
+    OwnedArray<uint32_t> words;
+    words.append(k->outputs);
+    words.append(static_cast<uint32_t>(input));
+    uint32_t clobbered = 0;
+    for (uint32_t i = 0; i < k->outputs; i++) {
+        words.append(i | registers[i] << 8);
+        clobbered |= 1U << registers[i];
+    }
+    if (input) {
+        words.append(0);
+        words.append(held.id);
+    }
+    words.append(clobbered);
+    words.append(0);
+    vir::Type type = vir::Type::Void;
+    if (k->outputs)
+        type = vir::Type::Multi;
+    Value made = b->inline_assembly(statement, words.data(),
+                                    static_cast<uint32_t>(words.size()), type);
+    if (getcsr)
+        out = b->load({.address = held, .scalar = Scalar::U32, .align = 4});
+    if (!k->outputs)
+        return true;
+    std::array<Value, 3> result;
+    for (uint32_t i = 0; i < k->outputs; i++)
+        result[i] = b->asm_result(made, vir::Type::I32, i);
+    if (k->arguments)
+        b->store({.address = argument_value, .scalar = Scalar::U32, .align = 4},
+                 result[2]);
+    Value low = b->convert(result[0], Scalar::U32, Scalar::U64);
+    Value high = b->convert(result[1], Scalar::U32, Scalar::U64);
+    out = b->binary(::codegen::gen::Binary::Or, low,
+                    b->binary(::codegen::gen::Binary::Shl, high,
+                              b->integer(vir::Type::I64, 32), false, false),
+                    false, false);
+    return true;
+}
+
+bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
+                        const Address *into, Value &out)
+{
+    constexpr size_t prefix = sizeof("__builtin_ia32_") - 1;
+    if (!whole.starts_with("__builtin_ia32_"))
+        return false;
+    Name name = {.text = whole.text + prefix, .length = whole.length - prefix};
+    bool extract = name.starts_with("vec_ext_");
+    bool insert = name.starts_with("vec_set_");
+    bool dword = name == "pshufd", low = name == "pshuflw";
+    bool high = name == "pshufhw", two = name == "shufps";
+    bool left_bytes = name == "pslldqi128_byteshift";
+    bool right_bytes = name == "psrldqi128_byteshift";
+    bool to_int = name == "cvttps2dq" || name == "cvttpd2dq";
+    bool left =
+        name == "psllwi128" || name == "pslldi128" || name == "psllqi128";
+    bool right =
+        name == "psrlwi128" || name == "psrldi128" || name == "psrlqi128";
+    bool arithmetic = name == "psrawi128" || name == "psradi128";
+    bool largest = name == "maxps", smallest = name == "minps";
+    bool not_le = name == "cmpnleps", undefined = name == "undef128";
+    if (name == "emms")
+        return true;
+    if (!(extract || insert || dword || low || high || two || left_bytes ||
+          right_bytes || to_int || left || right || arithmetic || largest ||
+          smallest || not_le || undefined))
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    auto fail = [this] {
+        refuse("an operator on this vector");
+        return false;
+    };
+    /* the vector operands, and the immediate or count that follows them */
+    std::array<Address, 2> x;
+    uint32_t vectors = 0;
+    while (vectors < n.count && vectors < 2 &&
+           vector(node(items[vectors]).type)) {
+        if (!materialize(items[vectors], x[vectors]))
+            return false;
+        vectors++;
+    }
+    uint64_t immediate = 0;
+    bool needs_immediate = extract || insert || dword || low || high || two ||
+                           left_bytes || right_bytes;
+    if (needs_immediate) {
+        const SemanticNode &last = node(items[n.count - 1]);
+        if (last.evaluation != Constness::Constant)
+            return fail();
+        immediate = last.value;
+    }
+    QualifiedType t = n.type;
+    if (vectors)
+        t = node(items[0]).type;
+    Scalar s = Scalar::U8;
+    if (!undefined && !scalar_of(record(t).operand, s))
+        return fail();
+    if (extract) {
+        out = load_lane(x[0], s, immediate & (record(t).bound - 1));
+        return true;
+    }
+    QualifiedType result = n.type;
+    Address to;
+    if (into)
+        to = *into;
+    else
+        to = temporary_object(result);
+    out = to.at;
+    auto put = [&](uint64_t i, Scalar as, Value v) {
+        uint64_t at = i * ::codegen::gen::scalar_size(as);
+        b->store({.address = b->offset(to.at, static_cast<int64_t>(at)),
+                  .scalar = as,
+                  .align = align_at(to.align, at)},
+                 v);
+    };
+    if (undefined) {
+        for (uint64_t i = 0; i < 2; i++)
+            put(i, Scalar::U64, b->integer(vir::Type::I64, 0));
+        return true;
+    }
+    uint64_t lanes = record(t).bound;
+    if (to_int) {
+        /* (cvttpd2dq: the upper two lanes are zero) */
+        for (uint64_t i = 0; i < 4; i++) {
+            if (i >= lanes) {
+                put(i, Scalar::I32, b->integer(vir::Type::I32, 0));
+                continue;
+            }
+            /* out of range or NaN: the integer indefinite value */
+            Value v = load_lane(x[0], s, i);
+            vir::Type from = ::codegen::gen::scalar_type(s);
+            double below = -2147483904.0;
+            if (s == Scalar::F64)
+                below = -2147483649.0;
+            Value in = b->binary(
+                ::codegen::gen::Binary::And,
+                b->compare(Compare::Gt, v, b->floating(from, below), true),
+                b->compare(Compare::Lt, v, b->floating(from, 2147483648.0),
+                           true),
+                false, false);
+            put(i, Scalar::I32,
+                choose(in, b->convert(v, s, Scalar::I32),
+                       b->integer(vir::Type::I32, INT32_MIN)));
+        }
+        return true;
+    }
+    if (left || right || arithmetic) {
+        uint64_t width = uint64_t{8} * ::codegen::gen::scalar_size(s);
+        Scalar as = Scalar::U16;
+        if (width == 32)
+            as = Scalar::U32;
+        else if (width == 64)
+            as = Scalar::U64;
+        if (arithmetic && width == 16)
+            as = Scalar::I16;
+        else if (arithmetic)
+            as = Scalar::I32;
+        Value count = value(items[1]);
+        if (!count)
+            return false;
+        Value over = b->compare(
+            Compare::Gt, count,
+            b->integer(vir::Type::I32, static_cast<int64_t>(width - 1)), false);
+        if (arithmetic)
+            count = choose(
+                over,
+                b->integer(vir::Type::I32, static_cast<int64_t>(width - 1)),
+                count);
+        Value amount = b->convert(count, Scalar::U32, as);
+        for (uint64_t i = 0; i < lanes; i++) {
+            Value v = load_lane(x[0], as, i);
+            auto op = ::codegen::gen::Binary::Shr;
+            if (left)
+                op = ::codegen::gen::Binary::Shl;
+            v = b->binary(op, v, amount, arithmetic, false);
+            if (!arithmetic)
+                v = choose(over, b->integer(::codegen::gen::scalar_type(as), 0),
+                           v);
+            put(i, as, v);
+        }
+        return true;
+    }
+    if (largest || smallest || not_le) {
+        Compare c = Compare::Gt;
+        if (smallest)
+            c = Compare::Lt;
+        else if (not_le)
+            c = Compare::Le;
+        for (uint64_t i = 0; i < lanes; i++) {
+            Value p = load_lane(x[0], s, i), q = load_lane(x[1], s, i);
+            Value truth_value = b->compare(c, p, q, true);
+            if (not_le)
+                put(i, Scalar::I32,
+                    b->binary(::codegen::gen::Binary::Xor,
+                              lane_mask(truth_value, Scalar::I32),
+                              b->integer(vir::Type::I32, -1), false, false));
+            else
+                put(i, Scalar::I32,
+                    choose(truth_value, b->bitcast(p, vir::Type::I32),
+                           b->bitcast(q, vir::Type::I32)));
+        }
+        return true;
+    }
+    if (left_bytes || right_bytes) {
+        uint64_t by = immediate & 0xff;
+        for (uint64_t i = 0; i < 16; i++) {
+            Value v = b->integer(vir::Type::I32, 0);
+            if (left_bytes && i >= by)
+                v = load_lane(x[0], Scalar::U8, i - by);
+            else if (right_bytes && i + by < 16)
+                v = load_lane(x[0], Scalar::U8, i + by);
+            put(i, Scalar::U8, v);
+        }
+        return true;
+    }
+    Value inserted;
+    if (insert) {
+        inserted = value(items[1]);
+        if (!inserted)
+            return false;
+    }
+    for (uint64_t i = 0; i < lanes; i++) {
+        const Address *source = &x[0];
+        uint64_t from = i;
+        if (dword || (low && i < 4))
+            from = immediate >> (2 * i) & 3;
+        else if (high && i >= 4)
+            from = 4 + (immediate >> (2 * (i - 4)) & 3);
+        else if (two) {
+            from = immediate >> (2 * i) & 3;
+            if (i >= 2)
+                source = &x[1];
+        }
+        if (insert && i == (immediate & (lanes - 1)))
+            put(i, s, inserted);
+        else
+            put(i, s, load_lane(*source, s, from));
+    }
+    return true;
+}
+
 bool Emitter::save_placement(const SemanticNode &call)
 {
     CheckedSpan<const uint32_t> passed = a.semantics.items(call.first);
@@ -10998,16 +11409,39 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     auto changing = f.gnu_flags.raw() & ~harmless.raw();
     if (always)
         changing &= ~inlinable.raw();
-    if (changing)
+    if (changing) {
+        Stencil stencil;
+        if (r.target == vir::Target::X8664linux &&
+            f.gnu_flags.has(GnuFlag::CompilerBuiltin)) {
+            OwnedBuffer spelled;
+            a.token_spelling(node(named).at, spelled.get());
+            Name whole = {.text = spelled.data(), .length = spelled.size()};
+            Value made;
+            if (x86_instruction(n, whole, made) ||
+                x86_lanes(n, whole, into, made))
+                return made;
+            if (why)
+                return {};
+            if (r.stencil(r.context, n, e, &stencil))
+                return stencil_call(n, stencil, into);
+        }
         return refused("a call of a builtin or attributed function");
+    }
     if (always && f.definition) {
         Value inlined_value;
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;
     }
     if (r.target == vir::Target::X8664linux &&
-        r.instruction_call(r.context, e, n.count))
+        r.instruction_call(r.context, e, n.count)) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Value made;
+        if (x86_instruction(
+                n, {.text = spelled.data(), .length = spelled.size()}, made))
+            return made;
         return refused("a call of an instruction's header function");
+    }
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");

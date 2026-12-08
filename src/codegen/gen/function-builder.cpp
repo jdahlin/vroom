@@ -547,6 +547,18 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
     return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
 }
 
+void FunctionBuilder::stencil(uint32_t record, Value block)
+{
+    /* rdi in (register 7); every caller-saved register clobbered, as the
+       walker's stencils */
+    constexpr uint32_t rdi = 7;
+    constexpr uint32_t caller_saved = 0x0fc7;
+    std::array<uint32_t, 6> words = {
+        0, 1, rdi << 8, block.id, caller_saved, UINT32_MAX};
+    /* (VIR_ASM_STENCIL: record is not an asm statement's) */
+    inline_assembly(1U << 31 | record, words.data(), 6, vir::Type::Void);
+}
+
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
 {
     return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};

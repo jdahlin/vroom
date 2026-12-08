@@ -350,7 +350,6 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    # (the header calls are instructions: the C lowering's, so =on)
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
                        ('vir-direct-scalar-semantics', 'only'),
@@ -368,7 +367,14 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('allocation-default-placement-delete', 'only'),
                        ('global-allocation-template', 'only'),
                        ('vir-direct-placement-delete', 'only'),
-                       ('vir-direct-x86-header-calls', 'on')):
+                       ('dcl.attr.grammar-gnu-function-hints', 'only'),
+                       ('ext.clang-pragma-attribute-target', 'only'),
+                       ('x86-builtin-constexpr-immediate', 'only'),
+                       ('x86-header-calls', 'only'),
+                       ('x86-sse2-intrinsics', 'only'),
+                       ('x86-sse2-ops', 'only'),
+                       ('vir-direct-x86-builtins', 'only'),
+                       ('vir-direct-x86-header-calls', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'

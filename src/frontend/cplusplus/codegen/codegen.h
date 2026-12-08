@@ -52,6 +52,12 @@ struct SourceLocationValue {
     uint64_t number = 0;
 };
 
+/* [ext:clang_builtin_functions] an x86 builtin that is a stencil: the back
+   end's record of the call, and the arguments its code reads from memory */
+struct Stencil {
+    uint32_t record = 0, in_block = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -170,6 +176,13 @@ struct FunctionRequest {
                                  TypeIndex target, uint32_t *source_info,
                                  uint32_t *target_info,
                                  uint32_t *function) = nullptr;
+    /* the stencil of call node n of builtin e; false: it is not one */
+    bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
+                    Stencil *out) = nullptr;
+    /* the back end's record of an asm of one instruction: outputs in fixed
+       registers, and a register input */
+    bool (*machine_asm)(void *context, const char *text, uint32_t outputs,
+                        bool input, uint32_t *index) = nullptr;
     void *context = nullptr;
 };
 

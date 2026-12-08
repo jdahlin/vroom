@@ -520,6 +520,11 @@ class CLowering
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
+    static bool direct_machine_asm(void *self, const char *text,
+                                   uint32_t outputs, bool input,
+                                   uint32_t *index);
+    static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
+                               codegen::Stencil *out);
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,

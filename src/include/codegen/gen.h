@@ -315,6 +315,9 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* an x86 builtin's stencil asm (the back end's record of the call), the
+       block of its result and operands at block */
+    void stencil(uint32_t record, Value block);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
        here alone */
