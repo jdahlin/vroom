@@ -432,6 +432,36 @@ bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
     return true;
 }
 
+/* [ext:clang_builtin_functions] __builtin_coro_noop() is the address of a
+   frame whose resume and destroy slots hold the no-op function, as the
+   direct builder's: either may resume or destroy the other's handle */
+uint32_t CLowering::noop_coroutine_handle(cc::AstQualifiedType result)
+{
+    uint32_t frame = 0, function = 0;
+    direct_noop_coroutine(this, &frame, &function);
+    cc::AstQualifiedType slot = pointer_to(void_type);
+    cc::AstQualifiedType slots = pointer_to(slot);
+    cc::AstQualifiedType fn_t =
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    cc::AstQualifiedType array = cc::ast_builder_type_array(c, slot, 2, true);
+    uint32_t at = cast(address_of(c_variable(c, frame, array), slots), result,
+                       cc::AstCastPointerToPointer);
+    for (int i = 1; i >= 0; i--) {
+        uint32_t base = address_of(c_variable(c, frame, array), slots);
+        uint32_t to =
+            make(cc::AstNodeIndex, slot, base,
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AstTypeInt), i)),
+                 0, 0, cc::AstNodeFlagLvalue);
+        uint32_t code =
+            cast(address_of(c_variable(c, function, fn_t), pointer_to(fn_t)),
+                 slot, cc::AstCastPointerToPointer);
+        at =
+            make(cc::AstNodeComma, result, assign(slot, to, code), at, 0, 0, 0);
+    }
+    return at;
+}
+
 bool CLowering::direct_object_size(void *self, const SemanticNode &n,
                                    uint64_t *size)
 {
