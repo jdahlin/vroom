@@ -357,16 +357,31 @@ still made (callers' inlining reads it).  Not with `-g`, the stack
 protector, instrumentation, `-fwrapv` or for Windows (the walker's work
 around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
 10144/10144 (2536 programs, -O0..3); 1037 of the 7220 functions of
-`src/test/cxx/run` at -O2 are built directly.  Next: references, class
-objects by value (CV3's start), member functions with `this`, then make
-`on` the default.
+`src/test/cxx/run` at -O2 are built directly.  Then (2026-12-08):
+references (parameters, results, locals, members), `this` and member
+calls, data members, globals, `&`, subscripts, pointer arithmetic;
+`-fvir-report` says why a function was not prebuilt.  Next: switch,
+calls through pointers, virtual calls, builtins, then make `on` the
+default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
 indirect with result objects in place; constructors/destructors and their
 variants; the cleanup stack for normal paths (scopes, temporaries,
-lifetime extension, branch-through); member pointers.  Status: not
-started.
+lifetime extension, branch-through); member pointers.  Status: in
+progress.  Done (2026-12-08): class and array locals (aggregate, zero,
+copy and constructor initialization), constructor bodies with member
+initializations, destructor bodies, destructors of locals at block end,
+break, continue and return; `codegen::gen::classify` (AAPCS64, Apple
+arm64, SysV x86-64) from a flattened layout, classes passed and returned
+by value (registers, memory, sret, multi results); a class non-trivial
+for calls by a temporary's address.  Without landing pads a call that
+may throw is refused where a destructor would have to run.  Checked:
+`cxx-run.py -O 0123 --vflags -fvir-cxx=on` 10144/10144; over
+`src/test/cxx/run` (arm64 -O2) 5746 functions are built directly,
+refusals 15524 -> 4442.  Next: full-expression temporaries with
+destructors, non-trivial results in the callee (copy elision), unions,
+bit-fields, base classes in lists.
 
 ### CV4 Exceptions
 The EH half of the cleanup stack, invoke and landing pads, throw,
