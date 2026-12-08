@@ -90,6 +90,7 @@ uint32_t CLowering::object(uint32_t n)
     }
     if ((node(n).kind == SemanticNode::Kind::Conditional ||
          node(n).kind == SemanticNode::Kind::Comma ||
+         node(n).kind == SemanticNode::Kind::StatementExpression ||
          node(n).kind == SemanticNode::Kind::InitializerList) &&
         !is_glvalue(node(n)) &&
         record(node(n).type).kind == Type::Kind::ClassType)
