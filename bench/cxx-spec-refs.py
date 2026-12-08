@@ -398,7 +398,7 @@ C_STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
 
 def mangling_letters(errors):
-    """doc/PLAN-mangling.md 3.3: every letter of a mangled name is in one of
+    """Every letter of a mangled name is in one of
     the mangling tables (include/frontend/itanium: productions.inc,
     operators.inc, builtin-types.inc) and the writer (writer.h) writes it; a
     mangler's file (the C++ front end's, the C front end's mangle.cpp)

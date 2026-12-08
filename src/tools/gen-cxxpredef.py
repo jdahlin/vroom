@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate src/frontend/pp/ppdata-cxx.inc: clang++'s predefined macros as a
-difference from clang's C ones, per target and C++ standard (PLAN-cxx.md X2).
+difference from clang's C ones, per target and C++ standard.
 
   src/tools/gen-cxxpredef.py [CLANG]     (default clang-23)
 

@@ -315,7 +315,7 @@ Costs: a process protocol; vccd is threaded and must not fork itself, so the
 worker is a process it starts (it already starts programs,
 [V server/spawn.cpp:1-10]); a child cannot give anything back to other TUs.
 The removed first front end had this (`cxx_fork_tus`, `bench/cxx-fork.py`):
-json's 70 TUs went from 31.5 s to 12.4 s CPU with it (doc/PLAN-cxx.md, Status
+json's 70 TUs went from 31.5 s to 12.4 s CPU with it (the first C++ plan, Status
 40 and 133).
 
 ### 4.5 Immutable base and per-TU overlay
@@ -730,7 +730,7 @@ parameters' state re-derived; templates' bodies are analysed for
 
 ### CS11. Record the result.  Status: not started.
 `bench/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
-CS10 in this file and in `doc/PLAN-cxx.md`'s 30x table; `ci/premerge.sh` gets
+CS10 in this file; `ci/premerge.sh` gets
 `bench/cxx-prefix.py stop` on `src/test/cxx/run` (needs only the checkout).
 
 Order: CS0, CS1 and CS8 are independent and safe.  CS2, CS3, CS4 are the

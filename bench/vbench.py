@@ -278,7 +278,7 @@ def cmd_check(bin, base, quick):
 # ---------------- base build ----------------
 
 def tree_dir(sha_):
-    """the compiler's directory at a revision: src/, or ccs/ before doc/PLAN-tree.md T1"""
+    """the compiler's directory at a revision: src/, or ccs/ before the source tree was reorganised"""
     p = subprocess.run(['git', '-C', R, 'cat-file', '-e', f'{sha_}:src'], capture_output=True)
     return 'src' if p.returncode == 0 else 'ccs'
 

@@ -1,5 +1,5 @@
 /*
- * mangling/scopes.cpp: [abi:mangling-scope] <local-name> and <discriminator>; [abi:closure-types] (doc/PLAN-mangling.md).
+ * mangling/scopes.cpp: [abi:mangling-scope] <local-name> and <discriminator>; [abi:closure-types].
  */
 #include "mangling-internal.h"
 
