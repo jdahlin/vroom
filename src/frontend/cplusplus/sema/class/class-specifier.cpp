@@ -3314,7 +3314,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
        LowLevelAlloc::Alloc) */
     if (!is_function)
         unhandled |= GnuFlag::Section;
-    GnuFlags function_flags = gnu_inline_flags | gnu_function_symbol_flags;
+    /* (nodebug on a data member: clang ignores it on a non-static one and
+       a static one has no line rows; it changes no code either way) */
+    GnuFlags function_flags = (gnu_inline_flags | gnu_function_symbol_flags)
+                                  .without(GnuFlag::Nodebug);
     if (m.gnu_flags.any(unhandled) ||
         (!is_function && !is_static && m.gnu_flags.any(function_flags)) ||
         (!is_function && is_static &&

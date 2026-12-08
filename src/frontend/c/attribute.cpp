@@ -75,6 +75,7 @@ enum {
     CcAttributePascal,
     CcAttributeRegcall,
     CcAttributeMusttail,
+    CcAttributeNodebug,
     CcAttributeCount
 };
 
@@ -107,6 +108,7 @@ static const char *const attribute_names[cc::CcAttributeCount] = {
     [cc::CcAttributeMayAlias] = "may_alias",
     [cc::CcAttributeWeakref] = "weakref",
     [cc::CcAttributeNoinstr] = "no_instrument_function",
+    [cc::CcAttributeNodebug] = "nodebug",
     [cc::CcAttributeNaked] = "naked",
     [cc::CcAttributeNocf] = "nocf_check",
     [cc::CcAttributeError] = "error",
@@ -993,6 +995,9 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeNoinstr:
                 a->noinstr = 1;
+                break;
+            case cc::CcAttributeNodebug:
+                a->flags |= CcAttributeFlagNodebug;
                 break;
             case cc::CcAttributeReturnsTwice:
                 a->flags |= CcAttributeFlagTailReturnsTwice;

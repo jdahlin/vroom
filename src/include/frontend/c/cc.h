@@ -282,6 +282,8 @@ enum {
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
     AstSymbolFlagNothrow = 1u
         << 30, /* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
+    AstSymbolFlagNodebug = 1u
+        << 31, /* clang's nodebug: no line rows of its own, so an inlined copy is at its caller's line (<immintrin.h>'s intrinsics) */
 };
 
 struct Sym {

@@ -135,6 +135,8 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         s->flags |= cc::AstSymbolFlagNoinline;
     if (a->noinstr)
         s->flags |= cc::AstSymbolFlagNoInstrument;
+    if (a->flags & CcAttributeFlagNodebug)
+        s->flags |= cc::AstSymbolFlagNodebug;
     if (a->gnu_inline)
         s->flags |= cc::AstSymbolFlagGnuInline;
     if (a->used)

@@ -192,8 +192,8 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        or pointer to such a type is intended to store character arrays that
        do not necessarily contain a terminating NUL" (a diagnostic's
        hint) */
-    /* clang's nodebug (no debug information for a function: vcc's -g
-       tables are by line), min_vector_width(N) (the widest vector the
+    /* clang's nodebug (GnuFlag::Nodebug: an inlined copy keeps its
+       caller's line rows), min_vector_width(N) (the widest vector the
        function uses: an optimization hint) and GCC's target("features")
        (<immintrin.h>'s intrinsics: the features the function's
        instructions need, which -m options of the compilation give) */
@@ -210,7 +210,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "restrict", .flag = {}},
     {.name = "noalias", .flag = {}},
     {.name = "allocator", .flag = {}},
-    {.name = "nodebug", .flag = {}},
+    {.name = "nodebug", .flag = GnuFlag::Nodebug},
     /* [ext.clang] "preferred_type (type): the type a bit-field's value is
        shown as by a debugger" (LLVM's bit-fields of enum or bool): debug
        information only, nothing for analysis */
