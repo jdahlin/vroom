@@ -294,6 +294,8 @@ bool ast_builder_exceptions_enabled(cc::Context *c);
 /* whether function s may use a population count instruction: false for
    x86-64 without POPCNT */
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
+/* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
+uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s);
 /* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */
 uint32_t ast_builder_end_catch_function(cc::Context *c);
 /* GNU C's __attribute__((section(name))): the section the symbol is

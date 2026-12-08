@@ -356,6 +356,12 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-scalar-semantics', 'only'),
                        ('local-statics', 'only'),
                        ('function-pack-reference-pattern', 'only'),
+                       ('ext-vector-bool', 'only'),
+                       ('ext.gnu-vector-lax-integer-conversion-overload', 'only'),
+                       ('gnu-vector-values', 'only'),
+                       ('vir-direct-fallbacks-types', 'only'),
+                       ('vir-direct-vector-operators', 'only'),
+                       ('vir-direct-vectors', 'only'),
                        ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):

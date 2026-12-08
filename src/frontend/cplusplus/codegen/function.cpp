@@ -1484,8 +1484,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.passing.align = align;
         return true;
     }
+    /* (x86-64 passes up to 64 packed bits as it does 8 bytes) */
     if (bool_vector(t))
-        return false;
+        return r.target == vir::Target::X8664linux && size <= 8 &&
+               vector_passing(t, result, out.passing);
     if (lone_half(t)) {
         out.passing =
             passing_of(Wide::Half, r.target == vir::Target::X8664linux, result);
@@ -1533,9 +1535,46 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
     out = {};
     out.size = size;
     out.align = align_of(t);
-    /* (SysV's one-lane 8-byte vectors and wider registers: not yet) */
     uint64_t element = a.size_of_type(record(t).operand);
-    if (size == 16 || (size == 8 && (a64 || element < 8))) {
+    if (!a64) {
+        /* clang's classes: up to 4 bytes INTEGER, 8 bytes SSE (a
+           <1 x double> argument in memory); past the widest register, an
+           argument in memory and a result in up to four of them */
+        if (size <= 4) {
+            out.kind = Passing::Kind::Registers;
+            out.pieces = 1;
+            out.classes[0] = vir::VirClassInt;
+            return true;
+        }
+        Scalar s = Scalar::I64;
+        bool one_double = size == 8 && element == 8 &&
+                          scalar_of(record(t).operand, s) &&
+                          ::codegen::gen::scalar_is_float(s);
+        if (one_double && !result) {
+            out.kind = Passing::Kind::Memory;
+            return true;
+        }
+        if (size > 16) {
+            /* (AVX's registers and a vector of __int128: not yet) */
+            if (r.vector_bytes != 16 || element > 8 || out.align > 256)
+                return false;
+            out.kind = Passing::Kind::Memory;
+            if (!result)
+                return true;
+            if (size > 64) {
+                out.kind = Passing::Kind::Result;
+                return true;
+            }
+            out.kind = Passing::Kind::Registers;
+            out.pieces = static_cast<uint8_t>(size / 16);
+            for (uint32_t i = 0; i < out.pieces; i++) {
+                out.classes[i] = vir::VirClassV128;
+                out.offsets[i] = static_cast<uint8_t>(i * 16);
+            }
+            return true;
+        }
+    }
+    if (size == 16 || size == 8) {
         out.kind = Passing::Kind::Registers;
         out.pieces = 1;
         out.classes[0] = vir::VirClassF64;

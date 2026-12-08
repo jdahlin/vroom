@@ -66,6 +66,8 @@ struct FunctionRequest {
     vir::Target target = vir::Target::A64Linux;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
+    /* the widest vector register's bytes */
+    uint32_t vector_bytes = 16;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs
