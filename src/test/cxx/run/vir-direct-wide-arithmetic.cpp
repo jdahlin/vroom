@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
 // (the 128-bit products wrap)
@@ -179,8 +180,18 @@ __attribute__((noinline)) void constants()
     show(1.18973149535723176502e+4932L);
 }
 
+// -fwrapv: the comparison of a sum that overflows is not folded
+__attribute__((noinline)) int greater_after_one(int x)
+{
+    int next = x + 1;
+    next -= 0;
+    return x + 1 > x || next > x;
+}
+
 int main()
 {
+    volatile int largest = 0x7fffffff;
+    printf("%d\n", greater_after_one(largest));
     volatile long long seed = 0x123456789abcdef;
     i128 a = static_cast<i128>(seed) * seed * -3;
     integers(a, 1000003, 5);

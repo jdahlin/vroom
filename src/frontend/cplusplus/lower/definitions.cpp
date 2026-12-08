@@ -635,9 +635,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
     if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
-        o->autozero || o->wrapv)
+        o->autozero)
         declined = "-g, the stack protector, instrumentation, patchable "
-                   "entries, control-flow protection or -fwrapv";
+                   "entries or control-flow protection";
     /* (definition_body puts the C body in an exception filter) */
     if (cc::ast_builder_exceptions_enabled(c) &&
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
@@ -654,6 +654,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
+    request.wrapv = o->wrapv != 0;
+    request.builtin_functions = !o->no_builtin;
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;

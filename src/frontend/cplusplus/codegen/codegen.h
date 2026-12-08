@@ -71,6 +71,11 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* -fwrapv: signed overflow wraps */
+    bool wrapv = false;
+    /* the C library's functions may be treated as the compiler's own (no
+       -fno-builtin or -ffreestanding) */
+    bool builtin_functions = false;
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;

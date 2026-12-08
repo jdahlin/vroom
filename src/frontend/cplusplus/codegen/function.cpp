@@ -8212,8 +8212,8 @@ Value Emitter::vbase_adjusted(Value object, EntityIndex k, EntityIndex v)
 Value Emitter::arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s)
 {
     bool is_signed = ::codegen::gen::scalar_is_signed(s);
-    /* [expr.pre]/4: signed overflow is undefined */
-    bool nsw = is_signed;
+    /* [expr.pre]/4: signed overflow is undefined (-fwrapv: it wraps) */
+    bool nsw = is_signed && !r.wrapv;
     switch (op) {
     case PreprocessingOpOrPunc::Plus:
         return b->binary(::codegen::gen::Binary::Add, x, y, is_signed, nsw);
