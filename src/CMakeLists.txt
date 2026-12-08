@@ -275,6 +275,7 @@ foreach(g IN LISTS codegen_globs)
   vcc_glob(part ${g})
   list(APPEND codegen_SRC ${part})
 endforeach()
+vcc_glob(gen_SRC codegen/gen/*.cpp)
 vcc_glob(cxxlower_SRC frontend/cplusplus/lower/*.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
@@ -362,11 +363,12 @@ endif()
 vcc_objects(as_files SOURCES ${AS_FILES})
 vcc_objects(pp_files SOURCES ${PP_SRC})
 vcc_objects(vira SOURCES ${VIRA_SRC})
+vcc_objects(mod_gen SOURCES ${gen_SRC})
 vcc_objects(cxxlower SOURCES ${cxxlower_SRC} FLAGS ${CPLUSPLUS_FLAGS})
 vcc_objects(vccd_files SOURCES ${VCCD_SRC})
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj)
-set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir vira mod_cplusplus cxxlower)
+set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus cxxlower)
 # the ELF linker with main() for vlink, and without it for vccd
 if(VCC_UNITY)
   vcc_objects(ld_vlink SOURCES ld/ld.cpp FLAGS -DVLD_MAIN)
@@ -399,8 +401,8 @@ vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
-vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp)
-vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir
+vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir mod_gen
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
@@ -529,7 +531,7 @@ vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC}
   FLAGS ${CMAKE_CXX_COMPILER} -x c++ ${cxx_dialect} ${vcc_fast} ${inc_flags} ${CPLUSPLUS_FLAGS} -fsyntax-only)
 vcc_glob(bin_SRC bin/*/*.cpp)
 set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC} ${VCCD_SRC}
-  ${server_SRC} ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${VIRA_SRC}
+  ${server_SRC} ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}
   vir/synthetic-target.cpp ${LD_SRC} ${ld_SRC} ${bin_SRC} port/darwin/pmc.cpp)
 list(REMOVE_DUPLICATES cxx_check_SRC)
 list(SORT cxx_check_SRC)
