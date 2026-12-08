@@ -1160,6 +1160,11 @@ a sparse set (a list and a per-value index that validate each other).
   means unused, and `dce` drops a removable instruction. `xcall[v]` records
   whether the nearest later call outside `VB_COLD` blocks is before `v`'s last
   use. Hints are recorded (15.7).
+- A loop *has a call* (which keeps the values brought into registers at its
+  entries to the callee-saved ones, and lets a late block parameter start in
+  its slot) only when a call is in a block that runs on every round: one that
+  dominates each back edge. A call on a rarer path (a refill, an error) leaves
+  the loop's values in registers, spilled around that call.
 - At the bottom of a block `W` is the union of the live-in lists of its
   forward successors; at the top `W` is appended to the **live-in pool**.
 - At the top of the target `t` of a back edge `s -> t` (`s >= t`) every `v` in
