@@ -178,6 +178,11 @@ uint64_t ast_builder_type_size(cc::Context *c, cc::AstQualifiedType t);
    point to it) */
 cc::AstQualifiedType ast_builder_type_record(cc::Context *c, const char *name,
                                              size_t length, bool is_union);
+/* aligned() on the record itself, before it is completed: raises its
+   alignment and size, not the alignment AAPCS64 passes it by */
+void ast_builder_type_record_aligned(cc::Context *c,
+                                     cc::AstQualifiedType record,
+                                     uint32_t alignment);
 /* the record's fields in order, laid out by C's rules; names[i] and
    lengths[i] name field i, aligned[i] is its aligned attribute's
    alignment in bytes (0: none), packed[i] whether it has the packed
