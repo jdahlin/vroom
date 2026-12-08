@@ -127,6 +127,21 @@ class Emitter
        throws ([except.ctor]/3); constructed_members: one in a form no pad
        destroys yet */
     uint32_t late_object = 0;
+    bool labelled = false, has_static = false;
+    /* the labels of the function's identifiers */
+    struct NamedLabel {
+        uint32_t identifier = 0;
+        Label label;
+    };
+    OwnedArray<NamedLabel> named_labels;
+    Label named_label(uint32_t identifier)
+    {
+        for (const NamedLabel &l : named_labels)
+            if (l.identifier == identifier)
+                return l.label;
+        named_labels.append({.identifier = identifier, .label = b->label()});
+        return named_labels.back().label;
+    }
     /* the enclosing array loop's index */
     Value array_index;
     /* inside an expression statement, whose temporaries are destroyed at
@@ -1090,6 +1105,25 @@ bool Emitter::statement(uint32_t index)
     }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
+    case SemanticNode::Kind::IdentifierLabel:
+    case SemanticNode::Kind::GotoStatement: {
+        /* ([stmt.dcl]/2: a jump out of an object's scope destroys it: not
+           built yet) */
+        if (!cleanups.empty())
+            return refuse("a label or goto with objects to destroy");
+        /* (a static may hold a label's address, which only the C body
+           defines) */
+        labelled = true;
+        if (has_static)
+            return refuse("a label in a function with a static variable");
+        Label target = named_label(static_cast<uint32_t>(n.value));
+        if (n.kind == SemanticNode::Kind::GotoStatement) {
+            b->branch(target);
+            return true;
+        }
+        b->place(target);
+        return statement(n.a);
+    }
     case SemanticNode::Kind::IfStatement:
     case SemanticNode::Kind::SwitchStatement: {
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement before the
@@ -1266,6 +1300,9 @@ bool Emitter::declaration(const SemanticNode &n)
             a.element_destructor(x.type, element) ||
             !r.static_initialized(r.context, n.b))
             return refuse("a static local with code of its own");
+        has_static = true;
+        if (labelled)
+            return refuse("a label in a function with a static variable");
         return true;
     }
     if (x.details().gnu_cleanup)
