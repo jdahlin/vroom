@@ -46,7 +46,7 @@ VPRIV uint32_t virbuild_preir_insn_add(CodegenContext *e, vir::Op op,
     V->insn_count++;
     V->insns[i] =
         VCC_LITERAL(VirbuildPreirInsn, {op, ty, (uint16_t)fl, a, b, c}, blk, 0,
-                    e->current_location, 0);
+                    codegen::debug_location_encode(e, e->current_location), 0);
     if (V->sealing) {
         VIRBUILD_ARRAY_GROW(V->forward, i, V->forward_capacity, 1);
         V->forward[i] = i;

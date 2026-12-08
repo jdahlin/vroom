@@ -2369,6 +2369,14 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     W->instance = ++W->instance_count;
     W->inline_call = &I;
     W->depth++;
+    /* -g: the copy's instructions are in a DW_TAG_inlined_subroutine; after
+       it, the caller's statement goes on */
+    uint32_t call_location = e->current_location;
+    /* (at the callee's name, as clang: the call's own place is its paren) */
+    uint32_t call_place = x->loc;
+    if (x->a && N(x->a)->loc)
+        call_place = N(x->a)->loc;
+    uint32_t outer_call = codegen::debug_inline_enter(e, s, call_place);
     /* (the body's branches decide nothing for a condition the call is in: a
 	   while (1) in it would make the caller's if drop its then branch) */
     bool condition_jumped = W->condition_jumped;
@@ -2385,6 +2393,8 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     }
     W->inline_call = I.outer;
     W->instance = inst0;
+    codegen::debug_inline_leave(e, outer_call);
+    e->current_location = call_location;
     walk_label_place_t<Target>(e, I.end_label);
     if (saved_sp) {
         CodegenLvalue l = {

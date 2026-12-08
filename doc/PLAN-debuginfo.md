@@ -57,6 +57,17 @@ registers; D3 changes that and measures run time and compile time.
   `DW_TAG_inheritance` located through the virtual table.  Constructors and
   destructors are no longer listed in their class (their variants made wrong
   declarations); the virtual table pointer is not marked artificial.
+- **D6, inlined calls** (done): each call the walker inlines is a
+  `DW_TAG_inlined_subroutine` under its caller (nested as the calls are), with
+  `DW_AT_call_file`/`call_line`/`call_column` at the callee's name as clang's,
+  an abstract `DW_TAG_subprogram` per inlined function (`DW_AT_inline`) as its
+  origin, and the line rows its instructions have: low/high pc for one run,
+  else a range list.  The walker numbers the calls per function
+  (`debug-frame.cpp`); an instruction made in one carries a location id
+  `CODEGEN_DEBUG_INLINE_LOCATION | k` through VIR, which the line rows decode.
+  At -O0 an inlined call goes in the innermost lexical block around it.
+  `bench/debug-info.py` compares the calls with clang's on programs marked
+  inline-frames.  Left: the inlined copies' parameters and locals.
 - **D5, optimized code**: location lists at `-O1` and up; until then a
   variable there is optimized out.
 

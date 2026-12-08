@@ -4,9 +4,12 @@
 Each program is compiled by vpp and clang -g -c at -O0 for x86-64 and arm64
 Linux.  llvm-dwarfdump verifies vcc's object, and every function's signature
 (result, parameters, and the types under them, members and enumerators
-included) rendered from its entries is the one rendered from clang's.  No debug section relocates against a function's
-symbol (a weak copy may be another object's).
+included) rendered from its entries is the one rendered from clang's.  No debug
+section relocates against a function's symbol (a weak copy may be another
+object's).  A program marked inline-frames is also compiled at -O2: its inlined
+calls (callee, call line and column, nested) are clang's.
 """
+import collections
 import glob, importlib.util, os, re, subprocess, sys, tempfile
 
 B = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +40,33 @@ def function_relocations(obj):
                 and f[4] in functions:
             found.append(f'{section}: {f[4]}')
     return found
+
+
+def inline_chains(obj):
+    """each inlined call as the chain from its function: (callee, call line, column) per level"""
+    out = subprocess.run([DWARFDUMP, '--debug-info', obj], capture_output=True, text=True,
+                         check=True).stdout
+    stack, nodes = [], []
+    for line in out.splitlines():
+        if m := re.match(r'0x[0-9a-f]+:( +)(DW_TAG_\w+|NULL)', line):
+            del stack[len(m[1]) // 2:]
+            if m[2] == 'NULL':
+                continue
+            node = None
+            if m[2] == 'DW_TAG_inlined_subroutine':
+                node = {'outer': [x for x in stack if x is not None]}
+                nodes.append(node)
+            stack.append(node)
+        elif nodes and stack and stack[-1] is nodes[-1] and (m := re.match(
+                r'\s+DW_AT_(abstract_origin|call_line|call_column)\s+\((.*)\)', line)):
+            value = m[2]
+            if m[1] == 'abstract_origin':
+                value = value.split('"')[1]
+            nodes[-1][m[1]] = value
+    # (a Counter: one chain twice where clang has it once is a difference)
+    return collections.Counter(
+        tuple((x.get('abstract_origin'), x.get('call_line'), x.get('call_column'))
+              for x in n['outer'] + [n]) for n in nodes)
 
 
 def entries(obj):
@@ -148,6 +178,18 @@ def main():
                 if bad:
                     print(f'FAIL {label}: debug relocations against functions: {bad[:3]}')
                     failed += 1
+                if 'inline-frames' in open(source).read(200):
+                    chains = {}
+                    for who, compiler in (('vcc', ct.VPP), ('clang', ct.llvm('clang'))):
+                        obj = f'{tmp}/{who}2.o'
+                        subprocess.run([compiler, f'--target={target}', '-nostdinc', '-isystem',
+                                        ct.RES, '-g', '-O2', '-w', '-c', source, '-o', obj],
+                                       check=True)
+                        chains[who] = inline_chains(obj)
+                    if chains['vcc'] != chains['clang'] or not chains['vcc']:
+                        print(f'FAIL {label}: inlined calls at -O2\n'
+                              f'  vcc   {sorted(chains["vcc"].elements())}\n  clang {sorted(chains["clang"].elements())}')
+                        failed += 1
                 for name in sorted(made['vcc'].keys() | made['clang'].keys()):
                     ours, theirs = made['vcc'].get(name), made['clang'].get(name)
                     if ours != theirs:
