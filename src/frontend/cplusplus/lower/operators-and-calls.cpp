@@ -1234,6 +1234,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
+    size_t guarded = handed_guards.size();
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
         const SemanticNode &item = node(items[i]);
@@ -1292,6 +1293,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     if (untyped_builtin)
         result = n.type;
     cc::AstQualifiedType t = ast_unqualified_type(type(result, n.at));
+    uint32_t handed = hand_over_arguments(guarded, arguments, &callee);
     auto count = static_cast<uint32_t>(arguments.size());
     uint32_t made = 0;
     if (builtin && lowering != BuiltinLowering::Node) {
@@ -1320,6 +1322,8 @@ uint32_t CLowering::call(const SemanticNode &n)
                 made = computed;
         }
     }
+    if (handed)
+        made = comma(t, handed, made);
     if (member_pointer_call && in_place) {
         for (size_t i = through.size(); i; i--)
             made = comma(t, through[i - 1], made);
