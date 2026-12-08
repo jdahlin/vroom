@@ -246,6 +246,10 @@ class Emitter
         Value bytes;
     };
     OwnedArray<VariableArray> variable_arrays;
+    /* a local register variable is declared, whose register an asm operand
+       would have to be in: not built yet */
+    bool register_variables = false;
+    bool asm_statement(const SemanticNode &n);
     bool variable_array(EntityIndex e, QualifiedType t);
     Value variable_size(const SemanticNode &n);
     /* inside an expression statement, whose temporaries are destroyed at
@@ -1795,6 +1799,251 @@ Value Emitter::new_array(const SemanticNode &n)
     return b->load(result);
 }
 
+/* the descriptor kinds of SPEC-vir.md 8.6 (codegen-internal.h's
+   A64AsmOperand*), and a descriptor (preir.h's vir_asm_descriptor) */
+enum class AsmKind : uint8_t {
+    Register = 0,
+    Immediate = 1,
+    Memory = 2,
+};
+constexpr uint32_t asm_in_out = 1U << 24;
+/* (VirRegisterNone) */
+constexpr uint32_t no_register = 0xff;
+
+/* [ext:gnu_asm_statements] the operands of one register, memory or constant
+   each (constraints r, m, i and x86-64's a b c d S D, outputs = += and &),
+   clobbering memory and the flags: the registers are fixed here, as
+   codegen/vir/lower-asm.cpp does for C.  Anything else is refused. */
+bool Emitter::asm_statement(const SemanticNode &n)
+{
+    uint32_t statement = 0;
+    if (n.value & 4)
+        return refuse("an asm goto statement");
+    if (register_variables)
+        return refuse("an asm in a function with a register variable");
+    if (!r.asm_statement(r.context, n, &statement))
+        return refuse("an asm statement without a record");
+    bool x64 = r.target == vir::Target::X8664linux;
+    std::array<char, 16> text = {};
+    CheckedSpan<const uint32_t> clobbers = a.semantics.items(n.b);
+    for (uint32_t i = 0; i < n.c; i++) {
+        if (!r.asm_string(r.context, TokenIndex{clobbers[i]}, text.data(),
+                          text.size()) ||
+            (strcmp(text.data(), "memory") && strcmp(text.data(), "cc")))
+            return refuse("an asm clobber of a register");
+    }
+    struct Operand {
+        AsmKind kind = AsmKind::Register;
+        bool output = false, in_out = false;
+        uint32_t reg = no_register;
+        Value value;
+        Place place;
+        vir::Type type = vir::Type::Void;
+    };
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    OwnedArray<Operand> operands;
+    /* the registers the operands take, in lower-asm.cpp's order */
+    static constexpr std::array<uint8_t, 11> x64_order = {0, 1, 2,  6,  7, 8,
+                                                          9, 3, 13, 14, 15};
+    uint32_t used = 0;
+    /* an input may be in the register of an output written at the end (no
+       & or +): the registers taken as outputs and as inputs */
+    uint32_t written = 0, read = 0;
+    /* the fixed letters first: no other operand takes theirs */
+    OwnedArray<uint32_t> fixed;
+    for (uint32_t i = 0; i < n.count; i++) {
+        const SemanticNode &o = node(items[i]);
+        if (!r.asm_string(r.context, o.at, text.data(), text.size()))
+            return refuse("an asm constraint of this form");
+        const char *c = text.data();
+        Operand made;
+        made.output = o.value != 0;
+        bool early = false;
+        if (made.output) {
+            if (*c == '+')
+                made.in_out = true;
+            else if (*c != '=')
+                return refuse("an asm output constraint of this form");
+            c++;
+            if (*c == '&') {
+                early = true;
+                c++;
+            }
+        }
+        if (!c[0] || c[1])
+            return refuse("an asm constraint of this form");
+        uint32_t letter = no_register;
+        if (*c == 'm') {
+            made.kind = AsmKind::Memory;
+        } else if (*c == 'i' && !made.output) {
+            made.kind = AsmKind::Immediate;
+        } else if (x64 && strchr("abcdSD", *c)) {
+            static constexpr std::array<uint8_t, 6> numbers = {0, 3, 1,
+                                                               2, 6, 7};
+            letter =
+                numbers[static_cast<size_t>(strchr("abcdSD", *c) - "abcdSD")];
+            uint32_t bit = 1U << letter;
+            bool is_read = !made.output || made.in_out || early;
+            if ((made.output && (written & bit)) || (is_read && (read & bit)))
+                return refuse("two asm operands in one register");
+            if (made.output)
+                written |= bit;
+            if (is_read)
+                read |= bit;
+            used |= bit;
+        } else if (*c != 'r') {
+            return refuse("an asm constraint of this form");
+        }
+        fixed.append(letter);
+        operands.append(made);
+    }
+    auto take = [&]() -> uint32_t {
+        if (x64) {
+            for (uint8_t reg : x64_order)
+                if (!(used & (1U << reg))) {
+                    used |= 1U << reg;
+                    return reg;
+                }
+        } else {
+            for (uint32_t reg = 0; reg < 29; reg++)
+                if ((reg < 16 || reg > 18) && !(used & (1U << reg))) {
+                    used |= 1U << reg;
+                    return reg;
+                }
+        }
+        return no_register;
+    };
+    FullExpression whole(*this);
+    for (uint32_t i = 0; i < n.count; i++) {
+        const SemanticNode &o = node(items[i]);
+        Operand &made = operands[i];
+        if (made.kind == AsmKind::Immediate) {
+            Scalar s = Scalar::I64;
+            if (node(o.a).category != ValueCategory::Prvalue ||
+                node(o.a).evaluation != Constness::Constant ||
+                !scalar_of(node(o.a).type, s) || s == Scalar::Ptr ||
+                ::codegen::gen::scalar_is_float(s))
+                return refuse("an asm immediate that is not an integer "
+                              "constant");
+            made.value = word(node(o.a).value);
+            continue;
+        }
+        QualifiedType t = node(o.a).type;
+        bool glvalue = node(o.a).category != ValueCategory::Prvalue;
+        if (made.kind == AsmKind::Memory) {
+            Address x;
+            if (!glvalue || !address_of(o.a, x))
+                return refuse("an asm memory operand that is not an lvalue");
+            made.value = x.at;
+        } else {
+            Scalar s = Scalar::I64;
+            Type::Kind k = record(t).kind;
+            if (k == Type::Kind::ClassType) {
+                /* (a small class: its bytes) */
+                Address x;
+                uint64_t size = a.size_of_type(t);
+                if (size == 1)
+                    s = Scalar::U8;
+                else if (size == 2)
+                    s = Scalar::U16;
+                else if (size == 4)
+                    s = Scalar::U32;
+                else if (size == 8)
+                    s = Scalar::U64;
+                else
+                    return refuse("an asm register operand of this type");
+                if (!glvalue || !address_of(o.a, x))
+                    return refuse("an asm register operand of this type");
+                made.place = {.address = x.at, .scalar = s, .align = x.align};
+                if (!made.output || made.in_out)
+                    made.value = b->load(made.place);
+            } else {
+                if (!scalar_of(t, s) || ::codegen::gen::scalar_is_float(s))
+                    return refuse("an asm register operand of this type");
+                if (made.output) {
+                    if (!place(o.a, made.place))
+                        return false;
+                    if (made.in_out)
+                        made.value = b->load(made.place);
+                } else if (glvalue) {
+                    Place from;
+                    if (!place(o.a, from))
+                        return false;
+                    made.value = b->load(from);
+                } else {
+                    made.value = value(o.a);
+                    if (!made.value)
+                        return false;
+                }
+            }
+            made.type = ::codegen::gen::scalar_type(s);
+        }
+        made.reg = fixed[i];
+        if (made.reg == no_register)
+            made.reg = take();
+        if (made.reg == no_register)
+            return refuse("more asm operands than registers");
+    }
+    auto descriptor = [&](uint32_t i) {
+        return i | operands[i].reg << 8 |
+               static_cast<uint32_t>(operands[i].kind) << 16;
+    };
+    auto result = [&](const Operand &o) {
+        return o.output && o.kind == AsmKind::Register;
+    };
+    OwnedArray<uint32_t> words;
+    words.append(0);
+    words.append(0);
+    uint32_t results = 0, inputs = 0, clobbered = 0;
+    vir::Type type = vir::Type::Void;
+    for (uint32_t i = 0; i < n.count; i++)
+        if (result(operands[i])) {
+            words.append(descriptor(i));
+            results++;
+            type = operands[i].type;
+            clobbered |= 1U << operands[i].reg;
+        }
+    for (uint32_t i = 0; i < n.count; i++) {
+        const Operand &o = operands[i];
+        if (result(o) && !o.in_out)
+            continue;
+        uint32_t d = descriptor(i);
+        if (result(o))
+            d |= asm_in_out;
+        words.append(d);
+        words.append(o.value.id);
+        inputs++;
+    }
+    if (inputs > 16)
+        return refuse("more asm inputs than the allocator takes");
+    words[0] = results;
+    words[1] = inputs;
+    /* (arm64's x19-x28 in an operand: the prologue saves them) */
+    if (!x64)
+        clobbered |= used & 0x1ff80000U;
+    words.append(clobbered);
+    words.append(0);
+    if (results > 1)
+        type = vir::Type::Multi;
+    Value made = b->inline_assembly(statement, words.data(),
+                                    static_cast<uint32_t>(words.size()), type);
+    OwnedArray<Value> outputs;
+    uint32_t k = 0;
+    for (const Operand &o : operands)
+        if (result(o)) {
+            Value v = made;
+            if (results > 1)
+                v = b->asm_result(made, o.type, k);
+            outputs.append(v);
+            k++;
+        }
+    k = 0;
+    for (const Operand &o : operands)
+        if (result(o))
+            b->store(o.place, outputs[k++]);
+    return whole.end();
+}
+
 /* ---- statements ---- */
 
 bool Emitter::statement(uint32_t index)
@@ -1912,6 +2161,8 @@ bool Emitter::statement(uint32_t index)
     }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
+    case SemanticNode::Kind::GnuAsmStatement:
+        return asm_statement(n);
     case SemanticNode::Kind::IdentifierLabel:
     case SemanticNode::Kind::GotoStatement: {
         /* ([stmt.dcl]/2: a jump out of an object's scope destroys it: not
@@ -2337,6 +2588,8 @@ bool Emitter::declaration(const SemanticNode &n)
             return refuse("a label in a function with a static variable");
         return true;
     }
+    if (x.details().asm_label)
+        register_variables = true;
     if (x.details().gnu_cleanup)
         return refuse("a variable with a cleanup attribute");
     if (a.variable_length_array(x.type)) {

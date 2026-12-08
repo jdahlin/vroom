@@ -89,6 +89,14 @@ struct FunctionRequest {
     /* the guard of static variable e; false: it has none */
     bool (*static_guard)(void *context, EntityIndex e,
                          StaticGuard *out) = nullptr;
+    /* [ext:gnu_asm_statements] the back end's record of the asm statement
+       node n, which the C lowering of the body made; false: none */
+    bool (*asm_statement)(void *context, const SemanticNode &n,
+                          uint32_t *index) = nullptr;
+    /* the characters of an asm's string-literal, 0-terminated; false: more
+       than room */
+    bool (*asm_string)(void *context, TokenIndex at, char *out,
+                       size_t room) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
     /* false: the variable has no symbol or wrapper */

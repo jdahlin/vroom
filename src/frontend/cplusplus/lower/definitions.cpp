@@ -274,6 +274,31 @@ bool CLowering::direct_static_initialized(void *self, uint32_t node)
     return !node || l->constant_initializer(node);
 }
 
+bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
+                                     uint32_t *index)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = l->asm_records.size(); i-- > 0;)
+        if (l->asm_records[i].node == &n) {
+            *index = l->asm_records[i].index;
+            return true;
+        }
+    return false;
+}
+
+bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,
+                                  size_t room)
+{
+    auto *l = static_cast<CLowering *>(self);
+    OwnedBuffer text;
+    gnu_asm_string_value(l->tokens, at, text);
+    if (text.size() >= room)
+        return false;
+    memcpy(out, text.data(), text.size());
+    out[text.size()] = 0;
+    return true;
+}
+
 uint32_t CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -475,6 +500,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
     request.memset_symbol = direct_memset;
+    request.asm_statement = direct_asm_statement;
+    request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;

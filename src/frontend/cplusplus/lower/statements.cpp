@@ -981,6 +981,8 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     uint32_t made = cc::ast_builder_asm(c, text(0), n.value & 1, n.value & 2,
                                         n.value & 8, operands.data(), n.a,
                                         n.count, clobber_text.data(), n.c);
+    asm_records.append(
+        {.node = &n, .index = cc::ast_builder_ast(c)->nodes[made].a});
     OwnedArray<uint32_t> before, after;
     collected(k, before, after);
     if (before.empty() && after.empty())

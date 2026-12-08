@@ -333,6 +333,19 @@ Value FunctionBuilder::stack_allocate(Value bytes)
             vir::Type::Ptr};
 }
 
+Value FunctionBuilder::inline_assembly(uint32_t statement,
+                                       const uint32_t *words, uint32_t count,
+                                       vir::Type t)
+{
+    uint32_t list = vir::extra_add(f, words, count);
+    return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
+}
+
+Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
+{
+    return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
+}
+
 Value FunctionBuilder::stack_save()
 {
     return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),

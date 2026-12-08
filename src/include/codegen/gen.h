@@ -226,6 +226,14 @@ class FunctionBuilder
     Value stack_allocate(Value bytes);
     Value stack_save();
     void stack_restore(Value saved);
+    /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
+       words its descriptor list (the output count, the input count, the
+       register outputs' descriptors, each input's descriptor and value, the
+       integer and float clobbers); t: void, the one register output's type,
+       or multi, whose results asm_result takes right after */
+    Value inline_assembly(uint32_t statement, const uint32_t *words,
+                          uint32_t count, vir::Type t);
+    Value asm_result(Value statement, vir::Type t, uint32_t k);
     /* the address of this thread's object of thread-local symbol, by TLS
        model 0 local-exec, 1 initial-exec or 2 general dynamic */
     Value thread_address(uint32_t symbol, int model);
