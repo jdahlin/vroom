@@ -6084,8 +6084,18 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         }
     }
     size_t i = chains[0].size(), j = chains[1].size();
-    if (chains[0][i - 1] != chains[1][j - 1])
+    if (chains[0][i - 1] != chains[1][j - 1]) {
+        const auto &ra = state.objects[chains[0][i - 1]];
+        const auto &rb = state.objects[chains[1][j - 1]];
+        if (!relational && ra.entity && rb.entity && ra.entity != rb.entity &&
+            !ra.unknown_referent && !rb.unknown_referent &&
+            !entity_table[ra.entity].gnu_flags.has(GnuFlag::Weak) &&
+            !entity_table[rb.entity].gnu_flags.has(GnuFlag::Weak)) {
+            order = 1;
+            return Constness::Constant;
+        }
         return CONST_UNKNOWN;
+    }
     while (i > 1 && j > 1 && chains[0][i - 2] == chains[1][j - 2]) {
         i--;
         j--;
