@@ -404,7 +404,8 @@ terminate pad (ELF with unwind tables); 2062 functions of cxx/run refused.
 Checked: `vcc-eh.py --vflags -fvir-cxx=on` 240/240.  Left: throw, try,
 partial construction (arrays, new, delegating), destructors' epilogues.
 Then constructors' members and bases, non-trivial results, constant static
-locals, class conditionals and more: 1473 refused.
+locals, class conditionals and more, then full-expression temporaries and
+some builtins: 1362 refused.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as
