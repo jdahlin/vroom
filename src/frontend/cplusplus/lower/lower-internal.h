@@ -290,6 +290,8 @@ class CLowering
         uint32_t identifier = 0, label = 0;
     };
     OwnedArray<LabelRecord> labels;
+    /* the body takes a label's address ([ext:gnu_labels_as_values]) */
+    bool label_address_taken = false;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */

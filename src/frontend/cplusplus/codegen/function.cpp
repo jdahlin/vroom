@@ -317,7 +317,6 @@ class Emitter
     uint32_t late_object = 0;
     /* place() asks member() for a bit-field's first byte */
     bool bits_wanted = false;
-    bool labelled = false, has_static = false;
     /* the labels of the function's identifiers */
     struct NamedLabel {
         uint32_t identifier = 0;
@@ -2852,9 +2851,6 @@ bool Emitter::goto_statement(const SemanticNode &n)
     /* (a body inlined twice would place a label twice) */
     if (!inlined.empty())
         return refuse("a label in an always_inline function");
-    labelled = true;
-    if (has_static)
-        return refuse("a label in a function with a static variable");
     NamedLabel &target = named_label(static_cast<uint32_t>(n.value));
     if (b->is_terminated())
         return true;
@@ -2889,9 +2885,6 @@ bool Emitter::identifier_label(const SemanticNode &n)
 {
     if (!inlined.empty())
         return refuse("a label in an always_inline function");
-    labelled = true;
-    if (has_static)
-        return refuse("a label in a function with a static variable");
     NamedLabel &l = named_label(static_cast<uint32_t>(n.value));
     l.placed = true;
     l.named = named_destroyed;
@@ -3606,9 +3599,10 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return false;
         if (!inlined.empty())
             return refuse("a static in an always_inline function");
-        has_static = true;
-        if (labelled)
-            return refuse("a label in a function with a static variable");
+        /* (its data may name a label, which only the C body defines) */
+        if (r.label_addresses)
+            return refuse("a static in a function that takes a label's "
+                          "address");
         return true;
     }
     if (x.details().asm_label)
