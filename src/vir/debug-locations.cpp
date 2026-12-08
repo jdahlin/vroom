@@ -375,6 +375,15 @@ void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
 void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
                            const vir::AllocOut *out, vir::DebugLocations *d)
 {
+    /* (the entry table is blocks by variables: past 64 MB the function gets no locations) */
+    {
+        uint64_t records = f->debug_value_count;
+
+        if (records * f->block_count > (16u << 20)) {
+            *d = vir::DebugLocations{};
+            return;
+        }
+    }
     Tracker t = {.function = f, .out = out, .block = VIR_BLOCK_NONE};
     uint32_t n = 0;
 

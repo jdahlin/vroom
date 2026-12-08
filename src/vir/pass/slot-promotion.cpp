@@ -707,8 +707,17 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
 
     if (!fo)
         return false;
-    if (fo & PROMOTE_MEMSET)
-        return !S.bad[S.memsets[fo & ~PROMOTE_MEMSET].range.slot];
+    if (fo & PROMOTE_MEMSET) {
+        const vir::alias::SlotRange &r = S.memsets[fo & ~PROMOTE_MEMSET].range;
+
+        if (S.bad[r.slot])
+            return false;
+        for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next)
+            if (vir::alias::covers(r, S.fields[j - 1].range) &&
+                vir::type_is_vector(S.fields[j - 1].type))
+                return false; /* (its zero is instructions: zero_make) */
+        return true;
+    }
     if (!field_promoted(fo - 1))
         return false;
     const Field &g = S.fields[fo - 1];
@@ -727,12 +736,31 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
     return op == vir::Op::Nop;
 }
 
+/* whether block_rebuild copies instruction x */
+bool rebuild_copies(uint32_t x)
+{
+    uint32_t fo = S.field_of[x];
+
+    if (!fo)
+        return true;
+    if (fo & PROMOTE_MEMSET)
+        return S.bad[S.memsets[fo & ~PROMOTE_MEMSET].range.slot];
+    return !field_promoted(fo - 1);
+}
+
+/* what follows a removed store: the first instruction copied, and the first that leaves
+   anything (a copy or inserted instructions) */
+struct Following {
+    uint32_t copied, emitting;
+};
+
 /* whether a record of variable the block already has comes to the same place as one added for
-   the store at i, which is removed: the later assignment is the one to keep.  *quiet: the
-   first instruction after the last run asked about that leaves something */
+   the store at i, or before it: the later assignment is the one to keep.  The editor puts a
+   record before a removed instruction after the last copy, ahead of what is inserted since;
+   one before a copy stays with it */
 bool record_superseded(const vir::Editor &ed, const vir::Function *f,
                        uint32_t variable, uint32_t i, uint32_t end,
-                       uint32_t *quiet)
+                       Following *next)
 {
     const vir::DebugValue *first = f->debug_values,
                           *last = first + ed.old_debug_value_count;
@@ -742,11 +770,17 @@ bool record_superseded(const vir::Editor &ed, const vir::Function *f,
 
     if (r == last)
         return false;
-    if (*quiet <= i)
-        for (*quiet = i + 1; *quiet < end && rebuilds_to_nothing(f, *quiet);)
-            ++*quiet;
-    for (; r != last && r->before <= *quiet && r->before < end; r++)
-        if (r->variable == variable)
+    if (next->copied <= i)
+        for (next->copied = i + 1;
+             next->copied < end && !rebuild_copies(next->copied);)
+            ++next->copied;
+    if (next->emitting <= i)
+        for (next->emitting = i + 1;
+             next->emitting < end && rebuilds_to_nothing(f, next->emitting);)
+            ++next->emitting;
+    for (; r != last && r->before <= next->copied && r->before < end; r++)
+        if (r->variable == variable &&
+            (r->before < next->copied || next->emitting == next->copied))
             return true;
     return false;
 }
@@ -757,7 +791,7 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
     const vir::Block *k = &vir::snapshot::blocks[b];
     uint32_t i = k->first, end = k->first + k->insn_count,
              term = vir::snapshot::terminator(f, b), nt = 0;
-    uint32_t quiet = 0;
+    Following next_kept = {};
 
     ed.block_restart(b);
     for (; i < end && i < k->first + k->parameter_count; i++)
@@ -819,7 +853,9 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                     S.current_set[j - 1] = b + 1;
                     S.current[j - 1] = zero_make(ed, S.fields[j - 1].type, i);
                     if (uint32_t variable = slot_variable_at(f, r.slot, b, i))
-                        ed.debug_value_add(variable - 1, S.current[j - 1]);
+                        if (!record_superseded(ed, f, variable - 1, i, end,
+                                               &next_kept))
+                            ed.debug_value_add(variable - 1, S.current[j - 1]);
                 }
             continue;
         }
@@ -837,7 +873,7 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             S.current[g] = stored_value(ed, f, i, S.fields[g], old);
             if (uint32_t variable =
                     slot_variable_at(f, S.fields[g].range.slot, b, i))
-                if (!record_superseded(ed, f, variable - 1, i, end, &quiet))
+                if (!record_superseded(ed, f, variable - 1, i, end, &next_kept))
                     ed.debug_value_add(variable - 1, S.current[g]);
             continue;
         }

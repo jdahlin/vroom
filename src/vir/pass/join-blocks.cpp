@@ -242,6 +242,11 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
                     ed.copy(i);
             if (!br)
                 break;
+            /* (D5a: a record before the br that goes is before the tail's first) */
+            for (auto &d :
+                 common::vspan(f->debug_values, ed.old_debug_value_count))
+                if (d.before == br)
+                    d.before = f->blocks[f->insns[br].a].first;
             from = f->insns[br].a;
             first = f->blocks[from].first;
             count = f->blocks[from].insn_count;

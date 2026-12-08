@@ -185,6 +185,7 @@ struct VirbuildContext {
     uint32_t *debug_points;
     uint32_t debug_point_count;
     uint8_t *debug_point_done;
+    uint8_t *debug_folded; /* per VIR instruction, of the lowering */
     /* exceptions (exceptions.cpp): per walker cleanup node its landing pad, the slot of its
        variable (+1; 0 none yet) and its cleanup block in the pads, grown with the nodes and zero
        up to eh_node_count (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
@@ -476,7 +477,8 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
 /* D5d: the lowering's driver marks the points (lowering-driver.h): mark the target's function
    that adds a mark at its next record */
 VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
-                              void (*mark)(CodegenContext *, uint32_t));
+                              void (*mark)(CodegenContext *, uint32_t),
+                              const uint32_t *record_count);
 /* D5d, after the body is lowered: the runs whose two ends were marked as the frame's ranges
    (slot and spill offsets as the walker's locals have them; dwarf_register: a register byte's
    DWARF number, -1 none) */

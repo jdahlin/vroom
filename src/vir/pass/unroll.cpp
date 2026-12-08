@@ -696,6 +696,44 @@ bool unroll_apply(vir::Function *f, Loop *L)
                             edge_br + f->blocks[L->exit_edge].insn_count);
     }
     ed.insert(br_make(f, L->exit, args.data(), n), entry_br);
+    /* a block an early exit reaches that is in no exit's region (shared with the normal
+       exit): a record of a loop value there is none, not the last copy's */
+    for (uint32_t b = 0; L->side_exit_count && b < f->block_count; b++) {
+        bool reached = false, own = false;
+
+        for (uint32_t i = 0; i < L->block_count; i++) {
+            own |= L->block[i] == b;
+            for (uint32_t j = 0; j < L->exit_region_count[i]; j++)
+                own |= L->exit_region[i][j] == b;
+        }
+        if (own || b == L->exit_edge || b == L->entry)
+            continue;
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t p = 0; p < k.predecessor_count; p++) {
+            uint32_t from = f->extra[k.predecessor_first + p];
+
+            for (uint32_t i = 0; i < L->block_count; i++)
+                for (uint32_t j = 0; j < L->exit_region_count[i]; j++)
+                    reached |= L->exit_region[i][j] == from;
+        }
+        if (!reached)
+            continue;
+        for (uint32_t d = 0; d < ed.old_debug_value_count; d++) {
+            vir::DebugValue &record = f->debug_values[d];
+
+            if (record.before < k.first ||
+                record.before >= k.first + k.insn_count || !record.value)
+                continue;
+            for (uint32_t i = 0; i < L->block_count; i++) {
+                const vir::Block &m = f->blocks[L->block[i]];
+
+                if (record.value >= m.first &&
+                    record.value < m.first + m.insn_count)
+                    record.value = 0;
+            }
+        }
+    }
     /* an early exit's block: a parameter per loop value its region reads */
     for (uint32_t i = 0; i < L->block_count; i++) {
         uint32_t x = L->side_exit[i];

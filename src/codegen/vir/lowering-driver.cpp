@@ -75,6 +75,34 @@ void virbuild_point_pending_mark(const VirbuildLowering *d)
                         static_cast<vir::ObservePoint>(point & 3));
     d->mark_depth = depth;
 }
+uint32_t virbuild_records(const VirbuildLowering *d)
+{
+    if (!d->record_count)
+        return 0;
+    return *d->record_count;
+}
+
+/* -g: instruction i's lowering added no record to those before it: unless it only renames its
+   operand's register, its value is never made (folded into what reads it) */
+void virbuild_folded_note(const VirbuildLowering *d, uint32_t i,
+                          uint32_t records)
+{
+    if (!d->record_count || *d->record_count != records)
+        return;
+    switch (d->f->insns[i].op) {
+    case vir::Op::Load:
+    case vir::Op::Ptradd:
+    case vir::Op::Add:
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+    case vir::Op::Ext:
+        d->folded[i] = 1;
+        break;
+    default:
+        break;
+    }
+}
+
 void virbuild_skipped_mark(const VirbuildLowering *d, uint32_t i)
 {
     virbuild_point_mark(d, i, vir::ObservePoint::BeforeEdits);
@@ -189,13 +217,19 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             }
             if (result)
                 res = o->operand_registers[pos++];
+            uint32_t records = virbuild_records(d);
+
             t->instruction(ctx, b, i, d->operand_reg, n, res);
+            virbuild_folded_note(d, i, records);
         } else {
             while ((p = vir::operand_iterator_next(&it)))
                 n += f->insns[*p].type != vir::Type::Multi;
             if (result)
                 res = o->operand_registers[pos + n];
+            uint32_t records = virbuild_records(d);
+
             t->instruction(ctx, b, i, &o->operand_registers[pos], n, res);
+            virbuild_folded_note(d, i, records);
             pos += n + result;
         }
         if (terminator) {

@@ -331,7 +331,11 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
     const struct CodegenDebugRow *r = &e->debug_rows[row];
     const char *end = "";
 
-    if (!row)
+    uint32_t first = 0; /* (marks may be before the first row) */
+
+    while (first < row && e->debug_rows[first].mark)
+        first++;
+    if (first == row)
         end = " prologue_end";
     common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
                                 r->column, end);

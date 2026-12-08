@@ -32,6 +32,7 @@
  * unread (dead_values_remove).  Every loop of the function is found first and unrolled in one
  * edit (at most UNROLL_TWO_EDITS), so none is unrolled twice.
  */
+#include <algorithm>
 #include <array>
 
 #include "../vir-internal.h"
@@ -305,15 +306,43 @@ vir::Insn two_second(vir::Editor &ed, const vir::Function *f, const Twice *W,
 
 /* block b's instructions [first, t) made again for the second round, at the end of the open
    block */
+/* the records before v, for the second round (D5a) */
+void two_debug_values(vir::Editor &ed, const Twice *W, uint32_t v)
+{
+    vir::Function *f = ed.f;
+    const vir::DebugValue *first = f->debug_values,
+                          *last = first + ed.old_debug_value_count;
+    const vir::DebugValue *r = std::lower_bound(
+        first, last, v,
+        [](const vir::DebugValue &d, uint32_t q) { return d.before < q; });
+
+    for (auto k = static_cast<uint32_t>(r - first);
+         k < ed.old_debug_value_count && f->debug_values[k].before == v; k++) {
+        vir::DebugValue d = f->debug_values[k];
+
+        if (d.value)
+            ed.debug_value_add(d.variable, two_renamed(W, d.value));
+        else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
+            f->debug_values[f->debug_value_count++] =
+                vir::DebugValue{.before = f->insn_count,
+                                .variable = d.variable,
+                                .value = 0,
+                                .sequence = 0,
+                                .constant = d.constant};
+    }
+}
+
 void two_round(vir::Editor &ed, const vir::Function *f, Twice *W,
                uint32_t first, uint32_t t, uint32_t np)
 {
     for (uint32_t v = first; v < t; v++) {
+        two_debug_values(ed, W, v);
         vir::Insn y = two_second(ed, f, W, v, np);
 
         W->from[W->mapped] = v;
         W->to[W->mapped++] = ed.insert(y, v);
     }
+    two_debug_values(ed, W, t);
 }
 
 /* W's body rebuilt with the two rounds; false if its argument list could not be made */

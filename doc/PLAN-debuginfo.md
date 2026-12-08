@@ -174,10 +174,31 @@ registers; D3 changes that and measures run time and compile time.
     inlined calls (D7).  Checked: gdb's values at -O1/-O2 on x86-64
     (`debug-info/optimized.c`, `bench/debug-values.py`), `vcc-dwarf.py`
     (verify, `.text` unchanged); arm64's values not run under a debugger.
-  - **D5e, measured**: `bench/debug-values.py` at `-O2` (a value printed
-    `<optimized out>` where clang's build prints it is a failure, the reverse
-    a pass), `llvm-dwarfdump --statistics` coverage per suite against
-    clang's, compile time of `-g -O2` on SQLite.
+  - **D5e, measured**: coverage, as a unit test and over the suites
+    (`bench/debug-coverage.py`), and compile time.
+    Status: done, except running `debug-values.py` at `-O2` with clang -O2's
+    availability as the bar.  Unit test (CI): `src/test/debug-coverage`, per
+    variable the least part of the function it is located for, x86-64 and
+    arm64.  `debug-coverage.py suites` (x86-64, `llvm-dwarfdump --statistics`,
+    mean over files, vcc / clang):
+
+    | suite | variables located | parameter bytes | local bytes |
+    |---|---|---|---|
+    | `test/vcc` | 84 % / 82 % | 59 % / 91 % | 48 % / 67 % |
+    | gcc-torture | 80 % / 81 % | 51 % / 92 % | 44 % / 62 % |
+    | tcc tests | 73 % / 80 % | 38 % / 95 % | 47 % / 69 % |
+
+    (Not the same variables on both sides: clang describes inlined ones, vcc
+    not before D7.)  SQLite's amalgamation, `-O2`: vcc 0.95 s, with `-g`
+    2.11 s; peak memory 374 MB / 467 MB (clang: 13.9 s / 12.7 s).
+
+    Gaps found, in order of size: a parameter is lost once its register is
+    reused (clang names the entry value, D9, or keeps it in a callee-saved
+    register); a local initialized with a constant and never assigned again
+    has no entry at all (`debug-coverage/constant.c`), and one first assigned in
+    an inner block gets that block's scope (both: register the local at its
+    declaration, even when its initializer folds); `-g` doubles vcc's
+    compile time at `-O2`, not yet profiled.
 - **D7, inlined variables** (after D5 and D6): the parameters and locals of
   an inlined copy as `DW_TAG_formal_parameter`/`DW_TAG_variable` under its
   `DW_TAG_inlined_subroutine`, each with `DW_AT_abstract_origin` to the

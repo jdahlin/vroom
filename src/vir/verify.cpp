@@ -1205,7 +1205,14 @@ static void verify_debug_values_check(vir::VerifyState *v)
         db = v->value_blocks[d.value];
         bool defined;
 
-        if (db == b) {
+        if (f->insns[d.value].op == vir::Op::Invoke) {
+            /* (as an operand's: on the unwind edge there is no result) */
+            uint32_t normal =
+                vir::verify_invoke_target(f, &f->insns[d.value], 0);
+
+            defined =
+                normal < f->block_count && vir::block_dominates(f, normal, b);
+        } else if (db == b) {
             defined = d.value < d.before;
         } else {
             defined = vir::block_dominates(f, db, b);

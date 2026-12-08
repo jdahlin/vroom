@@ -557,7 +557,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &L.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
-    codegen::debug_points_lower(e, &L.drv, a64_vir_debug_mark);
+    codegen::debug_points_lower(e, &L.drv, a64_vir_debug_mark,
+                                &e->record_count);
     L.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
               codegen_type_is_integer(c, ft->base) &&
               codegen_type_size(c, ft->base) == 4;
