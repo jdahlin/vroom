@@ -3853,6 +3853,12 @@ bool Emitter::discard(uint32_t index)
         if (n.kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(n.op) == ConversionKind::ToVoid)
             return discard(n.a);
+        /* [expr.comma]/1 */
+        if (n.kind == SemanticNode::Kind::Comma)
+            return discard(n.a) && discard(n.b);
+        /* [expr.type.conv]/2: void() has no effect */
+        if (n.kind == SemanticNode::Kind::Constant)
+            return true;
         return refuse(semantic_kind_name(n.kind)); // TEMP
     }
     return value(index).id != 0;
