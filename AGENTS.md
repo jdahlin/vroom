@@ -80,6 +80,9 @@ relative to it); `TODO.md` stays at the top.
   `builtin-types.inc`, `productions.inc`), which the C front end's
   `overloadable` mangler (`frontend/c/mangle.cpp`) uses too.  vcc builds as
   C++ only (no `VCC_LANG=c`, no `make self`).
+- `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
+  straight to VIR through a shared, front-end-neutral building library
+  instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings and
   the direct emitter (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.
