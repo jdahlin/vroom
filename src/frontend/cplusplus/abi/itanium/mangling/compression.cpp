@@ -2,7 +2,7 @@
  * mangling/compression.cpp: [abi:mangling-compression], the builder's
  * side: which earlier component a type or a prefix is the same candidate
  * as, and the abbreviations of ::std's classes; the encoder keeps the
- * candidates and writes <substitution> (doc/PLAN-mangling.md).
+ * candidates and writes <substitution>.
  */
 #include "mangling-internal.h"
 

@@ -2,8 +2,8 @@
 
 Status: **draft 0.5, 2026-11-11; status notes updated 2026-12-07**. VIR is
 vcc's only code generator, at every level (`OPTIMIZATION.md`). Not built:
-the interpreter (13), the passes 14.1-14.5 on VIR itself, and with the
-interpreter `virtest --equiv` and `fuzz-vir`. What the design has not proven
+`fuzz-vir`.  Passes run on VIR itself (`src/vir/pass/`); section 14 has not
+been rechecked against them. What the design has not proven
 is in 20.1. Plan and steps
 are in `PLAN-vir.md`; the reasons behind the rules are in `RESEARCH-vir.md`
 (rule numbers R1-R20 refer to its section 5). Changed in 0.5, from the
@@ -67,7 +67,7 @@ pair of x registers (C.8-C.9) or a 16-aligned stack slot, a result in
 reference), with `long double` (its helpers).
 
 1.4 Non-goals of 1.0: an on-disk binary form, a stable C API for outside
-users, cross-function optimization, loop transformations.
+users, cross-function optimization.
 
 ## 2. Model
 
@@ -545,7 +545,7 @@ shift into an `f32`'s high half and rounds through `__truncsfbf2` or
 
 7.6.3 x86-64's x87 `long double` (80 bits: 64 of significand with an
 explicit integer bit, 15 of exponent, the sign; MinGW-w64's too) is a 16-byte
-object in a slot, its value in bytes 0-9, as on the direct emitter.  Its
+object in a slot, its value in bytes 0-9, as clang does.  Its
 arithmetic is the target instruction `x87` (#108) on objects' addresses: `a`
 the object it writes (or reads, for a result in a register), `b` the other
 operand, `c` what it does (`VIR_X87_*`, include/vir/vir.h): `add` `sub` `mul`
@@ -1757,7 +1757,7 @@ now than after more passes rely on it.
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
 | P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
-| P5 | Optimizations on VIR itself (14) | The optimizations work on the builder's pre-IR; the registry has only `compact`, so the refinement rules of 10 have no pass testing them in isolation | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
+| P5 | Optimizations on VIR itself (14) | The passes are in `src/vir/pass/`; the refinement rules of 10 are only partly tested pass by pass | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
 
 ## 21. Traceability
 
@@ -1796,7 +1796,7 @@ in V1 and V2 with `bench/vbench.py`, not results.
 |---|---|---|
 | Calls to `malloc`, `mmap`, `free` per function | 0 after the thread's first function | The walker and x86 lowering already work this way |
 | Bytes cleared per function | Proportional to what the function used, never to capacity | — |
-| Building, per VIR instruction (the `vir_*` operations only) | 30 ns | The arm64 emitter spends 103 ns per machine instruction in total (PLAN-fas2, status 2.6) |
+| Building, per VIR instruction (the `vir_*` operations only) | 30 ns | The arm64 emitter spends 103 ns per machine instruction in total (measured 2026-11-08) |
 | Register allocation, sweeps 5 and 6 together, per VIR instruction | 200 ns for now; the target is 60 ns (`RESEARCH-regalloc.md` 7), after code quality | 177 ns on an interpreter-shaped function, 81–83 ns on random functions (PLAN-vir V4) |
 | Sweeps over the instruction array at `-O2`, build to lowered records | 7 | — |
 | `-O0` and `-O1` | No VIR code runs; output byte-identical | — |

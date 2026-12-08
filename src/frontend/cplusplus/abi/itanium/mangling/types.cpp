@@ -1,5 +1,5 @@
 /*
- * mangling/types.cpp: [abi:mangling-type] <type> and its alternatives (doc/PLAN-mangling.md).
+ * mangling/types.cpp: [abi:mangling-type] <type> and its alternatives.
  */
 #include <array>
 #include "mangling-internal.h"

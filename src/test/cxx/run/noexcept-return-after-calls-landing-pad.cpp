@@ -7,15 +7,6 @@
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels (.Lvcclsda, .Lvcc_personality), clang -O0 with symbols
    (GCC_except_table, DW.ref.__gxx_personality_v0, __clang_call_terminate) */
-/* nothing throws, and the test links no C++ runtime */
-extern "C" {
-void __gxx_personality_v0() {}
-void _Unwind_Resume() {}
-void *__cxa_begin_catch(void *) noexcept { return nullptr; }
-}
-namespace std {
-[[noreturn]] void terminate() noexcept { __builtin_trap(); }
-}
 struct Base {
     virtual void destroy() = 0;
     virtual void destroy_deallocate() = 0;

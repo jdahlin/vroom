@@ -1,6 +1,6 @@
 /*
  * vobjcopy / vnm: the objcopy and nm uses of the arm64 kernel build
- * (PLAN-fas2 step 2.8), producing the same bytes as llvm-objcopy/llvm-nm 23.
+ *, producing the same bytes as llvm-objcopy/llvm-nm 23.
  *
  * objcopy, as used by the build:
  *   --remove-section=.modinfo -w --strip-unneeded-symbol='__mod_device_table__*'

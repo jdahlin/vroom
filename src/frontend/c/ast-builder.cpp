@@ -228,6 +228,13 @@ void ast_builder_type_record_complete(
     cc::layout_record(c, r, aligned, packed);
 }
 
+void ast_builder_type_record_aligned(cc::Context *c,
+                                     cc::AstQualifiedType record,
+                                     uint32_t alignment)
+{
+    c->tags[AST_TYPE(c, record)->aux].maxalign = alignment;
+}
+
 void ast_builder_type_record_in_memory(cc::Context *c,
                                        cc::AstQualifiedType record)
 {

@@ -1,5 +1,5 @@
 /*
- * mangling/expressions-constraint.cpp: [abi:expressions] of a requires-clause, as written (doc/PLAN-mangling.md).
+ * mangling/expressions-constraint.cpp: [abi:expressions] of a requires-clause, as written.
  */
 #include "mangling-internal.h"
 

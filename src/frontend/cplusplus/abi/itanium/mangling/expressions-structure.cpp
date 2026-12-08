@@ -1,6 +1,6 @@
 /*
  * mangling/expressions-structure.cpp: [abi:expressions] of a value-dependent expression of a template's own
- * declaration, from its structure (expression_structure) (doc/PLAN-mangling.md).
+ * declaration, from its structure (expression_structure).
  */
 #include <array>
 #include "mangling-internal.h"

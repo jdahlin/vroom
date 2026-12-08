@@ -110,7 +110,7 @@ Includes of another module's internal header: `codegen/emitimpl.h:66`,
 ### 3.3 The layering the tree should have
 
 A module includes only modules of a lower layer (and `arch/<cpu>/<m>/` is in `<m>`'s
-layer and may include `<m>`'s internal header).  Names as in PLAN-tree.md.
+layer and may include `<m>`'s internal header).  Names as in the tree reorganisation.
 
 | # | Layer | Today's files | May include |
 |---|---|---|---|
