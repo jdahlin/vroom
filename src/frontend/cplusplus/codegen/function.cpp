@@ -1134,8 +1134,18 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 bool Emitter::declaration(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic)
-        return refuse("a declaration that is not of an automatic variable");
+    if (x.kind != Entity::Kind::Variable)
+        return refuse("a declaration that is not of a variable");
+    if (!x.automatic) {
+        /* [stmt.dcl]/3: a static initialized before the program runs and
+           never destroyed has no code: its symbol holds its value */
+        QualifiedType element;
+        if (x.c11_thread_local || x.cxx_thread_local ||
+            a.element_destructor(x.type, element) ||
+            !r.static_initialized(r.context, n.b))
+            return refuse("a static local with code of its own");
+        return true;
+    }
     if (x.details().gnu_cleanup)
         return refuse("a variable with a cleanup attribute");
     /* [basic.scope.pdecl]/1: the variable is in scope in its own

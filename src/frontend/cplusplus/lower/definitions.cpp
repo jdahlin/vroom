@@ -272,6 +272,12 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     return true;
 }
 
+bool CLowering::direct_static_initialized(void *self, uint32_t node)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return !node || l->constant_initializer(node);
+}
+
 uint32_t CLowering::direct_string(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -338,6 +344,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
     request.string_of = direct_string;
+    request.static_initialized = direct_static_initialized;
     request.eh_symbols = direct_eh_symbols;
     request.context = this;
     {

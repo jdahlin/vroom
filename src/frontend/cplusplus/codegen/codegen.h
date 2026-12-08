@@ -48,6 +48,9 @@ struct FunctionRequest {
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,
                        uint32_t *begin_catch, uint32_t *terminate) = nullptr;
+    /* whether a static variable's initializer (semantic node, 0: none) is
+       data */
+    bool (*static_initialized)(void *context, uint32_t node) = nullptr;
     void *context = nullptr;
 };
 
