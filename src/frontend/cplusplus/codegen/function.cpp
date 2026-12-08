@@ -1610,7 +1610,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor)
 bool Emitter::leave(uint32_t mark, bool pop)
 {
     if (!b->is_terminated())
-        for (uint32_t i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
+        for (auto i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
             if (!destroy(cleanups[i].object, cleanups[i].destructor))
                 return false;
     if (pop)
