@@ -7082,11 +7082,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     const Entity &ck = entity_table[c_ent];
-                    for (uint32_t i = 0; i < ck.member_count && !base_member;
-                         i++) {
-                        EntityIndex m = class_members[ck.first_member + i];
-                        if (!entity_table[m].base_subobject ||
-                            entity_table[m].access != Access::Public)
+                    /* (bases_of: the members leave the empty ones out) */
+                    for (EntityIndex m : bases_of(ck)) {
+                        if (base_member)
+                            return;
+                        if (entity_table[m].access != Access::Public)
                             continue;
                         EntityIndex bc_ent =
                             type_table[entity_table[m].type.unqualified()]
@@ -7100,6 +7100,9 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     }
                 };
                 find_member(find_member, dyn_class);
+                /* an empty base has no place of its own here */
+                if (base_member && empty_class(dst))
+                    return CONST_UNKNOWN;
                 if (base_member) {
                     uint32_t sub = 0;
                     Constness bc = base_subobject_place(
