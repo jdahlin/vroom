@@ -41,6 +41,8 @@ struct Cleanup {
     /* ... or, in a landing pad, the deallocation of a new-expression's
        storage ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... or the __cxa_guard_abort of a static's guard (object) */
+    uint32_t abort = 0;
     /* ... made after this many of the scopes' objects */
     uint32_t after = 0;
 };
@@ -329,6 +331,7 @@ class Emitter
     /* statements */
     bool statement(uint32_t n);
     bool declaration(const SemanticNode &n);
+    bool guarded_static(const SemanticNode &n);
     bool condition(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
@@ -1420,6 +1423,105 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     return true;
 }
 
+/* [stmt.dcl]/3, [abi:guards]: initialized once, the first time control
+   passes: the guard's first byte read with acquire semantics, then
+   __cxa_guard_acquire, the initialization, the destructor's registration
+   ([basic.start.term]/3) and __cxa_guard_release; an exception leaving the
+   initialization calls __cxa_guard_abort ([stmt.dcl]/3) */
+bool Emitter::guarded_static(const SemanticNode &n)
+{
+    const Entity &x = a.entity_table[n.entity_a()];
+    QualifiedType element, referee;
+    EntityIndex destructor = a.element_destructor(x.type, element);
+    bool constant = !n.b || r.static_initialized(r.context, n.b);
+    Type::Kind k = record(x.type).kind;
+    Scalar s = Scalar::I64;
+    if (referee_of(x.type, referee))
+        return refuse("a guarded static reference");
+    if (destructor && k != Type::Kind::ClassType)
+        return refuse("a static array with a destructor");
+    if (!constant && in_memory(x.type)) {
+        /* (a braced list's temporaries may be bound to reference members,
+           which extends them to the static's lifetime) */
+        SemanticNode::Kind form = node(n.b).kind;
+        if (form != SemanticNode::Kind::Construct &&
+            form != SemanticNode::Kind::Call)
+            return refuse("a static class initialized by a list");
+    } else if (!constant && !scalar_of(x.type, s)) {
+        return refuse("a static array with dynamic initialization");
+    }
+    StaticGuard g;
+    uint32_t object_symbol = r.symbol_of(r.context, n.entity_a());
+    if (!object_symbol || !r.static_guard(r.context, n.entity_a(), &g))
+        return refuse("a static local without a guard");
+    Value guard = b->symbol_address(g.guard);
+    /* (the four bytes the first is in: this little-endian) */
+    Value seen =
+        b->atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
+    Value first = b->binary(Binary::And, seen, b->integer(vir::Type::I32, 0xff),
+                            false, false);
+    Label unmade = b->label(), mine = b->label(), done = b->label();
+    b->branch_if(first, done, unmade);
+    b->place(unmade);
+    Signature acquire;
+    acquire.result(Scalar::I32);
+    acquire.parameter(Scalar::Ptr);
+    Value acquired = b->call(b->symbol_address(g.acquire), acquire, &guard, 1,
+                             Scalar::I32, true);
+    b->branch_if(acquired, mine, done);
+    b->place(mine);
+    Value object = b->symbol_address(object_symbol);
+    if (!constant) {
+        bool aborting = r.exceptions && g.abort;
+        if (aborting)
+            storage.append({.object = guard,
+                            .abort = g.abort,
+                            .after = static_cast<uint32_t>(cleanups.size())});
+        FullExpression initializer(*this);
+        uint32_t align = align_of(x.type);
+        if (x.details().alignment > align)
+            align = x.details().alignment;
+        if (in_memory(x.type)) {
+            if (!initialize({.at = object, .align = align}, x.type, n.b))
+                return false;
+        } else {
+            Value v = value(n.b);
+            if (!v)
+                return false;
+            b->store({.address = object,
+                      .scalar = s,
+                      .align = align,
+                      .is_volatile = x.type.cv().has(cv_volatile)},
+                     v);
+        }
+        if (!initializer.end())
+            return false;
+        if (aborting)
+            storage.resize(storage.size() - 1);
+    }
+    if (destructor) {
+        uint32_t destroyer = r.special_symbol_of(r.context, destructor);
+        if (!destroyer || !g.atexit || !g.dso_handle)
+            return refuse("a static's destructor without a registration");
+        Signature registration;
+        registration.result(Scalar::I32);
+        for (int i = 0; i < 3; i++)
+            registration.parameter(Scalar::Ptr);
+        const std::array<Value, 3> arguments = {
+            b->symbol_address(destroyer), object,
+            b->symbol_address(g.dso_handle)};
+        b->call(b->symbol_address(g.atexit), registration, arguments.data(), 3,
+                Scalar::I32, true);
+    }
+    Signature release;
+    release.parameter(Scalar::Ptr);
+    b->call(b->symbol_address(g.release), release, &guard, 1, Scalar::Ptr,
+            false);
+    b->branch(done);
+    b->place(done);
+    return true;
+}
+
 bool Emitter::declaration(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
@@ -1429,10 +1531,12 @@ bool Emitter::declaration(const SemanticNode &n)
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
-        if (x.c11_thread_local || x.cxx_thread_local ||
-            a.element_destructor(x.type, element) ||
-            !r.static_initialized(r.context, n.b))
-            return refuse("a static local with code of its own");
+        if (x.c11_thread_local || x.cxx_thread_local)
+            return refuse("a thread-local static in a block");
+        if ((a.element_destructor(x.type, element) ||
+             !r.static_initialized(r.context, n.b)) &&
+            !guarded_static(n))
+            return false;
         has_static = true;
         if (labelled)
             return refuse("a label in a function with a static variable");
@@ -2358,6 +2462,13 @@ bool Emitter::emit_pads()
             const Cleanup &c = pad_cleanups[p.first + i];
             /* (a named return object is destroyed here alone, so a
                destructor that may throw is first refused here) */
+            if (c.abort) {
+                Signature one;
+                one.parameter(Scalar::Ptr);
+                b->call(b->symbol_address(c.abort), one, &c.object, 1,
+                        Scalar::Ptr, false);
+                continue;
+            }
             if (!c.deallocation) {
                 if (!destroy(c.object, c.destructor))
                     return false;

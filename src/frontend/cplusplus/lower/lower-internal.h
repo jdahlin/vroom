@@ -29,6 +29,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "../codegen/codegen.h"
 
 namespace cplusplus::lowering
 {
@@ -226,7 +227,7 @@ class CLowering
     OwnedArray<uint32_t> guards;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
-             guard_release = 0, noop_coro_symbol = 0;
+             guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
     uint32_t runtime_call(uint32_t &slot, const char *name,
                           cc::AstQualifiedType result,
                           const cc::AstQualifiedType *parameters,
@@ -477,6 +478,8 @@ class CLowering
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
     static uint32_t direct_string(void *self, uint32_t node);
     static bool direct_static_initialized(void *self, uint32_t node);
+    static bool direct_static_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate);
     static uint32_t direct_address_point(void *self, EntityIndex k,
