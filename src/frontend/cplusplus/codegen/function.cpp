@@ -43,6 +43,8 @@ struct Cleanup {
     /* ... or, in a landing pad, the deallocation of a new-expression's
        storage ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... or the __cxa_guard_abort of a static's guard (object) */
+    uint32_t abort = 0;
     /* ... made after this many of the scopes' objects */
     uint32_t after = 0;
 };
@@ -97,6 +99,32 @@ struct Loop {
 struct CaseTarget {
     uint32_t node = 0;
     Label label;
+};
+
+/* a builtin's spelling, taken apart by its family */
+struct Name {
+    const char *text = "";
+    size_t length = 0;
+    bool operator==(const char *other) const
+    {
+        return strlen(other) == length && !memcmp(text, other, length);
+    }
+    bool starts_with(const char *prefix) const
+    {
+        size_t n = strlen(prefix);
+        return n <= length && !memcmp(text, prefix, n);
+    }
+    bool contains(const char *part) const
+    {
+        for (size_t i = 0; i < length; i++)
+            if (from(i).starts_with(part))
+                return true;
+        return false;
+    }
+    Name from(size_t n) const
+    {
+        return {.text = text + n, .length = length - n};
+    }
 };
 
 class Emitter
@@ -336,6 +364,7 @@ class Emitter
     /* statements */
     bool statement(uint32_t n);
     bool declaration(const SemanticNode &n);
+    bool guarded_static(const SemanticNode &n);
     bool condition(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
@@ -363,6 +392,18 @@ class Emitter
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value builtin(const SemanticNode &n, TokenIndex name, bool &handled);
+    /* builtin()'s families; name: the spelling, after __builtin_ */
+    Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value atomic_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value op(Binary o, Value x, Value y)
+    {
+        return b->binary(o, x, y, false, false);
+    }
+    Value word(uint64_t value)
+    {
+        return b->integer(vir::Type::I64, static_cast<int64_t>(value));
+    }
     Value increment(const SemanticNode &n, Place &p);
     bool assignment(const SemanticNode &n, Place &p);
     Value arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s);
@@ -1680,6 +1721,105 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     return true;
 }
 
+/* [stmt.dcl]/3, [abi:guards]: initialized once, the first time control
+   passes: the guard's first byte read with acquire semantics, then
+   __cxa_guard_acquire, the initialization, the destructor's registration
+   ([basic.start.term]/3) and __cxa_guard_release; an exception leaving the
+   initialization calls __cxa_guard_abort ([stmt.dcl]/3) */
+bool Emitter::guarded_static(const SemanticNode &n)
+{
+    const Entity &x = a.entity_table[n.entity_a()];
+    QualifiedType element, referee;
+    EntityIndex destructor = a.element_destructor(x.type, element);
+    bool constant = !n.b || r.static_initialized(r.context, n.b);
+    Type::Kind k = record(x.type).kind;
+    Scalar s = Scalar::I64;
+    if (referee_of(x.type, referee))
+        return refuse("a guarded static reference");
+    if (destructor && k != Type::Kind::ClassType)
+        return refuse("a static array with a destructor");
+    if (!constant && in_memory(x.type)) {
+        /* (a braced list's temporaries may be bound to reference members,
+           which extends them to the static's lifetime) */
+        SemanticNode::Kind form = node(n.b).kind;
+        if (form != SemanticNode::Kind::Construct &&
+            form != SemanticNode::Kind::Call)
+            return refuse("a static class initialized by a list");
+    } else if (!constant && !scalar_of(x.type, s)) {
+        return refuse("a static array with dynamic initialization");
+    }
+    StaticGuard g;
+    uint32_t object_symbol = r.symbol_of(r.context, n.entity_a());
+    if (!object_symbol || !r.static_guard(r.context, n.entity_a(), &g))
+        return refuse("a static local without a guard");
+    Value guard = b->symbol_address(g.guard);
+    /* (the four bytes the first is in: this little-endian) */
+    Value seen =
+        b->atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
+    Value first = b->binary(Binary::And, seen, b->integer(vir::Type::I32, 0xff),
+                            false, false);
+    Label unmade = b->label(), mine = b->label(), done = b->label();
+    b->branch_if(first, done, unmade);
+    b->place(unmade);
+    Signature acquire;
+    acquire.result(Scalar::I32);
+    acquire.parameter(Scalar::Ptr);
+    Value acquired = b->call(b->symbol_address(g.acquire), acquire, &guard, 1,
+                             Scalar::I32, true);
+    b->branch_if(acquired, mine, done);
+    b->place(mine);
+    Value object = b->symbol_address(object_symbol);
+    if (!constant) {
+        bool aborting = r.exceptions && g.abort;
+        if (aborting)
+            storage.append({.object = guard,
+                            .abort = g.abort,
+                            .after = static_cast<uint32_t>(cleanups.size())});
+        FullExpression initializer(*this);
+        uint32_t align = align_of(x.type);
+        if (x.details().alignment > align)
+            align = x.details().alignment;
+        if (in_memory(x.type)) {
+            if (!initialize({.at = object, .align = align}, x.type, n.b))
+                return false;
+        } else {
+            Value v = value(n.b);
+            if (!v)
+                return false;
+            b->store({.address = object,
+                      .scalar = s,
+                      .align = align,
+                      .is_volatile = x.type.cv().has(cv_volatile)},
+                     v);
+        }
+        if (!initializer.end())
+            return false;
+        if (aborting)
+            storage.resize(storage.size() - 1);
+    }
+    if (destructor) {
+        uint32_t destroyer = r.special_symbol_of(r.context, destructor);
+        if (!destroyer || !g.atexit || !g.dso_handle)
+            return refuse("a static's destructor without a registration");
+        Signature registration;
+        registration.result(Scalar::I32);
+        for (int i = 0; i < 3; i++)
+            registration.parameter(Scalar::Ptr);
+        const std::array<Value, 3> arguments = {
+            b->symbol_address(destroyer), object,
+            b->symbol_address(g.dso_handle)};
+        b->call(b->symbol_address(g.atexit), registration, arguments.data(), 3,
+                Scalar::I32, true);
+    }
+    Signature release;
+    release.parameter(Scalar::Ptr);
+    b->call(b->symbol_address(g.release), release, &guard, 1, Scalar::Ptr,
+            false);
+    b->branch(done);
+    b->place(done);
+    return true;
+}
+
 bool Emitter::declaration(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
@@ -1689,10 +1829,12 @@ bool Emitter::declaration(const SemanticNode &n)
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
-        if (x.c11_thread_local || x.cxx_thread_local ||
-            a.element_destructor(x.type, element) ||
-            !r.static_initialized(r.context, n.b))
-            return refuse("a static local with code of its own");
+        if (x.c11_thread_local || x.cxx_thread_local)
+            return refuse("a thread-local static in a block");
+        if ((a.element_destructor(x.type, element) ||
+             !r.static_initialized(r.context, n.b)) &&
+            !guarded_static(n))
+            return false;
         has_static = true;
         if (labelled)
             return refuse("a label in a function with a static variable");
@@ -2733,6 +2875,13 @@ bool Emitter::emit_pads()
             const Cleanup &c = pad_cleanups[p.first + i];
             /* (a named return object is destroyed here alone, so a
                destructor that may throw is first refused here) */
+            if (c.abort) {
+                Signature one;
+                one.parameter(Scalar::Ptr);
+                b->call(b->symbol_address(c.abort), one, &c.object, 1,
+                        Scalar::Ptr, false);
+                continue;
+            }
             if (!c.deallocation) {
                 if (!destroy(c.object, c.destructor, c.vtt))
                     return false;
@@ -3749,6 +3898,347 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
                        into);
 }
 
+/* [ext:gnu_library_builtins] __builtin_{,s,u}{add,sub,mul}{,l,ll}_overflow
+   and __builtin_addc: the exact result stored truncated, true if it does
+   not fit */
+Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
+{
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    handled = false;
+    bool carry =
+        n.count == 4 && (name == "addcb" || name == "addcs" || name == "addc" ||
+                         name == "addcl" || name == "addcll");
+    Binary o = Binary::Add;
+    if (!carry) {
+        if (n.count != 3 || !name.contains("_overflow"))
+            return {};
+        if (name.contains("add"))
+            o = Binary::Add;
+        else if (name.contains("sub"))
+            o = Binary::Sub;
+        else if (name.contains("mul"))
+            o = Binary::Mul;
+        else
+            return {};
+    }
+    QualifiedType pointer = node(items[n.count - 1]).type;
+    if (record(pointer).kind != Type::Kind::Pointer)
+        return {};
+    Scalar left = Scalar::I64, right = Scalar::I64, to = Scalar::I64;
+    if (!scalar_of(node(items[0]).type, left) ||
+        !scalar_of(node(items[1]).type, right) ||
+        !scalar_of(record(pointer).operand, to))
+        return {};
+    /* a typed form's operands are converted to its type, the result's
+       (the analysis leaves them as written) */
+    Scalar written_left = left, written_right = right;
+    if (!carry && !(name == "add_overflow") && !(name == "sub_overflow") &&
+        !(name == "mul_overflow"))
+        left = right = to;
+    bool left_signed = ::codegen::gen::scalar_is_signed(left);
+    bool right_signed = ::codegen::gen::scalar_is_signed(right);
+    bool to_signed = ::codegen::gen::scalar_is_signed(to);
+    bool same = left_signed == right_signed && left_signed == to_signed;
+    bool narrow = ::codegen::gen::scalar_size(left) <= 4 &&
+                  ::codegen::gen::scalar_size(right) <= 4;
+    /* (mixed signedness with a 64-bit operand: not built yet) */
+    if (!carry && !same && !narrow)
+        return {};
+    handled = true;
+    Value x = value(items[0]);
+    if (!x)
+        return {};
+    Value y = value(items[1]);
+    if (!y)
+        return {};
+    Value carried;
+    if (carry) {
+        carried = value(items[2]);
+        if (!carried)
+            return {};
+    }
+    Value out = value(items[n.count - 1]);
+    if (!out)
+        return {};
+    uint32_t size = ::codegen::gen::scalar_size(to);
+    Place result = {.address = out, .scalar = to, .align = size};
+    if (carry) {
+        /* (unsigned, all of one width) */
+        Value first = b->convert(op(Binary::Add, x, y), left, to);
+        Value sum = b->convert(op(Binary::Add, first, carried), left, to);
+        Value over = op(Binary::Or, b->compare(Compare::Lt, first, x, false),
+                        b->compare(Compare::Lt, sum, first, false));
+        b->store(result, b->convert(over, Scalar::I32, to));
+        return sum;
+    }
+    x = b->convert(b->convert(x, written_left, left), left, Scalar::I64);
+    y = b->convert(b->convert(y, written_right, right), right, Scalar::I64);
+    Value exact = op(o, x, y);
+    Value zero = word(0);
+    /* whether exact is read as a signed number: a sum or difference of
+       narrow operands of unsigned types is when the result is */
+    bool exact_signed = left_signed || right_signed;
+    if (o != Binary::Mul && narrow)
+        exact_signed = true;
+    if (!narrow)
+        exact_signed = to_signed;
+    Value over;
+    if (!narrow) {
+        /* the 64-bit operation's own overflow */
+        if (o == Binary::Mul) {
+            Value high = b->multiply_high(x, y, to_signed);
+            Value expected = zero;
+            if (to_signed)
+                expected = b->binary(Binary::Shr, exact, word(63), true, false);
+            over = b->compare(Compare::Ne, high, expected, false);
+        } else if (!to_signed && o == Binary::Add) {
+            over = b->compare(Compare::Lt, exact, x, false);
+        } else if (!to_signed) {
+            over = b->compare(Compare::Lt, x, y, false);
+        } else {
+            Value other = op(Binary::Xor, y, exact);
+            if (o == Binary::Sub)
+                other = op(Binary::Xor, x, y);
+            over = b->compare(Compare::Lt,
+                              op(Binary::And, op(Binary::Xor, x, exact), other),
+                              zero, true);
+        }
+    } else {
+        over = b->integer(vir::Type::I32, 0);
+    }
+    /* then whether the result type holds it */
+    if (size < 8) {
+        Value back =
+            b->convert(b->convert(exact, Scalar::I64, to), to, Scalar::I64);
+        over =
+            op(Binary::Or, over, b->compare(Compare::Ne, back, exact, false));
+    }
+    if (exact_signed != to_signed)
+        over = op(Binary::Or, over, b->compare(Compare::Lt, exact, zero, true));
+    b->store(result, b->convert(exact, Scalar::I64, to));
+    return over;
+}
+
+/* [ext:clang_builtin_functions], [ext:gnu_library_builtins]: the bit
+   operations of one integer */
+Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
+{
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    handled = false;
+    bool stdc = name.starts_with("stdc_");
+    bool counted = name == "clzg" || name == "ctzg";
+    bool swap = name == "bswapg" || name == "bswap16";
+    bool reverse = name.starts_with("bitreverse");
+    bool redundant = name == "clrsb" || name == "clrsbl" || name == "clrsbll";
+    if (!(stdc || counted || swap || reverse || redundant))
+        return {};
+    Name what = name;
+    if (stdc)
+        what = name.from(5);
+    if (what == "bit_ceil")
+        return {};
+    if (!n.count || n.count > 2 || (n.count == 2 && !counted))
+        return {};
+    Scalar from = Scalar::U32, to = Scalar::U32;
+    if (!scalar_of(node(items[0]).type, from) || !scalar_of(n.type, to) ||
+        ::codegen::gen::scalar_is_float(from) || from == Scalar::Ptr ||
+        from == Scalar::Bool)
+        return {};
+    uint32_t width = ::codegen::gen::scalar_size(from) * 8;
+    handled = true;
+    Value v = value(items[0]);
+    if (!v)
+        return {};
+    Value fallback;
+    if (n.count == 2) {
+        fallback = value(items[1]);
+        if (!fallback)
+            return {};
+    }
+    uint64_t mask = ~uint64_t{0} >> (64 - width);
+    Value x = op(Binary::And, b->convert(v, from, Scalar::I64), word(mask));
+    Value zero = word(0), one = word(1);
+    auto wide = [&](Value flag) {
+        return b->convert(flag, Scalar::U32, Scalar::I64);
+    };
+    auto is_zero = [&](Value y) {
+        return wide(b->compare(Compare::Eq, y, zero, false));
+    };
+    /* y, or other if condition (0 or 1) */
+    auto unless = [&](Value condition, Value y, Value other) {
+        Value m = op(Binary::Sub, zero, condition);
+        Value flipped = op(Binary::Xor, m, word(~uint64_t{0}));
+        return op(Binary::Or, op(Binary::And, y, flipped),
+                  op(Binary::And, other, m));
+    };
+    auto leading = [&](Value y) {
+        return op(Binary::Sub, b->bits(vir::Op::Clz, y), word(64 - width));
+    };
+    auto trailing = [&](Value y) {
+        if (width < 64)
+            y = op(Binary::Or, y, word(uint64_t{1} << width));
+        return b->bits(vir::Op::Ctz, y);
+    };
+    auto after = [&](Value y, Value count) {
+        return unless(is_zero(y), op(Binary::Add, count, one), zero);
+    };
+    Value inverted = op(Binary::Xor, x, word(mask));
+    Value made;
+    if (swap || reverse) {
+        made = x;
+        if (reverse) {
+            /* neighbouring bits, pairs and nibbles swapped, then bytes */
+            const std::array<uint64_t, 3> groups = {
+                0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f};
+            uint32_t shift = 1;
+            for (uint64_t group : groups) {
+                Value high = op(Binary::And, op(Binary::Shr, made, word(shift)),
+                                word(group));
+                Value low = op(Binary::Shl, op(Binary::And, made, word(group)),
+                               word(shift));
+                made = op(Binary::Or, high, low);
+                shift *= 2;
+            }
+        }
+        made = op(Binary::Shr, b->bits(vir::Op::Bswap, made), word(64 - width));
+    } else if (redundant) {
+        Value s = b->convert(v, from, Scalar::I64);
+        Value sign = b->binary(Binary::Shr, s, word(63), true, false);
+        Value folded = op(Binary::And, op(Binary::Xor, s, sign), word(mask));
+        made = op(Binary::Sub, leading(folded), one);
+    } else if (what == "clzg" || what == "leading_zeros") {
+        made = leading(x);
+    } else if (what == "ctzg" || what == "trailing_zeros") {
+        made = trailing(x);
+    } else if (what == "leading_ones") {
+        made = leading(inverted);
+    } else if (what == "trailing_ones") {
+        made = trailing(inverted);
+    } else if (what == "first_leading_one") {
+        made = after(x, leading(x));
+    } else if (what == "first_leading_zero") {
+        made = after(inverted, leading(inverted));
+    } else if (what == "first_trailing_one") {
+        made = after(x, trailing(x));
+    } else if (what == "first_trailing_zero") {
+        made = after(inverted, trailing(inverted));
+    } else if (what == "count_ones") {
+        made = b->bits(vir::Op::Popcnt, x);
+    } else if (what == "count_zeros") {
+        made = b->bits(vir::Op::Popcnt, inverted);
+    } else if (what == "bit_width") {
+        made = op(Binary::Sub, word(width), leading(x));
+    } else if (what == "has_single_bit") {
+        made = wide(
+            b->compare(Compare::Eq, b->bits(vir::Op::Popcnt, x), one, false));
+    } else if (what == "bit_floor") {
+        Value top =
+            op(Binary::And, op(Binary::Sub, word(63), b->bits(vir::Op::Clz, x)),
+               word(63));
+        made = unless(is_zero(x), op(Binary::Shl, one, top), zero);
+    } else {
+        return refused("a bit builtin");
+    }
+    if (n.count == 2)
+        made = unless(is_zero(x), made, b->convert(fallback, to, Scalar::I64));
+    return b->convert(made, Scalar::I64, to);
+}
+
+/* [ext:clang_atomic] what builtin()'s own cases leave: the initialization,
+   the compare-exchange and atomics of floating types; every access
+   sequentially consistent */
+Value Emitter::atomic_builtin(const SemanticNode &n, Name name, bool &handled)
+{
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    handled = false;
+    bool c11 = name.starts_with("__c11_atomic_");
+    if (!c11 && !name.starts_with("__atomic_"))
+        return {};
+    Name what = name.from(9);
+    if (c11)
+        what = name.from(13);
+    bool initialization = c11 && what == "init" && n.count == 2;
+    bool exchange_if = (c11 && n.count == 5 &&
+                        (what == "compare_exchange_strong" ||
+                         what == "compare_exchange_weak")) ||
+                       (!c11 && n.count == 6 && what == "compare_exchange_n");
+    bool load = c11 && what == "load" && n.count == 2;
+    bool store = c11 && what == "store" && n.count == 3;
+    bool swap = c11 && what == "exchange" && n.count == 3;
+    if (!(initialization || exchange_if || load || store || swap))
+        return {};
+    QualifiedType held = n.type;
+    if (initialization || store)
+        held = node(items[1]).type;
+    if (exchange_if)
+        held = node(items[2]).type;
+    Scalar s = Scalar::I64;
+    if (!scalar_of(held, s) || ::codegen::gen::scalar_size(s) < 4 ||
+        s == Scalar::Ptr)
+        return {};
+    bool floating = ::codegen::gen::scalar_is_float(s);
+    /* (the integer ones are builtin()'s) */
+    if ((load || store || swap) && !floating)
+        return {};
+    if (exchange_if && floating)
+        return {};
+    handled = true;
+    Value at = value(items[0]);
+    if (!at)
+        return {};
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    Place p = {.address = at, .scalar = s, .align = size};
+    Scalar same_size = Scalar::I64;
+    if (size == 4)
+        same_size = Scalar::I32;
+    Place raw = {.address = at, .scalar = same_size, .align = size};
+    vir::Type integer = ::codegen::gen::scalar_type(same_size);
+    vir::Type typed = ::codegen::gen::scalar_type(s);
+    Value expected_at, operand;
+    uint32_t orders = 1;
+    if (exchange_if) {
+        expected_at = value(items[1]);
+        if (!expected_at)
+            return {};
+        operand = value(items[2]);
+        orders = 3;
+    } else if (!load) {
+        operand = value(items[1]);
+        orders = 2;
+    }
+    if (!load && !operand)
+        return {};
+    /* the memory orders and weak are evaluated */
+    for (uint32_t i = orders; i < n.count; i++)
+        if (!discard(items[i]))
+            return {};
+    if (initialization) {
+        b->store(p, operand);
+        return {};
+    }
+    if (load)
+        return b->bitcast(b->atomic_load(raw), typed);
+    if (store) {
+        b->atomic_store(raw, b->bitcast(operand, integer));
+        return {};
+    }
+    if (swap)
+        return b->bitcast(b->atomic_exchange(raw, b->bitcast(operand, integer)),
+                          typed);
+    Place expected_place = {.address = expected_at, .scalar = s, .align = size};
+    Value expected = b->load(expected_place);
+    Value old = b->atomic_compare_exchange(p, expected, operand);
+    Value same = b->compare(Compare::Eq, old, expected, false);
+    /* the old value written to expected on failure alone */
+    Label failed = b->label(), done = b->label();
+    b->branch_if(same, done, failed);
+    b->place(failed);
+    b->store(expected_place, old);
+    b->branch(done);
+    b->place(done);
+    return same;
+}
+
 /* [ext:gnu_library_builtins] the builtins that need no operation of their
    own; handled: n is one of them (the value none for a void one) */
 Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
@@ -3761,6 +4251,19 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
                !memcmp(spelled.data(), text, length);
     };
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    Name whole = {.text = spelled.data(), .length = spelled.size()};
+    Name rest = whole;
+    if (whole.starts_with("__builtin_"))
+        rest = whole.from(10);
+    Value of_family = overflow_builtin(n, rest, handled);
+    if (handled)
+        return of_family;
+    of_family = bit_builtin(n, rest, handled);
+    if (handled)
+        return of_family;
+    of_family = atomic_builtin(n, whole, handled);
+    if (handled)
+        return of_family;
     handled = true;
     /* [ext:gnu_va_arg] the list is the argument's object, or, of an array
        type (x86-64's), the pointer it decays to */
@@ -3906,8 +4409,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
     }
     /* [ext:clang_builtin_functions] the bits rotated, the count taken
        modulo the width */
-    bool left = is("__builtin_rotateleft32") || is("__builtin_rotateleft64");
-    bool right = is("__builtin_rotateright32") || is("__builtin_rotateright64");
+    bool left = rest.starts_with("rotateleft");
+    bool right = rest.starts_with("rotateright");
     if ((left || right) && n.count == 2) {
         Scalar from = Scalar::U32, by = Scalar::U32;
         if (scalar_of(node(items[0]).type, from) &&
@@ -3933,18 +4436,65 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
                 forward = back;
                 back = held;
             }
-            return b->binary(
-                ::codegen::gen::Binary::Or,
-                b->binary(::codegen::gen::Binary::Shl, v, forward, false,
-                          false),
-                b->binary(::codegen::gen::Binary::Shr, v, back, false, false),
-                false, false);
+            Value turned = op(Binary::Or, op(Binary::Shl, v, forward),
+                              op(Binary::Shr, v, back));
+            if (::codegen::gen::scalar_size(from) < 4)
+                return b->convert(turned, Scalar::I32, from);
+            return turned;
         }
     }
     /* [expr.prim]: a hint, which this builder has no use for (its operands
        are not evaluated, as clang's of one with side effects) */
     if (is("__builtin_assume"))
         return {};
+    /* [ext:clang_builtin_functions] hints: the arguments are evaluated */
+    bool signal_fence = is("__c11_atomic_signal_fence");
+    if (signal_fence || is("__builtin_assume_separate_storage") ||
+        is("__builtin_assume_dereferenceable") || is("__builtin_prefetch")) {
+        for (uint32_t i = 0; i < n.count; i++)
+            if (!discard(items[i]))
+                return {};
+        /* (a signal fence keeps the compiler's order: VIR's only barrier
+           is the full one) */
+        if (signal_fence)
+            b->fence();
+        return {};
+    }
+    /* [ext:gnu_library_builtins] a query the analysis did not decide: its
+       operand is not evaluated and the answer is no, as clang's at -O0 */
+    if (is("__builtin_constant_p") && n.evaluation != Constness::Constant &&
+        scalar_of(n.type, s))
+        return constant(s, 0);
+    if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
+        return b->floating(vir::Type::F32, __builtin_huge_val());
+    /* [ext:gnu_library_builtins] the classifications, by ordered
+       comparisons */
+    bool infinite = is("__builtin_isinf"), finite = is("__builtin_isfinite");
+    bool zero_test = is("__builtin_iszero");
+    if ((infinite || finite || zero_test) && n.count == 1) {
+        Scalar from = Scalar::F64, to = Scalar::I32;
+        if (scalar_of(node(items[0]).type, from) &&
+            ::codegen::gen::scalar_is_float(from) && scalar_of(n.type, to)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            vir::Type t = ::codegen::gen::scalar_type(from);
+            if (zero_test)
+                return b->convert(
+                    b->compare(Compare::Eq, v, b->floating(t, 0), false),
+                    Scalar::I32, to);
+            Value high = b->floating(t, __builtin_huge_val());
+            Value low = b->floating(t, -__builtin_huge_val());
+            Value test;
+            if (infinite)
+                test = op(Binary::Or, b->compare(Compare::Eq, v, high, false),
+                          b->compare(Compare::Eq, v, low, false));
+            else
+                test = op(Binary::And, b->compare(Compare::Lt, v, high, false),
+                          b->compare(Compare::Gt, v, low, false));
+            return b->convert(test, Scalar::I32, to);
+        }
+    }
     if (is("__builtin_assume_aligned") && n.count == 2)
         return value(items[0]);
     /* [ext:clang_builtin_functions] the value or pointer moved to a
@@ -4095,6 +4645,11 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return refused("a library builtin of several arguments");
         return reference(a.semantics.items(n.first)[0]);
     }
+    /* [meta.const.eval]/1: evaluated at run time, false */
+    Scalar answered = Scalar::I64;
+    if ((f.gnu_flags & GnuFlag::IsConstantEvaluated) &&
+        scalar_of(n.type, answered))
+        return constant(answered, 0);
     if (f.gnu_flags & GnuFlag::CompilerBuiltin) {
         bool handled = false;
         Value v = builtin(n, node(named).at, handled);
@@ -4115,7 +4670,11 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
                          GnuFlag::Section,
                          GnuFlag::Aligned,
                          GnuFlag::AbiTag,
-                         GnuFlag::ExcludeFromExplicitInstantiation};
+                         GnuFlag::ExcludeFromExplicitInstantiation,
+                         GnuFlag::Nonnull,
+                         GnuFlag::NonnullAll,
+                         GnuFlag::DiagnoseIf,
+                         GnuFlag::Nodebug};
     if (f.gnu_flags.raw() & ~harmless.raw())
         return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);

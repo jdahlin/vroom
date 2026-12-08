@@ -245,6 +245,29 @@ Value FunctionBuilder::atomic_add(const Place &p, Value v)
         v.type};
 }
 
+Value FunctionBuilder::atomic_compare_exchange(const Place &p, Value expected,
+                                               Value desired)
+{
+    return {insn(vir::Op::Acas, expected.type, memory_flags(p), p.address.id,
+                 expected.id, desired.id),
+            expected.type};
+}
+
+Value FunctionBuilder::multiply_high(Value a, Value b, bool is_signed)
+{
+    vir::Op op = vir::Op::Umulhi;
+    if (is_signed)
+        op = vir::Op::Smulhi;
+    return {insn(op, vir::Type::I64, 0, a.id, b.id, 0), vir::Type::I64};
+}
+
+Value FunctionBuilder::bitcast(Value a, vir::Type to)
+{
+    if (a.type == to)
+        return a;
+    return {insn(vir::Op::Bitcast, to, 0, a.id, 0, 0), to};
+}
+
 void FunctionBuilder::fence()
 {
     insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);

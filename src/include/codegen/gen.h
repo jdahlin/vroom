@@ -299,6 +299,13 @@ class FunctionBuilder
     void atomic_store(const Place &p, Value v);
     Value atomic_exchange(const Place &p, Value v);
     Value atomic_add(const Place &p, Value v);
+    /* desired stored if the place holds expected (acas); the old value */
+    Value atomic_compare_exchange(const Place &p, Value expected,
+                                  Value desired);
+    /* the high 64 bits of the 128-bit product of two i64 */
+    Value multiply_high(Value a, Value b, bool is_signed);
+    /* the same bits as type to (i32 with f32, i64 with f64) */
+    Value bitcast(Value a, vir::Type to);
     void fence();
 
     /* aggregates: piece p of parameter group g; the sret pointer

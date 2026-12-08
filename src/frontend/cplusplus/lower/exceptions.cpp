@@ -262,9 +262,8 @@ uint32_t CLowering::abort_guard(uint32_t guard_address,
         uint32_t g = c_local(c, vpp);
         cc::ast_builder_symbol_flags_add(c, g, cc::AstSymbolFlagParameter);
         uint32_t argument = dereference(c_variable(c, g, vpp), vp);
-        uint32_t abort = 0;
-        uint32_t call = runtime_call(abort, "__cxa_guard_abort", void_type, &vp,
-                                     &argument, 1);
+        uint32_t call = runtime_call(guard_abort, "__cxa_guard_abort",
+                                     void_type, &vp, &argument, 1);
         if (!call)
             return 0;
         uint32_t guarded =

@@ -20,6 +20,15 @@
 namespace cplusplus::codegen
 {
 
+/* [abi:guards] a block-scope static's guard variable and the functions its
+   guarded initialization calls, as the C lowering of the body declared
+   them; abort: 0 without exceptions; atexit and dso_handle: 0 without a
+   destructor */
+struct StaticGuard {
+    uint32_t guard = 0, acquire = 0, release = 0, abort = 0;
+    uint32_t atexit = 0, dso_handle = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -68,6 +77,9 @@ struct FunctionRequest {
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
+    /* the guard of static variable e; false: it has none */
+    bool (*static_guard)(void *context, EntityIndex e,
+                         StaticGuard *out) = nullptr;
     void *context = nullptr;
 };
 

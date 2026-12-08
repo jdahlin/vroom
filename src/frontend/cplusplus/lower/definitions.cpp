@@ -1,6 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
 #include "lower-internal.h"
-#include "../codegen/codegen.h"
 
 namespace cplusplus::lowering
 {
@@ -275,6 +274,23 @@ bool CLowering::direct_static_initialized(void *self, uint32_t node)
     return !node || l->constant_initializer(node);
 }
 
+bool CLowering::direct_static_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = 0; i < l->guarded_entities.size(); i++)
+        if (l->guarded_entities[i] == e) {
+            *out = {.guard = l->guards[i],
+                    .acquire = l->guard_acquire,
+                    .release = l->guard_release,
+                    .abort = l->guard_abort,
+                    .atexit = l->cxa_atexit,
+                    .dso_handle = l->dso_handle};
+            return true;
+        }
+    return false;
+}
+
 uint32_t CLowering::direct_string(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -373,6 +389,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
     request.static_initialized = direct_static_initialized;
+    request.static_guard = direct_static_guard;
     request.eh_symbols = direct_eh_symbols;
     request.context = this;
     {
