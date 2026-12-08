@@ -158,6 +158,9 @@ def run_cxx(job, wd, src):
     name, (tname, triple, inc, link, run), level = job
     std = '-std=c++20'
     vflags = list(VFLAGS)
+    # // eh-prebuilt: SYMBOL, // eh-refused: NAME: what the direct lowering
+    # must build, or decline
+    expected = []
     with open(src) as f:
         for line in f:
             if line.startswith('// eh-std:'):
@@ -165,12 +168,22 @@ def run_cxx(job, wd, src):
             # flags for vcc alone
             if line.startswith('// eh-vflags:'):
                 vflags += line.split(':', 1)[1].split()
+            if line.startswith('// eh-prebuilt:'):
+                expected.append(f"vir: {line.split(':', 1)[1].strip()}: prebuilt")
+            if line.startswith('// eh-refused:'):
+                expected.append(f"vir: {line.split(':', 1)[1].strip()}: not prebuilt")
+    if expected:
+        vflags.append('-fvir-report')
     for side, cc in (('clang', [CXX, f'--target={triple}', f'-O{level}', std]),
                      ('vcc', [VPP, f'--target={triple}', f'-O{level}', '-x', 'c++', std] + vflags)):
         rc, err = sh(cc + ['-fexceptions', '-c', src, '-o', f'{wd}/{side}.o'])
         if rc:
             kind = 'broken' if side == 'clang' else 'fail'
             return job, kind, f'{side}: ' + (err.strip().split('\n') or [''])[0]
+        if side == 'vcc':
+            for report in expected:
+                if report not in err:
+                    return job, 'fail', f'vcc: no "{report}" in -fvir-report'
         rc, err = sh([CXX, f'--target={triple}', f'{wd}/{side}.o'] + link + ['-o', f'{wd}/{side}'])
         if rc:
             kind = 'broken' if side == 'clang' else 'fail'

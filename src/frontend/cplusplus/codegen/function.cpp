@@ -41,6 +41,8 @@ struct Cleanup {
     /* ... or, in a landing pad, the deallocation of a new-expression's
        storage ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... made after this many of the scopes' objects */
+    uint32_t after = 0;
 };
 
 /* a landing pad to be emitted after the body: it destroys
@@ -120,7 +122,7 @@ class Emitter
     /* the unwind label of a call that may throw made now; false: it needs a
        pad not built yet */
     bool unwind_pad(Label &pad);
-    void emit_pads();
+    bool emit_pads();
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
@@ -207,6 +209,8 @@ class Emitter
        caller's, or the slot its pieces are returned from) */
     EntityIndex named_return;
     Address named_object;
+    /* it is declared and has a destructor, which no goto runs yet */
+    bool named_destroyed = false;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)
@@ -899,7 +903,8 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
-    emit_pads();
+    if (!emit_pads())
+        return false;
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
@@ -1025,8 +1030,10 @@ Value Emitter::new_object(const SemanticNode &n)
     if (placed)
         allocations++;
     else if (freed)
-        storage.append(
-            {.object = memory, .destructor = {}, .deallocation = n.first});
+        storage.append({.object = memory,
+                        .destructor = {},
+                        .deallocation = n.first,
+                        .after = static_cast<uint32_t>(cleanups.size())});
     bool built = false;
     const SemanticNode &init = node(n.b);
     if (init.kind == SemanticNode::Kind::Construct && init.a)
@@ -1165,6 +1172,10 @@ bool Emitter::statement(uint32_t index)
            built yet) */
         if (!cleanups.empty())
             return refuse("a label or goto with objects to destroy");
+        /* ([stmt.jump]/2: one back over its declaration destroys the named
+           return object, which cleanups does not hold) */
+        if (n.kind == SemanticNode::Kind::GotoStatement && named_destroyed)
+            return refuse("a goto with a named return object to destroy");
         /* (a static may hold a label's address, which only the C body
            defines) */
         labelled = true;
@@ -1404,6 +1415,8 @@ bool Emitter::declaration(const SemanticNode &n)
            that runs is a construct node) */
         QualifiedType element;
         EntityIndex d = a.element_destructor(x.type, element);
+        if (d && named)
+            named_destroyed = true;
         if (d && !named) {
             if (record(x.type).kind != Type::Kind::ClassType)
                 return refuse("an array with a destructor");
@@ -2098,6 +2111,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             uint64_t bits = member.details().bit_width;
             uint64_t bytes = (first + bits + 7) / 8;
             if (!scalar_of(member.type, field) || !bits ||
+                member.type.cv().has(cv_volatile) ||
                 bits > ::codegen::gen::scalar_size(field) * 8 ||
                 (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
                 return refuse("a bit-field of an odd shape");
@@ -2238,10 +2252,15 @@ bool Emitter::unwind_pad(Label &pad)
     OwnedArray<Cleanup> live;
     for (const Cleanup &c : subobjects)
         live.append(c);
-    for (const Cleanup &c : storage)
-        live.append(c);
-    for (const Cleanup &c : cleanups)
-        live.append(c);
+    /* then the scopes' objects and the new-expressions' storage, in the
+       order they were made */
+    uint32_t pending = 0;
+    for (uint32_t i = 0; i <= cleanups.size(); i++) {
+        while (pending < storage.size() && storage[pending].after == i)
+            live.append(storage[pending++]);
+        if (i < cleanups.size())
+            live.append(cleanups[i]);
+    }
     auto count = static_cast<uint32_t>(live.size());
     if (!pads.empty()) {
         const Pad &last = pads[pads.size() - 1];
@@ -2263,25 +2282,27 @@ bool Emitter::unwind_pad(Label &pad)
     return true;
 }
 
-void Emitter::emit_pads()
+bool Emitter::emit_pads()
 {
     for (const Pad &p : pads) {
         Value exception = b->landing_pad(p.label, false);
         for (uint32_t i = p.count; i-- > 0;) {
             const Cleanup &c = pad_cleanups[p.first + i];
-            /* (destroy refuses a destructor that may throw before the pad
-               was made: leave() destroys the same objects) */
+            /* (a named return object is destroyed here alone, so a
+               destructor that may throw is first refused here) */
             if (!c.deallocation) {
-                destroy(c.object, c.destructor);
+                if (!destroy(c.object, c.destructor))
+                    return false;
                 continue;
             }
             allocated = c.object;
-            discard(c.deallocation);
+            if (!discard(c.deallocation))
+                return false;
         }
         b->resume(exception);
     }
     if (!terminate_pad.id)
-        return;
+        return true;
     Value exception = b->landing_pad(terminate_pad, true);
     Signature one, none;
     one.parameter(Scalar::Ptr);
@@ -2290,6 +2311,7 @@ void Emitter::emit_pads()
     b->call(b->symbol_address(terminate_symbol), none, nullptr, 0, Scalar::Ptr,
             false);
     b->trap();
+    return true;
 }
 
 Value Emitter::call_symbol(Value callee, QualifiedType function_type,
