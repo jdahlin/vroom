@@ -1104,9 +1104,28 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
 {
     const SemanticNode &n = node(index);
     Scalar s = Scalar::I64;
-    return n.kind == SemanticNode::Kind::Binary && scalar_of(n.type, s) &&
-           !::codegen::gen::scalar_is_float(s) && s != Scalar::Ptr &&
-           (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+    if (n.kind != SemanticNode::Kind::Binary || !scalar_of(n.type, s) ||
+        ::codegen::gen::scalar_is_float(s) || s == Scalar::Ptr)
+        return false;
+    /* the branch replaces both operands: neither may do anything
+       ([expr.comma]/1: `x.m == (++y, 1)` increments y) */
+    auto inert = [&](uint32_t operand) {
+        if (constexpr_member_read(operand))
+            return true;
+        while (node(operand).kind == SemanticNode::Kind::Conversion)
+            operand = node(operand).a;
+        const SemanticNode &o = node(operand);
+        if (o.kind == SemanticNode::Kind::Constant)
+            return true;
+        if (o.kind != SemanticNode::Kind::Entity)
+            return false;
+        const Entity &x = a.entity_table[o.entity_a()];
+        return x.kind == Entity::Kind::Enumerator ||
+               (x.usable == Constness::Constant &&
+                !x.type.cv().has(cv_volatile));
+    };
+    return (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+           inert(n.a) && inert(n.b) &&
            r.integer_value(r.context, index, &folded);
 }
 
