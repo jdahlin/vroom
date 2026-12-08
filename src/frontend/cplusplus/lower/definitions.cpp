@@ -460,7 +460,11 @@ bool CLowering::direct_source_location(void *self, const SemanticNode &n,
 bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
 {
     auto *l = static_cast<CLowering *>(self);
+    /* (only a question: what cannot be built outside its function does not
+       fold, and is not the unit's error) */
+    LoweringFailure before = l->failure;
     uint32_t made = l->expression(node);
+    l->failure = before;
     return made && cc::ast_builder_integer_value(l->c, made, value);
 }
 
