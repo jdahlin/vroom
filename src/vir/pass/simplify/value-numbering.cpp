@@ -1,5 +1,6 @@
 /* The simplifier's value numbering: pure instructions and loads of the dominators (ported from
  * the pre-IR's, removed with its simplifier; VIR's constants are one value each already). */
+#include <bit>
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -145,24 +146,20 @@ uint32_t memory_generation_of(const State *S, uint32_t a)
     return S->memory_generation;
 }
 
-/* store q's entries: its value for a load of the same address and type, and for any load of
-   its width */
-void store_remember(State *S, uint32_t q)
+/* the entries of value v written to address a with 1 << w bytes: v for a load of the same
+   address and type, and for any load of that width */
+void written_value_remember(State *S, uint32_t a, uint32_t w, uint32_t v)
 {
-    vir::Insn in = S->f->insns[q];
-    vir::Type vt = S->f->insns[in.b].type;
-    uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    vir::Type vt = S->f->insns[v].type;
 
-    if (in.flags & vir::VirInsnFlagVol)
-        return;
     if (vir::type_size(vt) && 1u << w == vir::type_size(vt)) {
         ValueEntry key = {.opcode = vir::Op::Load,
                           .type = load_key_type(vt),
                           .flags = w,
-                          .a = in.a,
+                          .a = a,
                           .b = 0,
                           .c = 0,
-                          .generation = memory_generation_of(S, in.a),
+                          .generation = memory_generation_of(S, a),
                           .value = 0,
                           .far_load = false};
         ValueEntry *t = value_table_lookup(S, &key);
@@ -170,17 +167,17 @@ void store_remember(State *S, uint32_t q)
         if (!t->value)
             S->value_add(t);
         *t = key;
-        t->value = in.b;
+        t->value = v;
     }
     if (vt == vir::Type::I32 ||
         vt == vir::Type::I64) { /* (any load of its width) */
         ValueEntry key = {.opcode = vir::Op::Store,
                           .type = vir::Type::Void,
                           .flags = w,
-                          .a = in.a,
+                          .a = a,
                           .b = 0,
                           .c = 0,
-                          .generation = memory_generation_of(S, in.a),
+                          .generation = memory_generation_of(S, a),
                           .value = 0,
                           .far_load = false};
         ValueEntry *t = value_table_lookup(S, &key);
@@ -188,8 +185,37 @@ void store_remember(State *S, uint32_t q)
         if (!t->value)
             S->value_add(t);
         *t = key;
-        t->value = in.b;
+        t->value = v;
     }
+}
+
+/* store q's entries (written_value_remember) */
+void store_remember(State *S, uint32_t q)
+{
+    vir::Insn in = S->f->insns[q];
+
+    if (in.flags & vir::VirInsnFlagVol)
+        return;
+    written_value_remember(S, in.a, VIR_INSN_FLAG_WIDTH_LOG2(in.flags), in.b);
+}
+
+/* a zero memset of 1, 2, 4 or 8 bytes: the entries of a store of 0 of that width */
+void zero_memset_remember(State *S, uint32_t q)
+{
+    vir::Insn in = S->f->insns[q];
+    int64_t length;
+
+    if ((in.flags & vir::VirInsnFlagVol) ||
+        !vir::alias::memset_zero_length(S->f, &in, &length) || length > 8 ||
+        !std::has_single_bit(static_cast<uint64_t>(length)))
+        return;
+    vir::Type ty = vir::Type::I32;
+    if (length == 8)
+        ty = vir::Type::I64;
+    written_value_remember(
+        S, in.a,
+        static_cast<uint32_t>(std::countr_zero(static_cast<uint64_t>(length))),
+        constant_integer(S, ty, 0));
 }
 
 /* the key of a pure instruction q */
@@ -346,6 +372,10 @@ Step insn_number(State *S, uint32_t q)
     if ((op == vir::Op::Store || op == vir::Op::Load) &&
         slot_is_pinned(f, f->insns[q].a))
         return Step::Next;
+    if (op == vir::Op::Memset && !slot_is_pinned(f, f->insns[q].a)) {
+        zero_memset_remember(S, q);
+        return Step::Next;
+    }
     if (op == vir::Op::Store) {
         store_remember(S, q);
         far_store_note(S, q, S->block_of[q]);

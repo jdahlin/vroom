@@ -1,0 +1,45 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; EQUIV: @f 0 ; @f 1
+; a zero memset ends what the store before it left (the 8-byte load after a 3-byte memset is
+; not the stored value), and a load wider than a 4-byte memset is not its 0: both loads stay
+vir 1
+target arm64-linux
+extern @g
+sig %s = (int) -> int
+sig %p = (int) -> none
+func @f %s {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, v0
+  memset $0, 0, 3
+  v1:i64 = load.8u $0
+  call @g %p ($0:ptr)
+  memset $0, 0, 4
+  v2:i64 = load.8u $0
+  call @g %p ($0:ptr)
+  v3:i64 = add v1, v2
+  ret v3
+}
+; ---
+vir 1
+target arm64-linux
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  store.8 $0, v0
+  memset $0, 0, 3
+  v1:i64 = load.8u $0
+  call @g %s1 ($0:ptr)
+  memset $0, 0, 4
+  v2:i64 = load.8u $0
+  call @g %s1 ($0:ptr)
+  v3:i64 = add v1, v2
+  ret v3
+}

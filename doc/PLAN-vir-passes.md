@@ -886,6 +886,30 @@ Status (2026-12-08): dead stores by bytes, toward arm64's record pass.
   vcc-dwarf as before (the `-O0` stores that go are of bytes nothing reads).
 - Compile time (`vir-passes.py -n 200`): `dead-stores` 73 M -> 81 M.
 
+Status (2026-12-08): a zero memset numbered; what arm64's `slots` still does.
+- Value numbering (`simplify/value-numbering.cpp`) enters a zero memset of
+  1, 2, 4 or 8 bytes as a store of 0 of that width, so a load after it is 0
+  (gcc-torture 20000815-1: a bit-field record cleared, then read).
+- Differences (`vcc-same.py` against #1089's head): 95 of 35,550 outputs;
+  instructions arm64 `-O2` -16 (6 files smaller), x86-64 `-O2` -89 (9), none
+  larger.  Tests `simplify/change-vn-zero-memset.vir` (fails on #1089),
+  `keep-vn-memset-wider-load.vir` (fails if a memset does not end the
+  memory state).  Suites with `-fvir-verify -fvir-check` both targets at
+  `-O0` to `-O3`, `--equiv simplify` both targets 0 differ, vir-run-check 0.
+  Compile time: `simplify` 2,571 M -> 2,601 M.
+- `slots` off after this: 57 arm64 `-O2` outputs larger, +590 instructions
+  (from +607).  What is left is outside VIR's slots:
+  - the variadic register save area (`va_start`): the prologue stores
+    x1-x7 and q0-q7 and the record pass deletes the ones no `va_arg` load
+    reads (pr41239 +50, 20030914-2 +33).  The area is the lowering's, not a
+    VIR slot; the lowering would need to know which registers `va_arg` can
+    reach.
+  - a small `memcpy` from a slot expanded by the lowering into word loads
+    and stores: a word stored from a register just before is loaded back
+    (vector-scalar-operand +84, 20040709-2 +47).  On VIR: forwarding into a
+    `memcpy` (split it into word accesses first, `aggregate-copy`).
+  Both are needed before `slots` can go; neither is started.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
