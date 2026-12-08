@@ -2836,17 +2836,6 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
     }
     if (walk_type_is_in_memory_t<Target>(e, lt))
         return walk_lvalue_store_memory_t<Target>(e, &l, lt, v);
-    if (e->unit->options->opt && codegen_type_size(c, lt) <= 8) {
-        int k = codegen_array_element_slot(e, x->a, true);
-        if (k >= 0) {
-            e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
-            if (v.kind == CodegenValueConstant) {
-                e->known_values[k] = static_cast<int64_t>(
-                    codegen_integer_truncate(c, v.integer, lt));
-                e->known_values_valid |= static_cast<uint16_t>(1u << k);
-            }
-        }
-    }
     {
         int r = walk_value_to_register_t<Target>(e, &v);
 
@@ -5754,18 +5743,10 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         return walk_lvalue_load_t<Target>(e, &l, x->ty);
     }
     case cc::AstNodeIndex: {
-        int k;
-        if (e->unit->options->opt && codegen_type_size(c, x->ty) <= 8) {
-            k = codegen_array_element_slot(e, n, false);
-        } else {
-            k = -1;
-        }
         uint32_t as;
         int64_t ak;
         int i;
 
-        if (k >= 0 && (e->known_values_valid >> k & 1))
-            return walk_value_constant_t<Target>(c, e->known_values[k], x->ty);
         if (walk_array_element_of_t<Target>(e, n, &as, &ak) &&
             (i = walk_array_element_find_t<Target>(e, as, ak)) >= 0)
             return codegen_value_constant(
@@ -6023,18 +6004,6 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         return true;
     }
     switch (x->op) {
-    case cc::AstNodeIndex: {
-        int slot;
-        if (codegen_type_size(c, x->ty) <= 8) {
-            slot = codegen_array_element_slot(e, n, false);
-        } else {
-            slot = -1;
-        }
-        if (slot < 0 || !(e->known_values_valid >> slot & 1))
-            return false;
-        *out = codegen_integer_truncate(c, e->known_values[slot], x->ty);
-        return true;
-    }
     case cc::AstNodeVariable:
         if (!walk_symbol_constant_get_t<Target>(e, x->a, &k))
             return false;

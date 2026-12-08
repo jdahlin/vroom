@@ -20,12 +20,9 @@
 
 /* ---------------- state ---------------- */
 
-/* Array element constants are local to a straight-line region. Forget them at
-   every control-flow join/loop header rather than guessing predecessor facts. */
 template <class Target>
 void walk_label_place_t(CodegenContext *e, uint32_t label)
 {
-    e->known_values_valid = 0;
     Target::op_label(e, label);
 }
 
@@ -1941,7 +1938,6 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         e->is_reachable = false;
         return;
     case cc::AstNodeAsm: {
-        e->known_values_valid = 0;
         const AstAsmStatement *a = &c->asms[x->a];
         bool empty = a->tmpl && !*c->strs[a->tmpl - 1].s && !a->nout &&
                      !a->nin && !a->go;
@@ -2448,7 +2444,6 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     W->case_count = 0;
     W->return_type = ft->base;
     W->function_symbol = s;
-    e->known_value_count = e->array_element_count = e->known_values_valid = 0;
     W->return_record = VCC_LITERAL(WalkArgument, 0);
     W->cleanup_count = W->vla_count = 0;
     W->instance = 0;

@@ -68,7 +68,6 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
     Target::op_mov(e, r, dr);
     Target::op_tfree(e, dr);
     walk_label_place_t<Target>(e, done);
-    e->known_values_valid = 0;
     if (p.is_return) {
         Target::op_ret(e, &v, W->return_type, W->return_label);
         e->is_reachable = false;
