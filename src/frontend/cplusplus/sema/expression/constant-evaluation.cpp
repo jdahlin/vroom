@@ -2409,6 +2409,10 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
     };
     if (unique(place) && subobject_of_class(state, place, target, out))
         return Constness::Constant;
+    if (unique(place) && empty_class(target)) {
+        out = place;
+        return Constness::Constant;
+    }
     uint32_t whole = most_derived_place(state, place, true);
     if (whole != place && unique(whole) &&
         subobject_of_class(state, whole, target, out))
