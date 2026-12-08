@@ -475,6 +475,10 @@ class CLowering
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
+    static uint32_t direct_string(void *self, uint32_t node);
+    static bool direct_static_initialized(void *self, uint32_t node);
+    static bool direct_eh_symbols(void *self, uint32_t *personality,
+                                  uint32_t *begin_catch, uint32_t *terminate);
     static uint32_t direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds

@@ -41,6 +41,16 @@ struct FunctionRequest {
        offset in it of vtable group group's address point; 0 if none */
     uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
                               int64_t *offset) = nullptr;
+    /* the reference to the array of a string literal or predefined name
+       (semantic node index) */
+    uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the unwinder's symbols, and whether this target's tables can be
+       written (false: no landing pads) */
+    bool (*eh_symbols)(void *context, uint32_t *personality,
+                       uint32_t *begin_catch, uint32_t *terminate) = nullptr;
+    /* whether a static variable's initializer (semantic node, 0: none) is
+       data */
+    bool (*static_initialized)(void *context, uint32_t node) = nullptr;
     void *context = nullptr;
 };
 

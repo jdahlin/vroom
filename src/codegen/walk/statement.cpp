@@ -550,6 +550,21 @@ static void walk_constant_local_bind_t(CodegenContext *e, uint32_t s,
 }
 } // namespace codegen
 
+namespace codegen
+{
+/* -g: local s of the function itself folds to the constant value */
+template <class Target>
+static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
+{
+    cc::Context *c = e->compile_context;
+
+    if (!e->walk_state->inline_local_depth &&
+        codegen_type_size(c, c->syms[s].ty) <= 8)
+        codegen::debug_local_constant(e, s, value,
+                                      codegen_type_size(c, c->syms[s].ty) > 4);
+}
+} // namespace codegen
+
 template <class Target>
 static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 {
@@ -627,6 +642,9 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
             e->walk_state->constant_generations[s] = e->walk_state->generation;
             e->walk_state->constant_values[s] = codegen_value_constant(
                 codegen_integer_truncate(c, cv.i, y->ty));
+            codegen::walk_debug_constant_t<Target>(
+                e, s,
+                static_cast<int64_t>(codegen_integer_truncate(c, cv.i, y->ty)));
             return;
         }
     }
@@ -719,6 +737,8 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
                     e->walk_state->constant_generations[s] =
                         e->walk_state->generation;
                     e->walk_state->constant_values[s] = k;
+                    codegen::walk_debug_constant_t<Target>(
+                        e, s, static_cast<int64_t>(k.integer));
                     return;
                 }
                 walk_value_free_t<Target>(e, &k);

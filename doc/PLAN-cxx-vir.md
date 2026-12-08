@@ -366,8 +366,11 @@ calls, data members, globals, `&`, subscripts, pointer arithmetic;
 calls through pointers, if constexpr, if consteval, init-statements,
 pointer/integer casts, non-virtual base conversions, virtual table pointer
 stores; over `src/test/cxx/run` (arm64 -O2) 7862 functions are built
-directly (virtual calls too), 2800 refused.  Next: builtins, variadic
-functions, landing pads (CV4), then make `on` the default.
+directly (virtual calls too), 2800 refused.  Then: variadic calls,
+string literals and predefined names, std::move and its kin, calls of
+noinline, noreturn, nothrow and library functions: 2242 refused.  Next:
+compiler builtins, variadic definitions, landing pads (CV4), then make
+`on` the default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
@@ -394,7 +397,15 @@ try/catch, `noexcept` terminate pads, partial array destruction,
 `new` failure cleanups, guard abort.  `vcc-eh.py --lsda` against
 clang++'s tables per function, with no `pass*` difference allowed for a
 function built directly.  lower/'s EH (the generated cleanup functions,
-`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: not started.
+`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: in
+progress.  Done (2026-12-08): calls made with locals to destroy are invokes
+to cleanup landing pads, and calls in a noexcept function unwind to a
+terminate pad (ELF with unwind tables); 2062 functions of cxx/run refused.
+Checked: `vcc-eh.py --vflags -fvir-cxx=on` 240/240.  Left: throw, try,
+partial construction (arrays, new, delegating), destructors' epilogues.
+Then constructors' members and bases, non-trivial results, constant static
+locals, class conditionals and more, then full-expression temporaries and
+some builtins: 1362 refused.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as

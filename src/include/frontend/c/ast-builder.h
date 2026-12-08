@@ -245,6 +245,10 @@ void ast_builder_symbol_preserve(cc::Context *c, uint32_t s,
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
+/* after ast_builder_exceptions_ready(c, true): the personality routine,
+   __cxa_begin_catch and std::terminate */
+void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
+                                   uint32_t *begin_catch, uint32_t *terminate);
 /* the functions built as VIR in place of their symbols' bodies
    (doc/PLAN-cxx-vir.md), made at the first call */
 codegen::gen::PrebuiltFunctions *
@@ -398,6 +402,8 @@ uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
 uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind);
+/* the code generator's number of the string node ast_builder_string made */
+uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);

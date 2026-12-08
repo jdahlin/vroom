@@ -95,6 +95,9 @@ struct VirbuildDebugValue {
     uint32_t sequence; /* the order noted (the last of equal ones wins) */
     uint32_t
         local; /* not 0: the variable is in the slot of local local - 1 (e->debug_locals) */
+    /* the variable is this constant (value and local are 0) */
+    int64_t constant = 0;
+    uint8_t constant_bytes = 0; /* 4 or 8; 0: no constant */
 };
 
 struct VirbuildContext {
