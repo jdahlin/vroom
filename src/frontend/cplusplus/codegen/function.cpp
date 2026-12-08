@@ -290,6 +290,7 @@ class Emitter
 
     /* expressions */
     Value value(uint32_t n);
+    Value virtual_base_pointer(const SemanticNode &n);
     bool place(uint32_t n, Place &p);
     bool address_of(uint32_t n, Address &x);
     bool member(const SemanticNode &n, Address &x);
@@ -2638,6 +2639,9 @@ Value Emitter::conversion(const SemanticNode &n)
         /* [conv.ptr]/3, [expr.static.cast]/11: a non-virtual base's
            offset added or subtracted; a null pointer stays one */
         const Entity &base = a.entity_table[n.entity_b()];
+        if (base.virtual_base &&
+            static_cast<ConversionKind>(n.op) == ConversionKind::DerivedToBase)
+            return virtual_base_pointer(n);
         if (base.virtual_base)
             return refused("a conversion to or from a virtual base");
         Value v = value(n.a);
@@ -2734,6 +2738,44 @@ Value Emitter::conversion(const SemanticNode &n)
     default:
         return refused("a conversion");
     }
+}
+
+/* [class.mi]/4: a virtual base is where the object's virtual table says
+   ([abi:vtable-components] vbase offset); a null pointer stays one */
+Value Emitter::virtual_base_pointer(const SemanticNode &n)
+{
+    /* (in a constructor or destructor the object may be the complete one,
+       whose offset is static: not built yet) */
+    Entity::SpecialMember special = a.entity_table[r.function].special;
+    if (special != Entity::SpecialMember::None)
+        return refused("a virtual base in a constructor or destructor");
+    const Entity &base = a.entity_table[n.entity_b()];
+    EntityIndex v = record(base.type).entity;
+    const DynamicClass *d = a.dynamic_of(base.enclosing);
+    uint32_t index = 0;
+    while (d && index < d->vbase_entry_count &&
+           a.vbase_entries[d->first_vbase_entry + index] != v)
+        index++;
+    if (!d || index == d->vbase_entry_count)
+        return refused("a virtual base without a vbase offset");
+    Value object = value(n.a);
+    if (!object)
+        return {};
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(held, object);
+    Label adjust = b->label(), done = b->label();
+    b->branch_if(truth(object, Scalar::Ptr), adjust, done);
+    b->place(adjust);
+    Value table =
+        b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
+    int64_t slot = -3 - int64_t{index};
+    Value offset = b->load({.address = b->offset(table, slot * 8),
+                            .scalar = Scalar::I64,
+                            .align = 8});
+    b->store(held, b->offset(object, offset));
+    b->branch(done);
+    b->place(done);
+    return b->load(held);
 }
 
 Value Emitter::arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s)
