@@ -3196,6 +3196,12 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             if (designate_static_part(state, whole, object, address_tree,
                                       x.entity_b()))
                 return Constness::Constant;
+            /* [expr.const]/5.16: modifying a member of an object whose
+               lifetime began outside the evaluation is not a constant
+               expression */
+            if (state.writing && !state.potential && (w.outside || w.unusable))
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::modify_outside_lifetime);
             /* (a variable's own declaration, which left its value unknown,
                is the reason; a temporary has none) */
             if (w.entity && entity_table[w.entity].holder)
