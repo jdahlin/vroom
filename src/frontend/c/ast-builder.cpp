@@ -564,6 +564,14 @@ const cc::Options *ast_builder_options(const cc::Context *c)
     return c->o;
 }
 
+void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
+                                   uint32_t *begin_catch, uint32_t *terminate)
+{
+    *personality = c->eh_personality_sym;
+    *begin_catch = c->eh_begin_catch_sym;
+    *terminate = c->eh_terminate_sym;
+}
+
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
 {
     if (!c->o->eh)
@@ -1094,6 +1102,11 @@ uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
     c->nodes[r].a = i;
     c->nodes[r].flags = cc::AstNodeFlagLvalue;
     return r;
+}
+
+uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node)
+{
+    return c->nodes[node].a;
 }
 
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)

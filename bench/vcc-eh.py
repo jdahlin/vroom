@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vcc-eh.py: exceptions through vcc's code (doc/PLAN-vir-eh.md), hosted Linux.
 
-  bench/vcc-eh.py [-j N] [-v] [-O LEVELS] [--target aarch64|x86_64] [PAT]
+  bench/vcc-eh.py [-j N] [-v] [-O LEVELS] [--target aarch64|x86_64] [--vflags F] [PAT]
   bench/vcc-eh.py --lsda [-j N] [-v] [--target aarch64|x86_64] [PAT]
 
 Every src/test/eh/NAME.c is a test (cxx_NAME.cpp: a C++ program built whole by vcc and by clang++, -std=c++20
@@ -43,6 +43,7 @@ CL = llvm('clang')
 CXX = llvm('clang++')
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
 OUT = f'{BUILD}/eh'
+VFLAGS = []  # --vflags: for vcc's C++ compiles
 CROSS = '/usr/aarch64-linux-gnu'
 
 
@@ -156,12 +157,16 @@ def run_cxx(job, wd, src):
     and run; exit 0 is a pass"""
     name, (tname, triple, inc, link, run), level = job
     std = '-std=c++20'
+    vflags = list(VFLAGS)
     with open(src) as f:
         for line in f:
             if line.startswith('// eh-std:'):
                 std = line.split(':', 1)[1].strip()
+            # flags for vcc alone
+            if line.startswith('// eh-vflags:'):
+                vflags += line.split(':', 1)[1].split()
     for side, cc in (('clang', [CXX, f'--target={triple}', f'-O{level}', std]),
-                     ('vcc', [VPP, f'--target={triple}', f'-O{level}', '-x', 'c++', std])):
+                     ('vcc', [VPP, f'--target={triple}', f'-O{level}', '-x', 'c++', std] + vflags)):
         rc, err = sh(cc + ['-fexceptions', '-c', src, '-o', f'{wd}/{side}.o'])
         if rc:
             kind = 'broken' if side == 'clang' else 'fail'
@@ -269,7 +274,9 @@ def main():
     ap.add_argument('--lsda', action='store_true',
                     help="compare the C++ tests' exception tables with clang++'s at -O0")
     ap.add_argument('pattern', nargs='?')
+    ap.add_argument('--vflags', default='', help="flags for vcc's C++ tests")
     a = ap.parse_args()
+    VFLAGS.extend(a.vflags.split())
     tests = sorted([f[:-2] for f in os.listdir(T) if f.endswith('.c')] +
                    [f[:-4] for f in os.listdir(T) if f.startswith('cxx_') and f.endswith('.cpp')])
     tests = [t for t in tests if not a.pattern or a.pattern in t]

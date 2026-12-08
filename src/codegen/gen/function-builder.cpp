@@ -548,9 +548,10 @@ void FunctionBuilder::trap()
     terminated = true;
 }
 
-Value FunctionBuilder::call(Value callee, Signature &signature,
-                            const Value *arguments, uint32_t count,
-                            Scalar result, bool has_result)
+uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
+                                           Signature &signature,
+                                           const Value *arguments,
+                                           uint32_t count)
 {
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n);
@@ -559,12 +560,58 @@ Value FunctionBuilder::call(Value callee, Signature &signature,
     argument_words.push(count);
     for (uint32_t i = 0; i < count; i++)
         argument_words.push(arguments[i].id);
+    if (!unwind.id) {
+        uint32_t list =
+            vir::extra_add(f, argument_words.data(), argument_words.size());
+        return insn(vir::Op::Call, t, 0, callee.id, sig, list);
+    }
+    Label normal = label();
+    argument_words.push(normal.id);
+    argument_words.push(unwind.id);
     uint32_t list =
         vir::extra_add(f, argument_words.data(), argument_words.size());
+    uint32_t made = insn(vir::Op::Invoke, t, 0, callee.id, sig, list);
+    terminate(made);
+    place(normal);
+    return made;
+}
+
+void FunctionBuilder::personality(uint32_t symbol)
+{
+    f->flags |= vir::VirFunctionFlagEh;
+    f->personality = symbol;
+}
+
+Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
+{
+    place(pad);
+    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
+    /* flags (bit 0: cleanup), the clause count, the clauses (0: catch-all) */
+    std::array<uint32_t, 3> clauses = {1, 0, 0};
+    uint32_t words = 2;
+    if (catch_all) {
+        clauses = {0, 1, 0};
+        words = 3;
+    }
+    uint32_t list = vir::extra_add(f, clauses.data(), words);
+    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
+    return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
+}
+
+void FunctionBuilder::resume(Value exception)
+{
+    insn(vir::Op::Resume, vir::Type::Void, 0, exception.id, 0, 0);
+    terminated = true;
+}
+
+Value FunctionBuilder::call(Value callee, Signature &signature,
+                            const Value *arguments, uint32_t count,
+                            Scalar result, bool has_result)
+{
     vir::Type t = vir::Type::Void;
     if (has_result)
         t = piece_type(result);
-    Value v = {insn(vir::Op::Call, t, 0, callee.id, sig, list), t};
+    Value v = {call_instruction(t, callee, signature, arguments, count), t};
     if (!has_result)
         return {};
     return from_piece(v, result);
@@ -727,15 +774,6 @@ void FunctionBuilder::call(Value callee, Signature &signature,
                            const Value *arguments, uint32_t count,
                            const Passing *result, Value *results)
 {
-    uint32_t n = 0;
-    const uint32_t *w = signature.words(&n);
-    uint32_t sig = vir::extra_add(f, w, n);
-    argument_words.clear();
-    argument_words.push(count);
-    for (uint32_t i = 0; i < count; i++)
-        argument_words.push(arguments[i].id);
-    uint32_t list =
-        vir::extra_add(f, argument_words.data(), argument_words.size());
     vir::Type t = vir::Type::Void;
     uint32_t pieces = 0;
     if (result && result->kind == Passing::Kind::Registers && result->pieces) {
@@ -744,7 +782,7 @@ void FunctionBuilder::call(Value callee, Signature &signature,
         if (pieces > 1)
             t = vir::Type::Multi;
     }
-    uint32_t c = insn(vir::Op::Call, t, 0, callee.id, sig, list);
+    uint32_t c = call_instruction(t, callee, signature, arguments, count);
     if (pieces == 1)
         results[0] = {c, t};
     for (uint32_t i = 0; pieces > 1 && i < pieces; i++) {
@@ -875,6 +913,10 @@ bool FunctionBuilder::finish()
             std::array<uint32_t *, 2> targets = {&in.a, nullptr};
             if (in.op == vir::Op::Brif)
                 targets = {&in.b, &in.c};
+            if (in.op == vir::Op::Invoke) {
+                uint32_t *list = &f->extra[in.c];
+                targets = {&list[1 + list[0]], &list[2 + list[0]]};
+            }
             for (uint32_t *t : targets) {
                 if (!t)
                     continue;

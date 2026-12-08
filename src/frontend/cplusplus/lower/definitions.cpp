@@ -258,6 +258,35 @@ uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
     return l->special_callee(e, TokenIndex());
 }
 
+bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
+                                  uint32_t *begin_catch, uint32_t *terminate)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const cc::Options *o = cc::ast_builder_options(l->c);
+    /* (the tables are written with the unwind information, for ELF) */
+    if (!o->cfi || o->target == pp::PpDarwin)
+        return false;
+    cc::ast_builder_exceptions_ready(l->c, true);
+    cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
+                                      terminate);
+    return true;
+}
+
+bool CLowering::direct_static_initialized(void *self, uint32_t node)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return !node || l->constant_initializer(node);
+}
+
+uint32_t CLowering::direct_string(void *self, uint32_t node)
+{
+    auto *l = static_cast<CLowering *>(self);
+    /* the code generator's reference of kind 1, a string
+       (CodegenReferenceString, codegen-internal.h) */
+    uint32_t made = l->expression(node);
+    return (1U << 28) | cc::ast_builder_string_index(l->c, made);
+}
+
 uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset)
 {
@@ -314,6 +343,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
+    request.string_of = direct_string;
+    request.static_initialized = direct_static_initialized;
+    request.eh_symbols = direct_eh_symbols;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */

@@ -40,6 +40,28 @@ struct Cleanup {
     EntityIndex destructor;
 };
 
+/* a landing pad to be emitted after the body: it destroys
+   pad_cleanups[first .. first + count), last first, and resumes */
+struct Pad {
+    Label label;
+    uint32_t first = 0, count = 0;
+};
+
+/* one more for the scope's duration */
+struct Counted {
+    explicit Counted(uint32_t &n) : count(n)
+    {
+        count++;
+    }
+    Counted(const Counted &) = delete;
+    Counted &operator=(const Counted &) = delete;
+    ~Counted()
+    {
+        count--;
+    }
+    uint32_t &count;
+};
+
 /* how an argument, parameter or result is passed: a scalar (a reference
    as its address), an aggregate as classified, or a class that is
    non-trivial for calls by the address of the object ([abi:calls]) */
@@ -87,14 +109,36 @@ class Emitter
     OwnedArray<Loop> loops;
     OwnedArray<CaseTarget> case_targets;
     OwnedArray<Cleanup> cleanups;
+    OwnedArray<Pad> pads;
+    OwnedArray<Cleanup> pad_cleanups;
+    /* the pad of a function that cannot throw ([except.terminate]) */
+    Label terminate_pad;
+    uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
+    /* the unwind label of a call that may throw made now; false: it needs a
+       pad not built yet */
+    bool unwind_pad(Label &pad);
+    void emit_pads();
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
     /* objects with a destructor being initialized element by element */
     uint32_t partial = 0;
-    /* a constructor: whether it has constructed members or bases to destroy
-       if it throws ([except.ctor]/3) */
+    /* a constructor's members and bases built so far, destroyed if it
+       throws ([except.ctor]/3); constructed_members: one in a form no pad
+       destroys yet */
+    uint32_t late_object = 0;
+    /* inside an expression statement, whose temporaries are destroyed at
+       its end ([class.temporary]/4), and not in a part of it evaluated
+       conditionally or repeatedly */
+    bool full_expression = false;
+    uint32_t branches = 0;
+    /* the temporary of type t at object, constructed or about to be: its
+       destruction at the end of the full-expression */
+    bool can_destroy_temporary(QualifiedType t) const;
+    void temporary_made(QualifiedType t, Value object);
+    OwnedArray<Cleanup> subobjects;
     bool constructed_members = false;
+    bool member_initializations(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
     uint32_t allocations = 0;
@@ -165,7 +209,6 @@ class Emitter
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
     /* whether a constructor's initializations construct an object with a
        destructor */
-    bool constructs_destructible(uint32_t block) const;
     /* the object of type t at x initialized by node init */
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
@@ -215,6 +258,7 @@ class Emitter
     Value conditional(const SemanticNode &n);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
+    Value builtin(const SemanticNode &n, TokenIndex name, bool &handled);
     Value increment(const SemanticNode &n, Place &p);
     bool assignment(const SemanticNode &n, Place &p);
     Value arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s);
@@ -431,9 +475,11 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
                            OwnedArray<Argument> &parameters) const
 {
     const Type &f = record(function_type);
-    signature_reason = "a variadic function";
-    if (f.kind != Type::Kind::Function || f.variadic)
+    signature_reason = "not a function type";
+    if (f.kind != Type::Kind::Function)
         return false;
+    if (f.variadic)
+        signature.variadic();
     returns = true;
     const Type &rt = record(f.operand);
     if (rt.kind == Type::Kind::Fundamental &&
@@ -668,9 +714,9 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments))
         return refuse(signature_reason);
+    if (record(a.entity_table[r.function].type).variadic)
+        return refuse("a variadic function definition");
     result_scalar = result_argument.scalar;
-    if (has_result && result_argument.indirect)
-        return refuse("a result of a class non-trivial for calls");
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
@@ -756,9 +802,7 @@ bool Emitter::build(vir::Function *f)
        destructor's ([class.dtor]/13): the body, then its members and
        bases */
     if (body.b) {
-        if (r.exceptions && constructs_destructible(body.b))
-            constructed_members = true;
-        if (!statement(body.b))
+        if (!member_initializations(body.b))
             return false;
     }
     if (body.c) {
@@ -787,6 +831,7 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
+    emit_pads();
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
@@ -805,22 +850,45 @@ bool Emitter::return_void()
     return true;
 }
 
-bool Emitter::constructs_destructible(uint32_t block) const
+bool Emitter::member_initializations(uint32_t block)
 {
     const SemanticNode &n = node(block);
+    /* (a delegating constructor's is the one initialization, not a block) */
+    if (n.kind != SemanticNode::Kind::Block) {
+        if (!statement(block))
+            return false;
+        /* (the whole object, destroyed if the body then throws: no pad for
+           it yet) */
+        constructed_members = r.exceptions;
+        return true;
+    }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++) {
+        if (!statement(items[i]))
+            return false;
         const SemanticNode &s = node(items[i]);
-        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a)
+        if (!r.exceptions ||
+            s.kind != SemanticNode::Kind::ExpressionStatement || !s.a)
             continue;
         const SemanticNode &e = node(s.a);
         QualifiedType element;
-        if (e.kind == SemanticNode::Kind::Construct ||
-            e.kind == SemanticNode::Kind::Assignment)
-            if (a.element_destructor(e.type, element))
-                return true;
+        if (e.kind != SemanticNode::Kind::Construct &&
+            e.kind != SemanticNode::Kind::Assignment)
+            continue;
+        EntityIndex d = a.element_destructor(e.type, element);
+        if (!d)
+            continue;
+        if (e.kind != SemanticNode::Kind::Construct || !e.a ||
+            record(e.type).kind != Type::Kind::ClassType) {
+            constructed_members = true;
+            continue;
+        }
+        Address x;
+        if (!address_of(e.a, x))
+            return false;
+        subobjects.append({.object = x.at, .destructor = d});
     }
-    return false;
+    return true;
 }
 
 /* [stmt.return]/2: the operand initializes the result object: the
@@ -861,6 +929,7 @@ bool Emitter::return_object(uint32_t operand)
    when the function may return one, /20) */
 Value Emitter::new_object(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     if (n.d)
         return refused("a new-expression of an array of a class");
     Value memory = value(n.a);
@@ -948,7 +1017,13 @@ bool Emitter::statement(uint32_t index)
            statement for one object kind) */
         if (n.d)
             return refuse("a statement of a constructor variant");
-        return discard(n.a);
+        {
+            auto mark = static_cast<uint32_t>(cleanups.size());
+            full_expression = true;
+            bool ok = discard(n.a);
+            full_expression = false;
+            return ok && leave(mark, true);
+        }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
     case SemanticNode::Kind::IfStatement:
@@ -1115,8 +1190,18 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 bool Emitter::declaration(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic)
-        return refuse("a declaration that is not of an automatic variable");
+    if (x.kind != Entity::Kind::Variable)
+        return refuse("a declaration that is not of a variable");
+    if (!x.automatic) {
+        /* [stmt.dcl]/3: a static initialized before the program runs and
+           never destroyed has no code: its symbol holds its value */
+        QualifiedType element;
+        if (x.c11_thread_local || x.cxx_thread_local ||
+            a.element_destructor(x.type, element) ||
+            !r.static_initialized(r.context, n.b))
+            return refuse("a static local with code of its own");
+        return true;
+    }
     if (x.details().gnu_cleanup)
         return refuse("a variable with a cleanup attribute");
     /* [basic.scope.pdecl]/1: the variable is in scope in its own
@@ -1167,9 +1252,18 @@ bool Emitter::declaration(const SemanticNode &n)
 
 bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
 {
+    if (node(index).kind == SemanticNode::Kind::ConditionDeclaration) {
+        /* [stmt.pre]/5: the variable, then the condition on it */
+        const SemanticNode &d = node(index);
+        const Entity &x = a.entity_table[node(d.a).entity_a()];
+        QualifiedType element;
+        if (a.element_destructor(x.type, element))
+            return refuse("a condition variable with a destructor");
+        if (!declaration(node(d.a)))
+            return false;
+        index = d.b;
+    }
     const SemanticNode &n = node(index);
-    if (n.kind == SemanticNode::Kind::ConditionDeclaration)
-        return refuse("a condition that declares");
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
@@ -1231,6 +1325,12 @@ bool Emitter::discard(uint32_t index)
 {
     const SemanticNode &n = node(index);
     if (n.category != ValueCategory::Prvalue) {
+        /* an object of class or array type: its address is evaluated */
+        Scalar kept = Scalar::I64;
+        if (!scalar_of(n.type, kept)) {
+            Address x;
+            return address_of(index, x);
+        }
         Place p;
         if (!place(index, p))
             return false;
@@ -1382,8 +1482,54 @@ bool Emitter::address_of(uint32_t index, Address &x)
         x = {.at = address, .align = align_of(n.type)};
         return true;
     }
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::PredefinedName: {
+        uint32_t symbol = r.string_of(r.context, index);
+        x = {.at = b->symbol_address(symbol),
+             .align = align_of(record(n.type).operand)};
+        return true;
+    }
     case SemanticNode::Kind::Member:
         return member(n, x);
+    case SemanticNode::Kind::CompoundLiteral: {
+        /* [expr.type.conv]: the object of a braced list */
+        if (!can_destroy_temporary(n.type))
+            return refuse("a temporary with a destructor");
+        x = temporary_object(n.type);
+        if (!initialize(x, n.type, n.a))
+            return false;
+        temporary_made(n.type, x.at);
+        return true;
+    }
+    case SemanticNode::Kind::Conditional: {
+        Counted conditionally(branches);
+        if (n.category == ValueCategory::Prvalue)
+            return materialize(index, x);
+        /* [expr.cond]/4: the object either operand names */
+        if (!n.b)
+            return refuse("a conditional without a second operand");
+        Place held = {
+            .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+        Label then = b->label(), otherwise = b->label(), done = b->label();
+        if (!condition(n.a, then, otherwise))
+            return false;
+        b->place(then);
+        Address one, two;
+        if (!address_of(n.b, one))
+            return false;
+        b->store(held, one.at);
+        b->branch(done);
+        b->place(otherwise);
+        if (!address_of(n.c, two))
+            return false;
+        b->store(held, two.at);
+        b->place(done);
+        uint32_t align = one.align;
+        if (two.align < align)
+            align = two.align;
+        x = {.at = b->load(held), .align = align};
+        return true;
+    }
     case SemanticNode::Kind::Subscript:
         return subscript(n, x);
     case SemanticNode::Kind::Comma:
@@ -1553,6 +1699,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                        false),
             body, done);
         b->place(body);
+        Counted repeated(branches);
         Value offset =
             b->binary(::codegen::gen::Binary::Mul, i,
                       b->integer(vir::Type::I64, static_cast<int64_t>(step)),
@@ -1596,6 +1743,39 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
+    case SemanticNode::Kind::Conditional: {
+        Counted conditionally(branches);
+        if (!n.b)
+            return refuse("a conditional without a second operand");
+        Label then = b->label(), otherwise = b->label(), done = b->label();
+        if (!condition(n.a, then, otherwise))
+            return false;
+        b->place(then);
+        if (!initialize(x, t, n.b))
+            return false;
+        b->branch(done);
+        b->place(otherwise);
+        if (!initialize(x, t, n.c))
+            return false;
+        b->place(done);
+        return true;
+    }
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::PredefinedName: {
+        /* [dcl.init.string]/3: the literal's units, the rest zero */
+        Address from;
+        if (!address_of(init, from))
+            return false;
+        uint64_t size = a.size_of_type(t);
+        uint64_t length = a.size_of_type(n.type);
+        if (length > size)
+            length = size;
+        b->copy(x.at, x.align, from.at, from.align, length);
+        if (length < size)
+            b->fill(b->offset(x.at, static_cast<int64_t>(length)), 1, 0,
+                    size - length);
+        return true;
+    }
     default:
         return refuse("an object initialized from what is not built yet");
     }
@@ -1629,8 +1809,11 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     if (k.kind != Type::Kind::ClassType)
         return refuse("a list for what is not a class or array");
     const Entity &c = a.entity_table[k.entity];
-    if (c.union_ || c.details().base_count)
-        return refuse("a list of a union or of a class with bases");
+    if (c.union_ || c.details().virtual_base_count)
+        return refuse("a list of a union or of a class with virtual bases");
+    /* (a constant object's value as a list has no virtual table pointers) */
+    if (c.details().dynamic)
+        return refuse("a list of a polymorphic class");
     uint32_t i = 0;
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
@@ -1651,6 +1834,9 @@ bool Emitter::construct(const SemanticNode &n, Value object)
 {
     EntityIndex ctor = n.entity_b();
     const Entity &f = a.entity_table[ctor];
+    /* [expr.const]/13: its object is a value, no call is made */
+    if (f.immediate)
+        return refuse("a construction by an immediate constructor");
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     const Type &k = record(n.type);
     if (k.kind != Type::Kind::ClassType)
@@ -1733,37 +1919,110 @@ bool Emitter::leave(uint32_t mark, bool pop)
     return true;
 }
 
+bool Emitter::unwind_pad(Label &pad)
+{
+    bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
+    if (!cannot_throw) {
+        /* a constructor's, new-expression's and array's partial
+           destruction: not built yet */
+        if (constructed_members || allocations || has_epilogue || partial)
+            return false;
+        if (cleanups.empty() && subobjects.empty())
+            return true;
+    }
+    uint32_t personality = 0;
+    if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
+                      &terminate_symbol))
+        return false;
+    b->personality(personality);
+    if (cannot_throw) {
+        if (!terminate_pad.id)
+            terminate_pad = b->label();
+        pad = terminate_pad;
+        return true;
+    }
+    /* the subobjects first built, destroyed last */
+    OwnedArray<Cleanup> live;
+    for (const Cleanup &c : subobjects)
+        live.append(c);
+    for (const Cleanup &c : cleanups)
+        live.append(c);
+    auto count = static_cast<uint32_t>(live.size());
+    if (!pads.empty()) {
+        const Pad &last = pads[pads.size() - 1];
+        bool same = last.count == count;
+        for (uint32_t i = 0; same && i < count; i++)
+            same = pad_cleanups[last.first + i].object.id == live[i].object.id;
+        if (same) {
+            pad = last.label;
+            return true;
+        }
+    }
+    Pad made = {.label = b->label(),
+                .first = static_cast<uint32_t>(pad_cleanups.size()),
+                .count = count};
+    for (const Cleanup &c : live)
+        pad_cleanups.append(c);
+    pads.append(made);
+    pad = made.label;
+    return true;
+}
+
+void Emitter::emit_pads()
+{
+    for (const Pad &p : pads) {
+        Value exception = b->landing_pad(p.label, false);
+        for (uint32_t i = p.count; i-- > 0;) {
+            const Cleanup &c = pad_cleanups[p.first + i];
+            /* (destroy refuses a destructor that may throw before the pad
+               was made: leave() destroys the same objects) */
+            destroy(c.object, c.destructor);
+        }
+        b->resume(exception);
+    }
+    if (!terminate_pad.id)
+        return;
+    Value exception = b->landing_pad(terminate_pad, true);
+    Signature one, none;
+    one.parameter(Scalar::Ptr);
+    b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+            Scalar::Ptr, false);
+    b->call(b->symbol_address(terminate_symbol), none, nullptr, 0, Scalar::Ptr,
+            false);
+    b->trap();
+}
+
 Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                            bool non_throwing, Value object,
                            CheckedSpan<const uint32_t> items,
                            const Address *into)
 {
-    /* without landing pads (CV4): a call that may throw must not leave a
-       function that cannot throw, nor one with objects to destroy (a
-       destructor's members and bases too, [except.ctor]/3) */
-    if (r.exceptions && !non_throwing &&
-        (record(a.entity_table[r.function].type).non_throwing ||
-         !cleanups.empty() || constructed_members || allocations ||
-         has_epilogue || partial))
+    Label pad;
+    if (r.exceptions && !non_throwing && !unwind_pad(pad))
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
     Argument result;
     bool returns = false;
-    bool with_this = object.id != 0;
+    /* the object evaluated after the arguments (taken before they are:
+       theirs are calls of their own) */
+    uint32_t after = late_object;
+    late_object = 0;
+    bool with_this = object.id != 0 || after;
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
                       parameters))
         return refused(signature_reason);
-    if (items.size() != parameters.size())
-        return refused("default or variadic arguments");
+    bool variadic = record(function_type).variadic;
+    if (items.size() < parameters.size() ||
+        (items.size() > parameters.size() && !variadic))
+        return refused("default arguments");
     Address destination;
     bool aggregate = returns && result.aggregate;
     if (aggregate) {
-        QualifiedType element;
         if (into)
             destination = *into;
-        else if (a.element_destructor(result.type, element))
+        else if (!can_destroy_temporary(result.type))
             return refused("a discarded result with a destructor");
         else
             destination = temporary_object(result.type);
@@ -1772,9 +2031,22 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     /* SPEC-vir.md 9.2: the sret pointer first */
     if (aggregate && result.passing.kind == Passing::Kind::Result)
         arguments.append(destination.at);
+    size_t object_at = arguments.size();
     if (with_this)
         arguments.append(object);
     for (uint32_t i = 0; i < items.size(); i++) {
+        if (i >= parameters.size()) {
+            /* [expr.call]/12: through the ellipsis, already promoted */
+            Scalar s = Scalar::I64;
+            if (!scalar_of(node(items[i]).type, s))
+                return refused("a variadic argument that is not a scalar");
+            Value v = value(items[i]);
+            if (!v)
+                return {};
+            signature.parameter(s, true);
+            arguments.append(b->to_piece(v, s));
+            continue;
+        }
         const Argument &p = parameters[i];
         if (p.aggregate) {
             if (!class_argument(p, items[i], arguments))
@@ -1791,10 +2063,19 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             return {};
         arguments.append(b->to_piece(v, p.scalar));
     }
+    if (after) {
+        object = value(after);
+        if (!object)
+            return {};
+        arguments[object_at] = object;
+    }
+    /* (set around this call only: the arguments' calls chose their own) */
+    b->unwind_to(pad);
     if (!aggregate) {
         Value v = b->call(callee, signature, arguments.data(),
                           static_cast<uint32_t>(arguments.size()),
                           result.scalar, returns);
+        b->unwind_to({});
         if (!returns)
             return {};
         return v;
@@ -1803,9 +2084,12 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     b->call(callee, signature, arguments.data(),
             static_cast<uint32_t>(arguments.size()), &result.passing,
             pieces.data());
+    b->unwind_to({});
     if (result.passing.kind == Passing::Kind::Registers)
         b->store_pieces(result.passing, destination.at, destination.align,
                         pieces.data());
+    if (!into)
+        temporary_made(result.type, destination.at);
     return destination.at;
 }
 
@@ -1823,12 +2107,16 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
         if (!address_of(n.a, x))
             return false;
     } else {
+        /* ([[clang::trivial_abi]]: the callee destroys it) */
         QualifiedType element;
-        if (a.element_destructor(p.type, element))
+        bool destroyed =
+            static_cast<bool>(a.element_destructor(p.type, element));
+        if (destroyed && (!p.indirect || !can_destroy_temporary(p.type)))
             return refuse("an argument temporary with a destructor");
         x = temporary_object(p.type);
         if (!initialize(x, p.type, item))
             return false;
+        temporary_made(p.type, x.at);
     }
     if (p.indirect || p.passing.kind != Passing::Kind::Registers) {
         out.append(x.at);
@@ -1841,14 +2129,32 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
     return true;
 }
 
+bool Emitter::can_destroy_temporary(QualifiedType t) const
+{
+    QualifiedType element;
+    return !a.element_destructor(t, element) ||
+           (full_expression && !branches &&
+            record(t).kind == Type::Kind::ClassType);
+}
+
+void Emitter::temporary_made(QualifiedType t, Value object)
+{
+    QualifiedType element;
+    EntityIndex d = a.element_destructor(t, element);
+    if (d)
+        cleanups.append({.object = object, .destructor = d});
+}
+
 bool Emitter::materialize(uint32_t index, Address &x)
 {
     const SemanticNode &n = node(index);
-    QualifiedType element;
-    if (a.element_destructor(n.type, element))
+    if (!can_destroy_temporary(n.type))
         return refuse("a temporary with a destructor");
     x = temporary_object(n.type);
-    return initialize(x, n.type, index);
+    if (!initialize(x, n.type, index))
+        return false;
+    temporary_made(n.type, x.at);
+    return true;
 }
 
 Value Emitter::reference(uint32_t index)
@@ -1985,7 +2291,15 @@ Value Emitter::conversion(const SemanticNode &n)
         /* [basic.def.odr]/4: a variable usable in constant expressions
            whose value is read is not odr-used: its value (a static data
            member initialized in its class has no definition to load) */
-        const SemanticNode &object = node(n.a);
+        /* ([expr.ref]/1: a static member named through an object is a
+           comma, its left operand evaluated) */
+        uint32_t read = n.a;
+        while (node(read).kind == SemanticNode::Kind::Comma) {
+            if (!discard(node(read).a))
+                return {};
+            read = node(read).b;
+        }
+        const SemanticNode &object = node(read);
         /* [expr.const]: a read that is a constant expression (a member of
            a constexpr object) is its value, which clang folds */
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr)
@@ -1993,14 +2307,14 @@ Value Emitter::conversion(const SemanticNode &n)
         /* (a read of a const object of static storage the C walker
            folds from its constant initializer, a member of one too: not
            yet, its definition is not emitted for it) */
-        uint32_t base = n.a;
+        uint32_t base = read;
         while (node(base).kind == SemanticNode::Kind::Member)
             base = node(base).a;
         if (node(base).kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[node(base).entity_a()];
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
                 x.type.cv().has(cv_const) && !x.type.cv().has(cv_volatile) &&
-                (base != n.a || x.usable != Constness::Constant))
+                (base != read || x.usable != Constness::Constant))
                 return refused("a read of a constant object of static "
                                "storage duration");
         }
@@ -2020,7 +2334,7 @@ Value Emitter::conversion(const SemanticNode &n)
             }
         }
         Place p;
-        if (!place(n.a, p))
+        if (!place(read, p))
             return {};
         return b->load(p);
     }
@@ -2222,6 +2536,7 @@ Value Emitter::temporary(Scalar s, Label &done, Place &slot)
 
 Value Emitter::logical(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     /* [expr.log.and], [expr.log.or]: the second operand only when the first
        does not decide */
     bool is_and = n.kind == SemanticNode::Kind::LogicalAnd;
@@ -2254,6 +2569,7 @@ Value Emitter::logical(const SemanticNode &n)
 
 Value Emitter::conditional(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     Scalar s = Scalar::I64;
     scalar_of(n.type, s);
     if (!n.b)
@@ -2302,16 +2618,74 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
                        into);
 }
 
+/* [ext:gnu_library_builtins] the builtins that need no operation of their
+   own; handled: n is one of them (the value none for a void one) */
+Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
+{
+    OwnedBuffer spelled;
+    a.token_spelling(name, spelled.get());
+    auto is = [&](const char *text) {
+        size_t length = strlen(text);
+        return spelled.size() == length &&
+               !memcmp(spelled.data(), text, length);
+    };
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    handled = true;
+    if (is("__builtin_trap") || is("__builtin_unreachable")) {
+        b->trap();
+        return {};
+    }
+    if (is("__builtin_expect") || is("__builtin_launder")) {
+        Value v = value(items[0]);
+        /* (the expected value is evaluated) */
+        if (v && n.count == 2 && !discard(items[1]))
+            return {};
+        return v;
+    }
+    handled = false;
+    return {};
+}
+
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
+    /* [class.copy.assign]/9: a trivial assignment operator copies the
+       object's bytes, no function is called; written as an operator, the
+       right operand first ([expr.ass]/1) */
+    if (n.b && !n.c && n.count == 1 &&
+        node(n.a).kind == SemanticNode::Kind::Entity &&
+        a.entity_table[node(n.a).entity_a()].trivial_assignment) {
+        uint32_t item = a.semantics.items(n.first)[0];
+        Value from;
+        if (n.d)
+            from = reference(item);
+        Value to = value(n.b);
+        if (to && !n.d)
+            from = reference(item);
+        if (!to || !from)
+            return {};
+        uint32_t align = align_of(n.type);
+        b->copy(to, align, from, align, copy_size(n.type));
+        return to;
+    }
     /* [over.match.oper]/2: an overloaded assignment written as an operator,
        virtual or not, evaluates its right operand first: not built yet */
-    if (n.d)
-        return refused("an overloaded assignment operator");
+    /* [over.match.oper]/2: an overloaded assignment written as an operator
+       evaluates its right operand first: a virtual one is not built yet */
+    if (n.d && (n.c || !n.b))
+        return refused("a virtual or non-member overloaded assignment "
+                       "operator");
     if (n.c)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
     uint32_t named = n.a;
+    /* [expr.ref]/1: a static member named through an object, which is
+       evaluated before the arguments ([expr.call]/8) */
+    if (node(named).kind == SemanticNode::Kind::Comma) {
+        if (!discard(node(named).a))
+            return {};
+        named = node(named).b;
+    }
+    uint32_t function = named;
     if (node(named).kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
@@ -2322,13 +2696,13 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return refused("a member call through a pointer");
         /* [expr.call]/1: a prvalue of function pointer type, evaluated
            before the arguments ([expr.call]/8) */
-        QualifiedType pointer = node(n.a).type;
+        QualifiedType pointer = node(function).type;
         if (record(pointer).kind != Type::Kind::Pointer)
             return refused("a call of what is not a function pointer");
         QualifiedType function_type = record(pointer).operand;
         if (record(function_type).kind != Type::Kind::Function)
             return refused("a call of what is not a function pointer");
-        Value callee = value(n.a);
+        Value callee = value(function);
         if (!callee)
             return {};
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
@@ -2338,16 +2712,35 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     EntityIndex e = node(named).entity_a();
     const Entity &f = a.entity_table[e];
-    if (f.kind != Entity::Kind::Function || f.immediate ||
-        static_cast<bool>(f.gnu_flags) || a.cxx_library_builtin(e))
-        return refused("a call of a builtin, immediate or attributed function");
+    if (f.kind != Entity::Kind::Function || f.immediate)
+        return refused("a call of an immediate function");
+    /* [ext:gnu_library_builtins] std::move, forward, addressof and their
+       kin: the argument's object, no call */
+    if (a.cxx_library_builtin(e)) {
+        if (n.count != 1)
+            return refused("a library builtin of several arguments");
+        return reference(a.semantics.items(n.first)[0]);
+    }
+    if (f.gnu_flags & GnuFlag::CompilerBuiltin) {
+        bool handled = false;
+        Value v = builtin(n, node(named).at, handled);
+        if (handled)
+            return v;
+    }
+    /* what changes nothing about how a call is made */
+    GnuFlags harmless = {GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
+                         GnuFlag::LibraryFunction};
+    if (f.gnu_flags.raw() & ~harmless.raw())
+        return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are
        indeterminately sequenced; clang evaluates the object first */
     Value object;
-    if (n.b) {
+    if (n.b && n.d)
+        late_object = n.b;
+    else if (n.b) {
         object = value(n.b);
         if (!object)
             return {};
