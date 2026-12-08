@@ -220,6 +220,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 
 ## Tier 1: silent wrong code
 
+- [ ] **A local struct's volatile bit-field loses its accesses at -O2** in the
+  default lowering and in C: `struct { volatile int a:3; int b; } s = {v, 2};
+  return s.b;`.  Validate: a case in `src/test/volatile`
+  (`bench/vcc-volatile.py`).
+- [ ] **-fvir-cxx=on loses sibling calls**: the direct builder does not inline
+  a plain `static inline` callee, so a directly built caller can keep a frame
+  per recursion and overflow the stack.  `sibling-calls-references.cpp` was
+  weakened for it (`set_two`, `as_moved` made `always_inline`).  Validate: the
+  test passes with those attributes removed.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
