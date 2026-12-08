@@ -6,14 +6,18 @@
  */
 #include "codegen.h"
 
+#include <algorithm>
+
 namespace cplusplus::codegen
 {
 namespace
 {
 using ::codegen::gen::Binary;
 using ::codegen::gen::Compare;
+using ::codegen::gen::Field;
 using ::codegen::gen::FunctionBuilder;
 using ::codegen::gen::Label;
+using ::codegen::gen::Passing;
 using ::codegen::gen::Place;
 using ::codegen::gen::Scalar;
 using ::codegen::gen::Signature;
@@ -34,6 +38,16 @@ struct Local {
 struct Cleanup {
     Value object;
     EntityIndex destructor;
+};
+
+/* how an argument, parameter or result is passed: a scalar (a reference
+   as its address), an aggregate as classified, or a class that is
+   non-trivial for calls by the address of the object ([abi:calls]) */
+struct Argument {
+    QualifiedType type;
+    Scalar scalar = Scalar::I64;
+    bool aggregate = false, indirect = false;
+    Passing passing;
 };
 
 /* a glvalue's address and the alignment known of it */
@@ -72,6 +86,9 @@ class Emitter
     bool constructed_members = false;
     Scalar result_scalar = Scalar::I64;
     bool has_result = false;
+    /* the function's result, and an sret result's address */
+    Argument result_argument;
+    Value result_object;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)
@@ -99,11 +116,17 @@ class Emitter
     /* a scalar, or a reference passed as its address */
     bool piece_of(QualifiedType t, Scalar &s) const;
     uint32_t align_of(QualifiedType t) const;
+    /* the scalars of a class at base, its bases and members flattened */
+    bool fields_of(QualifiedType t, uint64_t base,
+                   OwnedArray<Field> &out) const;
+    bool argument_of(QualifiedType t, bool result, Argument &out) const;
     /* with_this: a non-static member function's, its object's address
-       first */
+       first; the arguments' passing in parameters (this not among them) */
     bool signature_of(QualifiedType function_type, bool with_this,
-                      Signature &signature, Scalar &result,
-                      bool &returns) const;
+                      Signature &signature, Argument &result, bool &returns,
+                      OwnedArray<Argument> &parameters) const;
+    /* a temporary object of type t: its address */
+    Address temporary_object(QualifiedType t);
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
     /* whether a constructor's initializations construct an object with a
        destructor */
@@ -116,9 +139,17 @@ class Emitter
        forget them */
     bool leave(uint32_t mark, bool pop);
     /* a call of a special member or a function by symbol */
+    /* into: where a class result goes (0: a temporary) */
     Value call_symbol(uint32_t symbol, QualifiedType function_type,
                       bool non_throwing, Value object,
-                      CheckedSpan<const uint32_t> arguments);
+                      CheckedSpan<const uint32_t> arguments,
+                      const Address *into = nullptr);
+    /* a class argument's group values: its pieces, or the address of its
+       bytes or of the temporary */
+    bool class_argument(const Argument &p, uint32_t item,
+                        OwnedArray<Value> &out);
+    /* a class prvalue materialized ([class.temporary]/2) */
+    bool materialize(uint32_t n, Address &x);
 
     /* statements */
     bool statement(uint32_t n);
@@ -142,13 +173,14 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
-    Value call(const SemanticNode &n);
+    Value call(const SemanticNode &n, const Address *into = nullptr);
     Value increment(const SemanticNode &n, Place &p);
     bool assignment(const SemanticNode &n, Place &p);
     Value arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s);
     Value truth(Value v, Scalar s);
     Value temporary(Scalar s, Label &done, Place &slot);
     bool return_void();
+    bool return_object(uint32_t operand);
 };
 
 bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
@@ -252,9 +284,83 @@ uint32_t Emitter::align_of(QualifiedType t) const
     return static_cast<uint32_t>(align);
 }
 
+bool Emitter::fields_of(QualifiedType t, uint64_t base,
+                        OwnedArray<Field> &out) const
+{
+    Scalar s = Scalar::I64;
+    if (piece_of(t, s)) {
+        out.append({.offset = base, .scalar = s});
+        return true;
+    }
+    const Type &k = record(t);
+    if (k.kind == Type::Kind::Array) {
+        uint64_t element = a.size_of_type(k.operand);
+        uint64_t size = a.size_of_type(t);
+        if (!element)
+            return false;
+        for (uint64_t at = 0; at < size; at += element)
+            if (!fields_of(k.operand, base + at, out))
+                return false;
+        return true;
+    }
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &c = a.entity_table[k.entity];
+    if (c.union_ || c.details().virtual_base_count)
+        return false;
+    for (EntityIndex bi : a.bases_of(c)) {
+        const Entity &base_class = a.entity_table[bi];
+        if (base_class.virtual_base ||
+            !fields_of(base_class.type, base + base_class.details().offset,
+                       out))
+            return false;
+    }
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.bit_field)
+            return false;
+        if (!fields_of(member.type, base + member.details().offset, out))
+            return false;
+    }
+    return true;
+}
+
+bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
+{
+    out = {};
+    out.type = t;
+    if (piece_of(t, out.scalar))
+        return true;
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    out.aggregate = true;
+    uint64_t size = a.size_of_type(t);
+    uint32_t align = align_of(t);
+    if (!a.passes_in_registers(k.entity)) {
+        /* [abi:calls]: a class non-trivial for the purposes of calls is
+           passed by the address of a temporary, returned through it */
+        out.indirect = true;
+        out.scalar = Scalar::Ptr;
+        out.passing = {
+            .kind = Passing::Kind::Result, .size = size, .align = align};
+        return true;
+    }
+    OwnedArray<Field> fields;
+    if (!fields_of(t, 0, fields))
+        return false;
+    std::sort(
+        fields.data(), fields.data() + fields.size(),
+        [](const Field &x, const Field &y) { return x.offset < y.offset; });
+    return ::codegen::gen::classify(r.target, fields.data(),
+                                    static_cast<uint32_t>(fields.size()), size,
+                                    align, result, out.passing);
+}
+
 bool Emitter::signature_of(QualifiedType function_type, bool with_this,
-                           Signature &signature, Scalar &result,
-                           bool &returns) const
+                           Signature &signature, Argument &result,
+                           bool &returns,
+                           OwnedArray<Argument> &parameters) const
 {
     const Type &f = record(function_type);
     if (f.kind != Type::Kind::Function || f.variadic)
@@ -264,20 +370,36 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
     if (rt.kind == Type::Kind::Fundamental &&
         rt.fundamental == FundamentalType::Void)
         returns = false;
-    else if (!piece_of(f.operand, result))
+    else if (!argument_of(f.operand, true, result))
         return false;
+    else if (result.aggregate)
+        signature.result(result.passing);
     else
-        signature.result(result);
+        signature.result(result.scalar);
     if (with_this)
         signature.parameter(Scalar::Ptr);
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
-        Scalar s = Scalar::I64;
-        if (!piece_of(p, s))
+        Argument x;
+        if (!argument_of(p, false, x))
             return false;
-        signature.parameter(s);
+        if (x.aggregate && !x.indirect)
+            signature.parameter(x.passing);
+        else
+            signature.parameter(x.scalar);
+        parameters.append(x);
     }
     return true;
+}
+
+Address Emitter::temporary_object(QualifiedType t)
+{
+    /* (rounded up to whole words: an aggregate's pieces are stored whole) */
+    uint64_t size = (a.size_of_type(t) + 7) & ~static_cast<uint64_t>(7);
+    uint32_t align = align_of(t);
+    if (align < 8)
+        align = 8;
+    return {.at = b->slot(size, align), .align = align};
 }
 
 bool Emitter::build(vir::Function *f)
@@ -300,34 +422,74 @@ bool Emitter::build(vir::Function *f)
     if (!with_this && body.count != declared)
         return refuse("parameters that are not the function type's");
     Signature signature;
-    if (!signature_of(x.type, with_this, signature, result_scalar, has_result))
-        return refuse("a parameter or result that is not a scalar");
+    OwnedArray<Argument> declared_arguments;
+    if (!signature_of(x.type, with_this, signature, result_argument, has_result,
+                      declared_arguments))
+        return refuse("a parameter or result that is not a scalar or class");
+    result_scalar = result_argument.scalar;
+    if (has_result && result_argument.indirect)
+        return refuse("a result of a class non-trivial for calls");
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
-    CheckedSpan<const QualifiedType> declared_types =
-        a.type_table.parameters(x.type.unqualified());
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
-    OwnedArray<QualifiedType> types;
+    OwnedArray<Argument> arguments;
     for (uint32_t i = 0; i < body.count; i++) {
-        if (with_this && i == 0)
-            types.append(a.entity_table[entity_index_in(items[0])].type);
-        else
-            types.append(declared_types[i - static_cast<uint32_t>(with_this)]);
+        if (with_this && i == 0) {
+            Argument t;
+            t.type = a.entity_table[entity_index_in(items[0])].type;
+            t.scalar = Scalar::Ptr;
+            arguments.append(t);
+        } else {
+            arguments.append(
+                declared_arguments[i - static_cast<uint32_t>(with_this)]);
+        }
     }
+    /* SPEC-vir.md 9.3: every param first */
+    if (has_result && result_argument.aggregate &&
+        result_argument.passing.kind == Passing::Kind::Result)
+        result_object = b->result_pointer();
     OwnedArray<Value> pieces;
+    OwnedArray<uint32_t> first_piece;
     for (uint32_t i = 0; i < body.count; i++) {
-        Scalar s = Scalar::I64;
-        piece_of(types[i], s);
-        pieces.append(b->parameter(i, s));
+        const Argument &p = arguments[i];
+        first_piece.append(static_cast<uint32_t>(pieces.size()));
+        if (!p.aggregate || p.indirect) {
+            pieces.append(b->parameter(i, p.scalar));
+        } else if (p.passing.kind == Passing::Kind::Registers) {
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                pieces.append(b->parameter_piece(i, k, p.passing.classes[k]));
+        } else {
+            /* (the bytes' address, SPEC-vir.md 9.3) */
+            pieces.append(b->parameter(i, Scalar::Ptr));
+        }
     }
     for (uint32_t i = 0; i < body.count; i++) {
-        Scalar s = Scalar::I64;
-        piece_of(types[i], s);
-        Value v = b->from_piece(pieces[i], s);
+        const Argument &p = arguments[i];
         if (!items[i])
             continue;
+        Value v = pieces[first_piece[i]];
+        if (p.aggregate) {
+            /* the parameter object: the incoming bytes or the caller's
+               temporary, or a slot the pieces are stored to */
+            Local l;
+            l.entity = entity_index_in(items[i]);
+            l.object = true;
+            l.reference = true;
+            l.referee = p.type;
+            Address at = {.at = v, .align = align_of(p.type)};
+            if (!p.indirect && p.passing.kind == Passing::Kind::Registers) {
+                at = temporary_object(p.type);
+                b->store_pieces(p.passing, at.at, at.align,
+                                pieces.data() + first_piece[i]);
+            }
+            l.place = {
+                .address = at.at, .scalar = Scalar::I8, .align = at.align};
+            locals.append(l);
+            continue;
+        }
+        v = b->from_piece(v, p.scalar);
         Local l;
-        if (!add_local(entity_index_in(items[i]), types[i], l))
+        if (!add_local(entity_index_in(items[i]), p.type, l))
             return false;
         b->store(l.place, v);
     }
@@ -400,6 +562,27 @@ bool Emitter::constructs_destructible(uint32_t block) const
                 return true;
     }
     return false;
+}
+
+/* [stmt.return]/2: the operand initializes the result object: the
+   caller's (sret) or a temporary whose pieces are returned */
+bool Emitter::return_object(uint32_t operand)
+{
+    const Passing &p = result_argument.passing;
+    Address at;
+    if (p.kind == Passing::Kind::Result)
+        at = {.at = result_object, .align = align_of(result_argument.type)};
+    else
+        at = temporary_object(result_argument.type);
+    if (!initialize(at, result_argument.type, operand))
+        return false;
+    if (!leave(0, false))
+        return false;
+    std::array<Value, 4> pieces;
+    if (p.kind == Passing::Kind::Registers)
+        b->load_pieces(p, at.at, at.align, pieces.data());
+    b->return_pieces(p, pieces.data());
+    return true;
 }
 
 /* ---- statements ---- */
@@ -521,6 +704,8 @@ bool Emitter::statement(uint32_t index)
         }
         if (!n.a)
             return refuse("a return without a value");
+        if (result_argument.aggregate)
+            return return_object(n.a);
         QualifiedType to;
         Value v;
         if (referee_of(record(a.entity_table[r.function].type).operand, to))
@@ -665,6 +850,9 @@ bool Emitter::discard(uint32_t index)
             return false;
         return construct(n, x.at);
     }
+    if (n.kind == SemanticNode::Kind::Call &&
+        record(n.type).kind == Type::Kind::ClassType)
+        return call(n).id != 0;
     if (n.kind == SemanticNode::Kind::Destroy) {
         Address x;
         if (!address_of(n.a, x))
@@ -799,11 +987,13 @@ bool Emitter::member(const SemanticNode &n, Address &x)
     const Entity &m = a.entity_table[n.entity_b()];
     if (m.bit_field)
         return refuse("a bit-field");
-    if (node(n.a).category == ValueCategory::Prvalue)
-        return refuse("a member of a class prvalue");
     Address object;
-    if (!address_of(n.a, object))
+    if (node(n.a).category == ValueCategory::Prvalue) {
+        if (!materialize(n.a, object))
+            return false;
+    } else if (!address_of(n.a, object)) {
         return false;
+    }
     /* [class.mem]/19: the member's offset in its class */
     x = {.at = b->offset(object.at, static_cast<int64_t>(m.details().offset)),
          .align = align_at(object.align, m.details().offset)};
@@ -906,6 +1096,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::InitializerList:
         break;
+    case SemanticNode::Kind::Call:
+        return call(n, &x).id != 0;
     default:
         return refuse("an object initialized from what is not built yet");
     }
@@ -990,7 +1182,8 @@ bool Emitter::leave(uint32_t mark, bool pop)
 
 Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
                            bool non_throwing, Value object,
-                           CheckedSpan<const uint32_t> items)
+                           CheckedSpan<const uint32_t> items,
+                           const Address *into)
 {
     /* without landing pads (CV4): a call that may throw must not leave a
        function that cannot throw, nor one with objects to destroy */
@@ -1000,36 +1193,105 @@ Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
-    Scalar result = Scalar::I64;
+    Argument result;
     bool returns = false;
     bool with_this = object.id != 0;
-    if (!signature_of(function_type, with_this, signature, result, returns))
-        return refused("a call with arguments that are not scalars");
-    CheckedSpan<const QualifiedType> types =
-        a.type_table.parameters(function_type.unqualified());
-    if (items.size() != types.size())
+    OwnedArray<Argument> parameters;
+    if (!signature_of(function_type, with_this, signature, result, returns,
+                      parameters))
+        return refused("a call with arguments that are not scalars or classes");
+    if (items.size() != parameters.size())
         return refused("default or variadic arguments");
+    Address destination;
+    bool aggregate = returns && result.aggregate;
+    if (aggregate) {
+        QualifiedType element;
+        if (into)
+            destination = *into;
+        else if (a.element_destructor(result.type, element))
+            return refused("a discarded result with a destructor");
+        else
+            destination = temporary_object(result.type);
+    }
     OwnedArray<Value> arguments;
+    /* SPEC-vir.md 9.2: the sret pointer first */
+    if (aggregate && result.passing.kind == Passing::Kind::Result)
+        arguments.append(destination.at);
     if (with_this)
         arguments.append(object);
     for (uint32_t i = 0; i < items.size(); i++) {
-        Scalar s = Scalar::I64;
-        piece_of(types[i], s);
+        const Argument &p = parameters[i];
+        if (p.aggregate) {
+            if (!class_argument(p, items[i], arguments))
+                return {};
+            continue;
+        }
         QualifiedType to;
         Value v;
-        if (referee_of(types[i], to))
+        if (referee_of(p.type, to))
             v = reference(items[i]);
         else
             v = value(items[i]);
         if (!v)
             return {};
-        arguments.append(b->to_piece(v, s));
+        arguments.append(b->to_piece(v, p.scalar));
     }
-    Value v = b->call(symbol, signature, arguments.data(),
-                      static_cast<uint32_t>(arguments.size()), result, returns);
-    if (!returns)
-        return {};
-    return v;
+    if (!aggregate) {
+        Value v = b->call(symbol, signature, arguments.data(),
+                          static_cast<uint32_t>(arguments.size()),
+                          result.scalar, returns);
+        if (!returns)
+            return {};
+        return v;
+    }
+    std::array<Value, 4> pieces;
+    b->call(symbol, signature, arguments.data(),
+            static_cast<uint32_t>(arguments.size()), &result.passing,
+            pieces.data());
+    if (result.passing.kind == Passing::Kind::Registers)
+        b->store_pieces(result.passing, destination.at, destination.align,
+                        pieces.data());
+    return destination.at;
+}
+
+bool Emitter::class_argument(const Argument &p, uint32_t item,
+                             OwnedArray<Value> &out)
+{
+    /* an lvalue's bytes read where they are (a copy of a trivially
+       copyable class, [class.copy.ctor]/14) */
+    const SemanticNode &n = node(item);
+    Address x;
+    if (!p.indirect && n.kind == SemanticNode::Kind::Conversion &&
+        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue) {
+        if (!address_of(n.a, x))
+            return false;
+    } else {
+        QualifiedType element;
+        if (a.element_destructor(p.type, element))
+            return refuse("an argument temporary with a destructor");
+        x = temporary_object(p.type);
+        if (!initialize(x, p.type, item))
+            return false;
+    }
+    if (p.indirect || p.passing.kind != Passing::Kind::Registers) {
+        out.append(x.at);
+        return true;
+    }
+    std::array<Value, 4> pieces;
+    b->load_pieces(p.passing, x.at, x.align, pieces.data());
+    for (uint32_t i = 0; i < p.passing.pieces; i++)
+        out.append(pieces[i]);
+    return true;
+}
+
+bool Emitter::materialize(uint32_t index, Address &x)
+{
+    const SemanticNode &n = node(index);
+    QualifiedType element;
+    if (a.element_destructor(n.type, element))
+        return refuse("a temporary with a destructor");
+    x = temporary_object(n.type);
+    return initialize(x, n.type, index);
 }
 
 Value Emitter::reference(uint32_t index)
@@ -1049,8 +1311,14 @@ Value Emitter::reference(uint32_t index)
        lifetime is the reference's ([class.temporary]/6), the function's
        for a slot */
     Scalar s = Scalar::I64;
+    if (record(o.type).kind == Type::Kind::ClassType) {
+        Address x;
+        if (!materialize(bound, x))
+            return {};
+        return x.at;
+    }
     if (!scalar_of(o.type, s))
-        return refused("a reference bound to a class prvalue");
+        return refused("a reference bound to a prvalue of this type");
     Value v = value(bound);
     if (!v)
         return {};
@@ -1381,7 +1649,7 @@ Value Emitter::conditional(const SemanticNode &n)
     return b->load(slot);
 }
 
-Value Emitter::call(const SemanticNode &n)
+Value Emitter::call(const SemanticNode &n, const Address *into)
 {
     if (n.c)
         return refused("a virtual call");
@@ -1411,7 +1679,8 @@ Value Emitter::call(const SemanticNode &n)
     }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     return call_symbol(symbol, f.type, record(f.type).non_throwing, object,
-                       CheckedSpan<const uint32_t>(items.data(), n.count));
+                       CheckedSpan<const uint32_t>(items.data(), n.count),
+                       into);
 }
 
 Value Emitter::increment(const SemanticNode &n, Place &p)

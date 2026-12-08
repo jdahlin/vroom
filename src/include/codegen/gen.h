@@ -15,6 +15,7 @@
 #ifndef VCC_CODEGEN_GEN_H
 #define VCC_CODEGEN_GEN_H
 
+#include <array>
 #include <stdint.h>
 
 #include "vir/vir.h"
@@ -105,15 +106,49 @@ struct Label {
     uint32_t id = 0;
 };
 
-/* a signature (SPEC-vir.md 9) under construction: groups of scalars in
-   registers for now; aggregates, memory groups and sret come with CV3 */
+/* a scalar of an aggregate, at its offset: what the calling conventions
+   classify ([abi:calls]'s C rules; a front end flattens its classes, bases
+   and arrays into these) */
+struct Field {
+    uint64_t offset = 0;
+    Scalar scalar = Scalar::I64;
+};
+
+/* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
+struct Passing {
+    enum class Kind : uint8_t {
+        Registers, /* pieces in registers, each 8 bytes or one float */
+        Memory,    /* an argument by value in memory: the bytes' address */
+        Result,    /* a result in memory the caller provides (sret) */
+    };
+    Kind kind = Kind::Memory;
+    uint8_t pieces = 0;
+    /* each piece's class (vir::VirClassInt, F32, F64) and offset */
+    std::array<uint8_t, 4> classes = {};
+    std::array<uint8_t, 4> offsets = {};
+    uint64_t size = 0;
+    uint32_t align = 1;
+};
+
+/* the target's classification of an aggregate of size bytes and alignment
+   align made of fields (sorted by offset, not overlapping), as an argument
+   or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
+   psABI (3.2.3); false: one these rules do not cover yet (an empty class,
+   misaligned or overlapping fields, a vector, x87, Windows) */
+bool classify(vir::Target target, const Field *fields, uint32_t count,
+              uint64_t size, uint32_t align, bool result, Passing &out);
+
+/* a signature (SPEC-vir.md 9) under construction: scalars in registers and
+   aggregates as classify says */
 class Signature
 {
   public:
-    /* the result: none, or one scalar */
+    /* the result: none, one scalar, or an aggregate */
     void result(Scalar s);
+    void result(const Passing &p);
     /* unnamed: an argument passed through a variadic signature's ... */
     void parameter(Scalar s, bool unnamed = false);
+    void parameter(const Passing &p);
     void variadic()
     {
         is_variadic = true;
@@ -123,8 +158,10 @@ class Signature
 
   private:
     static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
+    static void group(Array<uint32_t> &out, const Passing &p, bool result);
     Array<uint32_t> argument_words, built;
-    uint32_t result_word = 0, groups = 0;
+    std::array<uint32_t, 2> result_words = {};
+    uint32_t groups = 0;
     bool has_result = false, is_variadic = false;
 };
 
@@ -222,6 +259,23 @@ class FunctionBuilder
        the result scalar's value */
     Value call(uint32_t symbol, Signature &signature, const Value *arguments,
                uint32_t count, Scalar result, bool has_result);
+    /* the same with the values of every group's pieces (an sret pointer
+       first, SPEC-vir.md 9.2): the result's pieces in results */
+    void call(uint32_t symbol, Signature &signature, const Value *arguments,
+              uint32_t count, const Passing *result, Value *results);
+
+    /* aggregates: piece p of parameter group g; the sret pointer
+       (SPEC-vir.md 9.3) */
+    Value parameter_piece(uint32_t g, uint32_t p, uint8_t piece_class);
+    Value result_pointer();
+    /* an aggregate's pieces read from the object at address (of alignment
+       align), and stored to it */
+    void load_pieces(const Passing &p, Value address, uint32_t align,
+                     Value *pieces);
+    void store_pieces(const Passing &p, Value address, uint32_t align,
+                      const Value *pieces);
+    /* a return of an aggregate's pieces; of an sret result (nothing) */
+    void return_pieces(const Passing &p, const Value *pieces);
 
     /* the labels to blocks, then VIR's canonical form; false: a limit of VIR
        (SPEC-vir.md 18) or a label branched to but never placed */
