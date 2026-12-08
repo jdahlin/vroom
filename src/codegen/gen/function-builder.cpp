@@ -1519,14 +1519,14 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     out = {};
     out.size = size;
     out.align = align;
-    if (!count && size <= 1) {
+    if (!count) {
         /* an empty class (clang's ABI lowering): a result is nothing on
            every target, an argument too on Apple's arm64 and SysV x86-64
            (no INTEGER or SSE eightbyte); AAPCS64 elsewhere passes it as
            one byte in a general register, as GCC does (one of size 0,
            [ext:gnu_zero_length_array]'s, nothing) */
         out.kind = Passing::Kind::Registers;
-        if (!result && target == vir::Target::A64Linux && size == 1) {
+        if (!result && target == vir::Target::A64Linux && size) {
             out.pieces = 1;
             out.classes[0] = vir::VirClassInt;
         }
@@ -1540,8 +1540,6 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                     return false;
             return classify_vectors(target, fields, count, result, out);
         }
-    if (!count)
-        return false;
     bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t bytes = scalar_size(fields[i].scalar);

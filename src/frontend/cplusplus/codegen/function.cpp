@@ -746,6 +746,7 @@ class Emitter
     /* a scalar, or a reference passed as its address */
     bool piece_of(QualifiedType t, Scalar &s) const;
     uint32_t align_of(QualifiedType t) const;
+    QualifiedType sole_member(QualifiedType t) const;
     /* the scalars of a class at base, its bases and members flattened */
     bool fields_of(QualifiedType t, uint64_t base,
                    OwnedArray<Field> &out) const;
@@ -1499,6 +1500,31 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     return !unnamed || out.size() - before > unnamed;
 }
 
+/* the type of the one member that is all of a class (of classes so, one
+   inside another), else t */
+QualifiedType Emitter::sole_member(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::ClassType)
+        return t;
+    const Entity &c = a.entity_table[k.entity];
+    if (c.details().virtual_base_count || !a.bases_of(c).empty())
+        return t;
+    QualifiedType only = t;
+    uint32_t members = 0;
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.bit_field)
+            return t;
+        only = member.type;
+        members++;
+    }
+    if (members != 1 || a.size_of_type(only) != a.size_of_type(t) ||
+        align_of(only) != align_of(t))
+        return t;
+    return sole_member(only);
+}
+
 bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
 {
     out = {};
@@ -1562,6 +1588,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         return vector_passing(t, result, out.passing);
     if (wide(t))
         return wide_passing(t, result, out.passing);
+    /* a class of one __int128 or quad word alone travels as it does */
+    if (QualifiedType only = sole_member(t); only != t && wide(only))
+        return wide_passing(only, result, out.passing);
     if (size > 64) {
         /* larger than any register aggregate (AAPCS64's homogeneous
            aggregate of four quad words, SysV's two eightbytes): in memory,
