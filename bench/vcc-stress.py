@@ -86,6 +86,10 @@ def cases(d):
     case('pp-macro-nest-100k', 'any', {'a.c': '#define F(x) x\nint y = ' + nest('F(', ')', 100000, '1') + ';\n'}, 'a.c')
     # one function-like expansion of 2^25 tokens (the argument doubles at every level)
     case('pp-expansion-33M', 'any', {'a.c': '#define D(x) x+x\nlong big = ' + nest('D(', ')', 25, '1') + ';\n'}, 'a.c')
+    # a fatal error leaves the job through its jump buffer while -S's output temporary is open
+    # (-fsyntax-only makes run() compile with -S): the temporary is removed
+    case('fatal-missing-include', 'error', {'a.c': 'int x;\n#include "missing.h"\n'}, 'a.c', args=('-fsyntax-only',),
+         regex='not found')
     case('pp-include-self', 'error', {'a.c': '#include "a.c"\n'}, 'a.c')
     # more distinct identifiers than the intern table holds (6.3M): an error, and vccd restarts
     case('idents-7M', 'error', {'a.c': ''.join('int ' + ','.join(f'v{j}' for j in range(i, i + 10)) + ';\n'
@@ -292,6 +296,8 @@ def main():
             rc, dt, err = run(c, d, vccd)
             server_ok = vccd.alive() if vccd else True
             ok, why = verdict(c, rc, err, server_ok)
+            left = [f for f in os.listdir(d) if f.endswith('.tmp')]	# an output's temporary, even on failure
+            if ok and left: ok, why = False, f'left {left[0]}'
             if ok and c['budget'] and not SAN and dt > c['budget']: ok, why = False, f'{dt:.1f} s, budget {c["budget"]} s'
             if c['xfail'] and not ok: st = 'xfail'; xfails += 1
             elif c['xfail'] and ok: st = 'XPASS'; fails += 1; why += f' -- remove xfail ({c["xfail"]})'

@@ -622,6 +622,10 @@ static void job_compile(driver::Job *job, pp::Context *p,
             return;
         }
         co.outfd = fd;
+        if (outrename) {
+            job->output_temporary = outtmp;
+            job->output_temporary_fd = fd;
+        }
     }
     {
         unsigned long long t1 = driver::clock_nanoseconds();
@@ -641,6 +645,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         driver::tokens_taken += pp::token_count(p);
         driver::tokens_skipped += pp::skipped_token_count(p);
     }
+    job->output_temporary_fd = -1;
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
@@ -974,6 +979,11 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     if (setjmp(jb)) {
         common::job_jb = nullptr;
         job->status = common::job_failure_status();
+        if (job->output_temporary_fd >= 0) { /* left mid-compile: no output */
+            close(job->output_temporary_fd);
+            unlink(job->output_temporary.data());
+            job->output_temporary_fd = -1;
+        }
         goto done;
     }
     common::job_jb = &jb; /* as/elf overflow ends this TU too */
