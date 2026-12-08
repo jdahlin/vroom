@@ -3065,6 +3065,13 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         Constness held = evaluate_binding(state, node, bound);
         if (held != Constness::Constant)
             return held;
+        if (bound.base >= opaque_array_base &&
+            bound.base < unknown_bound_base) {
+            /* an element of an opaque array: its place is no object's */
+            if (opaque_element_place(state, node, bound, object))
+                return Constness::Constant;
+            return CONST_UNKNOWN;
+        }
         object = bound.first;
         return Constness::Constant;
     }
