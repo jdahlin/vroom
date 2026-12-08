@@ -147,6 +147,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);
 bool condition_merge_run(vir::Function *f, vir::PassContext *ctx);
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);
+bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);
 
 } // namespace vir

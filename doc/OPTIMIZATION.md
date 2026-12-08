@@ -147,7 +147,12 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    loop without calls whose counter, step and bound are constants, up to 16
    iterations and 640 instructions;
    with `-fvectorize`, a loop of scalars only up to 8, longer ones being the
-   vectorizer's.
+   vectorizer's.  Then `unroll-branches` (`vir/pass/unroll-branches.cpp`)
+   unrolls in full a loop that branches or calls inside when a test of a
+   counter with a constant start and step, on every round's path, bounds it to
+   at most 8 rounds and 480 instructions (a LEB128 decoder's byte loop); the
+   values read after it go through slots that `promote-again` makes values
+   again.
 7. **Condition merge** (`vir/pass/condition-merge.cpp`, on VIR): `a && b` and `a || b` whose
    result is a value become one compare chain (arm64: `ccmp`).
 8. **If-conversion** (`vir/pass/if-conversion.cpp`, on VIR): diamonds and triangles with small
