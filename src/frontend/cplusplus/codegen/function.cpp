@@ -7142,7 +7142,8 @@ bool Emitter::unwind_pad(Label &pad)
             same = x.object.id == y.object.id && x.destructor == y.destructor &&
                    x.deallocation == y.deallocation && x.abort == y.abort &&
                    x.function == y.function && x.count == y.count &&
-                   x.built.id == y.built.id && x.flag.id == y.flag.id;
+                   x.built.id == y.built.id && x.flag.id == y.flag.id &&
+                   x.handed_on == y.handed_on;
         }
         if (same) {
             pad = last.label;
