@@ -533,6 +533,11 @@ uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
         if (prefix[3] == 'W')
             storage = cc::AstStorageNone;
     }
+    if (prefix[3] == 'W' && x.defined && storage != cc::AstStorageStatic)
+        /* [impl.clang] weak_odr whatever the variable's binding: every
+           translation unit that names it has a wrapper of its own */
+        flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
+                cc::AstSymbolFlagComdat;
     uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name.data(),
                                         name.size(), f, storage, flags, 0);
     OwnedBuffer written;
@@ -554,9 +559,30 @@ uint32_t CLowering::call_void(uint32_t f)
     return c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
 }
 
+/* [impl.clang] a definition with constant initialization other translation
+   units may name through _ZTW: its wrapper only returns the object.  Not an
+   inline variable's (clang emits none; an implicit instantiation's it
+   does), nor on Darwin */
+bool CLowering::exports_thread_wrapper(EntityIndex e) const
+{
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
+        x.automatic || enclosing_function(e) || target_id == pp::PpDarwin ||
+        needs_thread_wrapper(e))
+        return false;
+    int storage = cc::AstStorageNone;
+    uint32_t flags = cc::AstSymbolFlagGlobal;
+    symbol_linkage(e, storage, flags);
+    return storage != cc::AstStorageStatic &&
+           (x.instantiation ||
+            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
+            !(flags & cc::AstSymbolFlagLinkonce));
+}
+
 /* the index in thread_variables of e's, its _ZTW and _ZTH declared and the
    wrapper defined: run the initialization (an _ZTH another translation
-   unit may not define), return the thread's object */
+   unit may not define; none where there is nothing to run), return the
+   thread's object, or what a reference refers to */
 size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
 {
     for (size_t i = 0; i < thread_variables.size(); i++)
@@ -565,22 +591,26 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at);
     cc::AstQualifiedType t = type(x.type, at);
-    cc::AstQualifiedType result = pointer_to(t);
+    cc::AstQualifiedType result = thread_result(e, t);
     cc::AstQualifiedType ft =
         cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    bool initialized = !x.defined || needs_thread_wrapper(e);
     ThreadSymbols made;
     made.variable = e;
-    made.init = thread_symbol(e, "_ZTH", ft, at);
+    made.init = 0;
+    if (initialized)
+        made.init = thread_symbol(e, "_ZTH", ft, at);
     made.wrapper = thread_symbol(
         e, "_ZTW", cc::ast_builder_type_function(c, result, nullptr, 0, false),
         at);
-    if (!s || !made.init || !made.wrapper)
+    if (!s || (initialized && !made.init) || !made.wrapper)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
     OwnedArray<uint32_t> statements;
     if (x.defined) {
-        statements.append(call_void(made.init));
+        if (initialized)
+            statements.append(call_void(made.init));
     } else {
         cc::ast_builder_symbol_flags_add(c, made.init,
                                          cc::AstSymbolFlagAddressTaken);
@@ -597,16 +627,31 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
         uint32_t call = call_void(made.init);
         statements.append(if_statement(there, call, 0));
     }
-    statements.append(cc::ast_builder_node(
-        c, cc::AstNodeReturn, void_type,
-        address_of(c_variable(c, s, t), result), 0, 0, 0, 0));
+    uint32_t returned = 0;
+    if (is_reference(x.type))
+        returned = c_variable(c, s, t);
+    else
+        returned = address_of(c_variable(c, s, t), result);
+    statements.append(cc::ast_builder_node(c, cc::AstNodeReturn, void_type,
+                                           returned, 0, 0, 0, 0));
     cc::ast_builder_symbol_body(c, made.wrapper, block(statements));
     cc::ast_builder_symbol_flags_add(c, made.wrapper, cc::AstSymbolFlagDefined);
     thread_variables.append(made);
     return thread_variables.size() - 1;
 }
 
-/* the address of this thread's object e: _ZTW's call */
+/* what _ZTW of variable e, lowered to type t, returns: a reference is
+   already the pointer to what it refers to */
+cc::AstQualifiedType CLowering::thread_result(EntityIndex e,
+                                              cc::AstQualifiedType t)
+{
+    if (is_reference(analysis.entity_table[e].type))
+        return t;
+    return pointer_to(t);
+}
+
+/* the address of this thread's object e (what a reference e refers to):
+   _ZTW's call */
 uint32_t CLowering::thread_wrapper(EntityIndex e, TokenIndex at)
 {
     size_t i = thread_entry(e, at);
@@ -614,7 +659,7 @@ uint32_t CLowering::thread_wrapper(EntityIndex e, TokenIndex at)
         return 0;
     uint32_t f = thread_variables[i].wrapper;
     cc::AstQualifiedType result =
-        pointer_to(type(analysis.entity_table[e].type, at));
+        thread_result(e, type(analysis.entity_table[e].type, at));
     cc::AstQualifiedType ft =
         cc::ast_builder_type_function(c, result, nullptr, 0, false);
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);

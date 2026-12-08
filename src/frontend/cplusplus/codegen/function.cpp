@@ -486,7 +486,7 @@ class Emitter
                        uint32_t object_symbol, bool constant,
                        EntityIndex destructor, Scalar s);
     /* the address of this thread's object of variable e */
-    bool thread_object(EntityIndex e, Value &at);
+    bool thread_object(EntityIndex e, Value &at, bool &wrapped);
     bool condition(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
@@ -3507,11 +3507,12 @@ uint64_t Emitter::copy_size(QualifiedType t) const
     return a.entity_table[k.entity].details().data_size;
 }
 
-bool Emitter::thread_object(EntityIndex e, Value &at)
+bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
     if (!r.thread_access(r.context, e, &access))
         return refuse("a thread-local variable without a symbol");
+    wrapped = access.wrapper != 0;
     if (!access.wrapper) {
         at = b->thread_address(access.symbol, access.model);
         return true;
@@ -3555,9 +3556,11 @@ bool Emitter::address_of(uint32_t index, Address &x)
             (v.kind != Entity::Kind::Variable &&
              v.kind != Entity::Kind::Function))
             return refuse("a name of an object that is not a local scalar");
+        /* a wrapper returns what a reference refers to */
+        bool wrapped = false;
         if (v.kind == Entity::Kind::Variable &&
             (v.c11_thread_local || v.cxx_thread_local)) {
-            if (!thread_object(e, x.at))
+            if (!thread_object(e, x.at, wrapped))
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {
@@ -3571,7 +3574,9 @@ bool Emitter::address_of(uint32_t index, Address &x)
            without an odr-use, which the C lowering folds: not yet) */
         if (referee_of(v.type, to) && v.usable == Constness::Constant)
             return refuse("a constant reference variable");
-        if (referee_of(v.type, to)) {
+        if (referee_of(v.type, to) && wrapped) {
+            x.align = align_of(to);
+        } else if (referee_of(v.type, to)) {
             Place held = {.address = x.at,
                           .scalar = Scalar::Ptr,
                           .align = align_of(v.type)};

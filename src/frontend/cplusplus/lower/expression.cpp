@@ -106,7 +106,10 @@ uint32_t CLowering::expression(uint32_t index)
             uint32_t address = thread_wrapper(e, n.at);
             if (!address)
                 return 0;
-            var = dereference(address, t);
+            if (is_reference(x.type))
+                var = address;
+            else
+                var = dereference(address, t);
         } else {
             var = c_variable(c, s, t);
         }

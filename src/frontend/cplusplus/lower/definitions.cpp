@@ -817,6 +817,8 @@ bool CLowering::variable_definition(EntityIndex e)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     if (needs_thread_wrapper(e))
         return thread_initializer(e);
+    if (exports_thread_wrapper(e))
+        return thread_entry(e, TokenIndex()) != SIZE_MAX;
     return true;
 }
 
