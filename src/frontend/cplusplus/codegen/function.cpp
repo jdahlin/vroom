@@ -2162,6 +2162,26 @@ bool Emitter::delete_object(const SemanticNode &n)
         call_symbol(virtual_callee(p, slot), d.type,
                     record(d.type).non_throwing, p, {});
         ok = !why;
+    } else if (n.value == 2) {
+        /* ::delete: the complete object destructor through the table, then
+           the global deallocation function on the most derived object,
+           whose offset to top is read first */
+        const Entity &d = a.entity_table[node(n.b).entity_b()];
+        if (!record(d.type).non_throwing && r.exceptions) {
+            ok = refuse("a destructor that may throw");
+        } else {
+            Value table =
+                b->load({.address = p, .scalar = Scalar::Ptr, .align = 8});
+            Value top = b->load({.address = b->offset(table, -16),
+                                 .scalar = Scalar::I64,
+                                 .align = 8});
+            Value whole = b->offset(p, top);
+            auto slot = static_cast<int64_t>(d.details().vtable_slot);
+            call_symbol(virtual_callee(p, slot), d.type,
+                        record(d.type).non_throwing, p, {});
+            allocated = whole;
+            ok = !why && (!n.c || discard(n.c));
+        }
     } else {
         ok = (!n.b || discard(n.b)) && (!n.c || discard(n.c));
     }
