@@ -362,6 +362,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-fallbacks-types', 'only'),
                        ('vir-direct-vector-operators', 'only'),
                        ('vir-direct-vectors', 'only'),
+                       ('vir-direct-fallbacks-assign', 'only'),
+                       ('trait-of-specialization-naming-its-class', 'only'),
                        ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):

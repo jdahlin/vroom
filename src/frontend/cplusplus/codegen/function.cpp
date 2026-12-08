@@ -1457,6 +1457,15 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     uint32_t align = align_of(t);
     /* (a signature group holds the size in 28 bits and the alignment's
        log2 in 4, SPEC-vir.md 9) */
+    /* (SysV: an argument in memory, at the most alignment a group says, as
+       the C lowering's) */
+    if (r.target == vir::Target::X8664linux && !result && align == 65536 &&
+        size < uint64_t{1} << 28 && k.kind == Type::Kind::ClassType &&
+        a.passes_in_registers(k.entity)) {
+        out.passing = {
+            .kind = Passing::Kind::Memory, .size = size, .align = 32768};
+        return true;
+    }
     if (size >= uint64_t{1} << 28 || align > 32768) {
         /* AAPCS64 B.4: by the address of a copy, which a signature's group
            cannot say for such an alignment */

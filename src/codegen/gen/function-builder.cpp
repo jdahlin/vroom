@@ -1515,8 +1515,8 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         return true;
     }
     out.kind = Passing::Kind::Registers;
-    out.pieces = static_cast<uint8_t>((size + 7) / 8);
-    for (uint32_t i = 0; i < out.pieces; i++) {
+    out.pieces = 0;
+    for (uint32_t i = 0; i < (size + 7) / 8; i++) {
         bool integer = false, used = false;
         for (uint32_t k = 0; k < count; k++)
             if (fields[k].offset / 8 == i) {
@@ -1524,16 +1524,20 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                 if (!scalar_is_float(fields[k].scalar))
                     integer = true;
             }
-        /* (an eightbyte of padding alone takes no register: not yet) */
-        if (!used)
+        /* (an eightbyte of padding alone is NO_CLASS: no register.  A
+           leading one: not yet) */
+        if (!used && !out.pieces)
             return false;
-        out.offsets[i] = static_cast<uint8_t>(i * 8);
+        if (!used)
+            continue;
+        uint32_t piece = out.pieces++;
+        out.offsets[piece] = static_cast<uint8_t>(i * 8);
         if (integer)
-            out.classes[i] = vir::VirClassInt;
+            out.classes[piece] = vir::VirClassInt;
         else if (size - i * 8 <= 4)
-            out.classes[i] = vir::VirClassF32;
+            out.classes[piece] = vir::VirClassF32;
         else
-            out.classes[i] = vir::VirClassF64;
+            out.classes[piece] = vir::VirClassF64;
     }
     return true;
 }
