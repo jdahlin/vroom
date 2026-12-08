@@ -1146,6 +1146,16 @@ class CLowering
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
     cc::AstQualifiedType member_function_pair = 0;
     cc::AstQualifiedType member_function_pointer_type();
+    /* [abi:member-function-pointers]: x86-64 has the generic
+       representation (a virtual function's ptr is its vtable offset plus
+       one, adj the this adjustment), arm64 the 32-bit ARM one: this is
+       how many bits of adj the virtual flag takes there */
+    int member_function_adj_shift() const
+    {
+        if (PP_IS_X86_64(target_id))
+            return 0;
+        return 1;
+    }
     /* the C type of a member function of type function called on an
        object of type object: the object's address first ([class.this]) */
     cc::AstQualifiedType member_function_type(QualifiedType object,
