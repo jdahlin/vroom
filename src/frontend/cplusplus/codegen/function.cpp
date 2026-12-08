@@ -121,6 +121,16 @@ struct CaseTarget {
     Label label;
 };
 
+/* an always_inline function whose body is being built in place of a call:
+   where its returns go, what they leave in place and the value they give */
+struct Inlined {
+    EntityIndex function;
+    Label exit;
+    Place result;
+    bool has_result = false;
+    uint32_t cleanups = 0;
+};
+
 /* a builtin's spelling, taken apart by its family */
 struct Name {
     const char *text = "";
@@ -397,6 +407,12 @@ class Emitter
     /* the function's result, and an sret result's address */
     Argument result_argument;
     Value result_object;
+    /* the calls being inlined, the innermost last */
+    OwnedArray<Inlined> inlined;
+    /* false: the call is to be made as any other; true: its value is in
+       out, or it was refused */
+    bool inline_call(const SemanticNode &n, EntityIndex e, Value &out);
+    bool inline_return(const SemanticNode &n);
     /* [class.copy.elision]/1.1 (clang's NRVO): the variable every return
        statement returns, built in the result object (named_object: the
        caller's, or the slot its pieces are returned from) */
@@ -2474,6 +2490,9 @@ constexpr uint32_t no_register = 0xff;
    codegen/vir/lower-asm.cpp does for C.  Anything else is refused. */
 bool Emitter::asm_statement(const SemanticNode &n)
 {
+    if (!inlined.empty())
+        return refuse("an asm or variable length array in an always_inline "
+                      "function");
     uint32_t statement = 0;
     if (n.value & 4)
         return refuse("an asm goto statement");
@@ -2834,6 +2853,9 @@ bool Emitter::statement(uint32_t index)
             return refuse("a goto with a named return object to destroy");
         /* (a static may hold a label's address, which only the C body
            defines) */
+        /* (a body inlined twice would place a label twice) */
+        if (!inlined.empty())
+            return refuse("a label in an always_inline function");
         labelled = true;
         if (has_static)
             return refuse("a label in a function with a static variable");
@@ -2935,6 +2957,8 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::ReturnStatement: {
         /* the operand's temporaries, destroyed with the locals */
         FullExpression returned_operand(*this);
+        if (!inlined.empty())
+            return inline_return(n);
         /* (a musttail call not made by call_symbol is refused at the end of
            the function) */
         if (n.op) {
@@ -2979,6 +3003,9 @@ bool Emitter::statement(uint32_t index)
    until its scope is left */
 bool Emitter::variable_array(EntityIndex e, QualifiedType t)
 {
+    if (!inlined.empty())
+        return refuse("an asm or variable length array in an always_inline "
+                      "function");
     const Type &k = record(t);
     uint64_t element = a.size_of_type(k.operand);
     QualifiedType destructible;
@@ -3241,6 +3268,8 @@ bool Emitter::declaration(const SemanticNode &n)
              !r.static_initialized(r.context, n.b)) &&
             !guarded_static(n))
             return false;
+        if (!inlined.empty())
+            return refuse("a static in an always_inline function");
         has_static = true;
         if (labelled)
             return refuse("a label in a function with a static variable");
@@ -5346,6 +5375,12 @@ bool Emitter::unwind_pad(Label &pad)
 {
     bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
     if (!cannot_throw) {
+        /* [except.terminate] the exception may not leave an inlined
+           noexcept function: no terminate scope inside a function that can
+           throw yet */
+        for (const Inlined &x : inlined)
+            if (record(a.entity_table[x.function].type).non_throwing)
+                return false;
         /* a constructor's, placement new-expression's and some arrays'
            partial destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
@@ -7093,6 +7128,19 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name, bool &handled)
    own; handled: n is one of them (the value none for a void one) */
 Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
 {
+    if (!inlined.empty()) {
+        /* the inliner's constants and the stack given back at the return:
+           not built yet */
+        OwnedBuffer spelled;
+        a.token_spelling(name, spelled.get());
+        Name whole = {.text = spelled.data(), .length = spelled.size()};
+        if (whole.contains("alloca") || whole.contains("constant_p") ||
+            whole.contains("object_size")) {
+            handled = true;
+            return refused("a stack or constant builtin in an always_inline "
+                           "function");
+        }
+    }
     OwnedBuffer spelled;
     a.token_spelling(name, spelled.get());
     auto is = [&](const char *text) {
@@ -7496,6 +7544,157 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
     return {};
 }
 
+/* [stmt.return]/2,3 in an inlined body: the value, the destruction of the
+   body's locals, and on to the end of the call */
+bool Emitter::inline_return(const SemanticNode &n)
+{
+    if (n.op)
+        return refuse("a musttail return in an always_inline function");
+    Inlined x = inlined.back();
+    if (!x.has_result) {
+        if (n.a && !discard(n.a))
+            return false;
+        if (!leave(x.cleanups, false))
+            return false;
+    } else {
+        if (!n.a)
+            return refuse("a return without a value");
+        QualifiedType to;
+        Value v;
+        if (referee_of(record(a.entity_table[x.function].type).operand, to))
+            v = reference(n.a);
+        else
+            v = value(n.a);
+        if (!v || !leave(x.cleanups, false))
+            return false;
+        b->store(x.result, v);
+    }
+    b->branch(x.exit);
+    return true;
+}
+
+/* [ext:gnu_always_inline] the body of an always_inline function in place of
+   its call, at every level: a call would emit a definition clang does not
+   and change what the body's stack and frame builtins mean */
+bool Emitter::inline_call(const SemanticNode &n, EntityIndex e, Value &out)
+{
+    const Entity &f = a.entity_table[e];
+    bool recursive = e == r.function;
+    for (const Inlined &x : inlined)
+        recursive = recursive || x.function == e;
+    if (recursive) {
+        /* (a gnu_inline body that names itself calls the external one) */
+        if (f.gnu_flags.has(GnuFlag::InlineDefinition))
+            return false;
+        refuse("a recursive always_inline function");
+        return true;
+    }
+    auto refused_here = [this](const char *reason) {
+        refuse(reason);
+        return true;
+    };
+    const SemanticNode &body = node(f.definition);
+    if (body.kind != SemanticNode::Kind::FunctionBody || body.b || body.c ||
+        body.d)
+        return refused_here("an always_inline function of this form");
+    const Type &type = record(f.type);
+    uint32_t declared = type.parameter_count;
+    bool with_this = body.count == declared + 1;
+    if (type.variadic || (!with_this && body.count != declared) ||
+        n.count != declared || with_this != (n.b != 0))
+        return refused_here("an always_inline function of this form");
+    if (&n == tail_node)
+        return refused_here("a musttail call of an always_inline function");
+    Signature signature;
+    Argument result;
+    bool returns = false;
+    OwnedArray<Argument> parameters;
+    if (!signature_of(f.type, with_this, signature, result, returns, parameters,
+                      false))
+        return refused_here(signature_reason);
+    if (returns && result.aggregate)
+        return refused_here("an always_inline function of a class result");
+    for (const Argument &p : parameters)
+        if (p.aggregate)
+            return refused_here("an always_inline function of a class "
+                                "parameter");
+    /* the arguments and the object, in the order of a call of the function
+       ([expr.call]/7,8; [expr.ass]/1) */
+    bool outer_extend = extend_arrays;
+    extend_arrays = false;
+    Value object;
+    if (n.b && !n.d)
+        object = value(n.b);
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    OwnedArray<Value> values;
+    OwnedArray<Value> right;
+    bool reversed = n.d && !n.b && declared == 2;
+    if (reversed && !argument(parameters[1], items[1], right))
+        return true;
+    for (uint32_t i = 0; i < declared; i++)
+        if (!(reversed && i == 1) && !argument(parameters[i], items[i], values))
+            return true;
+    for (Value v : right)
+        values.append(v);
+    if (n.b && n.d)
+        object = value(n.b);
+    if (why)
+        return true;
+    Inlined frame;
+    frame.function = e;
+    frame.exit = b->label();
+    frame.has_result = returns;
+    frame.cleanups = static_cast<uint32_t>(cleanups.size());
+    if (returns) {
+        uint32_t size = ::codegen::gen::scalar_size(result.scalar);
+        frame.result = {.address = b->slot(size, size),
+                        .scalar = result.scalar,
+                        .align = size};
+    }
+    size_t local_mark = locals.size();
+    CheckedSpan<const uint32_t> entities = a.semantics.items(body.first);
+    for (uint32_t i = 0; i < body.count; i++) {
+        EntityIndex p = entity_index_in(entities[i]);
+        Local l;
+        if (!add_local(p, a.entity_table[p].type, l))
+            return true;
+        Value v = object;
+        if (!with_this)
+            v = b->from_piece(values[i], parameters[i].scalar);
+        else if (i)
+            v = b->from_piece(values[i - 1], parameters[i - 1].scalar);
+        b->store(l.place, v);
+    }
+    bool outer_full = full_expression, outer_members = initializing_members;
+    uint32_t outer_branches = branches;
+    full_expression = false;
+    initializing_members = false;
+    branches = 0;
+    inlined.append(frame);
+    bool ok = statement(body.a);
+    if (ok && !b->is_terminated()) {
+        /* [stmt.return]/2: flowing off the end of a value-returning
+           function is undefined */
+        if (returns)
+            b->trap();
+        else if (leave(frame.cleanups, false))
+            b->branch(frame.exit);
+    }
+    inlined.resize(inlined.size() - 1);
+    full_expression = outer_full;
+    initializing_members = outer_members;
+    branches = outer_branches;
+    extend_arrays = outer_extend;
+    locals.resize(local_mark);
+    if (!ok || why)
+        return true;
+    b->place(frame.exit);
+    cleanups.resize(frame.cleanups);
+    if (returns)
+        out = b->load(frame.result);
+    return true;
+}
+
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
     /* [class.copy.assign]/9: a trivial assignment operator copies the
@@ -7604,6 +7803,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (whole.starts_with("__builtin_"))
             return refused("a call of a builtin or attributed function");
     }
+    bool always = f.gnu_flags.has(GnuFlag::AlwaysInline) &&
+                  !f.gnu_flags.has(GnuFlag::CompilerBuiltin);
     /* what changes nothing about how a call is made */
     GnuFlags harmless = {
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
@@ -7619,10 +7820,18 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Dllimport,
         /* (not inlined: the external definition's) */
         GnuFlag::InlineDefinition};
-    /* always_inline: no inliner here, and a call would emit a definition
-       clang does not */
-    if (f.gnu_flags.raw() & ~harmless.raw())
+    /* (always_inline: inlined here, or defined elsewhere and called) */
+    GnuFlags inlinable = {GnuFlag::AlwaysInline};
+    auto changing = f.gnu_flags.raw() & ~harmless.raw();
+    if (always)
+        changing &= ~inlinable.raw();
+    if (changing)
         return refused("a call of a builtin or attributed function");
+    if (always && f.definition) {
+        Value inlined_value;
+        if (inline_call(n, e, inlined_value))
+            return inlined_value;
+    }
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");
