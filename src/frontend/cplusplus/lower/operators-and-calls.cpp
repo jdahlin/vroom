@@ -1102,12 +1102,7 @@ uint32_t CLowering::call(const SemanticNode &n)
             }
             uint32_t result = 0;
             if (n.count == 0 && rt.kind == Type::Kind::Pointer) {
-                noop_coroutine_function();
-                cc::AstQualifiedType fn_t = cc::ast_builder_type_function(
-                    c, void_type, nullptr, 0, false);
-                uint32_t fn_ref = c_variable(c, noop_coro_symbol, fn_t);
-                result = cast(address_of(fn_ref, pointer_to(fn_t)), rtype,
-                              cc::AstCastPointerToPointer);
+                result = noop_coroutine_handle(rtype);
             } else if (n.count == 3 && first_arg) {
                 result = first_arg;
             } else {
