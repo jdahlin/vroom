@@ -85,11 +85,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
             result_local = c_local(c, type(f.operand, body.at));
             opening.append(c_declare(c, result_local));
         }
-        bool mixed = false;
-        EntityIndex found = 0;
-        find_named_return(body.a, found, mixed);
-        if (!mixed)
-            named_return = found;
+        named_return = analysis.named_return_variable(body.a);
     }
     /* [impl.clang] the parameters destroyed here, not by the caller: after
        the body, last declared first.  An inheriting constructor hands its

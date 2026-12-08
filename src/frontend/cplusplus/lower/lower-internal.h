@@ -942,9 +942,6 @@ class CLowering
     uint32_t store(cc::AstQualifiedType t, QualifiedType object_type,
                    uint32_t object, uint32_t value);
     uint32_t initializer(uint32_t n);
-    EntityIndex returned_variable(uint32_t return_operand) const;
-    void find_named_return(uint32_t statement, EntityIndex &found,
-                           bool &mixed) const;
     /* a temporary of type t of the full-expression being collected: its
        symbol, declared in temporaries */
     uint32_t full_expression_temporary(cc::AstQualifiedType t);

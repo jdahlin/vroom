@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vcc-abi.py: cross-compiler calls (TODO.md T2), Linux under qemu or the Darwin host.
 
-  bench/vcc-abi.py [-v] [--host | --target wasm64|wasm32|x86_64|win64 [--vlink] [--vir]] [PAT]
+  bench/vcc-abi.py [-v] [--vflags FLAGS] [--host | --target wasm64|wasm32|x86_64|win64 [--vlink] [--vir]] [PAT]
 
 --generated dispatches to vcc-abi-generated.py for the pinned GCC/LLVM
 cross-call generators. It accepts --count, --start, --suite, -j and Linux
@@ -89,7 +89,7 @@ def compile_(cc, src, obj, inc):
     if cc == 'clang':
         cmd = [ct.CL] + base + ct.CLFL + ['-I', inc, '-c', src, '-o', obj]
     else:
-        cmd = [ct.VPP] + base + ['-I', inc, '-c', src, '-o', obj]
+        cmd = [ct.VPP] + base + VIRFL + ['-I', inc, '-c', src, '-o', obj]
     rc, _, err = ct.sh(cmd)
     return rc, err.decode(errors='replace')
 
@@ -189,6 +189,10 @@ def main():
                 av[i] = 'x86_64-linux-gnu' if av[i] == 'x86_64' else 'x86_64-w64-mingw32'
         os.execv(sys.executable, [sys.executable, f'{B}/vcc-abi-generated.py', *av])
     verbose = '-v' in av
+    while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=on)
+        i = av.index('--vflags')
+        VIRFL.extend(av[i + 1].split())
+        del av[i:i + 2]
     HOST = '--host' in av
     av = [a for a in av if a not in ('-v', '--host')]
     global WASM, VLINK

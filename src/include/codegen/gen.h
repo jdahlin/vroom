@@ -133,8 +133,9 @@ struct Passing {
 /* the target's classification of an aggregate of size bytes and alignment
    align made of fields (sorted by offset, not overlapping), as an argument
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
-   psABI (3.2.3); false: one these rules do not cover yet (an empty class,
-   misaligned or overlapping fields, a vector, x87, Windows) */
+   psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
+   it; false: one these rules do not cover yet (misaligned or overlapping
+   fields, a vector, x87, Windows) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out);
 

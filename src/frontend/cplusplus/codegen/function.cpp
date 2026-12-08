@@ -94,6 +94,11 @@ class Emitter
     /* the function's result, and an sret result's address */
     Argument result_argument;
     Value result_object;
+    /* [class.copy.elision]/1.1 (clang's NRVO): the variable every return
+       statement returns, built in the result object (named_object: the
+       caller's, or the slot its pieces are returned from) */
+    EntityIndex named_return;
+    Address named_object;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)
@@ -130,8 +135,14 @@ class Emitter
     bool signature_of(QualifiedType function_type, bool with_this,
                       Signature &signature, Argument &result, bool &returns,
                       OwnedArray<Argument> &parameters) const;
+    /* why argument_of refuses type t */
+    const char *passing_reason(QualifiedType t) const;
+    /* why the last signature_of failed */
+    mutable const char *signature_reason = "";
     /* a temporary object of type t: its address */
     Address temporary_object(QualifiedType t);
+    /* whether block's own declarations (not a nested block's) declare e */
+    bool declares(uint32_t block, EntityIndex e) const;
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
     /* whether a constructor's initializations construct an object with a
        destructor */
@@ -188,6 +199,7 @@ class Emitter
     Value new_object(const SemanticNode &n);
     bool delete_object(const SemanticNode &n);
     bool return_object(uint32_t operand);
+    bool return_named();
 };
 
 bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
@@ -374,6 +386,7 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
                            OwnedArray<Argument> &parameters) const
 {
     const Type &f = record(function_type);
+    signature_reason = "a variadic function";
     if (f.kind != Type::Kind::Function || f.variadic)
         return false;
     returns = true;
@@ -381,9 +394,10 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
     if (rt.kind == Type::Kind::Fundamental &&
         rt.fundamental == FundamentalType::Void)
         returns = false;
-    else if (!argument_of(f.operand, true, result))
+    else if (!argument_of(f.operand, true, result)) {
+        signature_reason = passing_reason(f.operand);
         return false;
-    else if (result.aggregate)
+    } else if (result.aggregate)
         signature.result(result.passing);
     else
         signature.result(result.scalar);
@@ -392,8 +406,10 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
         Argument x;
-        if (!argument_of(p, false, x))
+        if (!argument_of(p, false, x)) {
+            signature_reason = passing_reason(p);
             return false;
+        }
         if (x.aggregate && !x.indirect)
             signature.parameter(x.passing);
         else
@@ -401,6 +417,38 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
         parameters.append(x);
     }
     return true;
+}
+
+bool Emitter::declares(uint32_t block, EntityIndex e) const
+{
+    const SemanticNode &n = node(block);
+    if (n.kind == SemanticNode::Kind::DeclarationStatement)
+        return n.entity_a() == e;
+    if (n.kind != SemanticNode::Kind::Block &&
+        n.kind != SemanticNode::Kind::Declarations)
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    for (uint32_t i = 0; i < n.count; i++) {
+        const SemanticNode &item = node(items[i]);
+        if (item.kind != SemanticNode::Kind::Block && declares(items[i], e))
+            return true;
+    }
+    return false;
+}
+
+const char *Emitter::passing_reason(QualifiedType t) const
+{
+    switch (record(t).kind) {
+    case Type::Kind::Fundamental:
+        return "a parameter or result of a fundamental type not built yet";
+    case Type::Kind::ClassType:
+        return "a parameter or result of a class the calling convention "
+               "rules do not cover yet";
+    case Type::Kind::PointerToMember:
+        return "a parameter or result of a pointer to member";
+    default:
+        return "a parameter or result of a type not built yet";
+    }
 }
 
 Address Emitter::temporary_object(QualifiedType t)
@@ -436,7 +484,7 @@ bool Emitter::build(vir::Function *f)
     OwnedArray<Argument> declared_arguments;
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments))
-        return refuse("a parameter or result that is not a scalar or class");
+        return refuse(signature_reason);
     result_scalar = result_argument.scalar;
     if (has_result && result_argument.indirect)
         return refuse("a result of a class non-trivial for calls");
@@ -451,14 +499,27 @@ bool Emitter::build(vir::Function *f)
             t.scalar = Scalar::Ptr;
             arguments.append(t);
         } else {
-            arguments.append(
-                declared_arguments[i - static_cast<uint32_t>(with_this)]);
+            const Argument &p =
+                declared_arguments[i - static_cast<uint32_t>(with_this)];
+            /* [impl.clang] trivial_abi: a class with a destructor passed
+               in registers is destroyed by the function called */
+            if (p.aggregate && !p.indirect && a.destroyed_by_callee(p.type))
+                return refuse("a parameter the function destroys "
+                              "(trivial_abi)");
+            arguments.append(p);
         }
     }
     /* SPEC-vir.md 9.3: every param first */
     if (has_result && result_argument.aggregate &&
         result_argument.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
+    if (has_result && result_argument.aggregate) {
+        named_return = a.named_return_variable(body.a);
+        /* (one in an inner block is destroyed when its block is left
+           without a return: not built yet) */
+        if (named_return && !declares(body.a, named_return))
+            return refuse("a named return value in an inner block");
+    }
     OwnedArray<Value> pieces;
     OwnedArray<uint32_t> first_piece;
     for (uint32_t i = 0; i < body.count; i++) {
@@ -478,7 +539,6 @@ bool Emitter::build(vir::Function *f)
         const Argument &p = arguments[i];
         if (!items[i])
             continue;
-        Value v = pieces[first_piece[i]];
         if (p.aggregate) {
             /* the parameter object: the incoming bytes or the caller's
                temporary, or a slot the pieces are stored to */
@@ -487,8 +547,10 @@ bool Emitter::build(vir::Function *f)
             l.object = true;
             l.reference = true;
             l.referee = p.type;
-            Address at = {.at = v, .align = align_of(p.type)};
-            if (!p.indirect && p.passing.kind == Passing::Kind::Registers) {
+            Address at = {.align = align_of(p.type)};
+            if (p.indirect || p.passing.kind != Passing::Kind::Registers)
+                at.at = pieces[first_piece[i]];
+            else {
                 at = temporary_object(p.type);
                 b->store_pieces(p.passing, at.at, at.align,
                                 pieces.data() + first_piece[i]);
@@ -498,7 +560,7 @@ bool Emitter::build(vir::Function *f)
             locals.append(l);
             continue;
         }
-        v = b->from_piece(v, p.scalar);
+        Value v = b->from_piece(pieces[first_piece[i]], p.scalar);
         Local l;
         if (!add_local(entity_index_in(items[i]), p.type, l))
             return false;
@@ -577,6 +639,18 @@ bool Emitter::constructs_destructible(uint32_t block) const
 
 /* [stmt.return]/2: the operand initializes the result object: the
    caller's (sret) or a temporary whose pieces are returned */
+bool Emitter::return_named()
+{
+    if (!leave(0, false))
+        return false;
+    const Passing &p = result_argument.passing;
+    std::array<Value, 4> pieces;
+    if (p.kind == Passing::Kind::Registers)
+        b->load_pieces(p, named_object.at, named_object.align, pieces.data());
+    b->return_pieces(p, pieces.data());
+    return true;
+}
+
 bool Emitter::return_object(uint32_t operand)
 {
     const Passing &p = result_argument.passing;
@@ -779,6 +853,9 @@ bool Emitter::statement(uint32_t index)
         }
         if (!n.a)
             return refuse("a return without a value");
+        if (result_argument.aggregate && named_return &&
+            a.returned_variable(n.a) == named_return)
+            return return_named();
         if (result_argument.aggregate)
             return return_object(n.a);
         QualifiedType to;
@@ -843,6 +920,13 @@ bool Emitter::declaration(const SemanticNode &n)
     Local l;
     if (!add_local(n.entity_a(), x.type, l))
         return false;
+    bool named = named_return && n.entity_a() == named_return;
+    if (named && result_argument.passing.kind == Passing::Kind::Result) {
+        locals.back().place.address = result_object;
+        l.place.address = result_object;
+    }
+    if (named)
+        named_object = {.at = l.place.address, .align = l.place.align};
     if (l.object) {
         Address at = {.at = l.place.address, .align = l.place.align};
         if (n.b && !initialize(at, x.type, n.b))
@@ -851,7 +935,7 @@ bool Emitter::declaration(const SemanticNode &n)
            that runs is a construct node) */
         QualifiedType element;
         EntityIndex d = a.element_destructor(x.type, element);
-        if (d) {
+        if (d && !named) {
             if (record(x.type).kind != Type::Kind::ClassType)
                 return refuse("an array with a destructor");
             cleanups.append({.object = at.at, .destructor = d});
@@ -1281,7 +1365,7 @@ Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
                       parameters))
-        return refused("a call with arguments that are not scalars or classes");
+        return refused(signature_reason);
     if (items.size() != parameters.size())
         return refused("default or variadic arguments");
     Address destination;

@@ -2094,6 +2094,87 @@ bool SemanticAnalysis::destroyed_by_callee(QualifiedType t) const
            destroys(r.entity) && passes_in_registers(r.entity);
 }
 
+/* the automatic variable a return statement's operand copies (a copy
+   constructor's call on it, as [class.copy.elision]/1.1 allows to omit),
+   0 if it is not one */
+EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
+{
+    if (!operand)
+        return {};
+    const SemanticNode &n = semantics[operand];
+    uint32_t argument = 0;
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
+        /* a class trivially copyable but non-trivial for the purposes of
+           calls (a non-trivial destructor): its copy is the bytes, still
+           elided as clang does */
+        argument = n.a;
+    else if (n.kind != SemanticNode::Kind::Construct || n.a || n.count != 1)
+        return {};
+    else
+        argument = semantics.items(n.first)[0];
+    if (semantics[argument].kind == SemanticNode::Kind::BindReference)
+        argument = semantics[argument].a;
+    const SemanticNode &named = semantics[argument];
+    if (named.kind != SemanticNode::Kind::Entity)
+        return {};
+    const Entity &x = entity_table[named.entity_a()];
+    if (x.kind != Entity::Kind::Variable || !x.automatic ||
+        x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
+        entity_table[x.enclosing].parameter_scope)
+        return {};
+    return named.entity_a();
+}
+
+/* [class.copy.elision]/1.1 as clang applies it: every return statement
+   names the same variable */
+void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
+                                         bool &mixed) const
+{
+    if (!statement || statement >= semantics.size())
+        return;
+    const SemanticNode &n = semantics[statement];
+    if (n.kind < SemanticNode::Kind::Block ||
+        n.kind > SemanticNode::Kind::NullStatement)
+        return;
+    if (n.kind == SemanticNode::Kind::ReturnStatement) {
+        EntityIndex e = returned_variable(n.a);
+        if (!e || (found && found != e))
+            mixed = true;
+        found = e;
+        return;
+    }
+    if (n.kind == SemanticNode::Kind::Block ||
+        n.kind == SemanticNode::Kind::Declarations) {
+        CheckedSpan<const uint32_t> items = semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            find_named_return(items[i], found, mixed);
+        return;
+    }
+    if (n.kind == SemanticNode::Kind::DeclarationStatement)
+        return;
+    /* [except.pre]: the handlers are the list, the try block is a */
+    if (n.kind == SemanticNode::Kind::TryStatement) {
+        CheckedSpan<const uint32_t> handlers = semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            find_named_return(handlers[i], found, mixed);
+    }
+    find_named_return(n.a, found, mixed);
+    find_named_return(n.b, found, mixed);
+    find_named_return(n.c, found, mixed);
+    find_named_return(n.d, found, mixed);
+}
+
+EntityIndex SemanticAnalysis::named_return_variable(uint32_t body) const
+{
+    bool mixed = false;
+    EntityIndex found;
+    find_named_return(body, found, mixed);
+    if (mixed)
+        return {};
+    return found;
+}
+
 /*
  * [impl.clang] Whether trivial_abi applies to the complete class c whose
  * class-head has it: clang drops it (with a warning, none for a template's

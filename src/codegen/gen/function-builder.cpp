@@ -122,7 +122,14 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
     case Passing::Kind::Registers:
         out.push(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
                                  p.classes[1], p.classes[2], p.classes[3], 0));
-        out.push(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
+        /* (no pieces: an empty group, which has no size) */
+        if (!p.pieces) {
+            out.push(VIR_GROUP_WORD1(0, 0));
+            return;
+        }
+        /* (a record on the stack takes whole words) */
+        out.push(VIR_GROUP_WORD1((p.size + 7) & ~static_cast<uint64_t>(7),
+                                 log2_of(p.align)));
         return;
     case Passing::Kind::Memory:
     case Passing::Kind::Result: {
@@ -730,7 +737,7 @@ void FunctionBuilder::call(uint32_t symbol, Signature &signature,
         vir::extra_add(f, argument_words.data(), argument_words.size());
     vir::Type t = vir::Type::Void;
     uint32_t pieces = 0;
-    if (result && result->kind == Passing::Kind::Registers) {
+    if (result && result->kind == Passing::Kind::Registers && result->pieces) {
         pieces = result->pieces;
         t = class_type(result->classes[0]);
         if (pieces > 1)
@@ -777,6 +784,18 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     out = {};
     out.size = size;
     out.align = align;
+    if (!count && size <= 1) {
+        /* an empty class (clang's ABI lowering): a result is nothing on
+           every target, an argument too on Apple's arm64 and SysV x86-64
+           (no INTEGER or SSE eightbyte); AAPCS64 elsewhere passes it as
+           one byte in a general register, as GCC does */
+        out.kind = Passing::Kind::Registers;
+        if (!result && target == vir::Target::A64Linux) {
+            out.pieces = 1;
+            out.classes[0] = vir::VirClassInt;
+        }
+        return true;
+    }
     if (!count || align > 8)
         return false;
     for (uint32_t i = 0; i < count; i++) {

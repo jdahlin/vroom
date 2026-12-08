@@ -189,9 +189,11 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = V->block_count = V->extra_count = 0;
-    /* (no label addresses: a walked function's are not this one's) */
-    V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
-    V->indirect_count = 0;
+    /* the symbols it refers to are emitted, as the walker notes each one
+       it builds an address of (an x86-64 lowering does not again) */
+    for (uint32_t i = 0; i < V->f.insn_count; i++)
+        if (V->f.insns[i].op == vir::Op::Symaddr)
+            codegen_reference_note(e, V->f.insns[i].a);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());
