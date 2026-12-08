@@ -4,7 +4,9 @@
 Each program is compiled by vpp and clang++ -g -c at -O0: every line marked
 "// row", in the program and the headers beside it, has a line-table row in
 both, llvm-dwarfdump verifies vcc's object, and the object's functions are
-the ones its DW_TAG_subprogram entries name.
+the ones its DW_TAG_subprogram entries name.  A line marked "// norow" has
+no row in either, at -O0 and at -O2 (the body of a nodebug function inlined:
+its code is at the caller's line).
 """
 import glob, importlib.util, os, re, subprocess, sys, tempfile
 
@@ -58,23 +60,32 @@ def undescribed(obj):
     return sorted(defined ^ described)
 
 
-def marked():
-    for path in glob.glob(f'{TESTS}/*'):
+def marked(source, mark):
+    """the lines marked `// MARK` in source and the headers beside it that it includes"""
+    with open(source) as f:
+        text = f.read()
+    headers = [h for h in glob.glob(f'{TESTS}/*.h') if f'"{os.path.basename(h)}"' in text]
+    for path in [source] + headers:
         with open(path) as f:
             for number, text in enumerate(f, 1):
-                if text.rstrip().endswith('// row'):
+                if text.rstrip().endswith('// ' + mark):
                     yield os.path.basename(path), number
 
 
 def main():
-    wanted = set(marked())
-    failed = 0
+    failed = lines = 0
     sources = sorted(glob.glob(f'{TESTS}/*.cpp'))
     with tempfile.TemporaryDirectory() as tmp:
         for source in sources:
+            wanted, unwanted = set(marked(source, 'row')), set(marked(source, 'norow'))
+            lines += len(wanted) + len(unwanted)
             for who, compiler in (('vcc', ct.VPP), ('clang', ct.llvm('clang++'))):
                 obj = f'{tmp}/{who}.o'
-                subprocess.run([compiler, '-g', '-O0', '-c', source, '-o', obj], check=True)
+                for level in ('-O2', '-O0'):
+                    subprocess.run([compiler, '-g', level, '-c', source, '-o', obj], check=True)
+                    if extra := unwanted & rows(obj):
+                        print(f'FAIL {who} {level} {os.path.basename(source)}: a row for {sorted(extra)}')
+                        failed += 1
                 if missing := wanted - rows(obj):
                     print(f'FAIL {who} {os.path.basename(source)}: no row for {sorted(missing)}')
                     failed += 1
@@ -84,7 +95,7 @@ def main():
             if subprocess.run([DWARFDUMP, '--verify', f'{tmp}/vcc.o'], capture_output=True).returncode:
                 print(f'FAIL {os.path.basename(source)}: llvm-dwarfdump --verify')
                 failed += 1
-    print(f'cxx-debug-lines: {len(sources)} programs, {len(wanted)} lines, {failed} failures')
+    print(f'cxx-debug-lines: {len(sources)} programs, {lines} lines, {failed} failures')
     sys.exit(bool(failed))
 
 

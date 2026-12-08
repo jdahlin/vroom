@@ -690,6 +690,8 @@ void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
         flags |= cc::AstSymbolFlagNoinline;
     if (x.gnu_flags.has(GnuFlag::AlwaysInline))
         flags |= cc::AstSymbolFlagAlwaysInline;
+    if (x.gnu_flags.has(GnuFlag::Nodebug))
+        flags |= cc::AstSymbolFlagNodebug;
     if (x.gnu_flags.has(GnuFlag::Noreturn))
         flags |= cc::AstSymbolFlagNoreturn;
     /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there

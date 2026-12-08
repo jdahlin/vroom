@@ -1466,6 +1466,18 @@ static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
     }
 }
 
+/* the statement being walked is in an inlined copy of a nodebug function (clang's attribute,
+   <immintrin.h>'s intrinsics): it gets no line row, so its code is at its caller's line, as
+   clang's */
+static bool walk_in_nodebug_copy(const CodegenContext *e)
+{
+    for (const WalkInlineCall *I = e->walk_state->inline_call; I; I = I->outer)
+        if (e->compile_context->syms[I->function].flags &
+            cc::AstSymbolFlagNodebug)
+            return true;
+    return false;
+}
+
 } // namespace codegen
 
 template <class Target>
@@ -1502,9 +1514,13 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
     if (!e->is_reachable && !(e->unit->node_flags[n] & CodegenNodeHasLabel) &&
         x->op != cc::AstNodeBlock)
         return; /* unreachable and no label or case in it: nothing to generate */
-    e->current_location = x->loc;
-    if (e->unit->options->debug && x->op != cc::AstNodeBlock) [[unlikely]]
-        Target::op_dbgrow(e, x->loc);
+    /* (in a nodebug copy the caller's statement stays the location: of the line rows, and of
+       VIR's instructions, which take e->current_location) */
+    if (!e->walk_state->inline_call || !codegen::walk_in_nodebug_copy(e)) {
+        e->current_location = x->loc;
+        if (e->unit->options->debug && x->op != cc::AstNodeBlock) [[unlikely]]
+            Target::op_dbgrow(e, x->loc);
+    }
     switch (x->op) {
     case cc::AstNodeBlock: {
         uint32_t vs =

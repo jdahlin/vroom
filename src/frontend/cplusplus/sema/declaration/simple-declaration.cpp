@@ -149,8 +149,10 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
         } else {
             VTRY(r, gnu_attribute_specifier(n[2], g));
         }
-        if (g.flags.without(GnuFlag::Mode | GnuFlag::VectorSize) || g.section ||
-            g.abi_tag)
+        /* (nodebug: no line rows of a function's own, nothing for a type) */
+        if (g.flags.without(GnuFlag::Mode | GnuFlag::VectorSize |
+                            GnuFlag::Nodebug) ||
+            g.section || g.abi_tag)
             return not_supported_because(
                 n, "dcl.attr",
                 "a __declspec or attribute before a using alias");

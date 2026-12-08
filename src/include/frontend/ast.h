@@ -42,6 +42,8 @@ enum {
     CcAttributeFlagTailNotCalled = 1u << 2,
     CcAttributeFlagOptnone = 1u
         << 3, /* currently prevents the new sibling-call transformation */
+    CcAttributeFlagNodebug = 1u
+        << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
 };
 
 /*

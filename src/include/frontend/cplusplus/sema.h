@@ -515,6 +515,9 @@ enum class GnuFlag : uint64_t {
     PreserveAll = 1ull << 33,
     /* nonnull without argument positions: every pointer parameter is nonnull */
     NonnullAll = 1ull << 34,
+    /* clang's nodebug: an inlined copy keeps its caller's line rows
+       (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
+    Nodebug = 1ull << 35,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -543,7 +546,7 @@ constexpr GnuFlags gnu_class_template_declaration_flags =
    non-member's */
 constexpr GnuFlags gnu_inline_flags =
     GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Noreturn |
-    GnuFlag::PreserveMost | GnuFlag::PreserveAll;
+    GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Nodebug;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the
