@@ -1220,6 +1220,13 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
+            /* (a half's piece is 4 bytes, its object 2) */
+            if (p.size - p.offsets[i] < 4) {
+                Value held = slot(4, 4);
+                copy(held, 4, at, a, 2);
+                at = held;
+                a = 4;
+            }
             pieces[i] =
                 load({.address = at, .scalar = Scalar::F32, .align = a});
             continue;
@@ -1281,6 +1288,13 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
+            if (p.size - p.offsets[i] < 4) {
+                Value held = slot(4, 4);
+                store({.address = held, .scalar = Scalar::F32, .align = 4},
+                      pieces[i]);
+                copy(at, a, held, 4, 2);
+                continue;
+            }
             store({.address = at, .scalar = Scalar::F32, .align = a},
                   pieces[i]);
             continue;
