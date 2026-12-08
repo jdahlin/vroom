@@ -440,6 +440,14 @@ class Emitter
     bool statement(uint32_t n);
     bool declaration(const SemanticNode &n);
     bool guarded_static(const SemanticNode &n);
+    bool static_object(const SemanticNode &n, const StaticGuard &g,
+                       Value object, Value aborted, bool constant,
+                       EntityIndex destructor, Scalar s);
+    bool thread_static(const SemanticNode &n, const StaticGuard &g,
+                       uint32_t object_symbol, bool constant,
+                       EntityIndex destructor, Scalar s);
+    /* the address of this thread's object of variable e */
+    bool thread_object(EntityIndex e, Value &at);
     bool condition(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
@@ -1873,60 +1881,19 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     return true;
 }
 
-/* [stmt.dcl]/3, [abi:guards]: initialized once, the first time control
-   passes: the guard's first byte read with acquire semantics, then
-   __cxa_guard_acquire, the initialization, the destructor's registration
-   ([basic.start.term]/3) and __cxa_guard_release; an exception leaving the
-   initialization calls __cxa_guard_abort ([stmt.dcl]/3) */
-bool Emitter::guarded_static(const SemanticNode &n)
+/* the initialization of static variable n at object, its guard aborted by an
+   exception (aborted: none if 0), and its destructor's registration */
+bool Emitter::static_object(const SemanticNode &n, const StaticGuard &g,
+                            Value object, Value aborted, bool constant,
+                            EntityIndex destructor, Scalar s)
 {
     const Entity &x = a.entity_table[n.entity_a()];
-    QualifiedType element, referee;
-    EntityIndex destructor = a.element_destructor(x.type, element);
-    bool constant = !n.b || r.static_initialized(r.context, n.b);
-    Type::Kind k = record(x.type).kind;
-    Scalar s = Scalar::I64;
-    if (referee_of(x.type, referee))
-        return refuse("a guarded static reference");
-    if (destructor && k != Type::Kind::ClassType)
-        return refuse("a static array with a destructor");
-    if (!constant && in_memory(x.type)) {
-        /* (a braced list's temporaries may be bound to reference members,
-           which extends them to the static's lifetime) */
-        SemanticNode::Kind form = node(n.b).kind;
-        if (form != SemanticNode::Kind::Construct &&
-            form != SemanticNode::Kind::Call)
-            return refuse("a static class initialized by a list");
-    } else if (!constant && !scalar_of(x.type, s)) {
-        return refuse("a static array with dynamic initialization");
-    }
-    StaticGuard g;
-    uint32_t object_symbol = r.symbol_of(r.context, n.entity_a());
-    if (!object_symbol || !r.static_guard(r.context, n.entity_a(), &g))
-        return refuse("a static local without a guard");
-    Value guard = b->symbol_address(g.guard);
-    /* (the four bytes the first is in: this little-endian) */
-    Value seen =
-        b->atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
-    Value first = b->binary(Binary::And, seen, b->integer(vir::Type::I32, 0xff),
-                            false, false);
-    Label unmade = b->label(), mine = b->label(), done = b->label();
-    b->branch_if(first, done, unmade);
-    b->place(unmade);
-    Signature acquire;
-    acquire.result(Scalar::I32);
-    acquire.parameter(Scalar::Ptr);
-    Value acquired = b->call(b->symbol_address(g.acquire), acquire, &guard, 1,
-                             Scalar::I32, true);
-    b->branch_if(acquired, mine, done);
-    b->place(mine);
-    Value object = b->symbol_address(object_symbol);
     if (!constant) {
-        bool aborting = r.exceptions && g.abort;
+        bool aborting = aborted.id != 0;
         /* (below the initializer's temporaries, which unwind first) */
         auto mark = static_cast<uint32_t>(cleanups.size());
         if (aborting)
-            cleanups.append({.object = guard, .abort = g.abort});
+            cleanups.append({.object = aborted, .abort = g.abort});
         FullExpression initializer(*this);
         uint32_t align = align_of(x.type);
         if (x.details().alignment > align)
@@ -1966,6 +1933,93 @@ bool Emitter::guarded_static(const SemanticNode &n)
         b->call(b->symbol_address(g.atexit), registration, arguments.data(), 3,
                 Scalar::I32, true);
     }
+    return true;
+}
+
+/* [stmt.dcl]/3 of one thread's object: no concurrent initialization, a
+   thread-local guard set once the object is made, as clang */
+bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
+                            uint32_t object_symbol, bool constant,
+                            EntityIndex destructor, Scalar s)
+{
+    /* (the guard is this unit's own: local-exec unless the output needs
+       more, as the object) */
+    ThreadAccess access;
+    if (!r.thread_access(r.context, n.entity_a(), &access) || access.wrapper)
+        return refuse("a thread-local static without a symbol");
+    Place guard = {.address = b->thread_address(g.guard, access.model),
+                   .scalar = Scalar::U8,
+                   .align = 1};
+    Label unmade = b->label(), done = b->label();
+    b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
+    b->place(unmade);
+    Value object = b->thread_address(object_symbol, access.model);
+    if (!static_object(n, g, object, {}, constant, destructor, s))
+        return false;
+    b->store(guard, b->integer(vir::Type::I32, 1));
+    b->branch(done);
+    b->place(done);
+    return true;
+}
+
+/* [stmt.dcl]/3, [abi:guards]: initialized once, the first time control
+   passes: the guard's first byte read with acquire semantics, then
+   __cxa_guard_acquire, the initialization, the destructor's registration
+   ([basic.start.term]/3) and __cxa_guard_release; an exception leaving the
+   initialization calls __cxa_guard_abort ([stmt.dcl]/3) */
+bool Emitter::guarded_static(const SemanticNode &n)
+{
+    const Entity &x = a.entity_table[n.entity_a()];
+    QualifiedType element, referee;
+    EntityIndex destructor = a.element_destructor(x.type, element);
+    bool constant = !n.b || r.static_initialized(r.context, n.b);
+    Type::Kind k = record(x.type).kind;
+    Scalar s = Scalar::I64;
+    if (referee_of(x.type, referee))
+        return refuse("a guarded static reference");
+    if (destructor && k != Type::Kind::ClassType)
+        return refuse("a static array with a destructor");
+    if (!constant && in_memory(x.type)) {
+        /* (a braced list's temporaries may be bound to reference members,
+           which extends them to the static's lifetime) */
+        SemanticNode::Kind form = node(n.b).kind;
+        if (form != SemanticNode::Kind::Construct &&
+            form != SemanticNode::Kind::Call)
+            return refuse("a static class initialized by a list");
+    } else if (!constant && !scalar_of(x.type, s)) {
+        return refuse("a static array with dynamic initialization");
+    }
+    StaticGuard g;
+    bool per_thread = x.c11_thread_local || x.cxx_thread_local;
+    if (!r.static_guard(r.context, n.entity_a(), &g))
+        return refuse("a static local without a guard");
+    uint32_t object_symbol = r.symbol_of(r.context, n.entity_a());
+    if (!object_symbol)
+        return refuse("a static local without a symbol");
+    if (per_thread)
+        return thread_static(n, g, object_symbol, constant, destructor, s);
+    Value guard = b->symbol_address(g.guard);
+    /* (the four bytes the first is in: this little-endian) */
+    Value seen =
+        b->atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
+    Value first = b->binary(Binary::And, seen, b->integer(vir::Type::I32, 0xff),
+                            false, false);
+    Label unmade = b->label(), mine = b->label(), done = b->label();
+    b->branch_if(first, done, unmade);
+    b->place(unmade);
+    Signature acquire;
+    acquire.result(Scalar::I32);
+    acquire.parameter(Scalar::Ptr);
+    Value acquired = b->call(b->symbol_address(g.acquire), acquire, &guard, 1,
+                             Scalar::I32, true);
+    b->branch_if(acquired, mine, done);
+    b->place(mine);
+    Value object = b->symbol_address(object_symbol);
+    Value aborted;
+    if (r.exceptions && g.abort)
+        aborted = guard;
+    if (!static_object(n, g, object, aborted, constant, destructor, s))
+        return false;
     Signature release;
     release.parameter(Scalar::Ptr);
     b->call(b->symbol_address(g.release), release, &guard, 1, Scalar::Ptr,
@@ -1984,8 +2038,6 @@ bool Emitter::declaration(const SemanticNode &n)
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
-        if (x.c11_thread_local || x.cxx_thread_local)
-            return refuse("a thread-local static in a block");
         if ((a.element_destructor(x.type, element) ||
              !r.static_initialized(r.context, n.b)) &&
             !guarded_static(n))
@@ -2348,6 +2400,30 @@ uint64_t Emitter::copy_size(QualifiedType t) const
     return a.entity_table[k.entity].details().data_size;
 }
 
+bool Emitter::thread_object(EntityIndex e, Value &at)
+{
+    ThreadAccess access;
+    if (!r.thread_access(r.context, e, &access))
+        return refuse("a thread-local variable without a symbol");
+    if (!access.wrapper) {
+        at = b->thread_address(access.symbol, access.model);
+        return true;
+    }
+    /* [basic.stc.thread]: the wrapper runs the initialization, which may
+       throw */
+    Signature wrapper;
+    wrapper.result(Scalar::Ptr);
+    Label pad;
+    if (r.exceptions && !unwind_pad(pad))
+        return refuse("a call that may throw where an exception needs a "
+                      "landing pad");
+    b->unwind_to(pad);
+    at = b->call(b->symbol_address(access.wrapper), wrapper, nullptr, 0,
+                 Scalar::Ptr, true);
+    b->unwind_to({});
+    return true;
+}
+
 bool Emitter::address_of(uint32_t index, Address &x)
 {
     const SemanticNode &n = node(index);
@@ -2368,14 +2444,21 @@ bool Emitter::address_of(uint32_t index, Address &x)
             return true;
         }
         const Entity &v = a.entity_table[e];
-        if (n.op || v.automatic || v.c11_thread_local || v.cxx_thread_local ||
+        if (n.op || v.automatic ||
             (v.kind != Entity::Kind::Variable &&
              v.kind != Entity::Kind::Function))
             return refuse("a name of an object that is not a local scalar");
-        uint32_t symbol = r.symbol_of(r.context, e);
-        if (!symbol)
-            return refuse("a variable without a symbol");
-        x = {.at = b->symbol_address(symbol), .align = align_of(v.type)};
+        if (v.kind == Entity::Kind::Variable &&
+            (v.c11_thread_local || v.cxx_thread_local)) {
+            if (!thread_object(e, x.at))
+                return false;
+            x.align = std::max(align_of(v.type), v.details().alignment);
+        } else {
+            uint32_t symbol = r.symbol_of(r.context, e);
+            if (!symbol)
+                return refuse("a variable without a symbol");
+            x = {.at = b->symbol_address(symbol), .align = align_of(v.type)};
+        }
         QualifiedType to;
         /* (a reference usable in constant expressions names its object
            without an odr-use, which the C lowering folds: not yet) */

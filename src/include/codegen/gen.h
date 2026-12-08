@@ -220,6 +220,9 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
+    /* the address of this thread's object of thread-local symbol, by TLS
+       model 0 local-exec, 1 initial-exec or 2 general dynamic */
+    Value thread_address(uint32_t symbol, int model);
 
     Value load(const Place &p);
     /* a 16-byte vector of type t (SPEC-vir.md 7.5) at an address aligned

@@ -29,6 +29,15 @@ struct StaticGuard {
     uint32_t atexit = 0, dso_handle = 0;
 };
 
+/* [basic.stc.thread] how this thread's object of a variable is reached: by
+   a call of its wrapper ([abi:special-names] _ZTW), or its symbol with a TLS
+   model (SPEC-vir.md tlsaddr: 0 local-exec, 1 initial-exec, 2 general
+   dynamic) */
+struct ThreadAccess {
+    uint32_t wrapper = 0, symbol = 0;
+    int model = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -80,6 +89,9 @@ struct FunctionRequest {
     /* the guard of static variable e; false: it has none */
     bool (*static_guard)(void *context, EntityIndex e,
                          StaticGuard *out) = nullptr;
+    /* false: the variable has no symbol or wrapper */
+    bool (*thread_access)(void *context, EntityIndex e,
+                          ThreadAccess *out) = nullptr;
     /* [abi:dynamic_cast] the type_info objects of two classes and
        __dynamic_cast; false: not available */
     bool (*dynamic_cast_symbols)(void *context, TypeIndex source,
