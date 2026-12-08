@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:clang_vla] a cast to a variably modified type evaluates the bounds
    its type-id writes, as C's cast: a C-style cast, static_cast and
    reinterpret_cast */
