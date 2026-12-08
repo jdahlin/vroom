@@ -8302,6 +8302,9 @@ Value Emitter::atomic_operand(uint32_t item, Scalar to)
     if (!scalar_of(node(item).type, from))
         return refused("an atomic operand of another width");
     Value v = value(item);
+    /* [conv.bool]: not the low byte of an integer */
+    if (v && from != to && to == Scalar::Bool)
+        return truth(v, from);
     if (v && from != to)
         return b->convert(v, from, to);
     return v;
