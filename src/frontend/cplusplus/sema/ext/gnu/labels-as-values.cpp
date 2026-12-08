@@ -64,6 +64,21 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     ExpressionMeaning m;
     VTRY(r, expression(n[2], m));
     VTRY_SET(r, operand_value(n, m));
+    /* clang's rule: goto *&&label is goto label, which may leave a try
+       block and destroys what it leaves */
+    if (m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
+        GotoRecord direct;
+        direct.name =
+            static_cast<decltype(direct.name)>(semantics[m.node].value);
+        direct.point.scope = current_scope;
+        direct.point.at = n[0].token();
+        direct.point.region = jump_region;
+        direct.node = n;
+        function_state.gotos.append(direct);
+        built = statement_node(SemanticNode::Kind::GotoStatement, n[0].token());
+        semantics[built].value = direct.name;
+        return r;
+    }
     QualifiedType pointee = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_const);
     QualifiedType target =
