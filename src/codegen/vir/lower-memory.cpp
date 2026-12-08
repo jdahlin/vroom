@@ -24,7 +24,7 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
     for (auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
         uint32_t limit = V->slot_count;
 
-        if (l.is_placed)
+        if (l.is_placed || l.is_variable)
             continue;
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;
@@ -1082,6 +1082,18 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     VIRBUILD_ARRAY_GROW(V->variable_is_signed, V->location_count,
                         V->variable_is_signed_capacity, 1);
     V->locations[V->location_count] = VCC_LITERAL(VirbuildLocation, s, inst);
+    /* -g: the function's own local is described where it is first given its variable (its
+       declaration, or a parameter's first use) */
+    if (!inst && e->unit->options->debug) {
+        uint32_t before = e->debug_local_count;
+
+        codegen_debug_local_add(e, s, 0, false, false);
+        if (e->debug_local_count > before) {
+            e->debug_locals[before].is_variable = true;
+            e->debug_locals[before].variable =
+                VIRBUILD_LOCAL_VARIABLE_FIRST + V->location_count;
+        }
+    }
     V->variable_types[V->location_count] = ty;
     V->variable_is_signed[V->location_count] =
         codegen_type_is_integer(c, t) && codegen_type_is_signed(c, t);

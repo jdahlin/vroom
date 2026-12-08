@@ -691,6 +691,9 @@ bool unroll_apply(vir::Function *f, Loop *L)
         n = f->blocks[L->exit].parameter_count;
         for (uint32_t j = 0; j < n; j++)
             args[j] = unroll_value(L, br_argument(f, edge_br, j));
+        /* (the edge block is bypassed: its debug values come along, D5b) */
+        unroll_debug_values(&ed, L, edge_br,
+                            edge_br + f->blocks[L->exit_edge].insn_count);
     }
     ed.insert(br_make(f, L->exit, args.data(), n), entry_br);
     /* an early exit's block: a parameter per loop value its region reads */

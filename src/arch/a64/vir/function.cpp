@@ -255,6 +255,26 @@ static void vl_target_order_adjust(void *ctx)
         L->order_positions[L->order[p]] = p;
 }
 
+namespace
+{
+/* -g (PLAN-debuginfo D5d): a mark at the next record */
+void a64_vir_debug_mark(CodegenContext *e, uint32_t id)
+{
+    codegen::debug_mark_add(e, e->record_count, id);
+}
+} // namespace
+
+namespace
+{
+/* a register byte's DWARF number: x0-x30 0-30, v0-v31 64-95 */
+int a64_vir_dwarf_register(uint8_t r)
+{
+    if (a64_vir_register_is_float(r))
+        return 64 + a64_vir_vector_register(r);
+    return a64_vir_general_register(r);
+}
+} // namespace
+
 VPRIV void a64_vir_function_body_lower(A64VirContext *L)
 {
     virbuild_lower_body(&L->drv);
@@ -535,6 +555,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &L.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
+    codegen::debug_points_lower(e, &L.drv, a64_vir_debug_mark);
     L.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
               codegen_type_is_integer(c, ft->base) &&
               codegen_type_size(c, ft->base) == 4;
@@ -671,6 +692,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     if (e->is_variadic && !CODEGEN_IS_DARWIN(c) && starts_va_list)
         a64::vir_variadic_save_areas_store(&L);
     a64_vir_function_body_lower(&L);
+    codegen::debug_ranges_make(e, f, L.slot_offsets, L.spill_offsets,
+                               a64_vir_dwarf_register);
     a64_label_define_forced(e, L.return_label);
     if (L.frame_is_at_risk &&
         e->frame_maximum + e->outgoing_argument_bytes_max + 128 > 4000)

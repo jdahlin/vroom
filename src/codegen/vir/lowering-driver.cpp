@@ -1,5 +1,7 @@
 /* The lowering driver (lowering-driver.h): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+#include <algorithm>
 #include <array>
+#include <utility>
 #include "lowering-driver.h"
 #include "common/span.h"
 
@@ -31,6 +33,49 @@ static void virbuild_edits(const VirbuildLowering *d, uint32_t *ei,
     for (; *ei < end && o->edit[*ei].pos == pos; ++*ei)
         d->target->edit(d->ctx, &o->edit[*ei]);
 }
+
+namespace
+{
+/* -g: the mark of point (instruction i, k), if a run starts or ends there (a block lowered
+   twice, at a jump, has its marks in the first copy only) */
+void virbuild_point_mark(const VirbuildLowering *d, uint32_t i,
+                         vir::ObservePoint k)
+{
+    uint32_t point = i << 2 | std::to_underlying(k);
+
+    if (!d->mark || d->mark_depth)
+        return;
+    const uint32_t *p =
+        std::lower_bound(d->points, d->points + d->point_count, point,
+                         [](uint32_t a, uint32_t b) { return a < b; });
+
+    if (p == d->points + d->point_count || *p != point)
+        return;
+    auto id = static_cast<uint32_t>(p - d->points);
+
+    if (d->point_done[id])
+        return;
+    d->point_done[id] = 1;
+    d->mark(d->row_e, id);
+}
+} // namespace
+
+namespace
+{
+/* the end point a terminator left pending, marked now (where it is lowered, or a copy starts) */
+void virbuild_point_pending_mark(const VirbuildLowering *d)
+{
+    uint32_t point = d->mark_pending, depth = d->mark_depth;
+
+    if (point == UINT32_MAX)
+        return;
+    d->mark_pending = UINT32_MAX;
+    d->mark_depth = 0;
+    virbuild_point_mark(d, point >> 2,
+                        static_cast<vir::ObservePoint>(point & 3));
+    d->mark_depth = depth;
+}
+} // namespace
 
 VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
                                      uint32_t g)
@@ -68,6 +113,13 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
         run = lo;
     }
 
+    virbuild_point_pending_mark(
+        d); /* (a copy at a jump: the jumping block ends here) */
+    /* (the block's first point before its label: one address, and a run that ended where
+       the label is joins the next) */
+    if (k->parameter_count < k->insn_count)
+        virbuild_point_mark(d, k->first + k->parameter_count,
+                            vir::ObservePoint::BeforeEdits);
     t->block_begin(ctx, b);
     if (!t->params_in_loop)
         for (uint32_t q = 0; q < k->parameter_count; q++) {
@@ -97,7 +149,23 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             if (start && f->locations[run].first <= i)
                 d->row(d->row_e, f->locations[run].SourceLocation);
         }
+        bool parameter = i < k->first + k->parameter_count;
+
+        if (!parameter)
+            virbuild_point_mark(d, i, vir::ObservePoint::BeforeEdits);
         virbuild_edits(d, &ei, eend, i);
+        if (!parameter)
+            virbuild_point_mark(d, i, vir::ObservePoint::Instruction);
+        /* the block's end: after its terminator, or where a copy of the block a jump goes to
+           starts (vir_layout_duplicate, inside the jump's lowering) */
+        bool terminator = !parameter && i + 1 == last && d->mark;
+
+        if (terminator) {
+            if (!d->mark_depth) /* (a copy's terminator marks nothing) */
+                d->mark_pending =
+                    i << 2 | std::to_underlying(vir::ObservePoint::After);
+            d->mark_depth++;
+        }
         vir::operand_iterator_init(&it, f, &x, false);
         if (t->skip_multi_operands) {
             while ((p = vir::operand_iterator_next(&it))) {
@@ -119,10 +187,16 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             t->instruction(ctx, b, i, &o->operand_registers[pos], n, res);
             pos += n + result;
         }
+        if (terminator) {
+            d->mark_depth--;
+            virbuild_point_pending_mark(d);
+        }
         /* (an invoke ends its block: its lowering stores the result, before the jump) */
         if (res != vir::VirRegisterNone && o->slot[i] != VIR_BLOCK_NONE &&
             o->spill_defined[i] && x.op != vir::Op::Invoke)
             t->result_spill(ctx, res, o->slot[i]);
+        if (!parameter && i + 1 < last)
+            virbuild_point_mark(d, i, vir::ObservePoint::After);
     }
     if (t->edits_at_block_end)
         virbuild_edits(d, &ei, eend, last);

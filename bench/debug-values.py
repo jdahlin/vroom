@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""debug-values.py: the values a debugger reads from -g -O0 programs.
+"""debug-values.py: the values a debugger reads from -g programs.
 
 Each program of src/test/debug-info with a "/* PRINT names */" comment is
 built by vpp and clang for the host, stopped at its line marked STOP under
 gdb (else lldb), and each name printed: vcc's values are clang's.  At -O0
-with VIR and, on x86-64, with the direct emitter.  Skipped without a
+with VIR and, on x86-64, with the direct emitter.  "/* LEVELS -O1 -O2 */"
+compiles vcc's side at those levels instead (clang's stays -O0, the truth;
+PLAN-debuginfo D5d).  Skipped without a
 debugger.
 """
 import glob, importlib.util, os, platform, re, shutil, subprocess, sys, tempfile
@@ -60,20 +62,23 @@ def main():
             types = []
             if w := re.search(r'/\* WHATIS (.*?) \*/', text):
                 types = w[1].split()
-            sources.append((source, stop, m[1].split(), types))
+            levels = ['-O0']
+            if o := re.search(r'/\* LEVELS (.*?) \*/', text):
+                levels = o[1].split()
+            sources.append((source, stop, m[1].split(), types, levels))
     emitters = [[]]
     with tempfile.TemporaryDirectory() as tmp:
-        for source, stop, names, types in sources:
+        for source, stop, names, types, levels in sources:
             name = os.path.basename(source)
             driver = ct.llvm('clang')
             if name.endswith('.cpp'):
                 driver = ct.llvm('clang++')
             subprocess.run([driver, '-g', '-O0', '-w', source, '-o', f'{tmp}/clang'], check=True)
             expected = values(f'{tmp}/clang', name, stop, names, types)
-            for flags in emitters:
+            for level, flags in [(level, flags) for level in levels for flags in emitters]:
                 if flags and name.endswith('.cpp'):
                     continue  # (C++ is VIR's)
-                subprocess.run([ct.VPP, '-g', '-O0', '-w', *isystem(name), *flags, '-c', source,
+                subprocess.run([ct.VPP, '-g', level, '-w', *isystem(name), *flags, '-c', source,
                                 '-o', f'{tmp}/vcc.o'], check=True)
                 subprocess.run([driver, f'{tmp}/vcc.o', '-o', f'{tmp}/vcc'], check=True)
                 got = values(f'{tmp}/vcc', name, stop, names, types)
@@ -83,7 +88,7 @@ def main():
                 for n in asked:
                     count += 1
                     if n not in expected or got.get(n) != expected[n]:
-                        print(f'FAIL {name} {" ".join(flags)}: {n}: vcc {got.get(n)}, clang {expected.get(n)}')
+                        print(f'FAIL {name} {level} {" ".join(flags)}: {n}: vcc {got.get(n)}, clang {expected.get(n)}')
                         failed += 1
     print(f'debug-values: {count} values, {failed} failures')
     sys.exit(bool(failed))

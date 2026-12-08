@@ -297,6 +297,9 @@ struct CodegenDebugLocal {
     bool is_placed;   /* offset is the lowering's, not yet the VIR walker's */
     bool is_indirect; /* the slot holds the object's address (a VLA, an
                          over-aligned local, the caller's copy) */
+    bool
+        is_variable; /* -O1 and up: in a VIR builder's variable, no slot (offset unused): its
+                         debug values say where it is (PLAN-debuginfo D5d) */
     int64_t offset;
     uint8_t base_register; /* offset is from this DWARF register, not the
                               frame base (0: the frame base) */
@@ -304,6 +307,9 @@ struct CodegenDebugLocal {
     /* VIR: the slots made when it was noted; it is in the newest of them at
        its offset (the walker reuses a dead block's storage) (0: any) */
     uint32_t slot_limit;
+    /* the next local of its block (index + 1, 0 none; a list per CodegenDebugScope) and, with
+       is_variable, the VIR builder's variable */
+    uint32_t next_in_scope, variable;
 };
 /* a block of a function: its parent and, once printed, the line rows it
    spans: [first_row, end_row), UINT32_MAX as end_row the function's end */
@@ -312,12 +318,16 @@ struct CodegenDebugScope {
     uint32_t first_row, end_row;
     bool is_ranged;   /* it has rows of its own, apart from its siblings' */
     bool has_objects; /* it or a block inside it declares something */
+    uint32_t locals;  /* the first local it declares (index + 1, 0 none) */
 };
 /* a statement's location, noted in the block it is in */
 struct CodegenDebugPosition {
     uint32_t scope, location;
 };
 #define CODEGEN_DEBUG_INLINE_LOCATION 0xf0000000u
+inline constexpr uint8_t CODEGEN_DEBUG_NO_FRAME_BASE = 0xff;
+inline constexpr uint8_t CODEGEN_DEBUG_CFA_FRAME_BASE =
+    0xfe; /* DW_OP_call_frame_cfa */
 namespace codegen
 {
 /* -g: a call the walker inlined (numbered from 1 per function; 0 is the
@@ -343,8 +353,27 @@ struct DebugInlineTree {
     uint32_t *ranges;       /* pairs of rows */
 };
 } // namespace codegen
+namespace codegen
+{
+/* PLAN-debuginfo D5d: where a variable is from mark start to mark end (codegen::debug_mark_add) */
+enum class DebugRangeKind : uint8_t {
+    Register, /* DWARF register reg */
+    Frame,    /* value: an offset from the frame base */
+    Constant  /* value: the variable's value */
+};
+struct DebugRange {
+    uint32_t symbol, start, end;
+    DebugRangeKind kind;
+    uint8_t reg;
+    int64_t value;
+};
+} // namespace codegen
 struct CodegenDebugFrame {
-    uint8_t frame_register;
+    uint8_t
+        frame_register; /* CODEGEN_DEBUG_NO_FRAME_BASE: none (a frame addressed from sp) */
+    codegen::DebugRange
+        *ranges; /* -O1 and up: the variables' locations, by symbol */
+    uint32_t range_count;
     uint32_t count;
     uint32_t scope_count;      /* blocks, numbered from 1 */
     CodegenDebugScope *scopes; /* [scope_count + 1] */
@@ -583,6 +612,10 @@ struct CodegenDataRelocation {
 struct CodegenDebugRow {
     uint32_t record_index, file, line, column;
     uint32_t inline_call; /* the inlined call it is in (0: none) */
+    /* PLAN-debuginfo D5d: 0 a line row; else a mark, mark - 1 its id: only a label
+       (.Ldbg_mFUNCTION_ID) where a variable's location starts or ends.  In the row table so
+       that whatever moves or drops records moves the marks with the rows */
+    uint32_t mark;
 };
 
 /* The LSDA's type and action tables of one function (codegen/eh-table.cpp, doc/PLAN-vir-eh.md E3): the
@@ -651,6 +684,12 @@ struct CodegenContext {
     uint32_t debug_row_count, debug_row_capacity;
     CodegenDebugLocal *debug_locals; /* -g -O0: the function's so far */
     uint32_t debug_local_count, debug_local_capacity;
+    /* -g -O1 and up: the lowering's runs as ranges (offsets before the frame's delta) */
+    codegen::DebugRange *debug_ranges;
+    uint32_t debug_range_count, debug_range_capacity;
+    /* the target's: record k emits no bytes (a label), so marks on both sides of it are one
+       address (codegen_debug_frame_store joins ranges across it); NULL: none is */
+    bool (*debug_record_is_empty)(const CodegenContext *e, uint32_t k);
     CodegenDebugScope *debug_scopes; /* [debug_scope_count + 1] */
     uint32_t debug_scope_count, debug_scope_capacity, debug_scope_current;
     CodegenDebugPosition *debug_positions;
@@ -1648,6 +1687,17 @@ VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
 VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
                                      int frame_register, int64_t delta,
                                      int incoming_register);
+namespace codegen
+{
+/* D5d: the VIR builder's variables of the locals block `scope` declares have no value from
+   here on (the walker leaves the block) */
+VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope);
+/* D5d: local `local` (an index of e->debug_locals) was declared here: from here on it is in its
+   slot, unless it is a VIR builder's variable */
+VPRIV void debug_local_declared(CodegenContext *e, uint32_t local);
+/* D5d: a range for the frame (codegen_debug_frame_store takes them) */
+VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
+} // namespace codegen
 /* debug-unit.cpp: -g's compile unit, after the code */
 VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                                      const CodegenChunk *chunks,
@@ -1663,6 +1713,18 @@ VPRIV void codegen_debug_row_add(
     uint32_t loc); /* -g: a line-table row at the next record */
 VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
                                     uint32_t n);
+namespace codegen
+{
+/* D5d: a mark (a label, no line) with id `id` at record record_index */
+VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index,
+                          uint32_t id);
+/* whether the printer writes row r: a line row, the last line row at its record */
+VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r);
+/* the rows at record k from *row on (k UINT32_MAX: all that are left), as the printer
+   writes them before that record */
+VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
+                             uint32_t function, uint32_t *row, uint32_t k);
+} // namespace codegen
 /* record k was deleted and the later ones moved down by one: the rows after it follow */
 namespace codegen
 {

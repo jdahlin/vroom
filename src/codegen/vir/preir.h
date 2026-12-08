@@ -93,11 +93,17 @@ struct VirbuildLocation {
 struct VirbuildDebugValue {
     uint32_t block, after, symbol, value;
     uint32_t sequence; /* the order noted (the last of equal ones wins) */
+    uint32_t
+        local; /* not 0: the variable is in the slot of local local - 1 (e->debug_locals) */
 };
 
 struct VirbuildContext {
     VirbuildDebugValue *debug_values;
     uint32_t debug_value_count, debug_value_capacity;
+    /* the records of locals in slots, made before the slots are final: (record, local) pairs
+       debug_locals_in_memory completes */
+    uint32_t *debug_memory_records;
+    uint32_t debug_memory_record_count, debug_memory_record_capacity;
     VirbuildPreirInsn *insns;
     uint32_t insn_count, insn_capacity;
     VirbuildPreirBlock *blocks;
@@ -174,6 +180,11 @@ struct VirbuildContext {
     /* -g (PLAN-debuginfo D5c): each variable's locations after the allocation, for the
        location lists (D5d) */
     vir::DebugLocations debug_locations;
+    /* D5d: the points the runs start or end at (sorted, their index the mark's id), and which
+       of them the lowering marked */
+    uint32_t *debug_points;
+    uint32_t debug_point_count;
+    uint8_t *debug_point_done;
     /* exceptions (exceptions.cpp): per walker cleanup node its landing pad, the slot of its
        variable (+1; 0 none yet) and its cleanup block in the pads, grown with the nodes and zero
        up to eh_node_count (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
@@ -422,6 +433,7 @@ VPRIV void virbuild_branch_if(
 VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
 VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
+struct VirbuildLowering;
 namespace codegen
 {
 /* D5b: local variable var (VIRBUILD_LOCAL_VARIABLE_FIRST + k) has value v in block b after its
@@ -461,6 +473,17 @@ uint32_t slot_at_offset_find(const SlotAtOffset *index, uint32_t count,
 /* D5c: with -g, V->debug_locations from the allocation (a lowering calls it once it is checked) */
 VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
                                  const vir::TargetRegisters *regs);
+/* D5d: the lowering's driver marks the points (lowering-driver.h): mark the target's function
+   that adds a mark at its next record */
+VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
+                              void (*mark)(CodegenContext *, uint32_t));
+/* D5d, after the body is lowered: the runs whose two ends were marked as the frame's ranges
+   (slot and spill offsets as the walker's locals have them; dwarf_register: a register byte's
+   DWARF number, -1 none) */
+VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
+                             const int64_t *slot_offsets,
+                             const int64_t *spill_offsets,
+                             int (*dwarf_register)(uint8_t));
 } // namespace codegen
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v);

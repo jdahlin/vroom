@@ -1,5 +1,6 @@
 /* The pre-IR emitted as VIR instructions. */
 #include <algorithm>
+#include "lowering-driver.h"
 #include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -218,18 +219,12 @@ VPRIV void debug_values_sort(CodegenContext *e)
 
 /* -g at -O1 and up: a named local's variable of the function itself (not an inlined copy's,
    D7) has value v in block b after pre-IR instruction after */
-VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
-                            uint32_t b, uint32_t after)
+namespace
+{
+void debug_value_push(CodegenContext *e, const VirbuildDebugValue &d)
 {
     VirbuildContext *V = e->vir_builder;
 
-    if (!e->unit->options->debug || !e->unit->options->opt)
-        return;
-    const VirbuildLocation &l =
-        V->locations[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
-
-    if (l.instance)
-        return;
     if (V->debug_value_count == V->debug_value_capacity) {
         uint32_t capacity = 256;
 
@@ -243,12 +238,58 @@ VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
         V->debug_values = static_cast<VirbuildDebugValue *>(grown);
         V->debug_value_capacity = capacity;
     }
-    V->debug_values[V->debug_value_count++] =
-        VirbuildDebugValue{.block = b,
-                           .after = after,
-                           .symbol = l.symbol,
-                           .value = v,
-                           .sequence = V->debug_value_count};
+    V->debug_values[V->debug_value_count] = d;
+    V->debug_values[V->debug_value_count].sequence = V->debug_value_count;
+    V->debug_value_count++;
+}
+
+/* where a note made now goes: the current block after its last instruction (false: no
+   block, the code is unreachable) */
+bool debug_note_place(const CodegenContext *e, uint32_t *b, uint32_t *after)
+{
+    const VirbuildContext *V = e->vir_builder;
+
+    if (!V || V->current_block == VIRBUILD_BLOCK_NONE || !e->is_reachable)
+        return false;
+    *b = V->current_block;
+    *after = V->blocks[V->current_block].last_insn;
+    return true;
+}
+} // namespace
+
+VPRIV void debug_value_note(CodegenContext *e, uint32_t var, uint32_t v,
+                            uint32_t b, uint32_t after)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    if (!e->unit->options->debug || !e->unit->options->opt)
+        return;
+    const VirbuildLocation &l =
+        V->locations[var - VIRBUILD_LOCAL_VARIABLE_FIRST];
+
+    if (l.instance)
+        return;
+    debug_value_push(e, VirbuildDebugValue{.block = b,
+                                           .after = after,
+                                           .symbol = l.symbol,
+                                           .value = v,
+                                           .sequence = 0,
+                                           .local = 0});
+}
+
+VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
+{
+    uint32_t b, after;
+
+    if (!e->unit->options->debug || !debug_note_place(e, &b, &after))
+        return;
+    debug_value_push(e,
+                     VirbuildDebugValue{.block = b,
+                                        .after = after,
+                                        .symbol = e->debug_locals[local].symbol,
+                                        .value = 0,
+                                        .sequence = 0,
+                                        .local = local + 1});
 }
 
 /* a noted value as a VIR debug value before the next instruction: a constant is copied (a slot's
@@ -261,6 +302,26 @@ static void debug_value_add_noted(CodegenContext *e,
     vir::Function *f = &V->f;
     uint32_t v = d.value;
 
+    if (d.local) {
+        if (e->debug_locals[d.local - 1].is_variable)
+            return; /* (in a variable: its stores are its records) */
+        vir::debug_value_add(f, d.symbol, 0);
+        if (V->debug_memory_record_count + 2 >
+            V->debug_memory_record_capacity) {
+            uint32_t capacity = 2 * V->debug_memory_record_capacity + 64;
+            void *grown = realloc(V->debug_memory_records,
+                                  capacity * sizeof *V->debug_memory_records);
+
+            if (!grown)
+                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+            V->debug_memory_records = static_cast<uint32_t *>(grown);
+            V->debug_memory_record_capacity = capacity;
+        }
+        V->debug_memory_records[V->debug_memory_record_count++] =
+            f->debug_value_count - 1;
+        V->debug_memory_records[V->debug_memory_record_count++] = d.local - 1;
+        return;
+    }
     vir::debug_value_add(f, d.symbol, 0);
     if (!v)
         return;
@@ -294,45 +355,40 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
     vir::Function *f = &V->f;
+    uint32_t n = V->debug_memory_record_count;
 
-    if (!e->unit->options->debug || !e->unit->options->opt || !f->block_count ||
-        !e->debug_local_count)
+    V->debug_memory_record_count = 0;
+    if (!n)
         return;
     SlotAtOffset *index = slots_by_offset(V);
 
-    for (const auto &l : common::vspan(e->debug_locals, e->debug_local_count)) {
+    for (uint32_t p = 0; p < n; p += 2) {
+        vir::DebugValue &r = f->debug_values[V->debug_memory_records[p]];
+        const CodegenDebugLocal &l =
+            e->debug_locals[V->debug_memory_records[p + 1]];
         uint32_t limit = V->slot_count;
 
         if (l.is_indirect)
-            continue;
+            continue; /* (none: the slot holds its address) */
         if (l.slot_limit && l.slot_limit < limit)
             limit = l.slot_limit;
         /* the latest slot at its offset, whatever it is */
         uint32_t k = slot_at_offset_find(index, V->slot_count, l.offset, limit,
                                          [](uint32_t) { return true; });
 
-        if (k != VIRBUILD_BLOCK_NONE) {
-            const VirbuildPreirSlot &s = V->slots[k];
+        if (k == VIRBUILD_BLOCK_NONE)
+            continue;
+        const VirbuildPreirSlot &s = V->slots[k];
 
-            if (s.final_slot != VIRBUILD_BLOCK_NONE && !s.incoming_object) {
-                uint32_t end = f->insn_count;
-
-                f->insn_count =
-                    f->blocks[0].first; /* (before the entry's first) */
-                vir::debug_value_add(f, l.symbol, 0);
-                f->insn_count = end;
-                f->debug_values[f->debug_value_count - 1].constant =
-                    vir::Insn{.op = vir::Op::Slotaddr,
-                              .type = vir::Type::Ptr,
-                              .flags = vir::VIR_DEBUG_VALUE_MEMORY,
-                              .a = s.final_slot,
-                              .b = 0,
-                              .c = 0};
-            }
-        }
+        if (s.final_slot != VIRBUILD_BLOCK_NONE && !s.incoming_object)
+            r.constant = vir::Insn{.op = vir::Op::Slotaddr,
+                                   .type = vir::Type::Ptr,
+                                   .flags = vir::VIR_DEBUG_VALUE_MEMORY,
+                                   .a = s.final_slot,
+                                   .b = 0,
+                                   .c = 0};
     }
     free(index);
-    vir::debug_values_sort(f);
 }
 
 VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
@@ -341,9 +397,135 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
     VirbuildContext *V = e->vir_builder;
 
     vir::debug_locations_free(&V->debug_locations);
-    if (e->unit->options->debug && f->debug_value_count)
-        vir::debug_locations_build(f, regs, &V->allocation,
-                                   &V->debug_locations);
+    V->debug_point_count = 0;
+    e->debug_range_count = 0;
+    if (!e->unit->options->debug || !f->debug_value_count)
+        return;
+    vir::debug_locations_build(f, regs, &V->allocation, &V->debug_locations);
+    uint32_t n = 0;
+
+    V->debug_points = static_cast<uint32_t *>(realloc(
+        V->debug_points, (2ull * V->debug_locations.run_count + 1) * 4));
+    V->debug_point_done = static_cast<uint8_t *>(
+        realloc(V->debug_point_done, 2ull * V->debug_locations.run_count + 1));
+    if (!V->debug_points || !V->debug_point_done)
+        common::out_of_memory();
+    for (const auto &r :
+         common::vspan(V->debug_locations.runs, V->debug_locations.run_count)) {
+        V->debug_points[n++] = r.start;
+        V->debug_points[n++] = r.end;
+    }
+    std::sort(V->debug_points, V->debug_points + n,
+              [](uint32_t a, uint32_t b) { return a < b; });
+    V->debug_point_count = static_cast<uint32_t>(
+        std::unique(V->debug_points, V->debug_points + n) - V->debug_points);
+}
+
+VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
+                              void (*mark)(CodegenContext *, uint32_t))
+{
+    VirbuildContext *V = e->vir_builder;
+
+    if (!V->debug_point_count)
+        return;
+    memset(V->debug_point_done, 0, V->debug_point_count);
+    d->mark = mark;
+    d->points = V->debug_points;
+    d->point_count = V->debug_point_count;
+    d->point_done = V->debug_point_done;
+}
+
+namespace
+{
+/* a point's mark, if the lowering made it (UINT32_MAX: none) */
+uint32_t debug_point_mark(const VirbuildContext *V, uint32_t point)
+{
+    const uint32_t *p = std::lower_bound(
+        V->debug_points, V->debug_points + V->debug_point_count, point,
+        [](uint32_t a, uint32_t b) { return a < b; });
+    auto id = static_cast<uint32_t>(p - V->debug_points);
+
+    if (id == V->debug_point_count || *p != point || !V->debug_point_done[id])
+        return UINT32_MAX;
+    return id;
+}
+
+/* an integer constant's value (false: another kind of constant) */
+bool debug_constant_value(const vir::Insn &in, int64_t *value)
+{
+    if (in.op != vir::Op::Iconst)
+        return false;
+    *value = static_cast<int64_t>(static_cast<uint64_t>(in.c) << 32 | in.b);
+    return true;
+}
+} // namespace
+
+VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
+                             const int64_t *slot_offsets,
+                             const int64_t *spill_offsets,
+                             int (*dwarf_register)(uint8_t))
+{
+    const VirbuildContext *V = e->vir_builder;
+
+    e->debug_range_count = 0;
+    for (const auto &r :
+         common::vspan(V->debug_locations.runs, V->debug_locations.run_count)) {
+        codegen::DebugRange q = {.symbol = r.variable,
+                                 .start = debug_point_mark(V, r.start),
+                                 .end = debug_point_mark(V, r.end),
+                                 .kind = codegen::DebugRangeKind::Register,
+                                 .reg = 0,
+                                 .value = 0};
+
+        if (q.start == UINT32_MAX || q.end == UINT32_MAX)
+            continue;
+        switch (r.kind) {
+        case vir::DebugLocation::Register: {
+            int n = dwarf_register(static_cast<uint8_t>(r.number));
+
+            if (n < 0)
+                continue;
+            q.reg = static_cast<uint8_t>(n);
+            break;
+        }
+        case vir::DebugLocation::Spill:
+            q.kind = codegen::DebugRangeKind::Frame;
+            q.value = spill_offsets[r.number];
+            break;
+        case vir::DebugLocation::Frame:
+            q.kind = codegen::DebugRangeKind::Frame;
+            q.value = slot_offsets[r.number];
+            break;
+        case vir::DebugLocation::Constant: {
+            const vir::Insn *in = &f->debug_values[r.record].constant;
+
+            if (r.number)
+                in = &f->insns[r.number];
+            q.kind = codegen::DebugRangeKind::Constant;
+            if (!debug_constant_value(*in, &q.value))
+                continue;
+            break;
+        }
+        }
+        codegen::debug_range_add(e, q);
+    }
+}
+
+VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
+{
+    uint32_t b, after;
+
+    if (!e->unit->options->debug || !debug_note_place(e, &b, &after))
+        return;
+    for (uint32_t i = e->debug_scopes[scope].locals; i;
+         i = e->debug_locals[i - 1].next_in_scope)
+        debug_value_push(
+            e, VirbuildDebugValue{.block = b,
+                                  .after = after,
+                                  .symbol = e->debug_locals[i - 1].symbol,
+                                  .value = 0,
+                                  .sequence = 0,
+                                  .local = 0});
 }
 
 } // namespace codegen

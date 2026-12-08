@@ -158,6 +158,22 @@ registers; D3 changes that and measures run time and compile time.
     from the function's base, `DW_FORM_loclistx`) or, for DWARF 4,
     `.debug_loc`.  A variable with one run over its whole scope gets a
     plain `DW_AT_location`, as clang.
+    Status: done.  Marks are rows of the line-row table (`CodegenDebugRow`
+    `mark`), so whatever moves records moves them; the driver puts one at
+    each run's start and end (a copy of a block laid out at a jump gets
+    none), and `codegen_debug_frame_store` joins runs of one location that
+    meet.  Locations: `DW_OP_reg*`, `DW_OP_fbreg` (x86-64's rsp frames:
+    from the CFA), `DW_OP_consts`+`DW_OP_stack_value`; `DW_LLE_start_end`
+    (not offset pairs yet), `.debug_loc` below DWARF 5.  Locals are now
+    described at -O1 and up (parameters, scopes, variables without a
+    location when optimized out).  A local's records end with its block,
+    and a local in memory gets its `mem` record where it is declared (one
+    record per local at the entry gave 4.5 million runs on
+    `x86_pcmpstr.c`).  Not yet: floating constants, xmm16-31, a plain
+    `DW_AT_location` for a variable with one run over its scope, locals of
+    inlined calls (D7).  Checked: gdb's values at -O1/-O2 on x86-64
+    (`debug-info/optimized.c`, `bench/debug-values.py`), `vcc-dwarf.py`
+    (verify, `.text` unchanged); arm64's values not run under a debugger.
   - **D5e, measured**: `bench/debug-values.py` at `-O2` (a value printed
     `<optimized out>` where clang's build prints it is a failure, the reverse
     a pass), `llvm-dwarfdump --statistics` coverage per suite against
