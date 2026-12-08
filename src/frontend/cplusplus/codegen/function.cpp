@@ -430,6 +430,38 @@ class Emitter
         uint32_t outer_branches;
     };
     void temporary_made(QualifiedType t, Value object);
+    /* [ext:gnu_statement_expressions] the statements of n, then last() for
+       the value, while the block's locals live; the statements are
+       full-expressions of their own */
+    template <class Last>
+    bool statement_expression(const SemanticNode &n, Last last)
+    {
+        const SemanticNode &block = node(n.a);
+        auto mark = static_cast<uint32_t>(cleanups.size());
+        bool outer = full_expression, outer_arrays = extend_arrays;
+        uint32_t outer_branches = branches, outer_extending = extending;
+        full_expression = false;
+        extend_arrays = false;
+        branches = 0;
+        extending = 0;
+        CheckedSpan<const uint32_t> items = a.semantics.items(block.first);
+        for (uint32_t i = 0; i < block.count; i++)
+            if (!statement(items[i]))
+                return false;
+        /* (the value's temporaries, destroyed before the locals) */
+        if (n.b) {
+            FullExpression result(*this);
+            if (!last() || !result.end())
+                return false;
+        }
+        if (!leave(mark, true))
+            return false;
+        full_expression = outer;
+        extend_arrays = outer_arrays;
+        branches = outer_branches;
+        extending = outer_extending;
+        return true;
+    }
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
@@ -3841,6 +3873,7 @@ bool Emitter::discard(uint32_t index)
         if (n.kind == SemanticNode::Kind::Comma)
             return discard(n.a) && discard(n.b);
         if (n.kind == SemanticNode::Kind::Zero ||
+            n.kind == SemanticNode::Kind::StatementExpression ||
             n.kind == SemanticNode::Kind::InitializerList) {
             Address x;
             return materialize(index, x);
@@ -3853,6 +3886,8 @@ bool Emitter::discard(uint32_t index)
         if (n.kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(n.op) == ConversionKind::ToVoid)
             return discard(n.a);
+        if (n.kind == SemanticNode::Kind::StatementExpression)
+            return statement_expression(n, [&] { return discard(n.b); });
         /* [expr.comma]/1 */
         if (n.kind == SemanticNode::Kind::Comma)
             return discard(n.a) && discard(n.b);
@@ -5361,6 +5396,23 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize(x, t, n.b);
+    case SemanticNode::Kind::StatementExpression:
+        return statement_expression(n, [&] {
+            /* (analysis leaves a class result an lvalue: its bytes, where
+               a copy is those) */
+            const Type &k = record(t);
+            QualifiedType element;
+            if (node(n.b).category == ValueCategory::Prvalue ||
+                k.kind != Type::Kind::ClassType ||
+                !a.copy_copies_bytes(k.entity) ||
+                a.element_destructor(t, element))
+                return initialize(x, t, n.b);
+            Address from;
+            if (!address_of(n.b, from))
+                return false;
+            b->copy(x.at, x.align, from.at, from.align, copy_size(t));
+            return true;
+        });
     case SemanticNode::Kind::Conditional: {
         Counted conditionally(branches);
         if (!n.b)
@@ -6324,6 +6376,15 @@ Value Emitter::value(uint32_t index)
         if (!discard(n.a))
             return {};
         return value(n.b);
+    case SemanticNode::Kind::StatementExpression: {
+        Value v;
+        if (!statement_expression(n, [&] {
+                v = value(n.b);
+                return v.id != 0;
+            }))
+            return {};
+        return v;
+    }
     case SemanticNode::Kind::Subscript: {
         /* [ext:gnu_vector_size] a prvalue vector's lane */
         Address x;
