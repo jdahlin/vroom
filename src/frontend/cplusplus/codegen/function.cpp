@@ -90,6 +90,8 @@ class Emitter
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
+    /* objects with a destructor being initialized element by element */
+    uint32_t partial = 0;
     /* a constructor: whether it has constructed members or bases to destroy
        if it throws ([except.ctor]/3) */
     bool constructed_members = false;
@@ -165,6 +167,8 @@ class Emitter
        destructor */
     bool constructs_destructible(uint32_t block) const;
     /* the object of type t at x initialized by node init */
+    bool initialize_list(const Address &x, QualifiedType t,
+                         const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
     bool construct(const SemanticNode &n, Value object);
     bool destroy(Value object, EntityIndex destructor);
@@ -544,8 +548,17 @@ bool Emitter::switch_statement(const SemanticNode &n)
             fallback = case_targets[i].label;
             continue;
         }
-        Label next = b->label();
         auto lo = static_cast<int64_t>(c.value);
+        /* an empty GNU range lo ... hi matches nothing */
+        if (c.b) {
+            auto top = node(c.b).value;
+            bool empty_range = static_cast<uint64_t>(top) < c.value;
+            if (::codegen::gen::scalar_is_signed(s))
+                empty_range = static_cast<int64_t>(top) < lo;
+            if (empty_range)
+                continue;
+        }
+        Label next = b->label();
         Value hit;
         if (c.b) {
             /* (a GNU case range lo ... hi: (v - lo) <= (hi - lo),
@@ -1209,10 +1222,16 @@ bool Emitter::discard(uint32_t index)
         /* [expr.context]/2: a discarded id-expression, subscript, member
            access or indirection of a volatile scalar is read (as clang) */
         Scalar s = Scalar::I64;
-        bool read_form = n.kind == SemanticNode::Kind::Indirection ||
-                         n.kind == SemanticNode::Kind::Entity ||
-                         n.kind == SemanticNode::Kind::Member ||
-                         n.kind == SemanticNode::Kind::Subscript;
+        uint32_t last = index;
+        while (node(last).kind == SemanticNode::Kind::Binary &&
+               static_cast<PreprocessingOpOrPunc>(node(last).op) ==
+                   PreprocessingOpOrPunc::Comma)
+            last = node(last).b;
+        SemanticNode::Kind form = node(last).kind;
+        bool read_form = form == SemanticNode::Kind::Indirection ||
+                         form == SemanticNode::Kind::Entity ||
+                         form == SemanticNode::Kind::Member ||
+                         form == SemanticNode::Kind::Subscript;
         if (read_form && p.is_volatile && piece_of(n.type, s))
             b->load(p);
         return true;
@@ -1464,7 +1483,6 @@ Value Emitter::advance(Value p, QualifiedType t, Value count,
 bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
 {
     const SemanticNode &n = node(init);
-    const Type &k = record(t);
     Scalar s = Scalar::I64;
     QualifiedType to;
     if (referee_of(t, to)) {
@@ -1485,7 +1503,6 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                  v);
         return true;
     }
-    uint64_t size = a.size_of_type(t);
     switch (n.kind) {
     case SemanticNode::Kind::Zero: {
         /* [dcl.init]/6: zero-initialization (a null pointer to data
@@ -1525,7 +1542,14 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             b->binary(::codegen::gen::Binary::Mul, i,
                       b->integer(vir::Type::I64, static_cast<int64_t>(step)),
                       false, false);
-        if (!construct(n, b->offset(x.at, offset)))
+        QualifiedType destructible;
+        uint32_t guarded = 0;
+        if (a.element_destructor(element, destructible))
+            guarded = 1;
+        partial += guarded;
+        bool ok = construct(n, b->offset(x.at, offset));
+        partial -= guarded;
+        if (!ok)
             return false;
         b->store(at, b->binary(::codegen::gen::Binary::Add, i,
                                b->integer(vir::Type::I64, 1), false, false));
@@ -1543,13 +1567,30 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         b->copy(x.at, x.align, from.at, from.align, copy_size(t));
         return true;
     }
-    case SemanticNode::Kind::InitializerList:
-        break;
+    case SemanticNode::Kind::InitializerList: {
+        /* [except.ctor]/3: the subobjects built would be destroyed if a
+           later initializer threw: no landing pad for that yet */
+        QualifiedType destructible;
+        uint32_t guarded = 0;
+        if (a.element_destructor(t, destructible))
+            guarded = 1;
+        partial += guarded;
+        bool ok = initialize_list(x, t, n);
+        partial -= guarded;
+        return ok;
+    }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     default:
         return refuse("an object initialized from what is not built yet");
     }
+}
+
+bool Emitter::initialize_list(const Address &x, QualifiedType t,
+                              const SemanticNode &n)
+{
+    const Type &k = record(t);
+    uint64_t size = a.size_of_type(t);
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     if (k.kind == Type::Kind::Array) {
         /* [dcl.init.aggr]/5: the elements without an initializer are
@@ -1594,9 +1635,6 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
 bool Emitter::construct(const SemanticNode &n, Value object)
 {
     EntityIndex ctor = n.entity_b();
-    uint32_t symbol = r.special_symbol_of(r.context, ctor);
-    if (!symbol)
-        return refuse("a constructor without a symbol");
     const Entity &f = a.entity_table[ctor];
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     const Type &k = record(n.type);
@@ -1645,6 +1683,11 @@ bool Emitter::construct(const SemanticNode &n, Value object)
             return true;
         }
     }
+    /* (asked only where a call is made: asking has the constructor
+       emitted) */
+    uint32_t symbol = r.special_symbol_of(r.context, ctor);
+    if (!symbol)
+        return refuse("a constructor without a symbol");
     call_symbol(b->symbol_address(symbol), f.type, record(f.type).non_throwing,
                 object, CheckedSpan<const uint32_t>(items.data(), n.count));
     return !why;
@@ -1686,7 +1729,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (r.exceptions && !non_throwing &&
         (record(a.entity_table[r.function].type).non_throwing ||
          !cleanups.empty() || constructed_members || allocations ||
-         has_epilogue))
+         has_epilogue || partial))
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
@@ -2350,11 +2393,12 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         /* a member's initialization ([class.base.init]), or a class's
            trivial copy: the object at the left operand from the right */
         Address x;
-        if (!address_of(n.a, x))
-            return false;
-        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
-        if (n.c || n.d || referee_of(target, to))
+        if (n.c || n.d || referee_of(target, to)) {
+            if (!address_of(n.a, x))
+                return false;
+            p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
             return initialize(x, target, n.b);
+        }
         /* [abi:pod]: the object may be a base subobject whose tail
            padding holds a derived class's member: its data size only */
         uint64_t size = copy_size(target);
@@ -2364,6 +2408,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
             static_cast<ConversionKind>(right.op) ==
                 ConversionKind::LvalueToRvalue)
             source = right.a;
+        /* [expr.ass]/1: the right operand first */
         Address from;
         if (node(source).category == ValueCategory::Prvalue) {
             /* [class.temporary]/2: the prvalue materialized, then copied
@@ -2372,13 +2417,15 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
             QualifiedType element;
             if (a.element_destructor(target, element))
                 return refuse("a temporary with a destructor");
-            from = {.at = b->slot(a.size_of_type(target), x.align),
-                    .align = x.align};
+            from = temporary_object(target);
             if (!initialize(from, target, source))
                 return false;
         } else if (!address_of(source, from)) {
             return false;
         }
+        if (!address_of(n.a, x))
+            return false;
+        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
         b->copy(x.at, x.align, from.at, from.align, size);
         return true;
     }

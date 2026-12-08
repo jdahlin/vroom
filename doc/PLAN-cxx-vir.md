@@ -413,7 +413,7 @@ Status: not started.
 
 ### CV8 Debug info from C++ types; remove `lower/`
 DWARF variables and types from sema's types (PLAN-debuginfo.md D4 on the
-new path).  When `-fvir-report` reports nothing on cxx/run, the C++
+new path).  When `-fvir-report` prints no `not prebuilt` line on cxx/run, the C++
 suites, Stockfish, json, Highway and V8's d8 TUs: delete `lower/`, the
 fallback and the option, and every `ast-builder.h` include in
 `frontend/cplusplus/`.  Report net lines.  Status: not started.

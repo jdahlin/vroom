@@ -191,6 +191,8 @@ def main():
     verbose = '-v' in av
     while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=on)
         i = av.index('--vflags')
+        if i + 1 == len(av) or av[i + 1].startswith('--'):
+            sys.exit('vcc-abi: --vflags needs a value')
         VIRFL.extend(av[i + 1].split())
         del av[i:i + 2]
     HOST = '--host' in av

@@ -4,7 +4,7 @@
 // ([class.cdtor]/4), pointer conversions to a base and back ([conv.ptr]/3,
 // [expr.static.cast]/11) and between pointers and integers
 // ([expr.reinterpret.cast]/4, /5).
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 int destroyed = 0;
 struct Guard {
     int v;
@@ -47,12 +47,17 @@ struct Shape {
     virtual int sides() { return 0; }
     long tag = 5;
 };
-struct Square : A, Shape {
+struct B {
+    long b = 7;
+};
+struct Square : A, Shape, B {
     int sides() override { return 4; }
 };
 
 Shape *as_shape(Square *s) { return s; }
 Square *as_square(Shape *s) { return static_cast<Square *>(s); }
+B *as_b(Square *s) { return s; }
+Square *from_b(B *p) { return static_cast<Square *>(p); }
 unsigned long bits(Square *s) { return reinterpret_cast<unsigned long>(s); }
 Square *from_bits(unsigned long v) { return reinterpret_cast<Square *>(v); }
 
@@ -70,6 +75,10 @@ int main()
         return 4;
     if (as_shape(nullptr) != nullptr || as_square(nullptr) != nullptr)
         return 5;
+    if (as_b(&sq)->b != 7 || from_b(as_b(&sq)) != &sq)
+        return 8;
+    if (as_b(nullptr) != nullptr || from_b(nullptr) != nullptr)
+        return 9;
     if (from_bits(bits(&sq)) != &sq)
         return 6;
     return 0;

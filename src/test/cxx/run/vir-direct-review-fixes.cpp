@@ -33,6 +33,29 @@ Huge make(long a)
     return h;
 }
 
+volatile int mmio = 3;
+int order[2], steps = 0;
+Big slots[2];
+int slot()
+{
+    order[steps++] = 2;
+    return 1;
+}
+Big source()
+{
+    order[steps++] = 1;
+    return Big{{8, 0, 0, 0}};
+}
+int pick(int v)
+{
+    switch (v) {
+    case 5 ... 3:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 struct Plain {
     int a;
     long b;
@@ -54,6 +77,12 @@ int main()
     alignas(16) char d[3] = {1, 2, 3};
     if (x + c.v[0] + pad + d[2] != 8)
         return 5;
+    (steps, mmio);
+    slots[slot()] = source();
+    if (order[0] != 1 || order[1] != 2 || slots[1].v[0] != 8)
+        return 7;
+    if (pick(0) || pick(4))
+        return 8;
     Plain p = Plain();
     if (p.a || p.b)
         return 6;
