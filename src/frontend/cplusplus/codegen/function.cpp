@@ -4284,10 +4284,10 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
     const SemanticNode &o = node(bound);
     Value address;
     if (o.category != ValueCategory::Prvalue) {
-        if (g.temporaries || (o.kind != SemanticNode::Kind::Entity &&
-                              o.kind != SemanticNode::Kind::Call))
+        /* (a glvalue with no temporary to extend) */
+        if (g.temporaries)
             return refuse("a guarded static reference");
-        address = value(n.b);
+        address = reference(n.b);
         if (!address)
             return false;
     } else {
