@@ -10580,9 +10580,6 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     bool class_result = returns && result.aggregate;
     if (class_result && !plain(type.operand))
         return refused_here("an always_inline function of a class result");
-    if (r.exceptions && has_filter(f))
-        return refused_here("an always_inline function with a dynamic "
-                            "exception specification");
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
     for (uint32_t i = 0; i < declared; i++)
@@ -10941,6 +10938,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     bool always = f.gnu_flags.has(GnuFlag::AlwaysInline) &&
                   !f.gnu_flags.has(GnuFlag::CompilerBuiltin);
+    /* (one with a dynamic exception specification is called: its filter is
+       a frame's own) */
+    bool filtering = always && r.exceptions && has_filter(f);
     /* what changes nothing about how a call is made */
     GnuFlags harmless = {
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
@@ -10964,7 +10964,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         changing &= ~inlinable.raw();
     if (changing)
         return refused("a call of a builtin or attributed function");
-    if (always && f.definition) {
+    if (always && !filtering && f.definition) {
         Value inlined_value;
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;

@@ -60,6 +60,17 @@ static void none() throw()
     raise(2);
 }
 
+__attribute__((always_inline)) inline void
+forced(int which) throw(std::bad_alloc)
+{
+    raise(which);
+}
+
+static void through(int which)
+{
+    forced(which);
+}
+
 static void replaced()
 {
     printf("unexpected\n");
@@ -89,6 +100,7 @@ int main()
     attempt(allows, 2);
     attempt(bare, 1);
     attempt(bare, 2);
+    attempt(through, 2);
     std::set_terminate(stopped);
     none();
 }
