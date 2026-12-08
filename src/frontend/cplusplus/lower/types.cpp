@@ -519,11 +519,11 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         at_name += lengths[i] + 1;
     }
     /* [dcl.align]: the class's alignment-specifiers, as C's aligned on
-       its first field (at offset 0), which raises the struct's alignment
-       and rounds its size */
-    if (x.details().requested_alignment && !aligned.empty() &&
-        aligned[0] < x.details().requested_alignment)
-        aligned[0] = x.details().requested_alignment;
+       the struct, not on a field: AAPCS64 passes an argument by the
+       members' alignment alone */
+    if (x.details().requested_alignment)
+        cc::ast_builder_type_record_aligned(c, made,
+                                            x.details().requested_alignment);
     c_fields[e] = static_cast<uint32_t>(fields.size());
     cc::ast_builder_type_record_complete(
         c, made, fields.data(), names.data(), lengths.data(), aligned.data(),
