@@ -4918,7 +4918,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
     } else if (state.objects[index].inactive_union) {
         /* [class.union]/2: if the union member has since become active,
            resolve the chain to its live subobject place */
-        uint32_t chain[16];
+        std::array<uint32_t, 16> chain = {};
         uint32_t depth = 0;
         uint32_t cur = index;
         while (!(cur & element_place) && cur < state.objects.size() &&
