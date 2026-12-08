@@ -1772,8 +1772,11 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     if (k.kind != Type::Kind::ClassType)
         return refuse("a list for what is not a class or array");
     const Entity &c = a.entity_table[k.entity];
-    if (c.union_ || c.details().base_count)
-        return refuse("a list of a union or of a class with bases");
+    if (c.union_ || c.details().virtual_base_count)
+        return refuse("a list of a union or of a class with virtual bases");
+    /* (a constant object's value as a list has no virtual table pointers) */
+    if (c.details().dynamic)
+        return refuse("a list of a polymorphic class");
     uint32_t i = 0;
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
@@ -1794,6 +1797,9 @@ bool Emitter::construct(const SemanticNode &n, Value object)
 {
     EntityIndex ctor = n.entity_b();
     const Entity &f = a.entity_table[ctor];
+    /* [expr.const]/13: its object is a value, no call is made */
+    if (f.immediate)
+        return refuse("a construction by an immediate constructor");
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     const Type &k = record(n.type);
     if (k.kind != Type::Kind::ClassType)
