@@ -307,15 +307,17 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 k = j - 1;
                 break;
             }
-            int64_t low = std::min(g.range.offset, r.offset);
-            int64_t high =
-                std::max(g.range.offset + static_cast<int64_t>(g.range.size),
-                         r.offset + static_cast<int64_t>(r.size));
+            /* (in __int128, as alias::overlap: offsets near INT64_MAX, which
+               the verifier allows, must not overflow) */
+            __int128 low = std::min<__int128>(g.range.offset, r.offset);
+            __int128 high = std::max<__int128>(
+                static_cast<__int128>(g.range.offset) + g.range.size,
+                static_cast<__int128>(r.offset) + r.size);
             if ((g.range.offset == r.offset ||
                  vir::alias::overlap(g.range, r)) &&
                 high - low <= 8) {
                 S.fields[j - 1].mixed = true;
-                S.fields[j - 1].range.offset = low;
+                S.fields[j - 1].range.offset = static_cast<int64_t>(low);
                 S.fields[j - 1].range.size = static_cast<uint64_t>(high - low);
                 k = j - 1;
                 break;
