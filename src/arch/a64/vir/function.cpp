@@ -254,7 +254,6 @@ static void vl_target_order_adjust(void *ctx)
     for (uint32_t p = 0; p < n; p++)
         L->order_positions[L->order[p]] = p;
 }
-
 VPRIV void a64_vir_function_body_lower(A64VirContext *L)
 {
     virbuild_lower_body(&L->drv);
@@ -662,7 +661,12 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             e->label_reference_counts[L.labels[b]] |= CODEGEN_LABEL_EXTERNAL;
     }
     L.return_label = a64_label_new(e);
-    if (e->is_variadic && !CODEGEN_IS_DARWIN(c))
+    /* the register save areas only for a va_start to point into (clang saves nothing in a
+       variadic function without one) */
+    bool starts_va_list = false;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++)
+        starts_va_list |= f->insns[v].op == vir::Op::VaStart;
+    if (e->is_variadic && !CODEGEN_IS_DARWIN(c) && starts_va_list)
         a64::vir_variadic_save_areas_store(&L);
     a64_vir_function_body_lower(&L);
     a64_label_define_forced(e, L.return_label);
