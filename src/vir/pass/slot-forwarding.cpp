@@ -29,6 +29,7 @@
  * The loads that became values are renamed in every operand, then vir::function_compact.
  */
 #include <algorithm>
+#include <array>
 #include "../vir-internal.h"
 #include "port/reserve.h"
 #include "vir/alias.h"
@@ -58,7 +59,7 @@ uint64_t byte_bits(int64_t base, int64_t offset, uint64_t size)
                                    ZERO_FILL_BYTES_MAX);
     if (from >= to)
         return 0;
-    uint64_t width = static_cast<uint64_t>(to - from);
+    auto width = static_cast<uint64_t>(to - from);
     uint64_t bits = ~uint64_t{0};
     if (width < 64)
         bits = (uint64_t{1} << width) - 1;
@@ -66,10 +67,10 @@ uint64_t byte_bits(int64_t base, int64_t offset, uint64_t size)
 }
 
 /* how a value is used, for the call-argument rules */
-enum CallUses : uint8_t {
-    CallUsesOther = 0, /* by anything but a call's argument word */
-    CallUsesNone = 1,  /* by nothing */
-    CallUsesOnly = 2   /* only as call arguments */
+enum class CallUses : uint8_t {
+    Other, /* by anything but a call's argument word */
+    None,  /* by nothing */
+    Only   /* only as call arguments */
 };
 
 constexpr uint32_t ENTRIES_MAX = 64; /* per table: the oldest goes beyond it */
@@ -82,7 +83,7 @@ struct State {
     uint32_t
         *table_size; /* per block: its entries; VIR_BLOCK_NONE not swept yet */
     uint32_t *rep;   /* per value: the value that replaces it */
-    uint8_t *call_args_only; /* per value: a CallUses */
+    CallUses *call_args_only; /* per value */
 };
 
 thread_local State S;
@@ -158,7 +159,7 @@ bool load_rewrite(vir::Function *f, uint32_t load, uint32_t x, bool *same)
             return rewrite(vir::Op::Bitcast, 0);
         if (xt == vir::Type::Ptr && ty == vir::Type::I64 && width == 3) {
             /* a call takes the pointer as its argument word as it is */
-            if (S.call_args_only[load] != CallUsesOther) {
+            if (S.call_args_only[load] != CallUses::Other) {
                 *same = true;
                 return true;
             }
@@ -320,7 +321,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     using vir::slot_forwarding::Entry;
     using vir::slot_forwarding::S;
     uint64_t pool_used = 0, removed = 0, zeros = 0;
-    Entry scratch[vir::slot_forwarding::ENTRIES_MAX];
+    std::array<Entry, vir::slot_forwarding::ENTRIES_MAX> scratch;
 
     /* what there is to do: a load of a slot (forwarding), a pointer stored (its loads may be
        call words) or a p2i */
@@ -350,7 +351,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++)
         S.table_size[b] = VIR_BLOCK_NONE;
     for (uint32_t v = 0; pointer_words && v < f->insn_count; v++)
-        S.call_args_only[v] = vir::slot_forwarding::CallUsesNone;
+        S.call_args_only[v] = vir::slot_forwarding::CallUses::None;
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
          i++) {
         vir::OperandIterator it;
@@ -360,14 +361,15 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it))) {
             if (!call || it.pos != 3)
-                S.call_args_only[*p] = vir::slot_forwarding::CallUsesOther;
-            else if (S.call_args_only[*p] == vir::slot_forwarding::CallUsesNone)
-                S.call_args_only[*p] = vir::slot_forwarding::CallUsesOnly;
+                S.call_args_only[*p] = vir::slot_forwarding::CallUses::Other;
+            else if (S.call_args_only[*p] ==
+                     vir::slot_forwarding::CallUses::None)
+                S.call_args_only[*p] = vir::slot_forwarding::CallUses::Only;
         }
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
-        vir::slot_forwarding::Table t{.entries = scratch};
+        vir::slot_forwarding::Table t{.entries = scratch.data()};
 
         if (kb->predecessor_count == 1) {
             uint32_t p = f->extra[kb->predecessor_first];
@@ -393,7 +395,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
             }
             /* (an unused one stays: it may be its slot's only exposure, SPEC 6.4) */
             if (in->op == vir::Op::P2i &&
-                S.call_args_only[i] == vir::slot_forwarding::CallUsesOnly) {
+                S.call_args_only[i] == vir::slot_forwarding::CallUses::Only) {
                 /* a call's argument word from a pointer (promotion read a pointer field as
                    one): the pointer itself */
                 S.rep[i] = in->a;
