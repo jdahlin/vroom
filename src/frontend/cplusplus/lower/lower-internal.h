@@ -520,6 +520,7 @@ class CLowering
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();
+    uint32_t noop_coroutine_handle(cc::AstQualifiedType result);
     /* each __builtin_object_size call lowered, and its C node */
     struct ObjectSizeRecord {
         const SemanticNode *node = nullptr;
