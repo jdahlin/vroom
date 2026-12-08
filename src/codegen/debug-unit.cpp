@@ -1235,8 +1235,20 @@ static bool debug_inline_has_children(const codegen::DebugInlineTree *t,
     return false;
 }
 
+/* whether scope k is inside scope outer (both of the frame; 0: the function) */
+static bool debug_scope_within(const CodegenDebugFrame *frame, uint32_t k,
+                               uint32_t outer)
+{
+    for (uint32_t s = frame->scopes[k].parent; s; s = frame->scopes[s].parent)
+        if (s == outer)
+            return true;
+    return false;
+}
+
 /* the block (-O0) an inlined call in the function itself is written in:
-   the smallest written one around all its rows (0: the function) */
+   the smallest written one around all its rows, the innermost of equal
+   ones (nested blocks with no rows of their own share their ranges)
+   (0: the function) */
 static uint32_t debug_inline_block(const CodegenDebugFrame *frame,
                                    const codegen::DebugInlineTree *t,
                                    uint32_t node)
@@ -1252,9 +1264,11 @@ static uint32_t debug_inline_block(const CodegenDebugFrame *frame,
         if (!s->is_ranged || !s->has_objects || s->first_row > first ||
             s->end_row < end)
             continue;
-        if (!best ||
-            s->end_row - s->first_row <
-                frame->scopes[best].end_row - frame->scopes[best].first_row)
+        uint32_t size = s->end_row - s->first_row;
+        uint32_t best_size =
+            frame->scopes[best].end_row - frame->scopes[best].first_row;
+        if (!best || size < best_size ||
+            (size == best_size && debug_scope_within(frame, k, best)))
             best = k;
     }
     return best;

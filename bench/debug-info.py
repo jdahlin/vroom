@@ -9,6 +9,7 @@ section relocates against a function's symbol (a weak copy may be another
 object's).  A program marked inline-frames is also compiled at -O2: its inlined
 calls (callee, call line and column, nested) are clang's.
 """
+import collections
 import glob, importlib.util, os, re, subprocess, sys, tempfile
 
 B = os.path.dirname(os.path.abspath(__file__))
@@ -62,8 +63,10 @@ def inline_chains(obj):
             if m[1] == 'abstract_origin':
                 value = value.split('"')[1]
             nodes[-1][m[1]] = value
-    return {tuple((x.get('abstract_origin'), x.get('call_line'), x.get('call_column'))
-                  for x in n['outer'] + [n]) for n in nodes}
+    # (a Counter: one chain twice where clang has it once is a difference)
+    return collections.Counter(
+        tuple((x.get('abstract_origin'), x.get('call_line'), x.get('call_column'))
+              for x in n['outer'] + [n]) for n in nodes)
 
 
 def entries(obj):
@@ -185,7 +188,7 @@ def main():
                         chains[who] = inline_chains(obj)
                     if chains['vcc'] != chains['clang'] or not chains['vcc']:
                         print(f'FAIL {label}: inlined calls at -O2\n'
-                              f'  vcc   {sorted(chains["vcc"])}\n  clang {sorted(chains["clang"])}')
+                              f'  vcc   {sorted(chains["vcc"].elements())}\n  clang {sorted(chains["clang"].elements())}')
                         failed += 1
                 for name in sorted(made['vcc'].keys() | made['clang'].keys()):
                     ours, theirs = made['vcc'].get(name), made['clang'].get(name)
