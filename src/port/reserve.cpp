@@ -45,7 +45,7 @@ __attribute__((constructor)) static void vaddress_malloc_threshold()
 #endif
 
 #if defined(__linux__) && defined(MAP_FIXED_NOREPLACE) &&                      \
-    !defined(VRESERVE_SANITIZED) && !defined(__wasm__)
+    !defined(VRESERVE_SANITIZED)
 #define VRESERVE_LAZY 1
 #endif
 

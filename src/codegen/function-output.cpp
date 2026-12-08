@@ -150,7 +150,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
     } else if (global && (y->flags & cc::AstSymbolFlagComdat) && !a->section &&
-               !CODEGEN_IS_DARWIN(c) && !WASM(c)) {
+               !CODEGEN_IS_DARWIN(c)) {
         sym_section_comdat(c, b, s, defsec);
     } else if (a->section) {
         const char *sn = c->strs[a->section - 1].s;

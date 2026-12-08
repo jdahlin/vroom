@@ -1,4 +1,3 @@
-/* vcc-xfail-wasm: TODO.md _BitInt widths above 128 and remaining targets: wasm runtime precision and ABI not implemented. */
 /* Full-precision overflow with BitInt operands and destinations.
  * Inputs reach noinline functions at runtime; compare the complete result and
  * overflow flag with the reference compiler via a deterministic digest. */

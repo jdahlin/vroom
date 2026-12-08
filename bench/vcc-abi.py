@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vcc-abi.py: cross-compiler calls (TODO.md T2), Linux under qemu or the Darwin host.
 
-  bench/vcc-abi.py [-v] [--vflags FLAGS] [--host | --target wasm64|wasm32|x86_64|win64 [--vlink] [--vir]] [PAT]
+  bench/vcc-abi.py [-v] [--vflags FLAGS] [--host | --target x86_64|win64 [--vir]] [PAT]
 
 --generated dispatches to vcc-abi-generated.py for the pinned GCC/LLVM
 cross-call generators. It accepts --count, --start, --suite, -j and Linux
@@ -30,11 +30,6 @@ vcc's build of that half extra flags (-fvir-cxx=only: the C++ front end's
 direct VIR builder).
 --host (macOS only): both halves built for the host (Apple arm64 ABI,
 system headers), linked by clang and run natively.
---target wasm64 or wasm32: both halves built for wasm*-unknown-emscripten as
-bench/vcc-wasm.py builds them (vcc's side by `vpp -c`, its own assembler and
-object writer), linked by emcc (with --vlink: vlink as wasm-ld) and run under
-node.  `/* vcc-xfail-wasm: ... */` marks a known bug there, `/* vcc-skip-wasm32:
-reason */` a test that does not apply to ILP32.
 --target x86_64 (an x86-64 Linux host): both halves built for x86_64-linux-gnu
 as bench/vcc-x86.py builds them (vcc's side by `vpp -S` and clang's
 assembler), linked against glibc and run natively; `/* vcc-xfail-x86: ... */`
@@ -59,10 +54,8 @@ CXXFL = ['-x', 'c++', '-std=c++20', '-fno-exceptions', '-fno-rtti']
 
 
 HOST = False
-WASM = None	# the vcc-wasm.py module, with its target set, for --target wasm64/wasm32
 X86 = None	# the vcc-x86.py module, for --target x86_64
 W64 = None	# the vcc-win64.py module, for --target win64
-VLINK = False
 VIRFL = []	# vcc's flags for its code generator (none: VIR is the only one)
 HOSTFL = ['-O2', '-fno-stack-protector']
 
@@ -73,7 +66,7 @@ def host_has(feature):
 
 
 def compile_(cc, src, obj, inc):
-    base = HOSTFL if HOST else WASM.BASE if WASM else X86.BASE if X86 else W64.BASE if W64 else ct.BASE
+    base = HOSTFL if HOST else X86.BASE if X86 else W64.BASE if W64 else ct.BASE
     text = open(src).read()
     flags, _ = ct.exec_marks(text)
     base = [*base, *flags]
@@ -101,10 +94,10 @@ def one(name, wd, verbose):
         d, ext = f'{DXX}/{name[4:]}', '.cpp'
     src = open(f'{d}/caller{ext}').read()
     # (C++ also natively with --target x86_64 where the test says so)
-    if ext == '.cpp' and (HOST or WASM or W64 or X86 and 'abi-cxx-x86_64' not in src):
+    if ext == '.cpp' and (HOST or W64 or X86 and 'abi-cxx-x86_64' not in src):
         return 'skip', 'C++: arm64 Linux only', None
     contract = re.search(r'/\*\s*abi-targets:\s*linux;(.*?)\*/', src, re.S)
-    if contract and (HOST or WASM):
+    if contract and HOST:
         return 'skip', 'Linux-only ABI contract: ' + ' '.join(contract.group(1).split()), None
     if W64:
         sk = re.search(r'/\*\s*vcc-skip-win64:(.*?)\*/', src, re.S)
@@ -112,7 +105,7 @@ def one(name, wd, verbose):
             return 'skip', ' '.join(sk.group(1).split()), None
         if name.startswith('avx'):
             return 'skip', 'AVX: the System V x86-64 target only', None
-    elif not (X86 or W64 or WASM or HOST) and re.search(r'/\*\s*vcc-skip-arm64:', src):
+    elif not (X86 or W64 or HOST) and re.search(r'/\*\s*vcc-skip-arm64:', src):
         return 'skip', ' '.join(re.search(r'/\*\s*vcc-skip-arm64:(.*?)\*/', src, re.S).group(1).split()), None
     elif name.startswith('msabi') and not X86:
         return 'skip', 'ms_abi/sysv_abi: x86-64 only', None
@@ -121,14 +114,9 @@ def one(name, wd, verbose):
     elif name.startswith('avx512') and not host_has('avx512bw'):
         return 'skip', 'this host has no AVX-512', None
     xf = re.search(r'/\*\s*vcc-xfail:(.*?)\*/', src, re.S) or (HOST and re.search(r'/\*\s*vcc-xfail-host:(.*?)\*/', src, re.S)) \
-        or (WASM and re.search(r'/\*\s*vcc-xfail-wasm:(.*?)\*/', src, re.S)) \
         or (X86 and re.search(r'/\*\s*vcc-xfail-x86:(.*?)\*/', src, re.S)) \
         or (W64 and re.search(r'/\*\s*vcc-xfail-win64:(.*?)\*/', src, re.S))
     xf = ' '.join(xf.group(1).split()) if xf else None
-    if WASM and 'wasm32' in WASM.TGT:
-        sk = re.search(r'/\*\s*vcc-skip-wasm32:(.*?)\*/', src, re.S)
-        if sk:
-            return 'skip', ' '.join(sk.group(1).split()), None
     objs = {}
     for half in ('caller', 'callee'):
         for cc in ('clang', 'vcc'):
@@ -145,9 +133,6 @@ def one(name, wd, verbose):
             if HOST:
                 rc, _, err = ct.sh([ct.CL, objs['caller', a], objs['callee', b], '-o', elf])
                 err = err.decode(errors='replace')
-            elif WASM:
-                elf = f'{wd}/{a}-{b}.js'
-                rc, err = WASM.link([objs['caller', a], objs['callee', b]], elf, VLINK)
             elif X86:
                 rc, err = X86.link([objs['caller', a], objs['callee', b]], elf)
             elif W64:
@@ -157,9 +142,7 @@ def one(name, wd, verbose):
                 rc, err = ct.link([objs['caller', a], objs['callee', b]], elf)
             if rc:
                 return 'fail', f'link {a}x{b}: {ct.first_err(err)}', xf
-            if WASM:
-                rc, out = WASM.run(elf)
-            elif X86:
+            if X86:
                 rc, out = X86.run(elf)
             elif W64:
                 rc, out, _ = W64.run(elf)
@@ -192,21 +175,18 @@ def main():
     verbose = '-v' in av
     while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=on)
         i = av.index('--vflags')
-        if i + 1 == len(av) or av[i + 1] in ('--host', '--target', '--vlink', '--vir', '--vflags'):
+        if i + 1 == len(av) or av[i + 1] in ('--host', '--target', '--vir', '--vflags'):
             sys.exit('vcc-abi: --vflags needs a value')
         VIRFL.extend(av[i + 1].split())
         del av[i:i + 2]
     HOST = '--host' in av
     av = [a for a in av if a not in ('-v', '--host')]
-    global WASM, VLINK
-    VLINK = '--vlink' in av
-    av = [a for a in av if a != '--vlink']
     if '--target' in av:
         i = av.index('--target')
         t = av[i + 1]
         del av[i:i + 2]
-        if t not in ('wasm64', 'wasm32', 'x86_64', 'win64'):
-            sys.exit(f'vcc-abi: --target {t}: wasm64, wasm32, x86_64 or win64')
+        if t not in ('x86_64', 'win64'):
+            sys.exit(f'vcc-abi: --target {t}: x86_64 or win64')
         if '--vir' in av:	# (VIR is the only code generator: accepted, no effect)
             av.remove('--vir')
         if t == 'win64':
@@ -218,20 +198,13 @@ def main():
                 sys.exit(f'vcc-abi: {why}')
             W64.rt_obj()
             W64.hostenv.wine_start(W64.PREFIX)
-        elif t == 'x86_64':
+        else:
             global X86
             spec = importlib.util.spec_from_file_location('vx', f'{B}/vcc-x86.py')
             X86 = importlib.util.module_from_spec(spec); spec.loader.exec_module(X86)
             X86.rt_obj()
-        else:
-            spec = importlib.util.spec_from_file_location('vw', f'{B}/vcc-wasm.py')
-            WASM = importlib.util.module_from_spec(spec); spec.loader.exec_module(WASM)
-            WASM.set_target(t == 'wasm32')
-            WASM.rt_obj()
-            if VLINK:
-                WASM.VLENV = WASM.vlink_env()
     pat = av[0] if av else None
-    if not HOST and not WASM and not X86 and not W64:
+    if not HOST and not X86 and not W64:
         ct.build_rt()
     names = sorted(n for n in os.listdir(D) if os.path.isdir(f'{D}/{n}') and (not pat or re.search(pat, n)))
     if os.path.isdir(DXX):
@@ -260,7 +233,7 @@ def main():
         if st != 'pass' or verbose:
             print(f'{st:5} {n}: {why}', flush=True)
     shutil.rmtree(tmp, ignore_errors=True)
-    print(f'abi{" (host)" if HOST else f" ({WASM.TGT[9:]})" if WASM else " (x86_64)" if X86 else " (win64)" if W64 else ""}: {passes} pass, {xfails} xfail, {fails} fail' + (f', {skips} skipped' if skips else ''))
+    print(f'abi{" (host)" if HOST else " (x86_64)" if X86 else " (win64)" if W64 else ""}: {passes} pass, {xfails} xfail, {fails} fail' + (f', {skips} skipped' if skips else ''))
     sys.exit(1 if fails else 0)
 
 

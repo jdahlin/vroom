@@ -1,4 +1,3 @@
-/* vcc-xfail-wasm: TODO.md _BitInt remaining targets: wasm runtime precision not implemented. */
 /* Precise-width runtime arithmetic, load/store, conversion and comparisons. */
 typedef unsigned __int128 U;
 typedef __int128 S;

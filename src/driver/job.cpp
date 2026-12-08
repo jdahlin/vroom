@@ -163,7 +163,7 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.show_includes = job->show_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
-    job->target_linux = !job->darwin && !job->wasm_bits && !job->target_x64;
+    job->target_linux = !job->darwin && !job->target_x64;
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
@@ -522,7 +522,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .no_fp_contract = job->no_fp_contract,
         .no_jump_tables = job->no_jump_tables,
         .no_builtin = job->freestanding || job->no_builtin,
-        .wasm_sjlj = job->sjlj,
         .implicit_fn = job->standard == 89 || job->allow_implicit_function,
         .c2y = job->standard == 23 && job->standard_version &&
                !strcmp(job->standard_version, "202400L"),
@@ -546,7 +545,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .dbg_version = job->dwarf_version,
         .cfi = job->cfi > 0,
         .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
-              !job->wasm_bits && job->cfi > 0,
+              job->cfi > 0,
         .rtti = !job->no_rtti,
         .no_seh = job->no_seh,
         .dbg_name = job->main_file,
@@ -598,7 +597,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
     }
     co.obj = driver::object;
     co.as = driver::assembler;
-    co.wasm_obj = &driver::wasm_object;
     if ((job->layout_checks || job->emit_assembly == 1) && job->output_file &&
         strcmp(job->output_file, "-")) {
         std::array<char, 4096> path;
@@ -658,12 +656,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         if (job->status && outrename)
             unlink(outtmp.data());
     }
-    if (!job->status && job->emit_assembly == 2 &&
-        PP_IS_WASM(job->pp_options.target))
-        job->status = driver::output_write(env->cwd, job->output_file,
-                                           env->outfd, driver::wasm_object.p,
-                                           driver::wasm_object.n, job->errfd);
-    else if (!job->status && job->emit_assembly == 2)
+    if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
     if (!job->status && job->emit_assembly && job->depfile) /* -S and -c */

@@ -1,4 +1,3 @@
-/* vcc-xfail-wasm: TODO.md wasm: 128-bit overflow builtins: full-width arithmetic and overflow flags are not lowered. */
 /* Full-precision overflow with standard integer operands and destinations.
  * Inputs reach noinline functions at runtime; compare the complete result and
  * overflow flag with the reference compiler via a deterministic digest. */

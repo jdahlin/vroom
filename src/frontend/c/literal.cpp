@@ -14,7 +14,7 @@ namespace cc
 static inline cc::AstQualifiedType
 literal_integer_type(cc::Context *c, uint64_t v, int l, bool u, bool dec)
 {
-    /* long: 64 bits, or 32 under ILP32 and LLP64 */
+    /* long: 64 bits, or 32 under LLP64 */
     uint64_t lmax = CC_LONG32(c) ? INT32_MAX : INT64_MAX,
              ulmax = CC_LONG32(c) ? UINT32_MAX : UINT64_MAX;
 

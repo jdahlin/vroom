@@ -7,7 +7,7 @@
  * queued per function (em_switch_values_queue) and the table is written after the function, inside
  * its chunk (em_switch_values_emit, called by the backends after end_function); a retried function
  * discards the queue (em_switch_values_reset) so regeneration does not duplicate tables.  Used through
- * adapters in walk/switch-values.c, arm64 and wasm.
+ * adapters in walk/switch-values.c and arm64.
  */
 #include <array>
 #include "common/literal.h"
@@ -295,15 +295,10 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
         }
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CodegenItemText);
-        if (WASM(e->compile_context)) {
-            common::vtext_string_append(&e->out, "\t.section\t.rodata.");
-            codegen_reference_name_append(e->compile_context, &e->out, ref);
-            common::vtext_string_append(&e->out, ",\"\",@\n");
-        } else
-            common::vtext_string_append(
-                &e->out, CODEGEN_IS_WIN64(e->compile_context)
-                             ? "\t.section\t.rdata,\"dr\"\n"
-                             : "\t.section\t.rodata,\"a\",@progbits\n");
+        common::vtext_string_append(
+            &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                         ? "\t.section\t.rdata,\"dr\"\n"
+                         : "\t.section\t.rodata,\"a\",@progbits\n");
         common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
@@ -321,12 +316,6 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
                 common::vtext_unsigned_append(&e->out,
                                               switch_value_bytes(t)[i]);
                 common::vtext_char_append(&e->out, '\n');
-            }
-            if (WASM(e->compile_context)) {
-                common::vtext_string_append(&e->out, "\t.size\t");
-                codegen_reference_name_append(e->compile_context, &e->out, ref);
-                common::vtext_format_append(
-                    &e->out, ", %llu\n", static_cast<unsigned long long>(len));
             }
         }
     }

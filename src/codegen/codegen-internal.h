@@ -104,13 +104,6 @@
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */
 #define CODEGEN_IS_DARWIN(c) ((c)->o->target == pp::PpDarwin)
-/* WebAssembly (wasm64): arch/wasm/codegen/ generates the functions, data-objects.c the data */
-#ifdef VCC_WASM
-#define WASM(c) PP_IS_WASM((c)->o->target)
-#else
-#define WASM(c) 0 /* wasm is not built (make VCC_WASM=1): the branches vanish */
-#endif
-#define WASM32(c) ((c)->o->target == pp::PpWasm32)
 /* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions (PLAN-x86.md), for
  * x86-64 Linux and Windows x64 */
 #define CODEGEN_IS_X64(c) PP_IS_X86_64((c)->o->target)
@@ -123,8 +116,7 @@
 
 /*
  * A C99 inline definition or GNU extern inline: not emitted (another TU
- * has the definition).  The wasm target has no inliner, so it emits a local
- * copy of one it calls, as clang's inlining would make it unneeded.
+ * has the definition).
  */
 static inline bool codegen_symbol_is_inline_only(const cc::Sym *y)
 {
@@ -811,7 +803,6 @@ struct CodegenContext {
     size_t round_log_count,
         round_log_item_start; /* ... and where the current item's starts */
     jmp_buf bail_jump;
-    struct Wst *wasm_state; /* WASM: arch/wasm/codegen/ state (wimpl.h) */
     struct WalkState
         *walk_state; /* X86: the walker's state (codegen/walk/walk.h) */
     struct X64LoweringContext
@@ -1139,9 +1130,6 @@ VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
                                   const EmSwitchValuesRecipe *r);
 VPRIV void em_switch_values_reset(CodegenContext *e);
 VPRIV void em_switch_values_emit(CodegenContext *e);
-#ifdef VCC_WASM
-VPRIV bool wswitch_values(CodegenContext *e, uint32_t n);
-#endif
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
 VPRIV double codegen_clock_seconds();
@@ -1256,9 +1244,6 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
                                 uint32_t *to);
 VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n);
 
-#ifdef VCC_WASM /* only wasm's emitter calls it */
-VPRIV bool em_cmpzero(CodegenContext *e, uint32_t n, uint32_t *operand);
-#endif
 VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
                        I128 *rhs);
 VPRIV bool em_xor_not(cc::Context *c, cc::AstQualifiedType ty, int op,
@@ -1779,15 +1764,6 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i);
 /* the walker's ecx_free per lowering (codegen/walk/statement.cpp) */
 VPRIV void
 virbuild_ecx_free(CodegenContext *e); /* codegen/vir/lower-call.cpp */
-/* arch/wasm/codegen/ */
-#ifdef VCC_WASM
-VPRIV void wasm_emit_function(CodegenContext *e, uint32_t s);
-VPRIV void wasm_ecx_free(CodegenContext *e);
-#else /* not built: the callers' WASM(c) branches are dead */
-static inline void wasm_emit_function(CodegenContext *e, uint32_t s)
-{
-}
-#endif
 VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
                                   const char **why);
 VPRIV bool a64_vir_function_lower(
@@ -1813,23 +1789,6 @@ VPRIV void virbuild_pass_switch_read(
     const char *
         dump_after); /* -fvir-passes=ITEMS, -fvir-dump-after=PASS[@F] (NULL: none) */
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
-#ifdef VCC_WASM
-VPRIV void wasm_data_ref(CodegenContext *e, uint32_t ref);
-VPRIV void wasm_header(cc *c, tbuf *hdr, CodegenContext *ctx, int nthr);
-VPRIV void wasm_tail(cc *c, tbuf *t, std::atomic<uint8_t> *claimed);
-#else
-static inline void wasm_data_ref(CodegenContext *e, uint32_t ref)
-{
-}
-static inline void wasm_header(cc::Context *c, common::Tbuf *hdr,
-                               CodegenContext *ctx, int nthr)
-{
-}
-static inline void wasm_tail(cc::Context *c, common::Tbuf *t,
-                             std::atomic<uint8_t> *claimed)
-{
-}
-#endif
 /* prepass.c */
 VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n);
 VPRIV uint32_t codegen_expression_constant_index(cc::Context *c, uint32_t n);

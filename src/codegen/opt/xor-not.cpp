@@ -2,8 +2,8 @@
  * xor-not.c: x ^ -1 is ~x, after the usual integer conversions.
  *
  * em_xor_not(c, ty, op, rhs) is true when the operator is ^ and the constant, wrapped to the type
- * (codegen_integer_truncate), is all ones; 4- and 8-byte integers.  Used by the shared walker, arm64's arithmetic
- * and wasm's emitter, which then emit the complement.
+ * (codegen_integer_truncate), is all ones; 4- and 8-byte integers.  Used by the shared walker and arm64's arithmetic,
+ * which then emit the complement.
  */
 #include "../codegen-internal.h"
 

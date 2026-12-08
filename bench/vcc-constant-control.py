@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded constant-control codegen/effect contracts for all three outputs."""
+"""Bounded constant-control codegen/effect contracts for both targets."""
 import argparse
 import importlib.util
 from pathlib import Path
@@ -15,19 +15,14 @@ spec.loader.exec_module(opt)
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--vpp', default=str(Path(BUILD)/'vpp'))
-    ap.add_argument('--vlink', default=str(Path(BUILD)/'vlink'))
-    ap.add_argument('--target', default='wasm64-unknown-emscripten')
+    ap.add_argument('--target', default='x86_64-linux-gnu')
     ap.add_argument('--clang', default=llvm('clang'))
-    ap.add_argument('--node', default='node')
     ap.add_argument('--qemu', default='qemu-aarch64')
     ap.add_argument('--qemu-x86')
     ap.add_argument('--compile-only', action='store_true')
     args = ap.parse_args()
     args.rule = 'constant-control'
-    args.node_flags = []
     arch = args.target.split('-')[0]
-    if arch == 'wasm64' and '--experimental-wasm-memory64' in opt.run([args.node, '--v8-options']):
-        args.node_flags = ['--experimental-wasm-memory64']
     source = Path(R)/'src/test/vcc/constant_control.c'
     with tempfile.TemporaryDirectory(prefix='vcc-constant-control-') as tmp:
         directory = Path(tmp)
@@ -39,11 +34,8 @@ def main():
             if level and re.search(r'\b(?:callq?|bl|b|jmpq?)\s+never_control\b', text):
                 raise RuntimeError(f'O{level}: retained unreachable never_control')
             for name, symbol in [('control_volatile','observed'), ('control_atomic','atom')]:
-                function = opt.body(text, name, arch.startswith('wasm'))
-                if arch.startswith('wasm'):
-                    memory_read = (re.search(r'\bi(?:32|64).const\s+'+symbol+r'\b',function) and
-                                   re.search(r'\bi32.load\b',function))
-                elif arch == 'x86_64':
+                function = opt.body(text, name)
+                if arch == 'x86_64':
                     direct = re.search(r'\bmovl\s+'+symbol+r'\(%rip\)',function)
                     addr = re.search(r'\bleaq\s+'+symbol+r'\(%rip\),\s*%(\w+)',function)
                     indirect = addr and re.search(r'\bmovl\s+\(%'+addr[1]+r'\)',function)
@@ -60,12 +52,9 @@ def main():
                             for word in re.findall(r'\.inst\s+0x([0-9a-f]+)',function))
                 if not memory_read:
                     raise RuntimeError(f'{name}: lost {symbol} memory read\n{function}')
-            named = opt.body(text, 'control_named_call', arch.startswith('wasm'))
+            named = opt.body(text, 'control_named_call')
             if not re.search(r'\b(?:callq?|bl|b|jmpq?)\s+strcmp\b', named):	# (a call or a sibling call)
                 raise RuntimeError('folded an ordinary user-defined strcmp call')
-            if arch.startswith('wasm'):
-                if re.search(r'\bcall\s+step\b', opt.body(text, 'control_not_evaluated', True)):
-                    raise RuntimeError('evaluated a dead/unevaluated operand')
             if not args.compile_only:
                 opt.execute(args, directory, assembly, arch, source, level)
             print(f'{args.target} O{level}: constant-control OK')

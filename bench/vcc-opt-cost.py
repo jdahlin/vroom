@@ -23,9 +23,8 @@ from hostenv import BUILD, R, llvm
 SOURCES = ('deep_mixed', 'register_locals', 'bit_cast', 'stack_cells',
            'integer_identities', 'deep_conditional', 'unsigned_pow2',
            'signed_pow2', 'atomic_ops', 'mem_builtin_inline', 'bitint_runtime',
-           'wasm_frame_cells')
-TARGETS = ('x86_64-linux-gnu', 'aarch64-linux-gnu',
-           'wasm32-unknown-emscripten', 'wasm64-unknown-emscripten')
+           'frame_cells')
+TARGETS = ('x86_64-linux-gnu', 'aarch64-linux-gnu')
 
 
 def digest(path):

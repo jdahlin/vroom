@@ -161,7 +161,7 @@ static const char *target_features_parse(int argc, char **argv,
 /* 0 to go on; 1: the job ends (status and message set) */
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 {
-    if (!job->target_x64 && !job->wasm_bits) {
+    if (!job->target_x64) {
         /* arm64: x86 instruction-set switches (-mavx2, -mno-sse, ...) are
 		   errors, as clang's TargetSpecific options; -msse4/-msse4.2 are
 		   only unused there, so they stay accepted. */

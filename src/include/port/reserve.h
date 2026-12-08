@@ -26,7 +26,7 @@
  * kernel does not fault for user buffers): read(2) into a reservation and
  * write(2) out of one go through vaddress_touch first.
  *
- * Elsewhere (macOS, which does not enforce RLIMIT_AS; wasm; the sanitizer
+ * Elsewhere (macOS, which does not enforce RLIMIT_AS; the sanitizer
  * builds, whose shadow memory lies in that zone; VCC_VMREG_CHECK and _STATS)
  * it is a MAP_NORESERVE mmap.
  * Under gdb: handle SIGSEGV nostop noprint pass.

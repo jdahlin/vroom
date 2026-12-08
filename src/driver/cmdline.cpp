@@ -737,25 +737,18 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             if (a[1] == '-')
                 job->target_name = a + 9;
 
-            if (strstr(a, "wasm64")) {
-                job->wasm_bits = 64;
-            } else if (strstr(a, "wasm32")) {
-                job->wasm_bits = 32;
-            } else {
-                job->wasm_bits = 0;
-            }
-#ifndef VCC_WASM
-            if (job->wasm_bits) {
-                dprintf(job->errfd, "vcc: error: this build has no WebAssembly "
-                                    "support (make VCC_WASM=1)\n");
+            if (strstr(a, "wasm")) {
+                const char *triple = a;
+
+                if (a[1] == '-')
+                    triple = a + 9;
+                dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
+                        triple);
                 job->status = 1;
                 return 1;
             }
-#endif
-            job->darwin =
-                !job->wasm_bits && (strstr(a, "darwin") || strstr(a, "apple"));
-            job->target_x64 =
-                !job->wasm_bits && !job->darwin && strstr(a, "x86_64");
+            job->darwin = strstr(a, "darwin") || strstr(a, "apple");
+            job->target_x64 = !job->darwin && strstr(a, "x86_64");
             /* Windows x64, the MinGW-w64 flavour: x86_64-w64-mingw32, x86_64-w64-windows-gnu, x86_64-pc-windows-gnu */
             job->target_win64 =
                 job->target_x64 && (strstr(a, "mingw32") ||
@@ -907,11 +900,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             job->no_jump_tables = 0;
         else if (!strncmp(a, "-fno-builtin-", 13))
             cc::builtin_disable(job->disabled_builtins, a + 13);
-        else if (!strcmp(a, "-mllvm") && i + 1 < argc) {
-            /* emcc -sSUPPORT_LONGJMP=wasm: setjmp/longjmp through wasm exceptions */
-            if (!strcmp(argv[++i], "-wasm-enable-sjlj"))
-                job->sjlj = 1;
-        } else if (!strcmp(a, "-finstrument-functions"))
+        else if (!strcmp(a, "-mllvm") && i + 1 < argc)
+            i++; /* LLVM's own options: none is ours */
+        else if (!strcmp(a, "-finstrument-functions"))
             job->instrument_functions = 1;
         else if (!strcmp(a, "-fomit-frame-pointer"))
             job->omit_frame_pointer = 1;

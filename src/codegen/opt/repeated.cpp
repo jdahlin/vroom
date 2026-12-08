@@ -5,8 +5,7 @@
  * em_repeated_integer(e, n) returns an EM_ID_* recipe (the result is zero, true, or unknown).  Only
  * for an ordinary automatic variable of 1 to 8 bytes: not static or extern, address never taken, not
  * volatile or atomic, no asm name.  Anything that another thread or a signal handler could change
- * is excluded by those rules.  -O1 and up.  Used by the shared walker, arm64's expression code and
- * wasm's emitter.
+ * is excluded by those rules.  -O1 and up.  Used by the shared walker and arm64's expression code.
  */
 #include "../codegen-internal.h"
 

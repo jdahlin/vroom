@@ -11,7 +11,6 @@
 #   ci/premerge.sh asan     ASan+UBSan build: vcc suite, diag, stress, vccd, vlink-bad, fuzz-regress
 #   ci/premerge.sh tsan     TSan build: vcc suite (threaded emitter), VIR x86
 #   ci/premerge.sh tsan-vccd  TSan build: vccd service and stress
-#   ci/premerge.sh wasm     the C suites for wasm64 (emcc + node); DISABLED, manual (doc/PLAN-wasm.md)
 #   ci/premerge.sh win64    Windows x64 (MinGW-w64) under Wine: suites, vlink PE, libvccrt, var COFF;
 #                           exports the programs for the native Windows job (doc/PLAN-win64.md WIN9)
 #
@@ -19,7 +18,7 @@
 # Each step's output goes to build/linux/ci-logs/STEP.log (CI uploads it on
 # failure); the script runs every step and fails at the end if any failed.
 set -u
-JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|wasm|win64}
+JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|win64}
 cd "$(dirname "$0")/.."
 J=${CI_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
 # cxx-run's -O levels: -O0 (its symbols are compared with clang's) and -O2
@@ -310,19 +309,6 @@ tsan-vccd)
 	B=$(dirname "$BUILD")/src-tsan
 	step vccd         python3 bench/vccd-test.py --bin-dir "$B"
 	step stress-vccd  python3 bench/vcc-stress.py --vccd --bin-dir "$B"
-	;;
-wasm)
-	# disabled (2026-11-13): needs the wasm sources compiled in
-	build vcc -D VCC_WASM=ON
-	step switch-bitsets-wasm32 python3 bench/vcc-switch-bitsets.py --target wasm32-unknown-emscripten --run
-	step switch-bitsets-wasm64 python3 bench/vcc-switch-bitsets.py --target wasm64-unknown-emscripten --run
-	step opt-rules-wasm32 python3 bench/vcc-opt-rules.py --target wasm32-unknown-emscripten --run
-	step opt-rules-wasm64 python3 bench/vcc-opt-rules.py --target wasm64-unknown-emscripten --run
-	step wasm-cells python3 bench/vcc-wasm-cells.py
-	step wasm-flow python3 bench/vcc-wasm-flow.py
-	step const-control-wasm32 python3 bench/vcc-constant-control.py --target wasm32-unknown-emscripten
-	step const-control-wasm64 python3 bench/vcc-constant-control.py --target wasm64-unknown-emscripten
-	step wasm64       python3 bench/vcc-wasm.py -j "$J"
 	;;
 win64)
 	# switched off since 2026-12-03: VIR, the only code generator, has no

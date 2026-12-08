@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """Offline injected oracle failures; no compiler or execution of test sources."""
-import contextlib
-import io
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -19,7 +17,7 @@ def load(name):
 class OracleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.modules = [load(n) for n in ('vcc-ctests', 'vcc-x86', 'vcc-wasm')]
+        cls.modules = [load(n) for n in ('vcc-ctests', 'vcc-x86')]
 
     def invoke(self, m, root):
         path = root / 'sample.c'
@@ -81,7 +79,7 @@ class OracleTests(unittest.TestCase):
         for m in self.modules:
             with self.subTest(module=m.__name__), tempfile.TemporaryDirectory() as td:
                 path=Path(td)/'sample.c'
-                path.write_text('/* vcc-xfail: known bug */\n/* vcc-xfail-wasm: known bug */\nint main(void){return 0;}')
+                path.write_text('/* vcc-xfail: known bug */\nint main(void){return 0;}')
                 if m.__name__=='vcc-ctests': m.init(False,'runtime-hash')
                 with patch.object(m,'OUT',td), patch.object(m,'reference',return_value={'error':'oracle-compile','why':'timed out after 60s'}):
                     result=m.one(('vcc','sample',str(path)))
@@ -130,7 +128,7 @@ class OracleTests(unittest.TestCase):
                     self.assertIn('assertion detail', result['why'])
 
     def test_runner_process_signal_remains_fatal(self):
-        for m in (self.modules[0], self.modules[2]):
+        for m in (self.modules[0],):
             runner = 'qemu' if m.__name__ == 'vcc-ctests' else 'run'
             with self.subTest(module=m.__name__), tempfile.TemporaryDirectory() as td:
                 with patch.object(m, 'OUT', td), patch.object(m, 'sh', return_value=(0,b'',b'')), \
@@ -139,54 +137,6 @@ class OracleTests(unittest.TestCase):
                     result = self.invoke(m, Path(td))
                     self.assertEqual(result['error'], 'oracle-run')
                     self.assertIn('signal 11', result['why'])
-
-    def test_wasm_explicit_label_requirement_precedes_compilers(self):
-        wasm = self.modules[2]
-        directive = '/* { dg-require-effective-target label_values } */'
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / 'case.c'
-            path.write_text(directive + '\nint main(void){return 0;}')
-            with patch.object(wasm, 'reference', side_effect=AssertionError('oracle must not run')), \
-                 patch.object(wasm, 'sh', side_effect=AssertionError('compiler must not run')):
-                result = wasm.one(('gcc', 'case', str(path)))
-                self.assertEqual(result[1:3], ('skip', 'unsupported-target'))
-                self.assertIn('label_values', result[3])
-        for suite, text in [('vcc', directive), ('gcc', 'int label_values;'),
-                            ('gcc', '/* { dg-require-effective-target indirect_jumps } */'),
-                            ('gcc', '/* { dg-require-effective-target label_values { target x86_64-*-* } } */')]:
-            with self.subTest(suite=suite, text=text):
-                self.assertIsNone(wasm.unsupported_requirement(suite, text))
-        for name in ('20071220-1', '20071220-2', '990208-1'):
-            src = Path(wasm.T) / 'gcc-torture/execute' / (name + '.c')
-            self.assertIn('label_values', wasm.unsupported_requirement('gcc', src.read_text()))
-
-
-    def test_wasm_backend_fatal_is_not_a_capability_skip(self):
-        wasm = self.modules[2]
-        for message in ("WebAssembly hasn't implemented computed gotos",
-                        'relocations for function or section offsets are only supported in metadata sections'):
-            err = ('fatal error: error in backend: ' + message +
-                   '\nPLEASE submit a bug report\nclang: error: clang frontend command failed with exit code 70').encode()
-            with tempfile.TemporaryDirectory() as td, patch.object(wasm, 'OUT', td), \
-                 patch.object(wasm, 'sh', return_value=(1, b'', err)):
-                result = self.invoke(wasm, Path(td))
-                self.assertEqual(result['error'], 'oracle-compile')
-                self.assertFalse((Path(td) / 'ref/vcc/sample.json').exists())
-
-
-    def test_wasm_unexpected_results_always_name_the_case(self):
-        wasm = self.modules[2]
-        for status in ('fail', 'error'):
-            output = io.StringIO()
-            with contextlib.redirect_stdout(output):
-                wasm.report_case('gcc', 'example', status, 'oracle-run', 'timed out')
-            self.assertIn(status.upper() + ' oracle-run gcc/example: timed out', output.getvalue())
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            wasm.report_case('gcc', 'example', 'xfail', 'run', 'known')
-            wasm.report_case('gcc', 'example', 'skip', 'unsupported-target', 'label_values')
-        self.assertEqual(output.getvalue(), '')
-
 
     def test_missing_tool(self):
         rc,_,err=self.modules[0].sh(['/no/such/compiler'])

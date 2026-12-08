@@ -1,6 +1,6 @@
 /*
  * Checked arithmetic: sizes and offsets that come out of an input file
- * (objects, archives, wasm modules) and the constant folds whose overflow
+ * (objects, archives) and the constant folds whose overflow
  * is a diagnostic.  A bounds check written as `off + n <= size` is wrong
  * when the addition wraps; these say what they mean.  The only callers of
  * the compiler's overflow builtins in vcc's own code.

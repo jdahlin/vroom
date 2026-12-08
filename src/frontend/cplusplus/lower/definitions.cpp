@@ -662,8 +662,7 @@ bool CLowering::function_definition(EntityIndex e)
        object variant is an alias of the base object one; when weak
        (an explicit instantiation definition), both are in one COMDAT
        group named by the C5/D5 variant */
-    if (target_id != pp::PpDarwin && target_id != pp::PpWin64 &&
-        !PP_IS_WASM(target_id)) {
+    if (target_id != pp::PpDarwin && target_id != pp::PpWin64) {
         OwnedBuffer base_name, group_name, why;
         if (itanium_symbol_name(analysis, tokens.pp, e, base_name.get(), 2,
                                 why.get()) &&

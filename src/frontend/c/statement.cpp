@@ -271,8 +271,6 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
         return false;
     if (strspn(s, "0123456789") == strlen(s))
         return true;
-    if (PP_IS_WASM(c->o->target))
-        return true;
     if (!CC_X86_64(c)) {
         static const auto names = std::to_array<const char *const>(
             {"sp", "wsp", "fp", "lr", "za", "zt0"});
@@ -342,8 +340,6 @@ static bool asm_constraint_is_foreign(cc::Context *c, const char *s, bool out)
     const char *bad = "tufAabcdDqRCGelv";
     const char *bad_output = "EFsp";
 
-    if (PP_IS_WASM(c->o->target))
-        return false;
     if (CC_X86_64(c)) {
         bad = "w";
         bad_output = "f"; /* (clang: "f" is an input only) */

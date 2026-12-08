@@ -4,7 +4,7 @@
  * em_mulshift(c, ty, &op, &rhs) rewrites the operator and the constant in place for 4- and 8-byte
  * integers, signed included: the low bits of the product are the same whenever the multiplication is
  * defined, and no shift node is built, so the caller's evaluation order and diagnostics are
- * unchanged.  Used by the shared walker and wasm's emitter.
+ * unchanged.  Used by the shared walker.
  */
 #include <bit>
 #include "../codegen-internal.h"
