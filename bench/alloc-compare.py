@@ -27,7 +27,7 @@ VPP = os.environ.get('VPP', str(ROOT / 'build/linux/src/vpp'))
 
 COMMON = ['-O2', '-fno-asynchronous-unwind-tables', '-fno-unroll-loops']
 TOOLS = {
-    'vcc': [VPP, '-S', '-fno-inline', '-fcf-protection=none'] + COMMON,
+    'vcc': [VPP, '-S', '-fno-inline', '-fcf-protection=none', '-fno-vectorize'] + COMMON,
     'clang': ['clang', '-S', '-fno-inline', '-fcf-protection=none', '-fno-vectorize',
               '-fno-slp-vectorize', '-fno-builtin'] + COMMON,
     'gcc': ['gcc', '-S', '-fno-inline', '-fcf-protection=none', '-fno-tree-vectorize',
