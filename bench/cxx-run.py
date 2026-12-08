@@ -17,7 +17,7 @@ them with it.  /* cxx-run-local-names-differ: why */ compares only the
 symbols that are not local; /* cxx-run-symbols-differ: why */ none at all
 (vcc runs code where clang has constant data).
 
-    bench/cxx-run.py [-j N] [-O LEVELS] [--no-cache] [-v] [PATTERN]
+    bench/cxx-run.py [-j N] [-O LEVELS] [--vflags F] [--no-cache] [-v] [PATTERN]
 
 Clang's answers are kept per program under a hash of the sources, flags,
 run time and clang (OUT/oracle); a level whose vcc objects are byte for
@@ -199,11 +199,11 @@ def one(job):
             json.dump({'key': key, 'expected': list(expected), 'symbols': symbols}, f)
     for level in levels:
         o, elf = f'{wd}/O{level}.o', f'{wd}/O{level}.elf'
-        rc, _, err = ct.sh([VPP] + cxx + [f'-O{level}', '-c', src, '-o', o])
+        rc, _, err = ct.sh([VPP] + cxx + VFLAGS + [f'-O{level}', '-c', src, '-o', o])
         if rc:
             results.append((level, 'vcc: ' + (err.decode().strip().splitlines() or ['exit %s' % rc])[-1]))
             continue
-        objs, why = others(VPP, [f'-O{level}'], f'O{level}')
+        objs, why = others(VPP, VFLAGS + [f'-O{level}'], f'O{level}')
         if why:
             results.append((level, 'vcc: ' + why))
             continue
@@ -246,8 +246,11 @@ def one(job):
     return name, results
 
 
+VFLAGS = []
+
+
 def main():
-    global ORACLE, NOCACHE
+    global ORACLE, NOCACHE, VFLAGS
     av = sys.argv[1:]
     jobs, levels, verbose, pattern = 6, '0123', False, ''
     while av:
@@ -258,6 +261,9 @@ def main():
             jobs = int(a[2:])
         elif a == '-O':
             levels = av.pop(0)
+        elif a == '--vflags':
+            # flags for vcc alone (-fvir-cxx=on: doc/PLAN-cxx-vir.md)
+            VFLAGS = shlex.split(av.pop(0))
         elif a == '--no-cache':
             NOCACHE = True
         elif a == '-v':

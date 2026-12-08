@@ -467,6 +467,10 @@ class CLowering
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
     uint32_t vtable_pointer_stores(const SemanticNode &n);
     bool definition_body(EntityIndex e, uint32_t s, int variant);
+    /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
+       false: -fvir-cxx=only and it cannot be */
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at);
+    static uint32_t direct_symbol(void *self, EntityIndex e);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
