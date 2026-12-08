@@ -3181,7 +3181,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         requested = a.entity_table[e].details().alignment;
     if (in_memory(t) || k == Type::Kind::Array) {
         uint64_t size = a.size_of_type(t);
-        /* [ext:gnu_zero_length_arrays] an object of no bytes */
+        /* [ext:gnu_zero_length_array] an object of no bytes */
         if (!size && k == Type::Kind::Array && record(t).bound_known &&
             !record(t).bound)
             size = 1;

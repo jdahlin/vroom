@@ -227,6 +227,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `src/test/eh/cxx_vir_cleanups.cpp`'s `loops` without its `eh-vflags`.
 - [ ] **C++: a `trivial_abi` argument is not destroyed if a later argument
   throws** in the default lowering.  Validate: the same test's `trivial_abi`.
+- [ ] **C++: a scope's destructors run before its `cleanup` functions** in
+  the default lowering; clang interleaves them in reverse declaration order.
+  Validate: a scope with a class object, then a `cleanup` variable.
 - [ ] **C++: `noexcept` is not enforced.**  An exception leaving a
   `noexcept` function propagates instead of calling `std::terminate`
   ([except.spec]/5): lowering marks nothing.  (A function with a `try` used

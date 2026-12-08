@@ -30,7 +30,7 @@ struct StaticGuard {
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
-   a call of its wrapper ([abi:special-names] _ZTW), or its symbol with a TLS
+   a call of its wrapper ([abi:mangling-special] _ZTW), or its symbol with a TLS
    model (SPEC-vir.md tlsaddr: 0 local-exec, 1 initial-exec, 2 general
    dynamic) */
 struct ThreadAccess {
