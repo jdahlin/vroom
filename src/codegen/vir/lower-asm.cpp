@@ -280,8 +280,11 @@ int asm_clobber_integer(const char *s, bool *bad)
     if ((s[0] == 'x' || s[0] == 'w') && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        if (r > 30)
+        if (r > 30) {
+            /* (no index: the callers shift by it) */
             *bad = true;
+            return -1;
+        }
         return r;
     }
     if (!strcmp(s, "fp"))
@@ -300,8 +303,11 @@ int asm_clobber_float(const char *s, bool *bad)
     if (s[0] && strchr("vqdshb", s[0]) && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        if (r > 31)
+        if (r > 31) {
+            /* (no index: the callers shift by it) */
             *bad = true;
+            return -1;
+        }
         return r;
     }
     return -1;
