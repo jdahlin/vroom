@@ -170,7 +170,7 @@ int gen_selftest()
         const char *name;
         bool (*build)(vir::Function *, uint32_t);
         int64_t (*reference)(int64_t);
-        std::array<int64_t, 5> arguments;
+        std::array<int64_t, 6> arguments;
     };
     const std::array<Case, 2> cases = {{
         {.name = "loop",
@@ -180,7 +180,7 @@ int gen_selftest()
         {.name = "conversions",
          .build = build_conversions,
          .reference = conversion_reference,
-         .arguments = {0, -1, 300, 0x1234567890, -70000}},
+         .arguments = {0, -1, 300, 0x1234567890, -70000, 9007199254740995}},
     }};
     for (const Case &k : cases) {
         uint32_t symbol = vir::unit_symbol_intern(&u, k.name, strlen(k.name));

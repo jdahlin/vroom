@@ -102,28 +102,31 @@ static uint32_t log2_of(uint32_t n)
 
 /* ---- signatures (SPEC-vir.md 9) ---- */
 
-void Signature::group(Array<uint32_t> &out, Scalar s)
+void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
 {
     uint32_t piece = vir::VirClassInt;
     if (s == Scalar::F32)
         piece = vir::VirClassF32;
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
-    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, 0));
+    out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     out.push(0);
 }
 
 void Signature::result(Scalar s)
 {
     Array<uint32_t> words;
-    group(words, s);
+    group(words, s, 0);
     result_word = words[0];
     has_result = true;
 }
 
-void Signature::parameter(Scalar s)
+void Signature::parameter(Scalar s, bool unnamed)
 {
-    group(argument_words, s);
+    uint32_t flags = 0;
+    if (unnamed)
+        flags = VIR_GROUP_UNNAMED;
+    group(argument_words, s, flags);
     groups++;
 }
 
@@ -184,6 +187,16 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
+Value FunctionBuilder::to_piece(Value v, Scalar s)
+{
+    if (scalar_is_float(s) || s == Scalar::Ptr)
+        return v;
+    Scalar wide = Scalar::U64;
+    if (scalar_is_signed(s))
+        wide = Scalar::I64;
+    return convert(v, s, wide);
+}
+
 Value FunctionBuilder::from_piece(Value v, Scalar s)
 {
     if (scalar_is_float(s) || s == Scalar::Ptr)
@@ -477,22 +490,27 @@ bool FunctionBuilder::finish()
 {
     if (!terminated)
         return false; /* (the front end ends every path) */
-    for (uint32_t k = 0; k < terminators.size(); k++) {
-        vir::Insn &in = f->insns[terminators[k]];
-        std::array<uint32_t *, 2> targets = {&in.a, nullptr};
-        if (in.op == vir::Op::Brif)
-            targets = {&in.b, &in.c};
-        for (uint32_t *t : targets) {
-            if (!t)
-                continue;
-            uint32_t block = label_blocks[*t - 1];
-            if (!block)
-                return false;
-            *t = block - 1;
+    /* every target placed and VIR within its limits before anything is
+       rewritten, so a refusal leaves the function as built */
+    for (int rewrite = 0; rewrite < 2; rewrite++) {
+        for (uint32_t k = 0; k < terminators.size(); k++) {
+            vir::Insn &in = f->insns[terminators[k]];
+            std::array<uint32_t *, 2> targets = {&in.a, nullptr};
+            if (in.op == vir::Op::Brif)
+                targets = {&in.b, &in.c};
+            for (uint32_t *t : targets) {
+                if (!t)
+                    continue;
+                uint32_t block = label_blocks[*t - 1];
+                if (!block)
+                    return false;
+                if (rewrite)
+                    *t = block - 1;
+            }
         }
+        if (!rewrite && vir::is_failed())
+            return false;
     }
-    if (vir::is_failed())
-        return false;
     return vir::canon(f);
 }
 

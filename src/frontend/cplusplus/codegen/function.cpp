@@ -71,7 +71,6 @@ class Emitter
     bool scalar_of(QualifiedType t, Scalar &s) const;
     bool signature_of(QualifiedType function_type, Signature &signature,
                       Scalar &result, bool &returns) const;
-    Value to_piece(Value v, Scalar s);
 
     /* statements */
     bool statement(uint32_t n);
@@ -192,18 +191,6 @@ bool Emitter::signature_of(QualifiedType function_type, Signature &signature,
     return true;
 }
 
-/* an argument or result as its register piece: an integer extended to 64
-   bits as its type says (clang's signext and zeroext) */
-Value Emitter::to_piece(Value v, Scalar s)
-{
-    if (::codegen::gen::scalar_is_float(s) || s == Scalar::Ptr)
-        return v;
-    Scalar wide = Scalar::U64;
-    if (::codegen::gen::scalar_is_signed(s))
-        wide = Scalar::I64;
-    return b->convert(v, s, wide);
-}
-
 bool Emitter::build(vir::Function *f)
 {
     const Entity &x = a.entity_table[r.function];
@@ -253,7 +240,7 @@ bool Emitter::build(vir::Function *f)
         if (!has_result)
             b->return_void();
         else if (r.is_main)
-            b->return_value(to_piece(
+            b->return_value(b->to_piece(
                 b->integer(::codegen::gen::scalar_type(result_scalar), 0),
                 result_scalar));
         else
@@ -382,7 +369,7 @@ bool Emitter::statement(uint32_t index)
         Value v = value(n.a);
         if (!v)
             return false;
-        b->return_value(to_piece(v, result_scalar));
+        b->return_value(b->to_piece(v, result_scalar));
         return true;
     }
     default:
@@ -810,7 +797,7 @@ Value Emitter::call(const SemanticNode &n)
         Value v = value(items[i]);
         if (!v)
             return {};
-        arguments.append(to_piece(v, s));
+        arguments.append(b->to_piece(v, s));
     }
     Value v = b->call(symbol, signature, arguments.data(),
                       static_cast<uint32_t>(arguments.size()), result, returns);

@@ -112,7 +112,8 @@ class Signature
   public:
     /* the result: none, or one scalar */
     void result(Scalar s);
-    void parameter(Scalar s);
+    /* unnamed: an argument passed through a variadic signature's ... */
+    void parameter(Scalar s, bool unnamed = false);
     void variadic()
     {
         is_variadic = true;
@@ -121,7 +122,7 @@ class Signature
     const uint32_t *words(uint32_t *count);
 
   private:
-    static void group(Array<uint32_t> &out, Scalar s);
+    static void group(Array<uint32_t> &out, Scalar s, uint32_t flags);
     Array<uint32_t> argument_words, built;
     uint32_t result_word = 0, groups = 0;
     bool has_result = false, is_variadic = false;
@@ -166,6 +167,10 @@ class FunctionBuilder
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);
+    /* the signature piece of a scalar s: an integer extended to 64 bits as
+       its type says (clang's signext and zeroext), others as they are;
+       return_value and call take pieces, never narrower integers */
+    Value to_piece(Value v, Scalar s);
 
     /* a frame object: its address */
     Value slot(uint64_t size, uint32_t align);
@@ -192,6 +197,7 @@ class FunctionBuilder
     void place(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
+    /* v is the result's piece (to_piece) */
     void return_value(Value v);
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
@@ -202,7 +208,8 @@ class FunctionBuilder
         return terminated;
     }
 
-    /* a direct call of symbol with signature; the result scalar's value */
+    /* a direct call of symbol with signature, arguments as pieces (to_piece);
+       the result scalar's value */
     Value call(uint32_t symbol, Signature &signature, const Value *arguments,
                uint32_t count, Scalar result, bool has_result);
 
