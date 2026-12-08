@@ -807,7 +807,16 @@ namespace aggregate_copy
 namespace
 {
 
-constexpr int64_t SPLIT_BYTES_MAX = 16;
+/* arm64 copies in 8-byte pairs at best, so 32 bytes split cost nothing; x86-64 copies 16 bytes
+   at once (movups), so past 16 a split doubles the moves (suites: -O2 +486 instructions at 32) */
+constexpr int64_t SPLIT_BYTES_MAX = 32;
+
+int64_t split_bytes_max(const vir::Function *f)
+{
+    if (f->target == vir::Target::X8664linux)
+        return 16;
+    return SPLIT_BYTES_MAX;
+}
 
 bool copies_remove(vir::Function *f, vir::PassContext *ctx);
 
@@ -818,7 +827,7 @@ bool split_side(const vir::Function *f, uint32_t a)
            !(f->slot[x.a].flags & vir::VirSlotFlagPinned);
 }
 
-/* a memcpy split into word accesses: a constant length of at most SPLIT_BYTES_MAX, a slot on
+/* a memcpy split into word accesses: a constant length of at most split_bytes_max, a slot on
    one side at least */
 bool copy_splits(const vir::Function *f, const vir::Insn &in)
 {
@@ -826,7 +835,7 @@ bool copy_splits(const vir::Function *f, const vir::Insn &in)
 
     return in.op == vir::Op::Memcpy && !(in.flags & vir::VirInsnFlagVol) &&
            vir::alias::integer_constant(f, in.c, &length) && length > 0 &&
-           length <= SPLIT_BYTES_MAX &&
+           length <= split_bytes_max(f) &&
            (split_side(f, in.a) || split_side(f, in.b));
 }
 
@@ -860,15 +869,12 @@ uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at)
                      at);
 }
 
-/* memcpy q as loads of every piece, then stores of them: pieces of 8, 4, 2 and 1 bytes */
+/* memcpy q as a load and a store of each piece in turn, pieces of 8, 4, 2 and 1 bytes (a
+   memcpy's two sides do not overlap, so each piece is read before any write reaches it) */
 void copy_split(vir::Editor &ed, uint32_t q)
 {
     const vir::Insn in = ed.f->insns[q];
-    std::array<uint32_t, SPLIT_BYTES_MAX> values{};
-    std::array<uint32_t, SPLIT_BYTES_MAX> widths{};
-    std::array<int64_t, SPLIT_BYTES_MAX> offsets{};
     int64_t length = 0, offset = 0;
-    uint32_t pieces = 0;
 
     vir::alias::integer_constant(ed.f, in.c, &length);
     while (offset < length) {
@@ -876,23 +882,19 @@ void copy_split(vir::Editor &ed, uint32_t q)
         while ((int64_t{1} << w) > length - offset)
             w--;
         uint32_t from = address_past(ed, ed.resolve(in.b), offset, q);
-        values[pieces] = ed.insert(vir::Insn{.op = vir::Op::Load,
+        uint32_t value = ed.insert(vir::Insn{.op = vir::Op::Load,
                                              .type = vir::Type::I64,
                                              .flags = static_cast<uint16_t>(w),
                                              .a = from},
                                    q);
-        widths[pieces] = w, offsets[pieces] = offset;
-        pieces++;
+        ed.insert(vir::Insn{.op = vir::Op::Store,
+                            .type = vir::Type::Void,
+                            .flags = static_cast<uint16_t>(w),
+                            .a = address_past(ed, ed.resolve(in.a), offset, q),
+                            .b = value},
+                  q);
         offset += int64_t{1} << w;
     }
-    for (uint32_t i = 0; i < pieces; i++)
-        ed.insert(
-            vir::Insn{.op = vir::Op::Store,
-                      .type = vir::Type::Void,
-                      .flags = static_cast<uint16_t>(widths[i]),
-                      .a = address_past(ed, ed.resolve(in.a), offsets[i], q),
-                      .b = values[i]},
-            q);
 }
 
 /* every memcpy copy_splits accepts, split (copy_split); whether one was */

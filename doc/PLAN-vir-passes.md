@@ -937,6 +937,26 @@ Status (2026-12-08): the save area and the small copies.
   of more than 16 bytes (vector-scalar-operand +84) and bit-field records
   (20040709-2 +24).
 
+Status (2026-12-08): copies up to 32 bytes on arm64.
+- The split takes up to 32 bytes on arm64 and 16 on x86-64 (at 32 there,
+  two `movups` pairs become four 8-byte pairs: suites `-O2` +486); each
+  piece is loaded and then stored (a memcpy's sides do not overlap), which
+  keeps one register live instead of four.
+- Differences (`vcc-same.py` against #1096's head): 823 of 35,550 outputs.
+  Instructions in the changed files: arm64 `-O2` -1,718 (26 smaller, 10
+  larger), Darwin `-O2` -967, x86-64 `-O2` -3 (the piece order).  Larger:
+  20041214-1 +37 (a copied `va_list` promoted around a loop, its values
+  kept in callee-saved registers), complex-7 +20, pr65427 +14.
+- Tests: `aggregate-copy/change-split-32-bytes.vir` (fails on #1096),
+  `keep-copy-over-32-bytes.vir`, `keep-split-x86-over-16-bytes.vir` (fails
+  with x86-64 at 32).  Suites with `-fvir-verify -fvir-check` both targets
+  `-O0` to `-O3`; `--equiv aggregate-copy` both targets 0 differ;
+  vir-run-check 0; vcc-abi, cxx-run 10,128, Stockfish nodes as clang++'s.
+- Compile time (`vir-passes.py -n 200`): `aggregate-copy` 257 M -> 373 M
+  (the rebuilt blocks; for P10).
+- `slots`: 1,376 -> 1,111 records at `-O2`; off, 36 arm64 `-O2` files
+  larger, +209 instructions, none smaller.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
