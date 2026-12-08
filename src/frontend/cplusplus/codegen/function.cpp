@@ -1620,21 +1620,36 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
             return true;
         }
         if (size > 16) {
-            /* (AVX's registers and a vector of __int128: not yet) */
-            if (r.vector_bytes != 16 || element > 8 || out.align > 256)
+            /* (a vector of __int128: not yet) */
+            if (element > 8 || out.align > 256 || !std::has_single_bit(size))
                 return false;
+            /* one AVX or AVX-512 register holds it */
+            uint8_t whole = vir::VirClassV256;
+            if (size == 64)
+                whole = vir::VirClassV512;
+            if (size <= r.vector_bytes) {
+                out.kind = Passing::Kind::Registers;
+                out.pieces = 1;
+                out.classes[0] = whole;
+                return true;
+            }
             out.kind = Passing::Kind::Memory;
             if (!result)
                 return true;
-            if (size > 64) {
+            if (size > uint64_t{4} * r.vector_bytes) {
                 out.kind = Passing::Kind::Result;
                 return true;
             }
             out.kind = Passing::Kind::Registers;
-            out.pieces = static_cast<uint8_t>(size / 16);
+            out.pieces = static_cast<uint8_t>(size / r.vector_bytes);
+            uint8_t each = vir::VirClassV128;
+            if (r.vector_bytes == 32)
+                each = vir::VirClassV256;
+            else if (r.vector_bytes == 64)
+                each = vir::VirClassV512;
             for (uint32_t i = 0; i < out.pieces; i++) {
-                out.classes[i] = vir::VirClassV128;
-                out.offsets[i] = static_cast<uint8_t>(i * 16);
+                out.classes[i] = each;
+                out.offsets[i] = static_cast<uint8_t>(i * r.vector_bytes);
             }
             return true;
         }

@@ -713,7 +713,8 @@ Value FunctionBuilder::load(const Place &p)
 static uint16_t vector_flags(vir::Type t, uint32_t align)
 {
     uint32_t lane = 4;
-    if (t == vir::Type::I64x2 || t == vir::Type::F64x2)
+    if (t == vir::Type::I64x2 || t == vir::Type::F64x2 ||
+        t == vir::Type::I64x4 || t == vir::Type::I64x8)
         lane = 8;
     else if (t == vir::Type::I16x8)
         lane = 2;
@@ -1218,6 +1219,18 @@ Value FunctionBuilder::call(Value callee, Signature &signature,
 
 /* ---- aggregates ---- */
 
+/* the bytes of a vector register piece, 0 of another class */
+static uint32_t vector_piece_bytes(uint8_t piece_class)
+{
+    if (piece_class == vir::VirClassV128)
+        return 16;
+    if (piece_class == vir::VirClassV256)
+        return 32;
+    if (piece_class == vir::VirClassV512)
+        return 64;
+    return 0;
+}
+
 static vir::Type class_type(uint8_t piece_class)
 {
     if (piece_class == vir::VirClassF32)
@@ -1226,6 +1239,10 @@ static vir::Type class_type(uint8_t piece_class)
         return vir::Type::F64;
     if (piece_class == vir::VirClassV128)
         return vir::Type::I64x2;
+    if (piece_class == vir::VirClassV256)
+        return vir::Type::I64x4;
+    if (piece_class == vir::VirClassV512)
+        return vir::Type::I64x8;
     return vir::Type::I64;
 }
 
@@ -1266,15 +1283,15 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
-        if (p.classes[i] == vir::VirClassV128) {
+        if (uint32_t bytes = vector_piece_bytes(p.classes[i])) {
             Value from = at;
             uint32_t from_align = a;
             if (from_align < 8) {
-                from = slot(16, 16);
-                from_align = 16;
-                copy(from, from_align, at, a, 16);
+                from = slot(bytes, bytes);
+                from_align = bytes;
+                copy(from, from_align, at, a, bytes);
             }
-            pieces[i] = load_vector(from, vir::Type::I64x2, from_align);
+            pieces[i] = load_vector(from, class_type(p.classes[i]), from_align);
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
@@ -1335,14 +1352,14 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
-        if (p.classes[i] == vir::VirClassV128) {
+        if (uint32_t bytes = vector_piece_bytes(p.classes[i])) {
             if (a >= 8) {
                 store_vector(at, pieces[i], a);
                 continue;
             }
-            Value held = slot(16, 16);
-            store_vector(held, pieces[i], 16);
-            copy(at, a, held, 16, 16);
+            Value held = slot(bytes, bytes);
+            store_vector(held, pieces[i], bytes);
+            copy(at, a, held, bytes, bytes);
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
