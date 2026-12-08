@@ -1,6 +1,6 @@
 # Plan: the C++ front end straight to VIR (steps CV0-CV9)
 
-Status: proposal, 2026-12-08 (CV0 is this document; nothing implemented).
+Status: in progress, 2026-12-08: CV0 done, CV1 and CV2 under way.
 
 ## Why
 
@@ -239,8 +239,8 @@ Recommendation: **A for C++, with two cheap shortcuts.**
   already computed for other passes; the pre-IR's SSA construction, which
   this removes, costs the same order today.  P10 of PLAN-vir-passes.md
   (pipeline +58% instructions on SQLite -O2) is the place to measure it;
-  CV2's gate (below) is that C++ compile instructions on `cxx-fe-bench`
-  and Stockfish do not grow, since the C AST build and the walk go away.
+  CV2's gate (below) is the plan's one performance threshold: user-mode
+  instructions of full `vpp -c` compiles grow by at most 0.5%, since the C AST build and the walk go away.
 - Option B stays possible later inside the library (a `Variable` API) if
   `promote` shows up in profiles; the front-end interface does not change.
 
@@ -287,8 +287,10 @@ silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
-`bench/stockfish/run.py` (node count = clang's), `bench/cxx-fe-bench.py`
-(instructions, budget +0.5% per step, net negative at CV8), V8 d8 TUs
+`bench/stockfish/run.py` (node count = clang's), user-mode
+instructions of full `vpp -c` compiles of `src/test/cxx/run` and Stockfish
+against a run saved before the step (`--save`/`--against`; budget +0.5% per
+step, net negative at CV8), V8 d8 TUs
 (`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
 
 ### CV0 Plan and baseline
@@ -311,8 +313,8 @@ of a TU's time.  Peak memory of search.cpp: 113 MB at `-fsyntax-only`,
 125 MB with `-c` at -O2 (0.35 s vs 0.54 s): all of code generation is
 ~12 MB and ~0.2 s.  So the gain of this plan is correctness, the facts C's
 AST loses and the lines removed; speed and memory gains are bounded by
-those shares and are not its reason.  The gate stays: no step may make a
-C++ compile slower.
+those shares and are not its reason.  The gate is the one threshold
+above: +0.5% instructions per step on full compiles, net negative at CV8.
 
 ### CV1 The library's skeleton from the pre-IR's back half
 `src/codegen/gen/`: function/blocks/slots/values building VIR directly,
@@ -369,8 +371,9 @@ started.
 The EH half of the cleanup stack, invoke and landing pads, throw,
 try/catch, `noexcept` terminate pads, partial array destruction,
 `new` failure cleanups, guard abort.  `vcc-eh.py --lsda` against
-clang++'s tables per function.  Deletes the generated cleanup functions
-and `ast_builder_try` use.  Status: not started.
+clang++'s tables per function, with no `pass*` difference allowed for a
+function built directly.  lower/'s EH (the generated cleanup functions,
+`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: not started.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as
