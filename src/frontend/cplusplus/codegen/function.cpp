@@ -289,6 +289,7 @@ class Emitter
     bool needs_flags = false;
     bool build(vir::Function *f);
     bool build_thunk(vir::Function *f);
+    bool build_deleting(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
@@ -11470,9 +11471,47 @@ bool Emitter::build_thunk(vir::Function *f)
     return true;
 }
 
+bool Emitter::build_deleting(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    /* (the storage of one that throws is released on the way out) */
+    if (r.exceptions && !record(x.type).non_throwing)
+        return refuse("a deleting destructor that may throw");
+    if (r.target == vir::Target::A64Darwin)
+        return refuse("a constructor or destructor returning this");
+    Signature signature, one, released;
+    signature.parameter(Scalar::Ptr);
+    one.parameter(Scalar::Ptr);
+    released.parameter(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    Value self = b->parameter(0, Scalar::Ptr);
+    b->call(b->symbol_address(r.synthesis.target), one, &self, 1, Scalar::Ptr,
+            false);
+    std::array<Value, 2> arguments = {self, {}};
+    uint32_t count = 1;
+    if (r.synthesis.sized) {
+        released.parameter(Scalar::U64);
+        arguments[1] = word(r.synthesis.size);
+        count = 2;
+    }
+    b->call(b->symbol_address(r.synthesis.deallocation), released,
+            arguments.data(), count, Scalar::Ptr, false);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
 bool build_function(const FunctionRequest &request, vir::Function *f,
                     const char **why)
 {
+    if (request.synthesis.kind == Synthesis::Kind::Deleting) {
+        Emitter e(request, false);
+        bool built = e.build_deleting(f);
+        *why = e.why;
+        return built;
+    }
     if (request.synthesis.kind == Synthesis::Kind::Thunk) {
         Emitter e(request, false);
         bool built = e.build_thunk(f);

@@ -61,10 +61,15 @@ struct Synthesis {
            adjustment and then by the vcall offset at vcall in the object's
            virtual table, the parameters) */
         Thunk,
+        /* [abi:mangling-special-ctor-dtor] D0: the destructor (target)
+           on this, then deallocation(this) and, sized, the size */
+        Deleting,
     };
     Kind kind = Kind::None;
     int64_t adjustment = 0, vcall = 0;
-    uint32_t target = 0;
+    uint32_t target = 0, deallocation = 0;
+    bool sized = false;
+    uint64_t size = 0;
 };
 
 struct FunctionRequest {
