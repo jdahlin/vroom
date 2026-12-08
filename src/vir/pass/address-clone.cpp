@@ -130,8 +130,10 @@ bool address_use(const vir::Function *f, const uint32_t *s, uint32_t i,
 {
     const vir::Insn *in = &f->insns[i];
 
+    /* (a byte load keeps the shared address: the lowering reads bytes of one address as a
+       word, folds.cpp's x64_vir_big_endian_address_match) */
     if (in->op == vir::Op::Load)
-        return in->a == v;
+        return in->a == v && VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
     if (in->op == vir::Op::Store)
         return in->a == v && in->b != v;
     return in->a == v && clone_candidate(f, i) && address_uses_of(s, i) < 15 &&
