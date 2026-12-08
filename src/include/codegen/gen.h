@@ -443,6 +443,7 @@ class FunctionBuilder
     bool finish();
 
   private:
+    Value divide_by_power_of_two(vir::Op o, Value a, Value b);
     void open_block();
     uint32_t insn(vir::Op op, vir::Type t, uint32_t flags, uint32_t a,
                   uint32_t b, uint32_t c);

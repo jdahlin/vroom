@@ -26,7 +26,9 @@ VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
                                          const vir::Insn *i)
 {
     const vir::Insn *count = &f->insns[i->c];
-    if (count->op != vir::Op::Iconst || (i->flags & vir::VirInsnFlagVol))
+    /* (a block's flags are alignments: the source's bit 8 is a load's volatile
+       bit) */
+    if (count->op != vir::Op::Iconst)
         return false;
     auto n = static_cast<uint64_t>(x64_vir_constant_bits(count));
     if (i->op == vir::Op::Memcpy)

@@ -1,6 +1,28 @@
 # Inlining on VIR
 
-Status: **proposal** (2026-11-27), nothing implemented.  Steps I0-I5 below.
+Status: **started** (2026-12-08): inlining on VIR for the functions the
+direct C++ builder makes (`-fvir-cxx=on`), `vir/inline.cpp`; the walker still
+inlines everything else.  Steps I0-I5 below.
+
+## What is built (2026-12-08)
+
+- The callee is the saved VIR of a directly built function of the same unit,
+  as the front end made it (not optimized first, so no snapshot step and no
+  order between threads); calls inside a copy are inlined in later rounds
+  (at most 8, the caller at most 12000 instructions).
+- Policy (`virbuild_inline_callee`, `codegen/vir/build-attempt.cpp`): cost
+  (`vir::inline_cost`: instructions less parameters, jumps and own-slot
+  accesses) up to 30, 80 for `inline` and templates, 2000 for a static
+  function called once.  Doubling or halving moves Stockfish under 2%.
+- Exceptions (I5's first half): at an invoke a callee's calls become invokes
+  of the same pad; a callee with pads of its own stays a call there.
+- Not inlined: variadic and noreturn callees, asm, labels' addresses, va_arg,
+  alloca, setjmp, musttail.
+- A function the allocator cannot lower after inlining (a value live into a
+  landing pad that needs a move on the unwind edge; three in Stockfish) is
+  built again without inlining.
+- Open: `-g` line rows (no direct building with `-g` yet), arguments' constants
+  in the cost, callees the direct builder declines, I0-I4 for C.
 
 ## Today
 
@@ -145,7 +167,7 @@ replaces a call with a copy of the callee's pre-IR.
 |---|---|---|
 | I0 | `bench/inline-measure.py`: the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
 | I1 (done: the loop-depth limit, `WALK_INLINE_VIR_OUTSIDE_LOOP_MAX`) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
-| I2 | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
+| I2 (done for directly built C++, without a pass name) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
 | I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
 | I4 | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
 | I5 | Exceptions, debug rows | `vcc-eh`, `vcc-dwarf`, `cxx-run` |

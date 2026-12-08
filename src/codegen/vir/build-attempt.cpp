@@ -191,7 +191,12 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (!g)
         return nullptr;
     const cc::Sym *y = &c->syms[s];
-    if (y->flags & (cc::AstSymbolFlagNoinline | cc::AstSymbolFlagWeak))
+    /* a weak definition may be replaced at link time, unless it is one of
+       the one definition's copies, as the walker's rule */
+    bool declared =
+        y->flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    if ((y->flags & cc::AstSymbolFlagNoinline) ||
+        (!declared && (y->flags & cc::AstSymbolFlagWeak)))
         return nullptr;
     if (codegen_symbol_attributes(c, s)->alias)
         return nullptr;
@@ -200,7 +205,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
                              cc::x86_features_get(c, caller)))
         return nullptr;
     uint32_t max = INLINE_COST_MAX;
-    if (y->flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce))
+    if (declared)
         max = INLINE_COST_DECLARED_MAX;
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y->sc == cc::AstStorageStatic && !codegen_symbol_attributes(c, s)->used)
@@ -233,7 +238,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     /* (no label addresses: a walked function's are not this one's) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     V->indirect_count = 0;
-    if (e->unit->options->opt >= 2) {
+    if (e->unit->options->opt >= 2 && !e->vir_local_variable_max) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .caller_max = INLINE_CALLER_MAX,
@@ -438,7 +443,8 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
         return; /* the walker reported it */
     /* a function past a limit of VIR (a block's parameters, an instruction's
        operands for the allocator) built again with most of its locals in
-       their slots */
+       their slots; one directly built also without inlining, which can leave
+       the allocator a value it cannot move on an unwind edge */
     e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
     bool built = virbuild_function_try(e, s);
     e->vir_local_variable_max = 0;
