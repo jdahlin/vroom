@@ -84,6 +84,11 @@ class Emitter
     /* a constructor: whether it has constructed members or bases to destroy
        if it throws ([except.ctor]/3) */
     bool constructed_members = false;
+    /* inside a new-expression's initialization, whose exception would free
+       the memory ([expr.new]/26): no landing pad yet */
+    uint32_t allocations = 0;
+    /* the enclosing new or delete's pointer (allocated nodes) */
+    Value allocated;
     Scalar result_scalar = Scalar::I64;
     bool has_result = false;
     /* the function's result, and an sret result's address */
@@ -180,6 +185,8 @@ class Emitter
     Value truth(Value v, Scalar s);
     Value temporary(Scalar s, Label &done, Place &slot);
     bool return_void();
+    Value new_object(const SemanticNode &n);
+    bool delete_object(const SemanticNode &n);
     bool return_object(uint32_t operand);
 };
 
@@ -201,6 +208,10 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     switch (f) {
     case FundamentalType::Bool:
         s = Scalar::Bool;
+        return true;
+    case FundamentalType::StdNullptrT:
+        /* [basic.fundamental]/16: its value is the null pointer's */
+        s = Scalar::Ptr;
         return true;
     case FundamentalType::Float:
         s = Scalar::F32;
@@ -585,6 +596,70 @@ bool Emitter::return_object(uint32_t operand)
     return true;
 }
 
+/* [expr.new]: the allocation function's call, then the object's
+   initialization in the memory it returned (skipped for a null pointer
+   when the function may return one, /20) */
+Value Emitter::new_object(const SemanticNode &n)
+{
+    if (n.d)
+        return refused("a new-expression of an array of a class");
+    Value memory = value(n.a);
+    if (!memory)
+        return {};
+    if (!n.b)
+        return memory;
+    QualifiedType object = record(n.type).operand;
+    Label done = b->label();
+    if (n.c) {
+        Label initialize_label = b->label();
+        b->branch_if(truth(memory, Scalar::Ptr), initialize_label, done);
+        b->place(initialize_label);
+    }
+    Value outer = allocated;
+    allocated = memory;
+    allocations++;
+    bool built = false;
+    const SemanticNode &init = node(n.b);
+    if (init.kind == SemanticNode::Kind::Construct && init.a)
+        built = discard(n.b);
+    else
+        built =
+            initialize({.at = memory, .align = align_of(object)}, object, n.b);
+    allocations--;
+    allocated = outer;
+    if (!built)
+        return {};
+    if (!b->is_terminated())
+        b->branch(done);
+    b->place(done);
+    return memory;
+}
+
+/* [expr.delete]: nothing for a null pointer; else the destructor, then
+   the deallocation function */
+bool Emitter::delete_object(const SemanticNode &n)
+{
+    if (n.d || n.value)
+        return refuse("a delete of an array with a cookie or through a "
+                      "virtual destructor");
+    Value p = value(n.a);
+    if (!p)
+        return false;
+    Label work = b->label(), done = b->label();
+    b->branch_if(truth(p, Scalar::Ptr), work, done);
+    b->place(work);
+    Value outer = allocated;
+    allocated = p;
+    bool ok = (!n.b || discard(n.b)) && (!n.c || discard(n.c));
+    allocated = outer;
+    if (!ok)
+        return false;
+    if (!b->is_terminated())
+        b->branch(done);
+    b->place(done);
+    return true;
+}
+
 /* ---- statements ---- */
 
 bool Emitter::statement(uint32_t index)
@@ -853,6 +928,8 @@ bool Emitter::discard(uint32_t index)
     if (n.kind == SemanticNode::Kind::Call &&
         record(n.type).kind == Type::Kind::ClassType)
         return call(n).id != 0;
+    if (n.kind == SemanticNode::Kind::DeleteObject)
+        return delete_object(n);
     if (n.kind == SemanticNode::Kind::Destroy) {
         Address x;
         if (!address_of(n.a, x))
@@ -978,6 +1055,11 @@ bool Emitter::address_of(uint32_t index, Address &x)
         return true;
     }
     default:
+        /* a class prvalue whose address is taken (a member call's object):
+           its temporary, [class.temporary]/2 */
+        if (n.category == ValueCategory::Prvalue &&
+            record(n.type).kind == Type::Kind::ClassType)
+            return materialize(index, x);
         return refuse(semantic_kind_name(n.kind));
     }
 }
@@ -1189,7 +1271,7 @@ Value Emitter::call_symbol(uint32_t symbol, QualifiedType function_type,
        function that cannot throw, nor one with objects to destroy */
     if (r.exceptions && !non_throwing &&
         (record(a.entity_table[r.function].type).non_throwing ||
-         !cleanups.empty() || constructed_members))
+         !cleanups.empty() || constructed_members || allocations))
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
@@ -1386,6 +1468,12 @@ Value Emitter::value(uint32_t index)
             return {};
         return x.at;
     }
+    case SemanticNode::Kind::NewObject:
+        return new_object(n);
+    case SemanticNode::Kind::Allocated:
+        if (!allocated)
+            return refused("an allocated pointer outside new or delete");
+        return allocated;
     case SemanticNode::Kind::Binary:
         return binary(n);
     case SemanticNode::Kind::LogicalAnd:
