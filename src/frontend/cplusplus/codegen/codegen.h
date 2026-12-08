@@ -80,6 +80,12 @@ struct FunctionRequest {
     /* the guard of static variable e; false: it has none */
     bool (*static_guard)(void *context, EntityIndex e,
                          StaticGuard *out) = nullptr;
+    /* [abi:dynamic_cast] the type_info objects of two classes and
+       __dynamic_cast; false: not available */
+    bool (*dynamic_cast_symbols)(void *context, TypeIndex source,
+                                 TypeIndex target, uint32_t *source_info,
+                                 uint32_t *target_info,
+                                 uint32_t *function) = nullptr;
     void *context = nullptr;
 };
 

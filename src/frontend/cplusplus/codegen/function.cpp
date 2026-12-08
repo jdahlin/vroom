@@ -325,6 +325,11 @@ class Emitter
     /* whether a constructor's initializations construct an object with a
        destructor */
     /* the object of type t at x initialized by node init */
+    bool vector_shuffle(const Address &x, QualifiedType t,
+                        const SemanticNode &n);
+    bool vector_convert(const Address &x, QualifiedType t,
+                        const SemanticNode &n);
+    Value dynamic_cast_pointer(const SemanticNode &n);
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
@@ -2083,6 +2088,18 @@ bool Emitter::discard(uint32_t index)
         return materialize(index, x);
     }
     const Type &t = record(n.type);
+    Scalar scalar = Scalar::I64;
+    if (!scalar_of(n.type, scalar) &&
+        (in_memory(n.type) || t.kind == Type::Kind::Array)) {
+        /* [expr.comma]/1: both operands, in order */
+        if (n.kind == SemanticNode::Kind::Comma)
+            return discard(n.a) && discard(n.b);
+        if (n.kind == SemanticNode::Kind::Zero ||
+            n.kind == SemanticNode::Kind::InitializerList) {
+            Address x;
+            return materialize(index, x);
+        }
+    }
     if (t.kind == Type::Kind::Fundamental &&
         t.fundamental == FundamentalType::Void) {
         if (n.kind == SemanticNode::Kind::Call)
@@ -2208,6 +2225,16 @@ bool Emitter::address_of(uint32_t index, Address &x)
         return true;
     }
     case SemanticNode::Kind::Indirection: {
+        if (node(n.a).category == ValueCategory::Prvalue &&
+            in_memory(node(n.a).type)) {
+            /* [conv.rval]: the temporary a base subobject is taken of; one
+               with a destructor may be extended by a reference, which is
+               not seen from here */
+            QualifiedType element;
+            if (a.element_destructor(node(n.a).type, element))
+                return refuse("a temporary with a destructor");
+            return materialize(n.a, x);
+        }
         Value address = value(n.a);
         if (!address)
             return false;
@@ -2528,6 +2555,22 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                          v);
             return true;
         }
+        if (static_cast<ConversionKind>(n.op) ==
+                ConversionKind::ArrayToPointer &&
+            record(t).kind == Type::Kind::Array) {
+            /* [class.copy.assign]/13.2: an array of bytewise-assigned
+               elements, from the source array */
+            if (node(n.a).type.cv().has(cv_volatile) || t.cv().has(cv_volatile))
+                return refuse("a volatile array copy");
+            Address source;
+            if (!address_of(n.a, source))
+                return false;
+            if (uint64_t size = a.size_of_type(t))
+                b->copy(x.at, x.align, source.at, source.align, size);
+            return true;
+        }
+        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorConvert)
+            return vector_convert(x, t, n);
         /* a trivially copyable class copied as its bytes */
         if (static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue)
             return refuse("a conversion");
@@ -2554,6 +2597,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
+    case SemanticNode::Kind::VectorShuffle:
+        return vector_shuffle(x, t, n);
     case SemanticNode::Kind::DefaultArgument:
     case SemanticNode::Kind::DefaultMemberInitializer:
         return initialize(x, t, n.a);
@@ -2595,6 +2640,77 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     default:
         return refuse("an object initialized from what is not built yet");
     }
+}
+
+/* [ext:gnu_vector_size] __builtin_shufflevector: lane i is lane index[i] of the two sources
+   end to end (a negative index: any value); the sources are prvalues,
+   their own copies */
+bool Emitter::vector_shuffle(const Address &x, QualifiedType t,
+                             const SemanticNode &n)
+{
+    Scalar element = Scalar::I64;
+    /* (the node's other operations are not built) */
+    if (n.op || !vector(t) || !scalar_of(record(t).operand, element) ||
+        !vector(node(n.a).type) || !vector(node(n.b).type))
+        return refuse("a vector operation of this form");
+    Address left, right;
+    if (!materialize(n.a, left) || !materialize(n.b, right))
+        return false;
+    uint64_t step = ::codegen::gen::scalar_size(element);
+    uint64_t lanes = a.size_of_type(node(n.a).type) / step;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    for (uint32_t i = 0; i < n.count; i++) {
+        auto index = static_cast<int32_t>(node(items[i]).value);
+        uint64_t from = 0;
+        if (index > 0)
+            from = static_cast<uint64_t>(index);
+        Address source = left;
+        if (from >= lanes) {
+            source = right;
+            from -= lanes;
+        }
+        Value v = b->load(
+            {.address = b->offset(source.at, static_cast<int64_t>(from * step)),
+             .scalar = element,
+             .align = align_at(source.align, from * step)});
+        b->store({.address = b->offset(x.at, static_cast<int64_t>(i * step)),
+                  .scalar = element,
+                  .align = align_at(x.align, i * step)},
+                 v);
+    }
+    return true;
+}
+
+/* [ext:clang_convertvector] each lane converted */
+bool Emitter::vector_convert(const Address &x, QualifiedType t,
+                             const SemanticNode &n)
+{
+    QualifiedType source_type = node(n.a).type;
+    Scalar to = Scalar::I64, from = Scalar::I64;
+    if (!vector(t) || !vector(source_type) ||
+        !scalar_of(record(t).operand, to) ||
+        !scalar_of(record(source_type).operand, from))
+        return refuse("a conversion of this vector");
+    /* (as the scalar conversion's) */
+    if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
+        ::codegen::gen::scalar_is_float(from))
+        return refuse("a floating conversion to unsigned 64 bits");
+    Address source;
+    if (!materialize(n.a, source))
+        return false;
+    uint64_t in = ::codegen::gen::scalar_size(from);
+    uint64_t out = ::codegen::gen::scalar_size(to);
+    for (uint64_t i = 0; i < a.size_of_type(t) / out; i++) {
+        Value v = b->load(
+            {.address = b->offset(source.at, static_cast<int64_t>(i * in)),
+             .scalar = from,
+             .align = align_at(source.align, i * in)});
+        b->store({.address = b->offset(x.at, static_cast<int64_t>(i * out)),
+                  .scalar = to,
+                  .align = align_at(x.align, i * out)},
+                 b->convert(v, from, to));
+    }
+    return true;
 }
 
 bool Emitter::initialize_list(const Address &x, QualifiedType t,
@@ -3017,9 +3133,18 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
        callee owns the object it is given, so the bytes go to a temporary */
     const SemanticNode &n = node(item);
     Address x;
-    if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
-        n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue) {
+    if (n.kind == SemanticNode::Kind::Entity && n.op) {
+        /* a parameter handed on (an inheriting constructor's, a closure's
+           __invoke's): the object the caller made, no copy */
+        QualifiedType element;
+        if (!p.indirect && a.element_destructor(p.type, element))
+            return refuse("an argument temporary with a destructor");
+        if (!address_of(item, x))
+            return false;
+    } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
+               n.kind == SemanticNode::Kind::Conversion &&
+               static_cast<ConversionKind>(n.op) ==
+                   ConversionKind::LvalueToRvalue) {
         if (is_vector_kind(record(p.type).kind) &&
             node(n.a).type.cv().has(cv_volatile))
             return refuse("a volatile vector");
@@ -3136,8 +3261,12 @@ Value Emitter::value(uint32_t index)
     case SemanticNode::Kind::Constant: {
         if (n.evaluation != Constness::Constant)
             return refused("a constant whose value analysis does not know");
-        if (data_member_pointer(n.type))
+        if (data_member_pointer(n.type)) {
+            /* [expr.type.conv]/2: T() of a pointer to member is null */
+            if (!n.value)
+                return b->integer(vir::Type::I64, -1);
             return refused("a constant pointer to member");
+        }
         return constant(s, n.value);
     }
     case SemanticNode::Kind::Conversion:
@@ -3489,36 +3618,51 @@ Value Emitter::conversion(const SemanticNode &n)
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type))
             return constant(to, n.value);
-        /* (a read of a const object of static storage the C walker
-           folds from its constant initializer, a member of one too: a
-           load keeps an internal one's definition, which clang drops) */
+        /* (an arithmetic member of an internal constexpr object, which
+           clang folds, dropping the object: not yet) */
         uint32_t base = read;
         while (node(base).kind == SemanticNode::Kind::Member)
             base = node(base).a;
-        if (node(base).kind == SemanticNode::Kind::Entity) {
+        if (base != read && node(base).kind == SemanticNode::Kind::Entity &&
+            to != Scalar::Ptr && !data_member_pointer(n.type)) {
             const Entity &x = a.entity_table[node(base).entity_a()];
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                x.linkage_of_name != Entity::Linkage::External &&
-                x.type.cv().has(cv_const) && !x.type.cv().has(cv_volatile) &&
-                (base != read || x.usable != Constness::Constant) &&
-                /* (one initialized at run time is only loaded) */
-                x.definition && r.static_initialized(r.context, x.definition))
+                x.constexpr_ && x.linkage_of_name != Entity::Linkage::External)
                 return refused("a read of a constant object of static "
                                "storage duration");
         }
         if (object.kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[object.entity_a()];
-            if (x.kind == Entity::Kind::Variable && x.constexpr_ &&
-                to == Scalar::Ptr)
-                return refused("a read of a constant pointer variable");
             if (x.kind == Entity::Kind::Variable &&
-                x.usable == Constness::Constant &&
                 !x.type.cv().has(cv_volatile)) {
-                /* ([expr.const]/5.8.1: a constexpr pointer's read is its
-                   initializer, which the C lowering folds: not yet) */
-                if (to == Scalar::Ptr || data_member_pointer(x.type))
-                    return refused("a read of a constant pointer variable");
-                return constant(to, x.value);
+                /* [expr.const]: a constexpr pointer's or pointer to
+                   member's read is its initializer, as the C lowering's:
+                   the variable is not odr-used */
+                bool address = record(x.type).kind == Type::Kind::Pointer ||
+                               data_member_pointer(x.type);
+                if (address && x.constexpr_ && x.definition &&
+                    node(x.definition).category == ValueCategory::Prvalue &&
+                    record(node(x.definition).type).kind == record(x.type).kind)
+                    return value(x.definition);
+                if (x.usable == Constness::Constant) {
+                    const Type &k = record(x.type);
+                    if (k.kind == Type::Kind::Fundamental &&
+                        k.fundamental == FundamentalType::StdNullptrT)
+                        return b->integer(vir::Type::Ptr, 0);
+                    if (to == Scalar::Ptr || data_member_pointer(x.type))
+                        return refused("a read of a constant pointer variable");
+                    return constant(to, x.value);
+                }
+                /* (the C walker folds an internal const arithmetic
+                   variable from its constant initializer: a load would
+                   keep the definition, which clang drops; a member or an
+                   element is loaded by both) */
+                if (!x.automatic &&
+                    x.linkage_of_name != Entity::Linkage::External &&
+                    x.type.cv().has(cv_const) && !address && x.definition &&
+                    r.static_initialized(r.context, x.definition))
+                    return refused("a read of a constant object of static "
+                                   "storage duration");
             }
         }
         Place p;
@@ -3526,8 +3670,10 @@ Value Emitter::conversion(const SemanticNode &n)
             return {};
         return b->load(p);
     }
+    case ConversionKind::VectorCast:
     case ConversionKind::BitCast: {
-        /* [bit.cast]: the source's bytes read as the destination */
+        /* [bit.cast], [ext:gnu_vector_size]: the source's bytes read as
+           the destination */
         Address source;
         if (!object_bytes(n.a, source))
             return {};
@@ -3592,6 +3738,8 @@ Value Emitter::conversion(const SemanticNode &n)
                               false);
         return truth(v, from);
     }
+    case ConversionKind::DynamicCast:
+        return dynamic_cast_pointer(n);
     case ConversionKind::NullMemberPointer:
         if (!data_member_pointer(n.type))
             return refused("a conversion");
@@ -3640,6 +3788,53 @@ Value Emitter::conversion(const SemanticNode &n)
     default:
         return refused("a conversion");
     }
+}
+
+/* [expr.dynamic.cast]/7, /8: a null pointer stays one; to void * the most
+   derived object, the offset to top ([abi:vtable-components]) from this
+   one, else __dynamic_cast ([abi:dynamic_cast]) */
+Value Emitter::dynamic_cast_pointer(const SemanticNode &n)
+{
+    const Type &to = record(record(n.type).operand);
+    bool to_void = to.kind == Type::Kind::Fundamental &&
+                   to.fundamental == FundamentalType::Void;
+    uint32_t source_info = 0, target_info = 0, function = 0;
+    if (!to_void && !r.dynamic_cast_symbols(
+                        r.context, record(node(n.a).type).operand.unqualified(),
+                        record(n.type).operand.unqualified(), &source_info,
+                        &target_info, &function))
+        return refused("a dynamic_cast without type information");
+    Value v = value(n.a);
+    if (!v)
+        return {};
+    Place result = {
+        .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(result, b->integer(vir::Type::Ptr, 0));
+    Label there = b->label(), done = b->label();
+    b->branch_if(truth(v, Scalar::Ptr), there, done);
+    b->place(there);
+    if (to_void) {
+        Value table =
+            b->load({.address = v, .scalar = Scalar::Ptr, .align = 8});
+        Value top = b->load({.address = b->offset(table, int64_t{-16}),
+                             .scalar = Scalar::I64,
+                             .align = 8});
+        b->store(result, b->offset(v, top));
+    } else {
+        Signature signature;
+        signature.result(Scalar::Ptr);
+        for (int i = 0; i < 3; i++)
+            signature.parameter(Scalar::Ptr);
+        signature.parameter(Scalar::I64);
+        std::array<Value, 4> arguments = {v, b->symbol_address(source_info),
+                                          b->symbol_address(target_info),
+                                          b->integer(vir::Type::I64, -1)};
+        b->store(result, b->call(b->symbol_address(function), signature,
+                                 arguments.data(), 4, Scalar::Ptr, true));
+    }
+    b->branch(done);
+    b->place(done);
+    return b->load(result);
 }
 
 /* [class.mi]/4: a virtual base is where the object's virtual table says

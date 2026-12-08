@@ -291,6 +291,32 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
     return false;
 }
 
+bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
+                                    TypeIndex target, uint32_t *source_info,
+                                    uint32_t *target_info, uint32_t *function)
+{
+    auto *l = static_cast<CLowering *>(self);
+    *source_info = l->typeinfo(source, TokenIndex());
+    *target_info = l->typeinfo(target, TokenIndex());
+    if (!*source_info || !*target_info)
+        return false;
+    cc::ast_builder_symbol_flags_add(l->c, *source_info, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_flags_add(l->c, *target_info, cc::AstSymbolFlagUsed);
+    cc::AstQualifiedType vp = l->pointer_to(l->void_type);
+    cc::AstQualifiedType ptrdiff = cc::ast_builder_type_basic(cc::AstTypeLong);
+    std::array<cc::AstQualifiedType, 4> parameters = {vp, vp, vp, ptrdiff};
+    std::array<uint32_t, 4> arguments = {};
+    for (uint32_t i = 0; i < 3; i++)
+        arguments[i] = l->cast(cc::ast_builder_integer(l->c, ptrdiff, 0), vp,
+                               cc::AstCastIntegerToPointer);
+    arguments[3] = cc::ast_builder_integer(l->c, ptrdiff, 0);
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
+                    parameters.data(), arguments.data(), 4);
+    *function = l->cxa_dynamic_cast;
+    return *function != 0;
+}
+
 uint32_t CLowering::direct_string(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -391,6 +417,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.eh_symbols = direct_eh_symbols;
+    request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */
