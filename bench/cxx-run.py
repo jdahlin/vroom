@@ -7,7 +7,11 @@ clang++ -O2, and by vcc's driver (vpp -c: frontend/cplusplus, lowered to
 C's AST, C's code generator and object writer; S1e) at each -O level asked
 for, with the same flags.  Both are linked with the C suites' run time (src/test/rt) and run
 under qemu-system-aarch64 with semihosting, as bench/vcc-ctests.py does;
-the exit status and output must be clang's.  The functions and variables
+the exit status and output must be clang's.  A program with
+/* cxx-run-flags: -fexceptions */ needs the C++ run time: it is compiled
+with RTTI, linked by clang++ against libstdc++ and the unwinder, and run
+natively on arm64, else under qemu-aarch64 (as bench/vcc-eh.py); without
+either it is skipped, and counted.  The functions and variables
 the -O0 object defines are also clang -O0's, by name, binding (global,
 local, weak), COMDAT group and visibility (hidden or protected; a test of
 the export rules has /* cxx-run-flags: -fvisibility=hidden ... */).  A program of several translation units names the others in
@@ -40,6 +44,9 @@ B = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('ct', f'{B}/vcc-ctests.py')
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)
+spec = importlib.util.spec_from_file_location('eh', f'{B}/vcc-eh.py')
+eh = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(eh)
 
 R = os.path.dirname(B)
 TESTS = f'{R}/src/test/cxx/run'
@@ -91,7 +98,24 @@ def defined(obj):
     return symbols
 
 
-def run(objs, elf):
+HOSTED = None   # vcc-eh.py's arm64 target, for -fexceptions programs: set in main
+
+
+def run_hosted(objs, elf):
+    _, triple, _, libraries, prefix = HOSTED
+    rc, _, err = ct.sh([eh.CXX, f'--target={triple}', '-no-pie'] + objs + libraries + ['-o', elf])
+    if rc:
+        return None, 'link: ' + ct.first_err(err.decode(errors='replace'))
+    rc, out, err = ct.sh(prefix + [elf], timeout=20, stdin=subprocess.DEVNULL)
+    said = err.decode(errors='replace').strip()
+    if rc != 0 and said:
+        run.said = said.splitlines()[0]
+    return (rc, out.decode('latin-1')), None
+
+
+def run(objs, elf, hosted):
+    if hosted:
+        return run_hosted(objs, elf)
     rc, err = ct.link(objs, elf)
     if rc:
         return None, 'link: ' + ct.first_err(err)
@@ -143,6 +167,7 @@ def oracle_key(src, units, cxx):
     return h.hexdigest()[:16]
 
 
+SKIP = 'skipped'
 GENERATED = {'generated-macro-parameters': macro_parameters}
 
 
@@ -166,6 +191,12 @@ def one(job):
     # function built straight from the analysis, else an error)
     found = re.search(r'cxx-run-vflags:(.*?)\*/', head)
     vflags = vflags + (shlex.split(found.group(1)) if found else [])
+    hosted = '-fexceptions' in cxx
+    if hosted:
+        if HOSTED is None:
+            return name, [('ref', SKIP)]
+        cxx = [a for a in cxx if a not in ('-fno-exceptions', '-fno-rtti',
+                                          '-fno-asynchronous-unwind-tables')]
     found = re.search(r'cxx-run-units:(.*?)\*/', head)
     units = [f'{TESTS}/units/{u}' for u in (found.group(1).split() if found else [])]
 
@@ -195,7 +226,7 @@ def one(job):
         objs, why = others(ct.CL, ['-O2'], 'ref')
         if rc or why:
             return name, [('ref', 'oracle: ' + (why or ct.first_err(err.decode())))]
-        expected, why = run([f'{wd}/ref.o'] + objs, f'{wd}/ref.elf')
+        expected, why = run([f'{wd}/ref.o'] + objs, f'{wd}/ref.elf', hosted)
         if why:
             return name, [('ref', 'oracle ' + why)]
         rc, _, err = ct.sh([ct.CL] + cxx + ['-O0', '-c', src, '-o', f'{wd}/ref0.o'])
@@ -254,7 +285,7 @@ def one(job):
             except OSError:
                 pass
         run.said = ''
-        got, why = run([o] + objs, elf)
+        got, why = run([o] + objs, elf, hosted)
         if why:
             results.append((level, why))
         elif got != expected:
@@ -271,8 +302,14 @@ def one(job):
 VFLAGS = []
 
 
+def start_worker(oracle, nocache, hosted):
+    """what main sets, for the workers: they need not be forks of it"""
+    global ORACLE, NOCACHE, HOSTED
+    ORACLE, NOCACHE, HOSTED = oracle, nocache, hosted
+
+
 def main():
-    global ORACLE, NOCACHE, VFLAGS
+    global ORACLE, NOCACHE, VFLAGS, HOSTED
     av = sys.argv[1:]
     jobs, levels, verbose, pattern = 6, '0123', False, ''
     while av:
@@ -296,6 +333,11 @@ def main():
         sys.exit(f'cxx-run: no {VPP} (bench/vccbuild.py vcc)')
     clang = subprocess.run([ct.CL, '--version'], capture_output=True, text=True).stdout
     ORACLE = ct.build_rt() + clang
+    usable, unusable = eh.targets('aarch64')
+    if usable:
+        HOSTED = usable[0]
+    for target, why in unusable:
+        print(f'cxx-run: -fexceptions programs skipped: {target}: {why}')
     names = sorted([f[:-4] for f in os.listdir(TESTS)
                     if f.endswith('.cpp') and re.search(pattern, f)] +
                    [n for n in GENERATED if re.search(pattern, n + '.cpp')])
@@ -305,9 +347,12 @@ def main():
             if line.strip() and not line.startswith('#'):
                 n, _, why = line.rstrip('\n').partition('\t')
                 xfail[n] = why
-    passed = failed = expected = 0
-    with Pool(jobs) as pool:
+    passed = failed = expected = skipped = 0
+    with Pool(jobs, start_worker, (ORACLE, NOCACHE, HOSTED)) as pool:
         for name, results in pool.imap(one, [(n, levels, VFLAGS) for n in names]):
+            if results == [('ref', SKIP)]:
+                skipped += 1
+                continue
             if name in xfail:
                 bad = [(lv, w) for lv, w in results if w is not None]
                 if bad:
@@ -326,7 +371,7 @@ def main():
                 else:
                     failed += 1
                     print(f'FAIL {name} -O{level}: {why}')
-    print(f'cxx-run: {passed} passed, {failed} failed, {expected} programs expected to fail ({len(names)} programs, -O{levels})')
+    print(f'cxx-run: {passed} passed, {failed} failed, {expected} programs expected to fail, {skipped} skipped ({len(names)} programs, -O{levels})')
     sys.exit(1 if failed else 0)
 
 
