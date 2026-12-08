@@ -689,8 +689,6 @@ bool Emitter::build(vir::Function *f)
     if (record(a.entity_table[r.function].type).variadic)
         return refuse("a variadic function definition");
     result_scalar = result_argument.scalar;
-    if (has_result && result_argument.indirect)
-        return refuse("a result of a class non-trivial for calls");
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
@@ -2464,8 +2462,18 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     /* [over.match.oper]/2: an overloaded assignment written as an operator,
        virtual or not, evaluates its right operand first: not built yet */
-    if (n.d)
-        return refused("an overloaded assignment operator");
+    if (n.d) {
+        /* (the order cannot be seen when the object is a name or this) */
+        const SemanticNode *object = nullptr;
+        if (n.b)
+            object = &node(n.b);
+        if (object && object->kind == SemanticNode::Kind::Address)
+            object = &node(object->a);
+        while (object && object->kind == SemanticNode::Kind::Conversion)
+            object = &node(object->a);
+        if (!object || object->kind != SemanticNode::Kind::Entity)
+            return refused("an overloaded assignment operator");
+    }
     if (n.c)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
