@@ -462,6 +462,7 @@ class CLowering
     /* the VTT argument of a base object constructor or destructor call
        on base subobject b, 0 if its class has no virtual bases */
     uint32_t vtt_argument(EntityIndex b, TokenIndex at);
+    uint32_t subobject_vtt(uint32_t n, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
@@ -469,7 +470,7 @@ class CLowering
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
-    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at);
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant);
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
@@ -479,6 +480,16 @@ class CLowering
     static bool direct_static_initialized(void *self, uint32_t node);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate);
+    static uint32_t direct_base_symbol(void *self, EntityIndex e);
+    static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
+    static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
+                               uint32_t *index);
+    static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
+    /* the element of class k's VTT that is the sub-VTT of its base
+       subobject b, UINT32_MAX if b takes none; false: not found */
+    bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
+    /* the element of class k's VTT vtable group group is stored from */
+    uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
     static uint32_t direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds

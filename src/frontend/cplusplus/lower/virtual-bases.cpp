@@ -77,27 +77,48 @@ EntityIndex CLowering::base_subobject_of(uint32_t n) const
     return 0;
 }
 
+/* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
+   which only the complete object variants pass */
+bool CLowering::base_sub_vtt(EntityIndex k, EntityIndex b,
+                             uint32_t &index) const
+{
+    const Entity &base = analysis.entity_table[b];
+    EntityIndex of = record(base.type).entity;
+    index = UINT32_MAX;
+    if (!analysis.entity_table[of].details().virtual_base_count)
+        return true;
+    uint64_t offset = base.details().offset;
+    if (base.virtual_base)
+        offset = virtual_base_offset(k, of);
+    else if (base.enclosing != k)
+        return true;
+    index = sub_vtt_index(k, of, offset);
+    return index != UINT32_MAX;
+}
+
+uint32_t CLowering::vtt_group_index(EntityIndex k, uint32_t group) const
+{
+    VttLayout layout;
+    vtt_of(k, layout);
+    for (uint32_t i = 0; i < layout.entries.size(); i++)
+        if (!layout.entries[i].table && layout.entries[i].group == group)
+            return i;
+    return UINT32_MAX;
+}
+
 /* [abi:vtable-ctor-vtt]: the base object constructor or destructor of a
    base with virtual bases takes its sub-VTT: in the base object variant
    the VTT this one was given plus the sub-VTT's index, in the complete
    object one an element of the class's own VTT */
 uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
 {
-    const Entity &base = analysis.entity_table[b];
-    EntityIndex of = record(base.type).entity;
-    if (!structor_variant ||
-        !analysis.entity_table[of].details().virtual_base_count)
+    if (!structor_variant)
         return 0;
-    /* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
-       which only the complete object variants pass */
-    uint64_t offset = base.details().offset;
-    if (base.virtual_base)
-        offset = virtual_base_offset(structor_class, of);
-    else if (base.enclosing != structor_class)
-        return 0;
-    uint32_t index = sub_vtt_index(structor_class, of, offset);
-    if (index == UINT32_MAX)
+    uint32_t index = UINT32_MAX;
+    if (!base_sub_vtt(structor_class, b, index))
         return fail("a base without a sub-VTT", at);
+    if (index == UINT32_MAX)
+        return 0;
     cc::AstQualifiedType vpp =
         pointer_to(cc::ast_builder_type_pointer(c, void_type));
     if (structor_variant == 2) {
@@ -117,6 +138,21 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
     cc::AstQualifiedType array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     return element_address(s, array, index);
+}
+
+/* the VTT argument of the construction or destruction of the object at n,
+   0 if it takes none: a base subobject's sub-VTT; [class.base.init]/6 in a
+   base object constructor, *this itself (a delegation) takes the VTT this
+   one was given, so that no virtual base is constructed again */
+uint32_t CLowering::subobject_vtt(uint32_t n, TokenIndex at)
+{
+    if (EntityIndex b = base_subobject_of(n))
+        return vtt_argument(b, at);
+    if (structor_variant != 2 ||
+        node(n).kind != SemanticNode::Kind::Indirection || !at_this(n))
+        return 0;
+    return c_variable(c, vtt_parameter,
+                      pointer_to(cc::ast_builder_type_pointer(c, void_type)));
 }
 
 cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
@@ -155,17 +191,12 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
     cc::AstQualifiedType vppp = pointer_to(vpp);
     bool from_vtt = structor_variant == 2 && k == structor_class &&
                     analysis.entity_table[k].details().virtual_base_count;
-    VttLayout layout;
-    if (from_vtt)
-        vtt_of(k, layout);
     uint32_t stores = 0;
     for (uint32_t g = 0; g < d->group_count; g++) {
         const VtableGroup &group = analysis.vtable_groups[d->first_group + g];
         uint32_t point = 0, index = UINT32_MAX;
-        for (uint32_t i = 0; from_vtt && i < layout.entries.size(); i++)
-            if (!layout.entries[i].table && layout.entries[i].group == g &&
-                index == UINT32_MAX)
-                index = i;
+        if (from_vtt)
+            index = vtt_group_index(k, g);
         if (index != UINT32_MAX) {
             uint32_t p = c_variable(c, vtt_parameter, vpp);
             point =
@@ -600,7 +631,7 @@ bool CLowering::complete_variant(EntityIndex e)
     b.aux = 1;
     cc::ast_builder_symbol_body(c, complete, block_node);
     cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
-    return true;
+    return direct_function(e, complete, body.at, 3);
 }
 
 bool CLowering::complete_variants()

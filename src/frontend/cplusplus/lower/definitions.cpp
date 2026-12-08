@@ -219,10 +219,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     cc::ast_builder_symbol_body(c, s, block_node);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     psabi_definition(e, s, body, parameters);
-    if (!variant)
-        return direct_function(e, s, body.at);
-    /* (another variant of a constructor or destructor: not built yet) */
-    return direct_declined(e, "a constructor or destructor variant", body.at);
+    return direct_function(e, s, body.at, variant);
 }
 
 bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
@@ -287,6 +284,31 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
     return (1U << 28) | cc::ast_builder_string_index(l->c, made);
 }
 
+uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    uint32_t s = l->symbol(e, TokenIndex(), 2);
+    if (s)
+        cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
+    return s;
+}
+
+uint32_t CLowering::direct_vtt_symbol(void *self, EntityIndex k)
+{
+    return static_cast<CLowering *>(self)->vtt(k, TokenIndex());
+}
+
+bool CLowering::direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
+                               uint32_t *index)
+{
+    return static_cast<CLowering *>(self)->base_sub_vtt(k, b, *index);
+}
+
+uint32_t CLowering::direct_vtt_group(void *self, EntityIndex k, uint32_t group)
+{
+    return static_cast<CLowering *>(self)->vtt_group_index(k, group);
+}
+
 uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset)
 {
@@ -304,7 +326,8 @@ uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
     return s;
 }
 
-bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
+bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
+                                int variant)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;
@@ -338,11 +361,16 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.behavior = &tokens.files.behavior;
     request.function = e;
     request.symbol = s;
+    request.variant = variant;
     request.target = target;
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
+    request.base_symbol_of = direct_base_symbol;
+    request.vtt_symbol_of = direct_vtt_symbol;
+    request.sub_vtt = direct_sub_vtt;
+    request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
     request.static_initialized = direct_static_initialized;
     request.eh_symbols = direct_eh_symbols;

@@ -24,6 +24,11 @@ struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;
+    /* [abi:mangling-special-ctor-dtor] of a constructor or destructor of a
+       class with virtual bases: 1 the complete object constructor, 2 the
+       base object one or destructor (a VTT parameter after this), 3 the
+       complete object destructor; 0 any other function */
+    int variant = 0;
     /* the symbol the code generator compiles it as */
     uint32_t symbol = 0;
     vir::Target target = vir::Target::A64Linux;
@@ -41,6 +46,18 @@ struct FunctionRequest {
        offset in it of vtable group group's address point; 0 if none */
     uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
                               int64_t *offset) = nullptr;
+    /* ... of its base object variant, which takes a VTT */
+    uint32_t (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
+    /* [abi:vtable-ctor-vtt] the VTT of class k */
+    uint32_t (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
+    /* the element of class k's VTT that is the sub-VTT of its base
+       subobject b: UINT32_MAX if b takes none; false: not found */
+    bool (*sub_vtt)(void *context, EntityIndex k, EntityIndex b,
+                    uint32_t *index) = nullptr;
+    /* the element of class k's VTT its vtable group group is stored from,
+       UINT32_MAX if none */
+    uint32_t (*vtt_group)(void *context, EntityIndex k,
+                          uint32_t group) = nullptr;
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
