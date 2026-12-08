@@ -3080,7 +3080,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             b->start_list(list);
         return {};
     }
-    /* [ext:gnu_bit_builtins]; the result an int */
+    /* [ext:clang_builtin_functions]; the result an int */
     vir::Op bit = vir::Op::Trap;
     if (is("__builtin_clz") || is("__builtin_clzl") || is("__builtin_clzll"))
         bit = vir::Op::Clz;
@@ -3177,7 +3177,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
        constant is false */
     if (is("__builtin_is_constant_evaluated") && scalar_of(n.type, s))
         return constant(s, 0);
-    /* [ext:gnu_bit_builtins] the number of one bits, modulo 2 */
+    /* [ext:clang_builtin_functions] the number of one bits, modulo 2 */
     if ((is("__builtin_parity") || is("__builtin_parityl") ||
          is("__builtin_parityll")) &&
         n.count == 1) {
@@ -3248,7 +3248,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
         return {};
     if (is("__builtin_assume_aligned") && n.count == 2)
         return value(items[0]);
-    /* [ext:clang_builtin_alignment] the value or pointer moved to a
+    /* [ext:clang_builtin_functions] the value or pointer moved to a
        multiple of a power of two */
     bool up = is("__builtin_align_up");
     if ((up || is("__builtin_align_down") || is("__builtin_is_aligned")) &&
