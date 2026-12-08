@@ -284,6 +284,7 @@ class Emitter
        class's virtual table pointers */
     bool vtable_pointer_stores(const SemanticNode &n);
     Value conversion(const SemanticNode &n);
+    bool object_bytes(uint32_t index, Address &x);
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
@@ -1824,6 +1825,13 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         return true;
     }
     case SemanticNode::Kind::Conversion: {
+        if (static_cast<ConversionKind>(n.op) == ConversionKind::BitCast) {
+            Address source;
+            if (!object_bytes(n.a, source))
+                return false;
+            b->copy(x.at, x.align, source.at, source.align, a.size_of_type(t));
+            return true;
+        }
         /* a trivially copyable class copied as its bytes */
         if (static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue)
             return refuse("a conversion");
@@ -2395,6 +2403,27 @@ Value Emitter::value(uint32_t index)
     }
 }
 
+/* an object holding the bytes of the expression: the glvalue's own, or a
+   prvalue's stored */
+bool Emitter::object_bytes(uint32_t index, Address &x)
+{
+    const SemanticNode &n = node(index);
+    if (n.category != ValueCategory::Prvalue)
+        return address_of(index, x);
+    if (record(n.type).kind == Type::Kind::ClassType)
+        return materialize(index, x);
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s))
+        return refuse("a bit cast of what is not built yet");
+    Value v = value(index);
+    if (!v)
+        return false;
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    x = {.at = b->slot(size, size), .align = size};
+    b->store({.address = x.at, .scalar = s, .align = size}, v);
+    return true;
+}
+
 Value Emitter::conversion(const SemanticNode &n)
 {
     Scalar to = Scalar::I64, from = Scalar::I64;
@@ -2461,6 +2490,14 @@ Value Emitter::conversion(const SemanticNode &n)
         if (!place(read, p))
             return {};
         return b->load(p);
+    }
+    case ConversionKind::BitCast: {
+        /* [bit.cast]: the source's bytes read as the destination */
+        Address source;
+        if (!object_bytes(n.a, source))
+            return {};
+        return b->load(
+            {.address = source.at, .scalar = to, .align = source.align});
     }
     case ConversionKind::DerivedToBase:
     case ConversionKind::BaseToDerived: {
@@ -2834,6 +2871,16 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         /* [expr.call]/1: a prvalue of function pointer type, evaluated
            before the arguments ([expr.call]/8) */
         QualifiedType pointer = node(function).type;
+        /* [expr.call]/1: a function lvalue, its address */
+        if (record(pointer).kind == Type::Kind::Function) {
+            Address target;
+            if (!address_of(function, target))
+                return {};
+            CheckedSpan<const uint32_t> passed = a.semantics.items(n.first);
+            return call_symbol(
+                target.at, pointer, record(pointer).non_throwing, {},
+                CheckedSpan<const uint32_t>(passed.data(), n.count), into);
+        }
         if (record(pointer).kind != Type::Kind::Pointer)
             return refused("a call of what is not a function pointer");
         QualifiedType function_type = record(pointer).operand;
