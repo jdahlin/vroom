@@ -355,7 +355,8 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 uint32_t n = g->extra[from.c];
                 uint32_t stride = vir::switch_stride(g->insns[from.a].type);
                 uint32_t list = extra(&g->extra[from.c], 1 + n * stride);
-                for (uint32_t c = 0; c < n; c++) {
+                /* (extra_add failed: list is not the copy) */
+                for (uint32_t c = 0; !vir::is_failed() && c < n; c++) {
                     uint32_t &target = f->extra[list + stride * (c + 1)];
                     target = ids[target];
                 }
@@ -371,7 +372,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                              signature_length(g->extra, from.b));
                 uint32_t n = g->extra[from.c];
                 in.c = extra(&g->extra[from.c], n + 1);
-                for (uint32_t p = 0; p < n; p++)
+                for (uint32_t p = 0; !vir::is_failed() && p < n; p++)
                     f->extra[in.c + 1 + p] = s.values[f->extra[in.c + 1 + p]];
                 if (from.op == vir::Op::Invoke) {
                     uint32_t to = ids[g->extra[from.c + 1 + n]];
@@ -415,6 +416,10 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                     uint32_t max)
 {
     uint32_t count = 0, size = f->insn_count;
+    /* a function has one personality: the caller's, else the first
+       accepted callee's */
+    bool has_personality = f->flags & vir::VirFunctionFlagEh;
+    uint32_t personality = f->personality;
     for (uint32_t i = f->constant_count; i < f->insn_count && count < max;
          i++) {
         const vir::Insn &in = f->insns[i];
@@ -435,13 +440,16 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                                          vir::VirFunctionFlagNullinvalid;
         if ((g->flags ^ f->flags) & environment)
             continue;
-        if ((g->flags & vir::VirFunctionFlagEh) &&
-            (f->flags & vir::VirFunctionFlagEh) &&
-            g->personality != f->personality)
+        if ((g->flags & vir::VirFunctionFlagEh) && has_personality &&
+            g->personality != personality)
             continue;
         Site site = {.insn = i, .callee = g};
         if (!site_matches(f, site))
             continue;
+        if (g->flags & vir::VirFunctionFlagEh) {
+            has_personality = true;
+            personality = g->personality;
+        }
         size += g->insn_count;
         sites[count++] = site;
     }

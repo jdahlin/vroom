@@ -175,6 +175,8 @@ uint32_t Editor::resolve(uint32_t v) const
    reads vir::is_failed), so no later pass or lowering sees it */
 bool Editor::finish()
 {
+    /* (a limit of the function's, reached past the editor: extra_add) */
+    failed = failed || vir::is_failed();
     /* only the blocks the entry reaches are renamed: one the edit cut off may branch to a
        block whose parameters changed, and its argument list is then not as long as they are */
     /* a switch's targets are read at its scrutinee's type: a scrutinee the pass replaced (and
