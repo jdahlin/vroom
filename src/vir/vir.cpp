@@ -764,12 +764,14 @@ bool canon(vir::Function *f)
         f); /* the order is read from this run's scratch (bs[2]), not from a cached result */
     if (!f->block_count || !f->insn_count || !vir::dominators_build(f))
         return false;
-    return vir::canon_dominated(f);
+    return vir::canon_dominated(f, nullptr);
 }
 
 /* vir::canon after a dominators_build of f's present control flow that nothing ran after:
-   the reverse postorder is still in bs[2] (vir::Editor::finish builds them before renaming) */
-bool canon_dominated(vir::Function *f)
+   the reverse postorder is still in bs[2].  A value operand v reads as replaced[v] when
+   replaced is given (vir::Editor::finish's map, every chain followed to its end), so that
+   the renaming and the renumbering are one sweep */
+bool canon_dominated(vir::Function *f, const uint32_t *replaced)
 {
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, np, *rpo, *order, nord = 0, *tmp = f->scratch,
@@ -790,7 +792,8 @@ bool canon_dominated(vir::Function *f)
             f->blocks[b].immediate_dominator > b)
             keep = false;
     order =
-        x->auxiliary; /* [0, np): the new order of blocks; it is not used as a value array until pass 2 */
+        x->bs
+            [3]; /* [0, np): the new order of blocks (the dominators' nx is dead) */
     nb =
         x->bs
             [0]; /* old block id -> new, VIR_BLOCK_NONE if dropped (off[] is dead now) */
@@ -833,6 +836,8 @@ bool canon_dominated(vir::Function *f)
                 while ((p = vir::operand_iterator_next(&it))) {
                     uint32_t v = *p;
 
+                    if (replaced && v < f->insn_count)
+                        v = replaced[v];
                     if (v >= f->insn_count || tmp[v] != 0xffffffffu ||
                         !vir::opcode_is_constant(f->insns[v].op))
                         continue;
@@ -912,6 +917,9 @@ bool canon_dominated(vir::Function *f)
                 vir::operand_iterator_init(&ib, f, &z, true);
                 while ((p = vir::operand_iterator_next(&iv))) {
                     uint32_t v = *p;
+
+                    if (replaced && v < f->insn_count)
+                        v = replaced[v];
 
                     if (v < f->insn_count && tmp[v] != 0xffffffffu) {
                         *p = tmp[v];

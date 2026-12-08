@@ -1197,6 +1197,10 @@ the base's own paths):
    slotaddr constants one to one; it rehashes the constant table
    (`vir::constants_rehash`) instead of a whole canon: 7338M -> 7101M
    (-3.2 %; +68 % over before the move).
+3. `finish` no longer renames every operand before canon: it follows each
+   replacement chain to its end in the map, and canon reads operands through
+   it as it renumbers them, one sweep instead of two: 7101M -> 6924M
+   (-2.5 %; +64 % over before the move).
 
 ## Validation of each step
 
