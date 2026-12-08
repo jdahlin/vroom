@@ -75,6 +75,12 @@ void virbuild_point_pending_mark(const VirbuildLowering *d)
                         static_cast<vir::ObservePoint>(point & 3));
     d->mark_depth = depth;
 }
+void virbuild_skipped_mark(const VirbuildLowering *d, uint32_t i)
+{
+    virbuild_point_mark(d, i, vir::ObservePoint::BeforeEdits);
+    virbuild_point_mark(d, i, vir::ObservePoint::Instruction);
+    virbuild_point_mark(d, i, vir::ObservePoint::After);
+}
 } // namespace
 
 VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
@@ -137,8 +143,13 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
         uint8_t res = vir::VirRegisterNone;
         bool result = x.type != vir::Type::Void && x.type != vir::Type::Multi;
 
-        if (d->skip_at && i == *d->skip_at)
+        if (d->skip_at && i == *d->skip_at) {
+            /* (what a sibling call left, up to the ret: a run to the end of it ends after
+               the transfer) */
+            for (uint32_t q = i; q < last; q++)
+                virbuild_skipped_mark(d, q);
             break;
+        }
         if (d->row &&
             f->location_count) { /* (before the edits: they are this instruction's) */
             bool start = i == first;

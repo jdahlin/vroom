@@ -65,6 +65,8 @@ def main():
             levels = ['-O0']
             if o := re.search(r'/\* LEVELS (.*?) \*/', text):
                 levels = o[1].split()
+                if not levels:
+                    sys.exit(f'{source}: LEVELS names no level')
             sources.append((source, stop, m[1].split(), types, levels))
     emitters = [[]]
     with tempfile.TemporaryDirectory() as tmp:

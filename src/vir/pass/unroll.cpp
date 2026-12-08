@@ -703,6 +703,25 @@ bool unroll_apply(vir::Function *f, Loop *L)
         if (!x)
             continue; /* (exit_value_count is set only for a side exit) */
         uint32_t nv = L->exit_value_count[i];
+
+        /* (a loop value the region only records is not carried out: none) */
+        for (uint32_t r = 0; r < L->exit_region_count[i]; r++) {
+            const vir::Block &k = f->blocks[L->exit_region[i][r]];
+
+            for (uint32_t d = 0; d < ed.old_debug_value_count; d++) {
+                vir::DebugValue &record = f->debug_values[d];
+                bool carried = false;
+
+                if (record.before < k.first ||
+                    record.before >= k.first + k.insn_count || !record.value ||
+                    !in_loop(f, L, record.value))
+                    continue;
+                for (uint32_t j = 0; j < nv; j++)
+                    carried |= L->exit_value[i][j] == record.value;
+                if (!carried)
+                    record.value = 0;
+            }
+        }
         if (!nv)
             continue;
         std::array<uint32_t, UNROLL_EXIT_VALUES> parameter;

@@ -404,12 +404,18 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
     vir::debug_locations_build(f, regs, &V->allocation, &V->debug_locations);
     uint32_t n = 0;
 
-    V->debug_points = static_cast<uint32_t *>(realloc(
+    auto *points = static_cast<uint32_t *>(realloc(
         V->debug_points, (2ull * V->debug_locations.run_count + 1) * 4));
-    V->debug_point_done = static_cast<uint8_t *>(
-        realloc(V->debug_point_done, 2ull * V->debug_locations.run_count + 1));
-    if (!V->debug_points || !V->debug_point_done)
+
+    if (!points)
         common::out_of_memory();
+    V->debug_points = points;
+    auto *done = static_cast<uint8_t *>(
+        realloc(V->debug_point_done, 2ull * V->debug_locations.run_count + 1));
+
+    if (!done)
+        common::out_of_memory();
+    V->debug_point_done = done;
     for (const auto &r :
          common::vspan(V->debug_locations.runs, V->debug_locations.run_count)) {
         V->debug_points[n++] = r.start;

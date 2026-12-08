@@ -220,6 +220,7 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     wasm_ecx_free(e);
 #endif
     virbuild_walk_context_free(e);
+    codegen_debug_context_free(e);
 }
 
 /* a function the previous round generated, if nothing it asked about has been marked since */

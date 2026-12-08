@@ -92,7 +92,9 @@ static void vx_target_after_blocks(void *ctx)
 
             virbuild_lower_edge_block(&L->drv, L->edge_labels[g], g);
             L->may_fall_through = false;
+            L->drv.mark_depth++; /* (a copy here marks nothing) */
             x64_vir_goto_emit(L, edge->from, edge->to);
+            L->drv.mark_depth--;
         }
 }
 

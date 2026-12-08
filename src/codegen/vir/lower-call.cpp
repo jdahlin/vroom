@@ -2038,6 +2038,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     V->insns[0] = VCC_LITERAL(VirbuildPreirInsn, {});
     V->block_count = V->extra_count = V->slot_count = V->active_slot_count =
         V->location_count = V->debug_value_count = 0;
+    V->debug_memory_record_count = 0;
     V->live_names[0] = V->live_names[1] = V->live_names[2] = 0;
     V->live_float_names = 0;
     memset(V->float_products, 0, sizeof V->float_products);

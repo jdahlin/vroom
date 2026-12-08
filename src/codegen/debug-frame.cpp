@@ -153,9 +153,10 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
             codegen::DebugRange q = r;
 
             if (q.kind == codegen::DebugRangeKind::Frame) {
-                /* (a frame from sp, or a realigned one: no frame base to write it from) */
+                /* (no frame base to write it from: a frame from sp, or what is left above a
+                   realigned one) */
                 if (frame_register == CODEGEN_DEBUG_NO_FRAME_BASE ||
-                    incoming_register)
+                    (incoming_register && q.value >= 0))
                     continue;
                 q.value += delta;
             }
@@ -183,6 +184,17 @@ VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
     e->debug_ranges[e->debug_range_count++] = r;
 }
 } // namespace codegen
+
+VPRIV void codegen_debug_context_free(CodegenContext *e)
+{
+    free(e->debug_rows);
+    free(e->debug_locals);
+    free(e->debug_ranges);
+    free(e->debug_scopes);
+    free(e->debug_positions);
+    free(e->debug_inlines);
+    free(e->debug_inline_locations);
+}
 
 VPRIV void codegen_debug_function_begin(CodegenContext *e)
 {

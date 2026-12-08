@@ -699,6 +699,29 @@ uint32_t slot_variable_at(vir::Function *f, uint32_t s, uint32_t b, uint32_t q)
     return S.slot_variable[s];
 }
 
+/* whether a record of variable the block already has comes to the same place as one added for
+   the store at i, which is removed: the later assignment is the one to keep */
+bool record_superseded(const vir::Editor &ed, const vir::Function *f,
+                       uint32_t variable, uint32_t i, uint32_t end)
+{
+    const vir::DebugValue *first = f->debug_values,
+                          *last = first + ed.old_debug_value_count;
+    const vir::DebugValue *r = std::upper_bound(
+        first, last, i,
+        [](uint32_t q, const vir::DebugValue &d) { return q < d.before; });
+
+    for (uint32_t x = i + 1; x < end; x++) {
+        for (; r != last && r->before == x; r++)
+            if (r->variable == variable)
+                return true;
+        uint32_t fo = S.field_of[x];
+
+        if (!fo || (!(fo & PROMOTE_MEMSET) && !field_promoted(fo - 1)))
+            break; /* (x stays: records after it are at a later place) */
+    }
+    return false;
+}
+
 void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                    bool entry, uint32_t *ne)
 {
@@ -784,7 +807,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             S.current[g] = stored_value(ed, f, i, S.fields[g], old);
             if (uint32_t variable =
                     slot_variable_at(f, S.fields[g].range.slot, b, i))
-                ed.debug_value_add(variable - 1, S.current[g]);
+                if (!record_superseded(ed, f, variable - 1, i, end))
+                    ed.debug_value_add(variable - 1, S.current[g]);
             continue;
         }
         uint32_t v = S.current[g];

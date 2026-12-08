@@ -1659,6 +1659,8 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
    local at its offset + delta from frame_register */
 /* the function's blocks: forgotten when it starts; statement n entered (a
    block that is not the body opens one), returning what leave restores */
+/* the context's -g buffers */
+VPRIV void codegen_debug_context_free(CodegenContext *e);
 VPRIV void codegen_debug_function_begin(CodegenContext *e);
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function);

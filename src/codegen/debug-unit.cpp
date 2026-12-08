@@ -1516,6 +1516,10 @@ static void debug_location_lists_write(const DebugWriter *w, common::Tbuf *b,
                                         w->quad);
         for (const auto &r :
              common::vspan(l.frame->ranges + l.first, l.count)) {
+            /* (below DWARF 4 there is no DW_OP_stack_value, and a bare number would be an
+               address: the constant is left out) */
+            if (w->version < 4 && r.kind == codegen::DebugRangeKind::Constant)
+                continue;
             if (w->version >= 5)
                 common::vtext_string_append(b, "\t.byte\t7\n");
             common::vtext_format_append(

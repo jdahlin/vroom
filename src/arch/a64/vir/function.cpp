@@ -122,7 +122,9 @@ static void vl_target_block_end(void *ctx, uint32_t b)
         for (uint32_t t = 0; t < n; t++) {
             virbuild_lower_edge_block(&L->drv, tr[t].l, tr[t].e);
             L->fallok = fo && t == n - 1;
+            L->drv.mark_depth++; /* (a copy here marks nothing) */
             a64_vir_goto_emit(L, b, a64_vir_block_chase(L, tr[t].to));
+            L->drv.mark_depth--;
         }
         L->fallok = fo;
     }
