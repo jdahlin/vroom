@@ -656,8 +656,9 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     if (k.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = a.entity_table[k.entity];
-    if (c.union_ || c.details().virtual_base_count)
+    if (c.details().virtual_base_count)
         return false;
+    uint64_t before = out.size(), unnamed = 0;
     for (EntityIndex bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (base_class.virtual_base ||
@@ -670,12 +671,26 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         /* (the bases' subobjects are members too: walked above) */
         if (member.base_subobject)
             continue;
-        if (member.bit_field)
-            return false;
+        if (member.bit_field) {
+            /* an integer in every byte it occupies.  An unnamed one is
+               padding to SysV, but keeps AAPCS64's aggregate from being
+               homogeneous ([impl.clang]) */
+            uint64_t width = member.details().bit_width;
+            if (!width || (!member.name && r.target == vir::Target::X8664linux))
+                continue;
+            uint64_t first = member.details().bit_offset;
+            for (uint64_t at = first / 8; at <= (first + width - 1) / 8; at++) {
+                out.append({.offset = base + at, .scalar = Scalar::U8});
+                if (!member.name)
+                    unnamed++;
+            }
+            continue;
+        }
         if (!fields_of(member.type, base + member.details().offset, out))
             return false;
     }
-    return true;
+    /* (a class of unnamed bit-fields alone is empty to clang: not yet) */
+    return !unnamed || out.size() - before > unnamed;
 }
 
 bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
