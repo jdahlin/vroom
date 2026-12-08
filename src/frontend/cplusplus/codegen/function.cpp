@@ -540,6 +540,10 @@ class Emitter
     Value allocated;
     /* the class object whose elements a list is initializing */
     Value aggregate_object;
+    /* the complete object whose base subobject the next list is, and the
+       subobject's offset in it; no entity: a complete object's */
+    EntityIndex list_complete;
+    uint64_t list_offset = 0;
     /* ... and an array's element count (ArrayCount nodes), an i64 */
     Value array_count;
     Scalar result_scalar = Scalar::I64;
@@ -728,6 +732,12 @@ class Emitter
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
+    bool bit_field_place(EntityIndex m, const Address &x, Scalar s,
+                         bool is_volatile, Place &p);
+    void volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+                       uint64_t &bytes) const;
+    bool constant_table_pointer(const Address &x, EntityIndex k,
+                                EntityIndex complete, uint64_t offset);
     bool construct(const SemanticNode &n, Value object, Value vtt = {});
     bool destroy(Value object, EntityIndex destructor, Value vtt = {});
     /* the destructor calls of cleanups[mark ..], last first; pop: and
@@ -4852,34 +4862,107 @@ bool Emitter::place(uint32_t index, Place &p)
     if (!scalar_of(n.type, s))
         return refuse("an object that is not a scalar");
     Address x;
-    uint8_t shift = 0, width = 0, unit = 0;
+    bool is_volatile = n.type.cv().has(cv_volatile);
     if (n.kind == SemanticNode::Kind::Member &&
         a.entity_table[n.entity_b()].bit_field) {
-        const Entity &m = a.entity_table[n.entity_b()];
-        uint64_t first = m.details().bit_offset % 8;
-        uint64_t bits = m.details().bit_width;
-        uint64_t bytes = (first + bits + 7) / 8;
-        /* (only the field's own bytes are accessed, [intro.memory]/3) */
-        if (n.type.cv().has(cv_volatile) || !bits ||
-            bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
-            return refuse("a bit-field of an odd shape");
-        shift = static_cast<uint8_t>(first);
-        width = static_cast<uint8_t>(bits);
-        unit = static_cast<uint8_t>(bytes);
         bits_wanted = true;
         if (!member(n, x))
             return false;
-        x.align = 1;
-    } else if (!address_of(index, x))
+        if (!bit_field_place(n.entity_b(), x, s, is_volatile, p))
+            return refuse("a bit-field of an odd shape");
+        return true;
+    }
+    if (!address_of(index, x))
         return false;
     p = {.address = x.at,
          .scalar = s,
          .align = x.align,
-         .is_volatile = n.type.cv().has(cv_volatile),
-         .shift = shift,
-         .width = width,
-         .unit = unit};
+         .is_volatile = is_volatile};
     return true;
+}
+
+/* [class.bit] the place of bit-field m, held as an s, at x, its first byte;
+   false: a shape not built */
+bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
+                              bool is_volatile, Place &p)
+{
+    const Entity &f = a.entity_table[m];
+    uint64_t at = f.details().bit_offset;
+    uint64_t bits = f.details().bit_width;
+    uint64_t start = at / 8;
+    /* (only the field's own bytes are accessed, [intro.memory]/3) */
+    uint64_t bytes = (at % 8 + bits + 7) / 8;
+    if (!bits || bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
+        return false;
+    uint32_t align = 1;
+    if (is_volatile) {
+        volatile_unit(m, s, start, bytes);
+        if ((bytes == 2 || bytes == 4 || bytes == 8) && !(start % bytes) &&
+            align_of(a.entity_table[f.enclosing].type) >= bytes)
+            align = static_cast<uint32_t>(bytes);
+    }
+    Value address = x.at;
+    if (start != at / 8)
+        address = b->offset(x.at, static_cast<int64_t>(start) -
+                                      static_cast<int64_t>(at / 8));
+    p = {.address = address,
+         .scalar = s,
+         .align = align,
+         .is_volatile = is_volatile,
+         .shift = static_cast<uint8_t>(at - start * 8),
+         .width = static_cast<uint8_t>(bits),
+         .unit = static_cast<uint8_t>(bytes)};
+    return true;
+}
+
+/* [impl.clang] the bytes [start, start + bytes) a volatile
+   bit-field is accessed in: on AAPCS64 its declared type's aligned container
+   where no member that is not a bit-field lies in it; else the run of
+   adjacent bit-fields ([intro.memory]/3) if that is an integer's size */
+void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+                            uint64_t &bytes) const
+{
+    const Entity &f = a.entity_table[m];
+    const Entity &c = a.entity_table[f.enclosing];
+    uint64_t at = f.details().bit_offset;
+    uint64_t end = at + f.details().bit_width;
+    if (r.target == vir::Target::A64Linux && !c.details().dynamic) {
+        uint64_t size = ::codegen::gen::scalar_size(s);
+        uint64_t first = at / (size * 8) * size;
+        bool fits =
+            end <= (first + size) * 8 && first + size <= a.size_of_type(c.type);
+        for (EntityIndex other : a.members_of(c)) {
+            const Entity &o = a.entity_table[other];
+            if (!o.bit_field && o.details().offset < first + size &&
+                o.details().offset + a.size_of_type(o.type) > first)
+                fits = false;
+        }
+        if (fits) {
+            start = first;
+            bytes = size;
+            return;
+        }
+    }
+    uint64_t low = 0, high = 0;
+    bool found = false;
+    for (EntityIndex other : a.members_of(c)) {
+        const Entity &o = a.entity_table[other];
+        if (!o.bit_field || !o.details().bit_width) {
+            if (found)
+                break;
+            high = 0;
+            continue;
+        }
+        if (!high)
+            low = o.details().bit_offset / 8;
+        high = (o.details().bit_offset + o.details().bit_width + 7) / 8;
+        found = found || other == m;
+    }
+    if (found && (high - low == 1 || high - low == 2 || high - low == 4 ||
+                  high - low == 8)) {
+        start = low;
+        bytes = high - low;
+    }
 }
 
 uint64_t Emitter::copy_size(QualifiedType t) const
@@ -6601,9 +6684,14 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         aggregate_object = enclosing;
         return ok;
     }
-    /* (a constant object's value as a list has no virtual table pointers) */
-    if (c.details().dynamic)
-        return refuse("a list of a polymorphic class");
+    EntityIndex complete = list_complete;
+    uint64_t at_offset = list_offset;
+    list_complete = {};
+    list_offset = 0;
+    if (!complete) {
+        complete = k.entity;
+        at_offset = 0;
+    }
     uint32_t i = 0;
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
@@ -6614,34 +6702,69 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             return refuse("a list shorter than the class");
         if (member.bit_field) {
             Scalar field = Scalar::I64;
-            uint64_t first = member.details().bit_offset % 8;
-            uint64_t bits = member.details().bit_width;
-            uint64_t bytes = (first + bits + 7) / 8;
-            if (!scalar_of(member.type, field) || !bits ||
-                member.type.cv().has(cv_volatile) ||
-                bits > ::codegen::gen::scalar_size(field) * 8 || bytes > 8)
+            uint64_t at_byte = member.details().offset;
+            Address at = {.at = b->offset(x.at, static_cast<int64_t>(at_byte)),
+                          .align = 1};
+            bool is_volatile =
+                t.cv().has(cv_volatile) || member.type.cv().has(cv_volatile);
+            Place p;
+            if (!scalar_of(member.type, field) ||
+                !bit_field_place(m, at, field, is_volatile, p))
                 return refuse("a bit-field of an odd shape");
             Value v = value(items[i++]);
             if (!v)
                 return false;
-            auto at_byte = static_cast<int64_t>(member.details().offset);
-            b->store({.address = b->offset(x.at, at_byte),
-                      .scalar = field,
-                      .align = 1,
-                      .shift = static_cast<uint8_t>(first),
-                      .width = static_cast<uint8_t>(bits),
-                      .unit = static_cast<uint8_t>(bytes)},
-                     v);
+            b->store(p, v);
             continue;
         }
         uint64_t offset = member.details().offset;
         Address at = {.at = b->offset(x.at, static_cast<int64_t>(offset)),
                       .align = align_at(x.align, offset)};
-        if (!initialize(at, member.type, items[i++]))
+        if (member.base_subobject) {
+            list_complete = complete;
+            list_offset = at_offset + offset;
+        }
+        bool ok = initialize(at, member.type, items[i++]);
+        list_complete = {};
+        list_offset = 0;
+        if (!ok)
             return false;
         built_element(member.type, at.at);
     }
+    if (c.details().dynamic &&
+        !constant_table_pointer(x, k.entity, complete, at_offset))
+        return false;
     aggregate_object = enclosing;
+    return true;
+}
+
+/* [basic.start.static]/2, [abi:class-types]: a constant dynamic object's
+   virtual table pointer is part of its value, no constructor storing it: the
+   address point, in the complete object's table, of the group at this
+   subobject */
+bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
+                                     EntityIndex complete, uint64_t offset)
+{
+    const DynamicClass *dynamic = a.dynamic_of(k);
+    /* (a primary base's list stores it) */
+    if (!dynamic || dynamic->primary_base)
+        return true;
+    const DynamicClass *whole = a.dynamic_of(complete);
+    if (!whole || !r.address_point ||
+        a.entity_table[complete].details().virtual_base_count)
+        return refuse("a constant object's virtual table pointer");
+    uint32_t group = 0;
+    while (group < whole->group_count &&
+           a.vtable_groups[whole->first_group + group].offset != offset)
+        group++;
+    if (group == whole->group_count)
+        return refuse("a constant object's virtual table pointer");
+    int64_t point = 0;
+    uint32_t symbol = r.address_point(r.context, complete, group, &point);
+    if (!symbol)
+        return refuse("a virtual table not emitted");
+    b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
+             b->offset(b->symbol_address(symbol), point));
     return true;
 }
 
@@ -10970,8 +11093,9 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
     b->store(p, next);
     if (k == IncrementKind::PostIncrement || k == IncrementKind::PostDecrement)
         return old;
-    /* (a bit-field holds the value truncated) */
-    if (p.width)
+    /* (a bit-field holds the value truncated; a volatile one is read only
+       where the program reads it) */
+    if (p.width && !p.is_volatile)
         return b->load(p);
     return next;
 }
