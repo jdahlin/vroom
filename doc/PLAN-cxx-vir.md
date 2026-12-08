@@ -291,8 +291,28 @@ targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
 (instructions, budget +0.5% per step, net negative at CV8), V8 d8 TUs
 (`bench/v8/run.py` on a sample, `link.py` smoke) at CV5 and CV8.
 
-### CV0 Plan
-This document.  Status: done 2026-12-08 (proposal).
+### CV0 Plan and baseline
+This document, and where a C++ compile's time goes today.  Status: done
+2026-12-08.
+
+Baseline (perf, self time by stage, x86-64 host, this branch's `vpp`,
+Stockfish 17.1 TUs, `-x c++ -std=c++17` against libc++):
+
+| TU, level | lex/pp/parse/sema | `lower/` | C AST | walker | pre-IR | VIR + back end | libc etc. |
+|---|---|---|---|---|---|---|---|
+| search -O0 | 75.6% | 2.5% | 3.1% | 0.8% | 1.3% | 5.9% | 10.9% |
+| search -O2 | 63.7% | 2.4% | 2.6% | 1.7% | 3.6% | 18.0% | 8.0% |
+| position -O0 | 81.5% | 3.6% | 2.0% | 0.3% | 0.8% | 2.9% | 8.8% |
+| position -O2 | 74.4% | 3.7% | 2.6% | 0.9% | 1.4% | 7.8% | 9.4% |
+| movepick -O2 | 84.9% | 0.8% | 3.0% | 0.4% | 0.2% | 1.7% | 9.0% |
+
+The path this plan replaces (`lower/`, C's AST, walker, pre-IR) is 5-10%
+of a TU's time.  Peak memory of search.cpp: 113 MB at `-fsyntax-only`,
+125 MB with `-c` at -O2 (0.35 s vs 0.54 s): all of code generation is
+~12 MB and ~0.2 s.  So the gain of this plan is correctness, the facts C's
+AST loses and the lines removed; speed and memory gains are bounded by
+those shares and are not its reason.  The gate stays: no step may make a
+C++ compile slower.
 
 ### CV1 The library's skeleton from the pre-IR's back half
 `src/codegen/gen/`: function/blocks/slots/values building VIR directly,
