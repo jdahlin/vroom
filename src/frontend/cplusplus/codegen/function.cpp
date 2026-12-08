@@ -10863,6 +10863,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;
     }
+    if (r.instruction_call(r.context, e))
+        return refused("a call of an instruction's header function");
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");

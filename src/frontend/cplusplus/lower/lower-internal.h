@@ -487,6 +487,7 @@ class CLowering
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
+    static bool direct_instruction_call(void *self, EntityIndex e);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,

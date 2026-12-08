@@ -901,6 +901,11 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     return cc::builtin_node_new(c, b->id, t, 0, &list);
 }
 
+bool ast_builder_x86_header_name(const char *name, size_t length)
+{
+    return cc::x86_header_body_named(name, length);
+}
+
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
                                      size_t length, const uint32_t *args,
                                      uint32_t n)

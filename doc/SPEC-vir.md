@@ -1143,7 +1143,8 @@ function, in the thread's reservations (valid until its next call):
 - the set of used callee-saved registers, each with the first block using it.
 
 Preconditions besides canonical form, checked: block 0's `param`s come
-first, and the `proj`s of a call follow the call directly (both read
+first, and the `proj`s of a call follow the call directly, an `invoke`'s
+at the start of its normal successor (both read
 registers the ABI fills before anything else may run). The loop forest
 (15.5) is an input; until `vir_canon` builds it (22.5), `vir_loops_build`
 computes it from the block order.

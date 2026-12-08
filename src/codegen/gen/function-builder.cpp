@@ -897,6 +897,22 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
             o = vir::Op::Ftrunc;
         return {insn(o, t, 0, a.id, 0, 0), t};
     }
+    /* (x86-64 lowers u2f of 64 bits to f64 only: a float, when the top bit
+       is set, is the signed conversion of half the number, the low bit kept
+       to round right, doubled) */
+    if (x86_64 && t == vir::Type::F32 && !scalar_is_signed(from) &&
+        a.type == vir::Type::I64) {
+        Value one = integer(vir::Type::I64, 1);
+        Value top = compare(Compare::Lt, a, integer(vir::Type::I64, 0), true);
+        Value half =
+            binary(Binary::Or, binary(Binary::Shr, a, one, false, false),
+                   binary(Binary::And, a, one, false, false), false, false);
+        Value from_half = {insn(vir::Op::S2f, t, 0, half.id, 0, 0), t};
+        Value doubled = {
+            insn(vir::Op::Fadd, t, 0, from_half.id, from_half.id, 0), t};
+        Value direct = {insn(vir::Op::S2f, t, 0, a.id, 0, 0), t};
+        return {insn(vir::Op::Select, t, 0, top.id, doubled.id, direct.id), t};
+    }
     if (float_to) {
         vir::Op o = vir::Op::U2f;
         if (scalar_is_signed(from))
