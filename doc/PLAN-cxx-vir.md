@@ -436,6 +436,33 @@ ssa-dominators,to-vir,lower-*,preir-check}.cpp`.  Gate: the full C
 suites at -O0..3 on both targets, `vcc-same.py`, kernel build and boot,
 PostgreSQL, SQLite, zlib parity.  Status: not started.
 
+### Inlining: needed before `on` is the default
+Status: not started.  A directly built function inlines `always_inline`
+callees only; the walker inlines by size (`walk_call_can_inline`), so with
+the flag every small template and `inline` helper stays a call.
+
+Measured (x86-64, Stockfish general-64 `-O2`, `bench 16 1 8 default
+depth`, one run each, much of it loading the network):
+
+| | `off` | `on` |
+|---|---|---|
+| cycles:u | 4.7 G | 9.8 G |
+| nodes/s | 179k | 80k |
+
+With `on`, `std::clamp` and `__less` are functions of their own (2.8 G,
+29% of the run), libc++'s iterator and copy helpers another 0.6 G or so;
+`FeatureTransformer::transform` itself costs 0.5 G more (not examined).
+A `static inline` function called in a loop keeps its call with `on` and
+not with `off`.
+
+Proposal: inline on VIR (`PLAN-vir-inline.md`), which serves both front
+ends, instead of widening the builder's `inline_call`.  Gate: Stockfish's
+nodes/s and cycles with `on` no worse than with `off`.
+
+Measuring: `-g` declines every function, so `bench/stockfish/run.py -g`
+and `bench/perf-diff.py` compare two identical builds.  Compare non-`-g`
+builds by symbol (`perf report`) until CV8.
+
 ## Decisions (owner, 2026-12-08: all six recommendations accepted)
 
 1. **Per-function fallback during migration** (section 6): decided, per
