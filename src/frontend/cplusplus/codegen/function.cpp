@@ -6124,7 +6124,9 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             a.holds_data_member_pointer(t))
             return refuse("a list of a union not built yet");
         b->fill(x.at, x.align, 0, size);
-        return initialize(x, a.entity_table[chosen].type, items[0]);
+        bool ok = initialize(x, a.entity_table[chosen].type, items[0]);
+        aggregate_object = enclosing;
+        return ok;
     }
     /* (a constant object's value as a list has no virtual table pointers) */
     if (c.details().dynamic)
