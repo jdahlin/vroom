@@ -47,6 +47,10 @@ struct Cleanup {
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... an array's, with its element count (ArrayCount nodes) */
+    Value elements = {};
+    /* a cleanup function that may throw */
+    bool function_throws = false;
     /* ... or the function of a cleanup attribute, given object */
     uint32_t function = 0;
     /* ... or the __cxa_guard_abort of a static's guard (object) */
@@ -270,6 +274,16 @@ class Emitter
        pad not built yet */
     bool unwind_pad(Label &pad);
     bool emit_pads();
+    /* where the call a cleanup makes unwinds to, in place of unwind_pad's:
+       taken by that call */
+    Label cleanup_pad;
+    bool cleanup_pad_set = false;
+    /* a destructor's members and bases being destroyed */
+    bool destroying_subobjects = false;
+    bool may_throw(const Cleanup &c) const;
+    /* the cleanup at i run on a normal exit: if it throws, those below it,
+       and the extended temporaries above, are run */
+    bool exit_cleanup(size_t i);
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
@@ -381,7 +395,7 @@ class Emitter
             if (!emitter.b->is_terminated())
                 for (auto i = emitter.cleanups.size(); i-- > mark;) {
                     const Cleanup &c = emitter.cleanups[i];
-                    if (!c.eh_only && !c.extended && !emitter.run(c))
+                    if (!c.eh_only && !c.extended && !emitter.exit_cleanup(i))
                         return false;
                 }
             emitter.forget(mark, [](const Cleanup &c) { return !c.extended; });
@@ -2045,6 +2059,7 @@ bool Emitter::build(vir::Function *f)
             b->branch(epilogue);
         b->place(epilogue);
         has_epilogue = false;
+        destroying_subobjects = true;
         if (!statement(body.c))
             return false;
     }
@@ -2191,9 +2206,8 @@ bool Emitter::member_initializations(uint32_t block)
             return false;
         if (!r.exceptions)
             return true;
-        if (r.variant || n.kind != SemanticNode::Kind::ExpressionStatement ||
-            !n.a || node(n.a).kind != SemanticNode::Kind::Construct ||
-            !node(n.a).a) {
+        if (n.kind != SemanticNode::Kind::ExpressionStatement || !n.a ||
+            node(n.a).kind != SemanticNode::Kind::Construct || !node(n.a).a) {
             constructed_members = true;
             return true;
         }
@@ -2205,6 +2219,10 @@ bool Emitter::member_initializations(uint32_t block)
             return false;
         Cleanup c;
         cleanup_of(whole.type, x.at, c);
+        /* (the destructor variant of the constructor's) */
+        c.vtt = subobject_vtt(whole.a);
+        if (why)
+            return false;
         c.eh_only = true;
         cleanups.append(c);
         return true;
@@ -2324,7 +2342,7 @@ Value Emitter::new_object(const SemanticNode &n)
             initialize({.at = memory, .align = align_of(object)}, object, n.b);
     if (placed)
         allocations--;
-    forget(mark, [&](const Cleanup &c) { return c.object.id == memory.id; });
+    forget(mark, [](const Cleanup &c) { return c.eh_only; });
     allocated = outer;
     if (!built)
         return {};
@@ -2363,9 +2381,7 @@ bool Emitter::delete_object(const SemanticNode &n)
            the global deallocation function on the most derived object,
            whose offset to top is read first */
         const Entity &d = a.entity_table[node(n.b).entity_b()];
-        if (!record(d.type).non_throwing && r.exceptions) {
-            ok = refuse("a destructor that may throw");
-        } else {
+        {
             Value table =
                 b->load({.address = p, .scalar = Scalar::Ptr, .align = 8});
             Value top = b->load({.address = b->offset(table, -16),
@@ -2373,13 +2389,29 @@ bool Emitter::delete_object(const SemanticNode &n)
                                  .align = 8});
             Value whole = b->offset(p, top);
             auto slot = static_cast<int64_t>(d.details().vtable_slot);
+            /* [expr.delete]/7: freed when the destructor throws too */
+            auto mark = cleanups.size();
+            if (n.c && !record(d.type).non_throwing)
+                cleanups.append({.object = whole,
+                                 .destructor = {},
+                                 .deallocation = n.c,
+                                 .eh_only = true});
             call_symbol(virtual_callee(p, slot), d.type,
                         record(d.type).non_throwing, p, {});
+            cleanups.resize(mark);
             allocated = whole;
             ok = !why && (!n.c || discard(n.c));
         }
     } else {
-        ok = (!n.b || discard(n.b)) && (!n.c || discard(n.c));
+        auto mark = cleanups.size();
+        if (n.b && n.c)
+            cleanups.append({.object = p,
+                             .destructor = {},
+                             .deallocation = n.c,
+                             .eh_only = true});
+        ok = !n.b || discard(n.b);
+        cleanups.resize(mark);
+        ok = ok && (!n.c || discard(n.c));
     }
     allocated = outer;
     if (!ok)
@@ -2392,13 +2424,18 @@ bool Emitter::delete_object(const SemanticNode &n)
 
 /* [expr.delete]/6-7, [abi:array-cookies]: the count read from the cookie
    before the elements, which are destroyed last first, then the
-   deallocation of the whole (a destructor that may throw is refused, so no
-   pad is needed) */
+   deallocation of the whole (a destructor that may throw is refused: no
+   pad for the other elements yet) */
 bool Emitter::delete_array(const SemanticNode &n)
 {
     if (r.target == vir::Target::A64Darwin)
         return refuse("an array cookie of Apple's arm64 ABI");
     QualifiedType element = record(n.computation).operand;
+    QualifiedType destroyed;
+    EntityIndex destructor = a.element_destructor(element, destroyed);
+    if (r.exceptions && destructor &&
+        !record(a.entity_table[destructor].type).non_throwing)
+        return refuse("a destructor that may throw");
     Value p = value(n.a);
     if (!p)
         return false;
@@ -2485,10 +2522,33 @@ bool Emitter::new_elements(const SemanticNode &n, QualifiedType element,
     }
     if (init.kind != SemanticNode::Kind::Construct || !init.a)
         return refuse("a new array's initializer of this form");
+    /* the elements before the one being constructed, destroyed if it
+       throws ([except.ctor]/3) */
+    Cleanup so_far;
+    bool destructible = cleanup_of(element, first, so_far);
+    if (destructible) {
+        /* (the front end refuses an allocated type that is an array) */
+        if (so_far.step)
+            return refuse("a new array of arrays");
+        so_far.step = size;
+        so_far.built = b->slot(8, 8);
+        so_far.eh_only = true;
+    }
+    Place held = {.address = so_far.built, .scalar = Scalar::I64, .align = 8};
+    if (destructible)
+        b->store(held, word(0));
     return each_element(first, count, size, false, [&](Value at) {
         allocated = at;
+        auto mark = cleanups.size();
+        if (destructible) {
+            cleanups.append(so_far);
+        }
         FullExpression each(*this);
-        return discard(n.b) && each.end();
+        bool ok = discard(n.b) && each.end();
+        forget(mark, [](const Cleanup &c) { return c.eh_only; });
+        if (ok && destructible)
+            b->store(held, op(Binary::Add, b->load(held), word(1)));
+        return ok;
     });
 }
 
@@ -2528,12 +2588,11 @@ Value Emitter::new_array(const SemanticNode &n)
         b->store(result, first);
     }
     if (n.b) {
-        /* [expr.new]/25: the storage freed if an element's construction
-           throws; with elements to destroy first, or a placement
-           deallocation: not built yet */
-        QualifiedType destructible;
+        /* [expr.new]/25: the elements built are destroyed and the storage
+           freed if one's construction throws; with a placement
+           deallocation function: not built yet */
         bool freed = n.first != 0, simple = false;
-        if (freed && !a.element_destructor(element, destructible)) {
+        if (freed) {
             const SemanticNode &call = node(n.a);
             simple = call.kind == SemanticNode::Kind::Call &&
                      a.semantics.items(call.first).size() == 1;
@@ -2543,14 +2602,15 @@ Value Emitter::new_array(const SemanticNode &n)
             cleanups.append({.object = raw,
                              .destructor = {},
                              .deallocation = n.first,
+                             .elements = count,
                              .eh_only = true});
         uint32_t spare = 0;
         uint32_t *unfreed = &spare;
-        if (!simple && (freed || a.element_destructor(element, destructible)))
+        if (freed && !simple)
             unfreed = &allocations;
         Counted guarded(*unfreed);
         bool built = new_elements(n, element, first, count);
-        forget(mark, [&](const Cleanup &c) { return c.object.id == raw.id; });
+        forget(mark, [](const Cleanup &c) { return c.eh_only; });
         if (!built)
             return {};
     }
@@ -2873,6 +2933,14 @@ bool Emitter::statement(uint32_t index)
         /* (no construction found: guarded) */
         bool trivial =
             built && !a.element_destructor(node(built).type, destructible);
+        /* (an assignment's or a destruction's loop constructs nothing) */
+        const SemanticNode &each = node(n.a);
+        if (each.kind == SemanticNode::Kind::ExpressionStatement && each.a) {
+            const SemanticNode &x = node(each.a);
+            if (x.kind != SemanticNode::Kind::Construct &&
+                !(x.kind == SemanticNode::Kind::Assignment && x.d))
+                trivial = true;
+        }
         Cleanup whole;
         if (!trivial && built && !n.b && node(n.a).a == built &&
             node(built).a &&
@@ -3370,17 +3438,6 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
     if (variable == named_return && named_return)
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
-    if (r.exceptions && !record(f.type).non_throwing) {
-        /* no landing pad is made around the call: right only where an
-           exception from it has nothing to destroy on its way out */
-        bool needs_pad = record(a.entity_table[r.function].type).non_throwing ||
-                         constructed_members || allocations || has_epilogue ||
-                         partial ||
-                         std::any_of(cleanups.begin(), cleanups.end(),
-                                     [](const Cleanup &c) { return !c.stack; });
-        if (needs_pad)
-            return refuse("a cleanup function that may throw");
-    }
     uint32_t symbol = r.symbol_of(r.context, function);
     if (!symbol)
         return refuse("a cleanup function without a symbol");
@@ -3390,7 +3447,10 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
             object = locals[i].place.address;
     if (!object)
         return refuse("a variable with a cleanup attribute");
-    cleanups.append({.object = object, .destructor = {}, .function = symbol});
+    cleanups.append({.object = object,
+                     .destructor = {},
+                     .function_throws = !record(f.type).non_throwing,
+                     .function = symbol});
     return true;
 }
 
@@ -5465,11 +5525,13 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
         return refuse("a destructor without a symbol");
     const Entity &f = a.entity_table[destructor];
     /* (a destructor is noexcept unless declared otherwise,
-       [except.spec]/8; one that is not would need a landing pad) */
-    if (r.exceptions && !record(f.type).non_throwing)
+       [except.spec]/8; a subobject's that is not would need the others'
+       destruction on a pad: not built yet) */
+    bool non_throwing = record(f.type).non_throwing;
+    if (r.exceptions && !non_throwing && destroying_subobjects)
         return refuse("a destructor that may throw");
-    call_symbol(b->symbol_address(symbol), f.type, true, object, {}, nullptr,
-                vtt);
+    call_symbol(b->symbol_address(symbol), f.type, non_throwing, object, {},
+                nullptr, vtt);
     return !why;
 }
 
@@ -5515,13 +5577,21 @@ bool Emitter::run(const Cleanup &c)
     if (c.function) {
         Signature one;
         one.parameter(Scalar::Ptr);
+        if (cleanup_pad_set)
+            b->unwind_to(cleanup_pad);
+        cleanup_pad_set = false;
         b->call(b->symbol_address(c.function), one, &c.object, 1, Scalar::Ptr,
                 false);
+        b->unwind_to({});
         return true;
     }
     if (c.deallocation) {
         allocated = c.object;
-        return discard(c.deallocation);
+        Value outer = array_count;
+        array_count = c.elements;
+        bool ok = discard(c.deallocation);
+        array_count = outer;
+        return ok;
     }
     Label done;
     Place flag = {.address = c.flag, .scalar = Scalar::U8, .align = 1};
@@ -5536,6 +5606,9 @@ bool Emitter::run(const Cleanup &c)
         if (!destroy(c.object, c.destructor, c.vtt))
             return false;
     } else {
+        /* (the elements after one whose destructor throws would be left) */
+        if (r.exceptions && may_throw(c))
+            return refuse("a destructor that may throw");
         Place left = {
             .address = b->slot(8, 8), .scalar = Scalar::I64, .align = 8};
         Value count = b->integer(vir::Type::I64, static_cast<int64_t>(c.count));
@@ -5570,11 +5643,46 @@ bool Emitter::leave(uint32_t mark, bool pop)
 {
     if (!b->is_terminated())
         for (auto i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
-            if (!cleanups[i].eh_only && !run(cleanups[i]))
+            if (!cleanups[i].eh_only && !exit_cleanup(i))
                 return false;
     if (pop)
         cleanups.resize(mark);
     return true;
+}
+
+bool Emitter::may_throw(const Cleanup &c) const
+{
+    if (c.function)
+        return c.function_throws;
+    if (c.deallocation || !c.destructor)
+        return false;
+    return !record(a.entity_table[c.destructor].type).non_throwing;
+}
+
+bool Emitter::exit_cleanup(size_t i)
+{
+    Cleanup c = cleanups[i];
+    if (!r.exceptions || !may_throw(c))
+        return run(c);
+    OwnedArray<Cleanup> above;
+    for (size_t j = i; j < cleanups.size(); j++)
+        above.append(cleanups[j]);
+    cleanups.resize(i);
+    for (size_t j = 1; j < above.size(); j++)
+        if (above[j].extended)
+            cleanups.append(above[j]);
+    Label pad;
+    bool ok = unwind_pad(pad);
+    cleanups.resize(i);
+    for (const Cleanup &x : above)
+        cleanups.append(x);
+    if (!ok)
+        return refuse("a cleanup function that may throw");
+    cleanup_pad = pad;
+    cleanup_pad_set = true;
+    ok = run(c);
+    cleanup_pad_set = false;
+    return ok;
 }
 
 bool Emitter::unwind_pad(Label &pad)
@@ -5639,10 +5747,23 @@ bool Emitter::emit_pads()
         Value exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
-        for (uint32_t i = p.count; i-- > 0;)
-            if (!pad_cleanups[p.first + i].stack &&
-                !run(pad_cleanups[p.first + i]))
+        for (uint32_t i = p.count; i-- > 0;) {
+            const Cleanup c = pad_cleanups[p.first + i];
+            if (c.stack)
+                continue;
+            /* [except.throw]/7: a second exception on the way ends the
+               program */
+            if (may_throw(c)) {
+                if (!terminate_pad.id)
+                    terminate_pad = b->label();
+                cleanup_pad = terminate_pad;
+                cleanup_pad_set = true;
+            }
+            bool ok = run(c);
+            cleanup_pad_set = false;
+            if (!ok)
                 return false;
+        }
         b->resume(exception);
     }
     if (!terminate_pad.id)
@@ -5761,6 +5882,9 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (!cleanups.empty() || has_epilogue)
             return refused("a musttail return with objects to destroy");
         b->musttail_next();
+    } else if (cleanup_pad_set) {
+        pad = cleanup_pad;
+        cleanup_pad_set = false;
     } else if (r.exceptions && !non_throwing && !unwind_pad(pad)) {
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
