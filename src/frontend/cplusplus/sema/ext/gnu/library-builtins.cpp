@@ -1094,6 +1094,18 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
                           "the argument of __builtin_clear_padding shall be a "
                           "pointer to an object type",
                           "ext.clang");
+    /* (so no object with a virtual table pointer to keep) */
+    QualifiedType element = pointee;
+    while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        element = type_table[element.unqualified()].operand;
+    const Type &held = type_table[element.unqualified()];
+    bool known = true;
+    if (held.kind == Type::Kind::ClassType &&
+        !class_trivially_copyable(held.entity, known) && known)
+        return ill_formed(n,
+                          "the argument of __builtin_clear_padding shall be a "
+                          "pointer to a trivially copyable type",
+                          "ext.clang");
     result = QualifiedType::make(type_table.fundamental(FundamentalType::Void),
                                  cv_none);
     return AnalysisResult::WellFormed;

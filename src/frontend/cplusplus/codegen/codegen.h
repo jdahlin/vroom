@@ -71,8 +71,18 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
-    /* the body takes a label's address, which a static may hold */
-    bool label_addresses = false;
+    /* -fwrapv: signed overflow wraps */
+    bool wrapv = false;
+    /* the C library's functions may be treated as the compiler's own (no
+       -fno-builtin or -ffreestanding) */
+    bool builtin_functions = false;
+    /* ... and memcpy by its plain name (no -fno-builtin-memcpy either) */
+    bool builtin_memcpy = false;
+    /* [ext:gnu_labels_as_values] the code generator's reference to the
+       label of an identifier whose address is taken, 0 if it is not */
+    uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* the labels the built function names, filled in with it */
+    ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete
@@ -113,7 +123,8 @@ struct FunctionRequest {
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,
-                       uint32_t *begin_catch, uint32_t *terminate) = nullptr;
+                       uint32_t *begin_catch, uint32_t *terminate,
+                       uint32_t *end_catch, uint32_t *rethrow) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
@@ -128,8 +139,26 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* a call of e is an instruction, not a call (x86-64's _mm_pause and
+       kin, declared and never defined) */
+    bool (*instruction_call)(void *context, EntityIndex e,
+                             uint32_t arguments) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
+    /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
+       0 if it cannot be declared */
+    uint32_t (*nan_symbol)(void *context, bool single) = nullptr;
+    /* the back end's record of an asm statement that reads the thread
+       pointer into its one register output; false: the target has none */
+    bool (*thread_pointer_asm)(void *context, uint32_t *index) = nullptr;
+    /* the no-operation coroutine's frame (two pointers, zero until stored)
+       and the function both of them hold */
+    bool (*noop_coroutine)(void *context, uint32_t *frame,
+                           uint32_t *function) = nullptr;
+    /* [ext:gnu_library_builtins] the answer for the call node n, which the C
+       lowering of the body made; false: none */
+    bool (*object_size)(void *context, const SemanticNode &n,
+                        uint64_t *size) = nullptr;
     /* false: the variable has no symbol or wrapper */
     bool (*thread_access)(void *context, EntityIndex e,
                           ThreadAccess *out) = nullptr;

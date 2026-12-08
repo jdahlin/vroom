@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* The direct builder asks the C lowering whether a comparison with a
    constexpr member folds; an operand the C lowering cannot build outside its
    function (an assignment's address) is not the unit's error. */

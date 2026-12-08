@@ -190,7 +190,11 @@ def one(job):
     # /* cxx-run-vflags: ... */: flags for vcc alone (-fvir-cxx=only: every
     # function built straight from the analysis, else an error)
     found = re.search(r'cxx-run-vflags:(.*?)\*/', head)
-    vflags = vflags + (shlex.split(found.group(1)) if found else [])
+    own = shlex.split(found.group(1)) if found else []
+    # (--vflags -fvir-cxx=only stays: the driver takes the last mode)
+    if '-fvir-cxx=only' in vflags:
+        own = [x for x in own if not x.startswith('-fvir-cxx=')]
+    vflags = vflags + own
     hosted = '-fexceptions' in cxx
     if hosted:
         if HOSTED is None:

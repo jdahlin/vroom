@@ -199,6 +199,15 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
             labels.append(tokens.identifier(c.token()));
+            /* [stmt.dcl]/3: each label is a jump's target, checked with the
+               gotos' at the function's end */
+            GotoRecord g;
+            g.name = tokens.identifier(c.token());
+            g.point.scope = current_scope;
+            g.point.at = c.token();
+            g.point.region = jump_region;
+            g.node = n;
+            function_state.gotos.append(g);
         }
     }
     if (result != AnalysisResult::WellFormed)

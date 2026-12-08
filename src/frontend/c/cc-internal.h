@@ -817,6 +817,7 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
                                                cc::AstQualifiedType ft,
                                                cc::AstQualifiedType rt,
                                                cc::IdList *args, uint32_t loc);
+CC_PRIVATE int x86_header_body_params(const char *name, size_t length);
 CC_PRIVATE uint32_t x86_header_call_build(cc::Context *c, const char *name,
                                           size_t length, const uint32_t *args,
                                           uint32_t n, uint32_t loc);

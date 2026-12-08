@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=on */
 // [ext:gnu_labels_as_values]: a computed goto in the scope of objects with
 // destructors, every target in their scope too (V8's regexp interpreter
 // dispatches so with its registers and backtrack stack live): no

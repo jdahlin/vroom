@@ -755,15 +755,16 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                 for (EntityIndex me : analysis.members_of(cx)) {
                     const Entity &mx = analysis.entity_table[me];
                     if (mx.bit_field) {
-                        uint64_t start_byte =
-                            (base_off * 8 + mx.details().offset) / 8;
-                        uint64_t end_byte =
-                            (base_off * 8 + mx.details().offset +
-                             mx.details().bit_width + 7) /
-                            8;
-                        for (uint64_t b = start_byte; b < end_byte && b < total;
-                             b++)
-                            covered[static_cast<size_t>(b)] = 1;
+                        /* (an unnamed one is padding) */
+                        uint64_t first = base_off * 8 + mx.details().bit_offset;
+                        for (uint64_t at = first;
+                             mx.name && at < first + mx.details().bit_width &&
+                             at / 8 < total;
+                             at++) {
+                            auto byte = static_cast<size_t>(at / 8);
+                            covered[byte] = static_cast<uint8_t>(covered[byte] |
+                                                                 1U << at % 8);
+                        }
                     } else {
                         self(self, mx.type, base_off + mx.details().offset);
                     }
@@ -772,7 +773,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             }
             uint64_t sz = cc::ast_builder_type_size(c, type(qt, n.at));
             for (uint64_t b = 0; b < sz && base_off + b < total; b++)
-                covered[static_cast<size_t>(base_off + b)] = 1;
+                covered[static_cast<size_t>(base_off + b)] = 0xff;
         };
         mark_type(mark_type, pointee, 0);
         cc::AstQualifiedType u8 =
@@ -788,7 +789,8 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             c_statement(c, assign(u8p, c_variable(c, tmp, u8p), base_ptr)));
         uint32_t zero = cc::ast_builder_integer(c, u8, 0);
         for (uint64_t off = 0; off < total; off++) {
-            if (covered[static_cast<size_t>(off)])
+            uint8_t held = covered[static_cast<size_t>(off)];
+            if (held == 0xff)
                 continue;
             uint32_t ptr = c_variable(c, tmp, u8p);
             if (off)
@@ -796,8 +798,25 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                     cc::AstNodeBinary, u8p, ptr,
                     cc::ast_builder_integer(c, sz_t, static_cast<int64_t>(off)),
                     0, lex::LexTokenPlus, 0);
+            uint32_t made = zero;
+            if (held) {
+                cc::AstQualifiedType word =
+                    cc::ast_builder_type_basic(cc::AstTypeInt);
+                uint32_t again = c_variable(c, tmp, u8p);
+                if (off)
+                    again = make(cc::AstNodeBinary, u8p, again,
+                                 cc::ast_builder_integer(
+                                     c, sz_t, static_cast<int64_t>(off)),
+                                 0, lex::LexTokenPlus, 0);
+                made =
+                    make(cc::AstNodeBinary, word,
+                         cast(dereference(again, u8), word, cc::AstCastInteger),
+                         cc::ast_builder_integer(c, word, held), 0,
+                         lex::LexTokenAmpersand, 0);
+                made = cast(made, u8, cc::AstCastInteger);
+            }
             stmts.append(
-                c_statement(c, assign(u8, dereference(ptr, u8), zero)));
+                c_statement(c, assign(u8, dereference(ptr, u8), made)));
         }
         return statement_expression(void_type, block(stmts));
     }
@@ -1083,15 +1102,7 @@ uint32_t CLowering::call(const SemanticNode &n)
             }
             uint32_t result = 0;
             if (n.count == 0 && rt.kind == Type::Kind::Pointer) {
-                if (!noop_coro_symbol) {
-                    static const char nm[] = "__NoopCoro_ResumeDestroy";
-                    noop_coro_symbol = local_function(nm, sizeof nm - 1);
-                    cc::ast_builder_symbol_body(
-                        c, noop_coro_symbol,
-                        make(cc::AstNodeBlock, 0, 0, 0, 0, 0, 0));
-                    cc::ast_builder_symbol_flags_add(c, noop_coro_symbol,
-                                                     cc::AstSymbolFlagDefined);
-                }
+                noop_coroutine_function();
                 cc::AstQualifiedType fn_t = cc::ast_builder_type_function(
                     c, void_type, nullptr, 0, false);
                 uint32_t fn_ref = c_variable(c, noop_coro_symbol, fn_t);
@@ -1306,6 +1317,8 @@ uint32_t CLowering::call(const SemanticNode &n)
             tokens.pp.identifier_spelling(builtin - 1, &length);
         made = cc::ast_builder_builtin_call(c, spelling, length, t,
                                             arguments.data(), count);
+        if (memmem(spelling, length, "object_size", 11))
+            object_sizes.append({.node = &n, .made = made});
     } else {
         made = x86_header_call(n.a, arguments);
         if (!made)

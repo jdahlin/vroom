@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:clang_atomic] atomic objects in C++ (clang's C11 _Atomic): both
    spellings; read where not the operand of &, sizeof or an assignment's
    left operand (one atomic load), assigned, compound-assigned, ++ and --

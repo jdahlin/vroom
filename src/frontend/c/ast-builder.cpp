@@ -908,6 +908,11 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
     return cc::builtin_node_new(c, b->id, t, 0, &list);
 }
 
+int ast_builder_x86_header_params(const char *name, size_t length)
+{
+    return cc::x86_header_body_params(name, length);
+}
+
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
                                      size_t length, const uint32_t *args,
                                      uint32_t n)
@@ -1152,6 +1157,13 @@ uint32_t ast_builder_label_address(cc::Context *c, uint32_t l)
     AST_NODE(r)->a = l;
     c->labels[l].addr_taken = 1;
     return r;
+}
+
+uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l)
+{
+    if (!c->labels[l].addr_taken)
+        return 0;
+    return codegen::codegen_label_reference(l);
 }
 
 uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address)

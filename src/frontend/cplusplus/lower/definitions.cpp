@@ -14,7 +14,6 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
-    label_address_taken = false;
     label_paths.clear();
     label_paths_made = false;
     function_root = body.a;
@@ -249,6 +248,20 @@ uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
     return l->symbol(e, TokenIndex());
 }
 
+bool CLowering::direct_instruction_call(void *self, EntityIndex e,
+                                        uint32_t arguments)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const Entity &f = l->analysis.entity_table[e];
+    if (!f.c_language_linkage || f.defined || !f.name)
+        return false;
+    size_t length = 0;
+    const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
+    /* (another number of parameters: the program's own function) */
+    return cc::ast_builder_x86_header_params(name, length) ==
+           static_cast<int>(arguments);
+}
+
 uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -256,7 +269,8 @@ uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
 }
 
 bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate)
+                                  uint32_t *begin_catch, uint32_t *terminate,
+                                  uint32_t *end_catch, uint32_t *rethrow)
 {
     auto *l = static_cast<CLowering *>(self);
     const cc::Options *o = cc::ast_builder_options(l->c);
@@ -266,7 +280,19 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     cc::ast_builder_exceptions_ready(l->c, true);
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
                                       terminate);
+    *end_catch = cc::ast_builder_end_catch_function(l->c);
+    /* (declared by the C lowering of a body that rethrows, 0 else) */
+    *rethrow = l->cxa_rethrow;
     return true;
+}
+
+uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (const LabelRecord &x : l->labels)
+        if (x.identifier == identifier)
+            return cc::ast_builder_label_reference(l->c, x.label);
+    return 0;
 }
 
 bool CLowering::direct_static_initialized(void *self, uint32_t node)
@@ -317,6 +343,99 @@ uint32_t CLowering::direct_memset(void *self)
     l->runtime_call(l->memset_function, "memset", v, parameters.data(),
                     arguments.data(), 3);
     return l->memset_function;
+}
+
+uint32_t CLowering::direct_nan(void *self, bool single)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType text =
+        l->pointer_to(cc::ast_builder_type_basic(cc::AstTypeUnsignedChar));
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    uint32_t argument = l->cast(cc::ast_builder_integer(l->c, size, 0), text,
+                                cc::AstCastIntegerToPointer);
+    uint32_t *slot = &l->nan_function;
+    const char *name = "nan";
+    int result = cc::AstTypeDouble;
+    if (single) {
+        slot = &l->nanf_function;
+        name = "nanf";
+        result = cc::AstTypeFloat;
+    }
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), &text,
+                    &argument, 1);
+    return *slot;
+}
+
+bool CLowering::direct_thread_pointer_asm(void *self, uint32_t *index)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const char *tmpl = nullptr;
+    auto target = cc::ast_builder_options(l->c)->target;
+    if (target == pp::PpLinuxX8664)
+        tmpl = "movq %%fs:0, %0";
+    else if (target == pp::PpLinuxAarch64)
+        tmpl = "mrs %0, TPIDR_EL0";
+    if (!tmpl)
+        return false;
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    uint32_t result = c_local(l->c, v);
+    cc::AstBuilderAsmOperand output;
+    output.name.text = nullptr;
+    output.constraint = {.text = "=r", .length = 2};
+    output.expr = c_variable(l->c, result, v);
+    uint32_t made =
+        cc::ast_builder_asm(l->c, {.text = tmpl, .length = strlen(tmpl)}, false,
+                            false, true, &output, 1, 1, nullptr, 0);
+    *index = cc::ast_builder_ast(l->c)->nodes[made].a;
+    return true;
+}
+
+uint32_t CLowering::noop_coroutine_function()
+{
+    if (!noop_coro_symbol) {
+        static constexpr const char *name = "__NoopCoro_ResumeDestroy";
+        noop_coro_symbol = local_function(name, strlen(name));
+        cc::ast_builder_symbol_body(c, noop_coro_symbol,
+                                    make(cc::AstNodeBlock, 0, 0, 0, 0, 0, 0));
+        cc::ast_builder_symbol_flags_add(c, noop_coro_symbol,
+                                         cc::AstSymbolFlagDefined);
+    }
+    return noop_coro_symbol;
+}
+
+bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
+                                      uint32_t *function)
+{
+    auto *l = static_cast<CLowering *>(self);
+    *function = l->noop_coroutine_function();
+    cc::ast_builder_symbol_flags_add(l->c, *function, cc::AstSymbolFlagUsed);
+    if (!l->noop_frame) {
+        static constexpr const char *name = ".L__NoopCoro_Frame";
+        cc::AstQualifiedType t = cc::ast_builder_type_array(
+            l->c, l->pointer_to(l->void_type), 2, true);
+        l->noop_frame =
+            cc::ast_builder_symbol(l->c, cc::AstSymbolVariable, name,
+                                   strlen(name), t, cc::AstStorageStatic, 0, 0);
+        cc::ast_builder_toplevel(l->c, l->noop_frame);
+        cc::ast_builder_symbol_flags_add(l->c, l->noop_frame,
+                                         cc::AstSymbolFlagDefined |
+                                             cc::AstSymbolFlagUsed);
+    }
+    *frame = l->noop_frame;
+    return true;
+}
+
+bool CLowering::direct_object_size(void *self, const SemanticNode &n,
+                                   uint64_t *size)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = l->object_sizes.size(); i-- > 0;)
+        if (l->object_sizes[i].node == &n)
+            return cc::ast_builder_integer_value(l->c, l->object_sizes[i].made,
+                                                 size);
+    return false;
 }
 
 bool CLowering::direct_thread_access(void *self, EntityIndex e,
@@ -530,9 +649,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
     if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
-        o->autozero || o->wrapv)
+        o->autozero)
         declined = "-g, the stack protector, instrumentation, patchable "
-                   "entries, control-flow protection or -fwrapv";
+                   "entries or control-flow protection";
     /* (definition_body puts the C body in an exception filter) */
     if (cc::ast_builder_exceptions_enabled(c) &&
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
@@ -549,7 +668,16 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
+    request.wrapv = o->wrapv != 0;
+    request.builtin_functions = !o->no_builtin;
+    std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
+    cc::builtin_disable(memcpy_bit.data(), "memcpy");
+    request.builtin_memcpy = request.builtin_functions;
+    for (size_t i = 0; i < memcpy_bit.size(); i++)
+        if (memcpy_bit[i] & o->disabled_builtins[i])
+            request.builtin_memcpy = false;
     request.symbol_of = direct_symbol;
+    request.instruction_call = direct_instruction_call;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
     request.base_symbol_of = direct_base_symbol;
@@ -564,10 +692,16 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
     request.memset_symbol = direct_memset;
+    request.nan_symbol = direct_nan;
+    request.thread_pointer_asm = direct_thread_pointer_asm;
+    request.noop_coroutine = direct_noop_coroutine;
+    request.object_size = direct_object_size;
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
-    request.label_addresses = label_address_taken;
+    request.label_reference = direct_label_reference;
+    ::codegen::gen::NamedBlocks named_blocks;
+    request.named_blocks = &named_blocks;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {
@@ -581,7 +715,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     vir::Function f;
     const char *why = nullptr;
     if (codegen::build_function(request, &f, &why)) {
-        cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
+        cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
     }
     return direct_declined(e, why, at);

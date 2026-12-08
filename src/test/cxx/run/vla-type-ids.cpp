@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [ext:clang_vla] variably modified types at block scope: a pointer to a
 // variable length array, a typedef and an alias of one, and casts and
 // sizeof of such types.

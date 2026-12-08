@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [expr.const]/13: an immediate invocation of a function returning void is a
 // constant expression though it has no value.
 consteval void no_return() {}

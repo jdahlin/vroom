@@ -215,6 +215,9 @@ void ast_builder_type_record_set_size(cc::Context *c,
                                       cc::AstQualifiedType record,
                                       uint64_t size, uint32_t align);
 
+/* the value of node n if it is an integer constant */
+bool ast_builder_integer_value(cc::Context *c, uint32_t n, uint64_t *value);
+
 /* ---- symbols ---- */
 /* kind AST_SYMBOL_*, storage AST_STORAGE_*, flags AST_SYMBOL_FLAG_*; depth
    0 for file scope */
@@ -256,6 +259,9 @@ void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
                                    uint32_t *begin_catch, uint32_t *terminate);
 /* the functions built as VIR in place of their symbols' bodies
    (doc/PLAN-cxx-vir.md), made at the first call */
+/* the code generator's reference to label l's address, 0 if it is not
+   taken */
+uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);
 codegen::gen::PrebuiltFunctions *
 ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
 const cc::Options *ast_builder_options(const cc::Context *c);
@@ -337,6 +343,8 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
 /* x86-64: the instruction a call of the header-declared function
    name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
    ...); 0 if it is not one */
+/* the parameters of the one name[0..length) is, -1 if it is none */
+int ast_builder_x86_header_params(const char *name, size_t length);
 uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
                                      size_t length, const uint32_t *args,
                                      uint32_t n);
@@ -412,8 +420,6 @@ uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             uint8_t kind);
 /* the code generator's number of the string node ast_builder_string made */
 uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
-/* node's value as the front end folds it, an integer; false: none */
-bool ast_builder_integer_value(cc::Context *c, uint32_t node, uint64_t *value);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);

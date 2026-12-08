@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:gnu_va_arg] [expr.call]/12 va_arg of every register class, past the
    registers into the stack, of aggregates, and a va_list copied, passed on
    and referred to. */

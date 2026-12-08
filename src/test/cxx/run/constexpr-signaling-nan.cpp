@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:gnu_library_builtins] signaling NaN constructors used by <limits>. */
 constexpr float signaling_nan() { return __builtin_nansf(""); }
 

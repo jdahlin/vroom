@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Require real x86 VIR lowering and SSE2 vectorization, then run both assembly
-and vpp's own object output.  No work/ inputs.  --bin-dir selects the compiler.
+and vpp's own object output; then the C++ direct builder's regressions
+(src/test/cxx/vir-direct).  No work/ inputs.  --bin-dir selects the compiler.
 """
 import argparse
 import os
@@ -349,13 +350,48 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    for name in ('vir-direct-bit-counts', 'vir-direct-half-store'):
+    # (the header calls are instructions: the C lowering's, so =on)
+    for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
+                       ('vir-direct-unsigned-to-float', 'only'),
+                       ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
             run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', '-fvir-cxx=only',
+            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')
+
+# the C++ direct builder (src/test/cxx/vir-direct)
+cxx = ROOT / 'src/test/cxx/vir-direct'
+direct = [vpp, '-x', 'c++', '-std=c++20', '-w', '-fvir-cxx=only', '-fvir-report',
+          '-fvir-verify', '-fvir-check']
+x86 = direct + ['--target=x86_64-linux-gnu', '-fno-pie', '-fexceptions',
+                '-fno-builtin-memcpy']
+with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-') as tmp:
+    for level in ('-O0', '-O2'):
+        report = run(x86 + [level, '-c', cxx / 'run.cpp', '-o', f'{tmp}/run.o']).stderr
+        if 'not prebuilt' in report or 'prebuilt by the front end' not in report:
+            raise SystemExit(f'run.cpp {level}: not all built directly\n{report}')
+        run([llvm('clang++'), '-no-pie', '-fno-builtin', f'{tmp}/run.o',
+             cxx / 'other.cpp', '-o', f'{tmp}/run'])
+        run([f'{tmp}/run'])
+    p = subprocess.run(x86 + ['-c', cxx / 'refused.cpp', '-o', f'{tmp}/refused.o'],
+                       capture_output=True, text=True, timeout=60)
+    if 'a vector output of asm goto' not in p.stderr:
+        raise SystemExit(f'refused.cpp: asm goto vector output not refused\n{p.stderr}')
+    p = subprocess.run(x86 + ['-c', cxx / 'polymorphic.cpp', '-o', f'{tmp}/poly.o'],
+                       capture_output=True, text=True, timeout=60)
+    if not p.returncode or 'trivially copyable' not in p.stderr:
+        raise SystemExit(f'polymorphic.cpp: accepted\n{p.stderr}')
+    # an instruction only for x86-64 and the header's number of parameters
+    run(x86 + ['-c', cxx / 'own-function.cpp', '-o', f'{tmp}/own.o'])
+    run(direct + ['--target=aarch64-linux-gnu', '-c', cxx / 'own-function.cpp',
+                  '-o', f'{tmp}/own.o'])
+    asm = run(direct + ['--target=aarch64-linux-gnu', '-O2', '-S',
+                        cxx / 'separator.cpp', '-o', '-']).stdout
+    if not re.search(r'\bldrb\b', asm) or not re.search(r'\bstrb\b', asm):
+        raise SystemExit(f'separator.cpp: not a byte access\n{asm}')
+print('C++ direct builder: ok')

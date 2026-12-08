@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [expr.const]/13: an immediate constructor of a class with a non-trivial
 // destructor (or virtual functions) has no definition at run time: the
 // object holds the value its evaluation made, as a variable and as a

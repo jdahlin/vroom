@@ -2336,7 +2336,6 @@ SemaCXX/builtin-assume-aligned.cpp:82 -std=c++26
 SemaCXX/builtin-assume-aligned.cpp:85 -std=c++26
 SemaCXX/builtin-assume-aligned.cpp:90 -std=c++26
 SemaCXX/builtin-assume-aligned.cpp:95 -std=c++26
-SemaCXX/builtin-clear-padding.cpp:35 -std=gnu++17
 SemaCXX/builtin-clear-padding.cpp:94 -std=gnu++17
 SemaCXX/builtin-operator-new-delete.cpp:111 -std=c++11
 SemaCXX/builtin-operator-new-delete.cpp:111 -std=c++1z

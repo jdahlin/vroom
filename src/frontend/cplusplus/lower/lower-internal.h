@@ -223,6 +223,7 @@ class CLowering
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
+    uint32_t nan_function = 0, nanf_function = 0, noop_frame = 0;
     /* the guard variables made, by their entity: a function body lowered
        again (a member template's) defines its guard once */
     OwnedArray<EntityIndex> guarded_entities;
@@ -290,8 +291,6 @@ class CLowering
         uint32_t identifier = 0, label = 0;
     };
     OwnedArray<LabelRecord> labels;
-    /* the body takes a label's address ([ext:gnu_labels_as_values]) */
-    bool label_address_taken = false;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
@@ -488,6 +487,8 @@ class CLowering
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
+    static bool direct_instruction_call(void *self, EntityIndex e,
+                                        uint32_t arguments);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,
@@ -504,12 +505,29 @@ class CLowering
     uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
     static uint32_t direct_memset(void *self);
+    static uint32_t direct_nan(void *self, bool single);
+    static bool direct_thread_pointer_asm(void *self, uint32_t *index);
+    static bool direct_noop_coroutine(void *self, uint32_t *frame,
+                                      uint32_t *function);
+    static bool direct_object_size(void *self, const SemanticNode &n,
+                                   uint64_t *size);
+    /* [ext:clang_builtin_functions] the function of a no-operation
+       coroutine's frame */
+    uint32_t noop_coroutine_function();
+    /* each __builtin_object_size call lowered, and its C node */
+    struct ObjectSizeRecord {
+        const SemanticNode *node = nullptr;
+        uint32_t made = 0;
+    };
+    OwnedArray<ObjectSizeRecord> object_sizes;
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
+    static uint32_t direct_label_reference(void *self, uint32_t identifier);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate);
+                                  uint32_t *begin_catch, uint32_t *terminate,
+                                  uint32_t *end_catch, uint32_t *rethrow);
     static uint32_t direct_base_symbol(void *self, EntityIndex e);
     static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
