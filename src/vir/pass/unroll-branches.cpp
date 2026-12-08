@@ -165,6 +165,10 @@ bool copyable(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Call:
     case vir::Op::Ret:
         return in.c < f->extra_count && f->extra[in.c] < UNROLL_BRANCHES_LIST;
+    case vir::Op::
+        Br: /* (its arguments are copied through a list of that many) */
+        return in.a < f->block_count &&
+               f->blocks[in.a].parameter_count <= UNROLL_BRANCHES_LIST;
     default:
         return true;
     }
@@ -302,6 +306,9 @@ bool loop_contents(const vir::Function *f, BranchLoop *L)
 
     for (uint32_t i = 0; i < L->block_count; i++) {
         const vir::Block *k = &f->blocks[L->block[i]];
+        /* (a block whose address is taken stays one block: a labeladdr names it) */
+        if (k->flags & vir::VirBlockFlagAddr)
+            return false;
         for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
             if (!copyable(f, f->insns[q]))
                 return false;
