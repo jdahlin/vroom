@@ -2113,7 +2113,14 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
         return false;
     unsigned bytes = static_cast<unsigned>(codegen_type_size(c, vt)),
              width = 16;
+    cc::AstQualifiedType element = T(c, vt)->base;
 
+    /* (the instructions below are for float and double lanes: a sign bit or a
+       cmpps on _Float16, long double or __float128 lanes is wrong) */
+    if (codegen_type_is_float(c, element) &&
+        codegen_type_size(c, element) != 4 &&
+        codegen_type_size(c, element) != 8)
+        return false;
     if (bytes <= 16 || (bytes & (bytes - 1)))
         return virbuild_vector_operation_part(e, op, vt, bytes, 0, a_vector,
                                               b_vector, ra, rb, d, unary);
