@@ -291,6 +291,7 @@ class Emitter
     bool build_thunk(vir::Function *f);
     bool build_deleting(vir::Function *f);
     bool build_calls(vir::Function *f);
+    bool build_destroy_array(vir::Function *f);
     bool build_initializer(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
@@ -11520,6 +11521,33 @@ bool Emitter::build_calls(vir::Function *f)
     return true;
 }
 
+bool Emitter::build_destroy_array(vir::Function *f)
+{
+    Signature signature, one;
+    one.parameter(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    Value first = b->symbol_address(r.synthesis.object);
+    Place left = {.address = b->slot(8, 8), .scalar = Scalar::U64, .align = 8};
+    b->store(left, word(r.synthesis.count));
+    Label again = b->label(), body = b->label(), done = b->label();
+    b->branch(again);
+    b->place(again);
+    b->branch_if(truth(b->load(left), Scalar::U64), body, done);
+    b->place(body);
+    Value i = op(Binary::Sub, b->load(left), word(1));
+    b->store(left, i);
+    Value at = b->offset(first, op(Binary::Mul, i, word(r.synthesis.size)));
+    b->call(b->symbol_address(r.synthesis.target), one, &at, 1, Scalar::Ptr,
+            false);
+    b->branch(again);
+    b->place(done);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
 bool Emitter::build_initializer(vir::Function *f)
 {
     const Entity &x = a.entity_table[r.function];
@@ -11571,11 +11599,14 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
                     const char **why)
 {
     if (request.synthesis.kind == Synthesis::Kind::Calls ||
-        request.synthesis.kind == Synthesis::Kind::Initialize) {
+        request.synthesis.kind == Synthesis::Kind::Initialize ||
+        request.synthesis.kind == Synthesis::Kind::DestroyArray) {
         Emitter e(request, false);
         bool built = false;
         if (request.synthesis.kind == Synthesis::Kind::Calls)
             built = e.build_calls(f);
+        else if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
+            built = e.build_destroy_array(f);
         else
             built = e.build_initializer(f);
         *why = e.why;

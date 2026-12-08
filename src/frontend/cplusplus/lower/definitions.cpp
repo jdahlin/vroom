@@ -400,10 +400,28 @@ bool CLowering::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
         callees.append(nodes[nodes[nodes[call].a].a].a);
     }
     return direct_function(
-        0, s, TokenIndex(), 0,
+        EntityIndex(), s, TokenIndex(), 0,
         {.kind = codegen::Synthesis::Kind::Calls,
          .calls = callees.data(),
          .call_count = static_cast<uint32_t>(callees.size())});
+}
+
+bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
+                                     QualifiedType type, TokenIndex at)
+{
+    if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
+        return true;
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(type, element);
+    uint32_t target = special_callee(destructor, at);
+    if (!target)
+        return false;
+    return direct_function(EntityIndex(), s, at, 0,
+                           {.kind = codegen::Synthesis::Kind::DestroyArray,
+                            .target = target,
+                            .size = analysis.size_of_type(element),
+                            .object = object,
+                            .count = element_count(type, element)});
 }
 
 uint32_t CLowering::direct_memset(void *self)
