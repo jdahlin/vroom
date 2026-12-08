@@ -14,10 +14,12 @@
  *   - a load in a block a landing pad reaches (a pad takes no parameters, 8.8);
  *   - a field that needs a parameter at a block an indirect branch or asm goto reaches.
  *
- * Integer accesses of different widths at one offset, none wider than 8 bytes, are one mixed
- * field (std::optional's engaged byte, stored as a byte and copied as a word): its carrier is
- * i64 if an access is 8 bytes, else i32; a narrower store merges into it as
- * (old & ~mask) | ext(v), a narrower load reads it truncated.
+ * Integer accesses of different widths that overlap within 8 bytes are one mixed field
+ * (std::optional's engaged byte, stored as a byte and copied as a word; a pair's second int
+ * read from a copy of the pair, Stockfish's ExtMove): its carrier is i64 if it spans more than
+ * 4 bytes, else i32; a narrower store at byte d of it merges in as
+ * (old & ~(mask << 8d)) | (ext(v) << 8d), a narrower load reads it shifted right by 8d and
+ * truncated.
  *
  * SSA construction: per field, the blocks where it is live on entry (a backward walk from the
  * loads that come before any store in their block), then parameters at the iterated dominance
@@ -50,7 +52,7 @@ struct Field {
     vir::alias::SlotRange range;
     vir::Type type;
     uint32_t next; /* the slot's next field + 1, 0 none */
-    bool mixed;    /* integer accesses of more than one width at its offset */
+    bool mixed;    /* integer accesses of more than one width or offset in it */
 };
 
 /* a block's parameter for a field, or a field's value at the end of a block */
@@ -209,7 +211,7 @@ void mixed_settle(uint32_t nf)
             continue;
         }
         g.type = vir::Type::I32;
-        if (g.range.size == 8)
+        if (g.range.size > 4)
             g.type = vir::Type::I64;
         for (uint32_t j = S.slot_first[g.range.slot]; j;
              j = S.fields[j - 1].next)
@@ -227,6 +229,26 @@ vir::Type load_carrier(const Field &g, const vir::Insn *in)
         VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < 3)
         return vir::Type::I32;
     return g.type;
+}
+
+/* the bits below access i in its field g (its byte offset in it, times 8) */
+uint32_t inner_shift(const vir::Function *f, uint32_t i, const Field &g)
+{
+    vir::alias::SlotRange r;
+
+    if (!vir::alias::slot_access(f, &f->insns[i], &r))
+        return 0;
+    return static_cast<uint32_t>(8 * (r.offset - g.range.offset));
+}
+
+/* a shift of v (of type t) by bits, before instruction i */
+uint32_t shift_insert(vir::Editor &ed, vir::Op op, vir::Type t, uint32_t v,
+                      uint32_t bits, uint32_t i)
+{
+    uint32_t amount = ed.insert(
+        vir::Insn{.op = vir::Op::Iconst, .type = t, .b = bits, .c = 0}, i);
+
+    return ed.insert(vir::Insn{.op = op, .type = t, .a = v, .b = amount}, i);
 }
 
 /* store i is narrower than its mixed field g: it reads the field's value to merge into it */
@@ -285,10 +307,18 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 k = j - 1;
                 break;
             }
-            if (g.range.offset == r.offset && g.range.size <= 8 &&
-                r.size <= 8) {
+            /* (in __int128, as alias::overlap: offsets near INT64_MAX, which
+               the verifier allows, must not overflow) */
+            __int128 low = std::min<__int128>(g.range.offset, r.offset);
+            __int128 high = std::max<__int128>(
+                static_cast<__int128>(g.range.offset) + g.range.size,
+                static_cast<__int128>(r.offset) + r.size);
+            if ((g.range.offset == r.offset ||
+                 vir::alias::overlap(g.range, r)) &&
+                high - low <= 8) {
                 S.fields[j - 1].mixed = true;
-                S.fields[j - 1].range.size = std::max(g.range.size, r.size);
+                S.fields[j - 1].range.offset = static_cast<int64_t>(low);
+                S.fields[j - 1].range.size = static_cast<uint64_t>(high - low);
                 k = j - 1;
                 break;
             }
@@ -615,7 +645,8 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
     if (from == vir::Type::I64)
         v = ed.insert(
             vir::Insn{.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v}, i);
-    uint64_t mask = (uint64_t{1} << (8 * bytes)) - 1;
+    uint32_t shift = inner_shift(f, i, g);
+    uint64_t mask = ((uint64_t{1} << (8 * bytes)) - 1) << shift;
     uint64_t keep = ~mask;
     if (g.type == vir::Type::I32)
         keep = static_cast<uint32_t>(keep);
@@ -624,6 +655,8 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
                                      .flags = static_cast<uint16_t>(log2),
                                      .a = v},
                            i);
+    if (shift)
+        x = shift_insert(ed, vir::Op::Shl, g.type, x, shift, i);
     uint32_t constant =
         ed.insert(vir::Insn{.op = vir::Op::Iconst,
                             .type = g.type,
@@ -703,6 +736,12 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
         if (S.current_set[g] != b + 1)
             v = value_at_entry(b, g);
         vir::Type carrier = load_carrier(S.fields[g], &in);
+        if (S.fields[g].mixed) {
+            uint32_t shift = inner_shift(f, i, S.fields[g]);
+            if (shift)
+                v = shift_insert(ed, vir::Op::Lshr, S.fields[g].type, v, shift,
+                                 i);
+        }
         if (carrier != S.fields[g].type)
             v = ed.insert(
                 vir::Insn{.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v},
