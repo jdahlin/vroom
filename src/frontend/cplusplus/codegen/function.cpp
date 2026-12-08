@@ -184,6 +184,17 @@ class Emitter
     /* in a variable's initializer, outside its calls: an initializer_list's
        backing array lives as long as the variable ([dcl.init.list]/6) */
     bool extend_arrays = false;
+    /* [ext:clang_musttail] the call a musttail return makes, pending until
+       call_symbol takes it; the returns met and the tail calls made */
+    const SemanticNode *tail_node = nullptr;
+    bool pending_tail = false;
+    uint32_t tail_wanted = 0, tails = 0;
+    /* [over.match.oper]/2: the next call_symbol's arguments are an
+       assignment operator's, the right one evaluated first */
+    bool right_first = false;
+    /* a virtual call whose object is evaluated after the arguments: the
+       vtable slot the callee is then loaded from */
+    int64_t late_slot = -1;
     /* in a constructor's mem-initializers */
     bool initializing_members = false;
     /* the flags of conditional temporaries, cleared at entry */
@@ -417,6 +428,11 @@ class Emitter
        bytes or of the temporary */
     bool class_argument(const Argument &p, uint32_t item,
                         OwnedArray<Value> &out);
+    bool argument(const Argument &p, uint32_t item, OwnedArray<Value> &out);
+    bool tail_possible(QualifiedType function_type, const Argument &result,
+                       bool returns, const OwnedArray<Argument> &parameters,
+                       bool non_throwing, CheckedSpan<const uint32_t> items);
+    Value virtual_callee(Value object, int64_t slot);
     /* a class prvalue materialized ([class.temporary]/2) */
     bool materialize(uint32_t n, Address &x);
 
@@ -1247,6 +1263,8 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
+    if (tails != tail_wanted)
+        return refuse("a musttail call of this form");
     if (!emit_pads())
         return false;
     if (clears_flags) {
@@ -1773,8 +1791,14 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::ReturnStatement: {
         /* the operand's temporaries, destroyed with the locals */
         FullExpression returned_operand(*this);
-        if (n.op)
-            return refuse("a musttail return");
+        /* (a musttail call not made by call_symbol is refused at the end of
+           the function) */
+        if (n.op) {
+            if (!n.a || node(n.a).kind != SemanticNode::Kind::Call)
+                return refuse("a musttail return of this form");
+            tail_node = &node(n.a);
+            tail_wanted++;
+        }
         if (!has_result) {
             if (n.a && !discard(n.a))
                 return false;
@@ -3257,6 +3281,14 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
        theirs are calls of their own) */
     uint32_t after = late_object;
     late_object = 0;
+    int64_t slot_after = late_slot;
+    late_slot = -1;
+    bool tail = pending_tail;
+    pending_tail = false;
+    if (tail)
+        tails++;
+    bool reversed = right_first;
+    right_first = false;
     bool with_this = object.id != 0 || after;
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
@@ -3276,6 +3308,9 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         else
             destination = temporary_object(result.type);
     }
+    if (tail && !tail_possible(function_type, result, returns, parameters,
+                               non_throwing, items))
+        return {};
     OwnedArray<Value> arguments;
     /* SPEC-vir.md 9.2: the sret pointer first */
     if (aggregate && result.passing.kind == Passing::Kind::Result)
@@ -3285,7 +3320,20 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         arguments.append(object);
     if (vtt.id)
         arguments.append(vtt);
-    for (uint32_t i = 0; i < items.size(); i++) {
+    /* the right operand of an assignment written with an operator first
+       ([expr.ass]/1): its values held until the left's are appended */
+    if (reversed) {
+        if (items.size() != 2 || parameters.size() != 2)
+            return refused("an assignment operator of other than two "
+                           "operands");
+        OwnedArray<Value> right;
+        if (!argument(parameters[1], items[1], right) ||
+            !argument(parameters[0], items[0], arguments))
+            return {};
+        for (Value v : right)
+            arguments.append(v);
+    }
+    for (uint32_t i = 0; !reversed && i < items.size(); i++) {
         if (i >= parameters.size()) {
             /* [expr.call]/12: through the ellipsis, already promoted */
             Scalar s = Scalar::I64;
@@ -3298,36 +3346,32 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             arguments.append(b->to_piece(v, s));
             continue;
         }
-        const Argument &p = parameters[i];
-        if (p.aggregate) {
-            if (!class_argument(p, items[i], arguments))
-                return {};
-            continue;
-        }
-        QualifiedType to;
-        Value v;
-        if (referee_of(p.type, to))
-            v = reference(items[i]);
-        else
-            v = value(items[i]);
-        if (!v)
+        if (!argument(parameters[i], items[i], arguments))
             return {};
-        arguments.append(b->to_piece(v, p.scalar));
     }
     if (after) {
         object = value(after);
         if (!object)
             return {};
         arguments[object_at] = object;
+        if (slot_after >= 0)
+            callee = virtual_callee(object, slot_after);
     }
     /* the callee owns the arguments it destroys from here on; the pad has
        the temporaries the arguments made ([except.ctor]/3) */
     forget(mark, [](const Cleanup &c) { return c.argument; });
     extend_arrays = outer_extend;
     Label pad;
-    if (r.exceptions && !non_throwing && !unwind_pad(pad))
+    if (tail) {
+        /* the frame is gone when the callee runs: nothing may be left to
+           destroy, here or in a pad */
+        if (!cleanups.empty() || has_epilogue)
+            return refused("a musttail return with objects to destroy");
+        b->musttail_next();
+    } else if (r.exceptions && !non_throwing && !unwind_pad(pad)) {
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
+    }
     /* (set around this call only: the arguments' calls chose their own) */
     b->unwind_to(pad);
     if (!aggregate) {
@@ -3350,6 +3394,54 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (!into)
         temporary_made(result.type, destination.at);
     return destination.at;
+}
+
+bool Emitter::argument(const Argument &p, uint32_t item, OwnedArray<Value> &out)
+{
+    if (p.aggregate)
+        return class_argument(p, item, out);
+    QualifiedType to;
+    Value v;
+    if (referee_of(p.type, to))
+        v = reference(item);
+    else
+        v = value(item);
+    if (!v)
+        return false;
+    out.append(b->to_piece(v, p.scalar));
+    return true;
+}
+
+/* [ext:clang_musttail]: the cases the targets' tail jumps cover without
+   anything of this frame reaching the callee */
+bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
+                            bool returns,
+                            const OwnedArray<Argument> &parameters,
+                            bool non_throwing,
+                            CheckedSpan<const uint32_t> items)
+{
+    const Entity &own = a.entity_table[r.function];
+    if (own.gnu_flags.has(GnuFlag::PreserveMost) ||
+        own.gnu_flags.has(GnuFlag::PreserveAll))
+        return refuse("a musttail return in a preserving function");
+    if (r.exceptions && !non_throwing && record(own.type).non_throwing)
+        return refuse("a musttail call that needs a terminate pad");
+    if (record(function_type).variadic || parameters.size() > 5)
+        return refuse("a musttail call with arguments on the stack");
+    if (returns && result.aggregate &&
+        result.passing.kind != Passing::Kind::Registers)
+        return refuse("a musttail call with a result in memory");
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        const Argument &p = parameters[i];
+        if (p.aggregate &&
+            (p.indirect || p.passing.kind != Passing::Kind::Registers))
+            return refuse("a musttail call with a class argument in memory");
+        QualifiedType to;
+        if (!p.aggregate && referee_of(p.type, to) &&
+            node(items[i]).category == ValueCategory::Prvalue)
+            return refuse("a musttail call with a temporary argument");
+    }
+    return true;
 }
 
 bool Emitter::class_argument(const Argument &p, uint32_t item,
@@ -4322,19 +4414,32 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
     if (node(n.a).kind != SemanticNode::Kind::Entity || !n.b)
         return refused("a virtual call of what is not a named function");
     const Entity &f = a.entity_table[node(n.a).entity_a()];
-    Value object = value(n.b);
-    if (!object)
-        return {};
-    Value table =
-        b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
     auto slot = static_cast<int64_t>(f.details().vtable_slot);
-    Value callee = b->load({.address = b->offset(table, slot * 8),
-                            .scalar = Scalar::Ptr,
-                            .align = 8});
+    Value object, callee;
+    /* [expr.ass]/1: an assignment's right operand before its object */
+    if (n.d) {
+        late_object = n.b;
+        late_slot = slot;
+    } else {
+        object = value(n.b);
+        if (!object)
+            return {};
+        callee = virtual_callee(object, slot);
+    }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    pending_tail = &n == tail_node;
     return call_symbol(callee, f.type, record(f.type).non_throwing, object,
                        CheckedSpan<const uint32_t>(items.data(), n.count),
                        into);
+}
+
+Value Emitter::virtual_callee(Value object, int64_t slot)
+{
+    Value table =
+        b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
+    return b->load({.address = b->offset(table, slot * 8),
+                    .scalar = Scalar::Ptr,
+                    .align = 8});
 }
 
 /* [ext:gnu_library_builtins] __builtin_{,s,u}{add,sub,mul}{,l,ll}_overflow
@@ -5014,13 +5119,6 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     if (node(n.a).kind == SemanticNode::Kind::MemberPointerAccess)
         return member_function_call(n, into);
-    /* [over.match.oper]/2: an overloaded assignment written as an operator,
-       virtual or not, evaluates its right operand first: not built yet */
-    /* [over.match.oper]/2: an overloaded assignment written as an operator
-       evaluates its right operand first: a virtual one is not built yet */
-    if (n.d && (n.c || !n.b))
-        return refused("a virtual or non-member overloaded assignment "
-                       "operator");
     if (n.c)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
@@ -5050,6 +5148,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             if (!address_of(function, target))
                 return {};
             CheckedSpan<const uint32_t> passed = a.semantics.items(n.first);
+            pending_tail = &n == tail_node;
             return call_symbol(
                 target.at, pointer, record(pointer).non_throwing, {},
                 CheckedSpan<const uint32_t>(passed.data(), n.count), into);
@@ -5063,6 +5162,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (!callee)
             return {};
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        pending_tail = &n == tail_node;
         return call_symbol(
             callee, function_type, record(function_type).non_throwing, {},
             CheckedSpan<const uint32_t>(items.data(), n.count), into);
@@ -5130,6 +5230,10 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return {};
     }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    pending_tail = &n == tail_node;
+    /* a non-member (or explicit object) assignment operator written as an
+       operator */
+    right_first = n.d && !n.b;
     return call_symbol(
         b->symbol_address(symbol), f.type, record(f.type).non_throwing, object,
         CheckedSpan<const uint32_t>(items.data(), n.count), into);

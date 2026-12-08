@@ -274,6 +274,13 @@ class FunctionBuilder
     void call(Value callee, Signature &signature, const Value *arguments,
               uint32_t count, const Passing *result, Value *results);
 
+    /* the next call is a `call musttail` (SPEC-vir.md): the frame's end and
+       a jump to the callee */
+    void musttail_next()
+    {
+        musttail = true;
+    }
+
     /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
        label is set every call is an invoke that unwinds to it */
     void personality(uint32_t symbol);
@@ -342,6 +349,7 @@ class FunctionBuilder
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     bool terminated = false;
+    bool musttail = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until

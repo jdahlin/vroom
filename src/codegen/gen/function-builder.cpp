@@ -715,7 +715,11 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
-        return insn(vir::Op::Call, t, 0, callee.id, sig, list);
+        uint32_t flags = 0;
+        if (musttail)
+            flags = vir::VirInsnFlagCallMusttail;
+        musttail = false;
+        return insn(vir::Op::Call, t, flags, callee.id, sig, list);
     }
     Label normal = label();
     argument_words.push(normal.id);
