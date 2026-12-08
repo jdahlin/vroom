@@ -147,6 +147,9 @@ struct Passing {
     uint32_t align = 1;
     /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
     bool x87 = false;
+    /* a scalar passed as a record's pieces (a half): on the stack it takes
+       its size, not whole words (Apple's arm64 packs scalars) */
+    bool scalar = false;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -490,6 +493,7 @@ class FunctionBuilder
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
+    Value next_argument_darwin(Value list, const Passing &p);
     Value next_argument_a64(Value list, const Passing &p);
     Value next_argument_x64(Value list, const Passing &p);
     /* a va_list's field of 4 or 8 bytes */

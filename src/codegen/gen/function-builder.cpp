@@ -132,8 +132,10 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result,
             return;
         }
         /* (a record on the stack takes whole words) */
-        out.push(VIR_GROUP_WORD1((p.size + 7) & ~static_cast<uint64_t>(7),
-                                 log2_of(p.align)));
+        uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
+        if (p.scalar)
+            size = p.size;
+        out.push(VIR_GROUP_WORD1(size, log2_of(p.align)));
         return;
     }
     case Passing::Kind::Memory:
@@ -243,6 +245,8 @@ Value FunctionBuilder::next_argument(Value list, const Passing &p)
 {
     if (x86_64)
         return next_argument_x64(list, p);
+    if (f->target == vir::Target::A64Darwin)
+        return next_argument_darwin(list, p);
     if (aapcs_list)
         return next_argument_a64(list, p);
     return {};
@@ -325,6 +329,28 @@ Value FunctionBuilder::next_argument_a64(Value list, const Passing &p)
     if (reference)
         result = load({.address = result, .scalar = Scalar::Ptr, .align = 8});
     return result;
+}
+
+/* Apple's arm64: the list points at the next argument on the stack, in
+   whole words (16-byte aligned ones at 16); a large aggregate is there as
+   the address of a copy */
+Value FunctionBuilder::next_argument_darwin(Value list, const Passing &p)
+{
+    bool reference = p.kind != Passing::Kind::Registers;
+    /* (an ignored empty class takes nothing) */
+    if (!reference && !p.pieces)
+        return slot(8, 8);
+    uint64_t size = p.size;
+    if (reference)
+        size = 8;
+    Place next = {.address = list, .scalar = Scalar::Ptr, .align = 8};
+    Value here = load(next);
+    if (!reference && p.align == 16)
+        here = align_up(here, 16);
+    store(next, offset(here, static_cast<int64_t>((size + 7) / 8 * 8)));
+    if (reference)
+        return load({.address = here, .scalar = Scalar::Ptr, .align = 8});
+    return here;
 }
 
 /* gp_offset at 0, fp_offset 4, overflow_arg_area 8, reg_save_area 16 */

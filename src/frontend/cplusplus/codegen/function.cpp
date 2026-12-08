@@ -973,6 +973,20 @@ class Emitter
     Value atomic_builtin(const SemanticNode &n, Name name, const Address *into,
                          bool &handled);
     bool va_list_record(QualifiedType t) const;
+    bool apple_long_double(QualifiedType t) const
+    {
+        const Type &k = record(t);
+        return r.target == vir::Target::A64Darwin &&
+               k.kind == Type::Kind::Fundamental &&
+               k.fundamental == FundamentalType::LongDouble;
+    }
+    bool apple_va_list(QualifiedType t) const
+    {
+        const Type &k = record(t);
+        return r.target == vir::Target::A64Darwin &&
+               k.kind == Type::Kind::Fundamental &&
+               k.fundamental == FundamentalType::BuiltinVaList;
+    }
     /* whether index reads a member of a constexpr object of static storage
        duration */
     bool constexpr_member_read(uint32_t index) const;
@@ -1295,7 +1309,7 @@ bool Emitter::atomic_of(QualifiedType t, Scalar &s) const
 }
 
 /* [impl.clang] AAPCS64's va_list, a 32-byte structure (x86-64's is an array
-   of one __va_list_tag; Apple's, a pointer, is not built yet) */
+   of one __va_list_tag; Apple's is a pointer, a scalar: scalar_of) */
 bool Emitter::va_list_record(QualifiedType t) const
 {
     const Type &k = record(t);
@@ -1329,7 +1343,7 @@ Wide Emitter::wide_kind(QualifiedType t) const
             return Wide::Quad;
         return Wide::None;
     case FundamentalType::LongDouble:
-        /* (Apple's is double's format: not built) */
+        /* (Apple's is double's format: a scalar, scalar_of) */
         if (!linux_target || a.size_of_type(t) != 16)
             return Wide::None;
         if (x64)
@@ -1337,9 +1351,6 @@ Wide Emitter::wide_kind(QualifiedType t) const
         return Wide::Quad;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
-        /* (Apple's stack packing of a half: not built) */
-        if (!linux_target)
-            return Wide::None;
         if (k.fundamental == FundamentalType::Float16)
             return Wide::Half;
         return Wide::Bfloat;
@@ -1354,6 +1365,8 @@ bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
     if (w == Wide::None)
         return false;
     out = passing_of(w, r.target == vir::Target::X8664linux, result);
+    out.scalar = (w == Wide::Half || w == Wide::Bfloat) &&
+                 r.target == vir::Target::A64Darwin;
     return true;
 }
 
@@ -1401,6 +1414,12 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     case FundamentalType::Double:
         s = Scalar::F64;
         return true;
+    case FundamentalType::LongDouble:
+        s = Scalar::F64;
+        return r.target == vir::Target::A64Darwin;
+    case FundamentalType::BuiltinVaList:
+        s = Scalar::Ptr;
+        return r.target == vir::Target::A64Darwin;
     case FundamentalType::Char:
     case FundamentalType::SignedChar:
     case FundamentalType::UnsignedChar:
@@ -1609,7 +1628,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     if (size >= uint64_t{1} << 28 || align > 32768) {
         /* AAPCS64 B.4: by the address of a copy, which a signature's group
            cannot say for such an alignment */
-        if (result || r.target != vir::Target::A64Linux ||
+        if (result || r.target == vir::Target::X8664linux ||
             k.kind != Type::Kind::ClassType || size <= 64 || align > 65536)
             return false;
         out.indirect = true;
@@ -8691,8 +8710,23 @@ Value Emitter::value(uint32_t index)
         return b->load({.address = from.at, .scalar = s, .align = from.align});
     }
     case SemanticNode::Kind::Constant: {
-        if (n.evaluation != Constness::Constant)
+        if (n.evaluation != Constness::Constant) {
+            /* [lex.fcon] Apple's long double literal outside double's
+               range: rounded here */
+            if (apple_long_double(n.type)) {
+                OwnedBuffer spelled;
+                a.token_spelling(n.at, spelled.get());
+                size_t length = spelled.size();
+                if (length && (spelled.data()[length - 1] == 'l' ||
+                               spelled.data()[length - 1] == 'L'))
+                    return b->floating(
+                        vir::Type::F64,
+                        common::softfloat_to_double(
+                            common::softfloat_parse_with_precision(
+                                spelled.data(), length - 1, 53)));
+            }
             return refused("a constant whose value analysis does not know");
+        }
         if (data_member_pointer(n.type)) {
             /* [expr.type.conv]/2: T() of a pointer to member is null */
             if (!n.value)
@@ -10139,7 +10173,7 @@ Value Emitter::va_list_address(uint32_t index)
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue &&
-        va_list_record(n.type))
+        (va_list_record(n.type) || apple_va_list(n.type)))
         return va_list_address(n.a);
     if (n.category == ValueCategory::Prvalue)
         return value(index);
@@ -10610,8 +10644,9 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     handled = false;
-    bool quiet = name == "nan" || name == "nanf";
-    bool signaling = name == "nans" || name == "nansf";
+    /* (nanl and nansl give a scalar only where long double is double) */
+    bool quiet = name == "nan" || name == "nanf" || name == "nanl";
+    bool signaling = name == "nans" || name == "nansf" || name == "nansl";
     Scalar to = Scalar::I32;
     if ((quiet || signaling) && n.count == 1 && scalar_of(n.type, to) &&
         ::codegen::gen::scalar_is_float(to)) {
@@ -11053,8 +11088,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         uint64_t size = 32;
         if (r.target == vir::Target::X8664linux)
             size = 24;
-        else if (r.target != vir::Target::A64Linux)
-            return refused("a va_list copy on this target");
+        else if (r.target == vir::Target::A64Darwin)
+            size = 8;
         Value to = va_list_address(items[0]);
         if (!to)
             return {};
@@ -11283,7 +11318,11 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         return constant(s, 0);
     if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
         return b->floating(vir::Type::F32, __builtin_huge_val());
-    if ((is("__builtin_inf") || is("__builtin_huge_val")) && !n.count)
+    /* (infl and huge_vall where long double is double) */
+    if ((is("__builtin_inf") || is("__builtin_huge_val") ||
+         ((is("__builtin_infl") || is("__builtin_huge_vall")) &&
+          scalar_of(n.type, s))) &&
+        !n.count)
         return b->floating(vir::Type::F64, __builtin_huge_val());
     /* [ext:gnu_library_builtins] the classifications, by ordered
        comparisons */
