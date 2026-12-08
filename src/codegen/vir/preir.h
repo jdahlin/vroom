@@ -170,6 +170,9 @@ struct VirbuildContext {
         lowering_label_capacity; /* x86 lowering buffers, reused per codegen_context */
     vir::Loops loops;
     vir::AllocOut allocation;
+    /* -g (PLAN-debuginfo D5c): each variable's locations after the allocation, for the
+       location lists (D5d) */
+    vir::DebugLocations debug_locations;
     /* exceptions (exceptions.cpp): per walker cleanup node its landing pad, the slot of its
        variable (+1; 0 none yet) and its cleanup block in the pads, grown with the nodes and zero
        up to eh_node_count (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
@@ -429,6 +432,9 @@ VPRIV void debug_values_emit(CodegenContext *e, uint32_t b, uint32_t *next,
                              uint32_t q);
 VPRIV void debug_locals_in_memory(CodegenContext *e);
 VPRIV void debug_values_sort(CodegenContext *e);
+/* D5c: with -g, V->debug_locations from the allocation (a lowering calls it once it is checked) */
+VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
+                                 const vir::TargetRegisters *regs);
 } // namespace codegen
 VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v);

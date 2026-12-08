@@ -137,6 +137,22 @@ registers; D3 changes that and measures run time and compile time.
     a variable's location runs from a record to the next record of it or
     until its value's register is reused.  A constant value is
     `DW_OP_consts`/`DW_OP_constu`, `DW_OP_stack_value`.
+    Status: done.  `vir::debug_locations_build` (`vir/debug-locations.cpp`)
+    gives runs `(variable, start, end, location)`, a point being an
+    instruction and one of before its edits, the instruction, after it;
+    each run lies in one block (D5d joins runs that continue in the next
+    block of the layout).  The checker's walk is shared: `alloc_observe`
+    runs `alloc_check`'s fixed point and tells an observer the final state
+    at each point, so the locations come from the same model that proves
+    the allocation right.  A variable's record at a block's entry is the
+    one every predecessor agrees on (else no value).  A location moves to
+    another register, then the value's spill slot, when the old one stops
+    holding the value; constants and memory records keep theirs.  Both
+    lowerings build them with `-g` (`V->debug_locations`); nothing writes
+    them yet.  Cost: O(variables) per point, only with `-g`; not measured.
+    Test: `vir-alloc/debug-locations.vir` (viralloc prints `; dbg` runs).
+    Verified: C suites at -O1/-O2/-O3 with `-g -fvir-passes=verify
+    -fvir-check`, vcc-x86 with `-g`, the vcc suite under ASan with `-g`.
   - **D5d, location lists written**: the lowerings put a label where a run
     starts or ends; the unit writes `.debug_loclists` (`DW_LLE_offset_pair`
     from the function's base, `DW_FORM_loclistx`) or, for DWARF 4,

@@ -330,4 +330,15 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
     vir::debug_values_sort(f);
 }
 
+VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
+                                 const vir::TargetRegisters *regs)
+{
+    VirbuildContext *V = e->vir_builder;
+
+    vir::debug_locations_free(&V->debug_locations);
+    if (e->unit->options->debug && f->debug_value_count)
+        vir::debug_locations_build(f, regs, &V->allocation,
+                                   &V->debug_locations);
+}
+
 } // namespace codegen

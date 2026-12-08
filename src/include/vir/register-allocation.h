@@ -227,6 +227,45 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *regs,
                      const vir::AllocOut *out, common::Buffer *msg,
                      bool returns_twice);
+/* the checker's walk (15.11) told to an observer: the state of every location (state[r] for
+ * register byte r, state[256 + s] for spill slot s: the value it holds, 0 none) at three points
+ * of each instruction i that is not a parameter: before its edits, at the instruction itself
+ * (after them) and after it (its clobbers and result; for a terminator, before the edges'
+ * moves).  Blocks in index order, each block's points in order, from the fixed point's entry
+ * states (PLAN-debuginfo D5c) */
+enum class ObservePoint : uint32_t { BeforeEdits, Instruction, After };
+struct AllocObserver {
+    void (*point)(void *context, uint32_t block, uint32_t insn,
+                  vir::ObservePoint k, const uint32_t *state);
+    void *context;
+};
+void alloc_observe(vir::Function *f, const vir::TargetRegisters *regs,
+                   const vir::AllocOut *out,
+                   const vir::AllocObserver *observer);
+
+/* PLAN-debuginfo D5c: where each source variable's value is after allocation.  A run is a
+ * variable's location from point `start` to `end` (a point: insn << 2 | k, k an ObservePoint),
+ * both in one block; the debug value `record` (an index into f->debug_values) gave it */
+enum class DebugLocation : uint8_t {
+    Register, /* number: a register byte */
+    Spill,    /* number: a spill slot */
+    Frame,    /* number: a VIR slot (a memory record: the variable is there) */
+    Constant  /* the record's constant, or its value number (a constant) */
+};
+struct DebugRun {
+    uint32_t start, end;
+    uint32_t variable, record;
+    uint32_t number;
+    vir::DebugLocation kind;
+};
+struct DebugLocations {
+    vir::DebugRun *runs; /* by block, then start */
+    uint32_t run_count;
+};
+void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
+                           const vir::AllocOut *out, vir::DebugLocations *d);
+void debug_locations_free(vir::DebugLocations *d);
+
 /* the function with the allocation as comments, and a counter line */
 void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                  const vir::Loops *lp, const vir::AllocOut *out);

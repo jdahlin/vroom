@@ -461,6 +461,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         }
         free(msg.p);
     }
+    codegen::debug_locations_build(e, f, &regs);
     L.context = e, L.function = f, L.allocation = &V->allocation;
     a64_vir_thread_state_instance.slot_offsets =
         static_cast<int64_t *>(common::vector_reserve(

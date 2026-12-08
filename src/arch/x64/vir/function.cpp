@@ -521,6 +521,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             return false;
         }
     }
+    codegen::debug_locations_build(e, f, &regs);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &V->allocation)) {
         snprintf(V->failure_detail, sizeof V->failure_detail,
                  "a narrow value in xmm16-xmm31");

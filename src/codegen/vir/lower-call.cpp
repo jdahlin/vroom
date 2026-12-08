@@ -2139,6 +2139,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
         free(V->local_hash), free(V->forward), free(V->labels), free(V->slots),
         free(V->active_slots);
     free(V->debug_values);
+    vir::debug_locations_free(&V->debug_locations);
     free(V->locations), free(V->variable_types), free(V->variable_is_signed),
         free(V->predecessors), free(V->value_map), free(V->block_order),
         free(V->block_map);
