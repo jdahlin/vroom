@@ -78,7 +78,39 @@ registers; D3 changes that and measures run time and compile time.
   code (`bench/vcc-dwarf.py` checks `.text`).  Validation: `bench/debug-values.py`
   at `-O2` with the values clang's build prints, and a coverage number
   (bytes of each variable's scope with a location, `llvm-dwarfdump
-  --statistics`) against clang's.
+  --statistics`) against clang's.  In five pieces, one pull request each:
+  - **D5a, debug values in VIR**: a side table of records, not instructions,
+    so no use count, "used once" test or pass sees them and `-g` cannot
+    change the code (LLVM moved `dbg.value` out of its instruction stream
+    for the same reason, and for 4 % of compile time).  A record is
+    (instruction it comes before, variable, value or none): from that point
+    the variable has that value.  `vir::Editor` carries a copied
+    instruction's records to the copy and resolves their values through its
+    map; `vir::canon` and `compact` renumber them, move a removed
+    instruction's records to the next one kept in its block, and set to none
+    a record whose value is gone.  Dead-value removal ignores them.  The
+    text form prints them (`dbg %var <- v12`) so virtest can test passes on
+    them; the verifier checks the value dominates the record.
+  - **D5b, records made**: where a named local's slot is promoted (the
+    builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
+    to the variable's field becomes a record of the stored value, and a
+    parameter gets one at the entry.  A variable whose slot is not promoted
+    keeps its slot's location, as at `-O0`.
+  - **D5c, locations after allocation**: a forward dataflow over the
+    allocation, as `alloc_check` (SPEC 15.11) already runs to check it,
+    gives where each value is (register or spill slot) at each instruction;
+    a variable's location runs from a record to the next record of it or
+    until its value's register is reused.  A constant value is
+    `DW_OP_consts`/`DW_OP_constu`, `DW_OP_stack_value`.
+  - **D5d, location lists written**: the lowerings put a label where a run
+    starts or ends; the unit writes `.debug_loclists` (`DW_LLE_offset_pair`
+    from the function's base, `DW_FORM_loclistx`) or, for DWARF 4,
+    `.debug_loc`.  A variable with one run over its whole scope gets a
+    plain `DW_AT_location`, as clang.
+  - **D5e, measured**: `bench/debug-values.py` at `-O2` (a value printed
+    `<optimized out>` where clang's build prints it is a failure, the reverse
+    a pass), `llvm-dwarfdump --statistics` coverage per suite against
+    clang's, compile time of `-g -O2` on SQLite.
 - **D7, inlined variables** (after D5 and D6): the parameters and locals of
   an inlined copy as `DW_TAG_formal_parameter`/`DW_TAG_variable` under its
   `DW_TAG_inlined_subroutine`, each with `DW_AT_abstract_origin` to the
