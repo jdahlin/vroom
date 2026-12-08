@@ -4886,6 +4886,13 @@ Value Emitter::runtime_call(Runtime h, Wide result, const Address *into,
         return b->call(callee, signature, words.data(), count, s, true);
     std::array<Value, 4> pieces;
     b->call(callee, signature, words.data(), count, &returned, pieces.data());
+    if (returned.kind == Passing::Kind::Registers && returned.size == 2) {
+        /* (a half's piece is 4 bytes: two of them are the object's) */
+        Value held = b->slot(4, 4);
+        b->store_pieces(returned, held, 4, pieces.data());
+        b->copy(into->at, into->align, held, 4, 2);
+        return into->at;
+    }
     b->store_pieces(returned, into->at, into->align, pieces.data());
     return into->at;
 }
