@@ -331,9 +331,10 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
     const struct CodegenDebugRow *r = &e->debug_rows[row];
     const char *end = "";
 
-    uint32_t first = 0; /* (marks may be before the first row) */
+    uint32_t first =
+        0; /* (marks and rows not printed may be before the first one) */
 
-    while (first < row && e->debug_rows[first].mark)
+    while (first < row && !codegen::debug_row_is_printed(e, first))
         first++;
     if (first == row)
         end = " prologue_end";
