@@ -179,14 +179,26 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   default lowering and in C: `struct { volatile int a:3; int b; } s = {v, 2};
   return s.b;`.  Validate: a case in `src/test/volatile`
   (`bench/vcc-volatile.py`).
-- [ ] **-fvir-cxx=on loses sibling calls**: the direct builder does not inline
-  a plain `static inline` callee (it inlines only
-  `always_inline`; Stockfish 17.1 -O2 bench ran at 80k nodes/s against 179k,
-  `std::clamp` alone 29% of cycles; and -g turns the direct builder off, so
-  `bench/perf-diff.py` cannot compare it), so a directly built caller can keep a frame
-  per recursion and overflow the stack.  `sibling-calls-references.cpp` was
-  weakened for it (`set_two`, `as_moved` made `always_inline`).  Validate: the
-  test passes with those attributes removed.
+- [ ] **-fvir-cxx=on may lose sibling calls**:
+  `sibling-calls-references.cpp` was weakened (`set_two`, `as_moved` made
+  `always_inline`) when the direct builder inlined only such calls; the VIR
+  inliner now inlines small plain `static inline` ones.  Validate: the test
+  passes with those attributes removed.
+- [ ] **The VIR inliner ignores recursion groups**
+  (`virbuild_inline_callee` rejects only the caller itself), against
+  `doc/PLAN-vir-inline.md`'s "no inlining within a group"; a prebuilt
+  function has no AST body for `codegen_recursion_group`, so the groups come
+  from the saved VIR.  Validate: two small mutually recursive functions keep
+  their calls to each other (`src/test/vir-shape`).
+- [ ] **-fno-inline does not stop the VIR inliner** (clang's option).
+  Validate: `src/test/vir-shape/inline-direct.cpp`'s calls stay with it.
+- [ ] **C++: a cast between variably modified pointer types skips the bounds
+  its type-id writes**: `(void)(int (*)[m++])p` with `p` an `int (*)[n]`
+  leaves `m` (clang increments it), in both lowerings.  The Conversion node
+  does not say that the type was written.  Validate: a cxx-run case.
+- [ ] **C++: the C lowering drops `__builtin_clear_padding`**
+  (`-fvir-cxx=off`): the padding keeps its bytes.  Validate:
+  `src/test/cxx/run/vir-direct-clear-padding.cpp` without its vflags.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.

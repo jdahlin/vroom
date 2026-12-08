@@ -167,10 +167,15 @@ replaces a call with a copy of the callee's pre-IR.
 |---|---|---|
 | I0 | `bench/inline-measure.py`: the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
 | I1 (done: the loop-depth limit, `WALK_INLINE_VIR_OUTSIDE_LOOP_MAX`) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
-| I2 (done for directly built C++, without a pass name) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
+| I2 (built for directly built C++, see below the table; the gate below is the original) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
 | I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
 | I4 | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
 | I5 | Exceptions, debug rows | `vcc-eh`, `vcc-dwarf`, `cxx-run` |
+
+I2 as built: any callee shape listed in "What is built", run before the pass
+table and not as a row of it, so `-fvir-passes` neither names nor skips it;
+`-fvir-verify` checks after all rounds, not after each splice.  A callee of
+the caller's recursion group is not rejected (`TODO.md`).
 
 Stop after I2 if the splice's compile cost is not clearly below the walker's
 second walk of the same callee.
