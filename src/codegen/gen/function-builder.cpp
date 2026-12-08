@@ -38,6 +38,7 @@ template class Array<uint32_t>;
 uint32_t scalar_size(Scalar s)
 {
     switch (s) {
+    case Scalar::Bool:
     case Scalar::I8:
     case Scalar::U8:
         return 1;
@@ -179,8 +180,7 @@ void FunctionBuilder::terminate(uint32_t i)
 Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 {
     vir::Type t = piece_type(s);
-    Value v = {insn(vir::Op::Param, t, 0, g, 0, 0), t};
-    return from_piece(v, s);
+    return {insn(vir::Op::Param, t, 0, g, 0, 0), t};
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -444,6 +444,12 @@ void FunctionBuilder::return_void()
     terminated = true;
 }
 
+void FunctionBuilder::trap()
+{
+    insn(vir::Op::Trap, vir::Type::Void, 0, 0, 0, 0);
+    terminated = true;
+}
+
 Value FunctionBuilder::call(uint32_t symbol, Signature &signature,
                             const Value *arguments, uint32_t count,
                             Scalar result, bool has_result)
@@ -488,6 +494,46 @@ bool FunctionBuilder::finish()
     if (vir::is_failed())
         return false;
     return vir::canon(f);
+}
+
+/* ---- prebuilt functions ---- */
+
+/* (zeroed memory is an empty Array: no constructor runs) */
+PrebuiltFunctions *PrebuiltFunctions::create(vir::Target target)
+{
+    auto *p =
+        static_cast<PrebuiltFunctions *>(calloc(1, sizeof(PrebuiltFunctions)));
+    if (!p)
+        common::out_of_memory();
+    vir::unit_init(&p->unit);
+    p->unit.version = 1;
+    p->unit.target = target;
+    return p;
+}
+
+void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
+{
+    if (!p)
+        return;
+    vir::unit_free(&p->unit);
+    p->by_symbol.~Array();
+    free(p);
+}
+
+void PrebuiltFunctions::add(uint32_t s, const vir::Function *f)
+{
+    while (by_symbol.size() <= s)
+        by_symbol.push(0);
+    vir::function_save(&unit, f, s);
+    by_symbol[s] = unit.function_count;
+}
+
+bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const
+{
+    if (s >= by_symbol.size() || !by_symbol[s])
+        return false;
+    vir::function_load(f, &unit, by_symbol[s] - 1);
+    return true;
 }
 
 } // namespace codegen::gen

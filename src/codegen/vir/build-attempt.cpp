@@ -158,6 +158,51 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
 
+/*
+ * A function a front end built as VIR (doc/PLAN-cxx-vir.md,
+ * codegen::gen::PrebuiltFunctions) in place of the walk of its body: the
+ * state the walker would set for the lowering, the function into the
+ * builder's, then the pass table from `canon` (the rows before it make the
+ * pre-IR into VIR).  False: s has none, and is walked.
+ */
+namespace codegen
+{
+static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+{
+    cc::Context *c = e->compile_context;
+    if (!c->prebuilt_functions)
+        return false;
+    VirbuildContext *V = virbuild_context_get(e);
+    if (!c->prebuilt_functions->load(s, &V->f))
+        return false;
+    WalkState *W = codegen::virbuild_walk_state(e);
+    W->function_symbol = s;
+    W->canary = 0;
+    W->stack_pointer_needed = false;
+    e->top_symbol = s;
+    e->is_reachable = true;
+    e->has_calls = false;
+    e->current_location = c->syms[s].loc;
+    e->debug_row_count = 0;
+    V->failure_reason = nullptr;
+    V->failure_detail[0] = 0;
+    V->slot_count = V->block_count = V->extra_count = 0;
+    if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
+        std::array<char, 128> name;
+        virbuild_function_name_get(e, s, name.data(), name.size());
+        fprintf(stderr, "vir: %s: prebuilt by the front end\n", name.data());
+    }
+    uint32_t n = 0, canon = 0;
+    const VirbuildPass *t = virbuild_pass_list(&n);
+    while (canon < n && strcmp(t[canon].name, "canon") != 0)
+        canon++;
+    if (!virbuild_function_emit(e, canon))
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return true;
+}
+
+} // namespace codegen
+
 VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
@@ -186,7 +231,8 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
 
         virbuild_eh_function_begin(e);
-        virbuild_walk_function_emit(e, s);
+        if (!codegen::virbuild_prebuilt_function(e, s))
+            virbuild_walk_function_emit(e, s);
         e->volatile_untag_depth = novtag;
     }
     if (timed)

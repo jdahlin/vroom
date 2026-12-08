@@ -2654,6 +2654,14 @@ VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s)
     return walk_function_emit_t<VirbuildWalkTarget>(e, s);
 }
 
+namespace codegen
+{
+VPRIV WalkState *virbuild_walk_state(CodegenContext *e)
+{
+    return walk_state_get_t<VirbuildWalkTarget>(e);
+}
+} // namespace codegen
+
 VPRIV int64_t virbuild_walk_slot_permanent(CodegenContext *e, uint64_t size,
                                            uint32_t align)
 {

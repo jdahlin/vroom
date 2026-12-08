@@ -1,4 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
+#include "codegen/gen.h"
 #include <array>
 #include <atomic>
 
@@ -404,6 +405,7 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
 
 CC_PRIVATE void translation_unit_close(cc::Context *c)
 {
+    codegen::gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::translation_unit_free(c);
     free(c->tyb);
     free(c);

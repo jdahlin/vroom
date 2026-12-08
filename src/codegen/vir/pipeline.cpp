@@ -130,7 +130,7 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 
 /* the passes of the table (pass-table.c) in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(CodegenContext *e)
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n, valid = 0;
@@ -138,7 +138,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e)
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
-    for (uint32_t i = 0; i < n; i++) {
+    for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
         bool changed;
 

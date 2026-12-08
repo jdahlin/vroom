@@ -59,6 +59,7 @@ template <class T> class Array
 
 /* how a scalar is kept in memory and computed with */
 enum class Scalar : uint8_t {
+    Bool, /* a byte holding 0 or 1, an i32 in a register */
     I8,
     U8,
     I16,
@@ -159,8 +160,12 @@ class FunctionBuilder
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
-    /* the incoming argument of parameter group g (one scalar piece) */
+    /* the incoming piece of parameter group g, of a scalar s; every
+       parameter is read before any other instruction (SPEC-vir.md 9.3) */
     Value parameter(uint32_t g, Scalar s);
+    /* a scalar from its signature piece (an integer in a whole register):
+       a parameter's or a call result's */
+    Value from_piece(Value v, Scalar s);
 
     /* a frame object: its address */
     Value slot(uint64_t size, uint32_t align);
@@ -189,6 +194,8 @@ class FunctionBuilder
     void branch_if(Value condition, Label if_true, Label if_false);
     void return_value(Value v);
     void return_void();
+    /* control does not reach here (undefined behaviour, a noreturn call) */
+    void trap();
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {
@@ -205,7 +212,6 @@ class FunctionBuilder
 
   private:
     void open_block();
-    Value from_piece(Value v, Scalar s);
     uint32_t insn(vir::Op op, vir::Type t, uint32_t flags, uint32_t a,
                   uint32_t b, uint32_t c);
     void terminate(uint32_t i);
@@ -216,6 +222,28 @@ class FunctionBuilder
     Array<uint32_t> terminators;  /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     bool terminated = false;
+};
+
+/* the functions a front end built while its analysis was alive, kept until
+   the code generator compiles their symbols (a copy each, vir::function_save) */
+class PrebuiltFunctions
+{
+  public:
+    /* one per translation unit, freed by destroy */
+    static PrebuiltFunctions *create(vir::Target target);
+    static void destroy(PrebuiltFunctions *p);
+    /* f, built for the front end's symbol s, replaces s's body */
+    void add(uint32_t s, const vir::Function *f);
+    /* loads s's function into f (the thread's context); false: none */
+    bool load(uint32_t s, vir::Function *f) const;
+    vir::Target target() const
+    {
+        return unit.target;
+    }
+
+  private:
+    vir::Unit unit;
+    Array<uint32_t> by_symbol; /* symbol -> function + 1 */
 };
 
 } // namespace codegen::gen
