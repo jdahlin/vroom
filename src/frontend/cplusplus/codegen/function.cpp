@@ -2087,10 +2087,33 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     uint32_t i = 0;
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
-        if (member.bit_field)
-            return refuse("a list of a class with bit-fields");
+        /* [class.bit]/2: an unnamed bit-field is no member */
+        if (member.bit_field && !a.initializer_member(m))
+            continue;
         if (i >= n.count)
             return refuse("a list shorter than the class");
+        if (member.bit_field) {
+            Scalar field = Scalar::I64;
+            uint64_t first = member.details().bit_offset % 8;
+            uint64_t bits = member.details().bit_width;
+            uint64_t bytes = (first + bits + 7) / 8;
+            if (!scalar_of(member.type, field) || !bits ||
+                bits > ::codegen::gen::scalar_size(field) * 8 ||
+                (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8))
+                return refuse("a bit-field of an odd shape");
+            Value v = value(items[i++]);
+            if (!v)
+                return false;
+            auto at_byte = static_cast<int64_t>(member.details().offset);
+            b->store({.address = b->offset(x.at, at_byte),
+                      .scalar = field,
+                      .align = 1,
+                      .shift = static_cast<uint8_t>(first),
+                      .width = static_cast<uint8_t>(bits),
+                      .unit = static_cast<uint8_t>(bytes)},
+                     v);
+            continue;
+        }
         uint64_t offset = member.details().offset;
         Address at = {.at = b->offset(x.at, static_cast<int64_t>(offset)),
                       .align = align_at(x.align, offset)};
