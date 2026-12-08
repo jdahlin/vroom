@@ -2857,6 +2857,85 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             b->start_list(list);
         return {};
     }
+    /* [ext:gnu_bit_builtins]; the result an int */
+    vir::Op bit = vir::Op::Trap;
+    if (is("__builtin_clz") || is("__builtin_clzl") || is("__builtin_clzll"))
+        bit = vir::Op::Clz;
+    else if (is("__builtin_ctz") || is("__builtin_ctzl") ||
+             is("__builtin_ctzll"))
+        bit = vir::Op::Ctz;
+    else if (is("__builtin_popcount") || is("__builtin_popcountl") ||
+             is("__builtin_popcountll"))
+        bit = vir::Op::Popcnt;
+    else if (is("__builtin_bswap32") || is("__builtin_bswap64"))
+        bit = vir::Op::Bswap;
+    if (bit != vir::Op::Trap && n.count == 1) {
+        Scalar from = Scalar::I64, to = Scalar::I64;
+        if (scalar_of(node(items[0]).type, from) && scalar_of(n.type, to)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            Value made = b->bits(bit, v);
+            if (bit == vir::Op::Bswap)
+                return made;
+            return b->convert(made, from, to);
+        }
+    }
+    if (is("__c11_atomic_thread_fence") || is("__atomic_thread_fence")) {
+        if (n.count == 1 && discard(items[0]))
+            b->fence();
+        return {};
+    }
+    /* [ext:clang_atomic] the memory order is evaluated; every access is
+       sequentially consistent */
+    bool load = is("__atomic_load_n") || is("__c11_atomic_load");
+    bool store = is("__atomic_store_n") || is("__c11_atomic_store");
+    bool swap = is("__atomic_exchange_n") || is("__c11_atomic_exchange");
+    bool add = is("__atomic_fetch_add") || is("__c11_atomic_fetch_add") ||
+               is("__atomic_add_fetch");
+    if (load || store || swap || add) {
+        uint32_t values = 2;
+        if (load)
+            values = 1;
+        Scalar s_value = Scalar::I64;
+        QualifiedType held = n.type;
+        if (store && n.count == 3)
+            held = node(items[1]).type;
+        if (n.count == values + 1 && scalar_of(held, s_value) &&
+            ::codegen::gen::scalar_size(s_value) >= 4 &&
+            !::codegen::gen::scalar_is_float(s_value) &&
+            s_value != Scalar::Ptr) {
+            Value at = value(items[0]);
+            if (!at)
+                return {};
+            Value operand;
+            if (!load) {
+                operand = value(items[1]);
+                if (!operand)
+                    return {};
+                if (operand.type != ::codegen::gen::scalar_type(s_value))
+                    return refused("an atomic operand of another width");
+            }
+            if (!discard(items[values]))
+                return {};
+            Place p = {.address = at,
+                       .scalar = s_value,
+                       .align = ::codegen::gen::scalar_size(s_value)};
+            if (load)
+                return b->atomic_load(p);
+            if (store) {
+                b->atomic_store(p, operand);
+                return {};
+            }
+            if (swap)
+                return b->atomic_exchange(p, operand);
+            Value old = b->atomic_add(p, operand);
+            if (!is("__atomic_add_fetch"))
+                return old;
+            return b->binary(::codegen::gen::Binary::Add, old, operand, false,
+                             false);
+        }
+    }
     if (is("__builtin_trap") || is("__builtin_unreachable")) {
         b->trap();
         return {};

@@ -214,6 +214,42 @@ void FunctionBuilder::start_list(Value list)
     insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
 }
 
+Value FunctionBuilder::bits(vir::Op op, Value a)
+{
+    return {insn(op, a.type, 0, a.id, 0, 0), a.type};
+}
+
+Value FunctionBuilder::atomic_load(const Place &p)
+{
+    vir::Type t = scalar_type(p.scalar);
+    return {insn(vir::Op::Aload, t, memory_flags(p), p.address.id, 0, 0), t};
+}
+
+void FunctionBuilder::atomic_store(const Place &p, Value v)
+{
+    insn(vir::Op::Astore, vir::Type::Void, memory_flags(p), p.address.id, v.id,
+         0);
+}
+
+Value FunctionBuilder::atomic_exchange(const Place &p, Value v)
+{
+    return {
+        insn(vir::Op::Axchg, v.type, memory_flags(p), p.address.id, v.id, 0),
+        v.type};
+}
+
+Value FunctionBuilder::atomic_add(const Place &p, Value v)
+{
+    return {
+        insn(vir::Op::Axadd, v.type, memory_flags(p), p.address.id, v.id, 0),
+        v.type};
+}
+
+void FunctionBuilder::fence()
+{
+    insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
+}
+
 void FunctionBuilder::open_block()
 {
     vir::block_add(f, 0);

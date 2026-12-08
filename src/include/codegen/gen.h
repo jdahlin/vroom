@@ -282,6 +282,16 @@ class FunctionBuilder
     void variadic();
     void start_list(Value list);
 
+    /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
+    Value bits(vir::Op op, Value a);
+    /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
+       astore, axchg, axadd: the old value) and the full barrier */
+    Value atomic_load(const Place &p);
+    void atomic_store(const Place &p, Value v);
+    Value atomic_exchange(const Place &p, Value v);
+    Value atomic_add(const Place &p, Value v);
+    void fence();
+
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
     Value parameter_piece(uint32_t g, uint32_t p, uint8_t piece_class);
