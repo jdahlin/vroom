@@ -136,33 +136,14 @@ bool Editor::finish()
         vir::context_get()->fail = true;
         return false;
     }
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir::Block *kb = &f->blocks[b];
-
-        if (kb->immediate_dominator == VIR_BLOCK_NONE)
-            continue;
-
-        for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
-            vir::OperandIterator it;
-            uint32_t *p;
-
-            if (f->insns[i].op == vir::Op::Nop)
-                continue;
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
-            while ((p = vir::operand_iterator_next(&it)))
-                if (*p < f->insn_count) {
-                    /* no replacement comes after this: the entry takes the chain's end, so
-                       that a long chain is walked once */
-                    uint32_t end = resolve(*p);
-
-                    map[*p] = end;
-                    *p = end;
-                }
-        }
-    }
-    /* the renaming changed operands only: the dominators built above still hold, and their
-       reverse postorder is still in the scratch canon orders the blocks by */
-    if (!vir::canon_dominated(f)) {
+    /* every entry takes its chain's end, so that canon renames an operand with one read; from
+       the last value down, as a replacement is mostly a later value, whose entry is then final */
+    for (uint32_t v = f->insn_count; v-- > 0;)
+        map[v] = resolve(map[v]);
+    /* canon renames the operands through the map as it renumbers them: the dominators built
+       above still hold, and their reverse postorder is still in the scratch canon orders the
+       blocks by */
+    if (!vir::canon_dominated(f, map)) {
         vir::context_get()->fail = true;
         return false;
     }
