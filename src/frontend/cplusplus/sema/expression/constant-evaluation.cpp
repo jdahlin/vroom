@@ -6238,10 +6238,12 @@ Constness SemanticAnalysis::evaluate_vector_unary(ConstantEvaluation &state,
     const struct Type &result = type_table[x.type.unqualified()];
     FundamentalType t = evaluated_type(result.operand);
     /* (a lane of bool is one bit, which ~ negates: not followed) */
-    if (!fundamental_type_is_integral(t) || wide_integer(t) ||
-        t == FundamentalType::Bool ||
-        (op != PreprocessingOpOrPunc::Minus &&
-         op != PreprocessingOpOrPunc::Tilde))
+    bool fp_neg =
+        fundamental_type_is_floating(t) && op == PreprocessingOpOrPunc::Minus;
+    if (!fp_neg && (!fundamental_type_is_integral(t) || wide_integer(t) ||
+                    t == FundamentalType::Bool ||
+                    (op != PreprocessingOpOrPunc::Minus &&
+                     op != PreprocessingOpOrPunc::Tilde)))
         return CONST_UNKNOWN;
     ConstantValue operand;
     Constness c = evaluate_node(state, x.a, operand);
@@ -6253,6 +6255,13 @@ Constness SemanticAnalysis::evaluate_vector_unary(ConstantEvaluation &state,
     OwnedArray<ConstantValue> values;
     for (uint32_t i = 0; i < operand.count; i++) {
         ConstantValue lane = state.elements[operand.first + i];
+        if (fp_neg) {
+            if (lane.kind != ConstantValue::Kind::Floating)
+                return CONST_UNKNOWN;
+            lane.floating = -lane.floating;
+            values.append(lane);
+            continue;
+        }
         if (lane.kind != ConstantValue::Kind::Integer)
             return CONST_UNKNOWN;
         unsigned __int128 bits = ~lane.integer;
