@@ -966,8 +966,17 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
                         "vector type",
                         o.at);
     }
-    for (uint32_t i = 0; i < n.c; i++)
+    for (uint32_t i = 0; i < n.c; i++) {
+        size_t from = pool.size();
         written(TokenIndex{clobbers[i]}, true);
+        /* ([ext:gnu_asm_statements] "unwind": the asm may throw, which needs
+           an unwind edge the code generator does not give an asm) */
+        size_t length = pool.size() - from;
+        if (cc::ast_builder_exceptions_enabled(c) && length >= 6 &&
+            !memcmp(pool.data() + from, "unwind", 6) &&
+            (length == 6 || !pool.data()[from + 6]))
+            return fail("an asm that may unwind", n.at);
+    }
     auto text = [&](size_t index) {
         cc::AstBuilderAsmText t;
         t.text = pool.data() + ends[index];

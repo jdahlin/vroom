@@ -423,6 +423,8 @@ class Emitter
         Label from;
         uint32_t first = 0, count = 0;
         bool named = false;
+        /* the try blocks it is in */
+        uint32_t tries = 0;
     };
     OwnedArray<ForwardGoto> forward_gotos;
     OwnedArray<Cleanup> goto_cleanups;
@@ -1136,9 +1138,28 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
 {
     const SemanticNode &n = node(index);
     Scalar s = Scalar::I64;
-    return n.kind == SemanticNode::Kind::Binary && scalar_of(n.type, s) &&
-           !::codegen::gen::scalar_is_float(s) && s != Scalar::Ptr &&
-           (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+    if (n.kind != SemanticNode::Kind::Binary || !scalar_of(n.type, s) ||
+        ::codegen::gen::scalar_is_float(s) || s == Scalar::Ptr)
+        return false;
+    /* the branch replaces both operands: neither may do anything
+       ([expr.comma]/1: `x.m == (++y, 1)` increments y) */
+    auto inert = [&](uint32_t operand) {
+        if (constexpr_member_read(operand))
+            return true;
+        while (node(operand).kind == SemanticNode::Kind::Conversion)
+            operand = node(operand).a;
+        const SemanticNode &o = node(operand);
+        if (o.kind == SemanticNode::Kind::Constant)
+            return true;
+        if (o.kind != SemanticNode::Kind::Entity)
+            return false;
+        const Entity &x = a.entity_table[o.entity_a()];
+        return x.kind == Entity::Kind::Enumerator ||
+               (x.usable == Constness::Constant &&
+                !x.type.cv().has(cv_volatile));
+    };
+    return (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+           inert(n.a) && inert(n.b) &&
            r.integer_value(r.context, index, &folded);
 }
 
@@ -3180,7 +3201,10 @@ bool Emitter::asm_constant(uint32_t index, int64_t &out) const
     if (n.kind != SemanticNode::Kind::Entity)
         return false;
     const Entity &v = a.entity_table[n.entity_a()];
-    if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant)
+    /* (a reference's entity keeps no value of the object it is bound to) */
+    QualifiedType referee;
+    if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant ||
+        referee_of(v.type, referee))
         return false;
     out = static_cast<int64_t>(v.value);
     return true;
@@ -3235,10 +3259,8 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
         if (glvalue) {
             if (!address_of(index, x))
                 return false;
-        } else {
-            x = temporary_object(t);
-            if (!initialize(x, t, index))
-                return false;
+        } else if (!materialize(index, x)) {
+            return false;
         }
         made.place = {.address = x.at, .scalar = s, .align = x.align};
         if (read)
@@ -3294,6 +3316,9 @@ bool Emitter::asm_statement(const SemanticNode &n)
             !::codegen::gen::asm_clobber(r.target, text.data(), clobbered,
                                          clobbered_vector))
             return refuse("an asm clobber of this register");
+        /* (an asm here has no unwind edge) */
+        if (r.exceptions && !strcmp(text.data(), "unwind"))
+            return refuse("an asm that may unwind");
     }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     OwnedArray<AsmOperand> operands;
@@ -3656,7 +3681,8 @@ bool Emitter::goto_statement(const SemanticNode &n)
                      .from = b->label(),
                      .first = static_cast<uint32_t>(goto_cleanups.size()),
                      .count = static_cast<uint32_t>(cleanups.size()),
-                     .named = named_destroyed};
+                     .named = named_destroyed,
+                     .tries = static_cast<uint32_t>(tries.size())};
     for (const Cleanup &c : cleanups)
         goto_cleanups.append(c);
     forward_gotos.append(g);
@@ -3678,11 +3704,24 @@ bool Emitter::identifier_label(const SemanticNode &n)
         if (!b->is_terminated())
             b->branch(l.label);
         b->place(g.from);
-        for (uint32_t i = g.count; i-- > l.depth;) {
-            const Cleanup &c = goto_cleanups[g.first + i];
-            if (!c.eh_only && !run(c))
-                return false;
-        }
+        /* what was live at the goto, so that one that throws unwinds what
+           is below it, as at any other exit */
+        OwnedArray<Cleanup> here;
+        for (const Cleanup &c : cleanups)
+            here.append(c);
+        cleanups.resize(0);
+        for (uint32_t i = 0; i < g.count; i++)
+            cleanups.append(goto_cleanups[g.first + i]);
+        /* (a try block left by the jump would not catch it) */
+        for (uint32_t i = l.depth; r.exceptions && i < g.count; i++)
+            if (g.tries > tries.size() && may_throw(cleanups[i]))
+                return refuse("a destructor that may throw");
+        bool left = leave(l.depth, false);
+        cleanups.resize(0);
+        for (const Cleanup &c : here)
+            cleanups.append(c);
+        if (!left)
+            return false;
         if (g.named && !l.named &&
             !destroy(named_object.at, named_destructor, {}))
             return false;
@@ -4405,6 +4444,9 @@ bool Emitter::guarded_static(const SemanticNode &n)
             !static_binds_nothing(n.b, static_literal))
             return refuse("a static class initialized by a list");
     }
+    /* (a thread's own temporary: static_reference takes a static's address) */
+    if (per_thread && g.temporaries)
+        return refuse("a temporary bound to a thread_local reference");
     if (per_thread)
         return thread_static(n, g, object_symbol, constant, destructor, s);
     Value guard = b->symbol_address(g.guard);

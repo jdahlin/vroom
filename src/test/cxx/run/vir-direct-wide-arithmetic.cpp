@@ -1,8 +1,7 @@
 /* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
-// (the 128-bit products wrap)
-/* cxx-run-flags: -fwrapv */
+/* cxx-run-vflags: -fvir-cxx=only */
 extern "C" int printf(const char *, ...);
 
 typedef __int128 i128;
@@ -31,7 +30,9 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     u128 ua = a, ub = b;
     words(a + b);
     words(a - b);
-    words(a * b);
+    // (the products that overflow are unsigned; the signed one fits)
+    words(ua * ub);
+    words(a / b * b);
     words(a / b);
     words(a % b);
     words(ua / ub);
@@ -59,7 +60,7 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     i128 c = a;
     c += b;
     c -= 3;
-    c *= b;
+    c *= ub;
     c /= 7;
     c %= b;
     c <<= n;
