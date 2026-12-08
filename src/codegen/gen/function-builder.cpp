@@ -350,6 +350,36 @@ Value FunctionBuilder::slot(uint64_t size, uint32_t align)
             vir::Type::Ptr};
 }
 
+Value FunctionBuilder::stack_allocate(Value bytes)
+{
+    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::inline_assembly(uint32_t statement,
+                                       const uint32_t *words, uint32_t count,
+                                       vir::Type t)
+{
+    uint32_t list = vir::extra_add(f, words, count);
+    return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
+}
+
+Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
+{
+    return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
+}
+
+Value FunctionBuilder::stack_save()
+{
+    return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
+            vir::Type::Ptr};
+}
+
+void FunctionBuilder::stack_restore(Value saved)
+{
+    insn(vir::Op::Stackrestore, vir::Type::Void, 0, saved.id, 0, 0);
+}
+
 Value FunctionBuilder::integer(vir::Type t, int64_t value)
 {
     auto bits = static_cast<uint64_t>(value);
@@ -738,7 +768,11 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
-        return insn(vir::Op::Call, t, 0, callee.id, sig, list);
+        uint32_t flags = 0;
+        if (musttail)
+            flags = vir::VirInsnFlagCallMusttail;
+        musttail = false;
+        return insn(vir::Op::Call, t, flags, callee.id, sig, list);
     }
     Label normal = label();
     argument_words.push(normal.id);
@@ -749,6 +783,38 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     terminate(made);
     place(normal);
     return made;
+}
+
+Value FunctionBuilder::thread_address(uint32_t symbol, int model)
+{
+    if (f->target != vir::Target::X8664linux) {
+        auto m = static_cast<uint32_t>(model);
+        if (f->target == vir::Target::A64Darwin)
+            m = 3;
+        return {insn(vir::Op::Tlsaddr, vir::Type::Ptr, 0, symbol, m, 0),
+                vir::Type::Ptr};
+    }
+    /* x86-64: the walker's references to a symbol's TLS forms
+       (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
+       as virbuild_tlsaddr makes them */
+    auto reference = [](uint32_t kind, uint32_t s) {
+        return (kind << 28) | (s & 0x0fffffffU);
+    };
+    if (model == 2) {
+        Signature get;
+        get.result(Scalar::Ptr);
+        Label outer = unwind;
+        unwind = {};
+        Value v = call(symbol_address(reference(8, symbol)), get, nullptr, 0,
+                       Scalar::Ptr, true);
+        unwind = outer;
+        return v;
+    }
+    if (model == 1)
+        return offset(symbol_address(reference(6, 0)),
+                      convert(symbol_address(reference(7, symbol)), Scalar::Ptr,
+                              Scalar::I64));
+    return symbol_address(reference(5, symbol));
 }
 
 void FunctionBuilder::personality(uint32_t symbol)

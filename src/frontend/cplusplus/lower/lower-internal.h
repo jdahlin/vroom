@@ -482,6 +482,9 @@ class CLowering
                                     uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
     static bool direct_static_initialized(void *self, uint32_t node);
+    static uint32_t direct_memset(void *self);
+    static bool direct_thread_access(void *self, EntityIndex e,
+                                     codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
@@ -1229,6 +1232,16 @@ class CLowering
     /* statements */
     uint32_t statement(uint32_t n);
     uint32_t asm_statement(const SemanticNode &n);
+    /* each asm statement lowered, and the code generator's record of it */
+    struct AsmRecord {
+        const SemanticNode *node = nullptr;
+        uint32_t index = 0;
+    };
+    OwnedArray<AsmRecord> asm_records;
+    static bool direct_asm_statement(void *self, const SemanticNode &n,
+                                     uint32_t *index);
+    static bool direct_asm_string(void *self, TokenIndex at, char *out,
+                                  size_t room);
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);

@@ -224,6 +224,23 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
+    /* bytes (an i64) taken from the stack, 16-byte aligned; given back by a
+       stack_restore to a stack_save from before, or at the return
+       (SPEC-vir.md alloca) */
+    Value stack_allocate(Value bytes);
+    Value stack_save();
+    void stack_restore(Value saved);
+    /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
+       words its descriptor list (the output count, the input count, the
+       register outputs' descriptors, each input's descriptor and value, the
+       integer and float clobbers); t: void, the one register output's type,
+       or multi, whose results asm_result takes right after */
+    Value inline_assembly(uint32_t statement, const uint32_t *words,
+                          uint32_t count, vir::Type t);
+    Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* the address of this thread's object of thread-local symbol, by TLS
+       model 0 local-exec, 1 initial-exec or 2 general dynamic */
+    Value thread_address(uint32_t symbol, int model);
 
     Value load(const Place &p);
     /* a 16-byte vector of type t (SPEC-vir.md 7.5) at an address aligned
@@ -277,6 +294,13 @@ class FunctionBuilder
        first, SPEC-vir.md 9.2): the result's pieces in results */
     void call(Value callee, Signature &signature, const Value *arguments,
               uint32_t count, const Passing *result, Value *results);
+
+    /* the next call is a `call musttail` (SPEC-vir.md): the frame's end and
+       a jump to the callee */
+    void musttail_next()
+    {
+        musttail = true;
+    }
 
     /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
        label is set every call is an invoke that unwinds to it */
@@ -351,6 +375,7 @@ class FunctionBuilder
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     bool terminated = false;
+    bool musttail = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until
