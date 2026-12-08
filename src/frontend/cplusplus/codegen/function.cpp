@@ -2973,8 +2973,19 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return v;
     }
     /* what changes nothing about how a call is made */
-    GnuFlags harmless = {GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
-                         GnuFlag::LibraryFunction};
+    GnuFlags harmless = {GnuFlag::Noinline,
+                         GnuFlag::Noreturn,
+                         GnuFlag::Nothrow,
+                         GnuFlag::LibraryFunction,
+                         GnuFlag::Overloadable,
+                         GnuFlag::EnableIf,
+                         GnuFlag::DefaultVisibility,
+                         GnuFlag::HiddenVisibility,
+                         GnuFlag::Used,
+                         GnuFlag::Weak,
+                         GnuFlag::Section,
+                         GnuFlag::Aligned,
+                         GnuFlag::AbiTag};
     if (f.gnu_flags.raw() & ~harmless.raw())
         return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);
