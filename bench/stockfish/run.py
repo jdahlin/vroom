@@ -163,10 +163,15 @@ def main():
     ap.add_argument('--mix', action='store_true')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('-v', action='store_true')
+    ap.add_argument('-g', dest='debug', action='store_true',
+                    help='both builds with -g (line tables for bench/perf-diff.py), '
+                         'in a tree of their own: build/stockfish/ARCH-g')
     ap.add_argument('pattern', nargs='?')
     a = ap.parse_args()
     DEFINES.extend({'general': [], 'sse2': SSE2, 'v2': V2, 'avx2': AVX2}[a.arch])
-    OUT = os.path.join(OUT, a.arch)
+    if a.debug:
+        DEFINES.append('-g')
+    OUT = os.path.join(OUT, a.arch + '-g' * a.debug)
     CACHE = os.path.join(OUT, 'cache.json')
     vpp = os.path.join(a.bin_dir, 'vpp')
     if not os.path.exists(os.path.join(SRC, 'nn-1c0000000000.nnue')):
