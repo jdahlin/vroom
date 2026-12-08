@@ -38,6 +38,8 @@ struct Local {
 struct Cleanup {
     Value object;
     EntityIndex destructor;
+    /* a base subobject's sub-VTT, none for a complete object */
+    Value vtt = {};
     /* ... or, in a landing pad, the deallocation of a new-expression's
        storage ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
@@ -258,7 +260,8 @@ class Emitter
        first; the arguments' passing in parameters (this not among them) */
     bool signature_of(QualifiedType function_type, bool with_this,
                       Signature &signature, Argument &result, bool &returns,
-                      OwnedArray<Argument> &parameters) const;
+                      OwnedArray<Argument> &parameters,
+                      bool with_vtt = false) const;
     /* why argument_of refuses type t */
     const char *passing_reason(QualifiedType t) const;
     /* why the last signature_of failed */
@@ -282,8 +285,8 @@ class Emitter
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
-    bool construct(const SemanticNode &n, Value object);
-    bool destroy(Value object, EntityIndex destructor);
+    bool construct(const SemanticNode &n, Value object, Value vtt = {});
+    bool destroy(Value object, EntityIndex destructor, Value vtt = {});
     /* the destructor calls of cleanups[mark ..], last first; pop: and
        forget them */
     bool leave(uint32_t mark, bool pop);
@@ -292,7 +295,22 @@ class Emitter
     Value call_symbol(Value callee, QualifiedType function_type,
                       bool non_throwing, Value object,
                       CheckedSpan<const uint32_t> arguments,
-                      const Address *into = nullptr);
+                      const Address *into = nullptr, Value vtt = {});
+    /* [class.cdtor]: a constructor's or destructor's object (its `this`)
+       and the VTT a base object variant was given */
+    EntityIndex structor_this;
+    Value vtt_parameter;
+    bool at_this(uint32_t n) const;
+    /* the VTT argument of the construction or destruction of the object at
+       n, none if it takes none */
+    Value subobject_vtt(uint32_t n);
+    /* whether a statement is not this variant's: a virtual base's belongs
+       to the complete object variants alone */
+    bool of_other_variant(const SemanticNode &n) const;
+    bool complete_destructor(const SemanticNode &body);
+    /* object moved to its virtual base v by the vbase offset the virtual
+       table of class k has */
+    Value vbase_adjusted(Value object, EntityIndex k, EntityIndex v);
     /* a class argument's group values: its pieces, or the address of its
        bytes or of the temporary */
     bool class_argument(const Argument &p, uint32_t item,
@@ -573,8 +591,8 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
 
 bool Emitter::signature_of(QualifiedType function_type, bool with_this,
                            Signature &signature, Argument &result,
-                           bool &returns,
-                           OwnedArray<Argument> &parameters) const
+                           bool &returns, OwnedArray<Argument> &parameters,
+                           bool with_vtt) const
 {
     const Type &f = record(function_type);
     signature_reason = "not a function type";
@@ -595,6 +613,8 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
     else
         signature.result(result.scalar);
     if (with_this)
+        signature.parameter(Scalar::Ptr);
+    if (with_vtt)
         signature.parameter(Scalar::Ptr);
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
@@ -813,8 +833,9 @@ bool Emitter::build(vir::Function *f)
         return refuse("parameters that are not the function type's");
     Signature signature;
     OwnedArray<Argument> declared_arguments;
+    bool with_vtt = r.variant == 2;
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
-                      declared_arguments))
+                      declared_arguments, with_vtt))
         return refuse(signature_reason);
     result_scalar = result_argument.scalar;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
@@ -840,6 +861,30 @@ bool Emitter::build(vir::Function *f)
             arguments.append(p);
         }
     }
+    /* each parameter's entity, 0 for the VTT's, which follows this */
+    OwnedArray<uint32_t> entities;
+    for (uint32_t i = 0; i < body.count; i++) {
+        entities.append(items[i]);
+        if (i == 0 && with_vtt)
+            entities.append(0);
+    }
+    if (with_vtt) {
+        OwnedArray<Argument> with;
+        for (uint32_t i = 0; i < arguments.size(); i++) {
+            with.append(arguments[i]);
+            if (i == 0) {
+                Argument v;
+                v.scalar = Scalar::Ptr;
+                with.append(v);
+            }
+        }
+        arguments.clear();
+        for (const Argument &p : with)
+            arguments.append(p);
+    }
+    auto count = static_cast<uint32_t>(arguments.size());
+    if (r.variant)
+        structor_this = entity_index_in(items[0]);
     /* SPEC-vir.md 9.3: every param first */
     if (has_result && result_argument.aggregate &&
         result_argument.passing.kind == Passing::Kind::Result)
@@ -853,7 +898,7 @@ bool Emitter::build(vir::Function *f)
     }
     OwnedArray<Value> pieces;
     OwnedArray<uint32_t> first_piece;
-    for (uint32_t i = 0; i < body.count; i++) {
+    for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         first_piece.append(static_cast<uint32_t>(pieces.size()));
         if (!p.aggregate || p.indirect) {
@@ -866,15 +911,17 @@ bool Emitter::build(vir::Function *f)
             pieces.append(b->parameter(i, Scalar::Ptr));
         }
     }
-    for (uint32_t i = 0; i < body.count; i++) {
+    if (with_vtt)
+        vtt_parameter = pieces[first_piece[1]];
+    for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
-        if (!items[i])
+        if (!entities[i])
             continue;
         if (p.aggregate) {
             /* the parameter object: the incoming bytes or the caller's
                temporary, or a slot the pieces are stored to */
             Local l;
-            l.entity = entity_index_in(items[i]);
+            l.entity = entity_index_in(entities[i]);
             l.object = true;
             l.reference = true;
             l.referee = p.type;
@@ -895,11 +942,13 @@ bool Emitter::build(vir::Function *f)
         Local l;
         /* (the function type drops a parameter's top-level cv-qualifiers,
            [dcl.fct]/5; its entity keeps them) */
-        EntityIndex e = entity_index_in(items[i]);
+        EntityIndex e = entity_index_in(entities[i]);
         if (!add_local(e, a.entity_table[e].type, l))
             return false;
         b->store(l.place, v);
     }
+    if (r.variant == 3)
+        return complete_destructor(body);
     /* [class.base.init]/13: the members and bases, then the body; a
        destructor's ([class.dtor]/13): the body, then its members and
        bases */
@@ -940,6 +989,95 @@ bool Emitter::build(vir::Function *f)
     return true;
 }
 
+/* [impl.clang] the complete object destructor of a class with virtual
+   bases: the base object one with the class's own VTT, then the virtual
+   bases destroyed */
+bool Emitter::complete_destructor(const SemanticNode &body)
+{
+    const Entity &x = a.entity_table[r.function];
+    if (r.exceptions && !record(x.type).non_throwing)
+        return refuse("a destructor that may throw");
+    uint32_t base = r.base_symbol_of(r.context, r.function);
+    uint32_t table = r.vtt_symbol_of(r.context, x.enclosing);
+    if (!base || !table)
+        return refuse("a destructor variant without a symbol");
+    Local self;
+    for (const Local &l : locals)
+        if (l.entity == structor_this)
+            self = l;
+    call_symbol(b->symbol_address(base), x.type, true, b->load(self.place), {},
+                nullptr, b->symbol_address(table));
+    if (why || !statement(body.c))
+        return false;
+    if (!b->is_terminated())
+        b->return_void();
+    if (!emit_pads())
+        return false;
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::at_this(uint32_t n) const
+{
+    for (;;) {
+        const SemanticNode &x = node(n);
+        if (x.kind == SemanticNode::Kind::Entity)
+            return structor_this && x.entity_a() == structor_this;
+        if (x.kind == SemanticNode::Kind::Address ||
+            x.kind == SemanticNode::Kind::Indirection ||
+            (x.kind == SemanticNode::Kind::Conversion &&
+             x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
+            n = x.a;
+        else
+            return false;
+    }
+}
+
+Value Emitter::subobject_vtt(uint32_t index)
+{
+    if (!r.variant)
+        return {};
+    const SemanticNode &x = node(index);
+    EntityIndex base;
+    if (x.kind == SemanticNode::Kind::Member &&
+        a.entity_table[x.entity_b()].base_subobject && at_this(x.a))
+        base = x.entity_b();
+    else if (x.kind == SemanticNode::Kind::Indirection) {
+        const SemanticNode &p = node(x.a);
+        if (p.kind == SemanticNode::Kind::Conversion &&
+            p.op == static_cast<uint8_t>(ConversionKind::DerivedToBase) &&
+            at_this(p.a))
+            base = p.entity_b();
+        else if (r.variant == 2 && at_this(index))
+            /* [class.base.init]/6: a delegation */
+            return vtt_parameter;
+    }
+    if (!base)
+        return {};
+    EntityIndex k = a.entity_table[r.function].enclosing;
+    uint32_t at = UINT32_MAX;
+    if (!r.sub_vtt(r.context, k, base, &at))
+        return refused("a base without a sub-VTT");
+    if (at == UINT32_MAX)
+        return {};
+    Value table = vtt_parameter;
+    if (r.variant != 2) {
+        uint32_t symbol = r.vtt_symbol_of(r.context, k);
+        if (!symbol)
+            return refused("a VTT not emitted");
+        table = b->symbol_address(symbol);
+    }
+    return b->offset(table, int64_t{at} * 8);
+}
+
+bool Emitter::of_other_variant(const SemanticNode &n) const
+{
+    if (n.d == SemanticAnalysis::complete_object_only)
+        return r.variant == 2;
+    return r.variant == 3;
+}
+
 /* a return from a function without a result: the locals destroyed, then
    a destructor's members and bases */
 bool Emitter::return_void()
@@ -971,7 +1109,8 @@ bool Emitter::member_initializations(uint32_t block)
             return false;
         const SemanticNode &s = node(items[i]);
         if (!r.exceptions ||
-            s.kind != SemanticNode::Kind::ExpressionStatement || !s.a)
+            s.kind != SemanticNode::Kind::ExpressionStatement || !s.a ||
+            of_other_variant(s))
             continue;
         const SemanticNode &e = node(s.a);
         QualifiedType element;
@@ -989,7 +1128,10 @@ bool Emitter::member_initializations(uint32_t block)
         Address x;
         if (!address_of(e.a, x))
             return false;
-        subobjects.append({.object = x.at, .destructor = d});
+        Value vtt = subobject_vtt(e.a);
+        if (why)
+            return false;
+        subobjects.append({.object = x.at, .destructor = d, .vtt = vtt});
     }
     return true;
 }
@@ -1135,8 +1277,12 @@ bool Emitter::statement(uint32_t index)
         /* (c: a discarded prvalue is materialized, [expr.context]/2,
            which a scalar's needs nothing for; d: a constructor's
            statement for one object kind) */
-        if (n.d)
+        if (n.d && !r.variant)
             return refuse("a statement of a constructor variant");
+        /* [class.base.init]/13: a virtual base is the complete object
+           variants' to construct and destroy */
+        if (of_other_variant(n))
+            return true;
         {
             FullExpression whole(*this);
             return discard(n.a) && whole.end();
@@ -1533,27 +1679,46 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 {
     EntityIndex k = n.entity_b();
     const DynamicClass *d = a.dynamic_of(k);
-    /* (a base object variant of a class with virtual bases reads its
-       pointers from the VTT; a group in a virtual base is placed where the
-       object's table says) */
-    if (!d || !r.address_point ||
-        a.entity_table[k].details().virtual_base_count)
+    bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
+    if (!d || !r.address_point || (virtual_bases && !r.variant))
         return refuse("virtual table pointers of a class with virtual bases");
+    /* [abi:vtable-ctor]: a base object variant stores what its VTT has,
+       the primary pointer first, and finds a group in a virtual base
+       through that table's vbase offset */
+    bool from_vtt = r.variant == 2 && virtual_bases &&
+                    k == a.entity_table[r.function].enclosing;
     Value self = value(n.a);
     if (!self)
         return false;
     for (uint32_t g = 0; g < d->group_count; g++) {
         const VtableGroup &group = a.vtable_groups[d->first_group + g];
-        int64_t offset = 0;
-        uint32_t symbol = r.address_point(r.context, k, g, &offset);
-        if (!symbol)
-            return refuse("a virtual table not emitted");
-        Value point = b->offset(b->symbol_address(symbol), offset);
-        b->store(
-            {.address = b->offset(self, static_cast<int64_t>(group.offset)),
-             .scalar = Scalar::Ptr,
-             .align = 8},
-            point);
+        uint32_t index = UINT32_MAX;
+        if (from_vtt)
+            index = r.vtt_group(r.context, k, g);
+        Value point;
+        if (index != UINT32_MAX) {
+            point = b->load(
+                {.address = b->offset(vtt_parameter, int64_t{index} * 8),
+                 .scalar = Scalar::Ptr,
+                 .align = 8});
+        } else {
+            int64_t offset = 0;
+            uint32_t symbol = r.address_point(r.context, k, g, &offset);
+            if (!symbol)
+                return refuse("a virtual table not emitted");
+            point = b->offset(b->symbol_address(symbol), offset);
+        }
+        Value where;
+        if (from_vtt && group.in_virtual_base) {
+            where = vbase_adjusted(self, k, group.in_virtual_base);
+            if (!where)
+                return false;
+            where =
+                b->offset(where, static_cast<int64_t>(group.offset_in_virtual));
+        } else {
+            where = b->offset(self, static_cast<int64_t>(group.offset));
+        }
+        b->store({.address = where, .scalar = Scalar::Ptr, .align = 8}, point);
     }
     return true;
 }
@@ -1594,7 +1759,8 @@ bool Emitter::discard(uint32_t index)
         Address x;
         if (!address_of(n.a, x))
             return false;
-        return construct(n, x.at);
+        Value vtt = subobject_vtt(n.a);
+        return !why && construct(n, x.at, vtt);
     }
     if (n.kind == SemanticNode::Kind::Call && in_memory(n.type))
         return call(n).id != 0;
@@ -1606,7 +1772,8 @@ bool Emitter::discard(uint32_t index)
         Address x;
         if (!address_of(n.a, x))
             return false;
-        return destroy(x.at, n.entity_b());
+        Value vtt = subobject_vtt(n.a);
+        return !why && destroy(x.at, n.entity_b(), vtt);
     }
     /* [conv.rval]/1: a discarded class prvalue's temporary */
     if (in_memory(n.type) && (n.kind == SemanticNode::Kind::MemberPointer ||
@@ -2167,7 +2334,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     return true;
 }
 
-bool Emitter::construct(const SemanticNode &n, Value object)
+bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
 {
     EntityIndex ctor = n.entity_b();
     const Entity &f = a.entity_table[ctor];
@@ -2223,17 +2390,30 @@ bool Emitter::construct(const SemanticNode &n, Value object)
     }
     /* (asked only where a call is made: asking has the constructor
        emitted) */
-    uint32_t symbol = r.special_symbol_of(r.context, ctor);
+    /* (a base's zero-initialization would reach into the complete
+       object's virtual bases) */
+    if (vtt.id && n.op)
+        return refuse("a zero-initialized base with virtual bases");
+    uint32_t symbol = 0;
+    if (vtt.id)
+        symbol = r.base_symbol_of(r.context, ctor);
+    else
+        symbol = r.special_symbol_of(r.context, ctor);
     if (!symbol)
         return refuse("a constructor without a symbol");
     call_symbol(b->symbol_address(symbol), f.type, record(f.type).non_throwing,
-                object, CheckedSpan<const uint32_t>(items.data(), n.count));
+                object, CheckedSpan<const uint32_t>(items.data(), n.count),
+                nullptr, vtt);
     return !why;
 }
 
-bool Emitter::destroy(Value object, EntityIndex destructor)
+bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
 {
-    uint32_t symbol = r.special_symbol_of(r.context, destructor);
+    uint32_t symbol = 0;
+    if (vtt.id)
+        symbol = r.base_symbol_of(r.context, destructor);
+    else
+        symbol = r.special_symbol_of(r.context, destructor);
     if (!symbol)
         return refuse("a destructor without a symbol");
     const Entity &f = a.entity_table[destructor];
@@ -2241,7 +2421,8 @@ bool Emitter::destroy(Value object, EntityIndex destructor)
        [except.spec]/8; one that is not would need a landing pad) */
     if (r.exceptions && !record(f.type).non_throwing)
         return refuse("a destructor that may throw");
-    call_symbol(b->symbol_address(symbol), f.type, true, object, {});
+    call_symbol(b->symbol_address(symbol), f.type, true, object, {}, nullptr,
+                vtt);
     return !why;
 }
 
@@ -2249,7 +2430,8 @@ bool Emitter::leave(uint32_t mark, bool pop)
 {
     if (!b->is_terminated())
         for (auto i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
-            if (!destroy(cleanups[i].object, cleanups[i].destructor))
+            if (!destroy(cleanups[i].object, cleanups[i].destructor,
+                         cleanups[i].vtt))
                 return false;
     if (pop)
         cleanups.resize(mark);
@@ -2321,7 +2503,7 @@ bool Emitter::emit_pads()
             /* (a named return object is destroyed here alone, so a
                destructor that may throw is first refused here) */
             if (!c.deallocation) {
-                if (!destroy(c.object, c.destructor))
+                if (!destroy(c.object, c.destructor, c.vtt))
                     return false;
                 continue;
             }
@@ -2347,7 +2529,7 @@ bool Emitter::emit_pads()
 Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                            bool non_throwing, Value object,
                            CheckedSpan<const uint32_t> items,
-                           const Address *into)
+                           const Address *into, Value vtt)
 {
     Label pad;
     if (r.exceptions && !non_throwing && !unwind_pad(pad))
@@ -2363,7 +2545,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     bool with_this = object.id != 0 || after;
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
-                      parameters))
+                      parameters, vtt.id != 0))
         return refused(signature_reason);
     bool variadic = record(function_type).variadic;
     if (items.size() < parameters.size() ||
@@ -2386,6 +2568,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     size_t object_at = arguments.size();
     if (with_this)
         arguments.append(object);
+    if (vtt.id)
+        arguments.append(vtt);
     for (uint32_t i = 0; i < items.size(); i++) {
         if (i >= parameters.size()) {
             /* [expr.call]/12: through the ellipsis, already promoted */
@@ -3058,38 +3242,46 @@ Value Emitter::conversion(const SemanticNode &n)
    ([abi:vtable-components] vbase offset); a null pointer stays one */
 Value Emitter::virtual_base_pointer(const SemanticNode &n)
 {
-    /* (in a constructor or destructor the object may be the complete one,
-       whose offset is static: not built yet) */
-    Entity::SpecialMember special = a.entity_table[r.function].special;
-    if (special != Entity::SpecialMember::None)
-        return refused("a virtual base in a constructor or destructor");
     const Entity &base = a.entity_table[n.entity_b()];
     EntityIndex v = record(base.type).entity;
-    const DynamicClass *d = a.dynamic_of(base.enclosing);
+    Value object = value(n.a);
+    if (!object)
+        return {};
+    /* [class.cdtor]: in a complete object variant *this is a complete
+       object, whose layout gives the offset */
+    if ((r.variant == 1 || r.variant == 3) &&
+        base.enclosing == a.entity_table[r.function].enclosing && at_this(n.a))
+        return b->offset(object, static_cast<int64_t>(base.details().offset));
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(held, object);
+    Label adjust = b->label(), done = b->label();
+    b->branch_if(truth(object, Scalar::Ptr), adjust, done);
+    b->place(adjust);
+    Value moved = vbase_adjusted(object, base.enclosing, v);
+    if (!moved)
+        return {};
+    b->store(held, moved);
+    b->branch(done);
+    b->place(done);
+    return b->load(held);
+}
+
+Value Emitter::vbase_adjusted(Value object, EntityIndex k, EntityIndex v)
+{
+    const DynamicClass *d = a.dynamic_of(k);
     uint32_t index = 0;
     while (d && index < d->vbase_entry_count &&
            a.vbase_entries[d->first_vbase_entry + index] != v)
         index++;
     if (!d || index == d->vbase_entry_count)
         return refused("a virtual base without a vbase offset");
-    Value object = value(n.a);
-    if (!object)
-        return {};
-    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
-    b->store(held, object);
-    Label adjust = b->label(), done = b->label();
-    b->branch_if(truth(object, Scalar::Ptr), adjust, done);
-    b->place(adjust);
     Value table =
         b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
     int64_t slot = -3 - int64_t{index};
     Value offset = b->load({.address = b->offset(table, slot * 8),
                             .scalar = Scalar::I64,
                             .align = 8});
-    b->store(held, b->offset(object, offset));
-    b->branch(done);
-    b->place(done);
-    return b->load(held);
+    return b->offset(object, offset);
 }
 
 Value Emitter::arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s)
